@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { STUDENT_DATES_KEY } from '@/data/catalog/studentDatesLocal';
 import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
@@ -216,6 +217,45 @@ test('quien retira su aceptación deja de tener su nombre a la vista del instruc
   await expect(section.getByRole('list', { name: text.listLabel })).toBeVisible();
   await addExam(page, { day: inTwelve, note: 'Segunda', accept: true });
   expect(Object.keys(dates.consents)).toEqual([STUDENT.email]);
+});
+
+test('quien no ha aceptado el aviso de privacidad vigente lo acepta antes de guardar una fecha visible', async ({
+  page,
+  cloud,
+  courses,
+  dates,
+}) => {
+  await enableFlag(page, cloud);
+  // Una cuenta de antes, que aceptó la versión anterior del aviso
+  cloud.createUser({ ...STUDENT, role: 'student', noticeVersion: '2026-12-15b' });
+  await signIn(page, cloud, courses, STUDENT);
+  await page.goto(CALENDAR);
+  const section = page.getByRole('region', { name: text.title });
+  await section.getByRole('button', { name: text.add }).click();
+  await section.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
+  await section.getByLabel(text.form.day, { exact: true }).fill(inTen);
+  await section.getByRole('radio', { name: text.form.visible }).click();
+  // El enlace al aviso está en el bloque y junto a la casilla, y abre la página del aviso
+  const notice = section.getByRole('region', { name: text.notice.title });
+  await expect(notice.getByRole('link', { name: text.notice.read })).toHaveAttribute(
+    'href',
+    SCREENS.privacyNotice.path,
+  );
+  await expect(section.getByRole('link', { name: text.form.readNotice })).toBeVisible();
+  await section.getByLabel(text.form.accept).check();
+  await section.getByRole('button', { name: text.form.save }).click();
+  await expect(section.getByText(text.problems.notice_required)).toBeVisible();
+  expect(cloud.acceptancesOf(STUDENT.email)).toEqual(['2026-12-15b']);
+  expect(dates.dates).toHaveLength(0);
+
+  await notice.getByRole('button', { name: text.notice.accept }).click();
+  await expect(notice).toHaveCount(0);
+  expect(cloud.acceptancesOf(STUDENT.email)).toEqual(['2026-12-15b', PRIVACY_NOTICE_VERSION]);
+  // Lo escrito sigue ahí, con la casilla marcada
+  await expect(section.getByLabel(text.form.accept)).toBeChecked();
+  await section.getByRole('button', { name: text.form.save }).click();
+  await expect(section.getByText(text.saved)).toBeVisible();
+  expect(dates.dates).toHaveLength(1);
 });
 
 test('sin conexión se ven las últimas conocidas y no se puede guardar', async ({

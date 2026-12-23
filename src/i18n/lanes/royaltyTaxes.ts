@@ -86,6 +86,14 @@ export const royaltyTaxesText = {
   },
   instructor: {
     balance: 'Te toca',
+    /** El porcentaje de cada mes, junto a la regalía en pesos */
+    royaltyPct: 'Porcentaje de regalía',
+    royaltyPcts: (values: readonly number[]) =>
+      values.length === 0 ? 'Sin definir' : list.format(values.map(pct)),
+    royaltyNow: (value: number | null) =>
+      value === null
+        ? 'Hoy no hay un porcentaje de regalía definido.'
+        : `Regalía de la plataforma vigente hoy, ${pct(value)} de la base de regalía.`,
     applied: (rates: readonly { iva: number; month: string | null }[]) =>
       `IVA que se aplica, ${list.format(rates.map((rate) => `${pct(rate.iva)} ${since(rate.month)}`))}.`,
     pending: 'Pendiente',

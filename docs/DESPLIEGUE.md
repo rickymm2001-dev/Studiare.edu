@@ -569,19 +569,24 @@ Pruebas que lo cuidan (scripts/deploy)
 
 - **20270205000001_student_dates.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Las fechas importantes del alumno. En a2 y en la lista a2 de FROM_B10, con la comprobación del final de su archivo
   - Qué redefine. admin_panel_flags de 20270121000005, que suma studentDates y queda en 26. Si esa se vuelve a correr, después va esta
-  - La bandera studentDates sigue apagada. Los pasos y cómo deshacerla están en docs/cierre/partes/calendario.md
+  - Qué revisa la base. Con la bandera studentDates apagada no guarda ni muestra fechas, y el alumno solo puede retirar su aceptación, borrar una fecha y descargarlas en su archivo. Una fecha visible pide haber aceptado el aviso de privacidad vigente, y el instructor ve el alias de quien no lo ha aceptado
+  - Al cambiar PRIVACY_NOTICE_VERSION en src/config/legal.ts hay que redefinir privacy_notice_current en una migración nueva. Una prueba de src/data/catalog/studentDates.test.ts falla si no coinciden
+  - La bandera studentDates sigue apagada. Préndela solo con la página del aviso 2026-12-22 ya publicada
+  - Cómo se deshace. Basta apagar la bandera. Si se quitan las tablas, antes hay que quitar de events el disparador events_erase_clears_student_dates, o Borrar mis datos falla
 
 - **20270206000001_royalty_taxes.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La regalía se calcula sobre lo cobrado sin IVA y el panel gana el reporte del mes para el contador. Al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/royalty_taxes_test.sql
-  - Qué agrega. La tabla platform_tax_terms, que solo se agrega, con la tasa de IVA que ya viene adentro del precio, dos retenciones que solo informan, la fecha desde la que valen y quién las cambió. Nace con un renglón que vale desde siempre. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month para el instructor, y las ayudas internas royalty_tax_settings, royalty_tax_history, platform_tax_append_only, sales_tax_rows y royalty_report_rows
+  - Qué agrega. La tabla platform_tax_terms, que solo se agrega, con la tasa de IVA que ya viene adentro del precio, dos retenciones que solo informan, la fecha desde la que valen y quién las cambió. Nace con un renglón que vale desde siempre. admin_royalty_taxes, admin_set_royalty_taxes y admin_royalty_report para el panel, instr_royalty_by_month e instr_royalty_now para el instructor, con el porcentaje total de regalía de cada mes y el de hoy, y las ayudas internas royalty_tax_settings, royalty_tax_history, platform_tax_append_only, sales_tax_rows y royalty_report_rows
   - Qué redefine, con la misma firma. sales_royalty_rows y admin_sales_by_instructor de 20270111000001, e instr_earnings_by_month de 20270121000004. Si alguna de esas dos migraciones se vuelve a correr, después va esta
-  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. Cada venta usa la tasa vigente el día en que se cobró. Un cambio, que se hace en Ventas, en la tarjeta Regalías del mes, vale desde el día 1 del mes en curso o de uno que viene, y no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes
+  - Efecto al aplicarla. La regalía y lo que le toca al instructor bajan, porque el IVA ya no entra en la cuenta. Cada venta usa la tasa vigente el día en que se cobró. Un cambio, que se hace en Ventas, en la tarjeta Regalías del mes, vale desde el día 1 del mes en curso o de uno que viene, y no mueve los meses pasados. Con la tasa en 0 la cuenta queda como antes desde ese mes, y los meses pasados no cambian
+  - Cómo se deshace del todo. El encabezado del archivo dice qué funciones se vuelven a correr y cuáles se quitan
   - No pide volver a publicar ninguna Edge Function. Va antes que la página. Sin la migración, Mis ventas enseña lo cobrado y la tarjeta del reporte avisa que llega con la próxima actualización del servidor
   - Esta consulta de solo lectura confirma, después de aplicarla, que las funciones existen, que la tasa inicial se guardó y que las ayudas internas quedaron cerradas. Las tres columnas deben salir en verdadero
 
   ```sql
   select
     to_regprocedure('public.admin_royalty_report(date)') is not null
-      and to_regprocedure('public.instr_royalty_by_month(integer)') is not null as funciones_listas,
+      and to_regprocedure('public.instr_royalty_by_month(integer)') is not null
+      and to_regprocedure('public.instr_royalty_now()') is not null as funciones_listas,
     exists (select 1 from public.platform_tax_terms where effective_from = '-infinity') as tasa_guardada,
     has_function_privilege('authenticated', 'public.admin_royalty_report(date)', 'execute')
       and not has_function_privilege('anon', 'public.admin_royalty_report(date)', 'execute')

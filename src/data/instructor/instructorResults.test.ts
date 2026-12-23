@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   earningsByMonth,
+  royaltyNow,
   getQuizResult,
   listAllStudents,
   listQuizResults,
@@ -188,6 +189,7 @@ describe('lo que le toca al instructor', () => {
         balance_mxn: '702.00',
         iva_pct: '16',
         iva_since: '2027-01-01',
+        royalty_pcts: ['10'],
       },
     ]);
     const result = await earningsByMonth(cloud, 6);
@@ -208,6 +210,7 @@ describe('lo que le toca al instructor', () => {
           balanceMxn: 702,
           ivaPct: 16,
           ivaSince: '2027-01-01',
+          royaltyPcts: [10],
         },
       ],
     });
@@ -226,11 +229,20 @@ describe('lo que le toca al instructor', () => {
       royalty_mxn: 100,
       balance_mxn: 900,
       iva_since: null,
+      royalty_pcts: [],
     };
     const result = await earningsByMonth(replies([{ ...zeros, iva_pct: null }]));
     expect(result).toMatchObject({ ok: true, value: [{ ivaPct: null, ivaSince: null }] });
     const zero = await earningsByMonth(replies([{ ...zeros, iva_pct: 0 }]));
     expect(zero).toMatchObject({ ok: true, value: [{ ivaPct: 0 }] });
+  });
+
+  it('lee el porcentaje de regalía vigente, y sin definir es null y no un 0', async () => {
+    const cloud = replies('12.5');
+    expect(await royaltyNow(cloud)).toEqual({ ok: true, value: { pct: 12.5 } });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_royalty_now', {});
+    expect(await royaltyNow(replies(null))).toEqual({ ok: true, value: { pct: null } });
+    expect(await royaltyNow(replies('diez'))).toMatchObject({ ok: false });
   });
 
   it('sin ventas regresa una lista vacía', async () => {

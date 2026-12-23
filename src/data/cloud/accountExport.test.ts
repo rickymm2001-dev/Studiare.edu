@@ -84,6 +84,7 @@ function stubCloud(
     lesson_progress?: Reply | Error;
     quiz_attempts?: Reply;
     my_student_dates?: Reply;
+    student_dates?: Reply;
   } = {},
   userId: string | null = USER,
 ) {
@@ -102,7 +103,7 @@ function stubCloud(
           : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
     ),
   );
-  const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts') => {
+  const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts' | 'student_dates') => {
     const query = {
       table,
       columns: '',
@@ -243,9 +244,42 @@ describe('exportMyCourseData', () => {
     expect(data.access.status).toBe('included');
   });
 
+  it('con la bandera apagada en el servidor las fechas guardadas salen de su tabla', async () => {
+    const { subject_title: title, ...row } = DATE_ROW;
+    const { cloud, queries } = stubCloud({
+      my_student_dates: { data: null, error: { code: '0A000', message: 'apagada' } },
+      student_dates: { data: [{ ...row, subjects: { title } }], error: null },
+    });
+    expect((await exportMyCourseData(cloud)).studentDates).toEqual({
+      status: 'included',
+      data: [expect.objectContaining({ id: DATE_ROW.id, subjectTitle: title, isPrivate: true })],
+    });
+    expect(queries.find((query) => query.table === 'student_dates')?.filters).toEqual([
+      ['user_id', USER],
+    ]);
+    // Quien nunca guardó una fecha tampoco ve que falten
+    const empty = stubCloud({
+      my_student_dates: { data: null, error: { code: '0A000', message: 'apagada' } },
+      student_dates: { data: [], error: null },
+    });
+    expect((await exportMyCourseData(empty.cloud)).studentDates).toEqual({
+      status: 'included',
+      data: [],
+    });
+    const failed = stubCloud({
+      my_student_dates: { data: null, error: { code: '0A000', message: 'apagada' } },
+      student_dates: { data: null, error: { code: 'XX000', message: 'falla' } },
+    });
+    expect((await exportMyCourseData(failed.cloud)).studentDates).toEqual({
+      status: 'unavailable',
+      reason: 'failed',
+    });
+  });
+
   it('sin la función de las fechas en el servidor no falta nada, y si falla lo dice', async () => {
     const missing = stubCloud({
       my_student_dates: { data: null, error: { code: 'PGRST202', message: 'no existe' } },
+      student_dates: { data: null, error: { code: 'PGRST205', message: 'no existe' } },
     });
     expect((await exportMyCourseData(missing.cloud)).studentDates).toEqual({
       status: 'included',

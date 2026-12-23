@@ -15,6 +15,7 @@ const IN_INITIAL_BUNDLE = [
   'app/preferences.ts',
   'app/cloudState.ts',
   'app/layout/NoticeUpdateNotice.tsx',
+  'app/acceptNotice.ts',
   'data/cloud/oauth.ts',
 ];
 
@@ -34,7 +35,9 @@ describe('el JavaScript inicial no arrastra la cuenta de la nube', () => {
   it('el cierre de sesión, el aviso de privacidad y la subida de la cuenta siguen llegando a esos módulos', () => {
     const read = (file: string) => withoutComments(readFileSync(join(SRC, file), 'utf8'));
     expect(read('app/preferences.ts')).toContain("import('@/data/cloud/account')");
-    expect(read('app/layout/NoticeUpdateNotice.tsx')).toContain("import('@/data/cloud/account')");
+    // La franja del aviso acepta por medio de acceptNotice, que también usa el Calendario
+    expect(read('app/layout/NoticeUpdateNotice.tsx')).toContain("from '../acceptNotice'");
+    expect(read('app/acceptNotice.ts')).toContain("import('@/data/cloud/account')");
     expect(read('app/cloudState.ts')).toContain("import('@/data/usecases/cloudLink')");
   });
 });

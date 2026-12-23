@@ -114,7 +114,7 @@ export const adminSettingsText = {
         name: 'Fechas importantes del alumno',
         what: 'El alumno anota sus exámenes en el Calendario y su instructor ve en su panel los que haga visibles.',
         warning:
-          'Prendida, el instructor ve en esas fechas el nombre completo de los alumnos que lo aceptaron, y el alias de los demás. Préndela solo con el aviso de privacidad nuevo ya publicado.',
+          'Prendida, el instructor ve en esas fechas el nombre completo de los alumnos que lo aceptaron, y el alias de los demás. Quien no ha aceptado el aviso de privacidad vigente sale también con su alias. Apagada, el servidor tampoco guarda ni muestra fechas. Préndela solo con el aviso de privacidad nuevo ya publicado.',
       },
       deckCatalogCloud: {
         name: 'Catálogo de mazos en la nube',

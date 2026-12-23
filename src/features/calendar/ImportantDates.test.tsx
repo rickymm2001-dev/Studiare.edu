@@ -3,6 +3,7 @@
 // nota como texto. La nube es de mentira
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import type * as CloudClient from '@/data/cloud/client';
@@ -41,24 +42,30 @@ const date = (patch: Partial<StudentDate> = {}): StudentDate => ({
 
 const rpc = vi.fn();
 const reload = vi.fn();
+const acceptNotice = vi.fn();
 
 const show = (patch: Partial<StudentDatesState> = {}, selected = TODAY) => {
   const state: StudentDatesState = {
     dates: [],
     consentedAt: null,
+    noticeAccepted: true,
+    acceptNotice,
     online: true,
     loading: false,
     failure: null,
     reload,
     ...patch,
   };
-  return render(<ImportantDates state={state} selected={selected} today={TODAY} />);
+  return render(<ImportantDates state={state} selected={selected} today={TODAY} />, {
+    wrapper: MemoryRouter,
+  });
 };
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', NoResizeObserver);
   rpc.mockReset().mockResolvedValue({ data: null, error: null });
   reload.mockReset();
+  acceptNotice.mockReset().mockResolvedValue(true);
   const eq = () =>
     Promise.resolve({ data: [{ id: SUBJECT, title: 'Bioquímica', position: 1 }], error: null });
   vi.mocked(loadCloud).mockResolvedValue({
@@ -157,6 +164,66 @@ describe('Tus fechas importantes', () => {
         expect.objectContaining({ p_private: true, p_accept_name: false }),
       );
     });
+  });
+
+  it('junto a la casilla está el enlace para leer el aviso de privacidad', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: text.add }));
+    await screen.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(screen.getByLabelText(text.form.subject), SUBJECT);
+    await user.click(screen.getByRole('radio', { name: text.form.visible }));
+    const link = screen.getByRole('link', { name: new RegExp(text.form.readNotice) });
+    expect(link).toHaveAttribute('href', '/privacidad');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('sin el aviso vigente aceptado no se guarda una visible, y se acepta ahí mismo', async () => {
+    const user = userEvent.setup();
+    show({ noticeAccepted: false, consentedAt: '2027-01-10T18:00:00+00:00' });
+    // Fuera del formulario también se dice, porque el instructor está viendo el alias
+    expect(screen.getByRole('region', { name: text.notice.title })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.add }));
+    expect(screen.queryByRole('region', { name: text.notice.title })).toBeNull();
+    await screen.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(screen.getByLabelText(text.form.subject), SUBJECT);
+    await user.click(screen.getByRole('radio', { name: text.form.visible }));
+    const block = within(screen.getByRole('region', { name: text.notice.title }));
+    expect(block.getByRole('link', { name: new RegExp(text.notice.read) })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
+    await user.click(screen.getByRole('button', { name: text.form.save }));
+    expect(screen.getByText(text.problems.notice_required)).toBeVisible();
+    expect(rpc).not.toHaveBeenCalled();
+    acceptNotice.mockResolvedValueOnce(false);
+    await user.click(block.getByRole('button', { name: text.notice.accept }));
+    expect(await block.findByText(text.notice.failed)).toBeVisible();
+    await user.click(block.getByRole('button', { name: text.notice.accept }));
+    expect(acceptNotice).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin el aviso vigente una fecha solo para el alumno sí se guarda', async () => {
+    const user = userEvent.setup();
+    show({ noticeAccepted: false });
+    await user.click(screen.getByRole('button', { name: text.add }));
+    await screen.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(screen.getByLabelText(text.form.subject), SUBJECT);
+    await user.click(screen.getByRole('radio', { name: text.form.onlyMe }));
+    expect(screen.queryByRole('region', { name: text.notice.title })).toBeNull();
+    await user.click(screen.getByRole('button', { name: text.form.save }));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+  });
+
+  it('si la base dice que falta el aviso, se vuelve a leer para pedirlo', async () => {
+    const user = userEvent.setup();
+    rpc.mockResolvedValue({ data: null, error: { code: '22023', hint: 'notice_required' } });
+    show({ dates: [date()] });
+    const what = studentDatesText.dayAndTitle('3 de febrero', 'Parcial de Bioquímica');
+    await user.click(screen.getByRole('button', { name: text.editFor(what) }));
+    await user.click(screen.getByRole('button', { name: text.form.save }));
+    expect(await screen.findByText(text.problems.notice_required)).toBeVisible();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('quien ya aceptó no la vuelve a marcar, y la puede retirar', async () => {

@@ -45,7 +45,7 @@ export interface LegalDoc {
 const privacy: LegalDoc = {
   title: 'Aviso de privacidad',
   version: PRIVACY_NOTICE_VERSION,
-  updated: '15 de diciembre de 2026',
+  updated: '22 de diciembre de 2026',
   intro: [
     'En Studiare cuidamos tus datos. Este aviso explica quién los trata, cuáles son, para qué los usamos, con quién se comparten y cómo ejerces tus derechos. Si algo no queda claro, escríbenos.',
     'Studiare vende cursos en línea de ciencias básicas para estudiantes de medicina de pregrado y te da herramientas para estudiarlos.',
@@ -68,14 +68,15 @@ const privacy: LegalDoc = {
       ],
       bullets: [
         'Cuenta. Tu correo y tu contraseña. La contraseña la guarda de forma protegida el proveedor de autenticación, y Studiare nunca la ve.',
-        'Nombre completo y universidad. Son opcionales. Los puedes dar al completar tu registro o en tu Perfil, y los cambias o los quitas cuando quieras. Solo los ven tú y el equipo que administra Studiare. Tus instructores y los demás alumnos ven tu alias.',
+        'Nombre completo y universidad. Son opcionales. Los puedes dar al completar tu registro o en tu Perfil, y los cambias o los quitas cuando quieras. Los ven tú y el equipo que administra Studiare. Tus instructores ven tu nombre completo solo si lo aceptas, y solo en las fechas importantes que hagas visibles para ellos, como se explica abajo. En lo demás ven tu alias. No ven tu universidad. Los demás alumnos ven tu alias.',
         'Edad mínima. Al crear tu cuenta confirmas que tienes 18 años o más. Guardamos solo la fecha y la hora en que lo confirmaste, no tu fecha de nacimiento.',
         'Dispositivos. Tu cuenta solo puede estar abierta en un dispositivo a la vez. Guardamos un identificador de cada dispositivo donde la abres, cuándo lo registraste, la última vez que lo usaste y cuándo lo diste de baja. Si entras desde un dispositivo nuevo, te mandamos un código a tu correo.',
         'Avance en las clases. Cuánto ves de cada clase y hasta dónde llegaste, para mostrarte tu avance en Mis cursos y para saber qué parte de lo que compraste viste, que es lo que decide la devolución. También guardamos qué clases abres y cuándo.',
         'Marca de agua. Mientras ves un video, la plataforma pone sobre el reproductor tu correo. Sirve para desalentar que se comparta o se grabe el contenido y para saber de qué cuenta salió una copia si llega a pasar.',
         'Cuestionarios. Tus respuestas, tu calificación y la fecha de cada intento.',
         'Apuntes y repaso. Lo que escribes en tus apuntes y tarjetas y cómo te va en el repaso espaciado, para que sigas tu estudio. Se guarda en tu dispositivo y se sincroniza con tu cuenta.',
-        'Compras. Qué compraste, la fecha, el monto cobrado, el método de pago y su estado, los créditos que usaste y el acceso que se activó con su fecha de vencimiento. Los pagos los procesa Stripe. Nunca vemos ni guardamos los datos de tu tarjeta, que viven en Stripe. Si pides una devolución de un pago hecho en OXXO o por SPEI, también la cuenta bancaria a la que te la transferimos.',
+        'Fechas importantes. Los exámenes y las otras fechas que registras en tu Calendario, con su tipo, su materia, su día y la nota que escribas. No pongas en la nota datos de salud ni datos de otras personas. En cada una eliges si es solo para ti o visible para el instructor de la materia. Las visibles se le muestran mientras tengas acceso vigente a su curso, con tu nombre completo si lo aceptaste de forma expresa, o con tu alias si no lo aceptaste o no lo has dado. Tu aceptación vale para todas tus fechas visibles y también si la materia cambia de instructor. El instructor solo puede usarlas para planear y acompañar su materia. Guardamos cuándo lo aceptaste y cuándo lo retiraste. Lo puedes retirar cuando quieras en el Calendario, y desde ese momento tus fechas salen con tu alias. El administrador de Studiare también puede ver las fechas visibles, con la misma regla sobre tu nombre. Las que son solo para ti no se le muestran a ninguno de los dos. Las cambias o las borras cuando quieras en el Calendario, y se borran si borras tus datos o eliminas tu cuenta. Al borrar tus datos conservamos solo la constancia de tu aceptación, con la frase que aceptaste, cuándo la diste y cuándo la retiraste, hasta que elimines tu cuenta.',
+        'Compras. Qué compraste, la fecha, el monto cobrado, el método de pago y su estado, los créditos que usaste y el acceso que se activó con su fecha de vencimiento. Los pagos los procesan Mercado Pago o Stripe, según la forma de pago que elijas. Nunca vemos ni guardamos los datos de tu tarjeta, que se quedan con quien procesa el pago. Si pides una devolución de un pago hecho en OXXO o por SPEI, también la cuenta bancaria a la que te la transferimos.',
         'Créditos Studiare. De dónde viene cada crédito, cuántos usaste y cuándo vence cada uno.',
         'Quién invitó a quién. Si llegaste con un enlace de invitación, guardamos con qué enlace creaste tu cuenta, quién te invitó y, si esa cadena de invitaciones llega a un promotor, quién es. Se guarda una sola vez, al crear tu cuenta, y no cambia. No ves quién es el promotor. Quien te invitó no ve tu nombre ni tu correo.',
         'Factura. Solo si pides una factura (CFDI), tu RFC, tu nombre o razón social, tu régimen fiscal, el código postal de tu domicilio fiscal, el uso del CFDI y el correo donde quieres recibirla. Las facturas se hacen a mano y a solicitud. Usamos estos datos solo para emitir esa factura.',
@@ -109,6 +110,7 @@ const privacy: LegalDoc = {
         'Calcular qué parte de lo que compraste has visto, para aplicar la regla de devolución.',
         'Llevar tus créditos Studiare y, si eres promotor, tus comisiones, y saber quién invitó a quién para calcularlos.',
         'Darte tus herramientas de estudio, como apuntes, repaso espaciado y cuestionarios.',
+        'Mostrarte tus fechas importantes en todos tus dispositivos y mostrarle a tu instructor las que hagas visibles, con tu nombre completo si lo aceptaste, para que sepa cuándo son los exámenes de sus alumnos y de quién es cada uno.',
         'Mandarte los correos que necesita tu cuenta, como la confirmación de compra, el acceso activado, la ficha de OXXO o los datos de SPEI, recuperar tu contraseña y el código de un dispositivo nuevo.',
         'Atender tus mensajes de soporte, devoluciones y aclaraciones, y emitir tu factura si la pides.',
         'Cuidar la seguridad de la plataforma y prevenir abusos, como el fraude o compartir cuentas.',
@@ -131,14 +133,17 @@ const privacy: LegalDoc = {
       id: 'terceros',
       title: 'Con quién compartimos tus datos',
       paragraphs: [
-        'Solo los compartimos con proveedores que nos ayudan a operar la plataforma, que los tratan por encargo nuestro y solo para su tarea. Algunos los guardan fuera de México, por ejemplo en Estados Unidos.',
+        'Los compartimos con proveedores que nos ayudan a operar la plataforma, que los tratan por encargo nuestro y solo para su tarea. Algunos los guardan fuera de México, por ejemplo en Estados Unidos. Aparte de ellos, tu instructor y el administrador de Studiare ven las fechas de tu Calendario que hagas visibles, y las autoridades reciben lo que la ley les permita pedir.',
+        'Que tu instructor vea tu nombre completo depende de ti. Solo pasa si marcas la casilla del Calendario. Puedes negarte o retirarla después, y eso no cambia tu acceso ni tus cursos.',
       ],
       bullets: [
         'Supabase, que aloja la base de datos, el inicio de sesión, los archivos de los cursos y las funciones del servidor. Guarda lo que se explica arriba, como tu correo, tus compras y tu avance.',
-        'Stripe, que procesa los pagos con tarjeta, OXXO y SPEI. Recibe tu correo y el identificador de tu cuenta para ligar el pago, y lo que escribes en su página de pago, como los datos de tu tarjeta. Stripe también usa señales de tu aparato para prevenir fraude.',
+        'Mercado Pago, que procesa los pagos con tarjeta, OXXO y SPEI. Recibe qué compras, el monto y el identificador de la compra, y lo que escribes en su página de pago, como tu correo y los datos de tu tarjeta. Trata esos datos también con su propio aviso de privacidad.',
+        'Stripe, que procesa los pagos con Apple Pay y Google Pay cuando están disponibles. Recibe tu correo y el identificador de tu cuenta para ligar el pago, y los datos de pago que le entrega tu billetera. Stripe también usa señales de tu aparato para prevenir fraude.',
         'Bunny, que guarda y entrega los videos. Recibe los datos técnicos de tu conexión, como la dirección IP, para entregarte el video. La marca de agua con tu correo se pone en tu pantalla, encima del reproductor.',
         'Resend, que envía los correos de la plataforma. Recibe tu correo y el texto de cada correo. No medimos si los abres ni si das clic.',
         'Cloudflare, que aloja y entrega la página y administra el nombre del sitio. Ve datos técnicos de tu conexión, como la dirección IP, y puede guardar registros técnicos de seguridad. Puede tratar datos fuera de México.',
+        'Tu instructor. Ve las fechas importantes de su materia que hagas visibles, con tu nombre completo si lo aceptaste y si no con tu alias. No ve tu correo ni tu teléfono.',
         'Autoridades, cuando una ley o una orden de autoridad competente lo exija.',
       ],
     },
@@ -153,14 +158,14 @@ const privacy: LegalDoc = {
         'Rectificar. Cambias tus datos de cuenta en Configuración. Para cambiar tu correo o los datos de una factura, escribe {contactoPrivacidad}.',
         'Cancelar. En Configuración, sección Privacidad, borras tus datos de estudio. También puedes eliminar tu cuenta completa. Al eliminarla pierdes el acceso a lo que compraste, y las devoluciones se rigen por la política de devoluciones. Lo que la ley fiscal nos obliga a conservar, como los registros de tus pagos y las facturas emitidas, se queda el tiempo que ella exige.',
         'Oponerte o retirar tu consentimiento. Escribe {contactoPrivacidad} y dinos qué quieres dejar de permitir. Algunos datos son necesarios para darte el servicio, y sin ellos no podemos mantener tu cuenta.',
-        'Por escrito. Escribe {contactoPrivacidad} con tu nombre y lo que pides, y respondemos en un plazo razonable.',
+        'Por escrito. Escribe {contactoPrivacidad} con tu nombre y lo que pides. Te respondemos a más tardar en 20 días hábiles y, si tu solicitud procede, la cumplimos dentro de los 15 días hábiles siguientes a la respuesta. La ley permite ampliar cada plazo una sola vez, por el mismo tiempo y con una razón que te explicamos. No tiene costo.',
       ],
     },
     {
       id: 'conservacion',
       title: 'Cuánto tiempo los conservamos',
       paragraphs: [
-        'Conservamos tus datos mientras tengas cuenta. Si eliminas tu cuenta, quitamos de nuestra base los datos que se explican arriba, salvo los que la ley nos obliga a conservar. Los registros de tus pagos, de tus créditos y de las comisiones de quien te invitó solo se agregan y no se editan, y se conservan el tiempo que exige la ley fiscal. Los cobros que ya procesó Stripe se conservan allá, y las facturas ya emitidas, el tiempo que exige la ley fiscal.',
+        'Conservamos tus datos mientras tengas cuenta. Si eliminas tu cuenta, quitamos de nuestra base los datos que se explican arriba, salvo los que la ley nos obliga a conservar. Los registros de tus pagos, de tus créditos y de las comisiones de quien te invitó solo se agregan y no se editan, y se conservan el tiempo que exige la ley fiscal. Los cobros que ya procesaron Mercado Pago o Stripe se conservan allá, y las facturas ya emitidas, el tiempo que exige la ley fiscal.',
         'Los datos del registro anticipado de un curso se conservan hasta que pidas tu baja. Puedes pedirla cuando quieras escribiendo {contactoPrivacidad}, y entonces borramos tu registro.',
         'Tu respuesta a la encuesta de exalumnos se conserva hasta que pidas que la borremos, escribiendo {contactoPrivacidad}. Entonces quitamos tu reseña de la página y borramos también tu correo de la encuesta.',
       ],
@@ -169,7 +174,7 @@ const privacy: LegalDoc = {
       id: 'almacenamiento',
       title: 'Cookies y almacenamiento en tu navegador',
       paragraphs: [
-        'Studiare guarda en tu navegador tu sesión, tus datos de estudio y tus preferencias, para funcionar sin conexión. No usamos cookies de publicidad ni de rastreo. Cuando pagas, la página de Stripe puede guardar en tu navegador identificadores propios para prevenir fraude, y el reproductor de video puede guardar datos técnicos propios para reproducir.',
+        'Studiare guarda en tu navegador tu sesión, tus datos de estudio y tus preferencias, para funcionar sin conexión. No usamos cookies de publicidad ni de rastreo. Cuando pagas, Mercado Pago o Stripe pueden guardar en tu navegador identificadores propios para prevenir fraude, y el reproductor de video puede guardar datos técnicos propios para reproducir.',
       ],
     },
     {
@@ -191,8 +196,8 @@ const privacy: LegalDoc = {
 
 const terms: LegalDoc = {
   title: 'Términos y condiciones',
-  version: '2026-12-21',
-  updated: '21 de diciembre de 2026',
+  version: '2026-12-22',
+  updated: '22 de diciembre de 2026',
   intro: [
     'Estos términos son el acuerdo entre tú y {nombre} sobre el uso de Studiare. Al crear tu cuenta aceptas lo que dicen. Léelos con calma.',
   ],
@@ -222,7 +227,7 @@ const terms: LegalDoc = {
       title: 'Qué compras y cuánto dura tu acceso',
       paragraphs: [
         'En Studiare compras una clase, un bloque o una materia completa. Un bloque incluye sus clases y una materia incluye sus bloques.',
-        'El precio vigente se muestra en pesos mexicanos antes de que pagues. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.',
+        'El precio vigente se muestra en pesos mexicanos antes de que pagues y ya incluye los impuestos. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.',
       ],
       bullets: [
         'Pago único. Cada compra es un solo pago. No se renueva ni se vuelve a cobrar.',
@@ -242,12 +247,12 @@ const terms: LegalDoc = {
       id: 'pagos',
       title: 'Formas de pago',
       paragraphs: [
-        'Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Los procesa Stripe.',
+        'Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Esos pagos los procesa Mercado Pago. Si tu carrito muestra los botones de Apple Pay o Google Pay, esos pagos los procesa Stripe.',
       ],
       bullets: [
         'Tarjeta. Tu acceso se activa en cuanto se confirma el pago.',
         'OXXO y SPEI. Te damos una ficha o los datos de la transferencia, y tu acceso se activa cuando el pago llega. Si la ficha vence sin que pagues, no se te cobra nada y la compra no se activa.',
-        'No guardamos los datos de tu tarjeta. Viven en Stripe.',
+        'No guardamos los datos de tu tarjeta. Se quedan con quien procesa el pago.',
       ],
     },
     {
@@ -280,13 +285,15 @@ const terms: LegalDoc = {
       bullets: [
         'Un crédito vale un peso mexicano de descuento dentro de Studiare.',
         'Solo sirven para pagar cursos o suscripciones dentro de la plataforma.',
-        'No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.',
+        'No son dinero ni un saldo que te debamos. No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.',
         'Cada crédito vence a los 12 meses. Un crédito vencido ya no se puede usar.',
-        'Tu carrito te dice qué parte de cada compra puedes cubrir con créditos y si se juntan con un cupón. Lo que falte se paga en dinero.',
+        'Tu carrito te dice qué parte de cada compra puedes cubrir con créditos y si se juntan con un cupón. Cuando se juntan, primero se descuenta el cupón y después los créditos. Lo que falte se paga en dinero.',
+        'Si entre el cupón y los créditos cubres todo, tu total es cero. No pagas nada y recibes el mismo acceso que si hubieras pagado en dinero.',
+        'Lo que cubres con un cupón o con créditos no le da créditos a quien te invitó. Solo cuenta lo que pagas en dinero.',
         'Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan cuando terminan los 7 días naturales que esa persona tiene para pedir su devolución.',
         'Si ese pago se devuelve, los créditos que originó se cancelan.',
         'Una cuenta queda ligada al primer enlace con el que se creó, y eso no cambia. Un enlace que abras después de tener cuenta no cambia nada.',
-        'Si pagas parte de una compra con créditos y después se devuelve, aplica la política de devoluciones.',
+        'Si se devuelve una compra que pagaste toda o en parte con créditos, esos créditos regresan a tu cuenta como créditos, con la fecha de vencimiento que ya tenían, y nunca como dinero. En dinero solo se devuelve lo que pagaste en dinero.',
       ],
     },
     {
@@ -296,6 +303,14 @@ const terms: LegalDoc = {
         'Tienes 7 días naturales desde que se confirma tu pago para pedir la devolución completa, si viste menos del 10 % del contenido que compraste. La regla completa, con la forma de pedirla, está en la política de devoluciones.',
         'Fuera de esa regla. {reembolsos}',
         'Si un cobro sale mal o no lo reconoces, escribe {contactoSoporte} y lo revisamos.',
+      ],
+    },
+    {
+      id: 'pagos-a-terceros',
+      title: 'Lo que Studiare paga a instructores y promotores',
+      paragraphs: [
+        'Tu compra es con {nombre}, no con el instructor ni con quien te invitó. Tus dudas, tus devoluciones y tus facturas las atiende Studiare.',
+        'Studiare tiene acuerdos aparte con sus instructores y sus promotores para pagarles una parte de las ventas. Esos pagos no te aplican a ti. No agregan ningún cobro al precio que viste ni te dan derecho a recibirlos.',
       ],
     },
     {

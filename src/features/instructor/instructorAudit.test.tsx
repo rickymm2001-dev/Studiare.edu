@@ -607,9 +607,11 @@ describe('Mis ventas', () => {
               balanceMxn: 702,
               ivaPct: 16,
               ivaSince: null,
+              royaltyPcts: [10],
             },
           ]),
         ),
+      royaltyNow: () => Promise.resolve(ok({ pct: 12.5 })),
     });
     render(<SalesScreen api={api} />);
     const table = await screen.findByRole('table', { name: text.sales.monthsLabel });
@@ -627,6 +629,7 @@ describe('Mis ventas', () => {
       royaltyTaxesText.steps.refunded,
       royaltyTaxesText.steps.commission,
       royaltyTaxesText.steps.royaltyBase,
+      royaltyTaxesText.instructor.royaltyPct,
       royaltyTaxesText.steps.royalty,
       royaltyTaxesText.instructor.balance,
     ]);
@@ -642,12 +645,14 @@ describe('Mis ventas', () => {
       '$200.00',
       '$20.00',
       '$780.00',
+      '10 %',
       '$78.00',
       '$702.00',
     ]);
     // En un teléfono el mes y lo que le toca se quedan a la vista mientras lo demás se desliza
     expect(within(row).getByRole('rowheader')).toHaveClass('sticky', 'left-0');
     expect(within(row).getByText('$702.00')).toHaveClass('sticky', 'right-0');
+    expect(screen.getByText(/vigente hoy, 12\.5 %/)).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
     expect(
@@ -670,6 +675,7 @@ describe('Mis ventas', () => {
       royaltyBaseMxn: 1000,
       royaltyMxn: 100,
       balanceMxn: 900,
+      royaltyPcts: [10, 12.5],
       ...patch,
     });
     const api = fakeApi({
@@ -700,8 +706,18 @@ describe('Mis ventas', () => {
     expect(cells.map((cell) => cell.textContent)).toEqual([
       '1',
       '$1,000.00',
-      ...Array.from({ length: 7 }, () => copy.pending),
+      ...Array.from({ length: 5 }, () => copy.pending),
+      '10 % y 12.5 %',
+      copy.pending,
+      copy.pending,
     ]);
+  });
+
+  it('sin ventas todavía también dice el porcentaje vigente', async () => {
+    const api = fakeApi({ royaltyNow: () => Promise.resolve(ok({ pct: 10 })) });
+    render(<SalesScreen api={api} />);
+    expect(await screen.findByText(royaltyTaxesText.instructor.royaltyNow(10))).toBeVisible();
+    expect(screen.getByText(text.sales.monthsEmpty)).toBeVisible();
   });
 
   it('si falla por otra cosa no cae a la tabla vieja, muestra la falla', async () => {

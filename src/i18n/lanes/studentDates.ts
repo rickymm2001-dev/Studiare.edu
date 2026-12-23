@@ -91,6 +91,8 @@ export const studentDatesText = {
       onlyMe: 'Solo para mí',
       accept: 'Acepto que el instructor de la materia vea esta fecha con mi nombre completo',
       acceptHint: 'Vale para todas tus fechas visibles. La puedes retirar cuando quieras.',
+      /** Junto a la casilla, para leer el aviso antes de marcarla */
+      readNotice: 'Lee en el aviso de privacidad cómo se usan tus fechas',
       save: 'Guardar fecha',
       saving: 'Guardando',
       cancel: 'Cancelar',
@@ -103,6 +105,17 @@ export const studentDatesText = {
         `El ${acceptedOn(at)} aceptaste que el instructor vea tu nombre completo en tus fechas visibles. Si lo retiras, verá tu alias.`,
       withdraw: 'Retirar mi aceptación',
       withdrawn: 'Retiraste tu aceptación. Tus fechas visibles ahora salen con tu alias.',
+    },
+    /** El aviso de privacidad cambió y falta aceptarlo. Sin eso no se guarda una fecha visible */
+    notice: {
+      title: 'Falta que aceptes el aviso de privacidad vigente',
+      body: 'El aviso cambió y ahora explica qué ve tu instructor en estas fechas. Léelo y acéptalo para guardar una fecha visible. Mientras no lo aceptes, tu instructor ve tu alias y no tu nombre completo.',
+      read: 'Leer el aviso',
+      newTab: 'se abre en otra pestaña',
+      accept: 'Aceptar el aviso vigente',
+      saving: 'Guardando',
+      done: 'Guardamos que aceptaste el aviso de privacidad',
+      failed: 'No pudimos guardar tu aceptación del aviso. Revisa tu conexión y vuelve a intentar.',
     },
     offline:
       'No tienes conexión. Ves tus fechas como estaban la última vez y ahora no se pueden guardar cambios.',
@@ -130,6 +143,8 @@ export const studentDatesText = {
       invalid_day: 'Elige un día entre hace un año y dentro de dos años.',
       invalid_note: 'La nota es muy larga o tiene caracteres que no se pueden guardar.',
       invalid_private: 'Elige quién puede ver esta fecha.',
+      notice_required:
+        'Para que el instructor vea esta fecha falta que aceptes el aviso de privacidad vigente. También puedes elegir que sea solo para ti.',
       consent_required:
         'Para que el instructor vea esta fecha falta que marques tu aceptación. También puedes elegir que sea solo para ti.',
       duplicate: 'Ya tienes registrado ese examen ese día.',

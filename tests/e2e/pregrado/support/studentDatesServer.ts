@@ -4,6 +4,7 @@
 // lo prueba supabase/tests/student_dates_test.sql. Se instala después del servidor de cursos y del de contenido
 import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Request } from '@playwright/test';
+import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import type { StudentDateKind } from '@/data/schemas/studentDates';
 import type { FakeSupabaseServer } from '../../support/fakeSupabase';
 import { FAKE_SUPABASE_URL } from '../../support/fakeSupabaseConfig';
@@ -94,6 +95,10 @@ export async function installStudentDatesServer(
         subjectOfGrant(grant) === subjectId,
     );
 
+  /** La regla de privacy_notice_accepted. Sin el aviso vigente no se guarda una visible y el instructor ve el alias */
+  const noticeAccepted = (email: string) =>
+    cloud.acceptancesOf(email).some((version) => version >= PRIVACY_NOTICE_VERSION);
+
   await context.route(`${FAKE_SUPABASE_URL}/rest/v1/rpc/*`, async (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.split('/').pop() ?? '';
@@ -161,6 +166,10 @@ export async function installStudentDatesServer(
           await fail('22023', 'invalid_private', 400);
           return;
         }
+        if (!args.p_private && args.p_subject !== null && !noticeAccepted(email)) {
+          await fail('22023', 'notice_required', 400);
+          return;
+        }
         const alreadySeen = old && !old.isPrivate && old.subjectId === args.p_subject;
         if (!args.p_private && args.p_subject !== null && !server.consents[email] && !alreadySeen) {
           if (args.p_accept_name !== true) {
@@ -210,8 +219,9 @@ export async function installStudentDatesServer(
             ? [
                 {
                   student_name:
-                    (server.consents[date.email] ? server.fullNames[date.email] : undefined) ??
-                    owner.alias,
+                    (server.consents[date.email] && noticeAccepted(date.email)
+                      ? server.fullNames[date.email]
+                      : undefined) ?? owner.alias,
                   subject_id: date.subjectId,
                   subject_title: titleOf(date.subjectId),
                   kind: date.kind,

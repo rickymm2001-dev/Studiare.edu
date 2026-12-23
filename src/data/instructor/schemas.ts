@@ -161,7 +161,12 @@ export const EarningsRowSchema = z.object({
   // null no pasa por coerce, que lo volvería 0 y escondería que falta la tasa
   iva_pct: z.union([z.null(), z.coerce.number()]),
   iva_since: z.string().nullable(),
+  // Casi siempre uno. Dos si la regalía cambió a mitad del mes, y ninguno si no había regalía definida
+  royalty_pcts: z.array(z.coerce.number()),
 });
+
+/** El porcentaje total de regalía vigente. null si no hay ninguno definido, y no pasa por coerce, que lo volvería 0 */
+export const RoyaltyNowSchema = z.union([z.null(), z.coerce.number()]);
 
 // Resultados por cuestionario. Solo agregados. No llega el id ni el alias de ningún alumno, ni la respuesta correcta
 export const QuizResultRowSchema = z.object({

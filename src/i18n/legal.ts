@@ -45,7 +45,7 @@ export const legalText = {
   onboarding: {
     accept: 'Leí y acepto el aviso de privacidad y los términos y condiciones',
     summary:
-      'Usamos tu correo, tus dispositivos, tu avance en las clases y tus compras para darte acceso a lo que compraste, cobrarte y cuidar que la cuenta sea solo tuya. Los videos llevan tu correo como marca de agua. Los pagos los procesa Stripe y Studiare no guarda tu tarjeta. No vendemos tus datos. Puedes descargar o borrar tus datos y eliminar tu cuenta cuando quieras. Es un borrador para revisión del abogado.',
+      'Usamos tu correo, tus dispositivos, tu avance en las clases y tus compras para darte acceso a lo que compraste, cobrarte y cuidar que la cuenta sea solo tuya. Los videos llevan tu correo como marca de agua. Los pagos los procesan Mercado Pago o Stripe y Studiare no guarda tu tarjeta. No vendemos tus datos. Puedes descargar o borrar tus datos y eliminar tu cuenta cuando quieras. Es un borrador para revisión del abogado.',
     read: 'Leer el aviso de privacidad completo',
     readTerms: 'Leer los términos y condiciones',
     newTab: 'se abre en otra pestaña',

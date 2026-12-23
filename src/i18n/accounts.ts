@@ -12,7 +12,7 @@ export const accountsText = {
   identity: {
     fullName: 'Nombre completo',
     fullNameHint:
-      'Opcional. Solo lo ven tú y el equipo que administra Studiare. En tus cursos se ve tu alias.',
+      'Opcional. Lo ven tú y el equipo que administra Studiare. El instructor de una materia solo lo ve en las fechas de tu Calendario que hagas visibles, y solo si lo aceptas. En lo demás se ve tu alias.',
     university: 'Universidad',
     universityHint: 'Opcional. La escuela donde estudias o estudiaste.',
   },

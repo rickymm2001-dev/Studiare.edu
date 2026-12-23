@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { loadMyAccess, loadMyOrders, type AccessEntry, type MyOrder } from '../catalog/myCourses';
 import { classifySessionError, type SessionFailure } from '../catalog/rpcError';
 import { loadMyStudentDates, type StudentDate } from '../catalog/studentDates';
+import { StudentDateKindSchema } from '../schemas/studentDates';
 
 /** Por qué falta una parte. network es que la nube no contestó */
 export type CourseExportFailure = SessionFailure | 'network';
@@ -200,12 +201,51 @@ async function exportQuizAttempts(
   };
 }
 
-async function exportStudentDates(cloud: SupabaseClient): Promise<CourseExportPart<StudentDate[]>> {
+/** Lo que da la tabla cuando la función está apagada. La seguridad por fila la deja leer solo a su dueño */
+const DateRowSchema = z.object({
+  id: z.uuid(),
+  kind: StudentDateKindSchema,
+  subject_id: z.uuid().nullable(),
+  subjects: z.object({ title: z.string() }).nullable(),
+  day: z.string(),
+  note: z.string(),
+  is_private: z.boolean(),
+});
+
+async function exportStudentDates(
+  cloud: SupabaseClient,
+  userId: string,
+): Promise<CourseExportPart<StudentDate[]>> {
   const result = await loadMyStudentDates(cloud);
   if (result.ok) return { status: 'included', data: [...result.dates] };
-  // Un servidor que todavía no tiene la función tampoco tiene fechas, así que no falta nada
-  if (result.reason === 'unavailable') return { status: 'included', data: [] };
-  return unavailable(result.reason);
+  if (result.reason !== 'unavailable') return unavailable(result.reason);
+  // Con la bandera apagada la función no contesta, pero las fechas guardadas siguen siendo del alumno y van en su archivo
+  const reply = await cloud
+    .from('student_dates')
+    .select('id, kind, subject_id, day, note, is_private, subjects(title)')
+    .eq('user_id', userId)
+    .order('day', { ascending: true })
+    .limit(COURSE_EXPORT_ROW_LIMIT);
+  if (reply.error) {
+    // Un servidor que todavía no tiene la tabla tampoco tiene fechas, así que no falta nada
+    return reply.error.code === 'PGRST205' || reply.error.code === '42P01'
+      ? { status: 'included', data: [] }
+      : unavailable(classifySessionError(reply.error));
+  }
+  const rows = z.array(DateRowSchema).safeParse(reply.data);
+  if (!rows.success) return unavailable('failed');
+  return {
+    status: 'included',
+    data: rows.data.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      subjectId: row.subject_id,
+      subjectTitle: row.subjects?.title ?? null,
+      day: row.day,
+      note: row.note,
+      isPrivate: row.is_private,
+    })),
+  };
 }
 
 /** Lo de los cursos del alumno que tiene la sesión abierta. Cada parte por separado */
@@ -217,7 +257,7 @@ export async function exportMyCourseData(cloud: SupabaseClient): Promise<CourseC
     part(() => exportAccess(cloud)),
     part(() => exportLessonProgress(cloud, userId)),
     part(() => exportQuizAttempts(cloud, userId)),
-    part(() => exportStudentDates(cloud)),
+    part(() => exportStudentDates(cloud, userId)),
   ]);
   return { orders, access, lessonProgress, quizAttempts, studentDates };
 }

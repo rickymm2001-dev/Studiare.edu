@@ -16,6 +16,11 @@
 --     retira, y desde ese momento sus fechas salen con su alias
 --   - El admin no tiene función propia, porque ninguna pantalla la usa. Con instr_student_dates puede leer las de una materia
 --     que elija, con las mismas columnas y las mismas reglas
+--   - student_dates_enabled lee la bandera studentDates. Apagada, no se guarda ni se lee ninguna fecha, ni del alumno ni del
+--     instructor. Lo único que sigue abierto es lo que protege al alumno, retirar su aceptación y borrar una fecha suya
+--   - privacy_notice_current dice la versión del aviso de privacidad que describe esta función, y privacy_notice_accepted si
+--     una cuenta aceptó esa o una más nueva. Al cambiar PRIVACY_NOTICE_VERSION en src/config/legal.ts hay que redefinir la
+--     primera en una migración nueva. Una prueba compara las dos
 --   - admin_panel_flags suma studentDates, para prender y apagar la función desde el panel. Lo demás de la lista queda
 --     igual que en 20270121000005_admin_settings_panel.sql
 --
@@ -33,21 +38,26 @@
 --   - Una fecha visible con materia pide aceptación vigente, o que venga en la misma llamada (p_accept_name). Si no, se
 --     rechaza con consent_required. Corregir una que ya estaba visible para esa misma materia no la vuelve a pedir, así
 --     quien retiró su aceptación puede cambiar el día o la nota sin dar su nombre otra vez
+--   - Una fecha visible con materia pide además haber aceptado el aviso de privacidad vigente, porque el anterior prometía que
+--     ese nombre solo lo veía el equipo. Si falta se rechaza con notice_required, también al corregir una que ya era visible.
+--     En la lectura pasa lo mismo. Quien no ha aceptado el aviso vigente sale con su alias
 --   - El día va de un año atrás a dos años adelante, en la hora de la plataforma. Tope de 100 fechas por alumno
 --   - Al eliminar la cuenta se borran por la cascada de auth.users, como el avance de las clases
 --   - Borrar mis datos (delete_my_data) también las borra. No se redefine la función, porque su versión vigente va en tres
 --     archivos manuales que la herramienta de despliegue exige iguales. Lo hace un disparador sobre el borrado de events,
 --     el mismo camino de people_clear_names_on_erase (20270110000002), en la misma transacción y solo cuando la función
---     avisa que está borrando (app.erasing_user)
+--     avisa que está borrando (app.erasing_user). De la aceptación queda solo la constancia, la frase con la fecha en que se
+--     dio y la fecha en que se retiró, sin ninguna fecha de examen. Esa constancia se va al eliminar la cuenta
 --   - El instructor ve lo que viene y lo de los últimos 30 días
 --
 -- Fallas de save_student_date y delete_student_date. 22023 con el hint invalid_kind, invalid_subject, subject_required,
--- invalid_day, invalid_note, invalid_private, consent_required, duplicate o too_many. Lo ajeno y lo que no existe contestan igual, 42501 con
--- el hint not_found
+-- invalid_day, invalid_note, invalid_private, notice_required, consent_required, duplicate o too_many. Lo ajeno y lo
+-- que no existe contestan igual, 42501 con el hint not_found. Con la bandera apagada, 0A000 con el hint feature_off
 --
 -- Es idempotente. Sin datos y sin drop de tablas. Se corre después de 20270122000006_support_and_people_fixes.sql. No edita
--- las migraciones anteriores. Para deshacerla, apagar la bandera basta. Quitar la tabla borra las fechas de los alumnos, así
--- que eso solo se hace a mano y con respaldo
+-- las migraciones anteriores. Para deshacerla basta apagar la bandera studentDates. Quitar las tablas borra las fechas de los
+-- alumnos y la constancia de su aceptación, así que eso solo se hace a mano y con respaldo. Si se hace, antes hay que quitar
+-- el disparador events_erase_clears_student_dates de events. Con el disparador puesto y sin las tablas, Borrar mis datos falla
 
 -- ===================================================================== Tabla
 create table if not exists public.student_dates (
@@ -124,17 +134,53 @@ begin
 end;
 $$;
 
+-- La bandera studentDates. Si el ajuste falta o no se entiende, cuenta como apagada
+create or replace function public.student_dates_enabled() returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_on boolean;
+begin
+  begin
+    select (value ->> 'studentDates')::boolean into v_on
+      from public.platform_settings where key = 'feature_flags';
+  exception when others then
+    v_on := false;
+  end;
+  return coalesce(v_on, false);
+end;
+$$;
+
+-- La versión del aviso de privacidad que cuenta que el instructor puede ver el nombre. Es PRIVACY_NOTICE_VERSION
+create or replace function public.privacy_notice_current() returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select '2026-12-22'::text
+$$;
+
+-- Si una cuenta aceptó el aviso vigente. Una versión más nueva también cuenta, por si la página se publica antes que su
+-- migración. Solo se comparan las que tienen forma de fecha, para que otro texto no pase por una versión posterior
+create or replace function public.privacy_notice_accepted(p_user uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.privacy_acceptances pa
+    where pa.user_id = p_user
+      and pa.notice_version ~ '^\d{4}-\d{2}-\d{2}[a-z]?$'
+      and pa.notice_version collate "C" >= public.privacy_notice_current() collate "C"
+  )
+$$;
+
 -- Las fechas que se pueden mostrar de unas materias. No comprueba quién pregunta, eso lo hace quien la llama, y por eso
 -- nadie la ejecuta por la API. El acceso vigente se lee igual que en instr_students
 create or replace function public.student_dates_shown(p_subjects uuid[], p_limit integer, p_offset integer)
 returns table (student_name text, subject_id uuid, subject_title text, kind text, day date, note text)
 language sql stable security definer set search_path = public, pg_temp as $$
-  -- El nombre completo solo se busca con la aceptación vigente. Sin ella a queda vacía y sale el alias
+  -- El nombre completo solo se busca con la aceptación vigente y con el aviso de privacidad vigente aceptado. Si falta
+  -- cualquiera de las dos, a queda vacía y sale el alias
   select coalesce(a.full_name, p.alias, 'Alumno'), s.id, s.title, d.kind, d.day, d.note
   from public.student_dates d
   join public.subjects s on s.id = d.subject_id
   left join public.profiles p on p.id = d.user_id
   left join public.student_dates_consents c on c.user_id = d.user_id and c.withdrawn_at is null
+    and public.privacy_notice_accepted(d.user_id)
   left join public.private_accounts a on a.user_id = c.user_id
   where d.subject_id = any (p_subjects)
     and not d.is_private
@@ -168,6 +214,9 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := public.student_dates_gate();
 begin
+  if not public.student_dates_enabled() then
+    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
+  end if;
   return query
     select d.id, d.kind, d.subject_id, s.title, d.day, d.note, d.is_private
     from public.student_dates d left join public.subjects s on s.id = d.subject_id
@@ -182,11 +231,15 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := public.student_dates_gate();
 begin
+  if not public.student_dates_enabled() then
+    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
+  end if;
   return (select c.accepted_at from public.student_dates_consents c where c.user_id = v_user and c.withdrawn_at is null);
 end;
 $$;
 
--- Retira la aceptación. Las fechas se quedan como están y salen con el alias. Repetirla no falla
+-- Retira la aceptación. Las fechas se quedan como están y salen con el alias. Repetirla no falla. Funciona también con la
+-- bandera apagada, porque retirar el permiso no puede depender de un ajuste
 create or replace function public.withdraw_student_dates_consent() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -213,6 +266,9 @@ declare
   v_before public.student_dates%rowtype;
   v_id uuid;
 begin
+  if not public.student_dates_enabled() then
+    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
+  end if;
   -- Una escritura a la vez por alumno, para que dos equipos no pasen juntos el tope. Es el candado de delete_my_data y de
   -- admin_delete_user, para que una fecha a medio guardar no sobreviva al borrado
   perform pg_advisory_xact_lock(hashtextextended('sync:' || v_user::text, 0));
@@ -255,7 +311,11 @@ begin
     raise exception 'Esa fecha ya está registrada' using errcode = '22023', hint = 'duplicate';
   end if;
 
-  -- Visible para un instructor. Hace falta la aceptación, la que ya está guardada o la que viene en esta llamada
+  -- Visible para un instructor. Primero el aviso de privacidad vigente, que es el que explica quién ve el nombre
+  if not p_private and p_subject is not null and not public.privacy_notice_accepted(v_user) then
+    raise exception 'Falta aceptar el aviso de privacidad vigente' using errcode = '22023', hint = 'notice_required';
+  end if;
+  -- Hace falta la aceptación, la que ya está guardada o la que viene en esta llamada
   v_needs_consent := not p_private and p_subject is not null
     and not coalesce(not v_before.is_private and v_before.subject_id = p_subject, false)
     and not exists (
@@ -286,6 +346,7 @@ begin
 end;
 $$;
 
+-- También funciona con la bandera apagada
 create or replace function public.delete_student_date(p_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -300,7 +361,8 @@ $$;
 
 -- ===================================================================== Borrar mis datos
 -- delete_my_data marca app.erasing_user y borra events, aunque la cuenta no tenga ninguno. Ese borrado, y solo ese, quita
--- todas las fechas de quien llama, también las privadas, y sus aceptaciones
+-- todas las fechas de quien llama, también las privadas. La aceptación vigente queda retirada en ese momento y las filas se
+-- conservan como constancia. No dicen de qué examen ni de qué materia. Se van con la cuenta, por la cascada de auth.users
 create or replace function public.student_dates_clear_on_erase() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -308,7 +370,8 @@ declare
 begin
   if v_user is not null and v_user = auth.uid()::text then
     delete from public.student_dates d where d.user_id = auth.uid();
-    delete from public.student_dates_consents c where c.user_id = auth.uid();
+    update public.student_dates_consents c set withdrawn_at = greatest(now(), c.accepted_at)
+      where c.user_id = auth.uid() and c.withdrawn_at is null;
   end if;
   return null;
 end;
@@ -331,6 +394,9 @@ begin
   if public.is_active_device() is not true then
     raise exception 'Este dispositivo no es el activo de la cuenta' using errcode = '42501';
   end if;
+  if not public.student_dates_enabled() then
+    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
+  end if;
   if p_subject is not null and not public.can_manage_subject(p_subject) then
     perform public.instr_deny();
   end if;
@@ -341,8 +407,8 @@ end;
 $$;
 
 -- ===================================================================== Las banderas que el panel cambia
--- La lista de 20270121000005_admin_settings_panel.sql más studentDates. Es una bandera solo de la app, ninguna función de
--- la base la lee. La página tiene la misma lista y una prueba las compara
+-- La lista de 20270121000005_admin_settings_panel.sql más studentDates, que también lee la base en
+-- student_dates_enabled. La página tiene la misma lista y una prueba las compara
 create or replace function public.admin_panel_flags() returns text[]
 language sql immutable set search_path = public, pg_temp as $$
   select array[
@@ -359,6 +425,9 @@ $$;
 -- instructor, solo con sesión, y cada una comprueba por dentro. Las ayudas no las llama nadie por la API
 revoke all on function public.student_dates_today() from public, anon, authenticated, service_role;
 revoke all on function public.student_dates_gate() from public, anon, authenticated, service_role;
+revoke all on function public.student_dates_enabled() from public, anon, authenticated, service_role;
+revoke all on function public.privacy_notice_current() from public, anon, authenticated, service_role;
+revoke all on function public.privacy_notice_accepted(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.student_dates_shown(uuid[], integer, integer) from public, anon, authenticated, service_role;
 revoke all on function public.student_dates_clear_on_erase() from public, anon, authenticated, service_role;
 revoke all on function public.admin_panel_flags() from public, anon, authenticated, service_role;
@@ -398,5 +467,6 @@ select
     and has_function_privilege('authenticated', 'public.instr_student_dates(uuid, integer, integer)', 'execute')
     as con_sesion_funciona,
   has_function_privilege('authenticated', 'public.student_dates_shown(uuid[], integer, integer)', 'execute')
+    or has_function_privilege('authenticated', 'public.privacy_notice_accepted(uuid)', 'execute')
     as la_ayuda_esta_abierta,
   'studentDates' = any (public.admin_panel_flags()) as bandera_en_el_panel;

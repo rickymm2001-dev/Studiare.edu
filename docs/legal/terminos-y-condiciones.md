@@ -1,6 +1,6 @@
 # Términos y condiciones
 
-Versión 2026-12-21. Última actualización, 21 de diciembre de 2026
+Versión 2026-12-22. Última actualización, 22 de diciembre de 2026
 
 > Borrador para revisión del abogado. Todavía no es el texto legal definitivo.
 
@@ -26,7 +26,7 @@ Studiare no garantiza que apruebes tus materias ni tus exámenes.
 
 En Studiare compras una clase, un bloque o una materia completa. Un bloque incluye sus clases y una materia incluye sus bloques.
 
-El precio vigente se muestra en pesos mexicanos antes de que pagues. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.
+El precio vigente se muestra en pesos mexicanos antes de que pagues y ya incluye los impuestos. No va en estos términos porque puede cambiar. El precio que viste al pagar es el que se te cobra.
 
 - Pago único. Cada compra es un solo pago. No se renueva ni se vuelve a cobrar.
 - Acceso de 12 meses. Toda compra da 12 meses de acceso al contenido que compraste y a las herramientas de estudio, contados desde que se activa tu acceso. Al terminar, el acceso se cierra y no se te cobra nada.
@@ -40,11 +40,11 @@ Si compraste cursos en studiare.mx antes de esta plataforma, trasladamos tu cuen
 
 ## Formas de pago
 
-Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Los procesa Stripe.
+Pagas con tarjeta, en efectivo en OXXO o por transferencia SPEI. Esos pagos los procesa Mercado Pago. Si tu carrito muestra los botones de Apple Pay o Google Pay, esos pagos los procesa Stripe.
 
 - Tarjeta. Tu acceso se activa en cuanto se confirma el pago.
 - OXXO y SPEI. Te damos una ficha o los datos de la transferencia, y tu acceso se activa cuando el pago llega. Si la ficha vence sin que pagues, no se te cobra nada y la compra no se activa.
-- No guardamos los datos de tu tarjeta. Viven en Stripe.
+- No guardamos los datos de tu tarjeta. Se quedan con quien procesa el pago.
 
 ## Facturas
 
@@ -67,13 +67,15 @@ Los créditos son un descuento que se gana al invitar a otras personas. Estas so
 
 - Un crédito vale un peso mexicano de descuento dentro de Studiare.
 - Solo sirven para pagar cursos o suscripciones dentro de la plataforma.
-- No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.
+- No son dinero ni un saldo que te debamos. No se pueden transferir a otra persona, ni cambiar por dinero, ni retirar.
 - Cada crédito vence a los 12 meses. Un crédito vencido ya no se puede usar.
-- Tu carrito te dice qué parte de cada compra puedes cubrir con créditos y si se juntan con un cupón. Lo que falte se paga en dinero.
+- Tu carrito te dice qué parte de cada compra puedes cubrir con créditos y si se juntan con un cupón. Cuando se juntan, primero se descuenta el cupón y después los créditos. Lo que falte se paga en dinero.
+- Si entre el cupón y los créditos cubres todo, tu total es cero. No pagas nada y recibes el mismo acceso que si hubieras pagado en dinero.
+- Lo que cubres con un cupón o con créditos no le da créditos a quien te invitó. Solo cuenta lo que pagas en dinero.
 - Ganas créditos cuando una persona que invitaste con tu enlace paga una compra. Recibes el equivalente al 10 % de lo que esa persona pagó en dinero. Los créditos se te entregan cuando terminan los 7 días naturales que esa persona tiene para pedir su devolución.
 - Si ese pago se devuelve, los créditos que originó se cancelan.
 - Una cuenta queda ligada al primer enlace con el que se creó, y eso no cambia. Un enlace que abras después de tener cuenta no cambia nada.
-- Si pagas parte de una compra con créditos y después se devuelve, aplica la política de devoluciones.
+- Si se devuelve una compra que pagaste toda o en parte con créditos, esos créditos regresan a tu cuenta como créditos, con la fecha de vencimiento que ya tenían, y nunca como dinero. En dinero solo se devuelve lo que pagaste en dinero.
 
 ## Devoluciones
 
@@ -82,6 +84,12 @@ Tienes 7 días naturales desde que se confirma tu pago para pedir la devolución
 Fuera de esa regla. [Pendiente del abogado. Qué reembolsos hay después de los 7 días]
 
 Si un cobro sale mal o no lo reconoces, escribe a [Pendiente de Ricardo. Correo de soporte] y lo revisamos.
+
+## Lo que Studiare paga a instructores y promotores
+
+Tu compra es con [Pendiente de Ricardo. Razón social del responsable], no con el instructor ni con quien te invitó. Tus dudas, tus devoluciones y tus facturas las atiende Studiare.
+
+Studiare tiene acuerdos aparte con sus instructores y sus promotores para pagarles una parte de las ventas. Esos pagos no te aplican a ti. No agregan ningún cobro al precio que viste ni te dan derecho a recibirlos.
 
 ## Cómo puedes usar la plataforma
 

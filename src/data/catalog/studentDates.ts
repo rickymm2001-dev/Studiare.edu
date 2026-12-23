@@ -2,10 +2,11 @@
 // para verse en todos sus equipos. Aquí se leen, se guardan y se borran con tres funciones de la base que toman la cuenta
 // de la sesión, nunca de lo que mande el navegador. La validación de verdad es la de la base.
 //
-// Nada lanza. Si el servidor todavía no tiene la migración, queda unavailable. No hay cola de sincronización. Sin conexión
+// Nada lanza. Si el servidor todavía no tiene la migración o tiene la bandera apagada, queda unavailable. No hay cola de sincronización. Sin conexión
 // se muestra lo último que se leyó, que se guarda en este equipo por cuenta, y no se puede guardar nada
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import {
   DaySchema,
   STUDENT_DATE_LIMITS,
@@ -52,13 +53,14 @@ export const STUDENT_DATE_PROBLEMS = [
   'invalid_day',
   'invalid_note',
   'invalid_private',
+  'notice_required',
   'consent_required',
   'duplicate',
   'too_many',
 ] as const;
 export type StudentDateProblem = (typeof STUDENT_DATE_PROBLEMS)[number];
 
-/** unavailable es que el servidor todavía no tiene estas funciones, o que esta copia no tiene nube */
+/** unavailable es que el servidor todavía no tiene estas funciones o las tiene apagadas, o que esta copia no tiene nube */
 export type StudentDatesFailure = SessionFailure | 'unavailable';
 export type StudentDatesResult =
   { ok: true; dates: StudentDate[] } | { ok: false; reason: StudentDatesFailure };
@@ -90,15 +92,18 @@ interface RpcReplyLike {
   status?: number;
 }
 
-/** PostgREST contesta 404 con PGRST202 si no encuentra la función, y Postgres 42883 */
-function isMissingFunction(reply: RpcReplyLike): boolean {
+/**
+ * PostgREST contesta 404 con PGRST202 si no encuentra la función, y Postgres 42883. Con la bandera studentDates apagada
+ * en el servidor las funciones contestan 0A000
+ */
+function isUnavailable(reply: RpcReplyLike): boolean {
   if (typeof reply.error !== 'object' || reply.error === null) return false;
   const { code } = reply.error as { code?: unknown };
-  return code === 'PGRST202' || code === '42883' || reply.status === 404;
+  return code === 'PGRST202' || code === '42883' || code === '0A000' || reply.status === 404;
 }
 
 function saveFailureOf(reply: RpcReplyLike): StudentDateSaveResult {
-  if (isMissingFunction(reply)) return { ok: false, reason: 'unavailable' };
+  if (isUnavailable(reply)) return { ok: false, reason: 'unavailable' };
   const { code, hint } = (reply.error ?? {}) as { code?: unknown; hint?: unknown };
   // Lo ajeno y lo que ya no existe llegan con el mismo código que otro equipo activo. El hint los distingue
   if (code === '42501' && hint === 'not_found') return { ok: false, reason: 'not_found' };
@@ -116,7 +121,7 @@ export async function loadMyStudentDates(cloud: StudentDatesCloud): Promise<Stud
     if (reply.error) {
       return {
         ok: false,
-        reason: isMissingFunction(reply) ? 'unavailable' : classifySessionError(reply.error),
+        reason: isUnavailable(reply) ? 'unavailable' : classifySessionError(reply.error),
       };
     }
     const parsed = z.array(RowSchema).safeParse(reply.data ?? []);
@@ -172,7 +177,7 @@ export async function loadNameConsent(cloud: StudentDatesCloud): Promise<NameCon
     if (reply.error) {
       return {
         ok: false,
-        reason: isMissingFunction(reply) ? 'unavailable' : classifySessionError(reply.error),
+        reason: isUnavailable(reply) ? 'unavailable' : classifySessionError(reply.error),
       };
     }
     const parsed = z.iso
@@ -182,6 +187,32 @@ export async function loadNameConsent(cloud: StudentDatesCloud): Promise<NameCon
     return parsed.success ? { ok: true, acceptedAt: parsed.data } : { ok: false, reason: 'failed' };
   } catch {
     return { ok: false, reason: 'failed' };
+  }
+}
+
+export type NoticeAcceptedResult = { ok: true; accepted: boolean } | { ok: false };
+
+/**
+ * Si la cuenta aceptó el aviso de privacidad vigente, o uno más nuevo. Es la regla de privacy_notice_accepted. La seguridad
+ * por fila deja leer solo las aceptaciones propias
+ */
+export async function loadNoticeAccepted(
+  cloud: Pick<SupabaseClient, 'from'>,
+): Promise<NoticeAcceptedResult> {
+  try {
+    const reply = await cloud.from('privacy_acceptances').select('notice_version');
+    if (reply.error) return { ok: false };
+    const parsed = z.array(z.object({ notice_version: z.string() })).safeParse(reply.data);
+    if (!parsed.success) return { ok: false };
+    return {
+      ok: true,
+      accepted: parsed.data.some(
+        ({ notice_version: version }) =>
+          /^\d{4}-\d{2}-\d{2}[a-z]?$/.test(version) && version >= PRIVACY_NOTICE_VERSION,
+      ),
+    };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -255,6 +286,12 @@ export function studentDateProblem(
 /** Si un instructor la puede ver. Una sin materia no es de ningún instructor, así que nadie más la ve */
 export const instructorSees = (date: Pick<StudentDate, 'isPrivate' | 'subjectId'>): boolean =>
   !date.isPrivate && date.subjectId !== null;
+
+/** Si para guardar hay que aceptar antes el aviso de privacidad vigente. También al corregir una que ya era visible */
+export const needsCurrentNotice = (
+  draft: Pick<StudentDateDraft, 'isPrivate' | 'subjectId'>,
+  noticeAccepted: boolean,
+): boolean => draft.isPrivate === false && draft.subjectId !== null && !noticeAccepted;
 
 /**
  * Si para guardar hay que aceptar antes que el instructor vea el nombre completo. La misma regla que save_student_date.
