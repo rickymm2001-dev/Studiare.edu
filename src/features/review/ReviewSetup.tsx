@@ -1,10 +1,9 @@
-// Qué quieres repasar (D-072, D-078). Arriba el modo y el botón de empezar con cuántas tarjetas
-// tocan. Mazos y ramas quedan plegados con un resumen, porque se cambian poco, y al abrirlos cada
-// mazo dice sus ramas y todos sus temas ya abiertos, sin un segundo pliegue (B4 del plan del cambio,
-// comentario 8). La última selección se recuerda en este dispositivo. Aquí solo se elige lo de esta
-// sesión. Los límites de cada día se leen aquí y se cambian en Ajustes del repaso, el único lugar de
-// cada ajuste (B3 del plan).
-import { Play } from 'lucide-react';
+// Antes de empezar a repasar (D-072, D-078). Primero el resumen de lo que toca, con un solo botón para empezar, y
+// debajo el avance del día. Elegir otra forma de repasar u otros mazos va aparte, porque se cambia poco. En el teléfono
+// los mazos quedan plegados con un resumen y al abrirlos cada mazo dice todos sus temas, sin un segundo pliegue
+// (comentario 8). La última selección se recuerda en este dispositivo. Los límites de cada día aquí solo se leen y se
+// cambian en Ajustes del repaso, el único lugar de cada ajuste (B3 del plan).
+import { Check, Repeat } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
@@ -12,18 +11,20 @@ import type { DailyCounters } from '@/engines/counters';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Card as CardEntity } from '@/data/schemas/decks';
 import type { TopicOutline } from '@/engines/deckTopics';
+import { MIN_NEW_SAMPLES_TO_MEASURE, type TimeEstimate } from '@/engines/dailyLoad';
 import { t } from '@/i18n/es-MX';
+import { reviewStudyText } from '@/i18n/reviewStudy';
+import { cn } from '@/ui/cn';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
-import { Button } from '@/ui/components/button';
-import { Card, CardHeader, CardTitle } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField } from '@/ui/components/field';
-import { SegmentedControl } from '@/ui/components/segmented';
 import { DeckTopics } from '../decks/DeckTopics';
 import { BranchTopicPicker } from '../shared/BranchTopicPicker';
 import { ALL_TOPICS } from '../shared/topics';
 import { loadSelection, saveSelection, type ReviewMode, type ReviewSelection } from './selection';
-import { CreamStat } from './SessionStatsCard';
+import { HowItWorks } from './HowItWorks';
+import { ReviewHero } from './ReviewHero';
 
 const MODES: readonly ReviewMode[] = ['today', 'due', 'new', 'topic'];
 
@@ -47,15 +48,16 @@ export function ReviewSetup({
   countFor,
   countersFor,
   leechCount,
+  times,
   limits,
   onOpenSettings,
   onStart,
 }: {
   /** Atajo para agregar un mazo, junto al título */
   addDeck?: ReactNode;
-  /** Plan de hoy en chico. Va en la columna de empezar, después de los contadores */
+  /** El avance del día. Va debajo del resumen de hoy */
   plan?: ReactNode;
-  /** Herramientas de atrasos. Van al final de la columna del botón de empezar */
+  /** Atrasadas y fechas de repaso. Van al final, después de elegir qué repasar */
   overdue?: ReactNode;
   cards: CardEntity[];
   deckNames: Map<string, string>;
@@ -65,10 +67,12 @@ export function ReviewSetup({
   topicOfCard: Map<string, string | null>;
   /** Cuántas tarjetas tocarían hoy con esta selección */
   countFor: (selection: ReviewSelection) => number;
-  /** Cuántas de esas son nuevas, de aprendizaje o programadas */
+  /** Cuántas de esas son nuevas, por aprender o por repasar */
   countersFor: (selection: ReviewSelection) => DailyCounters;
   /** Tarjetas que se olvidan una y otra vez, para avisar y llevar a Buscar tarjetas */
   leechCount: number;
+  /** Segundos por tarjeta, del ritmo del alumno o de referencia, para decir cuánto toma */
+  times: TimeEstimate;
   /** Límites diarios del alumno. Aquí solo se leen */
   limits: { newCardsPerDay: number; reviewsPerDay: number; unlimitedNewCards: boolean };
   /** Abre Ajustes del repaso, donde se cambian los límites */
@@ -153,108 +157,141 @@ export function ReviewSetup({
     ALL_TOPICS.length,
   );
 
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-      <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24">
-        {/* Lo que toca con esta selección, en celdas crema como las de Esta sesión (D-150) */}
-        {total > 0 ? (
-          <Card aria-label={text.countersLabel} className="grid grid-cols-3 gap-2.5 p-3 sm:p-4">
-            <CreamStat label={t.review.counters.new} value={counters.new.toLocaleString('es-MX')} />
-            <CreamStat
-              label={t.review.counters.learning}
-              value={counters.learning.toLocaleString('es-MX')}
-            />
-            <CreamStat
-              label={t.review.counters.review}
-              value={counters.review.toLocaleString('es-MX')}
-            />
-          </Card>
-        ) : null}
-        {plan}
-        <Card aria-labelledby="que-repasar" lift={false}>
-          <CardHeader className="mb-3 flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle id="que-repasar">{text.title}</CardTitle>
-            {addDeck}
-          </CardHeader>
-          <div className="flex flex-col gap-3">
-            {/* En el teléfono los modos ocupan dos renglones y cada uno se estira para llenar el suyo */}
-            <SegmentedControl
-              label={text.mode}
-              options={MODES.map((mode) => ({ value: mode, label: text.modes[mode] }))}
-              value={selection.mode}
-              onChange={(mode) => {
-                setSelection({ ...selection, mode });
-              }}
-              itemClassName="grow"
-            />
-            {selection.mode === 'topic' ? (
-              <p className="text-sm text-fg-muted">{text.topicHint}</p>
-            ) : null}
+  // En la columna de la derecha en computadora y al final en el teléfono, donde quedan plegados
+  const decksTitle = <span id="mazos-y-temas">{text.filters}</span>;
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Button
-                size="lg"
-                className="w-full sm:w-auto"
-                disabled={total === 0}
-                onClick={() => {
-                  saveSelection(selection, deckIds);
-                  onStart(selection);
-                }}
-              >
-                <Play aria-hidden />
-                {text.start(total)}
-              </Button>
-              {total === 0 ? <p className="text-sm text-fg-muted">{text.nothing}</p> : null}
-            </div>
-            {leechCount > 0 ? (
-              <p className="text-sm text-fg-muted">
-                {text.leeches(leechCount)}{' '}
-                <Link
-                  to={`${screenPath('explore')}?estado=sanguijuelas`}
-                  className="font-semibold text-primary-ink underline underline-offset-2"
-                >
-                  {text.seeLeeches}
-                </Link>
-              </p>
-            ) : null}
-            <p className="text-sm text-fg-muted">
-              {limits.unlimitedNewCards
-                ? panelText.limitsUnlimited(limits.reviewsPerDay)
-                : panelText.limits(limits.newCardsPerDay, limits.reviewsPerDay)}{' '}
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="font-semibold text-primary-ink underline underline-offset-2"
-              >
-                {panelText.change}
-              </button>
-            </p>
-          </div>
-        </Card>
-        {overdue}
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-5">
+        <ReviewHero
+          mode={selection.mode}
+          total={total}
+          counters={counters}
+          times={{
+            ...times,
+            // Es su ritmo solo si también está medido el de las nuevas, cuando hoy hay nuevas
+            measured:
+              times.measured &&
+              (counters.new === 0 || (times.newSamples ?? 0) >= MIN_NEW_SAMPLES_TO_MEASURE),
+          }}
+          hasDecks={selection.decks.size > 0}
+          onStart={() => {
+            saveSelection(selection, deckIds);
+            onStart(selection);
+          }}
+          onMode={(mode) => {
+            setSelection({ ...selection, mode });
+          }}
+        />
+        {plan}
       </div>
 
-      {desktop ? (
-        <Card aria-labelledby="mazos-y-temas" lift={false} className="flex min-w-0 flex-col">
-          <CardHeader className="mb-3 flex-row flex-wrap items-baseline justify-between gap-2">
-            <CardTitle id="mazos-y-temas">{text.filters}</CardTitle>
-            <span className="text-sm text-fg-muted">{filtersSummary}</span>
-          </CardHeader>
-          {/* La lista completa de temas es larga. Se desplaza dentro de la tarjeta para que el botón de
-              empezar y los modos no se vayan de la pantalla. Solo la tarjeta lleva el nombre, porque dos
-              regiones anidadas con el mismo nombre confunden al lector de pantalla */}
-          <div
-            tabIndex={0}
-            className="flex max-h-[calc(100dvh-15rem)] min-h-64 flex-col gap-3 overflow-y-auto pr-2"
+      <div className="flex min-w-0 flex-col gap-5">
+        <Card aria-labelledby="que-repasar" lift={false} className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle id="que-repasar">{text.title}</CardTitle>
+            {addDeck}
+          </div>
+          <fieldset className="min-w-0">
+            <legend className="sr-only">{text.mode}</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+              {MODES.map((mode) => {
+                const active = selection.mode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    aria-labelledby={`modo-${mode}`}
+                    aria-describedby={`modo-${mode}-que`}
+                    onClick={() => {
+                      setSelection({ ...selection, mode });
+                    }}
+                    className={cn(
+                      'flex min-h-14 items-center gap-3 rounded-md border px-3.5 py-2 text-left transition-colors',
+                      active
+                        ? 'border-indicator bg-primary-soft'
+                        : 'border-line bg-surface hover:border-line-strong hover:bg-muted',
+                    )}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span id={`modo-${mode}`} className="font-semibold">
+                        {text.modes[mode]}
+                      </span>
+                      <span id={`modo-${mode}-que`} className="text-sm text-fg-muted">
+                        {reviewStudyText.modes[mode]}
+                      </span>
+                    </span>
+                    <Check
+                      aria-hidden
+                      className={cn('size-5 shrink-0 text-primary-ink', !active && 'invisible')}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          {selection.mode === 'topic' ? (
+            <p className="text-sm leading-relaxed text-fg-muted">{text.topicHint}</p>
+          ) : null}
+          {desktop ? (
+            <section aria-labelledby="mazos-y-temas" className="border-t border-line pt-4">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-semibold">{decksTitle}</h3>
+                <span className="text-sm text-fg-muted">{filtersSummary}</span>
+              </div>
+              {/* La lista de temas puede ser larga. Se desplaza dentro para no estirar la pantalla. Lleva foco para
+                  poder moverla con el teclado */}
+              <div
+                tabIndex={0}
+                className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-sm pr-2"
+              >
+                {filtersBody}
+              </div>
+            </section>
+          ) : null}
+          <p className="border-t border-line pt-3 text-sm text-fg-muted">
+            {limits.unlimitedNewCards
+              ? panelText.limitsUnlimited(limits.reviewsPerDay)
+              : panelText.limits(limits.newCardsPerDay, limits.reviewsPerDay)}{' '}
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="font-semibold text-primary-ink underline underline-offset-2"
+            >
+              {panelText.change}
+            </button>
+          </p>
+        </Card>
+        {desktop ? null : (
+          <Disclosure
+            title={text.filters}
+            summary={filtersSummary}
+            defaultOpen={selection.decks.size === 0}
           >
             {filtersBody}
+          </Disclosure>
+        )}
+        {leechCount > 0 ? (
+          <div className="flex items-start gap-3 rounded-lg border border-line bg-surface p-4">
+            <Repeat aria-hidden className="mt-0.5 size-5 shrink-0 text-accent-ink" />
+            <div className="flex flex-col gap-1 text-sm">
+              <p className="font-semibold">{reviewStudyText.hard.title(leechCount)}</p>
+              <p className="text-fg-muted">{reviewStudyText.hard.body}</p>
+              <Link
+                to={`${screenPath('explore')}?estado=sanguijuelas`}
+                className="font-semibold text-primary-ink underline underline-offset-2"
+              >
+                {reviewStudyText.hard.link}
+              </Link>
+            </div>
           </div>
-        </Card>
-      ) : (
-        <Disclosure title={text.filters} summary={filtersSummary} defaultOpen={total === 0}>
-          {filtersBody}
+        ) : null}
+        {overdue}
+        <Disclosure title={reviewStudyText.how.title} summary={reviewStudyText.how.summary}>
+          <HowItWorks />
         </Disclosure>
-      )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Esta sesión, al lado de la tarjeta de repaso (D-150). Tres cifras en celdas crema, las hechas, las que
 // recordaste y las que fallaste, la frase del ritmo con los minutos activos reales y, cuando ya hay
-// con qué, cuánto falta a ese ritmo. Debajo siguen los tres contadores de Anki, que dicen qué queda de
-// la sesión, y el XP que acaba de ganar. Nada se inventa, todo sale de la propia sesión.
+// con qué, cuánto falta a ese ritmo. Debajo siguen los tres contadores, que dicen qué queda de la
+// sesión, y el XP que acaba de ganar. Nada se inventa, todo sale de la propia sesión.
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { t } from '@/i18n/es-MX';
@@ -78,7 +78,7 @@ export function SessionStatsCard({
   return (
     <Card aria-labelledby="esta-sesion" className="flex flex-col gap-3">
       <CardTitle id="esta-sesion">{text.title}</CardTitle>
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-3 gap-2">
         <CreamStat value={done.toLocaleString('es-MX')} label={text.done} />
         <CreamStat value={good.toLocaleString('es-MX')} label={text.good} tone="text-success" />
         <CreamStat value={again.toLocaleString('es-MX')} label={text.again} tone="text-danger" />
@@ -87,9 +87,9 @@ export function SessionStatsCard({
         {text.elapsed(Math.floor(elapsed / 60000))}
         {estimate !== null && remaining > 0 ? ` ${text.estimate(estimate)}` : ''}
       </p>
-      <ReviewCounters counters={counters} current={current} />
+      <ReviewCounters counters={counters} current={current} className="-mx-2" />
       {/* El XP va en el acento cálido (D-128). El verde queda para lo correcto */}
-      <span aria-live="polite" className="text-sm font-semibold text-accent-ink">
+      <span aria-live="polite" className="text-sm font-semibold text-accent-ink empty:hidden">
         {xpText}
       </span>
     </Card>

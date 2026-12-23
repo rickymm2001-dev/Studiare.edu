@@ -33,7 +33,7 @@ export function LeechPanel({
 }) {
   const text = t.review.leech;
   return (
-    <Card aria-labelledby="sanguijuela-titulo" tone="cream" className="w-full">
+    <Card aria-labelledby="sanguijuela-titulo" lift={false} className="w-full">
       <CardHeader>
         <CardTitle id="sanguijuela-titulo">{text.title}</CardTitle>
         <CardDescription>{text.body(lapses)}</CardDescription>
@@ -80,11 +80,11 @@ export function LeechPanel({
           <Kbd>1</Kbd> {text.keys.suspend}
           {canEdit ? (
             <>
-              {' · '}
+              {', '}
               <Kbd>2</Kbd> {text.keys.edit}
             </>
           ) : null}
-          {' · '}
+          {', '}
           <Kbd>{t.review.keys.space}</Kbd> {text.keys.keep}
         </KeyHint>
       </div>

@@ -72,7 +72,7 @@ const rating = (value: keyof typeof t.review.ratings) =>
   screen.getByRole('button', { name: new RegExp(`^${t.review.ratings[value]}`) });
 
 describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
-  it('lleva las pestañas, el avance y Esta sesión con cifras reales que suben al calificar', async () => {
+  it('lleva el avance y Esta sesión con cifras reales que suben al calificar', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
@@ -80,17 +80,13 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
       },
     });
     await start(typing, 3);
-    // Pestañas con Repasar activa y el avance a su derecha, con la barra debajo
-    const tabs = screen.getByRole('navigation', { name: t.studyTabs.label });
-    expect(within(tabs).getByRole('link', { name: t.studyTabs.review })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    // En la sesión no hay pestañas que distraigan. Arriba va solo el avance con su barra
+    expect(screen.queryByRole('navigation', { name: t.studyTabs.label })).toBeNull();
     expect(screen.getByText(t.review.progress(1, 3))).toBeVisible();
     const bar = screen.getByRole('progressbar', { name: t.review.progressLabel });
     expect(bar).toHaveAttribute('aria-valuenow', '0');
     expect(bar).toHaveAttribute('aria-valuemax', '3');
-    // El título de la pantalla sigue para el lector de pantalla, aunque arriba vayan las pestañas
+    // El título de la pantalla sigue para el lector de pantalla, aunque no se vea
     expect(
       screen.getByRole('heading', { level: 1, name: t.screens.review.title }),
     ).toBeInTheDocument();
@@ -100,11 +96,11 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
       within(stats).getByText(label).previousSibling as HTMLElement | null;
     expect(cell(t.review.sessionStats.done)).toHaveTextContent('0');
 
-    // La respuesta sale con su kicker y los cuatro botones llevan nombre, tecla e intervalo
+    // La respuesta sale con su título y los cuatro botones llevan nombre, tecla e intervalo
     await typing.click(screen.getByRole('button', { name: t.review.show }));
     expect(screen.getByText(t.review.answer)).toBeVisible();
-    expect(rating('again')).toHaveAccessibleName(/^Otra vez \[1\] en/);
-    expect(rating('good')).toHaveAccessibleName(/^Bien \[3\] en/);
+    expect(rating('again')).toHaveAccessibleName(/^Otra vez en \d/);
+    expect(rating('good')).toHaveAccessibleName(/^Bien en \d/);
     await typing.click(rating('good'));
 
     expect(await screen.findByText(t.review.progress(2, 3))).toBeVisible();
