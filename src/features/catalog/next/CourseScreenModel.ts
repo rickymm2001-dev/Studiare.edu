@@ -217,12 +217,6 @@ export function summarizeCart(ids: readonly string[], index: ProductIndex): Cart
   return { rows: list, totalMxn };
 }
 
-/** La unidad que abre desplegada. La que pide ?unidad= si existe, y si no la primera */
-export function initialUnitId(subject: StoreSubject, unitSlug: string | null): string | null {
-  const asked = unitSlug ? subject.blocks.find((block) => block.slug === unitSlug) : undefined;
-  return (asked ?? subject.blocks[0])?.id ?? null;
-}
-
 export type CourseScreenTab = 'syllabus' | 'instructor' | 'reviews';
 
 export function parseCourseTab(

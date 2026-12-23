@@ -5,7 +5,6 @@ import type { StoreBlock, StoreLesson, StoreSubject } from '@/data/catalog/store
 import {
   courseState,
   indexProducts,
-  initialUnitId,
   lessonState,
   parseCourseTab,
   productsCoveredBy,
@@ -250,14 +249,7 @@ describe('summarizeCart', () => {
   });
 });
 
-describe('unidad abierta y pestañas', () => {
-  it('abre la unidad pedida, y si no existe o no se pide, la primera', () => {
-    expect(initialUnitId(bio, 'unidad-b')).toBe(BIO.unitB);
-    expect(initialUnitId(bio, 'no-existe')).toBe(BIO.unitA);
-    expect(initialUnitId(bio, null)).toBe(BIO.unitA);
-    expect(initialUnitId({ ...bio, blocks: [] }, null)).toBeNull();
-  });
-
+describe('pestañas', () => {
   it('una pestaña desconocida o apagada abre Temario', () => {
     expect(parseCourseTab('instructor', ['syllabus', 'instructor'])).toBe('instructor');
     expect(parseCourseTab('instructor', ['syllabus'])).toBe('syllabus');

@@ -83,6 +83,12 @@ const ready = () => screen.findByRole('heading', { level: 1, name: 'Biología de
 const unitToggle = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const unit = (slug: string) =>
   document.querySelector<HTMLElement>(`[data-unit="${slug}"]`) as HTMLElement;
+const panelOf = (name: string) =>
+  document.getElementById(unitToggle(name).getAttribute('aria-controls') ?? '') as HTMLElement;
+const UNITS = ['La célula', 'El núcleo', 'El tejido'];
+const openUnits = (...names: string[]) => {
+  for (const name of names) fireEvent.click(unitToggle(name));
+};
 const lessonRow = (id: string) =>
   document.querySelector<HTMLElement>(`[data-lesson="${id}"]`) as HTMLElement;
 const cartBox = () => screen.getByRole('complementary', { name: text.cart.title });
@@ -232,55 +238,88 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
 });
 
 describe('Ficha nueva de un curso, unidades y clases', () => {
-  it('lista las unidades con su título real, la primera desplegada y las demás plegadas', async () => {
+  it('lista las unidades con su título real, todas plegadas, con la línea que lo explica', async () => {
     open();
     await ready();
     expect(screen.getByRole('heading', { level: 2, name: text.units.title })).toBeVisible();
+    expect(screen.getByText(text.units.note)).toBeVisible();
     // Cada unidad dice cuánto suman sus clases. La que no tiene clases no dice nada
+    const hint = `${text.units.showHint.click}${text.units.showHint.touch}`;
     expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
-      `La célula · ${minutes(2400)}`,
-      `El núcleo · ${minutes(600)}`,
-      'El tejido',
+      `La célula · ${minutes(2400)}${hint}`,
+      `El núcleo · ${minutes(600)}${hint}`,
+      `El tejido${hint}`,
     ]);
+    for (const name of UNITS) {
+      expect(unitToggle(name)).toHaveAttribute('aria-expanded', 'false');
+      expect(panelOf(name)).not.toBeVisible();
+    }
+  });
+
+  it.each([
+    ['con ?unidad=', '/cursos/biologia-de-prueba?unidad=unidad-b', {}],
+    ['con una unidad que no existe', '/cursos/biologia-de-prueba?unidad=no-existe', {}],
+    [
+      'con el curso ya comprado',
+      '/cursos/biologia-de-prueba',
+      { loadAccess: withAccess(grant({})) },
+    ],
+    ['dentro de la tienda', '/cursos/biologia-de-prueba', { embedded: true }],
+  ])('%s todas las unidades nacen cerradas', async (_case, entry, props) => {
+    open(props, entry);
+    await screen.findByRole('button', { name: /^La célula/ });
+    for (const name of UNITS) expect(unitToggle(name)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('al volver a la página las unidades están cerradas otra vez', async () => {
+    const view = open();
+    await ready();
+    openUnits('La célula');
+    view.unmount();
+    open();
+    await ready();
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('cada unidad se abre y se cierra con su botón, cambia la pista y no cierra las demás', async () => {
+    open();
+    await ready();
+    const hintOf = (name: string) => unitToggle(name).querySelector('[data-unit-hint]');
+    expect(hintOf('La célula')).toHaveTextContent(text.units.showHint.click);
+    expect(hintOf('La célula')).toHaveTextContent(text.units.showHint.touch);
+    openUnits('La célula');
     expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
-    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'false');
-    const panel = document.getElementById(
-      unitToggle('La célula').getAttribute('aria-controls') ?? '',
-    );
-    expect(panel).toBeVisible();
+    expect(hintOf('La célula')).toHaveTextContent(text.units.hideHint.click);
+    expect(panelOf('La célula')).toBeVisible();
     expect(
-      within(panel as HTMLElement)
+      within(panelOf('La célula'))
         .getAllByRole('listitem')
         .map((item) => item.dataset.lesson),
     ).toEqual([BIO.lesson1, BIO.lesson2, BIO.lesson3, BIO.lesson4]);
-    const closed = document.getElementById(
-      unitToggle('El núcleo').getAttribute('aria-controls') ?? '',
-    );
-    expect(closed).not.toBeVisible();
-  });
-
-  it('?unidad= abre esa unidad, y se pliega y despliega con su botón', async () => {
-    open({}, '/cursos/biologia-de-prueba?unidad=unidad-b');
-    await ready();
+    openUnits('El núcleo');
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
+    openUnits('La célula');
     expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'false');
-    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(unitToggle('La célula'));
-    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
-    // Abrir una no cierra la otra
-    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(unitToggle('El núcleo'));
-    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'false');
+    expect(panelOf('La célula')).not.toBeVisible();
   });
 
-  it('una unidad que no existe en ?unidad= abre la primera', async () => {
-    open({}, '/cursos/biologia-de-prueba?unidad=no-existe');
+  it('el control de cada unidad es un botón nativo que recibe el foco del teclado', async () => {
+    open();
     await ready();
-    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
+    const toggle = unitToggle('La célula');
+    // Un button nativo responde a Enter y a la barra espaciadora sin código propio
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle).toHaveAttribute('type', 'button');
+    expect(toggle).not.toHaveAttribute('tabindex');
+    toggle.focus();
+    expect(toggle).toHaveFocus();
   });
 
   it('agregar una clase la guarda en el carrito, lo anuncia y el renglón dice En tu carrito con el foco', async () => {
     open();
     await ready();
+    openUnits('La célula');
     fireEvent.click(addLesson('Clase dos'));
     expect(readCart()).toEqual([BIO.lesson2Product]);
     const row = lessonRow(BIO.lesson2);
@@ -310,6 +349,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
   it('cada clase y cada unidad que se vende dice su precio antes de agregarla, y lo que ya está en el carrito no', async () => {
     open();
     await ready();
+    openUnits('La célula');
     const priceOf = (node: HTMLElement) => node.querySelector('[data-row-price]');
     expect(priceOf(lessonRow(BIO.lesson2))).toHaveTextContent(price(KIT_PRICES.lesson));
     const unitHead = addUnit('El núcleo').closest('div');
@@ -339,6 +379,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     addToCart(BIO.lesson3Product);
     open();
     await ready();
+    openUnits('La célula');
     const status = lessonRow(BIO.lesson3).querySelector<HTMLElement>('[data-in-cart]');
     expect(status).toHaveTextContent(text.units.inCart);
     expect(status).not.toHaveFocus();
@@ -350,6 +391,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     addToCart(BIO.lesson5Product);
     open();
     await ready();
+    openUnits('La célula');
     fireEvent.click(addUnit('La célula'));
     expect(readCart()).toEqual([BIO.lesson5Product, BIO.unitAProduct]);
     expect(
@@ -369,6 +411,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     addToCart(BIO.unitBProduct);
     open();
     await ready();
+    openUnits('La célula');
     fireEvent.click(buyCourse());
     expect(readCart()).toEqual([CHEM.lessonProduct, BIO.courseProduct]);
     expect(
@@ -384,6 +427,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
   it('la clase de muestra lleva a verla y la que no se vende suelta dice con qué sí', async () => {
     open();
     await ready();
+    openUnits('La célula');
     expect(
       within(lessonRow(BIO.lesson1)).getByRole('link', {
         name: text.units.sampleLabel('Clase uno'),
@@ -393,13 +437,14 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(lessonRow(BIO.lesson4)).toHaveTextContent(text.units.onlyWithUnit);
     expect(within(lessonRow(BIO.lesson4)).queryByRole('button')).toBeNull();
     expect(unit('unidad-c')).toHaveTextContent(text.units.onlyWithCourse);
-    fireEvent.click(unitToggle('El tejido'));
+    openUnits('El tejido');
     expect(unit('unidad-c')).toHaveTextContent(text.units.unitEmpty);
   });
 
   it('con el curso ya comprado no ofrece agregar nada, y cada clase lleva a abrirla', async () => {
     open({ loadAccess: withAccess(grant({})) });
     await ready();
+    openUnits('La célula');
     expect(screen.queryByRole('button', { name: /Agregar|Comprar/ })).toBeNull();
     expect(screen.getByText(text.units.ownedCourse)).toBeVisible();
     expect(unit('unidad-a')).toHaveTextContent(text.units.ownedUnit);
@@ -418,6 +463,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
       ),
     });
     await ready();
+    openUnits('La célula');
     expect(buyCourse()).toBeVisible();
     expect(addUnit('La célula')).toBeVisible();
     expect(unit('unidad-b')).toHaveTextContent(text.units.ownedUnit);
@@ -434,6 +480,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     }
     open();
     await ready();
+    openUnits('La célula');
     fireEvent.click(addLesson('Clase dos'));
     expect(readCart()).toHaveLength(CART_MAX_LINES);
     expect(within(lessonRow(BIO.lesson2)).getByRole('alert')).toHaveTextContent(
@@ -516,6 +563,7 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
   it('se actualiza al agregar desde el temario, con un renglón por tipo', async () => {
     open();
     await ready();
+    openUnits('La célula');
     fireEvent.click(addLesson('Clase dos'));
     fireEvent.click(addUnit('El núcleo'));
     const table = within(cartBox()).getByRole('table');
@@ -682,6 +730,7 @@ describe('Ficha nueva de un curso, duración y ahorro', () => {
       ),
     });
     await ready();
+    openUnits('La célula');
     expect(lessonRow(BIO.lesson2).querySelector('[data-lesson-duration]')).toHaveTextContent(
       '18 min',
     );
@@ -697,6 +746,7 @@ describe('Ficha nueva de un curso, duración y ahorro', () => {
       ),
     });
     await ready();
+    openUnits('La célula');
     expect(lessonRow(BIO.lesson2).querySelector('[data-lesson-duration]')).toBeNull();
     expect(lessonRow(BIO.lesson3).querySelector('[data-lesson-duration]')).not.toBeNull();
     // La unidad suma las otras tres clases y avisa que el total no está completo
