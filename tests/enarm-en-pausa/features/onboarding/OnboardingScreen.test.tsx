@@ -136,10 +136,9 @@ describe('entrar con el código del correo', () => {
     expect(usePreferences.getState().sessionUserId).toBeNull();
     expect(fake.accountUpdates).toEqual([]);
     expect(fake.acceptances).toEqual([]);
-    const alias = screen.getByLabelText(t.onboarding.alias);
-    expect(alias).toHaveValue('');
+    // Completa tu registro ya no pide el alias. El perfil conserva el que tiene
+    expect(screen.queryByLabelText(t.onboarding.alias)).toBeNull();
 
-    await typing.type(alias, 'Ana');
     await typing.click(screen.getByLabelText(t.accounts.signup.adultAccept(18)));
     await typing.click(screen.getByLabelText(t.onboarding.privacyAccept));
     await typing.click(screen.getByRole('button', { name: t.accounts.completeSignup.save }));
