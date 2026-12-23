@@ -20,7 +20,8 @@
 //   - Un aviso que no entendemos se contesta con 200 para que no insista. Si Mercado Pago no contesta la
 //     consulta se responde 502, y si la base falla 500, para que lo reintente. Reintentar es seguro
 //   - Lo que se guarda del recurso en payment_webhook_events va sin los datos del pagador
-//   - Un pago del carrito de cursos (referencia cart:<compra> o metadata mode course_cart) no va a
+//   - Un pago del carrito de cursos (referencia cart_<compra>, la vieja cart:<compra> o metadata
+//     mode course_cart) no va a
 //     apply_charge. Se lee una sola vez y lo atiende handleMercadoPagoCartPayment (courseCartMercadoPago.ts) si
 //     es de una preferencia de antes. Desde el 17 de diciembre de 2026 el carrito usa la API de Orders y su
 //     aviso llega por el tema order, que atiende handleMercadoPagoCartOrder
@@ -485,12 +486,51 @@ export async function getFromMercadoPago(
 export async function mercadoPagoFailure(reply: Response): Promise<string> {
   const body = asRecord(await reply.json().catch(() => ({})));
   const parts = [`estado ${String(reply.status)}`];
-  const code = asString(body.error);
+  const code = safeDetail(body.error);
   if (code) parts.push(`código ${code}`);
   const causes = asArray(body.cause)
     .map((cause) => idOf(asRecord(cause).code))
     .filter((cause) => cause !== null);
   if (causes.length > 0) parts.push(`causa ${causes.join(' ')}`);
+  return parts.join(', ');
+}
+
+/**
+ * Un texto de Mercado Pago para el registro. En una línea, sin nada con forma de correo ni de llave y recortado. Se
+ * limpia antes de recortar, para que no quede medio correo
+ */
+function safeDetail(value: unknown, max = 120): string | null {
+  const clean = (idOf(value) ?? '')
+    .replace(/[^\s"'<>(),;]+(?:@|%40)[^\s"'<>(),;]+/gi, '[correo]')
+    .replace(/\b(?:APP_USR|TEST)-[\w-]+/g, '[llave]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean === '' ? null : clean.slice(0, max);
+}
+
+/**
+ * Por qué la API de Orders rechazó una petición, en una línea. Contesta errors con code, message y details, y si
+ * contesta con la forma de las otras API se leen su código y su mensaje
+ */
+export async function mercadoPagoOrderFailure(reply: Response): Promise<string> {
+  const general = reply.clone();
+  const body = asRecord(await reply.json().catch(() => ({})));
+  const parts = [await mercadoPagoFailure(general)];
+  const errors = asArray(body.errors).slice(0, 5);
+  for (const item of errors) {
+    const error = asRecord(item);
+    const details = asArray(error.details)
+      .map((detail) => (typeof detail === 'string' ? detail : JSON.stringify(detail)))
+      .join(' ');
+    const line = [
+      safeDetail(error.code, 60),
+      safeDetail(error.message),
+      safeDetail(asString(error.details) ?? details),
+    ].filter((part) => part !== null);
+    if (line.length > 0) parts.push(`error ${line.join(' | ')}`);
+  }
+  const message = errors.length === 0 ? safeDetail(body.message) : null;
+  if (message !== null) parts.push(`mensaje ${message}`);
   return parts.join(', ');
 }
 

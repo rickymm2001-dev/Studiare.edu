@@ -170,7 +170,7 @@ const order = (extra: Record<string, unknown> = {}) => ({
   type: 'online',
   status: 'processed',
   status_detail: 'accredited',
-  external_reference: `cart:${CHECKOUT}`,
+  external_reference: `cart_${CHECKOUT}`,
   total_amount: '360.00',
   total_paid_amount: '360.00',
   currency: 'MXN',
@@ -751,7 +751,7 @@ describe('una compra de Mercado Pago', () => {
   it('una order de otra compra no liquida nada', async () => {
     const r = await run({
       service: { course_payment_recheck_target: mpTarget() },
-      net: mpRoute({ external_reference: `cart:${OTHER}` }),
+      net: mpRoute({ external_reference: `cart_${OTHER}` }),
     });
     expect(r.response.status).toBe(502);
     expect(r.body).toEqual({ error: 'provider' });

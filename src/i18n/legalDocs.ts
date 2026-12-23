@@ -138,7 +138,7 @@ const privacy: LegalDoc = {
       ],
       bullets: [
         'Supabase, que aloja la base de datos, el inicio de sesión, los archivos de los cursos y las funciones del servidor. Guarda lo que se explica arriba, como tu correo, tus compras y tu avance.',
-        'Mercado Pago, que procesa los pagos con tarjeta, OXXO y SPEI. Recibe qué compras, el monto y el identificador de la compra, y lo que escribes en su página de pago, como tu correo y los datos de tu tarjeta. Trata esos datos también con su propio aviso de privacidad.',
+        'Mercado Pago, que procesa los pagos con tarjeta, OXXO y SPEI. Recibe tu correo, qué compras, el monto y el identificador de la compra, y lo que escribes en su página de pago, como los datos de tu tarjeta. Trata esos datos también con su propio aviso de privacidad.',
         'Stripe, que procesa los pagos con Apple Pay y Google Pay cuando están disponibles. Recibe tu correo y el identificador de tu cuenta para ligar el pago, y los datos de pago que le entrega tu billetera. Stripe también usa señales de tu aparato para prevenir fraude.',
         'Bunny, que guarda y entrega los videos. Recibe los datos técnicos de tu conexión, como la dirección IP, para entregarte el video. La marca de agua con tu correo se pone en tu pantalla, encima del reproductor.',
         'Resend, que envía los correos de la plataforma. Recibe tu correo y el texto de cada correo. No medimos si los abres ni si das clic.',
