@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// Configuración (lámina 11). Nada cambia hasta Guardar cambios, cerrar con cambios avisa, la regalía se revisa antes de
+// Configuración (lámina 11). Nada cambia hasta Guardar cambios, salir del panel con cambios avisa, la regalía se revisa antes de
 // guardar y, si algo falla, lo que sí quedó deja de contar. Los nombres y los porcentajes de aquí son inventados
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, Link, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import type { RoyaltyShare, SalesInsightsApi } from '@/data/admin/sales/types';
@@ -13,8 +14,10 @@ import { t } from '@/i18n/es-MX';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { CardNestingContext } from '@/ui/components/cardNesting';
 import { fail, ok } from '../courseAdminFakeApi';
-import { SettingsDrawer } from './SettingsDrawer';
+import { SettingsScreen } from './SettingsScreen';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -92,15 +95,25 @@ const fakeSales = () => ({
 });
 
 async function show(sales = fakeSales()) {
-  const onClose = vi.fn<() => void>();
   const recount = vi.fn<() => void>();
-  render(
+  const tree = (visit: number) => (
     <RecountContext value={recount}>
-      <SettingsDrawer open onClose={onClose} sales={sales} />
-    </RecountContext>,
+      <CardNestingContext value={{ title: text.title, visit, page: true }}>
+        <SettingsScreen sales={sales} />
+      </CardNestingContext>
+    </RecountContext>
   );
+  const view = render(tree(1));
   await screen.findByRole('checkbox', { name: emails.switchLabel });
-  return { onClose, recount, sales, user: userEvent.setup() };
+  return {
+    recount,
+    sales,
+    user: userEvent.setup(),
+    /** Se fue a otro apartado y regresó. El marco deja puesta la pantalla y solo cuenta la visita */
+    comeBack: () => {
+      view.rerender(tree(2));
+    },
+  };
 }
 
 beforeEach(() => {
@@ -120,9 +133,8 @@ afterEach(() => {
 const button = (name: string) => screen.getByRole('button', { name });
 const pct = (n: number) => screen.getByRole('textbox', { name: royalty.pctOf(n) });
 const part = (n: number) => screen.getByRole('textbox', { name: royalty.nameOf(n) });
-const opened = () => screen.getByRole('dialog', { name: text.title });
 
-describe('SettingsDrawer', () => {
+describe('SettingsScreen', () => {
   it('cuenta los cambios y nada se guarda hasta Guardar cambios', async () => {
     const cloud = fakeCloud();
     const { user, recount, sales } = await show();
@@ -145,30 +157,71 @@ describe('SettingsDrawer', () => {
     expect(button(text.save)).toBeDisabled();
   });
 
-  it('cerrar con cambios avisa, deja quedarse y, si se sale, no guarda nada', async () => {
+  it('ir a otro apartado no pierde el borrador. Salir de Administración avisa y, si se sale, no guarda nada', async () => {
     const cloud = fakeCloud();
-    const { user, onClose } = await show();
-    await user.click(button(registration.openAction));
-    await user.click(button(text.close));
-    expect(onClose).not.toHaveBeenCalled();
-    const ask = within(screen.getByRole('alertdialog', { name: text.leaveTitle }));
-    await user.click(ask.getByRole('button', { name: text.stay }));
+    const user = userEvent.setup();
+    const { admin, adminSettings } = panelsNav.paths;
+    const router = createMemoryRouter(
+      [
+        {
+          path: `${admin}/*`,
+          element: (
+            <>
+              <Link to={admin}>Inicio del panel</Link>
+              <Link to="/">Fuera del panel</Link>
+              <SettingsScreen sales={fakeSales()} />
+            </>
+          ),
+        },
+        { path: '/', element: <p>Otra parte de la app</p> },
+      ],
+      { initialEntries: [adminSettings] },
+    );
+    render(<RouterProvider router={router} />);
+    await user.click(await screen.findByRole('button', { name: registration.openAction }));
+    await user.click(screen.getByRole('link', { name: 'Inicio del panel' }));
+    expect(router.state.location.pathname).toBe(admin);
     expect(screen.getByText(text.pending(1))).toBeVisible();
-    await user.click(button(text.close));
-    await user.click(button(text.leave));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('link', { name: 'Fuera del panel' }));
+    expect(await screen.findByText(text.leaveTitle)).toBeVisible();
+    await user.click(button(text.stay));
+    expect(screen.getByText(text.pending(1))).toBeVisible();
+    await user.click(screen.getByRole('link', { name: 'Fuera del panel' }));
+    await user.click(await screen.findByRole('button', { name: text.leave }));
+    expect(await screen.findByText('Otra parte de la app')).toBeVisible();
     expect(cloud.writes).toEqual([]);
+  });
+
+  it('al regresar vuelve a leer, pero con un borrador a medias deja el borrador', async () => {
+    const cloud = fakeCloud();
+    const { comeBack, user, sales } = await show();
+    await user.click(button(registration.openAction));
+    cloud.settings.email_delivery = { enabled: true, paused: [] };
+    comeBack();
+    await waitFor(() => {
+      expect(sales.royalty).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText(text.pending(1))).toBeVisible();
+    cleanup();
+    cloud.settings.email_delivery = { enabled: false, paused: [] };
+    const again = await show();
+    cloud.settings.email_delivery = { enabled: true, paused: [] };
+    again.comeBack();
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: emails.switchLabel })).toBeChecked();
+    });
+    expect(screen.getByText(text.nothingToSave)).toBeVisible();
   });
 
   it('dice dónde se cambian las funciones y las reglas', async () => {
     fakeCloud();
     await show();
-    expect(within(opened()).getByText(adminSettingsText.drawerPointer)).toBeVisible();
+    expect(screen.getByText(adminSettingsText.drawerPointer)).toBeVisible();
   });
 
-  it('trae el aviso para todos, que se guarda por su lado y no cuenta como cambio del cajón', async () => {
+  it('trae el aviso para todos, que se guarda por su lado y no cuenta como cambio de Configuración', async () => {
     const cloud = fakeCloud();
-    const { user, onClose } = await show();
+    const { user } = await show();
     const card = within(await screen.findByRole('region', { name: notice.title }));
     await user.type(await card.findByLabelText(notice.textLabel), 'Mantenimiento a las 10');
     expect(screen.getByText(text.nothingToSave)).toBeInTheDocument();
@@ -176,8 +229,6 @@ describe('SettingsDrawer', () => {
     expect(await card.findByText(notice.savedOff)).toBeInTheDocument();
     expect(cloud.rpcs).toContain('admin_set_site_notice');
     expect(cloud.writes).toEqual([]);
-    await user.click(button(text.close));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('sin la función del aviso en el servidor, la tarjeta dice que llega con la próxima actualización y lo demás sirve', async () => {
@@ -187,13 +238,6 @@ describe('SettingsDrawer', () => {
     expect(await card.findByText(openingToolsText.unavailable)).toBeInTheDocument();
     expect(card.queryByLabelText(notice.textLabel)).toBeNull();
     expect(screen.getByRole('checkbox', { name: emails.switchLabel })).toBeEnabled();
-  });
-
-  it('sin cambios se cierra de una vez', async () => {
-    fakeCloud();
-    const { user, onClose } = await show();
-    await user.click(button(text.close));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('la regalía se suma al escribirla y se guarda con sus partes', async () => {
@@ -269,8 +313,8 @@ describe('SettingsDrawer', () => {
   });
 
   it('sin la nube lo dice y deja reintentar', async () => {
-    render(<SettingsDrawer open onClose={vi.fn()} sales={fakeSales()} />);
-    const retry = await within(opened()).findByRole('button', { name: /de nuevo|Reintentar/ });
+    render(<SettingsScreen sales={fakeSales()} />);
+    const retry = await screen.findByRole('button', { name: /de nuevo|Reintentar/ });
     fakeCloud();
     await userEvent.setup().click(retry);
     await waitFor(() => {

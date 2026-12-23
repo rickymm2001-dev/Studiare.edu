@@ -3,7 +3,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { t } from '@/i18n/es-MX';
-import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -155,26 +154,23 @@ test.describe('axe en pantallas de la alumna', () => {
 
 test.describe('axe en los tableros', () => {
   const { adminPanels, adminDrawers } = panelsNav;
-  for (const id of [...Object.values(adminPanels), ...Object.values(adminDrawers)]) {
-    test(`/admin#${id} no tiene violaciones serias`, async ({
-      page,
-      cloud,
-      courses,
-      adminServers,
-    }) => {
+  for (const path of [
+    panelsNav.paths.admin,
+    ...[...Object.values(adminPanels), ...Object.values(adminDrawers)].map(
+      (id) => `${panelsNav.paths.admin}/${id}`,
+    ),
+  ]) {
+    test(`${path} no tiene violaciones serias`, async ({ page, cloud, courses }) => {
       await signIn(page, cloud, courses, ADMIN, 'admin');
-      await page.goto(`${panelsNav.paths.admin}#${id}`);
-      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
-      await expect(page.locator('h1').filter({ hasText: boardsText.admin.title })).toBeVisible();
-      await expect
-        .poll(() => adminServers.money.callsTo('admin_sales_series').length)
-        .toBeGreaterThan(0);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
-      await expectNoSeriousViolations(page, `/admin#${id}`);
+      await expectNoSeriousViolations(page, path);
     });
   }
   for (const path of [
-    ...Object.values(panelsNav.instructorPanels).map((id) => `${panelsNav.paths.instructor}#${id}`),
+    panelsNav.paths.instructor,
+    ...Object.values(panelsNav.instructorPanels).map((id) => `${panelsNav.paths.instructor}/${id}`),
     `${panelsNav.paths.instructor}/materias/${IDS.subjectOne}#clase-${IDS.lessonMain}`,
   ]) {
     test(`${path} no tiene violaciones serias`, async ({ page, context, cloud, courses }) => {

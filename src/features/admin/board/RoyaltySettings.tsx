@@ -1,4 +1,4 @@
-// Regalía de la plataforma, dentro del cajón de Configuración. Qué parte de las ventas de cada instructor se queda la
+// Regalía de la plataforma, en Configuración. Qué parte de las ventas de cada instructor se queda la
 // plataforma y entre quiénes se reparte. Queda en borrador hasta Guardar cambios
 import { Plus, Trash2 } from 'lucide-react';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';

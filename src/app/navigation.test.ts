@@ -357,13 +357,15 @@ describe('menú de pregrado, replanteo', () => {
     expect(paths.filter((path) => path in MOVED_PANELS)).toEqual([]);
   });
 
-  it('el Panel del instructor sigue activo en la página de un curso, y Administración solo en la suya', () => {
+  it('cada panel sigue activo en sus apartados, y Administración no en Datos de demostración', () => {
     const course = panelsLaneText.instructor.subjectPath('curso-uno');
     const instructor = navFor('instructor', 'pregrado');
     expect(isAccountActive(instructor, panelsNav.paths.instructor)).toBe(true);
     expect(isAccountActive(instructor, course)).toBe(true);
     const admin = published('admin');
     expect(isAccountActive(admin, panelsNav.paths.admin)).toBe(true);
+    expect(isAccountActive(admin, panelsNav.paths.adminCourses)).toBe(true);
+    expect(isAccountActive(admin, panelsNav.paths.adminSettings)).toBe(true);
     expect(isAccountActive(admin, screenPath('demoData'))).toBe(false);
   });
 

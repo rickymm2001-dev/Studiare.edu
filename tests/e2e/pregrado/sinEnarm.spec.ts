@@ -3,6 +3,7 @@
 // falla si alguna palabra del ENARM se ve o se lee con un lector de pantalla. La página de registro anticipado queda
 // fuera, porque Ricardo pidió que pregunte por la residencia. Todas las cuentas son inventadas
 import type { Page } from '@playwright/test';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { t } from '@/i18n/es-MX';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -57,9 +58,17 @@ const PATHS = {
     '/encuesta',
     '/medico/banco',
   ],
-  instructor: ['/instructor', COURSE, '/configuracion'],
+  instructor: [
+    '/instructor',
+    ...Object.values(panelsNav.instructorPanels).map((id) => `/instructor/${id}`),
+    COURSE,
+    '/configuracion',
+  ],
   admin: [
     '/admin',
+    ...[...Object.values(panelsNav.adminPanels), ...Object.values(panelsNav.adminDrawers)].map(
+      (id) => `/admin/${id}`,
+    ),
     COURSE,
     '/admin/banco',
     '/admin/calibracion',

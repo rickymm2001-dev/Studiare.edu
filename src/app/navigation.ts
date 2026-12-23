@@ -249,13 +249,18 @@ const studentMain: readonly MainNavItem[] = [
 const adminGroup: NavGroup = {
   label: t.navItems.admin,
   items: [
-    // En pregrado toda la administración es una sola pantalla con paneles. Las entradas sueltas son las del ENARM
+    // En pregrado toda la administración es una entrada y sus apartados van en el menú de adentro. Las entradas sueltas
+    // son las del ENARM. Lleva end porque Datos de demostración también cuelga de /admin y tiene la suya
     {
       path: panelsNav.paths.admin,
       label: panelsNav.admin.nav,
       icon: SlidersHorizontal,
       flag: 'courseArea',
       end: true,
+      alsoActive: [
+        ...Object.values(panelsNav.adminPanels),
+        ...Object.values(panelsNav.adminDrawers),
+      ].map((id) => `${panelsNav.paths.admin}/${id}`),
     },
     {
       path: screenPath('adminUsers'),
@@ -473,12 +478,12 @@ export function isAccountActive(nav: RoleNav, pathname: string): boolean {
 
 /**
  * La sección está activa en su ruta, en las que cuelgan de ella y en las que declara, como Mazos
- * dentro de Repasar. Con end solo cuenta la ruta exacta
+ * dentro de Repasar. Con end de la suya solo cuenta la ruta exacta
  */
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
-  if (item.end) return pathname === item.path;
   const within = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
-  return within(item.path) || (item.alsoActive ?? []).some(within);
+  const own = item.end ? pathname === item.path : within(item.path);
+  return own || (item.alsoActive ?? []).some(within);
 }
 
 /** Más queda activa cuando la pantalla abierta es una de las suyas */

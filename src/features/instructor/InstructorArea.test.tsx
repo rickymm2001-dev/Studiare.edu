@@ -1,16 +1,28 @@
 // @vitest-environment jsdom
-// Marco del panel del instructor (D1). Es solo la guarda de rol, sin pestañas. Pasan instructor, admin y dueño, y
-// adentro va la pantalla de la ruta. Un alumno no ve nada del panel
+// Marco del panel del instructor (D1). La guarda de rol y, adentro, el menú con la pantalla de la ruta. Pasan
+// instructor, admin y dueño. Un alumno no ve nada del panel, tampoco el menú. La API es de mentira
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { t } from '@/i18n/es-MX';
+import { boardsText } from '@/i18n/lanes/boards';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { InstructorArea } from './InstructorArea';
 
+vi.mock('@/data/instructor/api', async () => {
+  const { fakeApi } = await import('@/data/instructor/fakeApi');
+  return { instructorApi: fakeApi() };
+});
+
+beforeEach(() => {
+  stubViewport('wide');
+});
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   usePreferences.setState(DEFAULT_PREFERENCES);
 });
 
@@ -19,10 +31,10 @@ const INSIDE = 'Pantalla de adentro';
 const as = (role: 'student' | 'instructor' | 'admin' | 'owner' | 'physician') => {
   usePreferences.setState({ role });
   render(
-    <MemoryRouter initialEntries={[panelsNav.paths.instructor]}>
+    <MemoryRouter initialEntries={[panelsLaneText.instructor.subjectPath('curso-uno')]}>
       <Routes>
         <Route path={panelsNav.paths.instructor} element={<InstructorArea />}>
-          <Route index element={<p>{INSIDE}</p>} />
+          <Route path="materias/:id" element={<p>{INSIDE}</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -31,11 +43,13 @@ const as = (role: 'student' | 'instructor' | 'admin' | 'owner' | 'physician') =>
 
 describe('InstructorArea', () => {
   it.each(['instructor', 'admin', 'owner'] as const)(
-    'deja pasar a %s a la pantalla de la ruta, sin pestañas',
+    'deja pasar a %s a la página de un curso, con el menú en Mis cursos',
     (role) => {
       as(role);
       expect(screen.getByText(INSIDE)).toBeVisible();
-      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(
+        screen.getByRole('link', { name: boardsText.instructor.panels.courses.title }),
+      ).toHaveAttribute('aria-current', 'page');
     },
   );
 
@@ -44,6 +58,7 @@ describe('InstructorArea', () => {
     (role) => {
       as(role);
       expect(screen.queryByText(INSIDE)).toBeNull();
+      expect(screen.queryByRole('navigation')).toBeNull();
       expect(screen.getByRole('heading', { name: t.access.adminTitle })).toBeVisible();
       expect(screen.getByText(t.access.description)).toBeVisible();
     },

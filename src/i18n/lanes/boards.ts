@@ -1,5 +1,5 @@
-// Textos de los dos tableros, Administración y Panel del instructor. El título de cada panel y la línea que dice qué se
-// hace adentro. Las direcciones viven en panelsNav.ts, que va en el JavaScript inicial
+// Textos de los dos paneles, Administración y Panel del instructor. El título de cada apartado, la línea que dice qué se
+// hace adentro y los grupos del menú. Lo de Inicio vive en panelHome.ts. Las direcciones viven en panelsNav.ts, que va en el JavaScript inicial
 import { panelsNav } from './panelsNav';
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
@@ -7,8 +7,14 @@ const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1
 export const boardsText = {
   admin: {
     title: 'Panel de Administración',
-    panelsLabel: 'Paneles de administración',
-    attentionLabel: 'Por atender',
+    panelsLabel: 'Menú de administración',
+    groups: {
+      sell: 'Cursos y ventas',
+      people: 'Personas',
+      reach: 'Difusión',
+      platform: 'Plataforma',
+    },
+    counting: 'Contando lo pendiente.',
     nothing: 'No hay nada pendiente por atender.',
     incomplete: 'No pudimos revisar todo lo pendiente.',
     checkAgain: 'Revisar otra vez',
@@ -68,7 +74,12 @@ export const boardsText = {
   },
   instructor: {
     title: panelsNav.instructor.nav,
-    panelsLabel: 'Paneles del instructor',
+    panelsLabel: 'Menú del instructor',
+    groups: {
+      teach: 'Mis clases',
+      students: 'Mis alumnos',
+      account: 'Mi cuenta',
+    },
     status: {
       students: (n: number, courses: number, more: boolean) =>
         n === 0

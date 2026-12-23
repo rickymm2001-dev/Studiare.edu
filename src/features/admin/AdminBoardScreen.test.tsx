@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Administración, una sola pantalla (láminas 2 y 11). Lo que espera a alguien con sus enlaces, la gráfica y las ventas por
-// instructor, cómo va cada panel, los dos cajones de la derecha y la guarda de rol. La nube es un objeto falso con datos de
-// prueba
+// Administración. El menú con sus apartados y sus banderas, lo que espera a alguien con sus enlaces, la gráfica y las ventas
+// por instructor, cómo va cada apartado, lo que se conserva al cambiar de uno a otro y la guarda de rol. La nube es un
+// objeto falso con datos de prueba. Las tarjetas de Inicio se prueban en home/AdminHomeSection.test.tsx
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -16,11 +16,14 @@ import { invoicesText } from '@/i18n/invoices';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelFrameText } from '@/i18n/lanes/panelFrame';
+import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import type { StatusReaders } from '@/features/shared/panels/panelStatus';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { AdminBoardScreen } from './AdminBoardScreen';
 import { NO_ATTENTION, type Attention } from './attention';
+import type { AdminHomeReaders } from './home/homeData';
 
 const holder = vi.hoisted((): { cloud: unknown; flags: Set<string> } => ({
   cloud: null,
@@ -56,6 +59,17 @@ const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.alumni, t
 
 // Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
 const NO_STATUS: StatusReaders = {};
+
+// Las tarjetas que leen por su lado, sin nada que decir
+const missing = () => Promise.resolve({ ok: false as const, missing: true });
+const NO_READERS: AdminHomeReaders = {
+  glance: missing,
+  pending: missing,
+  students: missing,
+  top: missing,
+  videos: missing,
+  errors: missing,
+};
 
 const fakeSales = () => ({
   series: vi.fn<SalesInsightsApi['series']>(() =>
@@ -123,59 +137,73 @@ const show = (
   render(
     <MemoryRouter initialEntries={[path]}>
       {attention === null ? (
-        <AdminBoardScreen status={status} sales={sales} />
+        <AdminBoardScreen status={status} sales={sales} readers={NO_READERS} />
       ) : (
-        <AdminBoardScreen load={load} status={status} sales={sales} />
+        <AdminBoardScreen load={load} status={status} sales={sales} readers={NO_READERS} />
       )}
     </MemoryRouter>,
   );
   return load;
 };
-const board = () => screen.getByRole('group', { name: text.panelsLabel });
-const panel = (title: string) => within(board()).getByRole('button', { name: title });
-const line = () => screen.getAllByRole('status')[0] as HTMLElement;
+const menu = () => screen.getByRole('navigation', { name: text.panelsLabel });
+const entry = (title: string) =>
+  within(menu()).getByRole('link', { name: new RegExp(`^${title}( \\d+ por atender)?$`) });
+const card = (title: string) => within(screen.getByRole('region', { name: title }));
+const attention = () => card(panelHomeText.admin.attention.title);
+/** El renglón de un apartado en los accesos directos, que dice cómo va */
+const shortcut = (title: string) =>
+  card(panelHomeText.admin.shortcuts.title).getByRole('link', { name: title }).closest('li');
 
 describe('AdminBoardScreen', () => {
-  it('lleva un solo título y los paneles cerrados, en orden y cada uno con su pista', async () => {
+  it('abre en Inicio, con un solo título, y el menú trae cada apartado con su dirección', async () => {
     show();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: text.title })).toBeInTheDocument();
-    const headers = within(board()).getAllByRole('button');
-    expect(headers.map((header) => header.getAttribute('data-panel-header'))).toEqual([
-      'cursos',
-      'personas',
-      'ventas',
-      'comisiones',
-      'proximos',
-      'sitio',
-      'funciones',
-      'bitacora',
-    ]);
-    for (const header of headers) expect(header).toHaveAttribute('aria-expanded', 'false');
-    expect(
-      within(board()).getByRole('button', { name: text.panels.people.title }),
-    ).toHaveAccessibleDescription(text.panels.people.hint);
+    const links = within(menu()).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      [
+        '',
+        '/cursos',
+        '/ventas',
+        '/proximos',
+        '/personas',
+        '/comisiones',
+        '/avisos',
+        '/sitio',
+        '/funciones',
+        '/bitacora',
+        '/ajustes',
+      ].map((end) => `/admin${end}`),
+    );
+    expect(entry(panelFrameText.home)).toHaveAttribute('aria-current', 'page');
+    expect(links.filter((link) => link.hasAttribute('aria-current'))).toHaveLength(1);
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
+    expect(shortcut(text.panels.people.title)).toHaveTextContent(text.panels.people.hint);
   });
 
   it('cupones, reseñas, exalumnos y blog salen solo con su bandera prendida', async () => {
     show();
     await screen.findByText(text.nothing);
     for (const panel of FLAGGED) {
-      expect(within(board()).queryByRole('button', { name: panel.title })).not.toBeInTheDocument();
+      expect(within(menu()).queryByRole('link', { name: panel.title })).not.toBeInTheDocument();
     }
     cleanup();
     holder.flags = new Set(['courseCart', 'courseReviews', 'alumniReviews', 'blog']);
     show();
     await screen.findByText(text.nothing);
-    for (const panel of FLAGGED) {
-      expect(within(board()).getByRole('button', { name: panel.title })).toBeInTheDocument();
-    }
+    for (const panel of FLAGGED) expect(entry(panel.title)).toBeInTheDocument();
   });
 
-  it('lo que espera a alguien sale en una línea, y cada cosa lleva a su panel', async () => {
+  it('un apartado apagado con su bandera no se abre con su dirección, lleva a Inicio', () => {
+    show({}, `${panelsNav.paths.admin}/${panelsNav.adminPanels.coupons}`);
+    expect(entry(panelFrameText.home)).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1, name: text.title })).toBeInTheDocument();
+  });
+
+  it('lo que espera a alguien sale en Inicio, y cada cosa lleva a su apartado', async () => {
     show({ approvals: 4, profiles: 1, refunds: 2, charges: 1, invoices: 3, emails: 2, alerts: 1 });
-    expect(await screen.findByText(text.attentionLabel)).toBeInTheDocument();
-    const links = within(line()).getAllByRole('link');
+    await attention().findByRole('link', { name: text.approvals(4) });
+    const links = attention().getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       [text.approvals(4), adminCourses],
       [text.profiles(1), adminPeople],
@@ -186,12 +214,16 @@ describe('AdminBoardScreen', () => {
       [text.alerts(1), adminAlerts],
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
-    // Cada panel dice lo suyo. Ventas junta las tres cosas de dinero
-    expect(panel(text.panels.courses.title)).toHaveAccessibleDescription(text.approvals(4));
-    expect(panel(text.panels.people.title)).toHaveAccessibleDescription(text.profiles(1));
-    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.status.toSolve(6));
-    const card = within(screen.getByRole('region', { name: top.alerts.title }));
-    expect(card.getByText(top.alerts.toReview(1))).toBeInTheDocument();
+    // Cada apartado dice lo suyo, y el menú cuánto espera. Ventas junta las tres cosas de dinero
+    expect(shortcut(text.panels.courses.title)).toHaveTextContent(text.approvals(4));
+    expect(shortcut(text.panels.people.title)).toHaveTextContent(text.profiles(1));
+    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.status.toSolve(6));
+    expect(entry(text.panels.sales.title)).toHaveTextContent(panelFrameText.pending(6));
+    expect(entry(top.settings.title)).toHaveTextContent(panelFrameText.pending(2));
+    expect(entry(text.panels.commissions.title)).toHaveTextContent(
+      new RegExp(`^${text.panels.commissions.title}$`),
+    );
+    expect(card(top.alerts.title).getByText(top.alerts.toReview(1))).toBeInTheDocument();
   });
 
   it('un solo aviso dice cuál es, y con varios o uno que no conoce da la cuenta', async () => {
@@ -206,7 +238,7 @@ describe('AdminBoardScreen', () => {
     expect(await screen.findByRole('link', { name: text.alerts(1) })).toBeInTheDocument();
   });
 
-  it('cada panel dice cómo va en lugar de su pista, y lo que no se pudo saber la deja', async () => {
+  it('cada apartado dice cómo va en lugar de su pista, y lo que no se pudo saber la deja', async () => {
     const status: StatusReaders = {
       [panelsNav.adminPanels.courses]: () =>
         Promise.resolve({ status: 'Faltan 5 precios en 2 cursos', alert: true }),
@@ -215,29 +247,22 @@ describe('AdminBoardScreen', () => {
     };
     show({}, panelsNav.paths.admin, status);
     await waitFor(() => {
-      expect(panel(text.panels.courses.title)).toHaveAccessibleDescription(
-        'Faltan 5 precios en 2 cursos',
-      );
+      expect(shortcut(text.panels.courses.title)).toHaveTextContent('Faltan 5 precios en 2 cursos');
     });
-    expect(panel(text.panels.commissions.title)).toHaveAccessibleDescription(
-      text.panels.commissions.hint,
-    );
-    expect(panel(text.panels.waitlist.title)).toHaveAccessibleDescription(
-      text.panels.waitlist.hint,
-    );
+    expect(shortcut(text.panels.commissions.title)).toHaveTextContent(text.panels.commissions.hint);
+    expect(shortcut(text.panels.waitlist.title)).toHaveTextContent(text.panels.waitlist.hint);
   });
 
-  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los paneles', async () => {
+  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los apartados', async () => {
     show({ invoices: 1 });
     expect(await screen.findByRole('link', { name: text.invoices(1) })).toBeInTheDocument();
-    expect(within(line()).getAllByRole('link')).toHaveLength(1);
-    expect(screen.getByText(top.alerts.none)).toBeInTheDocument();
+    expect(attention().getAllByRole('link')).toHaveLength(1);
+    expect(card(top.alerts.title).getByText(top.alerts.none)).toBeInTheDocument();
     cleanup();
     show();
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
-    expect(screen.queryByText(text.attentionLabel)).not.toBeInTheDocument();
-    expect(within(line()).queryByRole('link')).not.toBeInTheDocument();
-    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.status.nothingToSolve);
+    expect(attention().queryByRole('link')).not.toBeInTheDocument();
+    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.status.nothingToSolve);
   });
 
   it('si algo no se pudo revisar no dice que no hay nada, y se puede revisar otra vez', async () => {
@@ -248,11 +273,11 @@ describe('AdminBoardScreen', () => {
       .mockResolvedValue(NO_ATTENTION);
     render(
       <MemoryRouter>
-        <AdminBoardScreen load={load} status={NO_STATUS} sales={fakeSales()} />
+        <AdminBoardScreen load={load} status={NO_STATUS} sales={fakeSales()} readers={NO_READERS} />
       </MemoryRouter>,
     );
     expect(await screen.findByText(text.incomplete)).toBeInTheDocument();
-    expect(panel(text.panels.sales.title)).toHaveAccessibleDescription(text.panels.sales.hint);
+    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.panels.sales.hint);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: text.checkAgain }));
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
@@ -266,27 +291,32 @@ describe('AdminBoardScreen', () => {
           load={() => new Promise(() => undefined)}
           status={NO_STATUS}
           sales={fakeSales()}
+          readers={NO_READERS}
         />
       </MemoryRouter>,
     );
-    expect(line()).toBeEmptyDOMElement();
+    expect(attention().getByRole('status')).toHaveTextContent(text.counting);
+    expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
   });
 
-  it('el enlace de los avisos y Abrir pestaña abren el cajón de la derecha, y al cerrarlo el panel sigue abierto', async () => {
+  it('el enlace de los avisos abre su apartado completo, sin recargar ni perder el menú', async () => {
     const user = userEvent.setup();
-    show({ alerts: 2 }, adminSales);
+    show({ alerts: 2 });
+    const before = menu();
     await user.click(await screen.findByRole('link', { name: text.alerts(2) }));
-    const drawer = await screen.findByRole('dialog', { name: top.alerts.title });
+    expect(screen.getByRole('heading', { level: 1, name: top.alerts.title })).toBeInTheDocument();
     expect(
-      within(drawer).getByLabelText(panelsLaneText.courseAdmin.alerts.showResolved),
+      screen.getByRole('checkbox', { name: panelsLaneText.courseAdmin.alerts.showResolved }),
     ).toBeVisible();
-    await user.click(within(drawer).getByRole('button', { name: top.alerts.close }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-    expect(panel(text.panels.sales.title)).toHaveAttribute('aria-expanded', 'true');
-    await user.click(screen.getByRole('button', { name: top.alerts.openTab }));
-    expect(await screen.findByRole('dialog', { name: top.alerts.title })).toBeVisible();
+    expect(entry(top.alerts.title)).toHaveAttribute('aria-current', 'page');
+    expect(menu()).toBe(before);
+  });
+
+  it('las direcciones de antes, con # de por medio, abren su apartado', async () => {
+    show({}, `${panelsNav.paths.admin}#${panelsNav.adminDrawers.alerts}`);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: top.alerts.title }),
+    ).toBeInTheDocument();
   });
 
   it('las ventas por instructor dicen la regalía, a quién le toca y lo que cobra cada quien', async () => {
@@ -363,10 +393,9 @@ describe('AdminBoardScreen', () => {
     const user = userEvent.setup();
     // Sin cuentas inyectadas, para que cuente con lo mismo que lee el panel
     show(null, adminSales);
-    expect(await screen.findByRole('link', { name: text.invoices(1) })).toHaveAttribute(
-      'href',
-      adminSales,
-    );
+    await waitFor(() => {
+      expect(entry(text.panels.sales.title)).toHaveTextContent(panelFrameText.pending(1));
+    });
     await user.click(
       await screen.findByRole('button', { name: invoicesText.admin.invoices.markIssued }),
     );
@@ -376,11 +405,9 @@ describe('AdminBoardScreen', () => {
         name: panelsLaneText.courseAdmin.confirms.invoiceIssued.confirm,
       }),
     );
-    expect(await screen.findByText(text.nothing)).toBeInTheDocument();
-    expect(within(board()).getByRole('button', { name: text.panels.sales.title })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(await screen.findByText(text.status.nothingToSolve)).toBeInTheDocument();
+    expect(entry(text.panels.sales.title)).not.toHaveTextContent(panelFrameText.pending(1));
+    expect(entry(text.panels.sales.title)).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByText(invoicesText.admin.invoices.markedIssued('Alumna de prueba')),
     ).toBeInTheDocument();
@@ -402,8 +429,8 @@ describe('AdminBoardScreen', () => {
 
   it('Sitio y registros abre los errores del navegador y cómo nos conocieron', async () => {
     holder.cloud = { rpc: vi.fn(() => Promise.resolve({ data: [], error: null })) };
-    show({}, `${panelsNav.paths.admin}#${panelsNav.adminPanels.site}`);
-    expect(panel(text.panels.site.title)).toHaveAttribute('aria-expanded', 'true');
+    show({}, `${panelsNav.paths.admin}/${panelsNav.adminPanels.site}`);
+    expect(entry(text.panels.site.title)).toHaveAttribute('aria-current', 'page');
     expect(
       await screen.findByRole('region', { name: adminText.clientErrors.title }),
     ).toBeInTheDocument();
@@ -412,18 +439,18 @@ describe('AdminBoardScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('es de admin y de dueño. Los demás no ven paneles ni se cuenta nada', async () => {
+  it('es de admin y de dueño. Los demás no ven el menú ni se cuenta nada', async () => {
     for (const role of ['student', 'physician'] as const) {
       usePreferences.setState({ role });
       const load = show({ refunds: 2 });
       expect(screen.getByText(t.access.description)).toBeInTheDocument();
-      expect(screen.queryByRole('group', { name: text.panelsLabel })).not.toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: text.panelsLabel })).not.toBeInTheDocument();
       expect(load).not.toHaveBeenCalled();
       cleanup();
     }
     usePreferences.setState({ role: 'owner' });
     const load = show({ refunds: 2 });
-    expect(board()).toBeInTheDocument();
+    expect(menu()).toBeInTheDocument();
     await waitFor(() => {
       expect(load).toHaveBeenCalledTimes(1);
     });

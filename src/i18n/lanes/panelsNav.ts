@@ -1,22 +1,27 @@
 // Las direcciones y las etiquetas del menú de los dos tableros, el de administración y el del instructor. Viven aparte
 // de los textos (boards.ts y panels.ts) porque el menú y las rutas van en el JavaScript inicial y los textos no.
-// Cada tablero es una sola pantalla. Sus paneles se nombran en la dirección después de #
+// Cada panel tiene su menú a la izquierda y cada apartado su propia dirección, debajo de la del panel. Inicio es la del
+// panel, sin nada después
 const admin = '/admin';
 const instructor = '/instructor';
 
 export const panelsNav = {
   paths: {
     admin,
-    adminCourses: `${admin}#cursos`,
-    adminPeople: `${admin}#personas`,
-    adminSales: `${admin}#ventas`,
-    adminAlerts: `${admin}#avisos`,
-    adminCommissions: `${admin}#comisiones`,
-    adminSettings: `${admin}#ajustes`,
+    adminCourses: `${admin}/cursos`,
+    adminPeople: `${admin}/personas`,
+    adminSales: `${admin}/ventas`,
+    adminAlerts: `${admin}/avisos`,
+    adminCommissions: `${admin}/comisiones`,
+    adminSite: `${admin}/sitio`,
+    adminSettings: `${admin}/ajustes`,
     instructor,
-    instructorCourses: `${instructor}#cursos`,
+    instructorCourses: `${instructor}/cursos`,
   },
-  /** El nombre de cada panel en la dirección. No cambian, porque los enlaces guardados apuntan ahí */
+  /**
+   * El nombre de cada apartado en la dirección. No cambian, porque los enlaces guardados apuntan ahí. Los de antes lo
+   * llevaban después de #, y el marco de los paneles los sigue entendiendo
+   */
   adminPanels: {
     courses: 'cursos',
     people: 'personas',
@@ -32,7 +37,7 @@ export const panelsNav = {
     features: 'funciones',
     log: 'bitacora',
   },
-  /** Lo que se abre desde la derecha, sobre los paneles */
+  /** Los dos que antes se abrían desde la derecha */
   adminDrawers: { alerts: 'avisos', settings: 'ajustes' },
   instructorPanels: {
     courses: 'cursos',
@@ -48,31 +53,25 @@ export const panelsNav = {
   instructor: { nav: 'Panel del instructor' },
 } as const;
 
-/** Las pantallas que había antes, cada una con el panel donde quedó lo suyo. Los enlaces guardados siguen sirviendo */
+/** Las pantallas que había antes, cada una con el apartado donde quedó lo suyo. Los enlaces guardados siguen sirviendo */
 export const MOVED_PANELS: Readonly<Record<string, string>> = {
-  '/admin/cursos': `${admin}#cursos`,
-  '/admin/cursos/productos': `${admin}#cursos`,
-  '/admin/cursos/instructores': `${admin}#cursos`,
-  '/admin/cursos/accesos': `${admin}#personas`,
-  '/admin/cursos/compras': `${admin}#ventas`,
-  '/admin/cursos/devoluciones': `${admin}#ventas`,
-  '/admin/cursos/invitaciones': `${admin}#comisiones`,
-  '/admin/cursos/comisiones': `${admin}#comisiones`,
-  '/admin/cursos/avisos': `${admin}#avisos`,
-  '/admin/cursos/resenas': `${admin}#resenas`,
-  '/admin/cursos/cupones': `${admin}#cupones`,
-  '/admin/cursos/perfiles': `${admin}#personas`,
-  '/admin/cursos/blog': `${admin}#blog`,
-  '/admin/cursos/registro-anticipado': `${admin}#proximos`,
-  '/admin/personas': `${admin}#personas`,
-  '/admin/usuarios': `${admin}#personas`,
-  '/admin/pagos': `${admin}#ventas`,
-  '/admin/configuracion': `${admin}#ajustes`,
+  '/admin/cursos/productos': `${admin}/cursos`,
+  '/admin/cursos/instructores': `${admin}/cursos`,
+  '/admin/cursos/accesos': `${admin}/personas`,
+  '/admin/cursos/compras': `${admin}/ventas`,
+  '/admin/cursos/devoluciones': `${admin}/ventas`,
+  '/admin/cursos/invitaciones': `${admin}/comisiones`,
+  '/admin/cursos/comisiones': `${admin}/comisiones`,
+  '/admin/cursos/avisos': `${admin}/avisos`,
+  '/admin/cursos/resenas': `${admin}/resenas`,
+  '/admin/cursos/cupones': `${admin}/cupones`,
+  '/admin/cursos/perfiles': `${admin}/personas`,
+  '/admin/cursos/blog': `${admin}/blog`,
+  '/admin/cursos/registro-anticipado': `${admin}/proximos`,
+  '/admin/usuarios': `${admin}/personas`,
+  '/admin/pagos': `${admin}/ventas`,
+  '/admin/configuracion': `${admin}/ajustes`,
   '/admin/costos': admin,
   '/admin/mazos': admin,
-  '/instructor/materias': `${instructor}#cursos`,
-  '/instructor/alumnos': `${instructor}#alumnos`,
-  '/instructor/ventas': `${instructor}#ventas`,
-  '/instructor/citas': `${instructor}#citas`,
-  '/instructor/perfil': `${instructor}#perfil`,
+  '/instructor/materias': `${instructor}/cursos`,
 };

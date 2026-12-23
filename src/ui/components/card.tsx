@@ -65,7 +65,7 @@ export function CardTitle({
   ...props
 }: ComponentProps<'h2'> & { as?: 'h2' | 'h3' }) {
   const nesting = useCardNesting();
-  const Heading = as ?? (nesting ? 'h3' : 'h2');
+  const Heading = as ?? (nesting && !nesting.page ? 'h3' : 'h2');
   return <Heading className={cn('text-lg font-bold text-fg', className)} {...props} />;
 }
 

@@ -1,9 +1,9 @@
 // Avisos (D2) de Administración. Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado,
 // con marcar como atendido y el camino a donde se arregla cada uno. Quien lo atiende y cuándo queda en el aviso mismo y en
-// la bitácora. Sale completo en el cajón de la derecha, y con limit, los más recientes en la tarjeta del tablero.
+// la bitácora. Sale completo en su apartado, y con limit, los más recientes en la tarjeta de Inicio.
 // El aviso de consumo raro (playback_binge) dice además cuántas clases de qué curso y en cuántas horas. Su detalle trae
 // solo el id del curso, y el título sale de la lista de cursos del panel, que se lee solo si hay un aviso de esos.
-// En el cajón los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
+// Ahí los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
 // los entrega por páginas, así que el filtro y sus cuentas son de la página que está a la vista, y lo dice
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -82,7 +82,7 @@ export function CourseAlertsAdminScreen({
 }: {
   api?: CourseAdminApi;
   commissions?: CommissionsApi;
-  /** Solo los primeros, con un enlace a los demás, para la tarjeta del tablero */
+  /** Solo los primeros, con un enlace a los demás, para la tarjeta de Inicio */
   limit?: number;
   /** Cambia cuando algo se atendió en otra parte, para volver a leer */
   version?: number;
@@ -133,7 +133,7 @@ export function CourseAlertsAdminScreen({
   for (const alert of pageRows) {
     counts.set(groupOf(alert.kind), (counts.get(groupOf(alert.kind)) ?? 0) + 1);
   }
-  // El filtro sale solo en el cajón y solo si la página trae avisos de más de un grupo. Si el grupo elegido se quedó
+  // El filtro sale solo en su apartado y solo si la página trae avisos de más de un grupo. Si el grupo elegido se quedó
   // sin avisos, por ejemplo al atender el último, se vuelve a ver todo
   const filterable = limit === undefined && counts.size > 1;
   const active = filterable && group !== null && counts.has(group) ? group : null;

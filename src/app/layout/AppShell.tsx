@@ -352,11 +352,12 @@ export function AppShell() {
       {/* Con el pie, el lugar del dock del teléfono lo deja libre esta caja y no el contenido, para que el pie quede
           arriba del dock. Si el pie no llega a bajar, el contenido tampoco queda tapado */}
       <div
-        className={
-          footer && !guestCatalog
-            ? 'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0'
-            : undefined
-        }
+        className={cn(
+          'group/page',
+          footer &&
+            !guestCatalog &&
+            'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0',
+        )}
       >
         <main
           id="contenido"
@@ -369,7 +370,9 @@ export function AppShell() {
                 : bare
                   ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
                   : footer
-                    ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none lg:px-8 lg:pt-8 lg:pb-10'
+                    ? // Los paneles de administración y del instructor llevan su menú pegado a la orilla izquierda, así que
+                      // ocupan todo el ancho y ponen sus propios márgenes (PanelFrame)
+                      'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none has-data-panel-frame:max-w-none has-data-panel-frame:p-0 lg:px-8 lg:pt-8 lg:pb-10'
                     : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
                       'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
           }
@@ -380,9 +383,12 @@ export function AppShell() {
           </AccessGate>
         </main>
         {footer ? (
-          <Suspense fallback={null}>
-            <AppFooter />
-          </Suspense>
+          // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
+          <div className="group-has-data-panel-frame/page:hidden">
+            <Suspense fallback={null}>
+              <AppFooter />
+            </Suspense>
+          </div>
         ) : null}
       </div>
 

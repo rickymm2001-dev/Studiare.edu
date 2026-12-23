@@ -101,7 +101,7 @@ const targets: LoadTargets = () =>
 
 const mount = (api: CouponsApi, loadTargets: LoadTargets = targets, state: unknown = null) =>
   render(
-    <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#cupones', state }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/admin/cupones', state }]}>
       <CouponsAdminScreen api={api} loadTargets={loadTargets} now={() => NOW} />
     </MemoryRouter>,
   );
