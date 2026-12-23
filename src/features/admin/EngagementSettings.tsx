@@ -49,7 +49,7 @@ interface Loaded {
   overview: EmailOverview;
 }
 
-/** Los interruptores en borrador, para el cajón de Configuración, donde nada cambia hasta Guardar cambios */
+/** Los interruptores en borrador, para Configuración, donde nada cambia hasta Guardar cambios */
 export interface DeliveryDraft {
   value: EmailDelivery;
   disabled: boolean;

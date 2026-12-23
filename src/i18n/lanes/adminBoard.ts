@@ -1,5 +1,5 @@
 // Textos de la parte de arriba de Administración (lámina 2 de Ricardo). La gráfica de ventas, las ventas por instructor, la
-// tarjeta de Avisos y los dos cajones de la derecha
+// tarjeta de Avisos, y los apartados de Avisos y de Configuración
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 export const adminBoardText = {
@@ -64,9 +64,9 @@ export const adminBoardText = {
     title: 'Avisos',
     toReview: (n: number) => `${String(n)} por revisar`,
     none: 'Nada por revisar',
-    openTab: 'Abrir pestaña',
+    hint: 'Pagos, cuentas y comisiones que el sistema pide revisar',
+    openAll: 'Ver los avisos',
     more: (n: number) => `Ver ${n === 1 ? 'el otro aviso' : `los otros ${String(n)} avisos`}`,
-    close: 'Cerrar Avisos',
     fix: {
       sales: 'Ir a la compra',
       person: 'Ir a su cuenta',
@@ -84,7 +84,8 @@ export const adminBoardText = {
     remove: (name: string) => `Quitar la parte de ${name}`,
     total: (pct: number) => `En total ${pct.toLocaleString('es-MX')} %`,
     none: 'No se retiene nada',
-    unread: 'No pudimos leer la regalía. Cierra Configuración y ábrela de nuevo para cambiarla.',
+    unread:
+      'No pudimos leer la regalía. Entra a otro apartado y regresa a Configuración para intentar otra vez.',
     errors: {
       label: 'Escribe para quién es cada parte de la regalía.',
       pct: 'Cada parte de la regalía lleva un número mayor a 0, con hasta dos decimales.',
@@ -93,9 +94,8 @@ export const adminBoardText = {
     },
   },
   settings: {
-    open: 'Configuración',
     title: 'Configuración',
-    close: 'Cerrar Configuración',
+    hint: 'Quién puede crear cuenta, los correos automáticos, la regalía y el aviso para todos',
     save: 'Guardar cambios',
     saving: 'Guardando…',
     saved: 'Los cambios quedaron guardados.',
@@ -106,7 +106,7 @@ export const adminBoardText = {
     willOpen: 'Al guardar, el registro se abre y cualquiera podrá crear su cuenta.',
     willClose: 'Al guardar, el registro se cierra. Solo crearán cuenta los correos que invites.',
     leaveTitle: 'Tienes cambios sin guardar',
-    leaveBody: 'Si cierras ahora, se pierden.',
+    leaveBody: 'Si sales de Administración ahora, se pierden.',
     leave: 'Salir sin guardar',
     stay: 'Seguir aquí',
   },

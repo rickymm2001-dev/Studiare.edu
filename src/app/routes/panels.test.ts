@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Las rutas de los dos tableros, Administración y Panel del instructor, y las direcciones de antes. Cada pantalla se baja
-// aparte, y una dirección vieja lleva al panel donde quedó lo suyo. Las direcciones viejas se prueban con el router
+// aparte, y una dirección vieja lleva al apartado donde quedó lo suyo. Las direcciones viejas se prueban con el router
 // completo, para que ninguna otra ruta les gane
 import { createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { routes } from '../router';
 import { screenPath } from '../screens';
-import { adminBoardRoute, panelsRoutes } from './panels';
+import { adminSectionRoutes, panelsRoutes } from './panels';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -31,33 +31,44 @@ async function land(to: string) {
 }
 
 describe('rutas de los tableros', () => {
-  it('el panel del instructor son dos pantallas, el tablero y la página de un curso', async () => {
+  it('el panel del instructor lleva Inicio, sus apartados y la página de un curso', async () => {
     const root = panelsRoutes.find((route) => route.path === paths.instructor);
     expect((await (root?.lazy as Loaded)()).Component.name).toBe('InstructorArea');
-    const screens = (root?.children ?? []).filter((child) => child.lazy !== undefined);
+    const children = root?.children ?? [];
+    expect(children.filter((child) => child.index)).toHaveLength(1);
+    const own = children.map((child) => child.path);
+    for (const id of Object.values(panelsNav.instructorPanels)) expect(own).toContain(id);
+    const screens = children.filter((child) => child.lazy !== undefined);
     const names = await Promise.all(
-      screens.map(async (child) => [
-        child.index ? 'index' : child.path,
-        (await (child.lazy as Loaded)()).Component.name,
-      ]),
+      screens.map(async (child) => [child.path, (await (child.lazy as Loaded)()).Component.name]),
     );
-    expect(names).toEqual([
-      ['index', 'InstructorBoardScreen'],
-      ['materias/:subjectId', 'SubjectEditorScreen'],
-    ]);
+    expect(names).toEqual([['materias/:subjectId', 'SubjectEditorScreen']]);
   });
 
-  it('la administración es el índice de /admin, una sola pantalla', async () => {
-    expect(adminBoardRoute.index).toBe(true);
-    expect((await (adminBoardRoute.lazy as Loaded)()).Component.name).toBe('AdminBoardScreen');
+  it('cada apartado de administración tiene su ruta dentro de /admin, e Inicio es la de /admin', () => {
+    expect(adminSectionRoutes[0]?.index).toBe(true);
+    expect(adminSectionRoutes.slice(1).map((route) => route.path)).toEqual([
+      ...Object.values(panelsNav.adminPanels),
+      ...Object.values(panelsNav.adminDrawers),
+    ]);
     const admin = routes[0]?.children?.find((route) => route.path === paths.admin);
-    expect(admin?.children?.filter((child) => child.index)).toEqual([adminBoardRoute]);
-    expect((await land(paths.admin)).at).toBe(paths.admin);
+    expect(admin?.children).toEqual(expect.arrayContaining(adminSectionRoutes));
+  });
+
+  it.each([
+    paths.admin,
+    paths.adminSales,
+    paths.adminSettings,
+    paths.instructor,
+    paths.instructorCourses,
+  ])('%s se abre directo y se queda en su dirección', async (path) => {
+    expect((await land(path)).at).toBe(path);
   });
 });
 
 describe('las direcciones de antes', () => {
   it('siguen todas las que un instructor o un administrador pudo guardar', () => {
+    // /admin/cursos, /admin/personas y /instructor/{alumnos,ventas,citas,perfil} volvieron a ser direcciones de verdad
     const tabs = [
       'productos',
       'instructores',
@@ -76,25 +87,22 @@ describe('las direcciones de antes', () => {
     const screens = (
       ['adminUsers', 'adminBilling', 'adminSettings', 'aiCosts', 'deckCatalogAdmin'] as const
     ).map(screenPath);
-    const instructor = ['materias', 'alumnos', 'ventas', 'citas', 'perfil'].map(
-      (tab) => `/instructor/${tab}`,
-    );
     expect(Object.keys(MOVED_PANELS).sort()).toEqual(
-      ['/admin/cursos', '/admin/personas', ...tabs, ...screens, ...instructor].sort(),
+      [...tabs, ...screens, '/instructor/materias'].sort(),
     );
   });
 
-  it('cada una apunta a un panel que existe en su tablero, o al tablero', () => {
+  it('cada una apunta a un apartado que existe en su panel, o a su Inicio', () => {
     const known: string[] = [
       paths.admin,
-      ...Object.values(panelsNav.adminPanels).map((id) => `${paths.admin}#${id}`),
-      ...Object.values(panelsNav.adminDrawers).map((id) => `${paths.admin}#${id}`),
-      ...Object.values(panelsNav.instructorPanels).map((id) => `${paths.instructor}#${id}`),
+      ...Object.values(panelsNav.adminPanels).map((id) => `${paths.admin}/${id}`),
+      ...Object.values(panelsNav.adminDrawers).map((id) => `${paths.admin}/${id}`),
+      ...Object.values(panelsNav.instructorPanels).map((id) => `${paths.instructor}/${id}`),
     ];
     for (const [from, to] of Object.entries(MOVED_PANELS)) {
       expect(known, from).toContain(to);
       // Quien entraba al panel del instructor se queda en él, y lo mismo el de administración
-      expect(to.split('#')[0], from).toBe(`/${from.split('/')[1] ?? ''}`);
+      expect(to.split('/')[1], from).toBe(from.split('/')[1]);
     }
   });
 

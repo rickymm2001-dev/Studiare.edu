@@ -805,7 +805,7 @@ export const panelsLaneText = {
     alerts: {
       title: 'Avisos',
       showResolved: 'Mostrar también los atendidos',
-      /** El filtro por grupo del cajón de Avisos. Los grupos son los lugares donde se arregla cada aviso */
+      /** El filtro por grupo de Avisos. Los grupos son los lugares donde se arregla cada aviso */
       groups: {
         label: 'Ver los avisos de',
         all: 'Todos',

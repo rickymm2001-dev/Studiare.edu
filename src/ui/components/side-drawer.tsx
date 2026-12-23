@@ -1,9 +1,10 @@
-// Cajón que entra desde la derecha sobre la pantalla, como Avisos y Configuración de Administración. Es un diálogo de
+// Cajón que entra desde un lado de la pantalla, como el menú de los paneles en el teléfono. Es un diálogo de
 // Radix, así que atrapa el foco, se cierra con Escape o tocando fuera, y al cerrarse el foco vuelve a donde estaba. En el
 // teléfono ocupa todo el ancho. El pie se queda fijo abajo, para que el botón de guardar siempre se vea
 import { X, type LucideIcon } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { cn } from '../cn';
 
 export function SideDrawer({
   open,
@@ -13,6 +14,8 @@ export function SideDrawer({
   icon: Icon,
   closeLabel,
   footer,
+  side = 'right',
+  onCloseAutoFocus,
   children,
 }: {
   open: boolean;
@@ -23,6 +26,10 @@ export function SideDrawer({
   icon: LucideIcon;
   closeLabel: string;
   footer?: ReactNode;
+  /** De qué lado entra */
+  side?: 'left' | 'right';
+  /** Para mandar el foco a otra parte al cerrar */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
   return (
@@ -36,7 +43,13 @@ export function SideDrawer({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
         <Dialog.Content
           {...(hint ? {} : { 'aria-describedby': undefined })}
-          className="animate-drawer fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-line bg-surface shadow-raised outline-none sm:rounded-l-[1.3rem]"
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
+          className={cn(
+            'fixed inset-y-0 z-50 flex flex-col border-line bg-surface shadow-raised outline-none',
+            side === 'right'
+              ? 'animate-drawer right-0 w-full max-w-xl border-l sm:rounded-l-[1.3rem]'
+              : 'animate-drawer-left left-0 w-[calc(100%-3rem)] max-w-xs rounded-r-[1.3rem] border-r',
+          )}
         >
           <div className="flex items-center gap-4 border-b border-line px-5 py-4">
             <span

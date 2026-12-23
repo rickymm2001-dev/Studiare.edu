@@ -3,9 +3,9 @@
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 export const adminSettingsText = {
-  // En el cajón de Configuración, para que quien busque las funciones sepa dónde quedaron
+  // En Configuración, para que quien busque las funciones sepa dónde quedaron
   drawerPointer:
-    'Las funciones y las reglas de la plataforma se cambian en el panel Funciones y reglas. Lo que cada quien cambió queda en el panel Bitácora.',
+    'Las funciones y las reglas de la plataforma se cambian en Funciones y reglas. Lo que cada quien cambió queda en Bitácora.',
   panels: {
     settings: {
       title: 'Funciones y reglas',

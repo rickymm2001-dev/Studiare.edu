@@ -56,8 +56,13 @@
     scroll-padding-top: 3.5rem;
     scroll-padding-bottom: calc(var(--spacing-nav) + env(safe-area-inset-bottom) + 4.5rem);
   }
+  /* En los paneles el botón Menú va fijo debajo de la barra de arriba */
+  html:has([data-panel-frame]) {
+    scroll-padding-top: 7rem;
+  }
   @media (width >= 64rem) {
-    html {
+    html,
+    html:has([data-panel-frame]) {
       scroll-padding-top: calc(var(--spacing-topbar) + 0.5rem);
       /* En computadora la navegación es el riel de al lado y solo queda la barra de guardar */
       scroll-padding-bottom: 4.5rem;
@@ -101,6 +106,9 @@
   .animate-drawer {
     animation: enarm-drawer 220ms ease-out both;
   }
+  .animate-drawer-left {
+    animation: enarm-drawer-left 220ms ease-out both;
+  }
   .animate-pop {
     animation: enarm-pop 320ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
   }
@@ -109,6 +117,15 @@
 @keyframes enarm-drawer {
   from {
     transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes enarm-drawer-left {
+  from {
+    transform: translateX(-100%);
   }
   to {
     transform: none;

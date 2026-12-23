@@ -8,6 +8,8 @@ export interface CardNesting {
   title: string;
   /** Cuántas veces se ha abierto el panel. Sirve para volver a leer una lista al regresar, sin perder lo tecleado */
   visit: number;
+  /** El panel es una página entera y su título es el h1, así que las tarjetas de adentro llevan h2 y no h3 */
+  page?: boolean;
 }
 
 export const CardNestingContext = createContext<CardNesting | null>(null);

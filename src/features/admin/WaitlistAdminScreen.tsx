@@ -30,7 +30,7 @@ import { SurveyOpenNotice } from './surveys/SurveyOpenNotice';
 
 const copy = waitlistLaneText.admin;
 const mark = panelsLaneText.courseAdmin.surveyCoupon;
-const COUPONS_PATH = `${panelsNav.paths.admin}#${panelsNav.adminPanels.coupons}`;
+const COUPONS_PATH = `${panelsNav.paths.admin}/${panelsNav.adminPanels.coupons}`;
 const defaultCoupons: Pick<CouponsApi, 'list'> = createCouponsApi(loadCloud);
 
 interface CountRow {

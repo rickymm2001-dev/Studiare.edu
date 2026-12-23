@@ -34,7 +34,7 @@ type Message = { kind: 'ok' | 'error'; text: string } | null;
 
 const invitationText = surveyAdminTexts.invitation;
 
-/** El registro en borrador, para el cajón de Configuración, donde nada cambia hasta Guardar cambios */
+/** El registro en borrador, para Configuración, donde nada cambia hasta Guardar cambios */
 export interface RegistrationDraft {
   /** Lo que está guardado hoy */
   saved: boolean;

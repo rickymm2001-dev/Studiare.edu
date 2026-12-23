@@ -1,6 +1,5 @@
-// Pregrado, Administración en una sola pantalla, como en las láminas de Ricardo. Se abre cada panel y se hace ahí lo suyo,
-// contra el servidor simulado, que revisa el rol en cada llamada como el real. Las direcciones que había antes llevan a
-// su panel. Una alumna que entra a esas direcciones no ve el tablero y no se le hace ninguna llamada de administración
+// Pregrado, Administración con su menú a la izquierda. Se abre cada apartado y se hace ahí lo suyo, contra el servidor
+// simulado, que revisa el rol en cada llamada como el real. Las direcciones que había antes llevan a su apartado. Una alumna que entra a esas direcciones no ve el tablero y no se le hace ninguna llamada de administración
 import type { Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
@@ -10,11 +9,13 @@ import { cartLaneText } from '@/i18n/lanes/cart';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText as people } from '@/i18n/lanes/people';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { pushAlert } from './support/courseServer';
 import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
+import { chooseSection } from './support/panelMenu';
 import { TEST_PEOPLE } from './support/peopleServer';
 
 const admin = t.lanes.panels.courseAdmin;
@@ -36,9 +37,8 @@ const PUPIL = at(TEST_PEOPLE, 1);
 const nameOf = (person: { full_name: string | null; alias: string | null }) =>
   person.full_name ?? person.alias ?? '';
 
-/** El botón que abre y cierra un panel */
-const panelButton = (page: Page, title: string) =>
-  page.getByRole('heading', { level: 2 }).getByRole('button', { name: new RegExp(`^${title}`) });
+/** Lo que se ve de un apartado. Los que ya se abrieron siguen puestos, escondidos */
+const section = (page: Page, id: string) => page.locator(`[data-panel-section="${id}"]`);
 
 /** Busca a alguien por su correo y abre su ficha desde la tabla */
 const openPerson = async (page: Page, email: string, name: string) => {
@@ -65,30 +65,59 @@ test.describe('tablero de administración', () => {
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
-  test('es una sola pantalla, con los paneles cerrados y sin nada que atender', async ({
+  test('abre en Inicio, sin nada que atender, y el menú se queda al cambiar de apartado', async ({
     page,
   }) => {
     await page.goto(paths.admin);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
-    for (const panel of [
-      board.panels.courses,
-      board.panels.people,
-      board.panels.sales,
-      board.panels.coupons,
-      board.panels.commissions,
-      board.panels.waitlist,
-    ]) {
-      await expect(panelButton(page, panel.title)).toHaveAttribute('aria-expanded', 'false');
-    }
     await expect(page.getByText(board.nothing)).toBeVisible();
-    await expect(page.getByText(alerts.none)).toBeVisible();
-    // Cada uno dice cómo va sin abrirse
-    await expect(panelButton(page, board.panels.sales.title)).toHaveAccessibleDescription(
-      board.status.nothingToSolve,
-    );
-    await expect(panelButton(page, board.panels.courses.title)).not.toHaveAccessibleDescription(
-      board.panels.courses.hint,
-    );
+    await expect(
+      page.getByRole('region', { name: alerts.title, exact: true }).getByText(alerts.none),
+    ).toBeVisible();
+    // Los accesos directos dicen cómo va cada apartado
+    await expect(page.getByText(board.status.nothingToSolve)).toBeVisible();
+    for (const [panel, path] of [
+      [board.panels.sales, paths.adminSales],
+      [board.panels.commissions, paths.adminCommissions],
+      [board.panels.people, paths.adminPeople],
+    ] as const) {
+      await chooseSection(page, board.panelsLabel, panel.title);
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole('heading', { level: 1, name: panel.title })).toBeVisible();
+    }
+    // Recargar se queda ahí y atrás regresa al anterior
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { level: 1, name: board.panels.people.title }),
+    ).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${paths.adminCommissions}$`));
+    await chooseSection(page, board.panelsLabel, panelFrameText.home);
+    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+  });
+
+  test('en computadora el menú no se mueve al bajar por el contenido', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(paths.admin);
+    const menu = page.getByRole('navigation', { name: board.panelsLabel });
+    await expect(page.getByText(board.nothing)).toBeVisible();
+    const before = await menu.boundingBox();
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+    expect((await menu.boundingBox())?.y).toBe(before?.y);
+  });
+
+  test('en el teléfono el menú es un cajón que se cierra con Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(paths.admin);
+    const button = page.getByRole('button', { name: panelFrameText.menu, exact: true });
+    await button.click();
+    await expect(page.getByRole('dialog', { name: board.panelsLabel })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(button).toBeFocused();
   });
 
   test('la gráfica y la tabla de instructores cambian juntas de periodo', async ({
@@ -113,23 +142,21 @@ test.describe('tablero de administración', () => {
     await expect(table).toBeHidden();
   });
 
-  test('configuración sale de la derecha y guarda la regalía al final', async ({
+  test('configuración tiene su apartado y guarda la regalía al final', async ({
     page,
     adminServers: { money },
   }) => {
     await page.goto(paths.admin);
-    await page.getByRole('button', { name: settings.open, exact: true }).click();
-    await expect(page).toHaveURL(/\/admin#ajustes$/);
-    const drawer = page.getByRole('dialog', { name: settings.title });
-    await drawer.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
-    await expect(drawer.getByText(settings.pending(1))).toBeVisible();
+    await chooseSection(page, board.panelsLabel, settings.title);
+    await expect(page).toHaveURL(/\/admin\/ajustes$/);
+    const screen = section(page, 'ajustes');
+    await screen.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
+    await expect(screen.getByText(settings.pending(1))).toBeVisible();
     // Antes de guardar no cambia nada
     expect(money.callsTo('admin_set_royalty')).toHaveLength(0);
-    await drawer.getByRole('button', { name: settings.save }).click();
-    await expect(drawer.getByText(settings.saved)).toBeVisible();
+    await screen.getByRole('button', { name: settings.save }).click();
+    await expect(screen.getByText(settings.saved)).toBeVisible();
     expect(money.state.royalty.at(-1)?.shares.map((share) => share.pct)).toEqual([7, 4]);
-    await drawer.getByRole('button', { name: settings.close }).click();
-    await expect(drawer).toBeHidden();
   });
 
   test('personas, quita un acceso dado a mano con su motivo', async ({ page, courses }) => {
@@ -210,7 +237,8 @@ test.describe('tablero de administración', () => {
     await page.getByRole('button', { name: people.file.bio.approve }).click();
     await expect(page.getByText(people.file.bio.approvedNote)).toBeVisible();
     expect(file.bio_state).toBe('approved');
-    await expect(page.getByText(board.nothing)).toBeVisible();
+    // Ya no espera nada, así que el menú deja de contarlo
+    await expect(page.getByText(panelFrameText.pending(1))).toHaveCount(0);
     await page.getByRole('button', { name: people.file.photo.request }).click();
     await expect(page.getByText(people.file.photo.requestedNote)).toBeVisible();
     expect(adminServers.people.requests).toEqual([{ userId: TEACHER.user_id, part: 'photo' }]);
@@ -222,7 +250,7 @@ test.describe('tablero de administración', () => {
   }) => {
     await page.goto(paths.adminCourses);
     await page.getByRole('link', { name: prices.newCourseLink }).click();
-    await expect(page).toHaveURL(/\/admin#personas$/);
+    await expect(page).toHaveURL(/\/admin\/personas$/);
     await expect(page.getByText(people.naming.hint.instructor)).toBeVisible();
     await page
       .getByRole('combobox', { name: people.table.roleOf(STUDENT.alias) })
@@ -233,7 +261,7 @@ test.describe('tablero de administración', () => {
     ).toBeVisible();
     expect(courses.callsTo('rpc', 'admin_set_instructor_role')).toHaveLength(1);
     await page.getByRole('link', { name: people.naming.back.instructor }).click();
-    await expect(page).toHaveURL(/\/admin#cursos$/);
+    await expect(page).toHaveURL(/\/admin\/cursos$/);
   });
 
   test('cursos, un administrador queda como instructor sin dejar de administrar, y Crear perfil abre su ficha', async ({
@@ -259,7 +287,7 @@ test.describe('tablero de administración', () => {
     );
     expect(cloud.userByEmail(ADMIN.email)?.role).toBe('admin');
     await page.getByRole('button', { name: owners.createProfile }).click();
-    await expect(page).toHaveURL(/\/admin#personas$/);
+    await expect(page).toHaveURL(/\/admin\/personas$/);
     await expect(page.getByRole('heading', { level: 3, name: ADMIN.alias })).toBeVisible();
     await expect(page.getByText(people.card.staffFile, { exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: people.file.bio.title })).toBeVisible();
@@ -272,7 +300,7 @@ test.describe('tablero de administración', () => {
     adminServers.people.know(ADMIN.email);
     await page.goto(paths.adminPeople);
     await page.getByRole('link', { name: people.role.teachFor(ADMIN.alias) }).click();
-    await expect(page).toHaveURL(/\/admin#cursos$/);
+    await expect(page).toHaveURL(/\/admin\/cursos$/);
     await expect(page.getByRole('combobox', { name: /Instructor/ }).first()).toBeVisible();
   });
 
@@ -300,7 +328,7 @@ test.describe('tablero de administración', () => {
     await installContentServer(context, courses);
     await page.goto(paths.adminCourses);
     await page.getByRole('link', { name: prices.newCourseOwnLink }).click();
-    await expect(page).toHaveURL(/\/instructor#cursos$/);
+    await expect(page).toHaveURL(/\/instructor\/cursos$/);
     const name = page.getByLabel(copy.createTitle);
     await expect(name.or(page.getByRole('button', { name: copy.newButton }))).toBeVisible();
     if (!(await name.isVisible())) await page.getByRole('button', { name: copy.newButton }).click();
@@ -382,6 +410,7 @@ test.describe('tablero de administración', () => {
     await page.getByRole('button', { name: prices.approveFor(title) }).click();
     await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
     expect(approval.statusOf('lesson', IDS.lessonMain)).toBe('published');
+    await chooseSection(page, board.panelsLabel, panelFrameText.home);
     await expect(page.getByText(board.nothing)).toBeVisible();
   });
 
@@ -476,11 +505,10 @@ test.describe('tablero de administración', () => {
       .click();
     await expect(page).toHaveURL(/\/instructor\/materias\//);
     await page.getByRole('link', { name: t.lanes.panels.instructor.subject.backToAdmin }).click();
-    await expect(page).toHaveURL(/\/admin#cursos$/);
-    await expect(panelButton(page, board.panels.courses.title)).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(page).toHaveURL(/\/admin\/cursos$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: board.panels.courses.title }),
+    ).toBeVisible();
   });
 
   test('ventas, lista la compra de la alumna y filtra por estado', async ({ page, courses }) => {
@@ -535,7 +563,7 @@ test.describe('tablero de administración', () => {
     page,
     adminServers: { money },
   }) => {
-    await page.goto(`${paths.admin}#${adminPanels.coupons}`);
+    await page.goto(`${paths.admin}/${adminPanels.coupons}`);
     await page.getByRole('button', { name: coupons.editLabel('PRUEBA10') }).click();
     const form = page.getByRole('form', { name: coupons.form.editTitle('PRUEBA10') });
     await form.getByRole('textbox', { name: coupons.form.uses, exact: true }).fill('250');
@@ -562,9 +590,7 @@ test.describe('tablero de administración', () => {
     await page.getByRole('button', { name: commissions.payConfirm }).click();
     await expect(page.getByText(commissions.paid)).toBeVisible();
     expect(money.callsTo('admin_pay_promoter')).toHaveLength(1);
-    await expect(panelButton(page, board.panels.commissions.title)).toHaveAccessibleDescription(
-      board.status.nothingToPay,
-    );
+    await expect(page.getByText(board.status.nothingToPay)).toBeVisible();
   });
 
   test('encuestas, abre la lista de registros y apaga la encuesta', async ({
@@ -572,7 +598,7 @@ test.describe('tablero de administración', () => {
     adminServers: { money },
   }) => {
     const title = 'Próximo curso de prueba';
-    await page.goto(`${paths.admin}#${adminPanels.waitlist}`);
+    await page.goto(`${paths.admin}/${adminPanels.waitlist}`);
     await page.getByRole('button', { name: surveys.openEntries(2, title) }).click();
     const entries = page.getByRole('region', { name: surveys.entriesTitle(title) });
     await expect(entries.getByText('registro1@prueba.invalid')).toBeVisible();
@@ -587,7 +613,7 @@ test.describe('tablero de administración', () => {
 
   test('encuestas, una nueva nace apagada', async ({ page, adminServers: { money } }) => {
     const title = 'Otro curso de prueba';
-    await page.goto(`${paths.admin}#${adminPanels.waitlist}`);
+    await page.goto(`${paths.admin}/${adminPanels.waitlist}`);
     await page.getByRole('button', { name: surveys.newSurvey }).click();
     const form = page.getByRole('form', { name: surveys.surveyForm.newTitle });
     await form.getByRole('textbox', { name: surveys.surveyForm.title }).fill(title);
@@ -600,26 +626,25 @@ test.describe('tablero de administración', () => {
     const kind = admin.alerts.kinds.device_switching ?? '';
     const alert = pushAlert(courses, 'device_switching');
     await page.goto(paths.admin);
-    // Con uno solo el enlace ya dice de qué es. Abre la pestaña de la derecha
+    // Con uno solo el enlace ya dice de qué es. Abre el apartado de Avisos
     await page.getByRole('link', { name: kind }).click();
-    const drawer = page.getByRole('dialog', { name: alerts.title });
-    await expect(drawer.getByRole('link', { name: alerts.fix.person })).toBeVisible();
-    await drawer.getByRole('button', { name: admin.alerts.attendFor(kind) }).click();
+    const list = section(page, 'avisos');
+    await expect(list.getByRole('link', { name: alerts.fix.person })).toBeVisible();
+    await list.getByRole('button', { name: admin.alerts.attendFor(kind) }).click();
     // Atender no se deshace, así que pide confirmar
-    await drawer.getByRole('button', { name: admin.alerts.attendConfirm.confirm }).click();
-    await expect(drawer.getByText(admin.alerts.attended)).toBeVisible();
+    await list.getByRole('button', { name: admin.alerts.attendConfirm.confirm }).click();
+    await expect(list.getByText(admin.alerts.attended)).toBeVisible();
     expect(courses.alerts.find((row) => row.id === alert.id)?.resolvedAt).not.toBeNull();
-    await drawer.getByRole('button', { name: alerts.close }).click();
+    await chooseSection(page, board.panelsLabel, panelFrameText.home);
     await expect(page.getByText(board.nothing)).toBeVisible();
   });
 
-  test('las direcciones que había antes llevan a su panel', async ({ page }) => {
+  test('las direcciones que había antes llevan a su apartado', async ({ page }) => {
     for (const [old, now] of Object.entries(MOVED_PANELS)) {
       if (!old.startsWith('/admin')) continue;
       await page.goto(old);
       await expect(page).toHaveURL(new RegExp(`${now}$`));
-      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
-      await expect(page.locator('h1').filter({ hasText: board.title })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     }
   });
 });

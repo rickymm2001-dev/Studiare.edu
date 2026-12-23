@@ -1,10 +1,11 @@
-// Pregrado, el panel del instructor en una sola pantalla y la página de un curso, con la clase que se abre ahí mismo.
+// Pregrado, el panel del instructor con su menú y la página de un curso, con la clase que se abre ahí mismo.
 // El servidor simulado guarda lo que se crea, así que cada paso se comprueba en pantalla y en lo que recibió
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { installContentServer, type ContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
+import { chooseSection } from './support/panelMenu';
 import { expect, INSTRUCTOR, signIn, test as base } from './support/fixtures';
 
 const test = base.extend<{ content: ContentServer }>({
@@ -26,25 +27,27 @@ test.describe('panel del instructor', () => {
     await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
   });
 
-  test('abre en sus cursos, y alumnos y ventas se abren sin salir de la pantalla', async ({
+  test('abre en Inicio con sus cursos, y alumnos y ventas se abren desde el menú', async ({
     page,
   }) => {
     await page.goto(panelsNav.paths.instructor);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Materia de prueba Uno' })).toBeVisible();
-    await page.getByRole('button', { name: board.panels.students.title }).click();
-    await expect(page).toHaveURL(/#alumnos$/);
+    await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
+    await chooseSection(page, board.panelsLabel, board.panels.students.title);
+    await expect(page).toHaveURL(/\/instructor\/alumnos$/);
     await expect(page.getByText('Alumna Prueba').first()).toBeVisible();
-    await page.getByRole('button', { name: board.panels.sales.title }).click();
-    await expect(page).toHaveURL(/#ventas$/);
-    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+    await chooseSection(page, board.panelsLabel, board.panels.sales.title);
+    await expect(page).toHaveURL(/\/instructor\/ventas$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: board.panels.sales.title }),
+    ).toBeVisible();
   });
 
   test('de cero a un curso con su unidad, su clase y su cuestionario', async ({
     page,
     content,
   }) => {
-    await page.goto(panelsNav.paths.instructor);
+    await page.goto(panelsNav.paths.instructorCourses);
     // Ya tiene cursos, así que el formulario espera detrás de su botón
     await page.getByRole('button', { name: text.subjects.newButton }).click();
     await page.getByRole('textbox', { name: text.subjects.createTitle }).fill('Curso de prueba');

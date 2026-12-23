@@ -7,7 +7,7 @@ import { InitialLoadingScreen, NotFoundScreen, RouteErrorScreen } from './layout
 import { NOT_FOUND_ROUTE_ID } from './layout/notFoundRoute';
 import { isEnarmBuild } from '@/config/audience';
 import { laneRoutes } from './routes';
-import { adminBoardRoute } from './routes/panels';
+import { adminSectionRoutes } from './routes/panels';
 import { isScreenAvailable } from './screenAudience';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS, screenPath, type ScreenKey } from './screens';
 
@@ -155,8 +155,8 @@ export const routes: RouteObject[] = [
           const { AdminArea } = await import('@/features/admin/AdminArea');
           return { Component: AdminArea };
         },
-        // En pregrado toda la administración es una sola pantalla, el tablero de /admin
-        children: [...(isEnarmBuild() ? [] : [adminBoardRoute]), ...keysIn('admin').map(routeFor)],
+        // En pregrado /admin es Inicio y cada apartado cuelga de ahí
+        children: [...(isEnarmBuild() ? [] : adminSectionRoutes), ...keysIn('admin').map(routeFor)],
       },
       ...laneRoutes,
       ...legacyRedirects,

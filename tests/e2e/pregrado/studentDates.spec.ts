@@ -12,6 +12,7 @@ import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { chooseSection } from './support/panelMenu';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { expect, INSTRUCTOR, signIn, STUDENT, test as base } from './support/fixtures';
@@ -160,7 +161,11 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
     .toBeGreaterThan(claimed);
 
   await page.goto(panelsNav.paths.instructor);
-  await page.getByRole('button', { name: boardsText.instructor.panels.dates.title }).click();
+  await chooseSection(
+    page,
+    boardsText.instructor.panelsLabel,
+    boardsText.instructor.panels.dates.title,
+  );
   const upcoming = page.getByRole('list', { name: panel.upcomingLabel });
   const title = studentDatesText.dayAndTitle(
     studentDatesText.dayLabel(inTen, today),

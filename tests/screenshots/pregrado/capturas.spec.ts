@@ -377,9 +377,9 @@ test.describe('capturas del panel de administración', () => {
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
-  // Un solo tablero. Se retrata cerrado y después con cada panel abierto
+  // Inicio y después cada apartado del menú
   const sections = [
-    [20, 'admin-tablero', '', 'cerrado'],
+    [20, 'admin-tablero', '', 'Inicio'],
     [21, 'admin-ventas', panelsNav.adminPanels.sales, board.panels.sales.title],
     [22, 'admin-cursos', panelsNav.adminPanels.courses, board.panels.courses.title],
     [23, 'admin-cupones', panelsNav.adminPanels.coupons, board.panels.coupons.title],
@@ -390,9 +390,8 @@ test.describe('capturas del panel de administración', () => {
   ] as const;
   for (const [number, slug, panel, label] of sections) {
     capture(number, slug, `Administración, ${label}`, async ({ page }, snap) => {
-      await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}#${panel}`);
-      // Con un cajón abierto lo de atrás no existe para el lector de pantalla, por eso se busca por su texto
-      await expect(page.locator('h1').filter({ hasText: board.title })).toBeVisible();
+      await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}/${panel}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
     });
@@ -629,7 +628,7 @@ test.describe('capturas del panel del instructor', () => {
     await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
   });
 
-  capture(41, 'instructor-panel', 'Panel del instructor, mis cursos', async ({ page }, snap) => {
+  capture(41, 'instructor-panel', 'Panel del instructor, Inicio', async ({ page }, snap) => {
     await page.goto(panelsNav.paths.instructor);
     await expect(
       page.getByRole('heading', { level: 1, name: boardsText.instructor.title }),

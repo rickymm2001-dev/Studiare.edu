@@ -443,7 +443,7 @@ describe('el cupón que promete la encuesta', () => {
       at: string;
       state: unknown;
     };
-    expect(where.at).toBe('/admin#cupones');
+    expect(where.at).toBe('/admin/cupones');
     expect(where.state).toEqual({ panelTarget: { coupon: { code: 'PRUEBA20', percent: 20 } } });
   });
 

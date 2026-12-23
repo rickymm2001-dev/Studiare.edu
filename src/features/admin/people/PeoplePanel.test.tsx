@@ -42,7 +42,7 @@ const ME = 'a1111111-5b7a-4a52-9d1e-0a1b2c3d4e5f';
 
 const show = (w: FakeWorld, state?: unknown) =>
   render(
-    <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#personas', state }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/admin/personas', state }]}>
       <RecountContext value={w.recount}>
         <PeoplePanel api={w.api} directory={w.directory} files={w.files} courses={w.courses} />
       </RecountContext>
@@ -955,7 +955,7 @@ describe('PeoplePanel. Las herramientas de la apertura', () => {
   const opening = openingToolsText;
   const showWith = (w: FakeWorld, api: ReturnType<typeof fakeOpeningApi>, state?: unknown) =>
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/admin', hash: '#personas', state }]}>
+      <MemoryRouter initialEntries={[{ pathname: '/admin/personas', state }]}>
         <RecountContext value={w.recount}>
           <PeoplePanel
             api={w.api}
