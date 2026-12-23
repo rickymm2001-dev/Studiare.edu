@@ -26,6 +26,8 @@ export function AuthFrame({
   lead,
   tab,
   note,
+  compact = false,
+  homeLink = true,
   children,
 }: {
   layout: 'split' | 'single';
@@ -39,6 +41,10 @@ export function AuthFrame({
   tab?: 'signUp' | 'signIn';
   /** Una nota chica bajo las pestañas */
   note?: ReactNode;
+  /** Menos aire, para un formulario largo que debe caber sin desplazarse mucho */
+  compact?: boolean;
+  /** false cuando la portada volvería a pintar la misma pantalla, como en Completa tu registro */
+  homeLink?: boolean;
   children: ReactNode;
 }) {
   const tabs = [
@@ -46,7 +52,7 @@ export function AuthFrame({
     { id: 'signIn', to: accessLaneText.paths.signIn, label: frame.signInTab },
   ] as const;
   return (
-    <div className="ax" data-layout={layout}>
+    <div className="ax" data-layout={layout} data-compact={compact || undefined}>
       <title>{t.app.documentTitle(documentTitle ?? title)}</title>
       <div className="ax__stage">
         <header className="ax__brand">
@@ -77,9 +83,11 @@ export function AuthFrame({
         <div className="ax__form">{children}</div>
       </div>
       <footer className="ax__foot">
-        <Link to={screenPath('home')} className="ax__home">
-          {frame.backHome}
-        </Link>
+        {homeLink ? (
+          <Link to={screenPath('home')} className="ax__home">
+            {frame.backHome}
+          </Link>
+        ) : null}
         {/* Quien no puede entrar no tiene otro camino a soporte. La Ayuda es pública y solo existe en pregrado */}
         {isPregradoBuild() ? (
           <Link to={shellNavText.paths.help} className="ax__home">

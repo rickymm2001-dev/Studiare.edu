@@ -61,8 +61,13 @@ export const accountsText = {
   oauthError: oauthErrorText,
   completeSignup: {
     title: 'Completa tu registro',
-    description:
-      'Te falta un paso para empezar. Elige tu alias, confirma tu edad y acepta el aviso de privacidad. Tu nombre completo y tu universidad son opcionales.',
+    description: 'Confirma tu edad y acepta el aviso de privacidad para empezar.',
+    fullNameHint: 'Opcional. Lo ven tú y el equipo; tu instructor solo si lo aceptas.',
+    universityHint: 'Opcional.',
+    heardHint: 'Opcional. Se cuenta sin tu nombre.',
+    acceptAll: 'Aceptar todo',
+    noticeSummary: 'Resumen del aviso de privacidad',
+    consentsNote: 'Los cambias cuando quieras en Configuración, Privacidad.',
     save: 'Guardar y empezar',
     saving: 'Guardando…',
     failed: 'No se pudo guardar. Intenta de nuevo.',

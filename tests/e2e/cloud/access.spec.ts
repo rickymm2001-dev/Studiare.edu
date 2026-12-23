@@ -102,12 +102,12 @@ test.describe('Registro solo con invitación', () => {
     if (!mail) throw new Error('El servidor simulado no registró el correo');
     await openEmailLink(page, mail.link);
 
-    // No entra a Inicio. Completa su registro y el alias no sale del correo
+    // No entra a Inicio. Completa su registro, que no pide alias ni código
     const title = page.getByRole('heading', { level: 1, name: t.accounts.completeSignup.title });
     await expect(title).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('heading', { level: 2, name: t.home.reviewsTitle })).toHaveCount(0);
-    const alias = page.getByLabel(t.onboarding.alias, { exact: true });
-    await expect(alias).toHaveValue('');
+    await expect(page.getByLabel(t.onboarding.alias, { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel(t.accounts.signup.heardFrom.code)).toHaveCount(0);
     // Hasta guardar no se sube nada ni se acepta el aviso por la persona
     await expect.poll(() => cloud.deviceSessionOf(INVITED)?.deviceId).toBeTruthy();
     expect(cloud.acceptancesOf(INVITED)).toEqual([]);
@@ -121,22 +121,21 @@ test.describe('Registro solo con invitación', () => {
 
     await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
     await expect(page.getByText(t.accounts.signup.adultError(18))).toBeVisible();
-    await alias.fill('Rick');
     await page.getByLabel(t.account.targetSpecialty).selectOption('pediatrics');
-    await page.getByLabel(t.accounts.signup.heardFrom.code).fill('ana_2026');
+    await page.getByLabel(t.accounts.signup.heardFrom.label).selectOption('instagram');
     await page.getByLabel(t.accounts.signup.adultAccept(18)).check();
     await page.getByLabel(t.onboarding.privacyAccept).check();
     await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
     await expectHome(page);
 
     await expect.poll(() => cloud.accountOf(INVITED)?.adult_confirmed_at).toBeTruthy();
-    await expect.poll(() => cloud.userByEmail(INVITED)?.alias).toBe('Rick');
+    // El alias sigue siendo el de relleno. Se cambia en Configuración
+    expect(cloud.userByEmail(INVITED)?.alias).toBe('Alumno');
     await expect.poll(() => cloud.accountOf(INVITED)?.target_specialty).toBe('pediatrics');
     expect(cloud.acceptancesOf(INVITED)).toHaveLength(1);
-    // Un código sin canal cuenta como de un influencer
     await expect
       .poll(() => cloud.signupSourceOf(INVITED))
-      .toEqual({ channel: 'influencer', influencerCode: 'ANA_2026' });
+      .toEqual({ channel: 'instagram', influencerCode: null });
   });
 });
 
@@ -230,19 +229,17 @@ test.describe('Continuar con Google', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: t.accounts.completeSignup.title }),
     ).toBeVisible({ timeout: 20_000 });
-    // El alias no sale del correo de Google y nada sube antes de guardar
-    await expect(page.getByLabel(t.onboarding.alias, { exact: true })).toHaveValue('');
+    // No pide alias y nada sube antes de guardar
+    await expect(page.getByLabel(t.onboarding.alias, { exact: true })).toHaveCount(0);
     expect(cloud.acceptancesOf(NEW)).toEqual([]);
     await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
     await expect(page.getByText(t.accounts.signup.adultError(18))).toBeVisible();
     await expectNoSeriousA11yViolations(page);
-    await page.getByLabel(t.onboarding.alias, { exact: true }).fill('Nuevo');
     await page.getByLabel(t.accounts.signup.adultAccept(18)).check();
     await page.getByLabel(t.onboarding.privacyAccept).check();
     await page.getByRole('button', { name: t.accounts.completeSignup.save }).click();
     await expectHome(page);
     await expect.poll(() => cloud.accountOf(NEW)?.adult_confirmed_at).toBeTruthy();
-    await expect.poll(() => cloud.userByEmail(NEW)?.alias).toBe('Nuevo');
     expect(cloud.acceptancesOf(NEW)).toHaveLength(1);
   });
 });

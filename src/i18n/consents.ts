@@ -44,12 +44,22 @@ export const consentTexts = {
         : 'Contamos qué partes de Studiare usas, por ejemplo si terminaste un repaso o un examen, con un identificador seudónimo y sin tu nombre, tu correo ni lo que escribes. Lo hace PostHog por encargo nuestro. Puedes apagarlo cuando quieras.',
     ],
   },
+  /** La ayuda en una línea de Completa tu registro. La completa se lee en Configuración, Privacidad */
+  short: {
+    party: 'Tus grupos ven tu alias, tu foto, tu XP y tus duelos.',
+    ai_analysis: 'El tutor usa tus errores, con IDs seudónimos.',
+    anonymized_improvement: isPregradoBuild()
+      ? 'Tus respuestas, sin nombre ni correo, para mejorar el contenido y reportar fallas.'
+      : 'Tus respuestas, sin nombre ni correo, para calibrar preguntas, compararte y reportar fallas.',
+    product_analytics: 'Qué partes usas, sin tu nombre. Lo hace PostHog por encargo nuestro.',
+  },
   /** Se suma a la pista de la mejora en Configuración, Privacidad */
   withdrawal: isPregradoBuild()
     ? 'Si lo retiras, desde la noche siguiente tus datos dejan de usarse.'
     : 'Si lo retiras, desde la noche siguiente tus datos dejan de usarse y tu puntaje oficial se borra.',
 } as const satisfies {
   purposes: Record<ConsentPurpose, readonly [string, string]>;
+  short: Record<ConsentPurpose, string>;
   withdrawal: string;
 };
 

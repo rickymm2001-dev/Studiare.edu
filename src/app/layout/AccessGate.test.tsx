@@ -19,6 +19,7 @@ import { isEnarmBuild } from '@/config/audience';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { CONSENT_PURPOSES } from '@/features/shared/signupDraft';
 import { useAccess, type MfaGateState } from '../accessState';
 import { useCloud } from '../cloudState';
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences';
@@ -209,7 +210,7 @@ describe('segundo factor del equipo', () => {
 });
 
 describe('completa tu registro', () => {
-  it('un perfil que nació sin formulario elige su alias, confirma su edad y acepta el aviso antes de seguir', async () => {
+  it('un perfil que nació sin formulario confirma su edad y acepta el aviso antes de seguir, sin alias ni código', async () => {
     const typing = userEvent.setup();
     const fake = makeFakeCloud();
     linkedAs(fake, 'student');
@@ -248,21 +249,20 @@ describe('completa tu registro', () => {
         consentTexts.purposes.anonymized_improvement[0],
         consentTexts.purposes.product_analytics[0],
       ]);
-      expect(permissions.getByText(consentTexts.purposes.product_analytics[1])).toBeVisible();
+      expect(permissions.getByText(consentTexts.short.product_analytics)).toBeVisible();
       expect(document.body.textContent).not.toMatch(
         /ENARM|examen|especialidad|plaza|puntaje|percentil|Party|tutor|simulador/i,
       );
     }
-    // El alias de relleno no se muestra. La persona escribe el suyo
-    const alias = await screen.findByLabelText(t.onboarding.alias);
-    expect(alias).toHaveValue('');
+    // No se pide alias ni código de influencer, y la portada llevaría a esta misma pantalla
+    expect(screen.queryByLabelText(t.onboarding.alias)).toBeNull();
+    expect(screen.queryByLabelText(t.accounts.signup.heardFrom.code)).toBeNull();
+    expect(screen.queryByRole('link', { name: accessLaneText.frame.backHome })).toBeNull();
     await typing.click(screen.getByRole('button', { name: t.accounts.completeSignup.save }));
-    expect(await screen.findByText(t.onboarding.aliasError)).toBeVisible();
-    expect(screen.getByText(t.accounts.signup.adultError(18))).toBeVisible();
+    expect(await screen.findByText(t.accounts.signup.adultError(18))).toBeVisible();
     expect(screen.getByText(t.onboarding.privacyError)).toBeVisible();
     expect(recheck).not.toHaveBeenCalled();
 
-    await typing.type(alias, 'Gugle MD');
     // Opcionales. La universidad se queda vacía y los espacios de más se quitan
     await typing.type(screen.getByLabelText(t.accounts.identity.fullName), ' Persona  de Prueba ');
     expect(screen.getByLabelText(t.accounts.identity.university)).toHaveValue('');
@@ -293,7 +293,8 @@ describe('completa tu registro', () => {
     // La marca nace cuando el registro trajo algún dato
     expect(account?.detailsFromSignup).toBe(true);
     expect(account?.adultConfirmedAt).toBeDefined();
-    expect((await api.repos.users.get(created.user.id))?.alias).toBe('Gugle MD');
+    // El perfil conserva el alias que tenía
+    expect((await api.repos.users.get(created.user.id))?.alias).toBe(PLACEHOLDER_ALIAS);
     // Aquí sí acepta el aviso. Cada finalidad bajo esta versión
     expect(await acceptedNoticeVersion(api, created.user.id)).toBe(PRIVACY_NOTICE_VERSION);
     expect(await currentConsents(api, created.user.id)).toEqual({
@@ -308,13 +309,16 @@ describe('completa tu registro', () => {
     });
   });
 
-  it('un alias que la persona ya eligió, por ejemplo en Crear cuenta en otro dispositivo, se conserva', async () => {
-    linkedAs(makeFakeCloud(), 'student');
+  it('Aceptar todo marca la edad, el aviso y los permisos a la vista, y no guarda nada', async () => {
+    const typing = userEvent.setup();
+    const fake = makeFakeCloud();
+    linkedAs(fake, 'student');
     mount();
     await waitFor(() => {
       expect(captured.api).toBeDefined();
     });
-    const created = await registerAccount(captured.api as DataApi, {
+    const api = captured.api as DataApi;
+    const created = await registerAccount(api, {
       alias: 'Ricky',
       email: 'ricky@example.com',
       dailyGoal: { metric: 'cards', value: 20 },
@@ -323,7 +327,22 @@ describe('completa tu registro', () => {
     });
     if (!created.ok) throw new Error('no se creó');
     useAccess.setState({ signup: { status: 'required', userId: created.user.id } });
-    expect(await screen.findByLabelText(t.onboarding.alias)).toHaveValue('Ricky');
+
+    const all = await screen.findByRole('button', { name: t.accounts.completeSignup.acceptAll });
+    expect(all).toHaveAttribute('type', 'button');
+    const boxes = screen.getAllByRole('checkbox');
+    for (const box of boxes) expect(box).not.toBeChecked();
+    await typing.click(all);
+    // Edad, aviso y los permisos que esta construcción pregunta
+    expect(boxes).toHaveLength(2 + CONSENT_PURPOSES.length);
+    for (const box of boxes) expect(box).toBeChecked();
+    // Cada una se puede desmarcar
+    await typing.click(screen.getByLabelText(consentTexts.purposes.product_analytics[0]));
+    expect(screen.getByLabelText(consentTexts.purposes.product_analytics[0])).not.toBeChecked();
+    expect(useAccess.getState().signup.status).toBe('required');
+    expect(fake.acceptances).toEqual([]);
+    const account = await findAccountByEmail(api, 'ricky@example.com');
+    expect(account?.adultConfirmedAt).toBeUndefined();
   });
 
   it('mientras revisa con la nube tapa la app y deja cerrar sesión', async () => {

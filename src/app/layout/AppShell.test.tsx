@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCREENS } from '@/app/screens';
@@ -9,6 +9,8 @@ import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { useAccess } from '../accessState';
+import { useCloud } from '../cloudState';
 import { PREFERENCES_STORAGE_KEY, usePreferences } from '../preferences';
 
 let app: RenderedApp | undefined;
@@ -58,6 +60,28 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
       : await screen.findByRole('link', { name: t.headerStats.profile });
     expect(profile).toBeDefined();
     expect(title.closest('header')).not.toContainElement(profile ?? null);
+  });
+
+  it('Completa tu registro va sin barra ni dock, como las pantallas de entrada', async () => {
+    app = await renderApp(SCREENS.home.path);
+    expect(await screen.findByRole('searchbox', { name: t.nav.search })).toBeVisible();
+    act(() => {
+      useCloud.setState({
+        state: {
+          status: 'linked',
+          identity: { authId: 'a1', email: 'a@example.com', role: 'student', alias: 'Ana' },
+        },
+      });
+      useAccess.setState({ signup: { status: 'required', userId: 'sin-perfil' } });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('searchbox', { name: t.nav.search })).toBeNull();
+    });
+    expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
+    act(() => {
+      useCloud.setState({ state: { status: 'off' } });
+      useAccess.setState({ signup: { status: 'none' } });
+    });
   });
 
   it('el buscador de la barra lleva a Buscar tarjetas', async () => {
