@@ -217,6 +217,8 @@ export function CourseScreen({
       label: text.tabs.syllabus,
       panel: (
         <CourseUnits
+          // Al cambiar de curso en la tienda se vuelve a empezar, con todas las unidades cerradas
+          key={subject.id}
           subject={subject}
           access={state.value.access}
           now={now()}

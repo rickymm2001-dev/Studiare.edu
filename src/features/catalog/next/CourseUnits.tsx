@@ -20,7 +20,6 @@ import { cn } from '@/ui/cn';
 import { addWithCovered } from './courseCartActions';
 import {
   courseState,
-  initialUnitId,
   lessonState,
   unitState,
   type ProductIndex,
@@ -235,7 +234,7 @@ export interface CourseUnitsProps {
   access: readonly AccessEntry[];
   now: Date;
   index: ProductIndex;
-  /** El slug que llegó en ?unidad=. Esa unidad abre desplegada, y si no existe abre la primera */
+  /** El slug que llegó en ?unidad=. Esa unidad se acerca a la vista, cerrada como todas */
   unitSlug?: string | null;
   /** El enlace Comprar curso completo junto al título. En el teléfono va arriba, bajo los precios, y aquí no */
   courseAction?: boolean;
@@ -251,8 +250,8 @@ export function CourseUnits({
 }: CourseUnitsProps) {
   const cart = useCartIds();
   const context: RowContext = { access, now, cart };
-  const defaultOpen = initialUnitId(subject, unitSlug);
-  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  // Todas las unidades nacen cerradas. Aquí solo están las que la persona abrió
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [announce, setAnnounce] = useState('');
   const [failure, setFailure] = useState<{ productId: string; message: string } | null>(null);
   // Cuánto dura cada unidad. Una clase sin duración, o con una que no es creíble, no se muestra ni se suma
@@ -367,61 +366,86 @@ export function CourseUnits({
       {subject.blocks.length === 0 ? (
         <p className="m-0 mt-[13.7px] text-base text-fg-muted">{text.empty}</p>
       ) : (
-        <ul className={cn('m-0 mt-1 list-none p-0 lg:mt-[13.7px]', listText)}>
-          {subject.blocks.map((block) => {
-            const open = toggled.get(block.id) ?? block.id === defaultOpen;
-            const state = unitState(subject, block, context);
-            const panelId = `clases-${block.id}`;
-            const total = unitDurations.get(block.id);
-            return (
-              <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug}>
-                <div className="flex items-baseline">
-                  <h3 className={cn('m-0 min-w-0 flex-1 font-bold text-fg', listText)}>
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-controls={panelId}
-                      onClick={() => {
-                        setToggled((current) => new Map(current).set(block.id, !open));
-                      }}
-                      className="flex w-full cursor-pointer items-baseline rounded-sm py-[14.5px] ps-[9.6px] text-left font-bold lg:py-[6px]"
-                    >
-                      <Caret open={open} />
-                      <span className="min-w-0 break-words">
-                        {block.title}
-                        {total && total.counted > 0 ? (
-                          <span data-unit-duration="" className={durationText}>
-                            {' · '}
-                            {total.missing > 0
-                              ? facts.unitAtLeast(duration(total.seconds))
-                              : duration(total.seconds)}
+        <>
+          <p
+            data-units-note=""
+            className="m-0 mt-1 text-[0.875rem] leading-5 text-fg-muted lg:mt-2"
+          >
+            {text.note}
+          </p>
+          <ul className={cn('m-0 mt-1 list-none p-0 lg:mt-[13.7px]', listText)}>
+            {subject.blocks.map((block) => {
+              const open = opened.has(block.id);
+              const state = unitState(subject, block, context);
+              const panelId = `clases-${block.id}`;
+              const total = unitDurations.get(block.id);
+              return (
+                <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug}>
+                  <div className="flex items-baseline">
+                    <h3 className={cn('m-0 min-w-0 flex-1 font-bold text-fg', listText)}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={() => {
+                          setOpened((current) => {
+                            const next = new Set(current);
+                            if (!next.delete(block.id)) next.add(block.id);
+                            return next;
+                          });
+                        }}
+                        className="flex w-full cursor-pointer items-baseline rounded-sm py-[14.5px] ps-[9.6px] text-left font-bold lg:py-[6px]"
+                      >
+                        <Caret open={open} />
+                        <span className="min-w-0 break-words">
+                          {block.title}
+                          {total && total.counted > 0 ? (
+                            <span data-unit-duration="" className={durationText}>
+                              {' · '}
+                              {total.missing > 0
+                                ? facts.unitAtLeast(duration(total.seconds))
+                                : duration(total.seconds)}
+                            </span>
+                          ) : null}
+                          {/* La pista de que se abre. Para el lector de pantalla basta aria-expanded */}
+                          <span
+                            aria-hidden
+                            data-unit-hint=""
+                            className="mt-0.5 block font-normal text-primary-ink underline decoration-1 underline-offset-2"
+                          >
+                            <span className="pointer-coarse:hidden">
+                              {open ? text.hideHint.click : text.showHint.click}
+                            </span>
+                            <span className="hidden pointer-coarse:inline">
+                              {open ? text.hideHint.touch : text.showHint.touch}
+                            </span>
                           </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  </h3>
-                  <RowAction
-                    state={state}
-                    target="unit"
-                    title={block.title}
-                    onAdd={adder(state, block.title)}
-                    onRemove={remover(state, block.title)}
-                    priceMxn={priceOf(state)}
-                    className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[6px]"
-                  />
-                </div>
-                <Failure message={failureOf(state)} />
-                <ol id={panelId} hidden={!open} className="m-0 list-none p-0 ps-[29.7px]">
-                  {block.lessons.length === 0 ? (
-                    <li className="py-[4.75px] text-fg-muted">{text.unitEmpty}</li>
-                  ) : (
-                    block.lessons.map((lesson) => lessonRow(block, lesson))
-                  )}
-                </ol>
-              </li>
-            );
-          })}
-        </ul>
+                        </span>
+                      </button>
+                    </h3>
+                    <RowAction
+                      state={state}
+                      target="unit"
+                      title={block.title}
+                      onAdd={adder(state, block.title)}
+                      onRemove={remover(state, block.title)}
+                      priceMxn={priceOf(state)}
+                      className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[6px]"
+                    />
+                  </div>
+                  <Failure message={failureOf(state)} />
+                  <ol id={panelId} hidden={!open} className="m-0 list-none p-0 ps-[29.7px]">
+                    {block.lessons.length === 0 ? (
+                      <li className="py-[4.75px] text-fg-muted">{text.unitEmpty}</li>
+                    ) : (
+                      block.lessons.map((lesson) => lessonRow(block, lesson))
+                    )}
+                  </ol>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );

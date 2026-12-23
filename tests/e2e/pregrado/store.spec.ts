@@ -244,10 +244,14 @@ test.describe('carrito de pregrado', () => {
     page,
     courses,
   }) => {
-    // Con el carrito prendido la ficha del bloque lleva a la ficha nueva del curso con esa unidad abierta
+    // Con el carrito prendido la ficha del bloque lleva a la ficha nueva del curso con esa unidad a la vista, cerrada
     // (láminas 20 y 23 del rediseño de Ricardo), y ahí la unidad se agrega con su propio botón
     await page.goto('/cursos/materia-uno/bloque-a');
     await expect(page).toHaveURL(/\/cursos\/materia-uno\?unidad=bloque-a$/);
+    await expect(page.locator('[data-unit="bloque-a"] button[aria-expanded]')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     const addUnit = page.getByRole('button', {
       name: detail.units.addUnitLabel('Bloque de prueba A'),
     });

@@ -46,6 +46,11 @@ export const courseDetailLaneText = {
     title: 'Unidades y clases',
     empty: 'Este curso todavía no tiene unidades publicadas.',
     unitEmpty: 'Esta unidad todavía no tiene clases publicadas.',
+    /** La línea sobre la lista. Las unidades nacen cerradas */
+    note: 'Abre cada unidad para ver las clases que incluye.',
+    /** La pista de cada unidad, según se use ratón o pantalla táctil */
+    showHint: { click: 'Haz clic para ver las clases', touch: 'Toca para ver las clases' },
+    hideHint: { click: 'Haz clic para ocultar las clases', touch: 'Toca para ocultar las clases' },
     buyCourse: 'Comprar curso completo',
     buyCourseLabel: (course: string) => `Comprar curso completo, ${course}, agregar al carrito`,
     addUnit: 'Agregar unidad',
