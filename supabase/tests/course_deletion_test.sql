@@ -237,20 +237,22 @@ select pg_temp.expect((
     and x ->> 'active_students' = '1' and x ->> 'purchases' = '0' and x ->> 'open_orders' = '0'
   from jsonb_array_elements(public.admin_course_deletions() -> 'pending') as x
   where x ->> 'subject_id' = pg_temp.id('S1')::text), 'E3. La solicitud no trae lo que el administrador necesita');
--- Con acceso a todos los cursos se cuenta aparte, y quien también tiene acceso directo no se repite
+-- Con acceso a todos los cursos se cuenta aparte, y quien también tiene acceso directo no se repite. Las pruebas
+-- anteriores pueden dejar cuentas con todos los cursos, así que se compara contra las que ya había
+select set_config('t8d.all', public.admin_course_deletion_impact(pg_temp.id('S3')) ->> 'all_courses_students', true) is not null as antes;
 reset role;
 select public.grant_access(pg_temp.id(k), 'all_courses', null, now() - interval '1 day', now() + interval '60 days', 'migration')
   from unnest(array['st1', 'st2']) as k;
 select pg_temp.as_user('adm');
-select pg_temp.expect((select x ->> 'active_students' = '1' and x ->> 'all_courses_students' = '1'
+select pg_temp.expect((select x ->> 'active_students' = '1' and (x ->> 'all_courses_students')::int = current_setting('t8d.all')::int + 1
     from public.admin_course_deletion_impact(pg_temp.id('S1')) as x)
-  and (select x ->> 'active_students' = '0' and x ->> 'all_courses_students' = '2'
+  and (select x ->> 'active_students' = '0' and (x ->> 'all_courses_students')::int = current_setting('t8d.all')::int + 2
     from public.admin_course_deletion_impact(pg_temp.id('S3')) as x), 'E3. No contó a quien tiene todos los cursos');
 reset role;
 update public.access_grants set revoked_at = now()
   where scope = 'all_courses' and user_id in (pg_temp.id('st1'), pg_temp.id('st2'));
 select pg_temp.as_user('adm');
-select pg_temp.expect(public.admin_course_deletion_impact(pg_temp.id('S3')) ->> 'all_courses_students' = '0',
+select pg_temp.expect(public.admin_course_deletion_impact(pg_temp.id('S3')) ->> 'all_courses_students' = current_setting('t8d.all'),
   'E3. Contó un acceso revocado');
 select pg_temp.expect(pg_temp.hint(format('select public.admin_resolve_course_deletion(%L, ''reject'')', pg_temp.req('S1'))) = 'reason_required',
   'E3. Rechazar pide una nota');
