@@ -1214,7 +1214,7 @@ export const featureText = {
     allSuspendedBody:
       'No hay nada que repasar porque suspendiste todas las tarjetas de tus mazos. Reanúdalas desde Buscar tarjetas.',
     goToExplore: 'Ir a Buscar tarjetas',
-    doneTitle: 'Terminaste por hoy',
+    doneTitle: 'Sesión terminada',
     doneBody: (cards: number, xp: number) =>
       `Repasaste ${plural(cards, 'tarjeta', 'tarjetas')} y ganaste ${xp.toLocaleString('es-MX')} XP.`,
     nothingDue:
@@ -1283,8 +1283,8 @@ export const featureText = {
     counters: {
       label: 'Lo que falta de la sesión',
       new: 'Nuevas',
-      learning: 'Aprendizaje',
-      review: 'Programadas',
+      learning: 'Por aprender',
+      review: 'Por repasar',
       current: 'La tarjeta de ahora cuenta aquí',
     },
     timer: {
@@ -1293,8 +1293,8 @@ export const featureText = {
       expired: 'Se acabó el tiempo sugerido. Contesta con lo que recuerdes.',
     },
     leech: {
-      badge: 'Sanguijuela',
-      title: 'Esta tarjeta es una sanguijuela',
+      badge: 'Se te olvida seguido',
+      title: 'Esta tarjeta se te olvida seguido',
       body: (lapses: number) =>
         `La olvidaste ${plural(lapses, 'vez', 'veces')}. Seguir repasándola así gasta tiempo sin enseñarte. Conviene cambiarla.`,
       suggestionsTitle: 'Qué puedes hacer',
@@ -1919,7 +1919,7 @@ export const featureText = {
   },
   // Atrasos y fechas de repaso (D-085, fila 5). Solo cambian la fecha, la memoria de la tarjeta no
   overdue: {
-    title: 'Atrasos y fechas de repaso',
+    title: 'Atrasadas y cambio de fechas',
     summary: (overdue: number) =>
       overdue === 0 ? 'Sin atrasos' : plural(overdue, 'atrasada', 'atrasadas'),
     recoveryTitle: (n: number) => `Tienes ${plural(n, 'tarjeta atrasada', 'tarjetas atrasadas')}`,
@@ -2063,7 +2063,7 @@ export const featureText = {
     mode: 'Modo',
     modes: {
       today: 'Lo que toca hoy',
-      due: 'Solo vencidas',
+      due: 'Solo repasos',
       new: 'Solo nuevas',
       // En pregrado las tarjetas no llevan tema, así que este modo estudia los mazos que elijas
       topic: isPregradoBuild() ? 'Estudiar un mazo' : 'Estudiar un tema',
@@ -2082,18 +2082,10 @@ export const featureText = {
     untaggedHint: 'Algunas notas no traen su subespecialidad. Entran con su mazo si lo marcaste.',
     start: (n: number) =>
       n === 0 ? 'Nada por repasar' : `Repasar ${plural(n, 'tarjeta', 'tarjetas')}`,
-    nothing: isPregradoBuild()
-      ? 'Con esta selección no hay tarjetas para hoy. Prueba otro modo o más mazos.'
-      : 'Con esta selección no hay tarjetas para hoy. Prueba otro modo o más temas.',
     change: isPregradoBuild() ? 'Cambiar de mazo' : 'Cambiar mazo o tema',
     other: isPregradoBuild() ? 'Repasar otros mazos' : 'Repasar otros temas',
     addDeck: 'Agregar mazo',
     countersLabel: 'Lo que toca con esta selección',
-    leeches: (n: number) =>
-      n === 1
-        ? 'Tienes 1 sanguijuela, una tarjeta que olvidas una y otra vez.'
-        : `Tienes ${n.toLocaleString('es-MX')} sanguijuelas, tarjetas que olvidas una y otra vez.`,
-    seeLeeches: 'Revisarlas en Buscar tarjetas',
   },
   studyPause: {
     title: 'Estudio pausado',

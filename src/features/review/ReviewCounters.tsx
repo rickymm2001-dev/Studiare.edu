@@ -1,16 +1,9 @@
-// Los tres contadores del repaso (D-085, fila 8). Nuevas, Aprendizaje y Programadas, con la que
-// cuenta la tarjeta de ahora subrayada. Cada uno lleva su nombre escrito, nunca solo el color.
+// Los tres contadores del repaso (D-085, fila 8). Nuevas, por aprender y por repasar, con la
+// que cuenta la tarjeta de ahora resaltada. Cada uno lleva su ícono y su nombre, nunca solo el color.
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
-
-const KINDS: readonly CounterKind[] = ['new', 'learning', 'review'];
-
-const TONE: Record<CounterKind, string> = {
-  new: 'text-primary-ink',
-  learning: 'text-danger',
-  review: 'text-success',
-};
+import { CARD_KINDS } from './cardKinds';
 
 export function ReviewCounters({
   counters,
@@ -26,18 +19,19 @@ export function ReviewCounters({
   className?: string;
 }) {
   return (
-    <ul aria-label={label} className={cn('flex flex-wrap gap-x-3 gap-y-0.5', className)}>
-      {KINDS.map((kind) => (
+    <ul aria-label={label} className={cn('flex flex-col', className)}>
+      {CARD_KINDS.map(({ key: kind, icon: Icon, ink }) => (
         <li
           key={kind}
           aria-current={current === kind ? 'true' : undefined}
           className={cn(
-            'flex items-baseline gap-1 text-sm',
-            current === kind && 'underline decoration-2 underline-offset-4',
+            'flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm',
+            current === kind && 'bg-muted font-semibold',
           )}
         >
-          <span className="text-fg-muted">{t.review.counters[kind]}</span>
-          <strong className={cn('font-bold tabular-nums', TONE[kind])}>
+          <Icon aria-hidden className={cn('size-4 shrink-0', ink)} />
+          <span>{t.review.counters[kind]}</span>
+          <strong className="ml-auto font-bold tabular-nums">
             {counters[kind].toLocaleString('es-MX')}
           </strong>
         </li>

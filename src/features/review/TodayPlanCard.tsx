@@ -3,8 +3,10 @@
 // los minutos que el alumno declaró. Compara lo que de verdad toca hoy, no los topes, y sale solo con su
 // ritmo real de repaso y de tarjetas nuevas y con sus minutos puestos. Mientras falte algo de eso dice
 // calibrando y no avisa de nada (planFeasibility).
+import { Flame } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
+import { useFocusMode } from '@/app/focusMode';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
@@ -14,8 +16,9 @@ import { dailyPlan, newCardsStudiedToday, planFeasibility } from '@/engines/dail
 import { t } from '@/i18n/es-MX';
 import { homePlanText } from '@/i18n/homePlan';
 import { reviewPlanText } from '@/i18n/reviewPlan';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 import { Button } from '@/ui/components/button';
-import { Card, CardHeader, CardTitle } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { CalibratingNote } from '@/ui/states/states';
 import { buildSnapshot } from '../home/snapshot';
@@ -42,11 +45,13 @@ export function TodayPlanCard({
 }) {
   const { user, settings } = session;
   const subscription = useSubscription(user.id);
+  const focus = useFocusMode();
   // Un solo recorrido de la bitácora, y solo cuando cambia
   const data = useMemo(() => {
     const snapshot = buildSnapshot({ events, user, settings, now: new Date() });
     return {
       today: snapshot.today,
+      studyDays: snapshot.streak.current,
       cards: snapshot.todayActivity.cards,
       questions: snapshot.todayActivity.questions,
       newCards: newCardsStudiedToday(events, snapshot.today),
@@ -93,17 +98,23 @@ export function TodayPlanCard({
   });
 
   return (
-    <Card aria-labelledby="plan-de-hoy-repasar" className="flex flex-col gap-2.5 p-3 sm:p-4">
-      <CardHeader className="mb-0">
-        <CardTitle id="plan-de-hoy-repasar" className="text-base">
-          {t.widgets.plan.title}
-        </CardTitle>
-      </CardHeader>
-      <ul className="flex flex-col gap-1.5">
+    <Card aria-labelledby="plan-de-hoy-repasar" lift={false} className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <CardTitle id="plan-de-hoy-repasar">{t.widgets.plan.title}</CardTitle>
+        {/* En pregrado son días seguidos de estudio. En el ENARM es la racha, que el modo enfoque esconde */}
+        {data.studyDays > 0 && (pregrado || !focus) ? (
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-streak-ink">
+            <Flame aria-hidden className="size-4 shrink-0" />
+            {reviewStudyText.streak(data.studyDays)}
+          </p>
+        ) : null}
+      </div>
+      <p className="-mt-3 text-sm text-fg-muted">{reviewStudyText.planHint}</p>
+      <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {rows.map((row) => {
           const name = t.widgets.plan.rows[row.key];
           return (
-            <li key={row.key} className="flex flex-col gap-0.5">
+            <li key={row.key} className="flex flex-col gap-1.5">
               <span className="flex items-baseline justify-between gap-2 text-sm">
                 <span>{name}</span>
                 <span className="tabular-nums text-fg-muted">
@@ -111,7 +122,7 @@ export function TodayPlanCard({
                 </span>
               </span>
               <ProgressBar
-                className="h-1.5"
+                className="h-2"
                 value={row.done}
                 max={row.target}
                 label={t.widgets.plan.label(name, row.done, row.target)}
