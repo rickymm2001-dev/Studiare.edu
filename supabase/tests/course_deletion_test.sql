@@ -249,7 +249,7 @@ select pg_temp.expect((select x ->> 'active_students' = '1' and (x ->> 'all_cour
   and (select x ->> 'active_students' = '0' and (x ->> 'all_courses_students')::int = current_setting('t8d.all')::int + 2
     from public.admin_course_deletion_impact(pg_temp.id('S3')) as x), 'E3. No contó a quien tiene todos los cursos');
 reset role;
-update public.access_grants set revoked_at = now(), revoke_reason = 'Prueba'
+update public.access_grants set revoked_at = now(), revoke_reason = 'other'
   where scope = 'all_courses' and user_id in (pg_temp.id('st1'), pg_temp.id('st2'));
 select pg_temp.as_user('adm');
 select pg_temp.expect(public.admin_course_deletion_impact(pg_temp.id('S3')) ->> 'all_courses_students' = current_setting('t8d.all'),
