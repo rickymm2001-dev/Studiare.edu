@@ -441,6 +441,10 @@
     {
       "file": "supabase/migrations/20270207000001_video_sweep.sql",
       "note": "La subida de video de principio a fin. Agrega dos columnas a lesson_video_jobs, el ajuste lesson_video_policy sin pisar el que haya, lesson_video_limits (el tope y los tipos permitidos), resume_lesson_video, video_sweep_claim, video_sweep_settle, video_sweep_cleaned y video_tick_ok (solo con la llave de servicio), video_sweep_rows y video_sweep_due (internas), la ficha video_tick_secret en Vault si no existe y el trabajo de Cron videos-pendientes, cada 3 minutos, que solo llama a lesson-video-sweep si hay algo que revisar. No redefine nada, no borra y es idempotente. Necesita project_url en Vault, que ya está. Para aplicarla sola se usa el plan video-sweep. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270208000001_course_deletion.sql",
+      "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001), admin_pending_counts y admin_panel_flags. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
     }
   ],
   "functions": [

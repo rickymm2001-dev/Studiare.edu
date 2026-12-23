@@ -956,6 +956,8 @@ export const panelsLaneText = {
       needs_questions: 'Agrega al menos una pregunta antes de publicar el cuestionario.',
       cannot_hide_draft: 'Lo que todavía no se publica no se esconde. Si no lo quieres, bórralo.',
       not_draft: 'Lo publicado no se borra. Para sacarlo de la vitrina, escóndelo.',
+      course_removed:
+        'Este curso está eliminado. Un administrador lo tiene que restaurar antes de cambiar su estado.',
       has_published_below: 'Hay contenido publicado debajo. Primero escóndelo.',
       has_access: 'Alguien tiene acceso dado a esto. Pídele al admin que lo revise.',
       has_product: 'Esto ya tiene un producto a la venta. Pídele al admin que lo quite.',

@@ -82,6 +82,7 @@ const samples: Record<EmailKind, Record<string, unknown>> = {
     discountPct: 15,
   },
   instructor_profile_request: { part: 'bio' },
+  course_deletion_notice: { outcome: 'approved', title: 'Anatomía', note: null },
   security_alert: { alert: 'role_changed' },
 };
 
@@ -566,6 +567,7 @@ describe('correos de pregrado, compra y migración', () => {
       'waitlist_course_open',
       'migration_welcome',
       'instructor_profile_request',
+      'course_deletion_notice',
     ] as const) {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(withoutUrls(`${email.subject} ${email.text}`)).not.toMatch(
@@ -647,6 +649,24 @@ describe('correos de pregrado, compra y migración', () => {
     for (const bad of [{}, { part: 'birth_date' }, { part: null }]) {
       expect(() => renderEmail('instructor_profile_request', bad, ctx)).toThrow('Falta part');
     }
+  });
+
+  it('el aviso de un curso eliminado dice qué pasó, con la nota, y no promete nada a los alumnos', () => {
+    const send = (data: Record<string, unknown>) =>
+      renderEmail('course_deletion_notice', { title: 'Anatomía', note: null, ...data }, ctx);
+    const removed = send({ outcome: 'removed', note: 'Se junta con Fisiología' });
+    expect(removed.text).toContain('Un administrador eliminó tu curso Anatomía.');
+    expect(removed.text).toContain('Se junta con Fisiología');
+    expect(removed.text).toContain('lo conservan hasta que venza');
+    expect(removed.text).toContain('/instructor');
+    const rejected = send({ outcome: 'rejected' });
+    expect(rejected.text).toContain('El curso sigue como estaba.');
+    expect(rejected.text).not.toMatch(/Esto escribió|conservan|null/);
+    for (const outcome of ['approved', 'removed', 'rejected', 'restored']) {
+      expect(send({ outcome }).subject.length).toBeLessThan(60);
+    }
+    expect(() => send({ outcome: 'otro' })).toThrow('Falta outcome');
+    expect(() => send({ outcome: 'approved', title: undefined })).toThrow('Falta title');
   });
 
   it('la ficha vencida dice que no se cobró nada y lleva a la tienda, sin referencia', () => {
@@ -971,6 +991,7 @@ describe('correos de pregrado, compra y migración', () => {
       'waitlist_course_open',
       'migration_welcome',
       'instructor_profile_request',
+      'course_deletion_notice',
     ] as const) {
       const email = renderEmail(kind, samples[kind], ctxOf(kind));
       expect(email.html, kind).toContain('role="presentation"');

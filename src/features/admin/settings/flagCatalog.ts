@@ -24,7 +24,14 @@ export const PANEL_FLAG_GROUPS = [
   { group: 'access', flags: ['googleSignIn', 'appleSignIn', 'guidedTour'] },
   {
     group: 'store',
-    flags: ['courseArea', 'coursePlans', 'courseCart', 'courseMercadoPago', 'courseWallets'],
+    flags: [
+      'courseArea',
+      'coursePlans',
+      'courseCart',
+      'courseMercadoPago',
+      'courseWallets',
+      'courseDeletion',
+    ],
   },
   {
     group: 'study',

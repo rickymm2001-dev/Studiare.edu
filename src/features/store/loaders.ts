@@ -41,6 +41,7 @@ import {
   type PaymentInstructionsResult,
 } from '@/data/catalog/paymentInstructions';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
+import { loadMyRemovedCourses } from '@/data/courses/deletion/deletionApi';
 import {
   loadMyPlan,
   loadPlanOffers,
@@ -68,6 +69,13 @@ export type LoadExpiredAccess = () => Promise<MyExpiredAccessResult>;
 export type LoadMaterials = (lessonId: string) => Promise<LessonMaterialsResult>;
 export type DownloadFile = (assetId: string) => Promise<DownloadResult>;
 
+/** Los cursos eliminados que el alumno todavía conserva. Si falla, ninguno, porque solo pinta una marca */
+export type LoadRemovedCourses = () => Promise<ReadonlySet<string>>;
+
+export const defaultLoadRemovedCourses: LoadRemovedCourses = async () => {
+  const cloud = await cloudOrLoad();
+  return cloud ? loadMyRemovedCourses(cloud) : new Set();
+};
 export const defaultLoadCatalog: LoadCatalog = async () => {
   const cloud = await cloudOrLoad();
   return cloud ? loadStoreCatalog(cloud) : { ok: false, reason: 'failed' };

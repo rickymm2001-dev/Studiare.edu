@@ -648,6 +648,7 @@ select pg_temp.expect(
 -- Todos los tipos vienen, también los que no tienen correos, y en orden
 select pg_temp.expect(
   (select array_agg(k ->> 'kind') = array['content_report', 'course_access_expiring', 'course_access_granted',
+          'course_deletion_notice',
           'course_payment_expired', 'course_payment_pending', 'course_purchase', 'course_refund_done',
           'course_refund_resolved', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request',
           'invoice_requested', 'migration_welcome', 'pass_expiring', 'security_alert', 'trial_ending',

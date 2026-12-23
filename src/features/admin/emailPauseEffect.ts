@@ -23,6 +23,8 @@ export const PAUSE_EFFECTS: Readonly<Record<string, PauseEffect>> = {
   daily_review_reminder: 'lost',
   // La petición de semblanza o foto al instructor (20270110000003)
   instructor_profile_request: 'lost',
+  // Lo que se decidió sobre eliminar un curso (20270208000001). El instructor lo ve de todos modos en su panel
+  course_deletion_notice: 'lost',
   // enqueue_course_expiry_reminders_at corre cada día y la clave del correo lleva el día de fin y la etapa (20270121000008)
   course_access_expiring: 'retries',
   // request_invoice (20261022000003) y el alta de la lista de espera (20270114000001) encolan sin revisar

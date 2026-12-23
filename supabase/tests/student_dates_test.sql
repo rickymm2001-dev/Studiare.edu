@@ -215,7 +215,7 @@ select pg_temp.expect(
       and p.proname in ('instr_student_dates', 'student_dates_shown')),
   'P1. Una función de los paneles devuelve columnas que no debe');
 select pg_temp.expect('studentDates' = any (public.admin_panel_flags())
-  and cardinality(public.admin_panel_flags()) = 26, 'P1. La lista de banderas del panel perdió o ganó de más');
+  and cardinality(public.admin_panel_flags()) = 27, 'P1. La lista de banderas del panel perdió o ganó de más');
 
 create temp table d7acl on commit drop as
   select p.oid, p.proacl from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace

@@ -9,6 +9,9 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { courseDeletionApi } from '@/data/courses/deletion/api';
+import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import {
   SERVER_UPDATE_NEEDED,
@@ -17,6 +20,8 @@ import {
   type TreeBlock,
   type TreeLesson,
 } from '@/data/instructor/instructorApi';
+import { CourseDeletionSection } from '@/features/courseDeletion/InstructorDeletions';
+import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -54,7 +59,16 @@ const NOTE_MS = 8000;
 /** El tope que la base le pone a la descripción de una unidad (instr_create_block e instr_update_block) */
 const BLOCK_DESCRIPTION_MAX = 4000;
 
-export function SubjectEditorScreen({ api = instructorApi }: { api?: InstructorApi }) {
+export function SubjectEditorScreen({
+  api = instructorApi,
+  deletion = courseDeletionApi,
+  deletionEnabled = isFeatureEnabled('courseDeletion'),
+}: {
+  api?: InstructorApi;
+  deletion?: CourseDeletionApi;
+  /** Por omisión manda la bandera courseDeletion. Apagada no sale el botón ni se pide nada */
+  deletionEnabled?: boolean;
+}) {
   const { subjectId = '' } = useParams();
   const tree = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
   // El admin llega desde su panel de cursos y regresa ahí. El instructor, a sus cursos
@@ -80,6 +94,8 @@ export function SubjectEditorScreen({ api = instructorApi }: { api?: InstructorA
             home={home}
             needsApproval={!admin}
             reload={tree.reload}
+            deletion={deletion}
+            deletionEnabled={deletionEnabled}
           />
         )}
       </Loaded>
@@ -150,6 +166,8 @@ function SubjectBody({
   home,
   needsApproval,
   reload,
+  deletion,
+  deletionEnabled,
 }: {
   api: InstructorApi;
   tree: SubjectTree;
@@ -158,7 +176,14 @@ function SubjectBody({
   /** Lo que publica un instructor y nunca se ha aprobado espera al administrador */
   needsApproval: boolean;
   reload: () => void;
+  deletion: CourseDeletionApi;
+  deletionEnabled: boolean;
 }) {
+  // Solo el instructor lo solicita. El administrador elimina desde Cursos y precios
+  const deletions = useDeletions(deletionEnabled && needsApproval, () => deletion.mine());
+  const removed =
+    deletions.state.status === 'ready' &&
+    deletions.state.value.removed.some((course) => course.subjectId === tree.id);
   const { note, setNote } = useActionNote();
   // El aviso va pegado arriba, así que lo que salió bien se quita solo para no tapar. Una falla se queda
   useEffect(() => {
@@ -303,21 +328,24 @@ function SubjectBody({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <StatusActions
-          only="status"
-          noun={copy.noun}
-          what={tree.title}
-          status={tree.status}
-          busy={busy}
-          needsApproval={needsApproval}
-          confirmHide={{ title: text.hideConfirmTitle, body: text.hideConfirmBody(tree.title) }}
-          onSetStatus={(status) => {
-            setStatus('subject', tree.id, status);
-          }}
-          onWithdraw={() => {
-            withdraw('subject', tree.id);
-          }}
-        />
+        {/* Eliminado, su estado solo cambia cuando un administrador lo restaura */}
+        {removed ? null : (
+          <StatusActions
+            only="status"
+            noun={copy.noun}
+            what={tree.title}
+            status={tree.status}
+            busy={busy}
+            needsApproval={needsApproval}
+            confirmHide={{ title: text.hideConfirmTitle, body: text.hideConfirmBody(tree.title) }}
+            onSetStatus={(status) => {
+              setStatus('subject', tree.id, status);
+            }}
+            onWithdraw={() => {
+              withdraw('subject', tree.id);
+            }}
+          />
+        )}
         {/* Con un solo borrador ya está su propio botón. Esto es para no ir uno por uno */}
         {drafts.length > 1 ? (
           <Button
@@ -414,6 +442,14 @@ function SubjectBody({
       <Disclosure lazy title={copy.quizzesTitle} summary={copy.quizzesHint}>
         <QuizSection api={api} scope="subject" scopeId={tree.id} />
       </Disclosure>
+      <CourseDeletionSection
+        api={deletion}
+        state={deletions.state}
+        reload={deletions.reload}
+        subjectId={tree.id}
+        title={tree.title}
+        status={tree.status}
+      />
     </div>
   );
 }

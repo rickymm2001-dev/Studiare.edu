@@ -1518,3 +1518,10 @@ Preguntas para Ricardo que no frenan
   - Seguridad, solo en la rama cierre/final. Tope de peticiones por cuenta, datos de estudio que se borran al cerrar sesión y alertas al administrador. El aviso de demasiados intentos es un solo texto en la página
   - Dependencias. Vite 8.4.5 y PapaParse 5.7.2. npm audit pasó de 18 avisos (1 crítico y 2 altos) a 14 moderados, que piden subir versiones fijas o de versión mayor
   - Subida de video de principio a fin. Escrita y sin aplicar (deploy/video-sweep.json). El video entra solo aunque se cierre la página, una subida cortada se sigue donde iba y hay tope de tamaño y tipos. Detalle en docs/VIDEO.md, sección 13
+- Eliminar cursos (2026-12-22, rama pub/eliminar-cursos). Sin publicar y con la migración 20270208000001_course_deletion.sql sin aplicar a la base real. Detrás de la bandera courseDeletion, apagada en producción
+  - Curso es la materia completa (`subjects`). Eliminarla quita de la venta la materia, sus unidades y sus clases, y no cambia ningún renglón de los hijos, de precios, de compras ni de accesos. Una unidad o una clase sola sigue con Esconder y Borrar, que ya existían
+  - El instructor lo solicita con un motivo y puede cancelar. El administrador autoriza, rechaza con una nota, elimina directo escribiendo el nombre del curso, o restaura. Todo queda en `course_deletion_log`, que solo se agrega
+  - Quien tiene acceso lo conserva hasta que venza y en Mis cursos ve «Ya no está a la venta»
+  - Abrir una compra que incluye un curso eliminado contesta `unavailable`, también si había una compra pendiente que antes se reusaba sin revisar. Una ficha de OXXO o SPEI ya entregada todavía se puede pagar, y el panel lo advierte
+  - El correo course_deletion_notice nace en pausa. Antes de reanudarlo se publica send-emails
+  - Orden para prenderla. Aplicar la migración con el sí de Ricardo, publicar la app y prender courseDeletion en Configuración

@@ -62,8 +62,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
 -- ===================================================================== E1. Tipos de correo extensibles
 select pg_temp.expect(
   (select array_agg(kind order by kind) from public.email_kinds)
-    = array['content_report', 'course_access_expiring', 'course_access_granted', 'course_payment_expired', 'course_payment_pending', 'course_purchase', 'course_refund_done', 'course_refund_resolved', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request', 'invoice_requested', 'migration_welcome', 'pass_expiring', 'security_alert', 'trial_ending', 'waitlist_course_open', 'waitlist_early_code'],
-  'E1. Faltan los tipos sembrados, los de B10 más content_report de B11, daily_review_reminder de B15, distractor_flags de B14, los tres de M3, el código del registro anticipado, lo que se le pide al instructor, los cinco de 20270122000004_student_emails y el de las alertas de 20270203000002'
+    = array['content_report', 'course_access_expiring', 'course_access_granted', 'course_deletion_notice', 'course_payment_expired', 'course_payment_pending', 'course_purchase', 'course_refund_done', 'course_refund_resolved', 'daily_review_reminder', 'distractor_flags', 'instructor_profile_request', 'invoice_requested', 'migration_welcome', 'pass_expiring', 'security_alert', 'trial_ending', 'waitlist_course_open', 'waitlist_early_code'],
+  'E1. Faltan los tipos sembrados, los de B10 más content_report de B11, daily_review_reminder de B15, distractor_flags de B14, los tres de M3, el código del registro anticipado, lo que se le pide al instructor, los cinco de 20270122000004_student_emails el de las alertas de 20270203000002 y el de los cursos eliminados de 20270208000001'
 );
 select pg_temp.is(
   pg_temp.fails_with($q$select public.enqueue_email('ba200000-0000-0000-0000-000000000006', null, 'promocion', 'e1-x', '{}')$q$),
