@@ -12,8 +12,11 @@
 //   - La compra la abre la base (open_course_checkout con method mercadopago y la bandera courseMercadoPago). Los
 //     montos salen de la base. La order lleva un renglón por curso con su monto ya descontado y la suma de los
 //     renglones es el total de la base, antes de mandarla y en lo que contesta Mercado Pago
-//   - La referencia externa es cart:<compra>. Orders no tiene metadata. La compra guarda el id de la order (ORD...)
-//     como su sesión y también como su cobro, así liquidar y revertir usan el mismo id
+//   - La referencia externa es cart_<compra>, porque Orders solo acepta letras, números, guiones y guiones bajos (22 de
+//     diciembre de 2026). Al leer también se acepta cart:<compra>, la de las preferencias de antes. Orders no tiene
+//     metadata. La compra guarda el id de la order (ORD...) como su sesión y también como su cobro, así liquidar y
+//     revertir usan el mismo id
+//   - El correo del alumno viaja a Mercado Pago en payer.email, que Orders exige. Nunca va al registro ni se guarda
 //   - La order vive los días de la ficha de checkout_context, porque al vencer cancela los pagos pendientes. La compra
 //     solo ofrece su dirección 60 minutos. Después, si la order sigue sin pago, se cancela en Mercado Pago y la compra
 //     se cierra y se abre otra
@@ -38,7 +41,7 @@ import {
   isMercadoPagoCheckoutUrl,
   isoOf,
   MERCADOPAGO_API,
-  mercadoPagoFailure,
+  mercadoPagoOrderFailure,
   VOUCHER_TYPES,
   withoutPayerData,
 } from './mercadopago.ts';
@@ -72,13 +75,31 @@ const PREFERENCE_ID = /^[0-9]{1,20}-[0-9A-Za-z-]{1,100}$/;
 /** El id de un pago de Mercado Pago. Solo dígitos */
 const PAYMENT_ID = /^[0-9]{1,30}$/;
 
+/** El prefijo de la referencia de una compra. Orders no acepta los dos puntos */
+const REFERENCE_PREFIX = 'cart_';
+/** El de las preferencias de antes del cambio. Solo se lee y se busca, ya no se manda */
+const LEGACY_REFERENCE_PREFIX = 'cart:';
+/** Lo que Orders acepta en external_reference. Hasta 64 letras, números, guiones y guiones bajos */
+const ORDER_REFERENCE = /^[0-9A-Za-z_-]{1,64}$/;
+/** Lo mínimo de un correo. Mercado Pago acepta hasta 128 caracteres */
+const PAYER_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PAYER_EMAIL_MAX = 128;
+
 /** La referencia externa de la order de una compra */
-export const cartReference = (checkoutId: string) => `cart:${checkoutId}`;
+export const cartReference = (checkoutId: string) => `${REFERENCE_PREFIX}${checkoutId}`;
+
+/** Lo que sigue al prefijo de una referencia del carrito, la de ahora o la de antes. null si no es del carrito */
+function cartReferenceId(resource: unknown): string | null {
+  const reference = asString(asRecord(resource).external_reference);
+  const prefix = [REFERENCE_PREFIX, LEGACY_REFERENCE_PREFIX].find((item) =>
+    reference?.startsWith(item),
+  );
+  return reference === null || prefix === undefined ? null : reference.slice(prefix.length);
+}
 
 /** La compra de una order o de un pago por su referencia. null si no es de una compra */
 function checkoutOfReference(resource: unknown): string | null {
-  const reference = asString(asRecord(resource).external_reference);
-  const id = reference?.startsWith('cart:') ? reference.slice(5) : null;
+  const id = cartReferenceId(resource);
   return isUuid(id) ? id : null;
 }
 
@@ -98,10 +119,7 @@ export function cartCheckoutOfPayment(payment: unknown): string | null {
 /** Si un pago es del carrito de cursos. Lo es aunque su compra no se lea, para que nunca llegue a apply_charge */
 export function isCartPayment(payment: unknown): boolean {
   const root = asRecord(payment);
-  return (
-    (asString(root.external_reference)?.startsWith('cart:') ?? false) ||
-    asRecord(root.metadata).mode === 'course_cart'
-  );
+  return cartReferenceId(root) !== null || asRecord(root.metadata).mode === 'course_cart';
 }
 
 /**
@@ -147,12 +165,17 @@ export interface CartOrderInput {
   appUrl: string;
   cart: MercadoPagoCart;
   oxxoExpiresDays: number;
+  /** El correo de quien compra. Orders lo exige en todas las orders de Checkout Pro */
+  payerEmail: string;
 }
+
+/** El código de un renglón. El id del producto sin guiones, recortado porque Orders acepta hasta 30 caracteres */
+const itemCode = (productId: string): string => productId.replaceAll('-', '').slice(0, 30);
 
 /**
  * La order de una compra. Checkout Pro (type online, processing_mode manual), un renglón por curso en pesos con su
- * monto ya descontado, el total, la compra en la referencia, el regreso a la app de la compra y los días de la ficha
- * o la transferencia como vigencia de la order
+ * monto ya descontado, el total, la compra en la referencia, el correo de quien paga, el regreso a la app de la
+ * compra y los días de la ficha o la transferencia como vigencia de la order
  */
 export function cartOrderBody(input: CartOrderInput): Json {
   const { cart } = input;
@@ -164,8 +187,9 @@ export function cartOrderBody(input: CartOrderInput): Json {
     external_reference: cartReference(cart.checkoutId),
     description: 'Studiare',
     expiration_time: `P${String(days)}D`,
+    payer: { email: input.payerEmail },
     items: cart.lines.map((line) => ({
-      external_code: line.productId,
+      external_code: itemCode(line.productId),
       title: line.title.slice(0, 250),
       unit_price: pesos(line.amountCents),
       quantity: 1,
@@ -339,12 +363,38 @@ export async function freeCartPreference(
   return 'freed';
 }
 
+const isHttps = (raw: string): boolean => {
+  try {
+    return new URL(raw).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+/** Lo que haría que Mercado Pago rechazara la order, sin datos del alumno. null si se puede mandar */
+function orderProblem(cart: MercadoPagoCart, appUrl: string, email: string): string | null {
+  if (!isHttps(appUrl)) return 'APP_URL no es https';
+  if (!ORDER_REFERENCE.test(cartReference(cart.checkoutId))) return 'La referencia no es válida';
+  if (cart.lines.some((line) => line.title.trim() === '')) return 'Un renglón no tiene título';
+  if (email.length > PAYER_EMAIL_MAX || !PAYER_EMAIL.test(email)) {
+    return 'La cuenta no tiene un correo válido';
+  }
+  return null;
+}
+
 async function createCartOrder(
   cart: MercadoPagoCart,
   user: AuthenticatedUser,
   token: string,
   deps: CourseCheckoutDeps,
 ): Promise<MercadoPagoCartTurn> {
+  const appUrl = deps.env.APP_URL ?? '';
+  const payerEmail = (user.email ?? '').trim();
+  const problem = orderProblem(cart, appUrl, payerEmail);
+  if (problem !== null) {
+    deps.log(`No se mandó a Mercado Pago la order de la compra ${cart.checkoutId}. ${problem}`);
+    return 'provider';
+  }
   let oxxoExpiresDays: number;
   try {
     oxxoExpiresDays = (await deps.checkoutContext(user.id)).oxxoExpiresDays;
@@ -355,7 +405,7 @@ async function createCartOrder(
     return 'provider';
   }
   const nowMs = deps.now();
-  const body = cartOrderBody({ appUrl: deps.env.APP_URL ?? '', cart, oxxoExpiresDays });
+  const body = cartOrderBody({ appUrl, cart, oxxoExpiresDays, payerEmail });
   if (orderItemsCents(body.items) !== cart.amountCents) {
     deps.log(`Los renglones de la compra ${cart.checkoutId} no suman el total de la base`);
     return 'provider';
@@ -372,7 +422,7 @@ async function createCartOrder(
   });
   if (!reply.ok) {
     deps.log(
-      `Mercado Pago rechazó la order de la compra ${cart.checkoutId}. ${await mercadoPagoFailure(reply)}`,
+      `Mercado Pago rechazó la order de la compra ${cart.checkoutId}. ${await mercadoPagoOrderFailure(reply)}`,
     );
     return 'provider';
   }
@@ -493,7 +543,8 @@ async function closeOrderCart(
 
 /**
  * Los pagos de una compra de antes del cambio, del más nuevo al más viejo. Solo los que de verdad son de esa compra,
- * por si la búsqueda devolviera otros. Lanza si Mercado Pago no contesta
+ * por si la búsqueda devolviera otros. Se busca con la referencia de antes, que es la que llevan.
+ * Lanza si Mercado Pago no contesta
  */
 async function paymentsOfCart(
   checkoutId: string,
@@ -501,7 +552,7 @@ async function paymentsOfCart(
   fetchImpl: typeof fetch,
 ): Promise<Json[]> {
   const query = new URLSearchParams({
-    external_reference: cartReference(checkoutId),
+    external_reference: `${LEGACY_REFERENCE_PREFIX}${checkoutId}`,
     sort: 'date_created',
     criteria: 'desc',
   });

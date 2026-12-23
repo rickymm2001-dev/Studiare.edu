@@ -12,6 +12,7 @@ import {
   cartCheckoutOfOrder,
   cartCheckoutOfPayment,
   cartOrderBody,
+  cartReference,
   isCartPayment,
   isLegacyCartPayment,
   orderItemsCents,
@@ -25,6 +26,9 @@ import { withRateLimit } from './rateLimit.ts';
 const USER = '11111111-1111-4111-8111-111111111111';
 const P1 = '22222222-2222-4222-8222-222222222221';
 const P2 = '22222222-2222-4222-8222-222222222222';
+// El id del producto sin guiones y recortado a los 30 caracteres que acepta Orders
+const CODE_1 = '222222222222422282222222222222';
+const CODE_2 = CODE_1;
 const CHECKOUT = '44444444-4444-4444-8444-444444444444';
 const CHECKOUT_2 = '44444444-4444-4444-8444-444444444445';
 const O1 = '33333333-3333-4333-8333-333333333331';
@@ -168,15 +172,15 @@ const createdOrder = (extra: Record<string, unknown> = {}) => ({
   status: 'created',
   status_detail: 'created',
   checkout_url: CHECKOUT_URL,
-  external_reference: `cart:${CHECKOUT}`,
+  external_reference: `cart_${CHECKOUT}`,
   total_amount: '360.00',
   total_paid_amount: '0.00',
   currency: 'MXN',
   country_code: 'MEX',
   created_date: new Date(NOW).toISOString(),
   items: [
-    { external_code: P1, title: 'Mediastino', quantity: 1, unit_price: '90.50' },
-    { external_code: P2, title: 'Corazón', quantity: 1, unit_price: '269.50' },
+    { external_code: CODE_1, title: 'Mediastino', quantity: 1, unit_price: '90.50' },
+    { external_code: CODE_2, title: 'Corazón', quantity: 1, unit_price: '269.50' },
   ],
   ...extra,
 });
@@ -241,25 +245,37 @@ describe('ayudas de la order del carrito', () => {
   });
 
   it('reconoce la compra por la referencia, y la metadata solo en los pagos de antes', () => {
-    expect(cartCheckoutOfOrder({ external_reference: `cart:${CHECKOUT}` })).toBe(CHECKOUT);
-    expect(cartCheckoutOfOrder({ external_reference: 'cart:otra-cosa' })).toBeNull();
-    expect(cartCheckoutOfPayment({ external_reference: `cart:${CHECKOUT}` })).toBe(CHECKOUT);
+    // La de ahora y la de las preferencias de antes
+    for (const prefix of ['cart_', 'cart:']) {
+      const mine = { external_reference: `${prefix}${CHECKOUT}` };
+      const odd = { external_reference: `${prefix}otra-cosa` };
+      expect(cartCheckoutOfOrder(mine)).toBe(CHECKOUT);
+      expect(cartCheckoutOfPayment(mine)).toBe(CHECKOUT);
+      expect(cartCheckoutOfOrder(odd)).toBeNull();
+      // Una referencia rara del carrito sigue siendo del carrito, para que nunca llegue a apply_charge
+      expect(isCartPayment(odd)).toBe(true);
+      expect(isLegacyCartPayment(mine)).toBe(false);
+    }
+    expect(cartCheckoutOfOrder({ external_reference: `cart-${CHECKOUT}` })).toBeNull();
     expect(
       cartCheckoutOfPayment({ metadata: { mode: 'course_cart', checkout_id: CHECKOUT } }),
     ).toBe(CHECKOUT);
     expect(cartCheckoutOfPayment({ external_reference: `${USER}|monthly` })).toBeNull();
-    // Una referencia cart: rara sigue siendo del carrito, para que nunca llegue a apply_charge
-    expect(isCartPayment({ external_reference: 'cart:otra-cosa' })).toBe(true);
     expect(isCartPayment({ external_reference: `${USER}|monthly` })).toBe(false);
     expect(isLegacyCartPayment({ metadata: { mode: 'course_cart' } })).toBe(true);
-    expect(isLegacyCartPayment({ external_reference: `cart:${CHECKOUT}` })).toBe(false);
+  });
+
+  it('la referencia de la compra cumple lo que pide Orders', () => {
+    expect(cartReference(CHECKOUT)).toBe(`cart_${CHECKOUT}`);
+    expect(cartReference(CHECKOUT)).toMatch(/^[0-9A-Za-z_-]{1,64}$/);
   });
 
   it('la vigencia de la order son los días de la ficha, entre 1 y 30', () => {
     const cart = { checkoutId: CHECKOUT, amountCents: 100, sessionId: null, lines: [] };
-    expect(cartOrderBody({ appUrl: APP, cart, oxxoExpiresDays: 3 }).expiration_time).toBe('P3D');
-    expect(cartOrderBody({ appUrl: APP, cart, oxxoExpiresDays: 0 }).expiration_time).toBe('P1D');
-    expect(cartOrderBody({ appUrl: APP, cart, oxxoExpiresDays: 90 }).expiration_time).toBe('P30D');
+    const base = { appUrl: APP, cart, payerEmail: 'alumno@ejemplo.mx' };
+    expect(cartOrderBody({ ...base, oxxoExpiresDays: 3 }).expiration_time).toBe('P3D');
+    expect(cartOrderBody({ ...base, oxxoExpiresDays: 0 }).expiration_time).toBe('P1D');
+    expect(cartOrderBody({ ...base, oxxoExpiresDays: 90 }).expiration_time).toBe('P30D');
   });
 });
 
@@ -294,12 +310,13 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
       type: 'online',
       processing_mode: 'manual',
       total_amount: '360.00',
-      external_reference: `cart:${CHECKOUT}`,
+      external_reference: `cart_${CHECKOUT}`,
       description: 'Studiare',
       expiration_time: 'P3D',
+      payer: { email: 'alumno@ejemplo.mx' },
       items: [
-        { external_code: P1, title: 'Mediastino', unit_price: '90.50', quantity: 1 },
-        { external_code: P2, title: 'Corazón', unit_price: '269.50', quantity: 1 },
+        { external_code: CODE_1, title: 'Mediastino', unit_price: '90.50', quantity: 1 },
+        { external_code: CODE_2, title: 'Corazón', unit_price: '269.50', quantity: 1 },
       ],
       config: {
         statement_descriptor: 'STUDIARE',
@@ -311,8 +328,8 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
         },
       },
     });
-    // Sin datos del alumno. Ni correo ni nombre viajan a Mercado Pago
-    expect(call?.body).not.toHaveProperty('payer');
+    // El correo solo viaja a Mercado Pago. No llega a la base
+    expect(JSON.stringify(db.calls)).not.toContain('alumno@ejemplo.mx');
     expect(db.calls[1]).toEqual({
       name: 'attach_cart_session',
       args: { p_checkout: CHECKOUT, p_session: ORD, p_expires_at: '2026-12-10T11:00:00.000Z' },
@@ -340,7 +357,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
     for (const reply of [
       createdOrder({ total_amount: '400.00' }),
       createdOrder({ currency: 'ARS' }),
-      createdOrder({ external_reference: `cart:${CHECKOUT_2}` }),
+      createdOrder({ external_reference: `cart_${CHECKOUT_2}` }),
       createdOrder({ checkout_url: undefined }),
       createdOrder({ checkout_url: 'https://pagos.ejemplo.mx/x' }),
     ]) {
@@ -372,6 +389,58 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
     }
     const keys = mp.calls.filter((c) => c.method === 'POST').map((c) => c.idempotency);
     expect(keys).toEqual([`cancel-${ORD}-${String(NOW)}`, `cancel-${ORD}-${String(NOW + 5000)}`]);
+  });
+
+  it('sin correo válido, sin https o sin título no llama a Mercado Pago y dice por qué sin el correo', async () => {
+    const long = `${'a'.repeat(120)}@ejemplo.mx`;
+    const untitled = opened({ lines: [{ ...lines[0], title: '   ' }, lines[1]] });
+    const http = { ...ENV, APP_URL: 'http://app.ejemplo.mx' };
+    for (const [email, env, cart, reason] of [
+      [null, ENV, opened(), 'La cuenta no tiene un correo válido'],
+      ['', ENV, opened(), 'La cuenta no tiene un correo válido'],
+      ['alumno.sin.arroba', ENV, opened(), 'La cuenta no tiene un correo válido'],
+      [long, ENV, opened(), 'La cuenta no tiene un correo válido'],
+      ['alumno@ejemplo.mx', http, opened(), 'APP_URL no es https'],
+      ['alumno@ejemplo.mx', { ...ENV, APP_URL: 'app' }, opened(), 'APP_URL no es https'],
+      ['alumno@ejemplo.mx', ENV, untitled, 'Un renglón no tiene título'],
+    ] as const) {
+      const db = fakeRpc({ open_course_checkout: cart });
+      const mp = fakeMercadoPago({ 'POST /v1/orders': createdOrder() });
+      const deps = checkoutDeps(db.rpc, mp.fetch, env, { id: USER, email });
+      const response = await handleCreateCartCheckout(post(body()), deps);
+      expect(response.status).toBe(502);
+      expect(await readJson(response)).toEqual({ error: 'provider' });
+      expect(mp.calls).toHaveLength(0);
+      expect(deps.logLines).toEqual([
+        `No se mandó a Mercado Pago la order de la compra ${CHECKOUT}. ${reason}`,
+      ]);
+    }
+  });
+
+  it('un rechazo de Orders deja en el registro sus códigos, sin correos ni llaves', async () => {
+    const db = fakeRpc({ open_course_checkout: opened() });
+    const rejected = {
+      errors: [
+        {
+          code: 'invalid_email_for_sandbox',
+          message: `El correo alumno@ejemplo.mx no sirve ${'x'.repeat(300)}`,
+          details: ['payer.email: alumno@ejemplo.mx', 'APP_USR-123-abc'],
+        },
+        { code: 'property_value' },
+      ],
+    };
+    const fetchImpl = (() =>
+      Promise.resolve(new Response(JSON.stringify(rejected), { status: 400 }))) as typeof fetch;
+    const deps = checkoutDeps(db.rpc, fetchImpl);
+    const response = await handleCreateCartCheckout(post(body()), deps);
+    expect(response.status).toBe(502);
+    const [line = ''] = deps.logLines;
+    expect(line).toContain('estado 400, error invalid_email_for_sandbox | El correo [correo] no');
+    expect(line).toContain('payer.email: [correo] [llave]');
+    expect(line).toContain('error property_value');
+    expect(line).not.toContain('ejemplo.mx');
+    expect(line).not.toContain('APP_USR');
+    expect(line).not.toContain('x'.repeat(120));
   });
 
   it('no manda una compra cuyos renglones no suman el total de la base', async () => {
@@ -407,7 +476,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
         createdOrder({
           id: ORD_2,
           checkout_url: CHECKOUT_URL_2,
-          external_reference: `cart:${CHECKOUT_2}`,
+          external_reference: `cart_${CHECKOUT_2}`,
         }),
       ],
       [`POST /v1/orders/${ORD}/cancel`]: { id: ORD },
@@ -451,7 +520,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
         'POST /v1/orders': createdOrder({
           id: ORD_2,
           checkout_url: CHECKOUT_URL_2,
-          external_reference: `cart:${CHECKOUT_2}`,
+          external_reference: `cart_${CHECKOUT_2}`,
         }),
       });
       const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
@@ -502,7 +571,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
           'POST /v1/orders': createdOrder({
             id: ORD_2,
             checkout_url: CHECKOUT_URL_2,
-            external_reference: `cart:${CHECKOUT_2}`,
+            external_reference: `cart_${CHECKOUT_2}`,
           }),
         });
         const response = await handleCreateCartCheckout(
@@ -561,7 +630,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
         'POST /v1/orders': createdOrder({
           id: ORD_2,
           checkout_url: CHECKOUT_URL_2,
-          external_reference: `cart:${CHECKOUT_2}`,
+          external_reference: `cart_${CHECKOUT_2}`,
         }),
       });
       const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
@@ -699,7 +768,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
       'POST /v1/orders': createdOrder({
         id: ORD_2,
         checkout_url: CHECKOUT_URL_2,
-        external_reference: `cart:${CHECKOUT_2}`,
+        external_reference: `cart_${CHECKOUT_2}`,
       }),
     });
     response = await handleCreateCartCheckout(
@@ -731,7 +800,7 @@ describe('create-cart-checkout con Mercado Pago (Orders)', () => {
       'POST /v1/orders': createdOrder({
         id: ORD_2,
         checkout_url: CHECKOUT_URL_2,
-        external_reference: `cart:${CHECKOUT_2}`,
+        external_reference: `cart_${CHECKOUT_2}`,
       }),
     });
     const response = await handleCreateCartCheckout(post(body()), checkoutDeps(db.rpc, mp.fetch));
@@ -1104,6 +1173,15 @@ const getOrder = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('aviso de una order del carrito con Mercado Pago', () => {
+  it('una order con la referencia de antes también liquida su compra', async () => {
+    const run = webhookDeps(getOrder({ external_reference: `cart:${CHECKOUT}` }), {
+      settle_course_checkout: okData({ status: 'paid' }),
+    });
+    const reply = await handleMercadoPagoWebhook(orderNotice(ORD), run.deps);
+    expect(await reply.text()).toBe('paid');
+    expect(run.db.calls[0]?.args).toMatchObject({ p_checkout: CHECKOUT, p_payment_intent: ORD });
+  });
+
   it('processed liquida la compra con el id de la order, el monto cobrado y sin datos del pagador', async () => {
     const run = webhookDeps(getOrder(), {
       settle_course_checkout: okData({ status: 'paid' }),
@@ -1299,7 +1377,7 @@ describe('aviso de una order del carrito con Mercado Pago', () => {
 
   it('el pago de una order que llega por el tema payment se ignora para no liquidar dos veces', async () => {
     const run = webhookDeps({
-      'GET /v1/payments/777': cartPayment({ metadata: {} }),
+      'GET /v1/payments/777': cartPayment({ external_reference: `cart_${CHECKOUT}`, metadata: {} }),
     });
     const reply = await handleMercadoPagoWebhook(paymentNotice('777'), run.deps);
     expect(await reply.text()).toBe('Ignorado');
