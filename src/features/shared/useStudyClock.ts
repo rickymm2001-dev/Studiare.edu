@@ -1,6 +1,6 @@
 // Reloj de estudio activo para una pantalla de estudio (D-063). Toda tecla o toque cuenta como
 // actividad. Tras el límite sin actividad avisa que el estudio quedó en pausa.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkIdle,
   closeActive,
@@ -39,6 +39,9 @@ export function useStudyClock(active: boolean) {
     };
   }, [active]);
 
+  // Estable, para que quien la recibe no se vuelva a pintar sin motivo
+  const activeMs = useCallback(() => closeActive(state.current, clock()), []);
+
   return {
     paused: pausedAt !== null,
     /** Milisegundos activos al pausar */
@@ -48,6 +51,6 @@ export function useStudyClock(active: boolean) {
       setPausedAt(null);
     },
     /** Milisegundos activos hasta ahora */
-    activeMs: () => closeActive(state.current, clock()),
+    activeMs,
   };
 }

@@ -3,6 +3,7 @@
 // llegan directo al panel. ?ajustes=pomodoro lo abre en la parte del Pomodoro y ?ajustes=recordatorios en la de
 // los recordatorios por correo, a donde lleva el enlace del correo (B15, 3.7). Abrir deja un paso en
 // el historial, así el botón de atrás del teléfono cierra el panel y no saca al alumno de Repasar.
+import { useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
 import { screenPath } from '@/app/screens';
 
@@ -60,16 +61,20 @@ export function useReviewSettingsPanel() {
   const state: unknown = useLocation().state;
   const navigate = useNavigate();
   const focus = focusFromParam(params.get(REVIEW_SETTINGS_PARAM));
-  const open = (next: ReviewSettingsFocus = 'all') => {
-    setParams(
-      (current) => {
-        const copy = new URLSearchParams(current);
-        copy.set(REVIEW_SETTINGS_PARAM, paramValue(next));
-        return copy;
-      },
-      { state: reviewSettingsLinkState },
-    );
-  };
+  // Estable mientras no cambie la dirección, así la sesión de repaso no se vuelve a pintar por recibirla
+  const open = useCallback(
+    (next: ReviewSettingsFocus = 'all') => {
+      setParams(
+        (current) => {
+          const copy = new URLSearchParams(current);
+          copy.set(REVIEW_SETTINGS_PARAM, paramValue(next));
+          return copy;
+        },
+        { state: reviewSettingsLinkState },
+      );
+    },
+    [setParams],
+  );
   const close = () => {
     // Abierto encima de otra dirección, cerrar es volver atrás, así no quedan dos pasos iguales en el
     // historial. Si llegó directo, con un enlace o con una dirección vieja, solo se quita ?ajustes

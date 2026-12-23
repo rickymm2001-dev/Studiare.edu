@@ -5,7 +5,18 @@
 // la pila de las que faltan, con el avance arriba y calificar abajo. Esta sesión, el Pomodoro y las
 // acciones sobre la tarjeta quedan a un lado.
 import { BookOpen, Pencil, Plus, Shuffle } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  memo,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router';
 import { reportClientError } from '@/app/errorReporter';
 import { useFocusMode } from '@/app/focusMode';
@@ -126,6 +137,12 @@ const BRANCH_OF_TOPIC = new Map(
 );
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Lo que rodea a la tarjeta solo se vuelve a pintar si cambian sus datos. El Pomodoro lleva su propio reloj, y las cifras
+// y el avance cambian al calificar, no al mostrar la respuesta
+const SteadyPomodoroCard = memo(PomodoroCard);
+const SteadyStatsCard = memo(SessionStatsCard);
+const SteadyProgressBar = memo(ProgressBar);
+
 /** Reloj de la sesión. Solo se llama desde manejadores de eventos */
 function clock(): number {
   return Date.now();
@@ -189,6 +206,12 @@ function NoDecksBody({ userId }: { userId: string }) {
   return body ?? null;
 }
 
+/**
+ * La bitácora al día, para el cierre de la sesión. Va por contexto y no como propiedad de ReviewSession porque cambia
+ * varias veces con cada calificación, y así solo vuelve a pintar a quien la lee
+ */
+const LiveEventsContext = createContext<AppEvent[]>([]);
+
 function ReviewLoader({ session }: { session: ReadySession }) {
   const api = useDataApi();
   const events = useUserEvents(session.user.id);
@@ -231,14 +254,131 @@ function ReviewLoader({ session }: { session: ReadySession }) {
       </>
     );
   }
-  const followed = followedDeckIds(session, content.decks);
-  const noteById = new Map(content.notes.map((note) => [note.id, note]));
-  // Las suspendidas no entran al repaso, pero siguen en el mazo y en Buscar tarjetas (D-085)
-  const suspended = suspendedCardIds(events);
-  const cards = errorsFirst(
-    content.cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id)),
-    noteById,
+  return (
+    <ReviewReady
+      session={session}
+      events={events}
+      content={content}
+      catalogNotes={catalogNotes}
+      panel={panel}
+      selection={selection}
+      setSelection={setSelection}
+    />
   );
+}
+
+/**
+ * Repasar con todo cargado. Se vuelve a pintar con cada evento de la bitácora, varias veces por tarjeta calificada, así
+ * que lo que sale de los mazos y las tarjetas se guarda y solo se rehace si ellos cambian. Con la sesión en curso no se
+ * calcula nada de la pantalla de elegir (perf.spec, 14.4)
+ */
+function ReviewReady({
+  session,
+  events,
+  content,
+  catalogNotes,
+  panel,
+  selection,
+  setSelection,
+}: {
+  session: ReadySession;
+  events: AppEvent[];
+  content: { decks: Deck[]; cards: CardEntity[]; notes: Note[] };
+  /** Subespecialidad y rama de cada nota precargada, por su ID */
+  catalogNotes: {
+    topic: ReadonlyMap<string, string | null>;
+    branch: ReadonlyMap<string, string>;
+  };
+  panel: ReturnType<typeof useReviewSettingsPanel>;
+  selection: ReviewSelection | null;
+  setSelection: (selection: ReviewSelection | null) => void;
+}) {
+  const { decks, notes } = content;
+  const followed = useMemo(() => followedDeckIds(session, decks), [session, decks]);
+  const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
+  // Las suspendidas no entran al repaso, pero siguen en el mazo y en Buscar tarjetas (D-085). El texto con sus IDs
+  // solo cambia al suspender o reanudar, no con cada evento
+  const suspendedKey = [...suspendedCardIds(events)].join(' ');
+  const suspended = useMemo(() => new Set(suspendedKey.split(' ')), [suspendedKey]);
+  const cards = useMemo(
+    () =>
+      errorsFirst(
+        content.cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id)),
+        noteById,
+      ),
+    [content.cards, followed, suspended, noteById],
+  );
+  // Se elige y se cuenta por unidad, la rama de un mazo precargado o un mazo propio, y no por cada
+  // materia (D-085). Cada tarjeta dice en qué mazo y materia está
+  const units = useMemo(
+    () => new Map(decks.map((deck) => [deck.id, selectionUnitId(decks, deck.id, CONTAINER_DECKS)])),
+    [decks],
+  );
+  const unitOf = useCallback(
+    (deckId: string) => units.get(deckId) ?? selectionUnitId(decks, deckId, CONTAINER_DECKS),
+    [units, decks],
+  );
+  const deckNames = useMemo(
+    () => new Map(decks.map((deck) => [deck.id, deckPath(decks, deck.id).slice(-2).join(' › ')])),
+    [decks],
+  );
+  const editableDecks = useMemo(
+    () =>
+      new Map(
+        decks
+          .filter((deck) => isEditableDeck(deck, session.user.id))
+          .map((deck) => [deck.id, deck]),
+      ),
+    [decks, session.user.id],
+  );
+  // Subespecialidad de cada tarjeta. Las de mazos precargados la traen en su nota y las de
+  // preguntas falladas en una etiqueta
+  const topicOfCard = useMemo(
+    () =>
+      new Map(
+        cards.map((card) => [
+          card.id,
+          catalogNotes.topic.get(card.noteId) ?? topicFromTags(noteById.get(card.noteId)?.tags),
+        ]),
+      ),
+    [cards, catalogNotes, noteById],
+  );
+  // Rama para la etiqueta de la tarjeta. Las de Mis errores la sacan del tema de su etiqueta. Una
+  // tarjeta propia sin rama conocida no lleva etiqueta, nunca una inventada
+  const branchOfCard = useMemo(
+    () =>
+      new Map(
+        cards.map((card) => {
+          const topic = topicOfCard.get(card.id) ?? null;
+          return [
+            card.id,
+            // Las ramas son del ENARM, en pregrado ninguna tarjeta las lleva
+            isPregradoBuild()
+              ? null
+              : (catalogNotes.branch.get(card.noteId) ??
+                (topic ? (BRANCH_OF_TOPIC.get(topic) ?? null) : null)),
+          ];
+        }),
+      ),
+    [cards, catalogNotes, topicOfCard],
+  );
+  const inSelection = useCallback(
+    (card: CardEntity, candidate: ReviewSelection) =>
+      cardMatches({ deckId: unitOf(card.deckId) }, topicOfCard.get(card.id) ?? null, candidate),
+    [unitOf, topicOfCard],
+  );
+  const sessionCards = useMemo(
+    () => (selection === null ? [] : cards.filter((card) => inSelection(card, selection))),
+    [cards, inSelection, selection],
+  );
+  const openPanel = panel.open;
+  const openPomodoroSettings = useCallback(() => {
+    openPanel('pomodoro');
+  }, [openPanel]);
+  const changeSelection = useCallback(() => {
+    setSelection(null);
+  }, [setSelection]);
+
   const settingsButton = (
     <ReviewSettingsButton
       onOpen={() => {
@@ -276,39 +416,30 @@ function ReviewLoader({ session }: { session: ReadySession }) {
       </>
     );
   }
-  // Se elige y se cuenta por unidad, la rama de un mazo precargado o un mazo propio, y no por cada
-  // materia (D-085). Cada tarjeta dice en qué mazo y materia está
-  const unitOf = (deckId: string) => selectionUnitId(content.decks, deckId, CONTAINER_DECKS);
-  const deckNames = new Map(
-    content.decks.map((deck) => [deck.id, deckPath(content.decks, deck.id).slice(-2).join(' › ')]),
-  );
-  const unitNames = new Map(content.decks.map((deck) => [deck.id, deck.name]));
-  const inSelection = (card: CardEntity, topic: string | null, candidate: ReviewSelection) =>
-    cardMatches({ deckId: unitOf(card.deckId) }, topic, candidate);
-  // Subespecialidad de cada tarjeta. Las de mazos precargados la traen en su nota y las de
-  // preguntas falladas en una etiqueta
-  const noteTopic = catalogNotes.topic;
-  const noteBranch = catalogNotes.branch;
-  const topicOfCard = new Map(
-    cards.map((card) => [
-      card.id,
-      noteTopic.get(card.noteId) ?? topicFromTags(noteById.get(card.noteId)?.tags),
-    ]),
-  );
-  // Rama para la etiqueta de la tarjeta. Las de Mis errores la sacan del tema de su etiqueta. Una
-  // tarjeta propia sin rama conocida no lleva etiqueta, nunca una inventada
-  const branchOfCard = new Map(
-    cards.map((card) => {
-      const topic = topicOfCard.get(card.id) ?? null;
-      return [
-        card.id,
-        // Las ramas son del ENARM, en pregrado ninguna tarjeta las lleva
-        isPregradoBuild()
-          ? null
-          : (noteBranch.get(card.noteId) ?? (topic ? (BRANCH_OF_TOPIC.get(topic) ?? null) : null)),
-      ];
-    }),
-  );
+  if (selection !== null) {
+    return (
+      <>
+        {settingsPanel}
+        <ReviewSession
+          key={JSON.stringify([selection.mode, [...selection.decks], [...selection.topics]])}
+          session={session}
+          settingsOpen={panel.focus !== null}
+          onOpenSettings={openPomodoroSettings}
+          cards={sessionCards}
+          mode={selection.mode}
+          notes={notes}
+          editableDecks={editableDecks}
+          deckNames={deckNames}
+          branches={branchOfCard}
+          allCards={cards}
+          liveEvents={events}
+          onChangeSelection={changeSelection}
+        />
+      </>
+    );
+  }
+
+  const unitNames = new Map(decks.map((deck) => [deck.id, deck.name]));
   const config = schedulerConfig(session);
   const cardStates = latestCardStates(events);
   // Las herramientas de atrasos solo sirven si ya hay tarjetas con repasos
@@ -319,7 +450,7 @@ function ReviewLoader({ session }: { session: ReadySession }) {
   // Las tarjetas que tocarían hoy con una selección
   const queueFor = (candidate: ReviewSelection) =>
     buildQueue({
-      cards: cards.filter((card) => inSelection(card, topicOfCard.get(card.id) ?? null, candidate)),
+      cards: cards.filter((card) => inSelection(card, candidate)),
       events,
       config,
       timeZone: session.user.timeZone,
@@ -337,103 +468,67 @@ function ReviewLoader({ session }: { session: ReadySession }) {
     newCards: todayCounters.new,
   };
 
-  if (selection === null) {
-    // El mismo cálculo de la carga diaria, con los tiempos de referencia mientras no hay ritmo propio
-    const times = estimateCardTimes(timeSamplesOf(events), {
-      minReviewsToMeasure: DEFAULT_THRESHOLDS.daily.minReviewsToMeasure,
-      referenceSecondsPerReview: DEFAULT_THRESHOLDS.daily.referenceSecondsPerReview,
-      referenceSecondsPerNew: DEFAULT_THRESHOLDS.daily.referenceSecondsPerNew,
-      capSeconds: DEFAULT_THRESHOLDS.daily.cardTimeCapSeconds,
-    });
-    return (
-      <>
-        <ScreenHeader
-          title={t.screens.review.title}
-          description={DESCRIPTION}
-          actions={settingsButton}
-        />
-        <StudyTabs />
-        {settingsPanel}
-        <ReviewSetup
-          addDeck={<AddDeckButton />}
-          plan={
-            <TodayPlanCard
-              session={session}
-              events={events}
-              pending={todayPending}
-              onOpenSettings={() => {
-                panel.open();
-              }}
-            />
-          }
-          overdue={
-            hasScheduled ? (
-              <FeatureGate userId={session.user.id} feature="overdueTools">
-                <OverdueTools session={session} cards={cards} events={events} />
-              </FeatureGate>
-            ) : null
-          }
-          cards={cards.map((card) => ({ ...card, deckId: unitOf(card.deckId) }))}
-          deckNames={unitNames}
-          // Todos los temas de cada mazo, también los de sus tarjetas suspendidas (comentario 8)
-          deckTopics={deckTopicOutlines({
-            decks: content.decks,
-            notes: noteById,
-            cards: content.cards.filter((card) => followed.has(card.deckId)),
-          })}
-          topicOfCard={topicOfCard}
-          limits={{
-            newCardsPerDay: session.settings.newCardsPerDay,
-            reviewsPerDay: session.settings.reviewsPerDay,
-            unlimitedNewCards: session.settings.unlimitedNewCards,
-          }}
-          onOpenSettings={() => {
-            panel.open();
-          }}
-          countFor={(candidate) => queueFor(candidate).length}
-          countersFor={(candidate) =>
-            remainingCounters(queueFor(candidate), (cardId) => cardStates.get(cardId) ?? null)
-          }
-          times={times}
-          leechCount={
-            cards.filter((card) => isLeech(cardStates.get(card.id) ?? null, config.thresholds))
-              .length
-          }
-          onStart={setSelection}
-        />
-      </>
-    );
-  }
+  // El mismo cálculo de la carga diaria, con los tiempos de referencia mientras no hay ritmo propio
+  const times = estimateCardTimes(timeSamplesOf(events), {
+    minReviewsToMeasure: DEFAULT_THRESHOLDS.daily.minReviewsToMeasure,
+    referenceSecondsPerReview: DEFAULT_THRESHOLDS.daily.referenceSecondsPerReview,
+    referenceSecondsPerNew: DEFAULT_THRESHOLDS.daily.referenceSecondsPerNew,
+    capSeconds: DEFAULT_THRESHOLDS.daily.cardTimeCapSeconds,
+  });
   return (
     <>
+      <ScreenHeader
+        title={t.screens.review.title}
+        description={DESCRIPTION}
+        actions={settingsButton}
+      />
+      <StudyTabs />
       {settingsPanel}
-      <ReviewSession
-        key={JSON.stringify([selection.mode, [...selection.decks], [...selection.topics]])}
-        session={session}
-        settingsOpen={panel.focus !== null}
-        onOpenSettings={() => {
-          panel.open('pomodoro');
-        }}
-        cards={cards.filter((card) =>
-          inSelection(card, topicOfCard.get(card.id) ?? null, selection),
-        )}
-        mode={selection.mode}
-        notes={content.notes}
-        editableDecks={
-          new Map(
-            content.decks
-              .filter((deck) => isEditableDeck(deck, session.user.id))
-              .map((deck) => [deck.id, deck]),
-          )
+      <ReviewSetup
+        addDeck={<AddDeckButton />}
+        plan={
+          <TodayPlanCard
+            session={session}
+            events={events}
+            pending={todayPending}
+            onOpenSettings={() => {
+              panel.open();
+            }}
+          />
         }
-        deckNames={deckNames}
-        branches={branchOfCard}
-        initialEvents={events}
-        allCards={cards}
-        liveEvents={events}
-        onChangeSelection={() => {
-          setSelection(null);
+        overdue={
+          hasScheduled ? (
+            <FeatureGate userId={session.user.id} feature="overdueTools">
+              <OverdueTools session={session} cards={cards} events={events} />
+            </FeatureGate>
+          ) : null
+        }
+        cards={cards.map((card) => ({ ...card, deckId: unitOf(card.deckId) }))}
+        deckNames={unitNames}
+        // Todos los temas de cada mazo, también los de sus tarjetas suspendidas (comentario 8)
+        deckTopics={deckTopicOutlines({
+          decks: content.decks,
+          notes: noteById,
+          cards: content.cards.filter((card) => followed.has(card.deckId)),
+        })}
+        topicOfCard={topicOfCard}
+        limits={{
+          newCardsPerDay: session.settings.newCardsPerDay,
+          reviewsPerDay: session.settings.reviewsPerDay,
+          unlimitedNewCards: session.settings.unlimitedNewCards,
         }}
+        onOpenSettings={() => {
+          panel.open();
+        }}
+        countFor={(candidate) => queueFor(candidate).length}
+        countersFor={(candidate) =>
+          remainingCounters(queueFor(candidate), (cardId) => cardStates.get(cardId) ?? null)
+        }
+        times={times}
+        leechCount={
+          cards.filter((card) => isLeech(cardStates.get(card.id) ?? null, config.thresholds)).length
+        }
+        onStart={setSelection}
       />
     </>
   );
@@ -498,21 +593,30 @@ function intervalLabel(state: FsrsCardState, now: Date): string {
   return t.review.days(Math.round(minutes / (60 * 24)));
 }
 
+/**
+ * La sesión en curso. La bitácora cambia varias veces con cada calificación y la sesión no la pinta, así que aquí se
+ * queda. Da la de al entrar, la más nueva para cuando se califica y la del contexto para el cierre
+ */
 function ReviewSession({
-  session,
-  settingsOpen,
-  onOpenSettings,
-  cards,
-  mode,
-  notes,
-  editableDecks,
-  deckNames,
-  branches,
-  initialEvents,
-  allCards,
   liveEvents,
-  onChangeSelection,
-}: {
+  ...rest
+}: Omit<ActiveSessionProps, 'initialEvents' | 'latestEvents'> & {
+  /** La bitácora al día, con lo que se acaba de calificar */
+  liveEvents: AppEvent[];
+}) {
+  const [initialEvents] = useState(liveEvents);
+  const latestEvents = useRef(liveEvents);
+  useEffect(() => {
+    latestEvents.current = liveEvents;
+  }, [liveEvents]);
+  return (
+    <LiveEventsContext value={liveEvents}>
+      <ActiveSession {...rest} initialEvents={initialEvents} latestEvents={latestEvents} />
+    </LiveEventsContext>
+  );
+}
+
+interface ActiveSessionProps {
   session: ReadySession;
   /** Con Ajustes del repaso abiertos los atajos del repaso no responden */
   settingsOpen: boolean;
@@ -526,14 +630,32 @@ function ReviewSession({
   deckNames: Map<string, string>;
   /** Rama de cada tarjeta para su etiqueta, o null si no se conoce */
   branches: ReadonlyMap<string, string | null>;
+  /** La bitácora como estaba al entrar, con la que se arma la cola */
   initialEvents: AppEvent[];
+  /** La bitácora más nueva. Se lee al calificar, nunca al pintar */
+  latestEvents: RefObject<AppEvent[]>;
   /** Todas las tarjetas activas, no solo las de esta sesión, para decir en el cierre qué toca mañana */
   allCards: readonly CardEntity[];
-  /** La bitácora al día, con lo que se acaba de calificar */
-  liveEvents: readonly AppEvent[];
   /** Volver a elegir qué repasar. Lo ya calificado queda guardado */
   onChangeSelection: () => void;
-}) {
+}
+
+/** Solo se vuelve a pintar cuando cambia algo de la sesión, no con cada evento que se guarda */
+const ActiveSession = memo(function ActiveSession({
+  session,
+  settingsOpen,
+  onOpenSettings,
+  cards,
+  mode,
+  notes,
+  editableDecks,
+  deckNames,
+  branches,
+  initialEvents,
+  latestEvents,
+  allCards,
+  onChangeSelection,
+}: ActiveSessionProps) {
   const api = useDataApi();
   const { user, settings } = session;
   // En modo enfoque no se dice el XP ganado, ni al calificar ni al terminar (respuesta 82, B7)
@@ -600,6 +722,15 @@ function ReviewSession({
   const cardId = queue[position];
   const card = cardId ? cardById.get(cardId) : undefined;
   const note = card ? noteById.get(card.noteId) : undefined;
+  // Lo que falta, sin contar las tarjetas que se suspendieron en esta sesión
+  const counters = useMemo(
+    () =>
+      remainingCounters(
+        queue.slice(position).filter((id) => !removed.has(id)),
+        (id) => states.get(id) ?? null,
+      ),
+    [queue, position, removed, states],
+  );
   // Tiempo activo de estudio, con pausa tras 2.5 minutos sin actividad (D-063)
   const study = useStudyClock(step !== 'done' && card !== undefined);
   // Temporizador opcional. Solo corre mientras se ve la tarjeta y se detiene si el estudio se pausa
@@ -686,6 +817,8 @@ function ReviewSession({
 
   const recordRating = async (rating: FsrsRating) => {
     if (!card) return;
+    // Se lee antes de guardar nada, así es la bitácora de cuando se apretó la tecla
+    const known = latestEvents.current;
     await ensureSession();
     const now = new Date();
     const before = states.get(card.id) ?? null;
@@ -712,7 +845,7 @@ function ReviewSession({
       ),
     );
     recorded.current.push(reviewedEvent);
-    const allEvents = [...initialEvents, ...recorded.current];
+    const allEvents = [...known, ...recorded.current];
     const snapshot = buildSnapshot({ events: allEvents, user, settings, now });
     const awards = awardXp({
       activity: { kind: 'card', msToRate, eventId: reviewedEvent.id },
@@ -903,36 +1036,19 @@ function ReviewSession({
   );
 
   if (step === 'done' || !card || !note) {
-    const forecast = cardsForecast({
-      cards: allCards,
-      activeCardIds: new Set(allCards.map((entry) => entry.id)),
-      events: liveEvents,
-      session,
-      now: new Date(),
-    });
     return (
       <>
         {screenTitle}
         <StudyTabs />
         {extras}
-        <SessionSummary
+        <SessionClosing
+          session={session}
+          cards={allCards}
           reviewed={reviewed}
           ratings={tally}
           activeMs={finishedMs}
           remaining={queue.slice(position).filter((id) => !removed.has(id)).length}
-          // Los XP no se ven en ninguna pantalla de pregrado, así que ahí el cierre solo cuenta las tarjetas
-          body={
-            focus || isPregradoBuild()
-              ? t.b7.focusMode.reviewDone(reviewed)
-              : t.review.doneBody(reviewed, xpGained)
-          }
-          tomorrow={{ due: forecast.dueTomorrow, scheduled: forecast.scheduled }}
-          studyDays={
-            isPregradoBuild() || !focus
-              ? buildSnapshot({ events: liveEvents, user, settings, now: new Date() }).streak
-                  .current
-              : null
-          }
+          xpGained={xpGained}
           onContinue={onChangeSelection}
         />
       </>
@@ -944,11 +1060,6 @@ function ReviewSession({
   const isNew = state === null || state.state === 'new';
   const reveal = step === 'back' || step === 'cause' || step === 'leech';
   const { front, back } = cardFaces(note, card.ordinal);
-  // Lo que falta, sin contar las tarjetas que se suspendieron en esta sesión
-  const counters = remainingCounters(
-    queue.slice(position).filter((id) => !removed.has(id)),
-    (id) => states.get(id) ?? null,
-  );
   const leechBefore = isLeech(state, config.thresholds);
   const preview = reveal ? previewReview(state, now, config, cardId) : null;
   const suggestions = leech ? leechSuggestions(checkCardQuality(draftOf(note))) : [];
@@ -1007,7 +1118,7 @@ function ReviewSession({
             </Button>
           </div>
         </div>
-        <ProgressBar
+        <SteadyProgressBar
           value={position}
           max={queue.length}
           label={t.review.progressLabel}
@@ -1246,7 +1357,7 @@ function ReviewSession({
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4">
-          <SessionStatsCard
+          <SteadyStatsCard
             done={reviewed}
             good={tally.good + tally.easy}
             again={tally.again}
@@ -1255,7 +1366,7 @@ function ReviewSession({
             activeMs={study.activeMs}
             xpText={lastXp > 0 && !focus && !isPregradoBuild() ? t.review.xpGained(lastXp) : ''}
           />
-          <PomodoroCard session={session} onOpenSettings={onOpenSettings} />
+          <SteadyPomodoroCard session={session} onOpenSettings={onOpenSettings} />
           {canEditCard || outlineId || lessonAt ? (
             <Card aria-labelledby="acciones-tarjeta" className="flex flex-col gap-1">
               <CardTitle id="acciones-tarjeta">{t.review.actions.title}</CardTitle>
@@ -1309,5 +1420,49 @@ function ReviewSession({
         />
       ) : null}
     </>
+  );
+});
+
+/** El cierre con lo que toca mañana y la racha. Lee la bitácora al día, por eso va aparte de la sesión */
+function SessionClosing({
+  session,
+  cards,
+  xpGained,
+  ...summary
+}: Pick<
+  ComponentProps<typeof SessionSummary>,
+  'reviewed' | 'ratings' | 'activeMs' | 'remaining' | 'onContinue'
+> & {
+  session: ReadySession;
+  /** Todas las tarjetas activas, no solo las de la sesión */
+  cards: readonly CardEntity[];
+  xpGained: number;
+}) {
+  const events = use(LiveEventsContext);
+  const focus = useFocusMode();
+  const { user, settings } = session;
+  const forecast = cardsForecast({
+    cards,
+    activeCardIds: new Set(cards.map((entry) => entry.id)),
+    events,
+    session,
+    now: new Date(),
+  });
+  return (
+    <SessionSummary
+      {...summary}
+      // Los XP no se ven en ninguna pantalla de pregrado, así que ahí el cierre solo cuenta las tarjetas
+      body={
+        focus || isPregradoBuild()
+          ? t.b7.focusMode.reviewDone(summary.reviewed)
+          : t.review.doneBody(summary.reviewed, xpGained)
+      }
+      tomorrow={{ due: forecast.dueTomorrow, scheduled: forecast.scheduled }}
+      studyDays={
+        isPregradoBuild() || !focus
+          ? buildSnapshot({ events, user, settings, now: new Date() }).streak.current
+          : null
+      }
+    />
   );
 }

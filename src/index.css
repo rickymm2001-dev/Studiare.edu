@@ -119,6 +119,18 @@
   .animate-card-turn {
     animation: enarm-card-turn 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
+  /* Sin movimiento la tarjeta no lleva animación, ni siquiera una de un instante. El giro en 3D la pinta en una capa
+     aparte en cada paso y eso se nota en un teléfono lento */
+  @media (prefers-reduced-motion: reduce) {
+    .animate-card-next,
+    .animate-card-turn {
+      animation: none;
+    }
+  }
+  html[data-motion='off'] .animate-card-next,
+  html[data-motion='off'] .animate-card-turn {
+    animation: none;
+  }
 }
 
 @keyframes enarm-drawer {

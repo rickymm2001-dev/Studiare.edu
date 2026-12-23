@@ -2,7 +2,7 @@
 // Se integran en t desde es-MX.ts.
 import { isPregradoBuild } from '@/config/audience';
 import { deviceLimitText } from './device';
-import { plural } from './plural';
+import { formatCount, plural } from './plural';
 import { headerStatsText, levelLadderText, otherDeviceText } from './shell';
 import { causeNames, insightText } from './insights';
 import { landingText } from './landing';
@@ -1252,8 +1252,7 @@ export const featureText = {
     errorCard: 'Error de pregunta',
     // La sesión de repaso al estilo de la portada (D-150). Avance arriba, la tarjeta en crema y a un
     // lado lo que llevas, el Pomodoro y las acciones sobre la tarjeta
-    progress: (n: number, of: number) =>
-      `Tarjeta ${n.toLocaleString('es-MX')} de ${of.toLocaleString('es-MX')}`,
+    progress: (n: number, of: number) => `Tarjeta ${formatCount(n)} de ${formatCount(of)}`,
     progressLabel: 'Avance de la sesión',
     overdueSince: (days: number) => `Vencida hace ${plural(days, 'día', 'días')}`,
     answer: 'Respuesta',

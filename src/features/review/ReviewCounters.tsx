@@ -2,6 +2,7 @@
 // que cuenta la tarjeta de ahora resaltada. Cada uno lleva su ícono y su nombre, nunca solo el color.
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { t } from '@/i18n/es-MX';
+import { formatCount } from '@/i18n/plural';
 import { cn } from '@/ui/cn';
 import { CARD_KINDS } from './cardKinds';
 
@@ -31,9 +32,7 @@ export function ReviewCounters({
         >
           <Icon aria-hidden className={cn('size-4 shrink-0', ink)} />
           <span>{t.review.counters[kind]}</span>
-          <strong className="ml-auto font-bold tabular-nums">
-            {counters[kind].toLocaleString('es-MX')}
-          </strong>
+          <strong className="ml-auto font-bold tabular-nums">{formatCount(counters[kind])}</strong>
         </li>
       ))}
     </ul>

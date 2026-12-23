@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { t } from '@/i18n/es-MX';
+import { formatCount } from '@/i18n/plural';
 import { cn } from '@/ui/cn';
 import { Card, CardTitle } from '@/ui/components/card';
 import { ReviewCounters } from './ReviewCounters';
@@ -79,9 +80,9 @@ export function SessionStatsCard({
     <Card aria-labelledby="esta-sesion" className="flex flex-col gap-3">
       <CardTitle id="esta-sesion">{text.title}</CardTitle>
       <div className="grid grid-cols-3 gap-2">
-        <CreamStat value={done.toLocaleString('es-MX')} label={text.done} />
-        <CreamStat value={good.toLocaleString('es-MX')} label={text.good} tone="text-success" />
-        <CreamStat value={again.toLocaleString('es-MX')} label={text.again} tone="text-danger" />
+        <CreamStat value={formatCount(done)} label={text.done} />
+        <CreamStat value={formatCount(good)} label={text.good} tone="text-success" />
+        <CreamStat value={formatCount(again)} label={text.again} tone="text-danger" />
       </div>
       <p className="text-sm leading-relaxed text-fg-muted">
         {text.elapsed(Math.floor(elapsed / 60000))}
