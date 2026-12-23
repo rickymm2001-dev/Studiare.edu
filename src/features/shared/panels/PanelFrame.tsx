@@ -236,7 +236,7 @@ function MenuDrawer({ menu, title }: { menu: MenuProps; title: string }) {
   const chose = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
-    <div className="glass sticky top-14 z-10 flex items-center gap-3 border-b border-line px-5 py-2">
+    <div className="sticky bg-surface top-14 z-10 flex items-center gap-3 border-b border-line px-5 py-2">
       <Button
         ref={button}
         variant="secondary"

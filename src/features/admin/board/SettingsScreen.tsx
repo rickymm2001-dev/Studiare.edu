@@ -202,7 +202,7 @@ export function SettingsScreen({
           <SiteNoticeCard />
           <p className="m-0 text-sm text-fg-muted">{adminSettingsText.drawerPointer}</p>
           {/* Fijo abajo, para que Guardar siempre se vea. En el teléfono queda arriba del menú de la app */}
-          <div className="glass sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:-mx-5 sm:px-5 lg:bottom-0">
+          <div className="sticky bg-surface bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:-mx-5 sm:px-5 lg:bottom-0">
             <p
               role={note === 'failed' ? 'alert' : 'status'}
               className={
