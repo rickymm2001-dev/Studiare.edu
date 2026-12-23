@@ -381,7 +381,15 @@ describe('uploadLessonVideo', () => {
     });
     expect(cloud.functions.invoke.mock.calls[0]).toEqual([
       'lesson-video-upload',
-      { body: { lessonId: 'L', part: 1, title: 'Corazón' } },
+      {
+        body: {
+          lessonId: 'L',
+          part: 1,
+          title: 'Corazón',
+          fileName: 'clase.mp4',
+          fileSize: 20,
+        },
+      },
     ]);
     expect(progress).toHaveBeenLastCalledWith(20, 20);
   });
@@ -413,6 +421,150 @@ describe('uploadLessonVideo', () => {
       reason: 'aborted',
       incomplete: true,
       videoId: TARGET.videoId,
+    });
+  });
+
+  // Seguir una subida cortada. Lo que se guarda en el navegador se imita con un mapa, porque esta prueba no trae página
+  const KEY = 'studiare.videoUpload.v1.L.1';
+  const JOB = '7c1d2e3f-2222-4333-8444-555566667777';
+  const fakeStorage = () => {
+    const items = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => items.set(key, value),
+      removeItem: (key: string) => items.delete(key),
+    });
+    return items;
+  };
+  const signedJob = () =>
+    cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () =>
+        Promise.resolve({
+          data: { ...TARGET, job: JOB, expiresAt: '2100-01-01T00:00:00.000Z' },
+          error: null,
+        }),
+    );
+  const sameVideo = (name = 'clase.mp4') =>
+    new File([new Uint8Array(20)], name, { type: 'video/mp4', lastModified: 5 });
+  /** Bunny recibe la mitad y la página se va */
+  const cutHalfway = async (reason?: string) => {
+    const controller = new AbortController();
+    const big = new File([new Uint8Array(8 * 1024 * 1024 + 20)], 'clase.mp4', {
+      type: 'video/mp4',
+      lastModified: 5,
+    });
+    let patches = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return Promise.resolve(
+            new Response(null, { status: 201, headers: { location: '/tusupload/abc' } }),
+          );
+        }
+        patches += 1;
+        if (patches === 1) {
+          return Promise.resolve(
+            new Response(null, { status: 204, headers: { 'upload-offset': '8388608' } }),
+          );
+        }
+        controller.abort(reason);
+        return Promise.reject(new DOMException('cancelada', 'AbortError'));
+      }),
+    );
+    await uploadLessonVideo(signedJob(), {
+      ...input({ signal: controller.signal }),
+      file: big,
+    });
+    return big;
+  };
+
+  it('al salir a media subida guarda con qué seguirla, sin la firma ni el id del video', async () => {
+    const items = fakeStorage();
+    const big = await cutHalfway('keep-upload');
+    const raw = items.get(KEY) ?? '';
+    expect(JSON.parse(raw)).toMatchObject({ job: JOB, name: 'clase.mp4', sent: 8388608 });
+    expect(raw).not.toContain('firma');
+    expect(raw).not.toContain(TARGET.videoId);
+
+    // Con el mismo archivo pide seguirla y manda solo lo que falta
+    const methods: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        methods.push(init?.method ?? '');
+        const offset = init?.method === 'HEAD' ? 8388608 : big.size;
+        return Promise.resolve(
+          new Response(null, { status: 200, headers: { 'upload-offset': String(offset) } }),
+        );
+      }),
+    );
+    const cloud = signedJob();
+    expect(await uploadLessonVideo(cloud, { ...input(), file: big })).toEqual({ ok: true });
+    expect(cloud.functions.invoke.mock.calls[0]).toEqual([
+      'lesson-video-upload',
+      { body: { action: 'resume', lessonId: 'L', part: 1, job: JOB } },
+    ]);
+    expect(methods).toEqual(['HEAD', 'PATCH']);
+    expect(items.size).toBe(0);
+  });
+
+  it('cancelarla borra lo guardado', async () => {
+    const items = fakeStorage();
+    await cutHalfway();
+    expect(items.size).toBe(0);
+  });
+
+  const kept = (items: Map<string, string>, file: File) => {
+    items.set(
+      KEY,
+      JSON.stringify({
+        job: JOB,
+        uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        sent: 10,
+        expiresAt: '2100-01-01T00:00:00.000Z',
+      }),
+    );
+  };
+
+  it('si ya no se puede seguir lo dice y olvida la vieja, y con otro archivo empieza una nueva', async () => {
+    const items = fakeStorage();
+    kept(items, sameVideo());
+    const closed = cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () =>
+        Promise.resolve({
+          data: null,
+          error: { context: new Response('{"error":"expired"}', { status: 409 }) },
+        }),
+    );
+    expect(await uploadLessonVideo(closed, { ...input(), file: sameVideo() })).toEqual({
+      ok: false,
+      reason: 'cannot_resume',
+      incomplete: false,
+    });
+    expect(items.size).toBe(0);
+
+    kept(items, sameVideo());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(null, { status: 404 }))),
+    );
+    expect(await uploadLessonVideo(signedJob(), { ...input(), file: sameVideo() })).toMatchObject({
+      reason: 'cannot_resume',
+      incomplete: true,
+    });
+    expect(items.size).toBe(0);
+
+    kept(items, sameVideo());
+    const cloud = signedJob();
+    await uploadLessonVideo(cloud, { ...input(), file: sameVideo('otra.mp4') });
+    expect(cloud.functions.invoke.mock.calls[0]?.[1]).toMatchObject({
+      body: { fileName: 'otra.mp4' },
     });
   });
 });

@@ -267,6 +267,10 @@ psql_run -f "$here/opening_tools_test.sql"
 # cambio con su duración, la duración que no cuadra, regresar a YouTube y volver a poner el de Bunny, y los permisos. Va
 # antes de access_devices_test.sql, que prende la regla del dispositivo. Prefijo a2f2 y se deshace entera
 psql_run -f "$here/video_swap_test.sql"
+# El reloj que pone los videos sin nadie en la página (20270207000001_video_sweep.sql). Lo que toca revisar, que resuelva con
+# las mismas reglas del panel y sin dar el sí a nada, lo que se puede limpiar, seguir una subida cortada, el tope y los tipos
+# permitidos, el trabajo de Cron con su ficha y los permisos. Prefijo a7f7 y se deshace entera
+psql_run -f "$here/video_sweep_test.sql"
 # Tope de peticiones por cuenta (20270203000001_rate_limits.sql y 20270203000007_rate_limit_actions.sql). Prefijo e1 y se deshace entera
 psql_run -f "$here/rate_limits_test.sql"
 # Las alertas por correo y las alertas nuevas (20270203000002_security_alerts.sql). Prefijo e2 y se deshace entera

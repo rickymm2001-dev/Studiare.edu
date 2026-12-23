@@ -64,7 +64,7 @@ Cumple, con una salvedad documentada.
 - Salvedad. style-src permite estilos en línea porque React pone atributos style. Un estilo no ejecuta código. Quitarlo exigiría reescribir los componentes que calculan estilos
 - El HTML publicado no tiene scripts en línea ni manejadores de eventos en atributos
 - Las fuentes son propias (paquetes de fontsource), sin pedir nada a un CDN, así que no hace falta integridad de subrecursos
-- El navegador guarda en localStorage solo preferencias del dispositivo, como el tema. Nada de sesión ni de datos del estudio
+- El navegador guarda en localStorage preferencias del dispositivo, como el tema, y con qué seguir una subida de video cortada, sin la firma ni el id del video. Nada de sesión ni de datos del estudio
 - Encabezados X-Content-Type-Options, Referrer-Policy, Permissions-Policy, X-Frame-Options y Cross-Origin-Opener-Policy (same-origin-allow-popups) en _headers
 - Pruebas: tests/security/build-policy.test.ts revisa la política en el build, con y sin Supabase, y que no haya scripts en línea. Toda la suite de punta a punta falla ante cualquier error de la consola, así que una violación de la política la detiene
 

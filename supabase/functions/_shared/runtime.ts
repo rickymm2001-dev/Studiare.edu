@@ -48,8 +48,10 @@ import type { MonitoringTestDeps } from './monitoringTest.ts';
 import { rateLimitRpc, type RateLimitSource } from './rateLimit.ts';
 import type { LessonFileUploadDeps } from './lessonFileUpload.ts';
 import { createResendSender } from './resend.ts';
+import { rpcBody } from './rpcBody.ts';
 import type { SendEmailsDeps } from './sendEmails.ts';
 import type { UnsubscribeDeps } from './unsubscribe.ts';
+import type { VideoSweepDeps } from './videoSweep.ts';
 import { createGoogleClient } from './bank/google.ts';
 import {
   LESSON_FILES_BUCKET,
@@ -445,7 +447,7 @@ async function rpcAsService(
       headers: { ...serviceHeaders(supabase.serviceKey), 'content-type': 'application/json' },
       body: JSON.stringify(args),
     });
-    if (reply.ok) return { ok: true, data: await reply.json() };
+    if (reply.ok) return { ok: true, data: await rpcBody(reply) };
     let code = '';
     try {
       const body: unknown = await reply.json();
@@ -477,6 +479,23 @@ export function videoDeps(): VideoDeps {
     authenticate: (authorization) => authenticateUser(supabase, authorization),
     rpc: (authorization, name, args) => rpcAsUser(supabase, authorization, name, args),
     serviceRpc: (name, args) => rpcAsService(supabase, name, args),
+  };
+}
+
+/** La revisión de los videos que llama Cron (lesson-video-sweep). Solo la llave de servicio, sin sesión de nadie */
+export function videoSweepDeps(): VideoSweepDeps {
+  const { env, fetch: call, log: write, serviceRpc } = videoDeps();
+  return {
+    env,
+    fetch: call,
+    log: write,
+    serviceRpc,
+    waitUntil: (work) => {
+      EdgeRuntime.waitUntil(work);
+    },
+    onError: (error) => {
+      void captureException(monitoringDeps, 'lesson-video-sweep', error);
+    },
   };
 }
 

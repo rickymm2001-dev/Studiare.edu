@@ -1,6 +1,6 @@
 // En qué va el video nuevo de una clase, para el panel del instructor. Pregunta al abrir la clase y, mientras algo siga
 // en camino, vuelve a preguntar cada tanto. Cada pregunta también es la que hace el cambio en el servidor cuando Bunny ya
-// terminó, así que cerrar la página no rompe nada. La clase sigue con su video anterior hasta que alguien vuelva a abrirla
+// terminó. Con la página cerrada lo hace lesson-video-sweep cada pocos minutos, con las mismas reglas
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { VideoStatusResult, VideoSwap } from '@/data/video/videoStatus';

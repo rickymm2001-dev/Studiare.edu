@@ -1,0 +1,26 @@
+{
+  "description": "Video de principio a fin. El video entra solo aunque nadie tenga abierta la página, una subida cortada se puede seguir, y el tope de tamaño y los tipos permitidos salen de la base. Trae una migración y tres funciones, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va después del plan video. La página nueva se puede publicar antes o después de las funciones. Mientras siga la de antes, que no manda el nombre ni el tamaño del archivo, la subida se acepta sin revisar el tope. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
+  "migrations": [
+    {
+      "file": "supabase/migrations/20270207000001_video_sweep.sql",
+      "note": "La subida de video de principio a fin. Agrega dos columnas a lesson_video_jobs, el ajuste lesson_video_policy sin pisar el que haya, lesson_video_limits (el tope y los tipos permitidos), resume_lesson_video, video_sweep_claim, video_sweep_settle, video_sweep_cleaned y video_tick_ok (solo con la llave de servicio), video_sweep_rows y video_sweep_due (internas), la ficha video_tick_secret en Vault si no existe y el trabajo de Cron videos-pendientes, cada 3 minutos, que solo llama a lesson-video-sweep si hay algo que revisar. No redefine nada, no borra y es idempotente. Necesita project_url en Vault, que ya está. Para aplicarla sola se usa el plan video-sweep. Pide el sí de Ricardo"
+    }
+  ],
+  "functions": [
+    {
+      "slug": "lesson-video-sweep",
+      "verifyJwt": false,
+      "note": "Nueva. La llama Cron cada 3 minutos con la ficha video_tick_secret de Vault, solo si hay algo que revisar. Pone los videos que Bunny ya terminó con las mismas reglas del panel, y borra en Bunny lo que dejó una subida cancelada o fallida que nunca llegó completa. Lee STUDIARE_BUNNY_LIBRARY_ID y STUDIARE_BUNNY_API_KEY."
+    },
+    {
+      "slug": "lesson-video-status",
+      "verifyJwt": true,
+      "note": "La misma de antes. Se publica otra vez porque comparte con la nueva la regla que decide qué hacer con lo que dice Bunny."
+    },
+    {
+      "slug": "lesson-video-upload",
+      "verifyJwt": true,
+      "note": "Revisa el tamaño y el tipo del archivo antes de crear el video en Bunny y vuelve a firmar una subida cortada. Va después de 20270207000001_video_sweep.sql, porque sin lesson_video_limits no acepta subidas."
+    }
+  ]
+}

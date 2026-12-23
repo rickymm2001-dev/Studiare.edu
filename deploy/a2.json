@@ -436,7 +436,11 @@
     },
     {
       "file": "supabase/migrations/20270203000005_default_privileges.sql",
-      "note": "Lo nuevo de public nace cerrado para anon y authenticated. No cambia nada de lo que ya existe. VA AL FINAL, después de 20270206000001, y es la única que no sigue su número. Desde que se aplica, cada migración que cree una tabla, una vista o una función da sus permisos a mano. Es idempotente. Lo que hace lo revisa default_privileges_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+      "note": "Lo nuevo de public nace cerrado para anon y authenticated. No cambia nada de lo que ya existe. Va después de 20270206000001, y es la única que no sigue su número. Desde que se aplica, cada migración que cree una tabla, una vista o una función da sus permisos a mano. Es idempotente. Lo que hace lo revisa default_privileges_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270207000001_video_sweep.sql",
+      "note": "La subida de video de principio a fin. Agrega dos columnas a lesson_video_jobs, el ajuste lesson_video_policy sin pisar el que haya, lesson_video_limits (el tope y los tipos permitidos), resume_lesson_video, video_sweep_claim, video_sweep_settle, video_sweep_cleaned y video_tick_ok (solo con la llave de servicio), video_sweep_rows y video_sweep_due (internas), la ficha video_tick_secret en Vault si no existe y el trabajo de Cron videos-pendientes, cada 3 minutos, que solo llama a lesson-video-sweep si hay algo que revisar. No redefine nada, no borra y es idempotente. Necesita project_url en Vault, que ya está. Para aplicarla sola se usa el plan video-sweep. Pide el sí de Ricardo"
     }
   ],
   "functions": [

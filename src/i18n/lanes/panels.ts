@@ -950,7 +950,7 @@ export const panelsLaneText = {
         'La pregunta no tiene una forma válida. Revisa el enunciado, las opciones y la respuesta correcta.',
       invalid_file: 'El archivo no es válido.',
       needs_content:
-        'Sube un video o un archivo, o arma un cuestionario con preguntas, antes de publicar la clase.',
+        'Sube un video o un archivo, o arma un cuestionario con preguntas, antes de publicar la clase. Si acabas de subir un video, espera a que termine de procesarse.',
       needs_lesson: 'Primero publica o envía a aprobación al menos una clase de esta unidad.',
       needs_block: 'Primero publica o envía a aprobación al menos una unidad de este curso.',
       needs_questions: 'Agrega al menos una pregunta antes de publicar el cuestionario.',
@@ -1240,12 +1240,19 @@ export const panelsLaneText = {
       videoFileDuration: (length: string) => `Este archivo dura ${length}.`,
       videoFileDurationUnknown:
         'No se pudo leer la duración de este archivo. Se puede subir igual, y se mide al procesarlo.',
+      videoLimits: (size: string, types: string) =>
+        `Hasta ${size} por video, en ${types}. Si la subida se corta, puedes seguirla el mismo día donde iba.`,
+      videoTooLarge: (file: string, size: string) =>
+        `Ese video pesa ${file} y el máximo es ${size}. Expórtalo con menos calidad o pártelo en dos videos.`,
+      videoWrongType: (types: string) =>
+        `Ese archivo no es un video de los que se aceptan. Usa ${types}.`,
       videoUpload: 'Subir video',
+      videoContinue: 'Seguir la subida',
       videoUploading: 'Subiendo el video',
       videoCancel: 'Cancelar la subida',
       videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
       videoDone:
-        'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo si dejas esta página abierta, o la próxima vez que abras esta clase.',
+        'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',
       videoDurationManual:
         'Esta clase tiene varios videos, así que su duración no se cambia sola. Revisa el total en Nombre, descripción y duración.',
       videoFailed: {
@@ -1255,13 +1262,18 @@ export const panelsLaneText = {
         provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
         rate_limited: rateLimitedText,
         failed: 'No se pudo subir el video. Revisa tu internet e inténtalo de nuevo.',
+        too_large:
+          'Ese video pesa más de lo permitido. Expórtalo con menos calidad o pártelo en dos videos.',
+        type: 'Ese archivo no es un video de los que se aceptan. Prueba con uno en MP4.',
+        cannot_resume:
+          'La subida que se cortó ya no se puede seguir, porque pasó mucho tiempo o alguien la canceló. Vuelve a presionar Subir video y empieza desde cero.',
         aborted: 'Se canceló la subida.',
       },
       videoIncompleteAfter: {
         aborted: (part: number) =>
           `Se canceló la subida del Video ${part}. La clase sigue como estaba.`,
         failed: (part: number) =>
-          `La subida del Video ${part} se cortó. La clase sigue como estaba. Revisa tu internet y vuelve a subirlo.`,
+          `La subida del Video ${part} se cortó. La clase sigue como estaba. Revisa tu internet y vuelve a intentarlo. Si es el mismo archivo, sigue donde iba.`,
       },
       videoSwap: {
         listLabel: 'Videos nuevos en camino',
@@ -1272,6 +1284,10 @@ export const panelsLaneText = {
           'No se pudo revisar si ya se puede subir video, así que por ahora no se ofrece. La clase sigue como está y los alumnos la ven igual.',
         waiting: (part: number) =>
           `Video ${part}. El archivo nuevo no ha terminado de subir. Si ya no se está subiendo, súbelo otra vez.`,
+        waitingKept: (part: number, percent: number, file: string) =>
+          `Video ${part}. La subida se quedó en ${percent} por ciento. Elige otra vez el archivo ${file} y sigue donde iba.`,
+        keptOther: (file: string) =>
+          `Este no es el archivo de la subida que se cortó, que era ${file}. Si subes este, empieza desde cero.`,
         processing: (part: number, percent: number | null) =>
           percent === null
             ? `Video ${part}. El nuevo se está procesando.`
@@ -1305,7 +1321,7 @@ export const panelsLaneText = {
           no_duration:
             'Todavía no se sabe cuánto dura ese video, así que no se puso. Revisa en unos minutos o súbelo otra vez.',
           previous_gone:
-            'El video anterior ya no está en Bunny, así que no se cambió nada. Si aparece la opción, regresa a YouTube.',
+            'El video anterior ya no está guardado, así que no se cambió nada. Si aparece la opción, regresa a YouTube.',
           failed: 'No se pudo hacer el cambio. Revisa tu internet e inténtalo de nuevo.',
         },
       },

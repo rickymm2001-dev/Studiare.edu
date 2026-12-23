@@ -26,7 +26,7 @@ type Filter = keyof typeof text.filters;
 const GROUPS: Record<Exclude<Filter, 'all'>, readonly MoveState[]> = {
   todo: ['youtube', 'ready', 'queued', 'reverted'],
   moving: ['uploading', 'processing'],
-  attention: ['review', 'failed', 'uploadFailed'],
+  attention: ['review', 'failed', 'uploadFailed', 'rejected'],
   moved: ['live'],
 };
 const FILTERS = Object.keys(text.filters) as Filter[];
@@ -203,7 +203,9 @@ function VideoMoves({
             {idle && move.canYoutube
               ? button('youtube', text.youtube, text.youtubeFor(what))
               : null}
-            {['youtube', 'ready', 'failed', 'uploadFailed', 'reverted'].includes(state) ? (
+            {['youtube', 'ready', 'failed', 'uploadFailed', 'rejected', 'reverted'].includes(
+              state,
+            ) ? (
               <>
                 <span id={`${chooserId}-nombre`} className="sr-only">
                   {text.chooseFor(what)}

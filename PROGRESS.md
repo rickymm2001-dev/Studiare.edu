@@ -1517,3 +1517,4 @@ Preguntas para Ricardo que no frenan
   - Estudio. Los apuntes de dos dispositivos se juntan en lugar de pisarse, y un doble toque al calificar cuenta una sola vez
   - Seguridad, solo en la rama cierre/final. Tope de peticiones por cuenta, datos de estudio que se borran al cerrar sesión y alertas al administrador. El aviso de demasiados intentos es un solo texto en la página
   - Dependencias. Vite 8.4.5 y PapaParse 5.7.2. npm audit pasó de 18 avisos (1 crítico y 2 altos) a 14 moderados, que piden subir versiones fijas o de versión mayor
+  - Subida de video de principio a fin. Escrita y sin aplicar (deploy/video-sweep.json). El video entra solo aunque se cierre la página, una subida cortada se sigue donde iba y hay tope de tamaño y tipos. Detalle en docs/VIDEO.md, sección 13

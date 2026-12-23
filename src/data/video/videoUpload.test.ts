@@ -17,19 +17,23 @@ const TARGET: UploadTarget = {
   expiresAt: '2026-12-21T00:00:00.000Z',
 };
 
+const FILE = { name: 'clase.mp4', size: 25 };
+
 const cloudWith = (result: { data?: unknown; error?: unknown }) =>
   ({ functions: { invoke: vi.fn(() => Promise.resolve(result)) } }) as unknown as SupabaseClient;
 
 describe('requestVideoUpload', () => {
   it('devuelve lo que firmó el servidor', async () => {
     const cloud = cloudWith({ data: TARGET });
-    expect(await requestVideoUpload(cloud, { lessonId: 'L', part: 2, title: 'T' })).toEqual({
+    expect(
+      await requestVideoUpload(cloud, { lessonId: 'L', part: 2, title: 'T', file: FILE }),
+    ).toEqual({
       ok: true,
       target: TARGET,
     });
     // eslint-disable-next-line @typescript-eslint/unbound-method -- invoke es un vi.fn de la nube falsa
     expect(cloud.functions.invoke).toHaveBeenCalledWith('lesson-video-upload', {
-      body: { lessonId: 'L', part: 2, title: 'T' },
+      body: { lessonId: 'L', part: 2, title: 'T', fileName: 'clase.mp4', fileSize: 25 },
     });
   });
 
@@ -37,14 +41,14 @@ describe('requestVideoUpload', () => {
     const denied = cloudWith({
       error: { context: new Response('{"error":"forbidden"}', { status: 403 }) },
     });
-    expect(await requestVideoUpload(denied, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(denied, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'forbidden',
     });
     const other = cloudWith({
       data: { ...TARGET, tus: { ...TARGET.tus, endpoint: 'https://malo.com/tusupload' } },
     });
-    expect(await requestVideoUpload(other, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(other, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'failed',
     });
@@ -54,7 +58,7 @@ describe('requestVideoUpload', () => {
     const limited = cloudWith({
       error: { context: new Response('{"error":"rate_limited"}', { status: 429 }) },
     });
-    expect(await requestVideoUpload(limited, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(limited, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'rate_limited',
     });
@@ -68,13 +72,13 @@ describe('requestVideoUpload', () => {
         }),
       },
     });
-    expect(await requestVideoUpload(missing, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(missing, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'not_configured',
     });
     // Un 404 sin cuerpo JSON también
     const bare = cloudWith({ error: { context: new Response('Not Found', { status: 404 }) } });
-    expect(await requestVideoUpload(bare, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(bare, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'not_configured',
     });
@@ -82,28 +86,52 @@ describe('requestVideoUpload', () => {
 
   it('otra falla sin código sigue siendo failed, y un 404 con código propio no se toma por función sin publicar', async () => {
     const broken = cloudWith({ error: { context: new Response('boom', { status: 500 }) } });
-    expect(await requestVideoUpload(broken, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(broken, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'failed',
     });
     const offline = cloudWith({ error: new Error('Failed to fetch') });
-    expect(await requestVideoUpload(offline, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(offline, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'failed',
     });
     const coded = cloudWith({
       error: { context: new Response('{"error":"lesson_gone"}', { status: 404 }) },
     });
-    expect(await requestVideoUpload(coded, { lessonId: 'L' })).toEqual({
+    expect(await requestVideoUpload(coded, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'failed',
     });
   });
+
+  it('pide seguir una subida, y lo que ya se cerró o venció es cannot_resume', async () => {
+    const cloud = cloudWith({ data: { ...TARGET, job: 'J' } });
+    const again = { lessonId: 'L', part: 2, file: FILE, resume: 'J' };
+    expect(await requestVideoUpload(cloud, again)).toMatchObject({
+      ok: true,
+      target: { job: 'J' },
+    });
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- invoke es un vi.fn de la nube falsa
+    expect(cloud.functions.invoke).toHaveBeenCalledWith('lesson-video-upload', {
+      body: { action: 'resume', lessonId: 'L', part: 2, job: 'J' },
+    });
+    for (const [code, reason] of [
+      ['conflict', 'cannot_resume'],
+      ['expired', 'cannot_resume'],
+      ['too_large', 'too_large'],
+      ['type', 'type'],
+    ]) {
+      const refused = cloudWith({
+        error: { context: new Response(`{"error":"${String(code)}"}`, { status: 409 }) },
+      });
+      expect(await requestVideoUpload(refused, again)).toEqual({ ok: false, reason });
+    }
+  });
 });
 
 /** Un Bunny falso con TUS. Guarda los bytes recibidos y puede fallar una parte */
-function fakeTus(options: { failPatchAt?: number } = {}) {
-  let received = 0;
+function fakeTus(options: { failPatchAt?: number; received?: number; head?: number } = {}) {
+  let received = options.received ?? 0;
   let patches = 0;
   const calls: { method: string; headers: Record<string, string> }[] = [];
   const fetchImpl = vi.fn((url: string, init?: RequestInit) => {
@@ -116,7 +144,10 @@ function fakeTus(options: { failPatchAt?: number } = {}) {
     }
     if (init?.method === 'HEAD') {
       return Promise.resolve(
-        new Response(null, { status: 200, headers: { 'upload-offset': String(received) } }),
+        new Response(null, {
+          status: options.head ?? 200,
+          headers: { 'upload-offset': String(received) },
+        }),
       );
     }
     patches += 1;
@@ -225,5 +256,69 @@ describe('uploadVideoDirect', () => {
       ok: false,
       reason: 'rejected',
     });
+  });
+  it('avisa la dirección al crearla, para poder seguirla después', async () => {
+    const onCreated = vi.fn();
+    await uploadVideoDirect(TARGET, file(5), { fetchImpl: fakeTus().fetchImpl, onCreated });
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('https://video.bunnycdn.com/tusupload/abc');
+  });
+
+  const uploadUrl = 'https://video.bunnycdn.com/tusupload/abc';
+
+  it('sigue una subida desde donde Bunny dice, sin crear otra', async () => {
+    const server = fakeTus({ received: 10 });
+    const progress: number[] = [];
+    const onCreated = vi.fn();
+    const result = await uploadVideoDirect(TARGET, file(25), {
+      fetchImpl: server.fetchImpl,
+      chunkBytes: 10,
+      uploadUrl,
+      onCreated,
+      onProgress: (sent) => progress.push(sent),
+    });
+    expect(result).toEqual({ ok: true });
+    expect(server.calls.map((call) => call.method)).toEqual(['HEAD', 'PATCH', 'PATCH']);
+    expect(server.calls[1]?.headers['Upload-Offset']).toBe('10');
+    expect(progress).toEqual([10, 20, 25]);
+    expect(onCreated).not.toHaveBeenCalled();
+    // La que ya había llegado completa no manda nada
+    const whole = fakeTus({ received: 25 });
+    expect(
+      await uploadVideoDirect(TARGET, file(25), { fetchImpl: whole.fetchImpl, uploadUrl }),
+    ).toEqual({ ok: true });
+    expect(whole.calls.map((call) => call.method)).toEqual(['HEAD']);
+  });
+
+  it('lo que Bunny ya no tiene, o lleva más bytes que el archivo, no se puede seguir', async () => {
+    for (const options of [{ head: 404 }, { head: 400 }, { received: 30 }]) {
+      const server = fakeTus(options);
+      expect(
+        await uploadVideoDirect(TARGET, file(25), { fetchImpl: server.fetchImpl, uploadUrl }),
+      ).toEqual({ ok: false, reason: 'gone' });
+      expect(server.calls.map((call) => call.method)).toEqual(['HEAD']);
+    }
+    // Ni una dirección de otro origen, aunque estuviera guardada en el navegador
+    const server = fakeTus();
+    expect(
+      await uploadVideoDirect(TARGET, file(25), {
+        fetchImpl: server.fetchImpl,
+        uploadUrl: 'https://malo.com/x',
+      }),
+    ).toEqual({ ok: false, reason: 'rejected' });
+    expect(server.calls).toEqual([]);
+  });
+
+  it('cancelar durante la espera de un reintento responde enseguida', async () => {
+    const controller = new AbortController();
+    const server = fakeTus({ failPatchAt: 1 });
+    const pending = uploadVideoDirect(TARGET, file(25), {
+      fetchImpl: server.fetchImpl,
+      retryDelays: [60_000],
+      signal: controller.signal,
+    });
+    setTimeout(() => {
+      controller.abort();
+    }, 20);
+    expect(await pending).toEqual({ ok: false, reason: 'aborted' });
   });
 });

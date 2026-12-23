@@ -37,8 +37,8 @@ export const videoMovesText = {
   running: (current: number, total: number, percent: number) =>
     `Subiendo ${String(current)} de ${String(total)}, ${String(percent)} por ciento del actual`,
   keepOpen:
-    'Deja esta página abierta mientras suben. Si se cierra, lo que ya subió completo no se pierde.',
-  done: 'Terminó la subida. Lo que sigue en proceso se cambia solo mientras esta página esté abierta.',
+    'Deja esta página abierta mientras suben. Si se cierra, lo que ya subió completo no se pierde, y el que iba a medias sigue donde iba si eliges el mismo archivo antes de 6 horas.',
+  done: 'Terminó la subida. Lo que sigue en proceso se cambia solo, aunque cierres esta página.',
   stopped: 'Se detuvo la subida. Lo que ya subió completo sigue su camino.',
   blocked: {
     not_configured:
@@ -75,6 +75,8 @@ export const videoMovesText = {
     queued: 'En la fila',
     uploading: 'Subiendo',
     uploadFailed: 'No subió completo. Se puede reintentar',
+    rejected:
+      'El archivo pesa más de lo permitido o no es un tipo de video que se acepte. Elige otro',
     processing: 'Bunny lo está procesando',
     review: (measured: string, expected: string) =>
       `Dura ${measured} y el de antes ${expected}. Revisa que sea el correcto`,
