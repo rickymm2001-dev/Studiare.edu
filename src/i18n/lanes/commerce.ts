@@ -24,12 +24,10 @@ export const commerceLaneText = {
         label: 'Transferencia SPEI',
         hint: 'Te damos los datos para transferir. Tu acceso se activa cuando llega el pago.',
       },
-      // Con la bandera courseWallets. Solo los botones, que es como se cobra con Stripe
-      walletsOnly: {
-        label: 'Apple Pay y Google Pay',
-        hint: 'Los botones salen aquí mismo si tu teléfono o tu navegador los tienen. Pagas con un toque y tu acceso se activa al instante.',
-      },
-      // Con las banderas courseWallets y courseStripeHosted. La misma tarjeta de Stripe, que en su página muestra las billeteras del aparato
+      // Con la bandera courseWallets. Cada billetera tiene su botón, solo con su marca y su nombre
+      applePay: { label: 'Apple Pay' },
+      googlePay: { label: 'Google Pay' },
+      // Con courseWallets y courseStripeHosted, sin Mercado Pago. La misma tarjeta de Stripe, que en su página muestra las billeteras del aparato
       wallets: {
         label: 'Apple Pay, Google Pay o tarjeta',
         hint: 'Te llevamos a la página de pago de Stripe. Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, pagas con un toque. Tu acceso se activa al instante.',
@@ -37,11 +35,8 @@ export const commerceLaneText = {
         hintDirect:
           'Si tu teléfono o tu navegador tienen Apple Pay o Google Pay, sus botones salen aquí mismo y pagas con un toque. Con tarjeta, Ir a pagar te lleva a la página de Stripe. Tu acceso se activa al instante.',
       },
-      // Con la bandera courseMercadoPago es la única forma de pago, en el carrito y en la compra de un solo curso
-      mercadopago: {
-        label: 'Mercado Pago',
-        hint: 'Tarjeta de crédito o débito, OXXO, transferencia SPEI o saldo de Mercado Pago. Te llevamos a Mercado Pago para pagar y tu acceso se activa solo al confirmarse el pago.',
-      },
+      // Con la bandera courseMercadoPago, en el carrito y en la compra de un solo curso. Solo su marca y su nombre
+      mercadopago: { label: 'Mercado Pago' },
     },
     priceLabel: 'Precio',
     priceMissing: 'Este curso todavía no tiene precio.',

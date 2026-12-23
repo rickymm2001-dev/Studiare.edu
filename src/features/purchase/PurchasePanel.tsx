@@ -4,8 +4,9 @@
 // un carrito de ese solo curso, sin cupón y con el precio que el panel ya muestra como total esperado.
 //
 // Abrir el panel no crea ninguna compra. La compra nace cuando el alumno pulsa Ir a pagar o cuando elige a propósito
-// Apple Pay y Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Stripe solo cobra por
-// esos botones. Su página con tarjeta, OXXO y SPEI queda detrás de la bandera courseStripeHosted, que nace apagada
+// Apple Pay o Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Con la bandera
+// courseStripeHosted, que nace apagada, y Mercado Pago no hay botones directos. Ir a pagar lleva a la página de pago de
+// Stripe, que muestra la billetera del aparato
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -21,13 +22,13 @@ import {
   startWithCloud as startCartWithCloud,
   type StartCartFn,
 } from '@/features/cart/cartLoaders';
+import { PaymentTiles, type WalletBrand } from '@/features/cart/PaymentTiles';
 import { WaitingVoucherNotice } from '@/features/cart/WaitingVoucherNotice';
 import { startWithCloud } from './cloudLoaders';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
-import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
 import { RadioCards } from '@/ui/components/radio-cards';
 
 const text = t.lanes.commerce.purchase;
@@ -104,9 +105,12 @@ export function PurchasePanel({
   // cuando la tarjeta ya venía elegida. Solo entonces se montan los botones directos, porque Stripe no los pinta sin
   // una sesión de pago y pedirla crea una compra pendiente
   const [viaWallet, setViaWallet] = useState(false);
-  // Con la llave, Apple Pay y Google Pay salen como dos botones directos, sin salir de la página. Sin la página de Stripe
-  // solo existen como botones, así que sin la llave no se ofrecen
-  const directKey = walletsOn ? walletKey : null;
+  // Cuál de los dos botones se ve elegido. Para el servidor los dos son card
+  const [brand, setBrand] = useState<WalletBrand>('applePay');
+  // Con la llave, Apple Pay y Google Pay cobran con sus botones directos, sin salir de la página. Con Mercado Pago y la
+  // página de Stripe prendida no se montan, porque Ir a pagar lleva a esa página. Sin la página de Stripe solo existen
+  // como botones, así que sin la llave no se ofrecen
+  const directKey = walletsOn && !(mercadoPago && stripeHosted) ? walletKey : null;
   const wallets = walletsOn && (stripeHosted || directKey !== null);
   const canCharge = mercadoPago || stripeHosted || wallets;
   // Con Apple Pay y Google Pay se paga con sus botones. Ir a pagar solo sale si además existe la página de Stripe
@@ -126,12 +130,9 @@ export function PurchasePanel({
   // La ficha sin pagar de otra compra que estorba a esta, y la que el alumno ya dijo que no va a pagar
   const [waiting, setWaiting] = useState<WaitingVoucher | null>(null);
   const [discardId, setDiscardId] = useState<string | null>(null);
-  const walletsHint = !stripeHosted
-    ? text.methods.walletsOnly.hint
-    : directKey !== null
-      ? text.methods.wallets.hintDirect
-      : text.methods.wallets.hint;
-  const walletsLabel = stripeHosted ? text.methods.wallets.label : text.methods.walletsOnly.label;
+  const walletsHint =
+    directKey !== null ? text.methods.wallets.hintDirect : text.methods.wallets.hint;
+  const tileMethod = wallets && (viaWallet || !mercadoPago) ? 'card' : 'mercadopago';
 
   // Sin Mercado Pago, los botones de la billetera piden su compra por el carrito. Si contesta pending_overlap, lo más
   // común es que el alumno ya había abierto su pago con Ir a pagar (por create-course-checkout) y regresó con atrás.
@@ -248,40 +249,23 @@ export function PurchasePanel({
           {text.failures.not_configured}
         </p>
       ) : mercadoPago || !stripeHosted ? (
-        // Con Mercado Pago ahí el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suman los botones de
-        // Apple Pay y Google Pay
-        <RadioCards<'mercadopago' | 'card'>
+        // En Mercado Pago el alumno escoge tarjeta, OXXO, SPEI o saldo. Con courseWallets se suman Apple Pay y Google Pay
+        <PaymentTiles
           legend={text.methodsLabel}
-          value={wallets && (viaWallet || !mercadoPago) ? 'card' : 'mercadopago'}
-          onValueChange={(value) => {
+          method={tileMethod}
+          brand={brand}
+          onChange={(value, nextBrand) => {
+            if (nextBrand) setBrand(nextBrand);
+            setViaWallet(value === 'card');
+            // De Apple Pay a Google Pay no cambia nada de lo que se cobra ni la sesión ya pedida
+            if (value === tileMethod) return;
             setFailure(null);
             setWaiting(null);
             // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
             setDiscardId(null);
-            setViaWallet(value === 'card');
           }}
-          options={[
-            ...(mercadoPago
-              ? [
-                  {
-                    value: 'mercadopago' as const,
-                    label: text.methods.mercadopago.label,
-                    description: text.methods.mercadopago.hint,
-                    icon: <MercadoPagoMark className="h-6" />,
-                  },
-                ]
-              : []),
-            ...(wallets
-              ? [
-                  {
-                    value: 'card' as const,
-                    label: walletsLabel,
-                    description: walletsHint,
-                    icon: <WalletMarks />,
-                  },
-                ]
-              : []),
-          ]}
+          mercadoPago={mercadoPago}
+          wallets={wallets}
         />
       ) : (
         <RadioCards<CourseMethod>

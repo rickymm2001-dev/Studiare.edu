@@ -7,8 +7,9 @@
 // Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo.
 //
 // Abrir el carrito no crea ninguna compra. La compra nace cuando el alumno pulsa Ir a pagar o cuando elige a propósito
-// Apple Pay y Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Stripe solo cobra por
-// esos botones. Su página con tarjeta, OXXO y SPEI queda detrás de la bandera courseStripeHosted, que nace apagada
+// Apple Pay o Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Con la bandera
+// courseStripeHosted, que nace apagada, no hay botones directos. Ir a pagar lleva a la página de pago de Stripe, que
+// muestra la billetera del aparato. Sin Mercado Pago esa bandera ofrece además la lista de tarjeta, OXXO y SPEI
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -50,6 +51,7 @@ import {
   type LineView,
 } from './CartParts';
 import { CartIncludes, CartPanel, CartSupportMessages, CartTable } from './CartPanel';
+import type { WalletBrand } from './PaymentTiles';
 import { cartSavings, indexCatalog, type CatalogEntry } from './savings';
 import { SavingsNote } from './SavingsNote';
 import { useCartIds } from './useCart';
@@ -124,8 +126,9 @@ function CartBody({
   const cloudSignedOut = useSignedOut();
   const withMercadoPago = mercadoPago();
   const withHosted = stripeHosted();
-  // Con la llave, Apple Pay y Google Pay salen como dos botones directos, sin salir de la página
-  const directKey = wallets() ? walletKey() : null;
+  // Con la llave, Apple Pay y Google Pay cobran con sus botones directos, sin salir de la página. Con Mercado Pago y la
+  // página de Stripe prendida no se montan. Ir a pagar lleva a esa página, que sirve aunque este navegador no los tenga
+  const directKey = wallets() && !(withMercadoPago && withHosted) ? walletKey() : null;
   // Sin la página de Stripe las billeteras solo existen como botones, así que sin la llave no se ofrecen
   const withWallets = wallets() && (withHosted || directKey !== null);
   const canCharge = withMercadoPago || withHosted || withWallets;
@@ -133,6 +136,8 @@ function CartBody({
   // tarjeta ya venía elegida. Solo entonces se montan los botones directos, porque Stripe no los pinta sin una sesión de
   // pago y pedirla crea una compra pendiente
   const [walletAsked, setWalletAsked] = useState(false);
+  // Cuál de los dos botones se ve elegido. Para el servidor los dos son card
+  const [brand, setBrand] = useState<WalletBrand>('applePay');
   const [requested, setRequested] = useState<string | null>(null);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
@@ -538,9 +543,13 @@ function CartBody({
                   {quoted && canCharge && !free ? (
                     <MethodPicker
                       value={effectiveMethod}
-                      onChange={(next) => {
-                        setMethod(next);
+                      brand={brand}
+                      onChange={(next, nextBrand) => {
+                        if (nextBrand) setBrand(nextBrand);
                         setWalletAsked(next === 'card');
+                        // De Apple Pay a Google Pay no cambia nada de lo que se cobra ni la sesión ya pedida
+                        if (next === effectiveMethod) return;
+                        setMethod(next);
                         // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
                         setDiscarded(null);
                         setFailure(null);

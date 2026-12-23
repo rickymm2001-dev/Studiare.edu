@@ -375,6 +375,12 @@ Los incidentes paid_after_close y duplicate_payment se devuelven desde el panel 
 - En la app, la bandera courseStripeHosted nace apagada y no sale en el panel. En el servidor, create-cart-checkout y create-course-checkout contestan not_configured a todo lo que no sea ui wallet, salvo que exista el secreto COURSE_STRIPE_HOSTED con el valor true
 - Sin VITE_STRIPE_PUBLISHABLE_KEY en el build no hay botones, y entonces solo se ofrece Mercado Pago. Ya no lleva a la página de Stripe
 
+### Tres botones y salida a Stripe (22 de diciembre de 2026)
+
+- «Cómo quieres pagar» muestra Mercado Pago, Apple Pay y Google Pay, un botón cada uno, solo con su marca y su nombre. Para el servidor las dos billeteras son card
+- Con courseStripeHosted prendida en la app y COURSE_STRIPE_HOSTED en true en las funciones, Apple Pay y Google Pay llevan a la página de pago de Stripe con Ir a pagar. Si solo se prende la bandera, el servidor contesta not_configured. Primero va el secreto y después la bandera
+- Con courseStripeHosted apagada se cobran con los botones directos de abajo
+
 ### Botones directos (17 de diciembre de 2026)
 
 - Ricardo pidió dos botones, uno de Apple Pay y otro de Google Pay, que cobren ahí mismo sin llevar a la página de Stripe

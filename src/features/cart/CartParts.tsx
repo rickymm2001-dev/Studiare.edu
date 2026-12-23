@@ -17,8 +17,8 @@ import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { formatCredits } from '@/i18n/lanes/referrals';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
-import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
-import { RadioCards, type RadioCardOption } from '@/ui/components/radio-cards';
+import { RadioCards } from '@/ui/components/radio-cards';
+import { PaymentTiles, type WalletBrand } from './PaymentTiles';
 import type { FlagReason } from './useCartQuote';
 
 const text = t.lanes.cart;
@@ -281,6 +281,7 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
 
 export function MethodPicker({
   value,
+  brand,
   onChange,
   oxxoMaxMxn,
   oxxoOver,
@@ -290,51 +291,34 @@ export function MethodPicker({
   stripeHosted = false,
 }: {
   value: CartMethod;
-  onChange: (method: CartMethod) => void;
+  /** La billetera que se ve elegida con card, cuando cada una tiene su botón */
+  brand: WalletBrand;
+  onChange: (method: CartMethod, brand?: WalletBrand) => void;
   oxxoMaxMxn: number | null;
   oxxoOver: boolean;
   /** Con la bandera courseMercadoPago la primera opción es Mercado Pago y OXXO y SPEI de Stripe no salen */
   mercadoPago?: boolean;
-  /** Con la bandera courseWallets la tarjeta de Stripe se ofrece como Apple Pay, Google Pay o tarjeta */
+  /** Con la bandera courseWallets salen los botones de Apple Pay y Google Pay, que cobra Stripe */
   wallets?: boolean;
-  /** Con la llave publicable los botones de la billetera salen en la misma página, y la opción lo dice */
+  /** Solo en la lista de Stripe. Los botones de la billetera salen en la misma página, y la opción lo dice */
   walletsDirect?: boolean;
-  /** Con la bandera courseStripeHosted también se ofrece la página de pago de Stripe con tarjeta, OXXO y SPEI */
+  /** Con la bandera courseStripeHosted y sin Mercado Pago sale la lista de Stripe con tarjeta, OXXO y SPEI */
   stripeHosted?: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
-  const walletsHint = !stripeHosted
-    ? methods.walletsOnly.hint
-    : walletsDirect
-      ? methods.wallets.hintDirect
-      : methods.wallets.hint;
   if (mercadoPago || !stripeHosted) {
-    const options: RadioCardOption<CartMethod>[] = [];
-    if (mercadoPago) {
-      options.push({
-        value: 'mercadopago',
-        label: methods.mercadopago.label,
-        description: methods.mercadopago.hint,
-        icon: <MercadoPagoMark className="h-6" />,
-      });
-    }
-    if (wallets) {
-      options.push({
-        value: 'card',
-        label: stripeHosted ? methods.wallets.label : methods.walletsOnly.label,
-        description: walletsHint,
-        icon: <WalletMarks />,
-      });
-    }
     return (
-      <RadioCards<CartMethod>
+      <PaymentTiles
         legend={text.pay.methodsLabel}
-        value={wallets && (value === 'card' || !mercadoPago) ? 'card' : 'mercadopago'}
-        onValueChange={onChange}
-        options={options}
+        method={wallets && (value === 'card' || !mercadoPago) ? 'card' : 'mercadopago'}
+        brand={brand}
+        onChange={onChange}
+        mercadoPago={mercadoPago}
+        wallets={wallets}
       />
     );
   }
+  const walletsHint = walletsDirect ? methods.wallets.hintDirect : methods.wallets.hint;
   return (
     <RadioCards<CartMethod>
       legend={text.pay.methodsLabel}
