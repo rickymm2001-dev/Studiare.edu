@@ -106,7 +106,8 @@ test.describe('tablero de administración', () => {
       window.scrollTo(0, document.documentElement.scrollHeight);
     });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-    expect((await menu.boundingBox())?.y).toBe(before?.y);
+    // El navegador puede redondear la posición a fracciones de pixel al desplazarse
+    expect((await menu.boundingBox())?.y).toBeCloseTo(before?.y ?? -1, 0);
   });
 
   test('en el teléfono el menú es un cajón que se cierra con Escape', async ({ page }) => {
