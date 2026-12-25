@@ -36,6 +36,7 @@ export function PomodoroPill({ userId, light }: { userId: string; light: boolean
   return (
     <Link
       to={screenPath('home')}
+      data-pomodoro-pill
       aria-label={done ? t.pomodoro.finished(phase) : t.pomodoro.remaining(clock, phase)}
       className={cn(
         // En el teléfono va sin ícono y con menos aire, para que la barra quepa sin hacer scroll de lado
@@ -52,8 +53,12 @@ export function PomodoroPill({ userId, light }: { userId: string; light: boolean
       />
       {done ? (
         <>
-          <span className="sm:hidden">{clock}</span>
-          <span className="hidden sm:inline">{t.pomodoro.finished(phase)}</span>
+          <span data-pomodoro-short className="sm:hidden">
+            {clock}
+          </span>
+          <span data-pomodoro-long className="hidden sm:inline">
+            {t.pomodoro.finished(phase)}
+          </span>
         </>
       ) : (
         clock

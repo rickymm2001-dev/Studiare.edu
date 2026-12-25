@@ -191,7 +191,8 @@ export function TourOverlay({
           viewport,
           // Desde D-150 el menú de computadora es la barra de arriba, así que el globo cuelga debajo del
           // elemento. En el teléfono queda encima del dock
-          prefer: layout === 'rail' ? 'bottom' : 'top',
+          // En pregrado el menú es lateral y el globo va a su derecha, para no tapar las demás secciones
+          prefer: layout !== 'rail' ? 'top' : audience === 'pregrado' ? 'right' : 'bottom',
           // El globo se alinea con el borde izquierdo del elemento y no tapa el título
           align: 'start',
         })

@@ -31,9 +31,15 @@ export const shellNavText = {
     /** Etiqueta del bloque con el nombre del alumno */
     signedInAs: 'Sesión abierta',
   },
+  // El menú lateral de computadora
+  side: {
+    collapse: 'Abatir el menú',
+    expand: 'Abrir el menú',
+  },
   // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts
   cart: {
-    label: (count: number) => (count === 1 ? 'Carrito, 1 curso' : `Carrito, ${String(count)} cursos`),
+    label: (count: number) =>
+      count === 1 ? 'Carrito, 1 curso' : `Carrito, ${String(count)} cursos`,
   },
   // El pie de la app en pregrado (AppFooter). Los nombres del aviso y de los términos salen de legal.ts
   footer: {

@@ -3,9 +3,12 @@
 // dirección, sin recargar ni volver a pintar el menú. En el teléfono y la tableta angosta el menú es un cajón que se abre
 // con el botón Menú. Lo pintan AdminArea e InstructorArea ya con su guarda de rol
 import { Menu } from 'lucide-react';
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { SideNavItem } from '@/app/layout/SideNavItem';
+import { SideNavSlotContext } from '@/app/layout/sideNavSlot';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -25,6 +28,8 @@ import {
 import type { PanelStatus } from './panelStatus';
 
 const text = panelFrameText;
+/** Cuántas secciones del alumno entran antes que los apartados, para seguir su cuenta en la entrada del menú */
+const STUDENT_ROWS = 4;
 // El pie va dentro del contenido y no debajo de todo, para que al llegar al final no empuje el menú
 const AppFooter = lazy(async () => ({
   default: (await import('@/app/layout/AppFooter')).AppFooter,
@@ -57,6 +62,7 @@ export function PanelFrame({
     state: unknown;
   };
   const wide = useMediaQuery(DESKTOP_QUERY);
+  const slot = useContext(SideNavSlotContext);
   const visible = useMemo(() => visibleGroups(groups), [groups]);
   const sections = useMemo(() => visible.flatMap((group) => group.sections), [visible]);
   const all = useMemo(() => groups.flatMap((group) => group.sections), [groups]);
@@ -82,15 +88,23 @@ export function PanelFrame({
   const menu = { base, label, groups: visible, active: active?.id, pending };
 
   return (
-    <div data-panel-frame className="lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-      {wide ? (
-        // La barra de arriba mide lo de topbar más su línea
+    <div
+      data-panel-frame
+      className={slot ? undefined : 'lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]'}
+    >
+      {slot ? (
+        // El menú lateral de la app deja el lugar para los apartados
+        slot.node ? (
+          createPortal(<PanelMenu {...menu} compact={slot.collapsed} divided />, slot.node)
+        ) : null
+      ) : wide ? (
+        // Sin él, el panel lleva el suyo. La barra de arriba mide lo de topbar más su línea
         <aside className="sticky top-[calc(var(--spacing-topbar)+1px)] h-[calc(100dvh-var(--spacing-topbar)-1px)] self-start overflow-y-auto overscroll-contain border-r border-line bg-surface px-3 py-5">
           <PanelMenu {...menu} />
         </aside>
       ) : null}
       <div className="flex min-w-0 flex-col gap-6">
-        {wide ? null : <MenuDrawer menu={menu} title={active?.title ?? label} />}
+        {slot || wide ? null : <MenuDrawer menu={menu} title={active?.title ?? label} />}
         <div className="mx-auto flex w-full max-w-content flex-col gap-6 px-5 pb-6 lg:px-6 lg:pt-8 lg:pb-10">
           {current ? <ScreenHeader title={current.heading ?? current.title} /> : null}
           {current && (line ?? current.hint) ? (
@@ -166,52 +180,51 @@ function PanelMenu({
   groups,
   active,
   pending,
+  compact = false,
+  divided = false,
   onChoose,
-}: MenuProps & { onChoose?: () => void }) {
+}: MenuProps & {
+  /** El menú lateral está abatido, solo con iconos */
+  compact?: boolean;
+  /** Lleva una línea arriba, que lo separa de las secciones del alumno */
+  divided?: boolean;
+  onChoose?: () => void;
+}) {
+  const root = useRef<HTMLElement>(null);
+  // Un panel con muchos apartados se desplaza por dentro. El que está abierto siempre queda a la vista
+  useEffect(() => {
+    const here = root.current?.querySelector<HTMLElement>('[aria-current]');
+    // jsdom no lo trae
+    if (here && 'scrollIntoView' in here) here.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+  const order = groups.flatMap((group) => group.sections.map((section) => section.id));
   return (
-    <nav aria-label={label} className="flex flex-col gap-5">
+    <nav
+      ref={root}
+      aria-label={label}
+      data-panel-menu
+      className={cn('flex flex-col', divided ? 'gap-3 border-t border-line pt-3' : 'gap-5')}
+    >
       {groups.map((group) => {
         const list = (
           <ul
             aria-label={group.title ?? undefined}
             className="m-0 flex list-none flex-col gap-0.5 p-0"
           >
-            {group.sections.map((section) => {
-              const here = section.id === active;
-              const count = pending[section.id] ?? 0;
-              const Icon = section.icon;
-              return (
-                <li key={section.id}>
-                  <Link
-                    to={sectionPath(base, section.id)}
-                    aria-current={here ? 'page' : undefined}
-                    onClick={onChoose}
-                    className={cn(
-                      'flex min-h-touch items-center gap-3 rounded-md px-3 py-2 text-sm leading-snug font-semibold',
-                      here ? 'bg-primary text-primary-fg' : 'text-fg hover:bg-muted',
-                    )}
-                  >
-                    <Icon
-                      aria-hidden
-                      strokeWidth={2}
-                      className={cn('size-5 shrink-0', !here && 'text-fg-muted')}
-                    />
-                    <span className="min-w-0 flex-1">{section.title}</span>{' '}
-                    {count > 0 ? (
-                      <span
-                        className={cn(
-                          'grid min-h-6 min-w-6 shrink-0 place-items-center rounded-full px-1.5 text-xs font-bold tabular-nums',
-                          here ? 'bg-surface text-fg' : 'bg-warning-soft text-warning',
-                        )}
-                      >
-                        <span aria-hidden>{count}</span>
-                        <span className="sr-only">{text.pending(count)}</span>
-                      </span>
-                    ) : null}
-                  </Link>
-                </li>
-              );
-            })}
+            {group.sections.map((section) => (
+              <li key={section.id}>
+                <SideNavItem
+                  to={sectionPath(base, section.id)}
+                  label={section.title}
+                  icon={section.icon}
+                  active={section.id === active}
+                  count={pending[section.id] ?? 0}
+                  compact={compact}
+                  index={order.indexOf(section.id) + (divided ? STUDENT_ROWS : 0)}
+                  onChoose={onChoose}
+                />
+              </li>
+            ))}
           </ul>
         );
         return group.title === null ? (
@@ -219,8 +232,12 @@ function PanelMenu({
         ) : (
           <div key={group.title} className="flex flex-col gap-1">
             {/* El nombre del grupo ya lo lleva la lista. No es un encabezado, para no ir antes del título de la página */}
-            <p aria-hidden className="m-0 px-3 text-xs font-bold text-fg-muted">
-              {group.title}
+            <p aria-hidden className="relative m-0 px-3 text-xs font-bold text-fg-muted">
+              <span data-side-title className="block truncate">
+                {group.title}
+              </span>
+              {/* Abatido, el nombre deja su lugar a una línea */}
+              <span data-side-rule className="absolute inset-x-1 top-1/2 h-px bg-line" />
             </p>
             {list}
           </div>
@@ -270,13 +287,16 @@ function MenuDrawer({ menu, title }: { menu: MenuProps; title: string }) {
           (chose.current && heading ? heading : button.current)?.focus();
         }}
       >
-        <PanelMenu
-          {...menu}
-          onChoose={() => {
-            chose.current = true;
-            setOpen(false);
-          }}
-        />
+        {/* La misma entrada escalonada del menú de computadora */}
+        <div data-entering>
+          <PanelMenu
+            {...menu}
+            onChoose={() => {
+              chose.current = true;
+              setOpen(false);
+            }}
+          />
+        </div>
       </SideDrawer>
     </div>
   );

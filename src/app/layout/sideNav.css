@@ -1,0 +1,132 @@
+/* El menú lateral de pregrado (SideNav.tsx). Sus dos anchos, lo que se esconde al abatirlo y su movimiento. Solo se mueven
+   opacity, transform y el ancho del menú. Los colores salen de los tokens de siempre */
+
+/* Con el menú lateral no hay barra de arriba. Lo que se queda fijo al bajar se pega a la orilla de la ventana */
+html:has([data-side-nav]) {
+  --spacing-topbar: 0rem;
+}
+
+[data-side-nav] {
+  width: 15rem;
+}
+[data-side-nav][data-collapsed] {
+  width: 4.5rem;
+}
+
+/* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún renglón cambia de alto al abatir */
+[data-side-nav] [data-side-item] [data-side-text] {
+  width: 9.2rem;
+  flex: none;
+}
+[data-side-nav][data-collapsed] :is([data-side-text], [data-side-letters], [data-side-title]) {
+  opacity: 0;
+}
+[data-side-nav][data-collapsed] [data-side-letters] {
+  transform: translateX(-6px);
+}
+
+/* Abatido, el nombre de cada grupo es una línea */
+[data-side-rule] {
+  opacity: 0;
+}
+[data-side-nav][data-collapsed] [data-side-rule] {
+  opacity: 1;
+}
+
+/* Abatido, el contador es un punto sobre el icono */
+[data-side-dot] {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.25rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--enarm-surface);
+  border-radius: 9999px;
+  background-color: var(--enarm-warning);
+  opacity: 0;
+}
+[data-side-nav][data-collapsed] [data-side-dot] {
+  opacity: 1;
+}
+
+/* El pie del menú cae en la franja que index.css reserva para la barra de guardar. Sin esto, llegar ahí con el teclado
+   desplaza la página, aunque el botón ya se ve */
+[data-side-foot] :is(a, button) {
+  scroll-margin-bottom: -4.5rem;
+}
+
+[data-side-scroll] {
+  scrollbar-width: thin;
+}
+[data-side-nav][data-collapsed] [data-side-scroll] {
+  scrollbar-width: none;
+}
+
+/* Dentro de un panel las secciones del alumno van más juntas, arriba de los apartados */
+[data-side-scroll]:has([data-panel-menu]) [data-side-main] [data-side-item] {
+  min-height: 2.25rem;
+  padding-block: 0.375rem;
+}
+
+/* El carrito y el Pomodoro caben en el menú abatido */
+[data-side-nav][data-collapsed] [data-cart-badge] {
+  gap: 0.125rem;
+  padding-inline: 0;
+}
+[data-side-nav][data-collapsed] [data-pomodoro-pill] {
+  padding-inline: 0.375rem;
+  font-size: 0.6875rem;
+}
+[data-side-nav][data-collapsed] :is([data-pomodoro-pill] svg, [data-pomodoro-long]) {
+  display: none;
+}
+[data-side-nav][data-collapsed] [data-pomodoro-short] {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) [data-side-nav] {
+    transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  html:not([data-motion='off'])
+    [data-side-nav]
+    :is([data-side-text], [data-side-title], [data-side-rule], [data-side-dot]) {
+    transition: opacity 160ms ease-out;
+  }
+  html:not([data-motion='off']) [data-side-nav] [data-side-letters] {
+    transition:
+      opacity 160ms ease-out,
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* La entrada. En total no llega a medio segundo */
+  html:not([data-motion='off']) [data-entering] [data-side-mark] {
+    animation: side-mark-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  html:not([data-motion='off']) [data-entering]:not([data-collapsed]) [data-side-letters] {
+    animation: side-letters-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both;
+  }
+  html:not([data-motion='off']) [data-entering] [data-side-item] {
+    animation: side-item-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 24ms);
+  }
+}
+
+@keyframes side-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes side-letters-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes side-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}

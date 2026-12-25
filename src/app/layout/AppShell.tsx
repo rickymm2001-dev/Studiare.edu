@@ -1,6 +1,6 @@
 // Marco de la app. Salto al contenido, encabezado, aviso sin conexión, contenido y navegación.
 import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
@@ -10,6 +10,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
+import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { useApplyAppearance } from '@/ui/appearance';
 import { useApplyTheme } from '@/ui/theme';
@@ -44,6 +45,8 @@ import { SiteNoticeLauncher } from './SiteNoticeLauncher';
 import { SurveyNoticeLauncher } from './SurveyNoticeLauncher';
 import { GuestNav } from './GuestNav';
 import { HeaderStats } from './HeaderStats';
+import { SideNav } from './SideNav';
+import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
@@ -123,7 +126,22 @@ export function AppShell() {
   // Una dirección que no existe, vista sin sesión, lleva esa misma barra. Quien no ha entrado no ve el menú del alumno
   // (Inicio, Mis cursos, Estudio, el buscador) alrededor del aviso de que la página no existe
   const notFound = useMatches().some((match) => match.id === NOT_FOUND_ROUTE_ID);
-  const guestCatalog = light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready';
+  // Quien ya tiene su perfil abierto no pasa por la barra del visitante mientras se lee su sesión
+  const sessionUserId = usePreferences((state) => state.sessionUserId);
+  const opening = session.status === 'loading' && sessionUserId !== null;
+  const guestCatalog =
+    light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready' && !opening;
+  // En pregrado y en computadora, con sesión, no hay barra de arriba. Todo va en el menú lateral, el mismo para cada rol.
+  // El teléfono, las pantallas de entrada, la portada y quien no ha entrado siguen con su barra, y el ENARM con la suya
+  const wide = useMediaQuery(DESKTOP_QUERY);
+  const signedIn = session.status === 'ready' || session.status === 'demo-empty' || opening;
+  const side = isFeatureEnabled('courseArea') && wide && signedIn && !bare && !entry;
+  const navCollapsed = usePreferences((state) => state.navCollapsed);
+  const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
+  const slot = useMemo(
+    () => (side ? { node: slotNode, collapsed: navCollapsed } : null),
+    [side, slotNode, navCollapsed],
+  );
   // El pie con la Ayuda y los textos legales. Solo en pregrado y solo donde hay barra de la app. La portada trae su
   // propio pie y las pantallas de entrada y las que van sin navegación no llevan ninguno
   const footer = light && !bare && !landing && !entry;
@@ -134,7 +152,7 @@ export function AppShell() {
   const bankNotice = useBankNotice((state) => state.notice !== null);
 
   return (
-    <div className="min-h-dvh text-fg">
+    <div className={cn('min-h-dvh text-fg', side && 'flex')}>
       <a
         href="#contenido"
         className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -142,11 +160,27 @@ export function AppShell() {
         {t.app.skipToContent}
       </a>
 
+      {side ? (
+        <SideNav
+          nav={nav}
+          home={HOME_BY_ROLE[role]}
+          user={session.status === 'ready' ? session.user : null}
+          slotRef={setSlotNode}
+          extra={
+            session.status === 'ready' ? (
+              <Suspense fallback={null}>
+                <PomodoroPill userId={session.user.id} light />
+              </Suspense>
+            ) : null
+          }
+        />
+      ) : null}
+
       {/* La barra pizarra de la portada, por dentro (D-150). El logo blanco, el buscador que lleva a
           Buscar tarjetas, las secciones en línea con Más, la racha y el chip del alumno. En el
           teléfono quedan el logo y los chips, y el menú va en el dock de abajo. La portada trae su
           propia barra con la marca (D-149), así que aquí no va otra */}
-      {landing || entry ? null : (
+      {landing || entry || side ? null : (
         <header
           className={cn(
             'glass sticky top-0 z-20',
@@ -260,139 +294,144 @@ export function AppShell() {
         </header>
       )}
 
-      {/* Un solo aviso global en una línea delgada (4.1 del plan, D-121). Con el banco de
+      {/* Junto al menú lateral, lo demás es una columna. Sin él esta caja no existe para el diseño */}
+      <div className={side ? 'min-w-0 flex-1' : 'contents'}>
+        {/* Un solo aviso global en una línea delgada (4.1 del plan, D-121). Con el banco de
           demostración dice Versión de demostración y se va con el banco real. Con la base de
           demostración dice además Datos simulados para toda la pantalla (D-078), en la misma línea
           para no apilar dos avisos, y la región conserva ese nombre */}
-      {database === 'demo' || (demoBank && !bare) ? (
-        <section
-          aria-label={database === 'demo' ? t.labels.simulatedData : t.labels.demoVersion}
-          className={cn(
-            // En el teléfono el botón de volver pasa abajo y el renglón de arriba toma aire
-            'flex min-h-8 flex-wrap items-center justify-center gap-x-3 border-b px-4 pt-1 text-xs sm:pt-0 sm:text-sm',
-            database === 'demo'
-              ? 'border-sim-line bg-sim text-sim-fg'
-              : 'border-demo-line bg-demo text-demo-fg',
-          )}
-        >
-          {/* Sin sesión no hay aviso del banco */}
-          {demoBank && !bare ? (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Info aria-hidden className="size-3.5 shrink-0 sm:size-4" />
-              <span className="font-semibold">{t.labels.demoVersion}</span>
-              {database === 'demo' ? null : (
-                <span className="sr-only sm:not-sr-only sm:truncate">
-                  {t.labels.demoVersionHint}
-                </span>
-              )}
-            </span>
-          ) : null}
-          {database === 'demo' ? (
-            <>
+        {database === 'demo' || (demoBank && !bare) ? (
+          <section
+            aria-label={database === 'demo' ? t.labels.simulatedData : t.labels.demoVersion}
+            className={cn(
+              // En el teléfono el botón de volver pasa abajo y el renglón de arriba toma aire
+              'flex min-h-8 flex-wrap items-center justify-center gap-x-3 border-b px-4 pt-1 text-xs sm:pt-0 sm:text-sm',
+              database === 'demo'
+                ? 'border-sim-line bg-sim text-sim-fg'
+                : 'border-demo-line bg-demo text-demo-fg',
+            )}
+          >
+            {/* Sin sesión no hay aviso del banco */}
+            {demoBank && !bare ? (
               <span className="flex min-w-0 items-center gap-1.5">
-                <FlaskConical aria-hidden className="size-3.5 shrink-0 sm:size-4" />
-                <span className="font-semibold">{t.labels.simulatedData}</span>
-                <span className="sr-only sm:not-sr-only sm:truncate">{t.database.banner}</span>
+                <Info aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+                <span className="font-semibold">{t.labels.demoVersion}</span>
+                {database === 'demo' ? null : (
+                  <span className="sr-only sm:not-sr-only sm:truncate">
+                    {t.labels.demoVersionHint}
+                  </span>
+                )}
               </span>
-              <button
-                type="button"
-                className="min-h-8 shrink-0 rounded-sm px-1 font-semibold underline underline-offset-4"
-                onClick={() => {
-                  setDatabase('real');
-                }}
-              >
-                {t.database.backToReal}
-              </button>
-            </>
-          ) : null}
-        </section>
-      ) : null}
+            ) : null}
+            {database === 'demo' ? (
+              <>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <FlaskConical aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+                  <span className="font-semibold">{t.labels.simulatedData}</span>
+                  <span className="sr-only sm:not-sr-only sm:truncate">{t.database.banner}</span>
+                </span>
+                <button
+                  type="button"
+                  className="min-h-8 shrink-0 rounded-sm px-1 font-semibold underline underline-offset-4"
+                  onClick={() => {
+                    setDatabase('real');
+                  }}
+                >
+                  {t.database.backToReal}
+                </button>
+              </>
+            ) : null}
+          </section>
+        ) : null}
 
-      {online ? null : (
-        <div
-          role="status"
-          className={`flex items-center justify-center gap-2 border-b border-line bg-warning-soft px-4 py-2 text-sm text-warning`}
-        >
-          <WifiOff aria-hidden className="size-4" />
-          {t.offlineBanner}
-        </div>
-      )}
+        {online ? null : (
+          <div
+            role="status"
+            className={`flex items-center justify-center gap-2 border-b border-line bg-warning-soft px-4 py-2 text-sm text-warning`}
+          >
+            <WifiOff aria-hidden className="size-4" />
+            {t.offlineBanner}
+          </div>
+        )}
 
-      {/* Una región viva siempre presente para que el aviso se anuncie al llegar. Con aria-live y no
+        {/* Una región viva siempre presente para que el aviso se anuncie al llegar. Con aria-live y no
           con role status, para no sumar un estado vacío a cada pantalla */}
-      <div aria-live="polite" aria-atomic="true">
-        {bankNotice ? (
+        <div aria-live="polite" aria-atomic="true">
+          {bankNotice ? (
+            <Suspense fallback={null}>
+              <BankNoticeBanner />
+            </Suspense>
+          ) : null}
+        </div>
+        <RecoveryRedirect />
+        {/* El aviso general que prende el admin. Va primero, arriba de los demás avisos. Baja aparte y sin la función en
+          el servidor no pinta nada. Solo en pregrado, la parte del ENARM está en pausa y no pregunta nada nuevo */}
+        {pregradoBuild ? <SiteNoticeLauncher /> : null}
+        <OtherDeviceNotice />
+        <DeviceLimitNotice />
+        <DeviceBlockNotice />
+        <OAuthErrorNotice />
+        <ConfigUpdateNotice />
+        <NoticeUpdateNotice />
+        {/* La mudanza de la demo de GitHub Pages (B17). Sin las variables del build no pinta ni baja nada */}
+        <MovedNoticeLauncher />
+        {/* La encuesta de los primeros días (B18). Solo baja algo para un alumno con la nube, fuera de estudiar */}
+        <SurveyNoticeLauncher />
+        <OrganizationSync />
+        {/* Una sola vez para toda la app, fuera de la barra, que algunas pantallas no llevan */}
+        {session.status === 'ready' ? (
           <Suspense fallback={null}>
-            <BankNoticeBanner />
+            <PomodoroClock session={session} />
           </Suspense>
         ) : null}
-      </div>
-      <RecoveryRedirect />
-      {/* El aviso general que prende el admin. Va primero, arriba de los demás avisos. Baja aparte y sin la función en
-          el servidor no pinta nada. Solo en pregrado, la parte del ENARM está en pausa y no pregunta nada nuevo */}
-      {pregradoBuild ? <SiteNoticeLauncher /> : null}
-      <OtherDeviceNotice />
-      <DeviceLimitNotice />
-      <DeviceBlockNotice />
-      <OAuthErrorNotice />
-      <ConfigUpdateNotice />
-      <NoticeUpdateNotice />
-      {/* La mudanza de la demo de GitHub Pages (B17). Sin las variables del build no pinta ni baja nada */}
-      <MovedNoticeLauncher />
-      {/* La encuesta de los primeros días (B18). Solo baja algo para un alumno con la nube, fuera de estudiar */}
-      <SurveyNoticeLauncher />
-      <OrganizationSync />
-      {/* Una sola vez para toda la app, fuera de la barra, que algunas pantallas no llevan */}
-      {session.status === 'ready' ? (
-        <Suspense fallback={null}>
-          <PomodoroClock session={session} />
-        </Suspense>
-      ) : null}
 
-      {/* Con el pie, el lugar del dock del teléfono lo deja libre esta caja y no el contenido, para que el pie quede
+        {/* Con el pie, el lugar del dock del teléfono lo deja libre esta caja y no el contenido, para que el pie quede
           arriba del dock. Si el pie no llega a bajar, el contenido tampoco queda tapado */}
-      <div
-        className={cn(
-          'group/page',
-          footer &&
-            !guestCatalog &&
-            'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0',
-        )}
-      >
-        <main
-          id="contenido"
-          tabIndex={-1}
-          className={
-            landing || entry
-              ? 'flex w-full flex-col outline-none'
-              : guestCatalog
-                ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'
-                : bare
-                  ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
-                  : footer
-                    ? // Los paneles de administración y del instructor llevan su menú pegado a la orilla izquierda, así que
-                      // ocupan todo el ancho y ponen sus propios márgenes (PanelFrame)
-                      'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none has-data-panel-frame:max-w-none has-data-panel-frame:p-0 lg:px-8 lg:pt-8 lg:pb-10'
-                    : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
-                      'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
-          }
+        <div
+          className={cn(
+            'group/page',
+            footer &&
+              !guestCatalog &&
+              'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0',
+          )}
         >
-          {/* Segundo factor del equipo y registro de Google por completar (B9) */}
-          <AccessGate>
-            <Outlet />
-          </AccessGate>
-        </main>
-        {footer ? (
-          // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
-          <div className="group-has-data-panel-frame/page:hidden">
-            <Suspense fallback={null}>
-              <AppFooter />
-            </Suspense>
-          </div>
-        ) : null}
+          <main
+            id="contenido"
+            tabIndex={-1}
+            className={
+              landing || entry
+                ? 'flex w-full flex-col outline-none'
+                : guestCatalog
+                  ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'
+                  : bare
+                    ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
+                    : footer
+                      ? // Los paneles de administración y del instructor llevan su menú pegado a la orilla izquierda, así que
+                        // ocupan todo el ancho y ponen sus propios márgenes (PanelFrame)
+                        'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none has-data-panel-frame:max-w-none has-data-panel-frame:p-0 lg:px-8 lg:pt-8 lg:pb-10'
+                      : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
+                        'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
+            }
+          >
+            {/* Segundo factor del equipo y registro de Google por completar (B9) */}
+            <SideNavSlotContext value={slot}>
+              <AccessGate>
+                <Outlet />
+              </AccessGate>
+            </SideNavSlotContext>
+          </main>
+          {footer ? (
+            // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
+            <div className="group-has-data-panel-frame/page:hidden">
+              <Suspense fallback={null}>
+                <AppFooter />
+              </Suspense>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      {bare || guestCatalog ? null : (
+      {bare || guestCatalog || side ? null : (
         <BottomNav nav={nav} user={session.status === 'ready' ? session.user : null} />
       )}
       <PwaUpdatePrompt />
