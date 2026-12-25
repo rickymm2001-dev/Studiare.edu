@@ -547,7 +547,9 @@ export function buildApkg(
   });
   const collection = db.export();
   db.close();
-  return zipSync({ 'collection.anki2': collection, media: strToU8('{}') });
+  // La fecha de cada archivo del zip sale de nowSeconds y no del reloj, para que el mismo vocabulario dé siempre el mismo paquete
+  const mtime = new Date(nowSeconds * 1000);
+  return zipSync({ 'collection.anki2': collection, media: strToU8('{}') }, { mtime });
 }
 
 // ===================================================================== Línea de comandos
