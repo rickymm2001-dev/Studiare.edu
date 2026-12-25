@@ -137,6 +137,7 @@ export function InstructorBoardScreen({
         <PanelFrame
           base={panelsNav.paths.instructor}
           label={text.panelsLabel}
+          name={text.panelsName}
           groups={GROUPS}
           lines={lines}
         />

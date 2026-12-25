@@ -313,6 +313,7 @@ function AdminBoard({
         <PanelFrame
           base={panelsNav.paths.admin}
           label={text.panelsLabel}
+          name={text.panelsName}
           groups={GROUPS}
           lines={all}
           pending={{

@@ -38,6 +38,7 @@ const AppFooter = lazy(async () => ({
 export function PanelFrame({
   base,
   label,
+  name,
   groups,
   lines = {},
   pending = {},
@@ -47,6 +48,8 @@ export function PanelFrame({
   base: string;
   /** El nombre del menú para quien usa lector de pantalla */
   label: string;
+  /** El nombre corto del panel. Va sobre sus apartados en el menú lateral, para distinguirlos de los del alumno */
+  name?: string;
   groups: readonly PanelGroup[];
   /** Cómo va hoy cada apartado. Toma el lugar de la pista bajo su título en cuanto se sabe */
   lines?: Readonly<Record<string, PanelStatus | null>>;
@@ -85,7 +88,7 @@ export function PanelFrame({
   const mounted = sections.filter(
     (section) => (visits[section.id] ?? 0) > 0 && (keepVisited || section.id === id),
   );
-  const menu = { base, label, groups: visible, active: active?.id, pending };
+  const menu = { base, label, name, groups: visible, active: active?.id, pending };
 
   return (
     <div
@@ -169,6 +172,7 @@ function SectionBody({
 interface MenuProps {
   base: string;
   label: string;
+  name?: string | undefined;
   groups: readonly PanelGroup[];
   active: string | undefined;
   pending: Readonly<Record<string, number>>;
@@ -177,6 +181,7 @@ interface MenuProps {
 function PanelMenu({
   base,
   label,
+  name,
   groups,
   active,
   pending,
@@ -205,6 +210,16 @@ function PanelMenu({
       data-panel-menu
       className={cn('flex flex-col', divided ? 'gap-3 border-t border-line pt-3' : 'gap-5')}
     >
+      {divided && name ? (
+        // Abatido no cabe. La línea de arriba ya separa los apartados del panel
+        <p
+          aria-hidden
+          data-side-title
+          className="m-0 truncate px-3 text-xs font-bold text-topbar-fg"
+        >
+          {name}
+        </p>
+      ) : null}
       {groups.map((group) => {
         const list = (
           <ul

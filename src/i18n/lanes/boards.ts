@@ -8,6 +8,7 @@ export const boardsText = {
   admin: {
     title: 'Panel de Administración',
     panelsLabel: 'Menú de administración',
+    panelsName: 'Administración',
     groups: {
       sell: 'Cursos y ventas',
       people: 'Personas',
@@ -77,6 +78,7 @@ export const boardsText = {
   instructor: {
     title: panelsNav.instructor.nav,
     panelsLabel: 'Menú del instructor',
+    panelsName: 'Panel del instructor',
     groups: {
       teach: 'Mis clases',
       students: 'Mis alumnos',
