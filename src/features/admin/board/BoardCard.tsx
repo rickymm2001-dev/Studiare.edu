@@ -1,4 +1,4 @@
-// Tarjeta de la parte de arriba de Administración, con su círculo marino, su título y una línea abajo
+// Tarjeta de la parte de arriba de Administración, con su círculo de tinte cielo e icono marino, su título en tinta y una línea abajo
 import type { ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
@@ -36,12 +36,12 @@ export function BoardCard({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <span
           aria-hidden
-          className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-xl font-bold text-primary-fg [&_svg]:size-5"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-xl font-bold text-heading [&_svg]:size-5"
         >
           {icon}
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id={id} className="m-0 text-xl font-extrabold tracking-tight text-heading">
+          <h2 id={id} className="m-0 text-xl font-extrabold tracking-tight text-fg">
             {title}
           </h2>
           <p

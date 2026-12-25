@@ -45,7 +45,7 @@ export function PomodoroCard({
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
         <span
           aria-hidden
-          className="text-4xl leading-none font-extrabold tracking-tight text-heading tabular-nums"
+          className="text-4xl leading-none font-extrabold tracking-tight text-fg tabular-nums"
         >
           {formatClock(left)}
         </span>
@@ -153,7 +153,7 @@ export function PomodoroFocusCard({
         <div className="flex min-w-0 flex-col">
           <span
             aria-hidden
-            className="font-display text-4xl leading-none font-extrabold tracking-tight text-heading tabular-nums"
+            className="font-display text-4xl leading-none font-extrabold tracking-tight text-fg tabular-nums"
           >
             {formatClock(left)}
           </span>

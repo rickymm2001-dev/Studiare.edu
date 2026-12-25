@@ -36,7 +36,7 @@ export function ShortcutsCard({
               <span className="flex min-w-0 flex-1 flex-col">
                 <Link
                   to={sectionPath(base, section.id)}
-                  className="font-bold text-heading after:absolute after:inset-0 after:content-['']"
+                  className="font-bold text-fg after:absolute after:inset-0 after:content-['']"
                 >
                   {section.title}
                 </Link>

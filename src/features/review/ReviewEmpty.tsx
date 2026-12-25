@@ -52,7 +52,7 @@ export function ReviewEmpty({
         >
           <h2
             id="sin-mazos"
-            className="text-4xl leading-tight font-bold tracking-tight text-heading sm:text-5xl"
+            className="text-4xl leading-tight font-bold tracking-tight text-fg sm:text-5xl"
           >
             {copy.title}
           </h2>

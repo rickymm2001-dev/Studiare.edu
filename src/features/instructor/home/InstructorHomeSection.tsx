@@ -221,7 +221,7 @@ function CourseRow({ course }: { course: HomeCourse }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
       <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-heading">{course.title}</span>
+          <span className="font-bold text-fg">{course.title}</span>
           <StatusBadge status={course.status} masculine />
         </span>
         {items.map((item) => (

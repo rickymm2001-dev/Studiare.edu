@@ -121,7 +121,7 @@ export function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col-reverse gap-1">
       <dt className="text-sm text-fg-muted">{label}</dt>
-      <dd className="m-0 text-2xl leading-none font-extrabold tracking-tight text-heading tabular-nums">
+      <dd className="m-0 text-2xl leading-none font-extrabold tracking-tight text-fg tabular-nums">
         {value}
       </dd>
     </div>
@@ -131,7 +131,7 @@ export function Figure({ label, value }: { label: string; value: string }) {
 /** El número principal de una tarjeta, ya con su unidad */
 export function Headline({ children }: { children: ReactNode }) {
   return (
-    <p className="m-0 text-xl leading-tight font-extrabold tracking-tight text-heading tabular-nums">
+    <p className="m-0 text-xl leading-tight font-extrabold tracking-tight text-fg tabular-nums">
       {children}
     </p>
   );
