@@ -178,6 +178,8 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-heading', '--enarm-surface'],
       ['--enarm-heading', '--enarm-canvas'],
       ['--enarm-heading', '--enarm-cream'],
+      // Icono marino de las tarjetas sobre su círculo de tinte cielo
+      ['--enarm-heading', '--enarm-primary-soft'],
       ['--enarm-slate-fg', '--enarm-slate'],
       ['--enarm-slate-muted', '--enarm-slate'],
       // Barra superior clara de pregrado

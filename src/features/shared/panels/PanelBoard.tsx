@@ -145,7 +145,7 @@ function PanelRow({
             <Icon strokeWidth={2} className="size-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span id={titleId} className="text-xl font-extrabold tracking-tight text-heading">
+            <span id={titleId} className="text-xl font-extrabold tracking-tight text-fg">
               {panel.title}
             </span>
             <span

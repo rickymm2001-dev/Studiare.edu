@@ -409,7 +409,7 @@ function Figure({
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="text-xs font-semibold text-fg-muted">{label}</span>
-        <span className="font-display text-xl leading-tight font-extrabold tracking-tight text-heading tabular-nums">
+        <span className="font-display text-xl leading-tight font-extrabold tracking-tight text-fg tabular-nums">
           {value}
         </span>
         <span className="line-clamp-2 text-xs text-fg-muted" title={hint}>
@@ -529,7 +529,7 @@ function ContinueBlock({
         line={`${subject.title}, ${block.title}`}
         className={card}
       >
-        <h3 className="m-0 mt-3 text-2xl leading-tight font-extrabold tracking-tight text-balance text-heading">
+        <h3 className="m-0 mt-3 text-2xl leading-tight font-extrabold tracking-tight text-balance text-fg">
           {lesson.title}
         </h3>
         {after?.kind === 'nextLesson' || blockRow?.kind === 'blockProgress' ? (
@@ -611,7 +611,7 @@ function ContinueBlock({
     <BoardCard id={id} title={copy.title} icon={<PlayMark />} className={card}>
       {shown ? (
         <>
-          <p className="m-0 mt-3 text-xl leading-tight font-extrabold text-balance text-heading">
+          <p className="m-0 mt-3 text-xl leading-tight font-extrabold text-balance text-fg">
             {shown.title}
           </p>
           <p className="m-0 mt-1 max-w-prose text-sm text-fg-muted">{shown.body}</p>
@@ -638,7 +638,7 @@ function ContinueBlock({
         </>
       ) : (
         <>
-          <p role="alert" className="m-0 mt-3 text-xl leading-tight font-extrabold text-heading">
+          <p role="alert" className="m-0 mt-3 text-xl leading-tight font-extrabold text-fg">
             {copy.errorTitle}
           </p>
           <p className="m-0 mt-1 max-w-prose text-sm text-fg-muted">{copy.errorBody}</p>
@@ -672,7 +672,7 @@ function TodayReview({ dueCards, className }: { dueCards: number; className?: st
         ) : (
           <div className="flex flex-col gap-1">
             <p className="m-0 flex min-w-0 items-baseline gap-2">
-              <span className="font-display text-4xl leading-none font-extrabold tracking-tight text-heading tabular-nums">
+              <span className="font-display text-4xl leading-none font-extrabold tracking-tight text-fg tabular-nums">
                 {dueCards.toLocaleString('es-MX')}
               </span>
               <span className="text-sm font-semibold text-fg">{copy.dueWord(dueCards)}</span>
@@ -867,7 +867,7 @@ function CoursesPanel() {
             className="relative grid min-w-0 grid-cols-1 items-center gap-x-6 gap-y-1.5 py-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto]"
           >
             <div className="flex min-w-0 flex-col">
-              <h3 className="m-0 text-base leading-snug font-bold text-heading">
+              <h3 className="m-0 text-base leading-snug font-bold text-fg">
                 <Link
                   to={lessonPath(course.lessonId)}
                   className="outline-none after:absolute after:inset-0 after:content-['']"

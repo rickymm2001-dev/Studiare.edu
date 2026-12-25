@@ -23,7 +23,7 @@ export function CoursePrice({
   ) : (
     <span
       className={cn(
-        'font-display text-2xl font-extrabold tracking-tight text-heading tabular-nums',
+        'font-display text-2xl font-extrabold tracking-tight text-fg tabular-nums',
         className,
       )}
     >

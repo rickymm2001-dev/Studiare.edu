@@ -149,7 +149,7 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
           fill="none"
           strokeWidth="9"
           strokeDasharray={`${String((length * percent) / 100)} ${String(length)}`}
-          className="stroke-primary"
+          className="stroke-indicator"
         />
       </svg>
       <div
@@ -232,7 +232,7 @@ function CourseCard({
       <div className="flex flex-col gap-1">
         <h2
           id={`mi-materia-${subject.id}`}
-          className="m-0 text-base font-extrabold tracking-tight text-heading"
+          className="m-0 text-base font-extrabold tracking-tight text-fg"
         >
           {subject.title}
         </h2>

@@ -40,7 +40,7 @@ export function ReviewHero({
       <Card aria-labelledby="resumen-repaso" className="flex flex-col gap-3 rounded-xl p-5 sm:p-8">
         <h2
           id="resumen-repaso"
-          className="flex items-center gap-2.5 text-4xl leading-tight font-bold text-heading"
+          className="flex items-center gap-2.5 text-4xl leading-tight font-bold text-fg"
         >
           {clear ? <CheckCircle2 aria-hidden className="size-7 shrink-0 text-success" /> : null}
           {!hasDecks ? text.noDecksTitle : clear ? text.clearTitle : text.emptyTitle}
@@ -75,7 +75,7 @@ export function ReviewHero({
         className="flex flex-col gap-5 rounded-xl p-5 sm:p-8"
       >
         <div className="flex flex-col gap-2">
-          <h2 className="text-4xl leading-tight font-bold tracking-tight text-heading sm:text-5xl">
+          <h2 className="text-4xl leading-tight font-bold tracking-tight text-fg sm:text-5xl">
             {text[mode](total)}
           </h2>
           <p className="flex items-start gap-2 text-fg-muted">
@@ -93,7 +93,7 @@ export function ReviewHero({
           {CARD_KINDS.map(({ key, icon: Icon, ink }) => (
             <li key={key} className="flex items-center gap-3 sm:flex-col sm:items-start sm:gap-1">
               {/* La cifra va antes de su nombre, y en el teléfono se ve a la derecha del renglón */}
-              <strong className="order-last ml-auto text-3xl leading-none font-bold text-heading tabular-nums sm:order-first sm:ml-0 sm:text-4xl">
+              <strong className="order-last ml-auto text-3xl leading-none font-bold text-fg tabular-nums sm:order-first sm:ml-0 sm:text-4xl">
                 {counters[key].toLocaleString('es-MX')}
               </strong>
               <Icon aria-hidden className={cn('size-5 shrink-0 sm:hidden', ink)} />
