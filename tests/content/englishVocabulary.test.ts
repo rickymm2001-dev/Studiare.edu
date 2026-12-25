@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { zipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import * as prettier from 'prettier';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createCardSanitizer } from '@/data/content/cardHtml';
 import { packDeck } from '@/data/content/deckPack';
 import { proposeDeckTopic } from '@/data/content/deckTopicMap';
@@ -303,9 +303,18 @@ describe('el paquete .apkg', () => {
     expect(parsed.warnings.map((warning) => warning.code)).not.toContain('media_skipped');
   });
 
-  it('es el mismo paquete cada vez', async () => {
+  it('es el mismo paquete cada vez, aunque cambie la hora', async () => {
     const sql = await loadSqlForTests();
-    expect(buildApkg(notes, sql)).toEqual(buildApkg(notes, sql));
+    // El reloj se mueve un día entre los dos paquetes. Antes el zip tomaba la hora actual y la prueba fallaba a veces en CI
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-01-11T08:00:00Z'));
+      const first = buildApkg(notes, sql);
+      vi.setSystemTime(new Date('2027-01-12T08:00:00Z'));
+      expect(buildApkg(notes, sql)).toEqual(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('el catálogo del admin lo parte por grupo, con el tema de vocabulario propuesto y el inglés a la vista', async () => {
