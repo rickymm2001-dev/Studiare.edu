@@ -9,6 +9,8 @@ import type { FoundOrder } from '@/data/admin/orders/types';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { SalesInsightsApi, SalesSeries } from '@/data/admin/sales/types';
 import type { ClientErrorRow } from '@/data/cloud/clientErrors';
+import type { AdminDeletions, DeletionRequest } from '@/data/courses/deletion/types';
+import { boardsText } from '@/i18n/lanes/boards';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -20,6 +22,7 @@ import {
   glanceOf,
   newStudentsOf,
   pendingOf,
+  readDeletionRequests,
   topSellersOf,
   TOP_MIN_ORDERS,
   type AdminHomeReaders,
@@ -143,6 +146,7 @@ const EMPTY: AdminHomeReaders = {
   top: ok({ orders: 0, capped: false, rows: [] }),
   videos: ok({ failed: 0, review: 0, processing: 0 }),
   errors: ok({ times: 0, kinds: 0, more: false, lastSeen: null }),
+  deletions: ok(0),
 };
 const sales = {
   series: () => Promise.resolve({ ok: true, value: series(32) }),
@@ -217,5 +221,69 @@ describe('AdminHomeSection', () => {
     expect(await card(text.glance.title).findByRole('alert')).toBeVisible();
     expect(await card(text.pending.title).findByText(text.pending.empty)).toBeVisible();
     expect(await card(text.errors.title).findByText(text.errors.empty)).toBeVisible();
+  });
+});
+
+describe('solicitudes para eliminar cursos en Por atender', () => {
+  const board = boardsText.admin;
+  const attention = () => card(text.attention.title);
+  const listOf = (n: number) =>
+    vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        value: {
+          pending: Array.from({ length: n }, () => ({}) as DeletionRequest),
+          removed: [],
+        } satisfies AdminDeletions,
+      }),
+    );
+
+  it.each([
+    [1, '1 solicitud para eliminar un curso'],
+    [2, '2 solicitudes para eliminar cursos'],
+  ])('con %i pendientes lo dice y lleva a Cursos', async (n, label) => {
+    const list = listOf(n);
+    show({ deletions: () => readDeletionRequests({ list }, true) });
+    expect(await attention().findByRole('link', { name: label })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminCourses,
+    );
+    expect(attention().queryByText(board.nothing)).toBeNull();
+  });
+
+  it('con cero pendientes no sale nada', async () => {
+    const list = listOf(0);
+    show({ deletions: () => readDeletionRequests({ list }, true) });
+    expect(await attention().findByText(board.nothing)).toBeVisible();
+    expect(attention().queryByRole('link')).toBeNull();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('con la bandera apagada no llama al servidor', async () => {
+    const list = listOf(3);
+    show({ deletions: () => readDeletionRequests({ list }, false) });
+    expect(await attention().findByText(board.nothing)).toBeVisible();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'contesta con falla',
+      () => Promise.resolve({ ok: false as const, reason: 'network' as const }),
+    ],
+    ['truena', () => Promise.reject(new Error('sin red'))],
+  ])('si la lectura %s, dice que falta revisar y deja reintentar', async (_, list) => {
+    show({ deletions: () => readDeletionRequests({ list }, true) });
+    expect(await attention().findByText(board.incomplete)).toBeVisible();
+    expect(attention().getByRole('button', { name: board.checkAgain })).toBeVisible();
+    expect(attention().queryByText(board.nothing)).toBeNull();
+    expect(await card(text.pending.title).findByText(text.pending.empty)).toBeVisible();
+  });
+
+  it('sin la función en el servidor no falta revisar nada', async () => {
+    const list = () => Promise.resolve({ ok: false as const, reason: 'unavailable' as const });
+    show({ deletions: () => readDeletionRequests({ list }, true) });
+    expect(await attention().findByText(board.nothing)).toBeVisible();
+    expect(attention().queryByText(board.incomplete)).toBeNull();
   });
 });
