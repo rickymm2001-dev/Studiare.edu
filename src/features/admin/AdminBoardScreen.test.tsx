@@ -69,6 +69,7 @@ const NO_READERS: AdminHomeReaders = {
   top: missing,
   videos: missing,
   errors: missing,
+  deletions: missing,
 };
 
 const fakeSales = () => ({

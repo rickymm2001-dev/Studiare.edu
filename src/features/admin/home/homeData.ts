@@ -1,6 +1,6 @@
 // Lo que lee Inicio de Administración y sus cuentas. Todo sale de funciones que el panel ya usa en otros apartados, la
-// gráfica de ventas, el buscador de compras, Personas, la mudanza de videos y los errores del navegador. Aquí solo se
-// suman y se agrupan. Nada se inventa, y una lectura que falla se dice
+// gráfica de ventas, el buscador de compras, Personas, la mudanza de videos, los errores del navegador y las solicitudes
+// para eliminar cursos. Aquí solo se suman y se agrupan. Nada se inventa, y una lectura que falla se dice
 import type { FoundOrder, OrderSearchFilters } from '@/data/admin/orders/types';
 import { NO_ORDER_FILTERS } from '@/data/admin/orders/types';
 import { orderSearchApi } from '@/data/admin/orders/api';
@@ -15,6 +15,9 @@ import {
   type ClientErrorRow,
 } from '@/data/cloud/clientErrors';
 import { loadCloud } from '@/data/cloud/client';
+import { courseDeletionApi } from '@/data/courses/deletion/api';
+import type { CourseDeletionApi } from '@/data/courses/deletion/types';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type { HomeResult } from '@/features/shared/panels/HomeCard';
 import { todayInMerida } from '../courseAdminDates';
 
@@ -157,6 +160,8 @@ export interface AdminHomeReaders {
   top: () => Promise<HomeResult<TopSellers>>;
   videos: () => Promise<HomeResult<VideoCounts>>;
   errors: () => Promise<HomeResult<ErrorCounts>>;
+  /** Solicitudes para eliminar un curso que esperan respuesta */
+  deletions: () => Promise<HomeResult<number>>;
 }
 
 const search = async (filters: Partial<OrderSearchFilters>) =>
@@ -171,6 +176,16 @@ const failed = (result: { reason: string }): HomeResult<never> => ({
 export async function readGlance(sales: SalesInsightsApi): Promise<HomeResult<Glance>> {
   const series = await sales.series('1M');
   return series.ok ? { ok: true, value: glanceOf(series.value) } : { ok: false };
+}
+
+/** Con la bandera courseDeletion apagada no pide nada y cuenta cero */
+export async function readDeletionRequests(
+  api: Pick<CourseDeletionApi, 'list'> = courseDeletionApi,
+  enabled = isFeatureEnabled('courseDeletion'),
+): Promise<HomeResult<number>> {
+  if (!enabled) return { ok: true, value: 0 };
+  const found = await api.list();
+  return found.ok ? { ok: true, value: found.value.pending.length } : failed(found);
 }
 
 export const adminHomeReaders: AdminHomeReaders = {
@@ -206,4 +221,5 @@ export const adminHomeReaders: AdminHomeReaders = {
     const rows = cloud ? await fetchClientErrors(cloud) : null;
     return rows ? { ok: true, value: errorCountsOf(rows, new Date()) } : { ok: false };
   },
+  deletions: () => readDeletionRequests(),
 };

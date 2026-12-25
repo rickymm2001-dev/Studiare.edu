@@ -11,12 +11,19 @@ import {
   Trophy,
   UserPlus,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { SalesRange } from '@/data/admin/sales/types';
-import { Figure, Headline, HomeCard, Muted, Rows } from '@/features/shared/panels/HomeCard';
+import {
+  Figure,
+  Headline,
+  HomeCard,
+  Muted,
+  Rows,
+  type HomeResult,
+} from '@/features/shared/panels/HomeCard';
 import { ShortcutsCard } from '@/features/shared/panels/ShortcutsCard';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
@@ -53,7 +60,12 @@ export function AdminHomeSection() {
   // Al regresar a Inicio se vuelve a leer, sin quitar lo que ya se veía
   return (
     <>
-      <AttentionCard attention={attention} onRetry={recount} />
+      <AttentionCard
+        attention={attention}
+        loadDeletions={readers.deletions}
+        version={visit + version}
+        onRetry={recount}
+      />
       <HomeCard
         title={text.glance.title}
         period={text.glance.period}
@@ -267,18 +279,47 @@ function AlertsCard({ attention, version }: { attention: Attention | null; versi
   );
 }
 
+/** Lee al montar y cada vez que cambia version. null mientras llega la primera */
+function useReading<T>(load: () => Promise<HomeResult<T>>, version: number): HomeResult<T> | null {
+  const [result, setResult] = useState<HomeResult<T> | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    void load()
+      .catch((): HomeResult<T> => ({ ok: false }))
+      .then((value) => {
+        if (!stopped) setResult(value);
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [load, version]);
+  return result;
+}
+
 /** Lo que espera a alguien. Cada cosa abre el apartado donde se resuelve */
 function AttentionCard({
   attention,
+  loadDeletions,
+  version,
   onRetry,
 }: {
   attention: Attention | null;
+  loadDeletions: () => Promise<HomeResult<number>>;
+  /** Cambia para volver a leer las solicitudes, igual que en las demás tarjetas */
+  version: number;
   onRetry: () => void;
 }) {
   const id = useId();
-  const items = attention
+  const deletions = useReading(loadDeletions, version);
+  const counted = attention !== null && deletions !== null;
+  // Sin la función en el servidor no falta revisar nada
+  const incomplete =
+    attention?.incomplete === true ||
+    (deletions !== null && !deletions.ok && deletions.missing !== true);
+  const items = counted
     ? [
         { n: attention.approvals, label: board.approvals, to: paths.adminCourses },
+        { n: deletions.ok ? deletions.value : 0, label: board.deletions, to: paths.adminCourses },
         { n: attention.profiles, label: board.profiles, to: paths.adminPeople },
         { n: attention.refunds, label: board.refunds, to: paths.adminSales },
         { n: attention.charges, label: board.charges, to: paths.adminSales },
@@ -303,7 +344,7 @@ function AttentionCard({
         role="status"
         className="mt-3 flex min-h-touch flex-wrap items-center gap-x-4 gap-y-2 text-fg-muted"
       >
-        {attention === null ? (
+        {!counted ? (
           board.counting
         ) : items.length > 0 ? (
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -318,10 +359,10 @@ function AttentionCard({
               </li>
             ))}
           </ul>
-        ) : attention.incomplete ? null : (
+        ) : incomplete ? null : (
           board.nothing
         )}
-        {attention?.incomplete ? (
+        {counted && incomplete ? (
           <>
             <span>{board.incomplete}</span>
             <Button variant="secondary" size="sm" onClick={onRetry}>

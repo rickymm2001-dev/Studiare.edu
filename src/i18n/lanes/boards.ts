@@ -25,6 +25,8 @@ export const boardsText = {
     alerts: (n: number) => plural(n, 'aviso', 'avisos'),
     approvals: (n: number) => plural(n, 'clase por aprobar', 'clases por aprobar'),
     profiles: (n: number) => plural(n, 'perfil por revisar', 'perfiles por revisar'),
+    deletions: (n: number) =>
+      plural(n, 'solicitud para eliminar un curso', 'solicitudes para eliminar cursos'),
     // Cómo va cada panel, en lugar de su pista
     status: {
       noCourses: 'Todavía no hay cursos publicados',
