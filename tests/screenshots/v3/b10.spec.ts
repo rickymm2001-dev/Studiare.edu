@@ -73,7 +73,7 @@ cloudTest.describe('Pagos completos', () => {
 
       // Ana ve los planes con la prueba gratis y el anual Fundador
       await enterWithLink(page, cloud, 'ana.b10@ejemplo.mx', 'Ana');
-      await reloadWithServerFlags(page);
+      await reloadWithServerFlags(page, cloud);
       const monthly = page.getByRole('region', { name: t.billing.plans.monthly, exact: true });
       await open(
         page,
@@ -113,7 +113,7 @@ cloudTest.describe('Pagos completos', () => {
       const carla = await openSecondDevice(browser, cloud, consoleErrors);
       const carlaPage = carla.page;
       await enterWithLink(carlaPage, cloud, 'carla.b10@ejemplo.mx', 'Carla');
-      await reloadWithServerFlags(carlaPage);
+      await reloadWithServerFlags(carlaPage, cloud);
       const carlaMonthly = carlaPage.getByRole('region', {
         name: t.billing.plans.monthly,
         exact: true,
@@ -177,7 +177,7 @@ cloudTest.describe('Pagos completos', () => {
       cloud.createUser({ email: 'admin.b10@ejemplo.mx', alias: 'Admin', role: 'admin' });
       const admin = await openSecondDevice(browser, cloud, consoleErrors);
       await enterWithLink(admin.page, cloud, 'admin.b10@ejemplo.mx');
-      await reloadWithServerFlags(admin.page);
+      await reloadWithServerFlags(admin.page, cloud);
       await open(
         admin.page,
         SCREENS.adminBilling.path,

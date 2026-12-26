@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Avisos del service worker. El de que la app ya abre sin conexión sale en la primera visita de cualquiera, así que
-// solo se muestra a quien ya está dentro. El de versión nueva sale siempre (primera-visita-aviso-sin-conexion)
+// solo se muestra a quien ya está dentro, y espera escondido a que entre. El de versión nueva sale siempre
+// (primera-visita-aviso-sin-conexion)
 import 'fake-indexeddb/auto';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -58,14 +59,35 @@ describe('aviso de que la app ya abre sin conexión', () => {
     expect(screen.queryByText(t.pwa.offlineReady)).toBeNull();
   });
 
-  it('escondido también se quita a los pocos segundos y ya no sale al entrar', () => {
+  it('escondido espera a que la persona entre, y entonces sale y se quita solo a los pocos segundos', () => {
+    // El service worker lo da una sola vez, al instalarse en la primera visita, cuando casi siempre no hay sesión. Quien
+    // entra después en la misma página lo ve dentro de la app
     vi.useFakeTimers();
     const { rerender } = render(<PwaUpdatePrompt offlineReadyNotice={false} />);
     act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.queryByText(t.pwa.offlineReady)).toBeNull();
+    rerender(<PwaUpdatePrompt offlineReadyNotice />);
+    expect(screen.getByText(t.pwa.offlineReady)).toBeVisible();
+    act(() => {
       vi.advanceTimersByTime(8000);
     });
-    rerender(<PwaUpdatePrompt offlineReadyNotice />);
     expect(screen.queryByText(t.pwa.offlineReady)).toBeNull();
+  });
+
+  it('si deja de verse antes de tiempo, como al cerrar la sesión, vuelve a salir al entrar de nuevo', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<PwaUpdatePrompt offlineReadyNotice />);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    rerender(<PwaUpdatePrompt offlineReadyNotice={false} />);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    rerender(<PwaUpdatePrompt offlineReadyNotice />);
+    expect(screen.getByText(t.pwa.offlineReady)).toBeVisible();
   });
 
   it('el de versión nueva sale aunque no haya nadie dentro', () => {

@@ -1,18 +1,21 @@
 // @vitest-environment jsdom
 // Primera visita (nuevo-banderas-primera-visita). Cuando la primera copia de banderas del servidor llega a un navegador
 // que no tenía ninguna, el marco vuelve a montar la pantalla abierta con ellas, sin el aviso de configuración nueva y
-// sin recargar. La barra del visitante también las toma. Las pantallas de entrada se quedan como están
+// sin recargar. La barra del visitante también las toma. Las pantallas de entrada y las que la persona ya empezó a usar
+// se quedan como están hasta que cambia de pantalla, para no borrar lo que escribió
 import 'fake-indexeddb/auto';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetApp } from '@/app/testing/renderApp';
+import { SCREENS } from '@/app/screens';
+import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { readStoredFlags, writeStoredFlags } from '@/config/featureFlags';
 import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/core';
+import { t as screensText } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { useConfigUpdate } from '../configUpdate';
@@ -22,9 +25,11 @@ import { routes } from '../router';
 vi.setConfig({ testTimeout: 30_000 });
 const WAIT = { timeout: 20_000 };
 
+let app: RenderedApp | undefined;
 afterEach(async () => {
   cleanup();
-  await resetApp();
+  await resetApp(app?.api);
+  app = undefined;
   useConfigUpdate.setState({ pending: false, flagsRevision: 0, screensRevision: 0 });
 });
 
@@ -78,6 +83,36 @@ describe.runIf(isPregradoBuild())('primera copia de banderas en el marco', () =>
     await userEvent.type(email, 'ana@prueba.invalid');
     firstCopyArrives({ courseCart: true, blog: true });
     expect(screen.getByLabelText(accessLaneText.email.label)).toHaveValue('ana@prueba.invalid');
+    expect(screen.queryByText(t.configUpdate.title)).toBeNull();
+  });
+
+  it('un formulario a medias en otra pantalla conserva lo que ya se escribió, y la que sigue abre con la copia', async () => {
+    // Como el cupón del carrito, la reseña de egresados o el pago. Aquí, editar el perfil
+    const rendered = await renderApp(SCREENS.settings.path);
+    app = rendered;
+    await userEvent.click(
+      await screen.findByRole('button', { name: screensText.settingsPage.profile.edit }, WAIT),
+    );
+    const alias = screen.getByLabelText(screensText.onboarding.alias);
+    await userEvent.clear(alias);
+    await userEvent.type(alias, 'Ana con cambios');
+    firstCopyArrives({ courseCart: true, blog: true });
+    expect(screen.getByLabelText(screensText.onboarding.alias)).toHaveValue('Ana con cambios');
+    expect(screen.queryByText(t.configUpdate.title)).toBeNull();
+
+    // Al cambiar de pantalla se aplica lo pendiente. Quien sale sin guardar llega a la tienda con el carrito de la copia
+    await act(() => rendered.router.navigate(shellNavText.paths.catalog));
+    const warning = await screen.findByRole(
+      'alertdialog',
+      { name: screensText.settingsPage.unsaved.title },
+      WAIT,
+    );
+    await userEvent.click(
+      within(warning).getByRole('button', { name: screensText.settingsPage.unsaved.leave }),
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
+    }, WAIT);
     expect(screen.queryByText(t.configUpdate.title)).toBeNull();
   });
 });

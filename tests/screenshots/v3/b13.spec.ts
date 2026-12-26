@@ -144,7 +144,7 @@ async function enterPaidStudent(page: Page, cloud: FakeSupabaseServer) {
   });
   openBank(cloud);
   await enterWithLink(page, cloud, STUDENT, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 const setup = (page: Page) => page.getByRole('region', { name: t.simulator.setupTitle });
@@ -300,7 +300,7 @@ cloudTest.describe('Inglés médico', () => {
       openBank(cloud);
       cloud.setFeatureFlags({ freeTrial: true, deckCatalogCloud: true });
       await enterWithLink(page, cloud, FREE_STUDENT, 'Gratis');
-      await reloadWithServerFlags(page);
+      await reloadWithServerFlags(page, cloud);
       const catalog = page.getByRole('region', { name: deckCatalogText.title });
       await open(page, SCREENS.decks.path, catalog);
       await expect(catalog.getByText(deck.name)).toBeVisible({ timeout: 60_000 });

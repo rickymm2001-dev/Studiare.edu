@@ -29,7 +29,7 @@ test.describe('Prueba gratis', () => {
     const zone = test.info().project.use.timezoneId ?? 'America/Merida';
     cloud.setFeatureFlags({ freeTrial: true });
     await enterWithLink(page, cloud, EMAIL, 'Ana');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
 
     // El candado de Party ofrece la prueba y abre la forma de pago del Mensual
     await page.goto(SCREENS.party.path);

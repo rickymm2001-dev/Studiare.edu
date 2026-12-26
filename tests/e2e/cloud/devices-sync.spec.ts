@@ -47,7 +47,7 @@ function bankWith(cloud: FakeSupabaseServer, questions: number) {
 /** Entra con el banco abierto, como lo hará Ricardo, y recarga para que la app lea la bandera */
 async function openAccount(page: Page, cloud: FakeSupabaseServer, alias?: string) {
   await enterWithLink(page, cloud, EMAIL, alias);
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 // ---------------------------------------------------------------------------- La bitácora en la nube

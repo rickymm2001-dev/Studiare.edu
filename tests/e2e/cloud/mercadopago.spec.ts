@@ -33,7 +33,7 @@ test.describe('Mercado Pago', () => {
   }) => {
     const zone = test.info().project.use.timezoneId ?? 'America/Merida';
     await enterWithLink(page, cloud, EMAIL, 'Diego');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.subscription.path);
     await page
       .getByRole('region', { name: t.billing.plans.monthly, exact: true })
@@ -97,7 +97,7 @@ test.describe('Mercado Pago', () => {
   test('pago único con Mercado Pago, aprobado y en efectivo', async ({ page, cloud }) => {
     const zone = test.info().project.use.timezoneId ?? 'America/Merida';
     await enterWithLink(page, cloud, EMAIL, 'Diego');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.subscription.path);
     await page
       .getByRole('region', { name: t.billing.plans.annual, exact: true })

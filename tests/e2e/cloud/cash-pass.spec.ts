@@ -33,7 +33,7 @@ test.describe('Pases con OXXO y SPEI', () => {
   }) => {
     const zone = test.info().project.use.timezoneId ?? 'America/Merida';
     await enterWithLink(page, cloud, EMAIL, 'Carla');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.subscription.path);
     await page
       .getByRole('region', { name: t.billing.plans.monthly, exact: true })
@@ -118,7 +118,7 @@ test.describe('Pases con OXXO y SPEI', () => {
 
   test('una ficha OXXO que vence sin pago lo dice y no cambia el plan', async ({ page, cloud }) => {
     await enterWithLink(page, cloud, EMAIL, 'Carla');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.subscription.path);
     await page
       .getByRole('region', { name: t.billing.plans.annual, exact: true })
@@ -149,7 +149,7 @@ test.describe('Pases con OXXO y SPEI', () => {
     cloud,
   }) => {
     await enterWithLink(page, cloud, EMAIL, 'Carla');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.subscription.path);
     await page
       .getByRole('region', { name: t.billing.plans.monthly, exact: true })

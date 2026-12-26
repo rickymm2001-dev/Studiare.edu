@@ -34,7 +34,7 @@ function catalogWith(cloud: FakeSupabaseServer) {
 async function enterWithCatalog(page: Page, cloud: FakeSupabaseServer) {
   cloud.setFeatureFlags({ deckCatalogCloud: true, freeTrial: true });
   await enterWithLink(page, cloud, ANA, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 const storageReads = (cloud: FakeSupabaseServer) =>

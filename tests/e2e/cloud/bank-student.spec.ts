@@ -47,7 +47,7 @@ async function enterWithOpenBank(page: Page, cloud: FakeSupabaseServer) {
   openBank(cloud);
   cloud.setFeatureFlags({ freeTrial: true });
   await enterWithLink(page, cloud, ANA, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 test.describe('Banco en la nube para el alumno', () => {
@@ -68,7 +68,7 @@ test.describe('Banco en la nube para el alumno', () => {
     // La app lee las banderas del servidor al abrir, así que hay que recargar para que vea el cambio
     openBank(cloud);
     await page.reload();
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.simulatorSetup.path);
     await expect(setup(page).getByText(bankText.bankNote(25))).toBeVisible({ timeout: 30_000 });
     await expect(demoNotice(page)).toHaveCount(0);

@@ -254,7 +254,7 @@ cloudTest.describe('Apple Pay y Google Pay', () => {
       // tarjeta es la de siempre, sin ninguna sección de billeteras ni petición a Stripe
       cloud.setFeatureFlags({ expressWallets: false, freeTrial: true, cashPasses: true });
       await enterWithLink(page, cloud, 'ana.b17@ejemplo.mx', 'Ana');
-      await reloadWithServerFlags(page);
+      await reloadWithServerFlags(page, cloud);
       await page.goto(SCREENS.subscription.path);
       const monthly = page.getByRole('region', { name: t.billing.plans.monthly, exact: true });
       await monthly.getByRole('button', { name: t.billing.freeTrialCta }).click();
@@ -268,7 +268,7 @@ cloudTest.describe('Apple Pay y Google Pay', () => {
       // Con la bandera prendida en el servidor simulado
       cloud.setFeatureFlags({ expressWallets: true, freeTrial: true, cashPasses: true });
       await page.reload();
-      await reloadWithServerFlags(page);
+      await reloadWithServerFlags(page, cloud);
       await page.goto(SCREENS.subscription.path);
       await monthly.getByRole('button', { name: t.billing.freeTrialCta }).click();
       const apple = page.getByRole('button', { name: 'Suscribirme con Apple Pay (simulado)' });

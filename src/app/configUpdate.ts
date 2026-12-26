@@ -5,7 +5,8 @@
 // solas con la bandera nueva, sin pedir recarga (los botones de Google y Apple del acceso, D-154).
 // screensRevision sube cuando la primera copia de banderas llega a un navegador que no tenía ninguna. Quien llega por
 // primera vez no ha visto nada de antes, así que el marco vuelve a montar la pantalla abierta con las banderas del
-// servidor, sin aviso y sin recargar.
+// servidor, sin aviso y sin recargar. Si esa pantalla es de entrada o la persona ya empezó a usarla, espera a que cambie
+// de pantalla, para no borrar lo que ya escribió.
 import { create } from 'zustand';
 
 export const useConfigUpdate = create<{

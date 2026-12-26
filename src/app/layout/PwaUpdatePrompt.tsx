@@ -3,7 +3,9 @@
 // El aviso va arriba para no tapar la barra de acciones ni la de guardar de abajo (D-078). El de
 // sin conexión se quita solo a los pocos segundos y el de versión nueva espera a que el alumno decida.
 // El service worker se instala en la primera visita de cualquiera, así que el de sin conexión solo se muestra a quien
-// ya está dentro de la app. A quien llega a la portada o mira la tienda sin cuenta no le dice nada útil.
+// ya está dentro de la app. A quien llega a la portada o mira la tienda sin cuenta no le dice nada útil. Mientras no se
+// puede mostrar queda pendiente, y sale cuando esa persona entra a la app sin haber recargado la página. El service worker
+// lo da una sola vez, al instalarse, así que quitarlo mientras está escondido lo perdería para casi todos.
 import { RefreshCw, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
@@ -30,21 +32,21 @@ export function PwaUpdatePrompt({
     },
   });
 
+  // Los pocos segundos cuentan solo mientras el aviso se ve. Escondido, espera a que la persona entre
   useEffect(() => {
-    if (!offlineReady || needRefresh) return;
+    if (!offlineReady || needRefresh || !offlineReadyNotice) return;
     const timer = window.setTimeout(() => {
       setOfflineReady(false);
     }, OFFLINE_NOTICE_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [offlineReady, needRefresh, setOfflineReady]);
+  }, [offlineReady, needRefresh, offlineReadyNotice, setOfflineReady]);
 
   const close = () => {
     setNeedRefresh(false);
     setOfflineReady(false);
   };
-  // Aunque no se muestre, el de sin conexión se quita igual a los pocos segundos, para que no salga mucho después
   const offlineShown = offlineReady && offlineReadyNotice;
 
   // El contenedor y su región viva están siempre. Un aviso que ya llega montado con su texto no lo anuncian
