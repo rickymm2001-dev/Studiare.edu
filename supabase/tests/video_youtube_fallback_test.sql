@@ -104,6 +104,11 @@ $$;
 -- ===================================================================== Preparación, como dueño de la base
 -- Ninguna prueba de antes guarda la regla. Si alguna lo hiciera, aquí se quita dentro de esta transacción
 delete from public.platform_settings where key = 'video_force_youtube';
+-- La puerta del video tiene que ser la de esta migración. Si una prueba anterior repite 20261212000001 o 20270121000001
+-- fuera de una transacción que se deshace, deja la versión sin respaldo y Y5 fallaría sin decir por qué
+select pg_temp.expect(
+  position('video_force_youtube' in pg_get_functiondef('public.lesson_playback_grant(uuid, integer)'::regprocedure)) > 0,
+  'Preparación. lesson_playback_grant no es la de 20270209000004. Una prueba anterior la regresó a su versión de antes');
 
 insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('a1'), '9a7-admin@x.mx', '{"alias":"Y Admin"}'),

@@ -1076,9 +1076,11 @@ select pg_temp.expect(
 \ir ../migrations/20270118000001_stale_checkouts.sql
 -- Y esta la deja sin cierres por reloj y con blocking
 \ir ../migrations/20270201000001_replace_pending_checkout.sql
--- Y la del cupón con créditos va al final, porque redefine funciones de las tres
+-- Y la del cupón con créditos, porque redefine funciones de las tres
 \ir ../migrations/20270204000001_coupon_with_credits.sql
 \ir ../migrations/20270204000002_credits_wait_for_refunds.sql
+-- La de eliminar cursos va al final. Redefine open_course_checkout con la revisión de los cursos eliminados
+\ir ../migrations/20270208000001_course_deletion.sql
 select pg_temp.expect((select count(*) = :n_ledger + 1 from public.commission_ledger),
   'C10. Una segunda repetición no debía agregar nada más');
 select pg_temp.expect(pg_temp.state('update public.commission_ledger set amount_mxn = 1') = '42501',

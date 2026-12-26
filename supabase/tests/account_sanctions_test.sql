@@ -83,6 +83,9 @@ language sql security definer set search_path = public, pg_temp as $$
 $$;
 
 -- ===================================================================== K1. Se repite sin daño
+-- En su propia transacción, como S8. La migración trae lesson_playback_grant sin el respaldo con YouTube de
+-- 20270209000004, y repetida fuera de una transacción se la dejaba así a todas las pruebas que siguen
+begin;
 \ir ../migrations/20270121000001_account_sanctions.sql
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(value = '{"revokePurchasedAccess":false,"suspendSanctionedSignup":false}'::jsonb)
@@ -103,6 +106,7 @@ select pg_temp.expect(
      and pg_get_constraintdef(oid) like '%instructor_panel_write%'
    from pg_constraint where conrelid = 'public.admin_course_actions'::regclass and conname = 'admin_course_actions_action_check'),
   'K1. El CHECK de la bitácora perdió tipos o no sumó los nuevos');
+rollback;
 
 -- ===================================================================== Preparación, como dueño de la base
 begin;
