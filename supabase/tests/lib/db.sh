@@ -240,7 +240,7 @@ pg_migrate() {
   psql_run -f "$here/../manual/ejecutar-en-sql-editor.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
-  # Las dieciséis del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
+  # Las diecisiete del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
   # docs/DESPLIEGUE.md). Van por su número, menos 20270203000005, que va después de 20270206000001. Van después de los
   # archivos manuales porque ejecutar-en-sql-editor.sql trae report_client_error en su versión anterior y la regresaría.
   # scripts/deploy/coverage.test.ts revisa que esta lista y la de a2 sean iguales
@@ -260,7 +260,8 @@ pg_migrate() {
     20270206000001_royalty_taxes \
     20270203000005_default_privileges \
     20270207000001_video_sweep \
-    20270208000001_course_deletion; do
+    20270208000001_course_deletion \
+    20270209000001_account_erase_guards; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba

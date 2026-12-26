@@ -4,8 +4,11 @@
 -- Por qué existe
 --   La herramienta con la que Claude aplica migraciones pide una confirmación humana para toda sentencia
 --   con drop o delete, y en una sesión en la nube no hay dónde darla (D-113). La migración de B10 lleva
---   dos piezas así, marcadas como Sección con drop y Sección con delete. Aquí están las dos, iguales a
---   las de la migración.
+--   dos piezas así, marcadas como Sección con drop y Sección con delete. Aquí están las dos. La pieza 1 es
+--   igual a la de la migración. La pieza 2 lleva la versión vigente de delete_my_account, la de
+--   20270209000001_account_erase_guards.sql, porque la herramienta de despliegue pide que un archivo manual
+--   traiga cada función igual a la última migración que la define. Así, correr este archivo otra vez no
+--   regresa la versión de B10
 --
 -- Cómo usarlo
 --   Aplica primero las tres migraciones de B10 (20261022000001 a 20261022000003). Si el conector no pudo
@@ -29,12 +32,16 @@ alter table public.subscriptions add constraint subscriptions_status_check
 -- Pide cancelar antes una suscripción de Stripe o de Mercado Pago en prueba, activa o con cobro fallido
 -- (8.20). Una cancelada al final del periodo sí se puede. El freno lo decide
 -- billing_blocks_account_deletion, de la migración 20261022000002. También borra el correo de la
--- invitación de esa persona, como dice el aviso de privacidad (B16)
+-- invitación de esa persona, como dice el aviso de privacidad (B16). Desde 20270209000001 además frena una
+-- cuenta con compras pagadas (FR004) o con un pago en curso (FR003). Esas dos revisiones solo corren si la
+-- tabla existe, así que en una base de B10 sin orders ni course_checkouts se comporta como antes
 create or replace function public.delete_my_account() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := auth.uid();
   v_email text;
+  v_paid boolean := false;
+  v_open boolean := false;
 begin
   if v_user is null then
     raise exception 'Hace falta iniciar sesión' using errcode = '28000';
@@ -45,11 +52,40 @@ begin
   if public.current_app_role() = 'owner' then
     raise exception 'El dueño no puede borrar su propia cuenta' using errcode = '42501';
   end if;
+
+  -- El candado de la cuenta va antes de revisar las compras, como en admin_delete_user
+  perform pg_advisory_xact_lock(hashtextextended('sync:' || v_user::text, 0));
+  -- Las compras con cobro se conservan, las mismas de has_paid_orders del panel salvo payments
+  if to_regclass('public.orders') is not null then
+    execute 'select exists (select 1 from public.orders o where o.user_id = $1'
+      || ' and o.status in (''paid'', ''refunded'', ''disputed''))'
+      into v_paid using v_user;
+  end if;
+  if not v_paid and to_regclass('public.course_checkouts') is not null then
+    execute 'select exists (select 1 from public.course_checkouts c where c.user_id = $1 and c.status = ''paid'')'
+      into v_paid using v_user;
+  end if;
+  if v_paid then
+    raise exception 'Tu cuenta tiene compras pagadas. Escríbenos desde Ayuda para eliminarla'
+      using errcode = 'FR004', hint = 'has_purchases';
+  end if;
   if public.billing_blocks_account_deletion(v_user) then
     raise exception 'Cancela tu suscripción antes de eliminar tu cuenta' using errcode = 'FR002';
   end if;
+  -- Un pago en camino que todavía puede llegar. Se libera cuando vence o cuando se paga, y entonces aplica lo de arriba
+  if to_regclass('public.orders') is not null then
+    execute 'select exists (select 1 from public.orders o where o.user_id = $1 and o.status = ''pending'')'
+      into v_open using v_user;
+  end if;
+  if not v_open and to_regclass('public.course_checkouts') is not null then
+    execute 'select exists (select 1 from public.course_checkouts c where c.user_id = $1 and c.status = ''pending'')'
+      into v_open using v_user;
+  end if;
+  if v_open then
+    raise exception 'Tienes un pago en curso. Podrás eliminar tu cuenta cuando venza'
+      using errcode = 'FR003', hint = 'has_open_order';
+  end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('sync:' || v_user::text, 0));
   select lower(btrim(email)) into v_email from auth.users where id = v_user;
   perform set_config('app.erasing_user', v_user::text, true);
   -- El correo de la invitación tampoco se queda, como dice el aviso de privacidad (B16)

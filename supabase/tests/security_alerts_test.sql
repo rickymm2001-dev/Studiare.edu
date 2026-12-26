@@ -101,8 +101,11 @@ select pg_temp.expect(
   'SA5. Dar accesos en lote debía dejar una alerta, y uno solo ninguna');
 
 -- ===================================================================== SA6. Cambio de correo
+-- Con la bandera accountEmailChange apagada el correo solo cambia con la salida del equipo (20270209000001)
+select set_config('app.allow_email_change', 'on', true);
 update auth.users set email = 'e2-otro@x.mx' where id = pg_temp.id('st');
 update auth.users set email = 'e2-otro@x.mx' where id = pg_temp.id('st');
+select set_config('app.allow_email_change', '', true);
 select pg_temp.expect(
   pg_temp.alerts('account_email_changed') = 1
   and (select strpos(a.detail::text, '@') = 0 and a.user_id = pg_temp.id('st') from public.admin_alerts a

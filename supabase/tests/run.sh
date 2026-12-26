@@ -298,6 +298,11 @@ psql_run -f "$here/course_deletion_test.sql"
 # que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
 # que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
 psql_run -f "$here/royalty_taxes_test.sql"
+# Eliminar la cuenta propia y el correo de la cuenta (20270209000001_account_erase_guards.sql). Una compra pagada, devuelta
+# o en contracargo frena con FR004, un pago en curso con FR003, y lo que ya venció deja eliminar. El cambio de correo se
+# frena con la bandera apagada y todo lo demás de auth.users pasa. Va antes de access_devices_test.sql. Prefijo 9e y se
+# deshace entera
+psql_run -f "$here/account_erase_guards_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

@@ -649,7 +649,7 @@ Pruebas que lo cuidan (scripts/deploy)
 
 ### El orden de las migraciones del cierre
 
-Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para aplicarse juntas y los pasos 15 y 16 se sumaron el 22 de diciembre. Cada una pide el sí de Ricardo. 20270118000001_stale_checkouts va antes de la primera. 20270122000004_student_emails sería una más, solo si Ricardo la aprueba. Antes de empezar va un respaldo de la base y el trabajo sql del CI en verde. Se aplica una, se comprueba y solo entonces sigue la otra.
+Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para aplicarse juntas, los pasos 15 y 16 se sumaron el 22 de diciembre y el 17 el 25 de diciembre. Cada una pide el sí de Ricardo. 20270118000001_stale_checkouts va antes de la primera. 20270122000004_student_emails sería una más, solo si Ricardo la aprueba. Antes de empezar va un respaldo de la base y el trabajo sql del CI en verde. Se aplica una, se comprueba y solo entonces sigue la otra.
 
 | Paso | Migración | Qué pide antes |
 |---|---|---|
@@ -669,6 +669,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 14 | 20270203000005_default_privileges | Todas las de arriba |
 | 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
+| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

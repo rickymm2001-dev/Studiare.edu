@@ -445,6 +445,10 @@
     {
       "file": "supabase/migrations/20270208000001_course_deletion.sql",
       "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001) y admin_pending_counts. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270209000001_account_erase_guards.sql",
+      "note": "Eliminar la cuenta propia sin perder el registro de las compras. Redefine delete_my_account con la misma firma y los mismos permisos. Frena con FR004 una cuenta con órdenes pagadas, devueltas o en contracargo o con una compra del carrito pagada, y con FR003 una con un pago en curso. Agrega el disparador auth_users_email_change_guard en auth.users, que frena el cambio de correo mientras la bandera accountEmailChange esté apagada y deja pasar todo lo demás. supabase/manual/pagos-b10.sql lleva la misma delete_my_account. No borra datos y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [
