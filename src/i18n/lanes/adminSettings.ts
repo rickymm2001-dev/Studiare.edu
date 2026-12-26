@@ -339,7 +339,7 @@ export const adminSettingsText = {
         fields: {
           enabled: {
             label: 'Mostrar los videos desde YouTube',
-            hint: 'Prendido, cada parte que también tiene su video en YouTube se ve desde YouTube en lugar de Bunny. La parte que solo está en Bunny sigue en Bunny. Apagado, todo vuelve a Bunny.',
+            hint: 'Prendido, cada parte que también tiene su video en YouTube se ve desde YouTube en lugar de Bunny. La parte que solo está en Bunny sigue en Bunny. Apagado, todo vuelve a Bunny. Pasar los videos a Bunny sigue marcando En Bunny las partes que ya pasaron, aunque mientras esté prendido se vean desde YouTube.',
           },
         },
       },

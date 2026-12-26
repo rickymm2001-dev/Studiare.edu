@@ -6,7 +6,8 @@
 --   Y4  prenderla devuelve lo guardado y deja un renglón setting_updated con su sí o no
 --   Y5  prendida, la parte con YouTube sale de YouTube sin el id de Bunny, la que solo tiene Bunny sigue en Bunny, la que
 --       solo tiene YouTube sigue igual, quien administra la clase también la ve así y la bitácora de entregas anota youtube
---   Y6  prendida, las revisiones de antes siguen igual. Sin acceso, otro dispositivo y cuenta suspendida no reciben nada
+--   Y6  prendida, las revisiones de antes siguen igual. Sin acceso, otro dispositivo, parte fuera de rango o sin video y
+--       cuenta suspendida no reciben nada
 --   Y7  apagarla regresa a Bunny en la siguiente petición, con otro renglón
 --   Y8  un valor guardado a mano que no es un sí claro deja Bunny, y escribir sin sesión de la API no deja renglón
 --   Y9  permisos de las dos funciones redefinidas y la regla en la lista cerrada
@@ -250,8 +251,11 @@ begin
     'Y6. Otro dispositivo debía recibir solo la razón, ' || g::text);
   g := pg_temp.play('c3', '11', 1, '9a7-activa');
   perform pg_temp.expect(g ->> 'mode' = 'youtube', 'Y6. Con su dispositivo activo debía ver el video, ' || g::text);
-  g := pg_temp.play('c5', '11', 9);
+  -- Fuera de 1 a 20 se niega antes de mirar nada más. Dentro del rango, una parte que la clase no tiene no tiene video
+  g := pg_temp.play('c5', '11', 21);
   perform pg_temp.expect(g = '{"ok": false, "reason": "no_access"}'::jsonb, 'Y6. Una parte fuera de rango, ' || g::text);
+  g := pg_temp.play('c5', '11', 9);
+  perform pg_temp.expect(g = '{"ok": false, "reason": "no_video"}'::jsonb, 'Y6. Una parte sin video, ' || g::text);
 
   perform pg_temp.as_user('a1');
   perform public.admin_suspend_user(pg_temp.id('c5'), 'Motivo de prueba');
