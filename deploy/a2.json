@@ -445,6 +445,10 @@
     {
       "file": "supabase/migrations/20270208000001_course_deletion.sql",
       "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001) y admin_pending_counts. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270210000001_instructor_payouts.sql",
+      "note": "El libro de pagos a instructores. Agrega orders.instructor_id_at_sale, el instructor del curso cuando se cobró, que llena un disparador y ya no cambia. Las órdenes cobradas de antes se llenan una vez con el instructor de hoy, sin mover su updated_at. Agrega cuatro tablas que solo se agregan (instructor_month_closes, instructor_close_orders, instructor_close_lines e instructor_payouts), sin llave foránea a auth.users y cerradas a la API, y las funciones para cerrar un mes, anotar o anular un pago y leer los saldos, más instr_my_payouts para Mis ventas. Redefine sales_course_rows, sales_tax_rows, admin_royalty_report y admin_action_group con la misma firma. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente y no borra datos. Su archivo no lleva comprobación al final, lo que hace lo revisa instructor_payouts_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

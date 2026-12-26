@@ -871,6 +871,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'default_privileges',
         'video_sweep',
         'course_deletion',
+        'instructor_payouts',
       ],
       functions: [
         'lesson-playback',
