@@ -503,6 +503,9 @@ alter table public.subscriptions enable trigger subscriptions_sync_founder_seat;
 commit;
 select pg_temp.is(pg_temp.seat_of(:'u02'), null, 'P3. Sin el disparador no debía haber lugar');
 \ir ../migrations/20261022000002_billing_plans.sql
+-- Repetirla regresa delete_my_account a su versión de antes. 20270209000001 la deja como en el proyecto real, con sus
+-- frenos de compras, para P7 y para las pruebas que siguen
+\ir ../migrations/20270209000001_account_erase_guards.sql
 select pg_temp.is(pg_temp.seat_of(:'u02'), 'confirmed', 'P3. El relleno debía confirmar el lugar del Fundador');
 update public.subscriptions set plan = 'monthly' where user_id = :'u02';
 -- La devolución completa del único cobro de un Fundador libera su lugar (8.5)
