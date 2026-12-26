@@ -1,7 +1,7 @@
 // Lo de los cursos para Descargar mis datos. Con un cliente de Supabase mínimo, solo con lo que usa la lectura
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetLessonProgressMemo } from '../catalog/lessonProgress';
+import { loadMyLessonProgress, resetLessonProgressMemo } from '../catalog/lessonProgress';
 import {
   COURSE_EXPORT_ROW_LIMIT,
   courseExportUnavailable,
@@ -325,7 +325,7 @@ describe('exportMyCourseData', () => {
     });
   });
 
-  it('las clases vistas salen de my_lesson_progress. Sin la función no falta nada, y si falla lo dice', async () => {
+  it('las clases vistas salen de my_lesson_progress, y si la función falla o no se encuentra lo dice', async () => {
     const { cloud, rpc } = stubCloud();
     await exportMyCourseData(cloud);
     expect(rpc).toHaveBeenCalledWith('my_lesson_progress');
@@ -344,6 +344,7 @@ describe('exportMyCourseData', () => {
     expect(fromOtherDevice.seenMarks).toEqual({ status: 'unavailable', reason: 'device' });
     // Las demás partes salen igual
     expect(fromOtherDevice.lessonProgress.status).toBe('included');
+    // La base ya tiene la función. Si no la encuentra fue algo pasajero, y el archivo no dice que no hay marcas
     const missing = stubCloud({
       my_lesson_progress: {
         data: null,
@@ -351,10 +352,30 @@ describe('exportMyCourseData', () => {
         status: 404,
       },
     });
-    expect((await exportMyCourseData(missing.cloud)).seenMarks).toEqual({
-      status: 'included',
-      data: [],
+    const withoutFunction = await exportMyCourseData(missing.cloud);
+    expect(withoutFunction.seenMarks).toEqual({ status: 'unavailable', reason: 'failed' });
+    expect(withoutFunction.lessonProgress.status).toBe('included');
+  });
+
+  it('las clases vistas se vuelven a pedir aunque una pantalla haya recordado hace poco que la función no contestó', async () => {
+    const flaky = stubCloud({
+      my_lesson_progress: {
+        data: null,
+        error: { code: 'PGRST202', message: 'recargando el esquema' },
+        status: 404,
+      },
     });
+    // La pantalla de la clase pidió el avance durante una recarga del esquema y lo recuerda unos minutos
+    expect(await loadMyLessonProgress(flaky.cloud)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await loadMyLessonProgress(flaky.cloud)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(flaky.rpc).toHaveBeenCalledTimes(1);
+    // Descargar mis datos vuelve a preguntar y trae las marcas
+    const { cloud, rpc } = stubCloud();
+    expect((await exportMyCourseData(cloud)).seenMarks).toEqual({
+      status: 'included',
+      data: [{ lessonId: LESSON_SEEN }],
+    });
+    expect(rpc).toHaveBeenCalledWith('my_lesson_progress');
   });
 
   it('sin sesión no pide nada y todas las partes faltan', async () => {

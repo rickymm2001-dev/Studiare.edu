@@ -261,12 +261,13 @@ async function exportStudentDates(
 }
 
 async function exportSeenMarks(cloud: SupabaseClient): Promise<CourseExportPart<SeenMarkExport[]>> {
-  const result = await loadMyLessonProgress(cloud);
+  // Pregunta aunque una pantalla haya visto hace poco que la función no contestaba. Ese recuerdo es para no preguntar
+  // en cada pantalla, y aquí callaría marcas que sí existen
+  const result = await loadMyLessonProgress(cloud, Date.now, { fresh: true });
   if (!result.ok) {
-    // Un servidor que todavía no tiene la función tampoco tiene marcas, así que no falta nada
-    return result.reason === 'unavailable'
-      ? { status: 'included', data: [] }
-      : unavailable(result.reason);
+    // La base ya tiene la función (20270121000009_lesson_seen_marks.sql). Si no la encuentra fue algo pasajero, como
+    // una recarga del esquema de PostgREST, así que el archivo dice que faltó esta parte y no que no hay marcas
+    return unavailable(result.reason === 'unavailable' ? 'failed' : result.reason);
   }
   const marks = [...result.progress.values()]
     .filter((entry) => entry.seenMarked)
