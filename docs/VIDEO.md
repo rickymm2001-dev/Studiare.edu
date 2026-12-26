@@ -12,6 +12,7 @@ Este documento explica cómo está armado el video, qué configura Ricardo y qu�
 - Las clases de muestra gratis (is_free_sample) siguen la misma regla de has_access, así que piden sesión
 - Quien administra la clase (instructor dueño y admin) la ve aunque esté en borrador. Su paso no cuenta como progreso
 - Si la clase solo tiene youtube_id (plan de respaldo del plan de pregrado, sección 4.1), la función devuelve modo youtube con la bandera fallback, detrás del mismo candado. La dirección es de youtube-nocookie.com. Desde la migración 20270121000009_lesson_seen_marks.sql ese modo también guarda progreso, con los avisos que el marco de YouTube manda a la página (sección 6)
+- Con el respaldo con YouTube prendido en el panel, también sale en modo youtube la parte que tiene Bunny y youtube_id (sección 14)
 
 ### Por qué una función de la base y no has_access directo
 
@@ -229,3 +230,16 @@ Migración 20270207000001_video_sweep.sql y función lesson-video-sweep, con les
 - Lo que queda suelto se limpia solo. Una subida cancelada o fallida que nunca llegó completa se borra en Bunny. Antes de borrar se le pregunta a Bunny y a la base. Un video completo, o uno que alguna clase usa o usó, nunca se borra solo. Si se borra una clase en borrador con una subida a medias, se pierde el registro y ese resto se quita a mano en Bunny
 - El tope y los tipos viven en platform_settings, clave lesson_video_policy. Empieza en 10 GB con mp4, m4v, mov, mkv, webm y avi. La página revisa antes de subir y el servidor antes de crear el video. El tamaño lo dice el navegador, así que quien modifique la página puede mentir, pero solo quien administra una clase puede subir
 - Con 10 GB hacen falta unos 4 megabits por segundo de subida para terminar dentro de las 6 horas
+
+## 14. Volver a YouTube sin tocar las clases
+
+Escrito el 25 de diciembre de 2026, con la migración 20270209000004_video_youtube_fallback.sql. La prueba gratis de Bunny termina el 1 de enero de 2027. Si Bunny falla o se queda sin saldo, las clases que ya pasaron a Bunny dejarían de verse, aunque su youtube_id siga guardado.
+
+- El administrador lo prende en Funciones y reglas, regla Respaldo de video con YouTube. Es la clave video_force_youtube de platform_settings, con un solo campo, enabled. Nace apagada y sin fila
+- Prendida, lesson_playback_grant entrega desde YouTube cada parte que tenga youtube_id, sin mandar el id de Bunny. La parte que solo tiene Bunny sigue en Bunny, porque no hay a dónde mandarla. Apagada, todo vuelve a Bunny
+- Lo que no cambia. Las revisiones de sesión, dispositivo activo, cuenta suspendida y acceso van igual y antes de leer la regla. lesson-playback ya atendía el modo youtube, así que no hay que volver a publicarla. lesson_assets no se toca
+- Lo que se pierde mientras está prendida. La dirección de YouTube no vence ni está atada al dominio de Studiare, así que quien la copie puede ver ese video fuera de la plataforma. La marca de agua de la página sigue encima del reproductor. Por eso el panel lo explica a la vista y pide una confirmación aparte al prenderla
+- Prenderla o apagarla deja un renglón setting_updated en la bitácora, con el sí o no de antes y de después. La bitácora de entregas (lesson_playback_log) anota youtube en cada entrega que salió así
+- Quien ya tenía una clase abierta sigue con el reproductor que cargó. El cambio se nota al cambiar de clase o de parte, o al recargar
+- Devoluciones. Lo que el alumno ve desde YouTube se guarda en lesson_progress igual que con Bunny (sección 6), y la regla del 10 por ciento lo cuenta, porque la parte sigue teniendo su video de Bunny. Las dos mediciones salen del navegador. Quien revisa una devolución ve en lesson_playback_log que esas entregas fueron por YouTube
+- Su prueba es supabase/tests/video_youtube_fallback_test.sql

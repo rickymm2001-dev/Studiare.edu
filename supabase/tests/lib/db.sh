@@ -260,7 +260,8 @@ pg_migrate() {
     20270206000001_royalty_taxes \
     20270203000005_default_privileges \
     20270207000001_video_sweep \
-    20270208000001_course_deletion; do
+    20270208000001_course_deletion \
+    20270209000004_video_youtube_fallback; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba
