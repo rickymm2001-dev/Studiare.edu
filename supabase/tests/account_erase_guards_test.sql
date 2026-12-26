@@ -346,10 +346,11 @@ begin
   foreach v_key in array array['pd', 'rf', 'dp', 'pc', 'mx', 'sx', 'sb', 'cs', 'ci', 'po', 'pk', 'own', 'ot'] loop
     v_erase := pg_temp.erase(v_key);
     v_blocker := pg_temp.blocker(v_key);
-    if v_blocker is distinct from case
+    -- El case va entre paréntesis porque PL/pgSQL corta la condición del if en el primer then
+    if v_blocker is distinct from (case
          when v_erase = 'FR002' then 'active_subscription'
          when v_erase = '42501' and v_key = 'own' then 'owner'
-         else v_erase end then
+         else v_erase end) then
       raise exception 'FALLA G6. Para % delete_my_account contesta % y my_account_delete_blocker %',
         v_key, v_erase, v_blocker;
     end if;
