@@ -3,15 +3,16 @@
 --
 -- El problema
 --   - delete_my_account quitaba la fila de auth.users con un solo freno, la suscripción del ENARM. orders,
---     course_checkouts, course_refund_requests e invoice_requests se van en cascada con la cuenta, y de las órdenes salen
---     en vivo las ventas, el saldo del instructor y las regalías. Si un alumno con compras pagadas eliminaba su cuenta, el
---     reporte de un mes ya cerrado bajaba hacia atrás. Con una ficha de OXXO o una transferencia en camino, el pago llegaba
---     después a una orden que ya no existía
+--     course_checkouts, course_refund_requests e invoice_requests se van en cascada con la cuenta, y con ellas el registro de
+--     la venta que leen los reportes, como el de regalías (20270206000001). Los libros de dinero y de créditos no tienen
+--     llave y se quedan, pero sin la orden a la que apuntan. Con un pago en camino, el aviso llegaba después a una orden
+--     que ya no existía
 --   - El panel ya frenaba los dos casos al eliminar una cuenta ajena (account_delete_blocker, has_paid_orders y
 --     has_open_order, de 20270118000003 y 20270122000006). La cuenta propia no
 --   - El correo de la cuenta se podía cambiar con la API de Supabase Auth aunque la pantalla siga apagada con la bandera
 --     accountEmailChange. Solo se copiaba a private_accounts (20270116000901) y dejaba la alerta account_email_changed
---     (20270203000002). Con un correo nuevo se evaden la huella de una sanción y la lápida de atribución
+--     (20270203000002). El servidor todavía no sigue el cambio completo, porque el cliente de Stripe, las invitaciones y
+--     la atribución se quedan con el correo viejo (src/features/admin/settings/flagCatalog.ts)
 --
 -- Qué cambia
 --   - delete_my_account (redefinida, misma firma y mismos permisos). Los pasos que quitan la cuenta son los mismos de
@@ -31,7 +32,7 @@
 --
 -- Reglas del disparador
 --   - Nunca frena otra actualización. Entrar (last_sign_in_at), los metadatos, confirmar el correo, recuperar la contraseña,
---     entrar con Google y limpiar email_change pasan igual. Tampoco frena a una cuenta que todavía no tenía correo, porque
+--     entrar con Google sin cambiar el correo y limpiar email_change pasan igual. Tampoco frena a una cuenta que todavía no tenía correo, porque
 --     quitarle el correo a una cuenta que sí tenía también cuenta como cambio
 --   - Tampoco frena el borrado suave de Supabase Auth, que le cambia el correo a la cuenta al ponerle deleted_at
 --   - Mayúsculas y espacios no cuentan como cambio, igual que la huella del correo (attribution_email_hash)
@@ -56,6 +57,9 @@
 --   - Si 20261022000002 o supabase/manual/ejecutar-en-sql-editor.sql se vuelven a correr, después va esta, porque traen la
 --     versión anterior de delete_my_account
 --   - Va después de 20270208000001. Trae sus permisos escritos (20270203000005)
+--   - Con la bandera apagada también se frena el cambio de correo desde el panel de Supabase o con la llave de servicio,
+--     porque pasan por la misma fila. Para eso está la salida del equipo. Un cambio pedido con la bandera prendida que se
+--     confirma ya apagada también se frena
 --   - Fallas. FR003 y FR004 de delete_my_account, que la app traduce (src/data/cloud/privacy.ts). 42501 con el hint
 --     email_change_disabled del disparador, que GoTrue contesta como un error de la base
 --
