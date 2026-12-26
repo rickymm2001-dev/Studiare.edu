@@ -120,6 +120,10 @@ pg_migrate() {
   # sales_royalty_rows, admin_sales_by_instructor e instr_earnings_by_month a su versión con el IVA adentro
   # 20270205000001_student_dates va después de 20270121000005, que al repetirse regresa admin_panel_flags a la lista sin
   # studentDates, y al final de todo, porque lee las sanciones y los accesos
+  # 20270209000002_instructor_panel_closing va después de 20261217000001, 20261224000001, 20270106000001,
+  # 20270118000003, 20270122000001 y 20270202000001, que al repetirse regresan quiz_for_attempt, instr_delete_quiz, las
+  # tres de la transcripción del instructor, instr_delete, quiz_user_can_take y las tres del cambio de video a su versión
+  # anterior, la que contaba los intentos del equipo, no marcaba la transcripción ni sumaba las partes
   for name in \
     20261017000001_avatar_changed_at \
     20261018000001_party_cloud \
@@ -240,7 +244,7 @@ pg_migrate() {
   psql_run -f "$here/../manual/ejecutar-en-sql-editor.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
-  # Las dieciséis del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
+  # Las diecisiete del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
   # docs/DESPLIEGUE.md). Van por su número, menos 20270203000005, que va después de 20270206000001. Van después de los
   # archivos manuales porque ejecutar-en-sql-editor.sql trae report_client_error en su versión anterior y la regresaría.
   # scripts/deploy/coverage.test.ts revisa que esta lista y la de a2 sean iguales
@@ -260,7 +264,8 @@ pg_migrate() {
     20270206000001_royalty_taxes \
     20270203000005_default_privileges \
     20270207000001_video_sweep \
-    20270208000001_course_deletion; do
+    20270208000001_course_deletion \
+    20270209000002_instructor_panel_closing; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba

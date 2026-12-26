@@ -298,6 +298,11 @@ psql_run -f "$here/course_deletion_test.sql"
 # que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
 # que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
 psql_run -f "$here/royalty_taxes_test.sql"
+# Cierre del panel del instructor (20270209000002_instructor_panel_closing.sql). Borrar un borrador que probó el equipo,
+# el cuestionario sin tiempo que se escondió a medio intento y la apertura que lo deja enviar, sus permisos y repetirla. La
+# transcripción y la duración al cambiar un video van en video_swap_test.sql. Va antes de access_devices_test.sql, que
+# prende la regla del dispositivo. Prefijo g4c y se deshace entera
+psql_run -f "$here/instructor_panel_closing_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
