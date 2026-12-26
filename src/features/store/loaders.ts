@@ -60,6 +60,24 @@ export async function cloudOrLoad(): Promise<SupabaseClient | null> {
   return getCloud() ?? (await loadCloud());
 }
 
+/**
+ * El cliente de la nube solo si hay una sesión abierta. Las funciones de la cuenta (my_access, my_course_lessons,
+ * my_removed_courses y las demás que leen lo del alumno) contestan 28000 sin sesión, y el navegador deja ese 401 en rojo
+ * en la consola de quien solo mira la tienda. Sin sesión el cargador contesta lo mismo sin llamar. Si la sesión no se
+ * puede leer, la función decide, como antes
+ */
+export async function cloudWithSession(): Promise<SupabaseClient | null> {
+  const cloud = await cloudOrLoad();
+  if (!cloud) return null;
+  try {
+    const { data, error } = await cloud.auth.getSession();
+    if (error) return cloud;
+    return data.session ? cloud : null;
+  } catch {
+    return cloud;
+  }
+}
+
 export type LoadCatalog = () => Promise<StoreCatalogResult>;
 export type LoadAccess = () => Promise<MyAccessResult>;
 export type LoadCourseLessons = () => Promise<MyCourseLessonsResult>;
@@ -73,7 +91,7 @@ export type DownloadFile = (assetId: string) => Promise<DownloadResult>;
 export type LoadRemovedCourses = () => Promise<ReadonlySet<string>>;
 
 export const defaultLoadRemovedCourses: LoadRemovedCourses = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyRemovedCourses(cloud) : new Set();
 };
 export const defaultLoadCatalog: LoadCatalog = async () => {
@@ -81,11 +99,11 @@ export const defaultLoadCatalog: LoadCatalog = async () => {
   return cloud ? loadStoreCatalog(cloud) : { ok: false, reason: 'failed' };
 };
 export const defaultLoadAccess: LoadAccess = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyAccess(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadCourseLessons: LoadCourseLessons = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyCourseLessons(cloud) : { ok: false, reason: 'unauthorized' };
 };
 /** Pone o quita la marca de clase vista del alumno */
@@ -97,17 +115,17 @@ export const defaultSetLessonSeen = async (
   return cloud ? setLessonSeen(cloud, lessonId, seen) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadExpiredAccess: LoadExpiredAccess = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyExpiredAccess(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadOrders: LoadOrders = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyOrders(cloud) : { ok: false, reason: 'unauthorized' };
 };
 /** El enlace a la ficha de OXXO o a los datos de SPEI de cada compra pendiente. Las compras con carrito no lo guardan */
 export type LoadPaymentInstructions = () => Promise<PaymentInstructionsResult>;
 export const defaultLoadPaymentInstructions: LoadPaymentInstructions = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyPaymentInstructions(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadMaterials: LoadMaterials = async (lessonId) => {
@@ -124,7 +142,7 @@ export type LoadRefunds = () => Promise<MyCourseRefundsResult>;
 export type RequestRefund = (orderId: string, reason: string) => Promise<RequestRefundResult>;
 
 export const defaultLoadRefunds: LoadRefunds = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyCourseRefunds(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultRequestRefund: RequestRefund = async (orderId, reason) => {
@@ -149,7 +167,7 @@ export const defaultLoadPublicReviews: LoadPublicReviews = async (subjectId) => 
   return cloud ? loadPublicReviews(cloud, subjectId) : { ok: false, reason: 'failed' };
 };
 export const defaultLoadMyReview: LoadMyReview = async (subjectId) => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyReview(cloud, subjectId) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultSaveReview: SaveReview = async (subjectId, rating, body) => {
@@ -157,7 +175,7 @@ export const defaultSaveReview: SaveReview = async (subjectId, rating, body) => 
   return cloud ? saveReview(cloud, subjectId, rating, body) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultLoadBookingLinks: LoadBookingLinks = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadBookingLinks(cloud) : { ok: false, reason: 'unauthorized' };
 };
 
@@ -175,7 +193,7 @@ export const defaultLoadPlanOffers: LoadPlanOffers = async () => {
   return cloud ? loadPlanOffers(cloud) : { ok: false };
 };
 export const defaultLoadMyPlan: LoadMyPlan = async () => {
-  const cloud = await cloudOrLoad();
+  const cloud = await cloudWithSession();
   return cloud ? loadMyPlan(cloud) : { ok: false, reason: 'unauthorized' };
 };
 export const defaultStartPlanCheckout: StartPlanCheckout = async (productId, billing) => {
