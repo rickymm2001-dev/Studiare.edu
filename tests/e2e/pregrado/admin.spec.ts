@@ -14,7 +14,7 @@ import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { pushAlert } from './support/courseServer';
-import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
+import { ADMIN, expect, setFlags, signIn, STUDENT, test } from './support/fixtures';
 import { chooseSection } from './support/panelMenu';
 import { TEST_PEOPLE } from './support/peopleServer';
 
@@ -640,13 +640,28 @@ test.describe('tablero de administración', () => {
     await expect(page.getByText(board.nothing)).toBeVisible();
   });
 
-  test('las direcciones que había antes llevan a su apartado', async ({ page }) => {
+  test('las direcciones que había antes llevan a su apartado', async ({ page, cloud }) => {
+    // Reseñas y Blog salen con su bandera, apagada en este build y en el servidor simulado. Apagada, el apartado no existe
+    // y su dirección sigue a Inicio, así que se prenden para que cada dirección vieja tenga a dónde llegar
+    await setFlags(page, cloud, { courseCart: true, courseReviews: true, blog: true });
     for (const [old, now] of Object.entries(MOVED_PANELS)) {
       if (!old.startsWith('/admin')) continue;
       await page.goto(old);
       await expect(page).toHaveURL(new RegExp(`${now}$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Con el título puesto el marco ya decidió a dónde va la dirección. Sigue en el apartado y no siguió a Inicio
+      await expect(page).toHaveURL(new RegExp(`${now}$`));
     }
+  });
+
+  test('la dirección vieja de un apartado apagado lleva a Inicio', async ({ page }) => {
+    // Sin courseReviews, que este build y el servidor simulado tienen apagada, Reseñas no existe
+    await page.goto('/admin/cursos/resenas');
+    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${paths.admin}$`));
+    await expect(
+      page.getByRole('link', { name: board.panels.reviews.title, exact: true }),
+    ).toHaveCount(0);
   });
 });
 
