@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Si la persona ya empezó a usar la pantalla abierta (nuevo-banderas-primera-visita). Escribir, elegir o tocar un control
-// cuenta, también en un diálogo fuera del contenido. Leer, tocar texto o desplazarse con el teclado no. Vuelve a cero al
-// cambiar de pantalla
+// cuenta, también en un diálogo fuera del contenido. Leer, tocar texto o desplazarse con el teclado o con el dedo no,
+// aunque el dedo empiece sobre un botón. Vuelve a cero al cambiar de pantalla
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createPortal } from 'react-dom';
@@ -45,6 +45,28 @@ describe('pantalla en uso', () => {
     expect(state()).toHaveTextContent('sin usar');
     await userEvent.click(screen.getByText('Un párrafo para leer'));
     fireEvent.keyDown(document.body, { key: 'PageDown' });
+    expect(state()).toHaveTextContent('sin usar');
+  });
+
+  it('desplazarse con el dedo desde un botón no cuenta, y tocarlo sí, con su clic', () => {
+    render(<Probe pathname="/cursos" />);
+    const card = screen.getByRole('radio', { name: 'Tarjeta' });
+    // El navegador da pointerdown con el dedo sobre el botón y cancela el gesto al ver que es desplazarse, sin clic
+    fireEvent.pointerDown(card, { pointerType: 'touch' });
+    fireEvent.pointerCancel(card, { pointerType: 'touch' });
+    expect(state()).toHaveTextContent('sin usar');
+    fireEvent.pointerDown(card, { pointerType: 'touch' });
+    fireEvent.pointerUp(card, { pointerType: 'touch' });
+    fireEvent.click(card);
+    expect(state()).toHaveTextContent('en uso');
+  });
+
+  it('pasar con Tab por un botón no cuenta', () => {
+    render(<Probe pathname="/cursos" />);
+    const card = screen.getByRole('radio', { name: 'Tarjeta' });
+    card.focus();
+    fireEvent.keyDown(card, { key: 'Tab' });
+    fireEvent.keyDown(card, { key: 'Shift' });
     expect(state()).toHaveTextContent('sin usar');
   });
 

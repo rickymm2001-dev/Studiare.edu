@@ -86,9 +86,10 @@ describe.runIf(isPregradoBuild())('primera copia de banderas en el marco', () =>
     expect(screen.queryByText(t.configUpdate.title)).toBeNull();
   });
 
-  it('un formulario a medias en otra pantalla conserva lo que ya se escribió', async () => {
+  it('un formulario a medias en otra pantalla conserva lo que ya se escribió, y la que sigue abre con la copia', async () => {
     // Como el cupón del carrito, la reseña de egresados o el pago. Aquí, editar el perfil
-    app = await renderApp(SCREENS.settings.path);
+    const rendered = await renderApp(SCREENS.settings.path);
+    app = rendered;
     await userEvent.click(
       await screen.findByRole('button', { name: screensText.settingsPage.profile.edit }, WAIT),
     );
@@ -97,6 +98,21 @@ describe.runIf(isPregradoBuild())('primera copia de banderas en el marco', () =>
     await userEvent.type(alias, 'Ana con cambios');
     firstCopyArrives({ courseCart: true, blog: true });
     expect(screen.getByLabelText(screensText.onboarding.alias)).toHaveValue('Ana con cambios');
+    expect(screen.queryByText(t.configUpdate.title)).toBeNull();
+
+    // Al cambiar de pantalla se aplica lo pendiente. Quien sale sin guardar llega a la tienda con el carrito de la copia
+    await act(() => rendered.router.navigate(shellNavText.paths.catalog));
+    const warning = await screen.findByRole(
+      'alertdialog',
+      { name: screensText.settingsPage.unsaved.title },
+      WAIT,
+    );
+    await userEvent.click(
+      within(warning).getByRole('button', { name: screensText.settingsPage.unsaved.leave }),
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
+    }, WAIT);
     expect(screen.queryByText(t.configUpdate.title)).toBeNull();
   });
 });

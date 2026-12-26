@@ -1,8 +1,8 @@
 // Si la persona ya empezó a usar la pantalla abierta. Cuenta desde que llega a la dirección y vuelve a cero al cambiar de
 // pantalla. Usarla es escribir, elegir o tocar un campo, un botón o una opción, también en un diálogo de la pantalla, que
-// vive fuera del contenido. Leer o desplazarse no cuenta. El marco lo usa para no volver a montar la pantalla cuando llega
-// la primera copia de banderas del servidor, que borraría lo que ya se escribió o eligió en un formulario
-// (nuevo-banderas-primera-visita)
+// vive fuera del contenido. Leer o desplazarse no cuenta, tampoco con el dedo o con el teclado. El marco lo usa para no
+// volver a montar la pantalla cuando llega la primera copia de banderas del servidor, que borraría lo que ya se escribió
+// o eligió en un formulario (nuevo-banderas-primera-visita)
 import { useEffect, useState } from 'react';
 
 /** Los controles de una pantalla. Los botones cubren también las opciones de Radix y los segmentos */
@@ -18,8 +18,22 @@ const CONTROL_SELECTOR = [
   '[role="textbox"]',
 ].join(', ');
 
-/** Tocar, teclear y escribir. El de escribir alcanza también lo que se pega con el mouse o llena el navegador */
-const USE_EVENTS = ['pointerdown', 'keydown', 'input'] as const;
+/** Tocar o dar clic, teclear y escribir. El de escribir alcanza también lo que se pega con el mouse o llena el navegador */
+const USE_EVENTS = ['pointerdown', 'click', 'keydown', 'input'] as const;
+
+/** Teclas que solo mueven el foco o acompañan a otra. Las flechas sí cuentan, porque cambian la opción de un grupo */
+const FOCUS_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta']);
+
+/** Lo que no es usar aunque caiga en un control. Desplazarse con el dedo o la pluma empieza sobre lo que haya debajo,
+ * un botón o una pestaña, y el navegador lo cancela después. Un toque de verdad termina en clic y cuenta ahí, porque
+ * desplazarse nunca da clic. Con el teclado, pasar de un control a otro tampoco es usarlo */
+function isPassing(event: Event): boolean {
+  if (event.type === 'pointerdown') {
+    const { pointerType } = event as PointerEvent;
+    return pointerType === 'touch' || pointerType === 'pen';
+  }
+  return event.type === 'keydown' && FOCUS_KEYS.has((event as KeyboardEvent).key);
+}
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(CONTROL_SELECTOR) !== null;
@@ -31,7 +45,7 @@ export function useScreenInUse(pathname: string): boolean {
   if (use.pathname !== pathname) setUse({ pathname, inUse: false });
   useEffect(() => {
     const mark = (event: Event) => {
-      if (!isControl(event.target)) return;
+      if (isPassing(event) || !isControl(event.target)) return;
       setUse((current) => (current.inUse ? current : { ...current, inUse: true }));
     };
     // En la fase de captura, para que un control que detiene el evento no lo esconda
