@@ -5,6 +5,7 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { longDate } from '@/features/billing/planState';
 import { PurchasePanel } from '@/features/purchase/PurchasePanel';
 import { tourScreenOfPath } from '@/features/tour/anchors';
@@ -19,6 +20,7 @@ import { SignInToBuy } from '../catalog/BuyPanel';
 import { useSignedOut } from '../catalog/useSignedOut';
 import type { LessonPage } from '../store/lessonView';
 import { blockPath, lessonPath, subjectPath } from '../store/paths';
+import { LessonCartBuy } from './LessonCartBuy';
 
 const text = contentLaneText.lesson;
 const store = contentLaneText.store;
@@ -208,14 +210,24 @@ export function NoAccessIntro({ page, className }: { page: LessonPage; className
 }
 
 /**
- * La compra de la clase sola, con la compra directa de siempre (PurchasePanel) y las mismas piezas que BuyPanel del
- * catálogo. Sin sesión invita a crear la cuenta o a entrar y regresa a la clase. Una clase sin oferta lo dice
+ * La compra de la clase sola. Con el carrito prendido se agrega al carrito y se paga ahí, con el cupón y los créditos
+ * del alumno (LessonCartBuy). Con el carrito apagado queda la compra directa de siempre (PurchasePanel). Sin sesión
+ * invita a crear la cuenta o a entrar y regresa a la clase, como BuyPanel del catálogo. Una clase sin oferta lo dice
  */
-function LessonAlone({ page }: { page: LessonPage }) {
+function LessonAlone({ page, cartEnabled }: { page: LessonPage; cartEnabled: boolean }) {
   const signedOut = useSignedOut();
   if (!page.lessonOffer) return <p className="text-sm text-fg-muted">{text.notForSale}</p>;
   if (signedOut) {
     return <SignInToBuy returnTo={lessonPath(page.id)} priceMxn={page.lessonOffer.priceMxn} />;
+  }
+  if (cartEnabled) {
+    return (
+      <LessonCartBuy
+        productId={page.lessonOffer.productId}
+        title={page.title}
+        priceMxn={page.lessonOffer.priceMxn}
+      />
+    );
   }
   return (
     <PurchasePanel
@@ -228,13 +240,20 @@ function LessonAlone({ page }: { page: LessonPage }) {
 
 /**
  * Lo que se puede comprar desde una clase con candado. La clase sola, si tiene precio, y el botón que lleva a la
- * ficha del curso, donde están la unidad, el curso completo y el carrito. El carrito no se repite aquí. Si ni la
- * unidad ni el curso están a la venta el botón no sale, porque en la ficha no habría nada que comprar
+ * ficha del curso, donde están la unidad y el curso completo. Si ni la unidad ni el curso están a la venta el botón no
+ * sale, porque en la ficha no habría nada que comprar
  */
-export function LessonPurchase({ page }: { page: LessonPage }) {
+export function LessonPurchase({
+  page,
+  cartEnabled = isFeatureEnabled('courseCart'),
+}: {
+  page: LessonPage;
+  /** Si el carrito está prendido (bandera courseCart). Se inyecta en pruebas */
+  cartEnabled?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4">
-      <LessonAlone page={page} />
+      <LessonAlone page={page} cartEnabled={cartEnabled} />
       {courseForSale(page) ? (
         <Button asChild variant={page.lessonOffer ? 'secondary' : 'primary'} className="self-start">
           <Link to={blockPath(page.subjectSlug, page.blockSlug)}>{text.seeCourse}</Link>

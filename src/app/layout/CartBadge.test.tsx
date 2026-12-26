@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// El contador del carrito en la barra superior. Sale solo con la bandera prendida y con cursos juntados, y no trae zod
+// El contador del carrito en la barra superior. Sale solo con la bandera prendida y con productos juntados, y no trae zod
 // ni la nube ni los textos de las pantallas al JavaScript inicial
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -40,7 +40,13 @@ describe('CartBadge', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('cuenta los cursos, con su nombre accesible, y sigue al carrito', () => {
+  it('el nombre accesible cuenta productos, no cursos, porque también hay unidades y clases sueltas', () => {
+    expect(shellNavText.cart.label(1)).toBe('Carrito, 1 producto');
+    expect(shellNavText.cart.label(2)).toBe('Carrito, 2 productos');
+    expect(shellNavText.cart.label(10)).toBe('Carrito, 10 productos');
+  });
+
+  it('cuenta los productos, con su nombre accesible, y sigue al carrito', () => {
     flagOn();
     addToCart(A);
     mount(<CartBadge />);

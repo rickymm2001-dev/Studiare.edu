@@ -36,10 +36,11 @@ export const shellNavText = {
     collapse: 'Abatir el menú',
     expand: 'Abrir el menú',
   },
-  // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts
+  // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts. Cuenta
+  // productos, porque en el carrito hay cursos completos, unidades y clases sueltas
   cart: {
     label: (count: number) =>
-      count === 1 ? 'Carrito, 1 curso' : `Carrito, ${String(count)} cursos`,
+      count === 1 ? 'Carrito, 1 producto' : `Carrito, ${String(count)} productos`,
   },
   // El pie de la app en pregrado (AppFooter). Los nombres del aviso y de los términos salen de legal.ts
   footer: {

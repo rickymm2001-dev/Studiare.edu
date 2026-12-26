@@ -76,28 +76,54 @@ export interface BundleSaving {
 const toCents = (mxn: number): number => Math.round(mxn * 100);
 
 /**
+ * Cómo sale un paquete frente a sus partes. Separa dos casos que no son lo mismo
+ * - unavailable. No hay comparación pareja, porque el paquete no se vende, no hay partes o alguna parte no se vende suelta
+ * - none. Sí hay comparación y el paquete no sale más barato. Comprar por partes cuesta lo mismo o menos
+ * - saving. El paquete sale más barato que sus partes
+ */
+export type BundleComparison =
+  { kind: 'unavailable' } | { kind: 'none' } | { kind: 'saving'; saving: BundleSaving };
+
+/** Compara un paquete con sus partes. Suma en centavos */
+export function compareBundle(
+  bundleMxn: number | null | undefined,
+  partsMxn: readonly (number | null | undefined)[],
+): BundleComparison {
+  if (typeof bundleMxn !== 'number' || !Number.isFinite(bundleMxn) || bundleMxn <= 0) {
+    return { kind: 'unavailable' };
+  }
+  if (partsMxn.length === 0) return { kind: 'unavailable' };
+  let separate = 0;
+  for (const part of partsMxn) {
+    if (typeof part !== 'number' || !Number.isFinite(part) || part <= 0) {
+      return { kind: 'unavailable' };
+    }
+    separate += toCents(part);
+  }
+  const saved = separate - toCents(bundleMxn);
+  if (saved <= 0) return { kind: 'none' };
+  return {
+    kind: 'saving',
+    saving: {
+      separateMxn: separate / 100,
+      savedMxn: saved / 100,
+      percent: Math.floor((100 * saved) / separate),
+      parts: partsMxn.length,
+    },
+  };
+}
+
+/**
  * El ahorro de un paquete frente a sus partes. null si el paquete no se vende, si no hay partes, si alguna parte no se
- * vende suelta (la comparación no sería pareja) o si el paquete no sale más barato. Suma en centavos
+ * vende suelta (la comparación no sería pareja) o si el paquete no sale más barato. Para saber cuál de esos casos fue,
+ * compareBundle
  */
 export function bundleSaving(
   bundleMxn: number | null | undefined,
   partsMxn: readonly (number | null | undefined)[],
 ): BundleSaving | null {
-  if (typeof bundleMxn !== 'number' || !Number.isFinite(bundleMxn) || bundleMxn <= 0) return null;
-  if (partsMxn.length === 0) return null;
-  let separate = 0;
-  for (const part of partsMxn) {
-    if (typeof part !== 'number' || !Number.isFinite(part) || part <= 0) return null;
-    separate += toCents(part);
-  }
-  const saved = separate - toCents(bundleMxn);
-  if (saved <= 0) return null;
-  return {
-    separateMxn: separate / 100,
-    savedMxn: saved / 100,
-    percent: Math.floor((100 * saved) / separate),
-    parts: partsMxn.length,
-  };
+  const result = compareBundle(bundleMxn, partsMxn);
+  return result.kind === 'saving' ? result.saving : null;
 }
 
 interface PricedOffer {
@@ -121,7 +147,15 @@ export interface CourseSaving extends BundleSaving {
 /**
  * Lo que se ahorra con el curso completo. Primero contra comprar clase por clase. Las clases de muestra se ven gratis,
  * así que no cuentan como gasto. Si alguna clase no se vende suelta se compara contra las unidades que traen clases.
- * null si ninguna de las dos comparaciones se puede hacer pareja o si el curso no sale más barato
+ *
+ * Que una clase no se venda suelta no es lo mismo que no haya ahorro. Si las clases sí se venden todas y juntas salen
+ * igual o más baratas que el curso, no hay ahorro que decir, aunque las unidades salgan más caras. Antes ese caso caía
+ * a la comparación por unidades y la ficha prometía un ahorro que el alumno no tenía, porque comprar clase por clase le
+ * salía más barato. Lo mismo al revés. Si las unidades se venden todas y salen igual o más baratas, tampoco se dice
+ * nada frente a las clases.
+ *
+ * null si ninguna de las dos comparaciones se puede hacer pareja o si el curso no sale más barato que alguna forma de
+ * comprarlo por partes que sí existe
  */
 export function courseSaving(subject: CourseSavingShape): CourseSaving | null {
   if (!subject.offer) return null;
@@ -129,15 +163,17 @@ export function courseSaving(subject: CourseSavingShape): CourseSaving | null {
   const paidLessons = subject.blocks.flatMap((block) =>
     block.lessons.filter((lesson) => !lesson.isFreeSample),
   );
-  const byLesson = bundleSaving(
+  const byLesson = compareBundle(
     price,
     paidLessons.map((lesson) => lesson.offer?.priceMxn ?? null),
   );
-  if (byLesson) return { ...byLesson, basis: 'lessons' };
   const units = subject.blocks.filter((block) => block.lessons.length > 0);
-  const byUnit = bundleSaving(
+  const byUnit = compareBundle(
     price,
     units.map((block) => block.offer?.priceMxn ?? null),
   );
-  return byUnit ? { ...byUnit, basis: 'units' } : null;
+  if (byLesson.kind === 'none' || byUnit.kind === 'none') return null;
+  if (byLesson.kind === 'saving') return { ...byLesson.saving, basis: 'lessons' };
+  if (byUnit.kind === 'saving') return { ...byUnit.saving, basis: 'units' };
+  return null;
 }

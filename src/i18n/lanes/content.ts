@@ -141,6 +141,11 @@ export const contentLaneText = {
     noAccessBodyCourseOnly: 'Se abre con su unidad o con el curso completo.',
     noAccessBodyNotForSale: 'Todavía no está a la venta.',
     seeCourse: 'Ver el curso y comprar',
+    /**
+     * Con el carrito prendido la clase sola se compra con el carrito, donde se aplican el cupón y los créditos. Va
+     * arriba de Agregar al carrito
+     */
+    cartIntro: 'Agrégala a tu carrito y paga desde ahí, donde puedes usar un cupón o tus créditos.',
     breadcrumbLabel: 'Dónde estás',
     backToBlock: 'Volver a la unidad',
     buyBlock: (title: string) => `Comprar la unidad, ${title}`,

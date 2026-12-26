@@ -88,7 +88,7 @@ const itemOf = (title: string) =>
     .find((link) => link.querySelector('span')?.textContent === title) as HTMLElement;
 
 describe('Tienda de cursos, encabezado', () => {
-  it('lleva el título, el texto y Pago seguro con Acceso inmediato, con iconos y sin emojis', async () => {
+  it('lleva el título, el texto y Pago seguro con el acceso al confirmarse el pago, con iconos y sin emojis', async () => {
     open();
     expect(await screen.findByRole('heading', { level: 1, name: text.title })).toBeVisible();
     expect(screen.getByText(text.lead)).toBeVisible();
@@ -97,6 +97,8 @@ describe('Tienda de cursos, encabezado', () => {
     expect(secure.querySelector('svg')).not.toBeNull();
     expect(instant.querySelector('svg')).not.toBeNull();
     expect(document.body.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+    // Con OXXO o SPEI el acceso espera al pago, así que el catálogo no promete acceso inmediato
+    expect(document.body.textContent).not.toMatch(/inmediato/i);
   });
 
   it('el título, el texto y luego el buscador, el conteo y el orden, antes de la lista y de la ficha', async () => {
