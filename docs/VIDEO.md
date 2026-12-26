@@ -7,7 +7,7 @@ Este documento explica cómo está armado el video, qué configura Ricardo y qu�
 - El alumno abre una clase. La app llama a la función lesson-playback con el id de la clase y la parte, y manda el token de su sesión
 - lesson-playback comprueba el token con Supabase Auth y llama a la función de la base lesson_playback_grant con ese mismo token, no con una llave de servicio. Así auth.uid() de la base es la persona verificada
 - lesson_playback_grant revisa tres cosas en orden. Que el dispositivo sea el activo (is_active_device), que la persona tenga acceso vigente (has_access) o administre esa clase (can_manage_lesson), y que la clase tenga video en esa parte
-- Solo si las tres pasan, la base devuelve el id del video de Bunny, el correo y un código opaco para la marca de agua. La función arma entonces la dirección del reproductor con token y vencimiento de 5 minutos. Esa dirección es lo único que llega al navegador
+- Solo si las tres pasan, la base devuelve el id del video de Bunny, el correo y un código opaco para la marca de agua. La función arma entonces la dirección del reproductor con token y un vencimiento que cubre la parte completa (sección 7, Vencimiento de la dirección). Esa dirección es lo único que llega al navegador
 - Sin acceso, sin dispositivo activo o sin sesión, la respuesta trae solo la razón (no_access, device, no_video o unauthorized). No lleva el id del video ni ninguna dirección. Una clase que no existe contesta igual que una sin acceso, para que nadie adivine ids
 - Las clases de muestra gratis (is_free_sample) siguen la misma regla de has_access, así que piden sesión
 - Quien administra la clase (instructor dueño y admin) la ve aunque esté en borrador. Su paso no cuenta como progreso
@@ -115,9 +115,17 @@ Se hace en cuanto exista la cuenta y antes de pasar el primer video. Documentaci
 
 Lo que ya hace el código
 
-- La dirección del reproductor sale firmada del servidor, vence a los 5 minutos y solo se arma después de que la base confirma sesión, dispositivo activo y acceso vigente
+- La dirección del reproductor sale firmada del servidor, vence cuando termina la parte más un margen y solo se arma después de que la base confirma sesión, dispositivo activo y acceso vigente
 - Sin acceso, la respuesta trae solo la razón. El id del video no viaja en la tienda, en el temario ni en los paneles
 - La dirección firmada sí lleva el id dentro, porque así funciona el reproductor de Bunny. Por eso hacen falta los candados del panel. Con ellos, el id solo no sirve para nada
+
+Vencimiento de la dirección
+
+- La página no renueva la dirección a media clase. El marco del reproductor es de otro origen, no deja ver un 403 y recargarlo interrumpe. Solo pide otra al cambiar de clase o de parte, o al recargar
+- Por eso la dirección vale lo que dura la parte más 30 minutos de margen para pausas, con un piso de 15 minutos y un tope de 6 horas (playbackTtlSeconds en supabase/functions/_shared/video.ts). Si la parte todavía no tiene duración guardada, vale el tope
+- Antes eran 5 minutos fijos y una clase larga podía cortarse si Bunny revisa la firma después de abrir el reproductor. Eso sigue sin verificar con la cuenta real (punto 4)
+- Lo que limita el reuso de una dirección copiada no es su vida corta sino los candados de abajo. Allowed domains, que solo deja cargar el marco desde el dominio de la app, y que la firma es de un solo video
+- El cambio vive en la Edge Function lesson-playback. Se nota hasta volver a publicarla, y no pide migración
 
 Lo que se prende en el panel de Bunny. Los puntos A a F son obligatorios. El token del reproductor solo protege la página del reproductor. Sin ellos, quien tenga el id de un video puede bajarlo directo de la red de Bunny
 
@@ -141,7 +149,7 @@ Puntos de comprobación con la cuenta real
 1. Crear la biblioteca y copiar los tres valores a los secretos de las Edge Functions
 2. Firma en el reproductor incrustado con el plan básico. Activar Embed view token authentication en Security. Abrir una dirección armada por lesson-playback y comprobar que carga, y que la misma dirección con el token alterado o vencida da 403. Si el plan básico no acepta firma, queda abierto el plan de respaldo. Se vigila con el origen permitido de la biblioteca (Allowed domains) y se dice así a Ricardo
 3. Host del reproductor. La documentación vigente da player.mediadelivery.net. Si el reproductor real usa otro host, hay que cambiar BUNNY_EMBED_HOST en video.ts y la política de seguridad
-4. Vencimiento. Comprobar que una dirección que vence a mitad de una clase no corta la reproducción en curso, y que recargar después del vencimiento pide una nueva. Anotar también hasta cuándo se sigue viendo con los avisos de avance bloqueados
+4. Vencimiento. Con una clase real de más de 10 minutos, abrirla y esperar más de 5 minutos sin darle play, reproducir, pausar 6 minutos, adelantar y seguir hasta el final. No debe cortarse. Comprobar también que recargar la página pide una dirección nueva. Para ver que una vencida da 403 (punto 2) hay que esperar lo que dura la parte más 30 minutos, o firmar una a mano con un vencimiento corto. Anotar hasta cuándo se sigue viendo con los avisos de avance bloqueados
 5. Player.js. Comprobar con la clase de prueba que el marco manda ready, play, pause, ended y timeupdate con segundos y duración, y que setCurrentTime funciona para reanudar. Si no los manda en el plan básico, no habrá progreso y B2 no puede usar la regla del 10 por ciento
 6. Subida directa. Desde un navegador real, con el panel de D1 o una página de prueba, crear el video con lesson-video-upload y subirlo con TUS al endpoint video.bunnycdn.com. Comprobar que el navegador puede llamar a ese origen (CORS), que Bunny devuelve la ubicación de la subida y el avance por partes, que reanuda tras cortar la red, y que el video aparece en la biblioteca y se codifica
 7. Cambio de video. Subir uno a una clase con YouTube y comprobar que la clase sigue en YouTube mientras Bunny procesa, y que cambia sola al terminar
@@ -160,7 +168,7 @@ Puntos de comprobación con la cuenta real
 - Que Bunny deje seguir una subida cortada con una firma nueva de la misma duración, y que las respuestas HEAD traigan Upload-Offset visible para el navegador. Sin ese encabezado no se puede seguir y la página lo dice
 - Que un video a medias se pueda borrar por su API. Si contesta otra cosa, se vuelve a intentar
 - CORS del endpoint de subida TUS desde el navegador, y el encabezado de ubicación de la creación. El cliente TUS es propio y mínimo. Si falla, la alternativa es la librería tus-js-client, con el mismo contrato de lesson-video-upload
-- El vencimiento de 5 minutos frente a una reproducción larga
+- Que una reproducción larga, con pausas y saltos, no se corte antes de que venza su dirección (punto 4). El vencimiento ya cubre la parte completa más 30 minutos
 - Que los hosts de la política de seguridad sean todos los que usa el reproductor real. Si la consola del navegador reporta algo bloqueado, se suma ese origen con su prueba
 
 ## 9. Para los bloques que siguen
@@ -196,7 +204,7 @@ Migración 20270202000001_video_swap_when_ready.sql y función lesson-video-stat
 - La duración de la clase cambia junto con el video si la clase tiene uno solo. Con varios la revisa quien la administra
 - Devoluciones. Una clase con partes en Bunny y en YouTube no se mide. La migración 20270202000002_refund_mixed_videos.sql, con su plan deploy/video-refunds.json, la manda a que la revise una persona. Va antes de pasar el primer video
 - Con la página cerrada pregunta el servidor (sección 13). Bunny también puede avisar por su cuenta (webhook). No se usó, para no abrir una función pública ni sumar otro secreto
-- En una clase que ya abrió un alumno, el reproductor sigue con el video que cargó. El cambio se nota la siguiente vez que pide la dirección, a los 5 minutos o al recargar
+- En una clase que ya abrió un alumno, el reproductor sigue con el video que cargó. El cambio se nota la siguiente vez que pide la dirección, al cambiar de clase o de parte, o al recargar
 
 ## 12. La mudanza de los videos de YouTube a Bunny
 
