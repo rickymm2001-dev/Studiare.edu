@@ -193,11 +193,16 @@ describe('Transcripción del editor de clase', () => {
     expect(api.publish).toHaveBeenLastCalledWith(LESSON, 1, false);
   });
 
-  it('después de cambiar el video avisa que la transcripción regresó a borrador, y publicarla quita el aviso', async () => {
+  it('después de que cambia el video avisa que la transcripción quedó en borrador, y publicarla quita el aviso', async () => {
     const api = fakeApi({ ...STORED, videoChanged: true });
     render(<TranscriptSection lessonId={LESSON} parts={[1]} api={api} />);
     expect(await screen.findByText(copy.state.videoChanged)).toBeVisible();
     expect(screen.getByText(copy.state.videoChangedHint)).toBeVisible();
+    // La base pone el aviso también al regresar el video anterior, cuando lo cambió otra persona o el reloj de videos, y
+    // aunque la transcripción nunca se hubiera publicado. Esta nunca se publicó. El aviso no supone nada de eso
+    expect(STORED.published).toBe(false);
+    expect(copy.state.videoChanged).not.toMatch(/nuevo/i);
+    expect(copy.state.videoChangedHint).not.toMatch(/cambiaste|nuevo|regresó|vuelve a publicar/i);
     // El aviso del video explica por qué está sin corregir, así que no se repite el otro
     expect(screen.queryByText(copy.state.uncorrectedHint)).toBeNull();
     expect(screen.getByText(copy.state.draft)).toBeVisible();

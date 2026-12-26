@@ -1271,6 +1271,8 @@ export const panelsLaneText = {
         'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',
       videoDurationManual:
         'Otro video de esta clase no tiene su duración guardada, así que el total no se suma solo. Revísalo en Nombre, descripción y duración.',
+      videoDurationOver:
+        'Con este, los videos de la clase pasan de 600 minutos, lo más que acepta la duración, así que el total no se pone solo. Revísalo en Nombre, descripción y duración.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
@@ -1443,9 +1445,10 @@ export const panelsLaneText = {
       needTrueFalse: 'Elige si es verdadero o falso.',
       publishNote:
         'Al publicarlo lo ven los alumnos que ya tienen acceso. Al esconderlo ya no lo pueden empezar, y conservan sus calificaciones.',
-      // Un cuestionario escondido no es como un curso escondido. El alumno deja de poder contestarlo
+      // Un cuestionario escondido no es como un curso escondido. El alumno deja de poder contestarlo. Quien ya lo había
+      // abierto lo termina, con tiempo límite dentro de ese tiempo y sin él hasta 24 horas después (20270209000002)
       hidden:
-        'Quedó escondido. Los alumnos ya no lo pueden empezar y conservan sus calificaciones. Quien iba a la mitad de un intento con tiempo lo puede terminar.',
+        'Quedó escondido. Los alumnos ya no lo pueden empezar y conservan sus calificaciones. Quien iba a la mitad de un intento lo puede terminar. Si el cuestionario tiene tiempo límite, dentro de ese tiempo, y si no, hasta 24 horas después de abrirlo.',
       dataTitle: 'Nombre y tiempo límite',
       dataHint: 'Sin tiempo límite si lo dejas vacío',
       timeLabel: 'Tiempo límite en minutos',

@@ -61,6 +61,26 @@ const LessonPlayer = lazy(() =>
 /** La vista del instructor no manda avance. El servidor tampoco lo contaría, aquí ni siquiera sale el aviso */
 const noProgress = () => Promise.resolve(false);
 
+/** Lo más que acepta la duración de una clase. sync_lesson_video_seconds tampoco copia una suma de más (36,000 segundos) */
+const LESSON_MAX_MINUTES = 600;
+
+/**
+ * Lo que se le dice de la duración de la clase a quien sube un video a una parte. null es que el total se pone solo. Al
+ * hacer el cambio el servidor pone la suma de los videos si cada uno tiene su duración y no pasan del máximo
+ * (sync_lesson_video_seconds, 20270209000002). La de la parte que se sube la mide Bunny, y sin esa medida el cambio se
+ * queda en revisión y no se hace. Aquí se estima con lo que el navegador leyó del archivo, si pudo leerlo
+ */
+function durationNoteAfterUpload(
+  videos: readonly LessonDetail['assets'][number][],
+  part: number,
+  fileSeconds: number | null,
+): string | null {
+  const others = videos.filter((v) => v.part !== part);
+  if (others.some((v) => (v.durationSeconds ?? 0) < 1)) return copy.videoDurationManual;
+  const total = others.reduce((sum, v) => sum + (v.durationSeconds ?? 0), fileSeconds ?? 0);
+  return total > LESSON_MAX_MINUTES * 60 ? copy.videoDurationOver : null;
+}
+
 /** Lo que solo cambia en pruebas. Cómo se pide la reproducción y cómo se lee la duración de un archivo */
 interface VideoTools {
   loadPlayback?: LessonPlayerProps['load'] | undefined;
@@ -245,7 +265,7 @@ function LessonData({
     // Si los minutos no se tocaron, se conservan los segundos exactos que ya había (los que midió el servidor).
     // Así guardar el nombre no redondea la duración ni rechaza la de un video de menos de un minuto
     const untouched = minutes.trim() === secondsToMinutes(lesson.durationSeconds);
-    const typed = minutesToSeconds(minutes, 600);
+    const typed = minutesToSeconds(minutes, LESSON_MAX_MINUTES);
     if (!untouched && typed === null) {
       setMinutesError(text.hints.invalid_duration ?? '');
       return;
@@ -452,10 +472,13 @@ function VideoPanel({
       return;
     }
     const partNumber = replaces === '' ? nextPart : Number(replaces);
-    // Al hacer el cambio el servidor pone la duración de la clase con la suma de sus videos, si cada uno tiene la suya
-    // (20270209000002). La de esta parte la mide Bunny, y uno que todavía va en camino la trae al entrar. Si a otro
-    // video ya cargado le falta, el total lo revisa el instructor
-    const sums = videos.every((v) => v.part === partNumber || (v.durationSeconds ?? 0) > 0);
+    // Si a otro video ya cargado le falta su duración, o la suma pasa del máximo, el total lo revisa el instructor. Uno
+    // que todavía va en camino trae la suya al entrar y el servidor vuelve a sumar
+    const durationNote = durationNoteAfterUpload(
+      videos,
+      partNumber,
+      length?.file === file ? length.seconds : null,
+    );
     setBusy(true);
     setUploading(partNumber);
     setNote(null);
@@ -483,7 +506,7 @@ function VideoPanel({
       setBusy(false);
       setNote({
         kind: 'ok',
-        text: sums ? copy.videoDone : `${copy.videoDone} ${copy.videoDurationManual}`,
+        text: durationNote === null ? copy.videoDone : `${copy.videoDone} ${durationNote}`,
       });
       reading.current = null;
       setFile(null);

@@ -27,6 +27,7 @@ Migración `supabase/migrations/20261217000001_course_quizzes.sql`, prueba `supa
 - Lectura. El alumno los suyos desde su dispositivo activo, el instructor los de su materia, el admin todos. Para D1, un intento con `staff` verdadero es de quien administra el cuestionario y no de un alumno
 
 `quiz_attempt_starts` (inicio de un intento con tiempo, solo se agrega y la API no la lee)
+- Desde 20270209000002 guarda `staff`, si quien lo abrió administraba el cuestionario en ese momento. Los inicios de antes lo tienen en null. Para borrar un borrador, un inicio es del equipo si su intento enviado es staff o si se abrió como staff, y solo el de antes sin enviar se juzga con el rol de hoy
 
 ## Funciones
 

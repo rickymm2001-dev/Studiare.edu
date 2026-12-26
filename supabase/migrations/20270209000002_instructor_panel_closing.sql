@@ -14,9 +14,14 @@
 --      la base no sabía cuándo se escondió
 --
 -- Qué cambia
+--   - quiz_attempt_starts suma staff, que anota quiz_for_attempt al abrir el inicio, igual que submit_quiz_attempt lo
+--     anota en el intento. Los inicios de antes lo tienen en null. Un inicio vencido que quiz_for_attempt guarda como
+--     intento fuera de tiempo lleva el staff de su inicio, no el rol de hoy
 --   - quiz_user_manages (interna) dice si una cuenta administra un cuestionario, con la regla de can_manage_quiz pero sin
 --     auth.uid(). quiz_has_student_attempts (interna) dice si un cuestionario tiene intentos de alumnos. Cuentan los
---     quiz_attempts con staff en falso y los quiz_attempt_starts de cuentas que no administran ese curso
+--     quiz_attempts con staff en falso y los quiz_attempt_starts de alumno. Un inicio es del equipo si su intento enviado
+--     es staff o si se abrió como staff. Solo un inicio de antes y sin enviar se juzga con el rol de hoy de la cuenta
+--     (quiz_user_manages). Así un instructor que probó un borrador y después dejó de administrar el curso no lo frena
 --   - instr_delete_quiz e instr_delete, con la misma firma y el mismo cuerpo, solo rechazan con has_attempts lo que es de
 --     alumnos. Los intentos y los inicios del equipo no se borran. Se quedan, porque no tienen llave foránea y solo se
 --     agregan
@@ -52,7 +57,7 @@
 -- Va antes que la página. Mientras no se aplica, la página sigue funcionando. El editor de la transcripción no avisa del
 -- video nuevo, borrar un borrador probado sigue contestando has_attempts y el cuestionario escondido sigue cerrado
 --
--- Es idempotente. Agrega dos columnas, una tabla, un disparador y funciones, y repone sus permisos. No borra datos
+-- Es idempotente. Agrega tres columnas, una tabla, un disparador y funciones, y repone sus permisos. No borra datos
 
 -- ===================================================================== Requisitos
 -- Lo que se redefine aquí llama a estas piezas. Sobre una base atrasada plpgsql no avisa hasta que alguien usa la función,
@@ -104,14 +109,21 @@ begin
 end;
 $$;
 
--- Si un cuestionario tiene intentos de alumnos. Los del equipo (staff en los intentos, o la cuenta que administra el
--- curso en los inicios) no cuentan, igual que en instr_get_quiz e instr_save_question
+-- Si se abrió como staff, igual que en quiz_attempts. Lo anota quiz_for_attempt (abajo). null en los de antes
+alter table public.quiz_attempt_starts add column if not exists staff boolean;
+
+-- Si un cuestionario tiene intentos de alumnos. Los del equipo no cuentan, igual que en instr_get_quiz e
+-- instr_save_question. Un intento lo dice con staff. Un inicio es del equipo si su intento enviado es staff o si se abrió
+-- como staff, aunque esa cuenta ya no administre el curso. Solo el que se abrió antes de esta migración y nunca se envió
+-- se juzga con el rol de hoy
 create or replace function public.quiz_has_student_attempts(p_quiz uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select exists (select 1 from public.quiz_attempts t where t.quiz_id = p_quiz and not t.staff)
     or exists (
       select 1 from public.quiz_attempt_starts t
-      where t.quiz_id = p_quiz and not public.quiz_user_manages(t.user_id, p_quiz))
+      where t.quiz_id = p_quiz
+        and not exists (select 1 from public.quiz_attempts a where a.start_id = t.id and a.staff)
+        and not coalesce(t.staff, public.quiz_user_manages(t.user_id, p_quiz)))
 $$;
 
 -- Definición anterior en 20261224000001_instructor_panel.sql. Solo cambia la revisión de intentos
@@ -618,7 +630,8 @@ create trigger quiz_openings_no_truncate before truncate on public.quiz_openings
   for each statement execute function public.lesson_playback_log_append_only();
 
 -- Definición anterior en 20261217000001_course_quizzes.sql. Mismo cuerpo y misma respuesta. Sin tiempo límite deja la
--- apertura del alumno en quiz_openings
+-- apertura del alumno en quiz_openings. Con tiempo anota en el inicio si lo abre el equipo, y un inicio vencido se
+-- guarda como intento con ese mismo staff, no con el rol de hoy (quiz_has_student_attempts)
 create or replace function public.quiz_for_attempt(p_quiz uuid) returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -691,8 +704,8 @@ begin
     into v_blank from public.quiz_questions k where k.quiz_id = p_quiz;
   insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_seconds, late, answers, results,
       correct_count, graded_count, open_count, score)
-    select p_quiz, uid, s.id, v_staff, floor(extract(epoch from (now() - s.started_at)))::integer, true,
-      '{}'::jsonb, v_blank, 0,
+    select p_quiz, uid, s.id, coalesce(s.staff, v_staff),
+      floor(extract(epoch from (now() - s.started_at)))::integer, true, '{}'::jsonb, v_blank, 0,
       (select count(*)::integer from jsonb_array_elements(v_blank) e where e ->> 'status' = 'unanswered'),
       (select count(*)::integer from jsonb_array_elements(v_blank) e where e ->> 'status' = 'open'),
       case when exists (select 1 from jsonb_array_elements(v_blank) e where e ->> 'status' = 'unanswered') then 0 else null end
@@ -709,7 +722,7 @@ begin
       and not exists (select 1 from public.quiz_attempts a where a.start_id = s.id)
     order by s.started_at desc limit 1;
   if not found then
-    insert into public.quiz_attempt_starts (quiz_id, user_id) values (p_quiz, uid) returning * into st;
+    insert into public.quiz_attempt_starts (quiz_id, user_id, staff) values (p_quiz, uid, v_staff) returning * into st;
   end if;
   v_left := greatest(0, q.time_limit_seconds - floor(extract(epoch from (now() - st.started_at)))::integer);
   return jsonb_build_object('ok', true,
