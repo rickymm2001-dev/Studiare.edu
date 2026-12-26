@@ -4,6 +4,10 @@
 //
 // B6 del plan del cambio. Arriba del editor van el mazo y el tema del apunte y su esquema para saltar
 // a una sección. El modo clase deja solo el editor, a todo lo ancho, para escribir rápido.
+//
+// Solo para leer (readOnly), en pregrado sin curso activo, el apunte se lee con su esquema y sus enlaces. No se escribe,
+// no se cambia el mazo ni el tema, no salen las tarjetas que darían sus líneas ni las tarjetas con IA, y no se crea ni
+// se borra ningún apunte. Igual que Mazos en consulta
 import { ArrowLeft, Maximize2, Minimize2, Timer, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -63,6 +67,7 @@ export function OutlinePage({
   outlines,
   decks,
   initialLine = null,
+  readOnly = false,
 }: {
   session: ReadySession;
   outline: Outline;
@@ -71,12 +76,15 @@ export function OutlinePage({
   decks: readonly Deck[];
   /** Línea donde queda el cursor al abrir, como la de un resultado de la búsqueda */
   initialLine?: string | null;
+  /** Solo para leer, sin curso activo en pregrado */
+  readOnly?: boolean;
 }) {
   const api = useDataApi();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const text = t.outlines;
-  const classMode = params.get('modo') === 'clase';
+  // El modo clase es para escribir rápido, así que solo para leer no aplica
+  const classMode = !readOnly && params.get('modo') === 'clase';
   const [recallOpen, setRecallOpen] = useState(false);
 
   // El editor y el título se alimentan una sola vez del apunte guardado y de ahí en adelante mandan
@@ -138,10 +146,12 @@ export function OutlinePage({
 
   // Un título vacío no se guarda, el anterior se queda hasta que se escriba otro
   const onNodes = (next: OutlineNode[]) => {
+    if (readOnly) return;
     setNodes(next);
     schedule({ nodes: next, title: title.trim() || outline.title });
   };
   const onTitle = (next: string) => {
+    if (readOnly) return;
     setTitle(next);
     const clean = next.trim();
     setTitleError(clean === '');
@@ -227,41 +237,45 @@ export function OutlinePage({
             {text.backToList}
           </Link>
         </Button>
-        <p
-          role="status"
-          className={
-            status === 'error' ? 'text-sm font-medium text-danger' : 'text-sm text-fg-muted'
-          }
-        >
-          {status === 'error' && !conflict && error instanceof RangeError
-            ? text.editor.saveInvalid
-            : STATUS_TEXT[status]}
-        </p>
-        <Button
-          type="button"
-          variant="secondary"
-          className="ml-auto"
-          onClick={() => {
-            setRecallOpen(true);
-          }}
-        >
-          <Timer aria-hidden />
-          {t.recallSprint.open}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={classMode}
-          title={text.editor.classModeHint}
-          onClick={() => {
-            setClassMode(!classMode);
-          }}
-        >
-          {classMode ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-          {text.editor.classMode}
-        </Button>
+        {readOnly ? null : (
+          <>
+            <p
+              role="status"
+              className={
+                status === 'error' ? 'text-sm font-medium text-danger' : 'text-sm text-fg-muted'
+              }
+            >
+              {status === 'error' && !conflict && error instanceof RangeError
+                ? text.editor.saveInvalid
+                : STATUS_TEXT[status]}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="ml-auto"
+              onClick={() => {
+                setRecallOpen(true);
+              }}
+            >
+              <Timer aria-hidden />
+              {t.recallSprint.open}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-pressed={classMode}
+              title={text.editor.classModeHint}
+              onClick={() => {
+                setClassMode(!classMode);
+              }}
+            >
+              {classMode ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+              {text.editor.classMode}
+            </Button>
+          </>
+        )}
       </div>
-      {recallOpen ? (
+      {recallOpen && !readOnly ? (
         <RecallSprint
           session={session}
           outline={outline}
@@ -297,6 +311,7 @@ export function OutlinePage({
             label={text.editor.titleLabel}
             value={title}
             maxLength={120}
+            readOnly={readOnly}
             error={titleError ? text.titleRequired : null}
             onChange={(event) => {
               onTitle(event.target.value);
@@ -304,20 +319,22 @@ export function OutlinePage({
           />
           {deck ? (
             <p className="text-sm text-fg-muted">{text.editor.deck(deck.name)}</p>
-          ) : (
+          ) : readOnly ? null : (
             <p role="alert" className="text-sm font-medium text-danger">
               {text.editor.deckMissing}
             </p>
           )}
           {outline.lesson ? <OutlineLessonLinks outline={outline} nodes={deferredNodes} /> : null}
-          <OutlineSettings
-            outline={outline}
-            decks={decks}
-            userId={session.user.id}
-            suggestions={suggestions}
-            busy={busy}
-            onSave={saveSettings}
-          />
+          {readOnly ? null : (
+            <OutlineSettings
+              outline={outline}
+              decks={decks}
+              userId={session.user.id}
+              suggestions={suggestions}
+              busy={busy}
+              onSave={saveSettings}
+            />
+          )}
           <OutlineStructure nodes={deferredNodes} onJump={jump} />
           <Suspense fallback={<LoadingState label={text.loading} />}>
             <OutlineEditor
@@ -327,38 +344,49 @@ export function OutlinePage({
               autoFocus={classMode}
               initialLine={initialLine}
               jumpRef={jumpRef}
+              readOnly={readOnly}
             />
           </Suspense>
         </Card>
 
         {classMode ? null : (
           <div className="flex min-w-0 flex-col gap-4">
-            <Card>
-              <CardPreview plans={plan.plans} issues={plan.issues} />
-            </Card>
-            <Card>
-              <OutlineAiCards
-                session={session}
-                outline={outline}
-                nodes={deferredNodes}
-                deckName={deckName}
-                onJump={jump}
-              />
-            </Card>
+            {readOnly ? null : (
+              <>
+                <Card>
+                  <CardPreview plans={plan.plans} issues={plan.issues} />
+                </Card>
+                <Card>
+                  <OutlineAiCards
+                    session={session}
+                    outline={outline}
+                    nodes={deferredNodes}
+                    deckName={deckName}
+                    onJump={jump}
+                  />
+                </Card>
+              </>
+            )}
             <Card>
               <OutlineLinks
                 targets={links.targets}
                 missing={links.missing}
                 backlinks={links.backlinks}
                 busy={busy}
-                onCreate={(missingTitle) => {
-                  void createMissing(missingTitle);
-                }}
+                {...(readOnly
+                  ? {}
+                  : {
+                      onCreate: (missingTitle: string) => {
+                        void createMissing(missingTitle);
+                      },
+                    })}
               />
             </Card>
-            <Card>
-              <CheatSheet />
-            </Card>
+            {readOnly ? null : (
+              <Card>
+                <CheatSheet />
+              </Card>
+            )}
           </div>
         )}
       </div>
@@ -369,54 +397,56 @@ export function OutlinePage({
         </p>
       ) : null}
 
-      <div className="flex flex-col items-start gap-3 border-t border-line pt-4">
-        {confirmingDelete ? (
-          <div className="flex flex-col gap-3" role="group" aria-label={text.remove.title}>
-            <p className="text-sm">{text.remove.body(cardTotal)}</p>
-            {cardTotal > 0 ? (
-              <CheckboxField
-                label={text.remove.keepCards}
-                checked={keepCards}
-                onChange={(event) => {
-                  setKeepCards(event.target.checked);
-                }}
-              />
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="danger"
-                disabled={busy}
-                onClick={() => {
-                  void remove();
-                }}
-              >
-                {text.remove.confirm}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setConfirmingDelete(false);
-                }}
-              >
-                {text.remove.cancel}
-              </Button>
+      {readOnly ? null : (
+        <div className="flex flex-col items-start gap-3 border-t border-line pt-4">
+          {confirmingDelete ? (
+            <div className="flex flex-col gap-3" role="group" aria-label={text.remove.title}>
+              <p className="text-sm">{text.remove.body(cardTotal)}</p>
+              {cardTotal > 0 ? (
+                <CheckboxField
+                  label={text.remove.keepCards}
+                  checked={keepCards}
+                  onChange={(event) => {
+                    setKeepCards(event.target.checked);
+                  }}
+                />
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    void remove();
+                  }}
+                >
+                  {text.remove.confirm}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmingDelete(false);
+                  }}
+                >
+                  {text.remove.cancel}
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setConfirmingDelete(true);
-            }}
-          >
-            <Trash2 aria-hidden />
-            {text.remove.button}
-          </Button>
-        )}
-      </div>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setConfirmingDelete(true);
+              }}
+            >
+              <Trash2 aria-hidden />
+              {text.remove.button}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

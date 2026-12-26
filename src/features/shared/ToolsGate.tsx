@@ -2,10 +2,11 @@
 // (useToolsAccess, que pregunta a hasToolsAccess), y sin él muestra una vista con candado que lleva a la
 // Tienda. En la construcción del ENARM no cambia nada: usa el FeatureGate de siempre con el plan, o deja pasar
 // si la pantalla no lo tenía.
-// El criterio sin curso activo es uno solo para Repasar, Mazos y Buscar (REPLANTEO_ESTRUCTURA.md no lo define, así que
-// vale el acuerdo de la auditoría). El alumno ve sus mazos y sus tarjetas y los exporta. No crea, no edita, no sube y
-// no repasa. Repasar, Apuntes y Subir tus mazos se cierran enteros con ToolsGate. Mazos y Buscar quedan en consulta
-// con useToolsMode y ToolsModeNotice, que lleva al catálogo igual que el candado
+// El criterio sin curso activo es uno solo para Repasar, Mazos, Buscar y Apuntes (REPLANTEO_ESTRUCTURA.md no lo define,
+// así que vale el acuerdo de la auditoría). El alumno ve sus mazos, sus tarjetas y sus apuntes y los exporta. No crea, no
+// edita, no sube y no repasa. Repasar, Subir tus mazos y los apuntes del panel de la clase se cierran enteros con
+// ToolsGate. Mazos, Buscar y la pantalla de Apuntes quedan en consulta con useToolsMode y ToolsModeNotice, que lleva al
+// catálogo igual que el candado
 import { Check, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -53,9 +54,9 @@ export function ToolsLocked({ tool }: { tool: GatedTool }) {
 }
 
 /** Las pantallas que sin curso activo quedan en consulta. Se ve y se exporta, no se crea ni se edita */
-export type ReadOnlyTool = 'mazos' | 'buscar';
+export type ReadOnlyTool = 'mazos' | 'buscar' | 'apuntes';
 
-/** El aviso de consulta de Mazos y de Buscar. Dice qué se puede, qué se abre con un curso y lleva al catálogo */
+/** El aviso de consulta de Mazos, Buscar y Apuntes. Dice qué se puede, qué se abre con un curso y lleva al catálogo */
 export function ToolsReadOnlyNotice({ tool }: { tool: ReadOnlyTool }) {
   const copy = text.readOnly[tool];
   return (
@@ -74,7 +75,10 @@ export function ToolsReadOnlyNotice({ tool }: { tool: ReadOnlyTool }) {
   );
 }
 
-/** Lo que Mazos y Buscar dicen según su modo. En consulta, el aviso. Si no se pudo comprobar, el error con reintento */
+/**
+ * Lo que Mazos, Buscar y Apuntes dicen según su modo. En consulta, el aviso. Si no se pudo comprobar, el error con
+ * reintento
+ */
 export function ToolsModeNotice({ tool, state }: { tool: ReadOnlyTool; state: ToolsModeState }) {
   if (state.mode === 'locked') return <ToolsReadOnlyNotice tool={tool} />;
   if (state.failed) {
