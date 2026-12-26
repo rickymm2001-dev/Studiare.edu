@@ -34,6 +34,7 @@ import {
   escapeRegExp,
   isIndexableBuild,
   navigationDenylist,
+  shareSiteOf,
   siteFiles,
   siteUrlOf,
 } from './scripts/site-files.ts';
@@ -185,7 +186,9 @@ function installScreenshots(env: Record<string, string>) {
 /**
  * Lo que sale de la dirección pública (B17, 2.5 y 2.6). SITE_URL, que solo lee este archivo, trae la dirección
  * sin diagonal final. Con ella la imagen para compartir lleva dirección completa (WhatsApp, Facebook y X no
- * siguen rutas relativas en og:image) y la página trae canonical, og:url y twitter:title. Título y descripción
+ * siguen rutas relativas en og:image) y la página trae canonical, og:url y twitter:title. Un build de producción sin
+ * SITE_URL igual lleva la imagen con la dirección pública de siempre (shareSiteOf), sin canonical ni og:url y sin
+ * dejarse indexar. Título y descripción
  * salen de la marca en todo build, también en el servidor de desarrollo. Al construir se escriben robots.txt,
  * sitemap.xml y security.txt. Solo el build declarado producción y con dirección se deja indexar; cualquier otro
  * (vista previa, demo, local) pide que no se indexe nada. Las funciones puras viven en scripts/site-files.ts
@@ -197,7 +200,12 @@ function siteMetadata(env: Record<string, string>): Plugin {
     name: 'enarm-site-metadata',
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => applySiteMetadata(html, { site, base: BASE_PATH }),
+      handler: (html) =>
+        applySiteMetadata(html, {
+          site,
+          base: BASE_PATH,
+          share: shareSiteOf(env.VITE_APP_ENV, site),
+        }),
     },
     generateBundle() {
       if (rawSite !== '' && site === undefined) {

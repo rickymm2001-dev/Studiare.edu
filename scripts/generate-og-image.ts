@@ -1,6 +1,7 @@
 // Genera la imagen para compartir de pregrado, public/og-image.png, la que muestran WhatsApp, Facebook y X al pegar
 // la dirección de Studiare. Mide 1200 por 630, lleva el logotipo, el titular de la portada y los colores de la marca.
-// El titular sale de src/i18n/lanes/landing.ts, así que si cambia allá basta con volver a correr este guion.
+// El titular sale de src/i18n/lanes/landing.ts y de la bandera partialExam en producción (src/config/featureFlags.ts),
+// el mismo que ve quien abre la portada publicada. Si cambia cualquiera de los dos, basta con volver a correr este guion.
 // Arma una página HTML y le toma una captura con el Chromium de Playwright, igual que scripts/generate-icons.ts.
 // Uso: node scripts/generate-og-image.ts
 // Si el Chromium no vive dentro del proyecto, se apunta al del usuario antes de correrlo, por ejemplo en Windows
@@ -8,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { FEATURE_FLAGS } from '../src/config/featureFlags.ts';
 import { landingLaneText } from '../src/i18n/lanes/landing.ts';
 
 export const OG_IMAGE = { width: 1200, height: 630, file: 'og-image.png' } as const;
@@ -33,10 +35,26 @@ const CREAM = '#fbf7f2';
 const escapeHtml = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-/** Lo que dice la imagen. El titular de la portada y la primera frase de su bajada */
-export function ogImageCopy(): { headline: string; tagline: string } {
-  const { title, subtitle } = landingLaneText.pregrado;
-  return { headline: title, tagline: subtitle.split('\n')[0] ?? '' };
+/**
+ * El titular, con la coma y el punto en su propia caja. Plus Jakarta Sans a peso 800 deja mucho aire antes de esos dos
+ * signos. No viene del texto ni del letter-spacing, que sin él queda igual, y a peso 400 no pasa. Se recorre solo la
+ * puntuación (h1 .punct)
+ */
+export function headlineHtml(headline: string): string {
+  return escapeHtml(headline).replace(/([,.])/g, '<span class="punct">$1</span>');
+}
+
+/**
+ * Lo que dice la imagen. El titular que muestra la portada en producción y la primera frase de su bajada. Con el
+ * simulador de parcial apagado la portada habla de cuestionarios y no de simuladores, y la imagen tampoco promete algo
+ * que no está
+ */
+export function ogImageCopy(showExam: boolean = FEATURE_FLAGS.partialExam.defaults.production): {
+  headline: string;
+  tagline: string;
+} {
+  const { title, titleWithoutExam, subtitle } = landingLaneText.pregrado;
+  return { headline: showExam ? title : titleWithoutExam, tagline: subtitle.split('\n')[0] ?? '' };
 }
 
 /** La página que se captura. Recibe el logotipo y la fuente ya como direcciones data, para no depender de la red */
@@ -91,6 +109,7 @@ export function ogImageHtml(assets: { logo: string; font: string }): string {
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
+  h1 .punct { margin-left: -0.06em; }
   .tagline {
     margin-top: 26px;
     font-size: 28px;
@@ -121,7 +140,7 @@ export function ogImageHtml(assets: { logo: string; font: string }): string {
   <div class="side"></div>
   <div class="text">
     <img class="logo" src="${assets.logo}" alt="Studiare" />
-    <h1>${escapeHtml(headline)}</h1>
+    <h1>${headlineHtml(headline)}</h1>
     <p class="tagline">${escapeHtml(tagline)}</p>
   </div>
   <div class="cards" aria-hidden="true">

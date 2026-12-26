@@ -3,17 +3,42 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FEATURE_FLAGS } from '../src/config/featureFlags.ts';
 import { landingLaneText } from '../src/i18n/lanes/landing.ts';
-import { OG_IMAGE, ogImageCopy, ogImageHtml } from './generate-og-image.ts';
+import { OG_IMAGE, headlineHtml, ogImageCopy, ogImageHtml } from './generate-og-image.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
 describe('imagen para compartir de pregrado', () => {
-  it('lleva el titular de la portada y la primera frase de su bajada', () => {
+  const text = landingLaneText.pregrado;
+  const showExam = FEATURE_FLAGS.partialExam.defaults.production;
+
+  it('lleva el titular que la portada muestra en producción y la primera frase de su bajada', () => {
     const copy = ogImageCopy();
-    expect(copy.headline).toBe(landingLaneText.pregrado.title);
+    // Sin argumento vale la bandera de producción, y cada valor de la bandera lleva su titular
+    expect(copy).toEqual(ogImageCopy(showExam));
     expect(copy.tagline).toBe('Aprende mejor en menos tiempo.');
-    expect(landingLaneText.pregrado.subtitle.startsWith(copy.tagline)).toBe(true);
+    expect(text.subtitle.startsWith(copy.tagline)).toBe(true);
+    expect(ogImageCopy(true).headline).toBe(text.title);
+    expect(ogImageCopy(false).headline).toBe(text.titleWithoutExam);
+  });
+
+  it('con el simulador de parcial apagado en producción no promete simuladores', () => {
+    // Si un día se prende, esta prueba se ajusta junto con la imagen, que se vuelve a generar
+    expect(showExam).toBe(false);
+    expect(ogImageCopy().headline).not.toMatch(/simulad/i);
+    const html = ogImageHtml({
+      logo: 'data:image/png;base64,AAAA',
+      font: 'data:font/woff2;base64,AAAA',
+    });
+    expect(html).not.toMatch(/simulad/i);
+  });
+
+  it('la coma y el punto del titular van en su caja, para quitarles el aire de más', () => {
+    expect(headlineHtml('Uno, dos.')).toBe(
+      'Uno<span class="punct">,</span> dos<span class="punct">.</span>',
+    );
+    expect(headlineHtml('a < b & c')).toBe('a &lt; b &amp; c');
   });
 
   it('la página que se captura trae el logotipo de Studiare y el titular, sin la palabra ENARM', () => {
@@ -21,7 +46,7 @@ describe('imagen para compartir de pregrado', () => {
       logo: 'data:image/png;base64,AAAA',
       font: 'data:font/woff2;base64,AAAA',
     });
-    expect(html).toContain(landingLaneText.pregrado.title);
+    expect(html).toContain(`<h1>${headlineHtml(ogImageCopy().headline)}</h1>`);
     expect(html).toContain('alt="Studiare"');
     expect(html).not.toMatch(/ENARM/i);
     // Nada se pide a la red. El logotipo y la fuente van dentro de la página
