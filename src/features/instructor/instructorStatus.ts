@@ -32,7 +32,9 @@ async function sales(): Promise<PanelStatus | null> {
   };
 }
 
+/** Sin courseBooking el alumno no ve el enlace, así que no se dice que ya lo ve ni se pide nada a la nube */
 async function booking(): Promise<PanelStatus | null> {
+  if (!isFeatureEnabled('courseBooking')) return null;
   const url = await instructorApi.getBookingUrl();
   return url.ok ? { status: url.value === '' ? text.noBooking : text.booking } : null;
 }

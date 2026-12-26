@@ -91,7 +91,15 @@ const GROUPS: readonly PanelGroup[] = [
         Content: StudentDatesScreen,
         flag: 'studentDates',
       },
-      { id: ids.booking, ...text.panels.booking, icon: CalendarClock, Content: BookingScreen },
+      // El alumno solo ve el botón Agendar asesoría con courseBooking (MyCoursesScreen). Sin ella el apartado no sale,
+      // para no ofrecer una herramienta que no le llega a nadie
+      {
+        id: ids.booking,
+        ...text.panels.booking,
+        icon: CalendarClock,
+        Content: BookingScreen,
+        flag: 'courseBooking',
+      },
       // WhatsApp de dudas y sesión semanal en Meet. Depende de la migración del seguimiento
       {
         id: ids.support,
