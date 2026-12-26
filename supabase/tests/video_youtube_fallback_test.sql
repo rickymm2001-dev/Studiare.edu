@@ -274,8 +274,11 @@ end $$;
 do $$
 declare
   g jsonb;
+  v jsonb;
 begin
-  perform pg_temp.expect(pg_temp.rule('{"enabled": false}') = '{"enabled": false}'::jsonb and pg_temp.rows_of() = 2
+  -- Primero se guarda y después se cuenta, en sentencias aparte
+  v := pg_temp.rule('{"enabled": false}');
+  perform pg_temp.expect(v = '{"enabled": false}'::jsonb and pg_temp.rows_of() = 2
     and pg_temp.last_detail() #> '{changes,enabled,to}' = 'false'::jsonb, 'Y7. Apagarla debía guardar el no con su renglón');
   g := pg_temp.play('c1', '11', 1);
   perform pg_temp.expect(g ->> 'mode' = 'bunny' and g ->> 'video_id' = pg_temp.vid('e1') and g -> 'youtube_id' = 'null'::jsonb,
