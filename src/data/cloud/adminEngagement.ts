@@ -108,9 +108,10 @@ export function readEmailOverview(
  *   sent         salió hacia Sentry
  *   missing_dsn  la función no tiene SENTRY_DSN y no mandó nada
  *   forbidden    la sesión no es de un admin con segundo factor
+ *   not_deployed la función todavía no está publicada en el servidor (404). No es una falla del panel
  *   failed       la función no contestó o contestó algo raro
  */
-export type ServerAlertResult = 'sent' | 'missing_dsn' | 'forbidden' | 'failed';
+export type ServerAlertResult = 'sent' | 'missing_dsn' | 'forbidden' | 'not_deployed' | 'failed';
 
 /** Llama a monitoring-test con la sesión del admin. Nunca lanza */
 export async function sendServerAlertTest(cloud: Functions): Promise<ServerAlertResult> {
@@ -123,7 +124,8 @@ export async function sendServerAlertTest(cloud: Functions): Promise<ServerAlert
   if (reply.error) {
     const context = (reply.error as { context?: unknown }).context;
     const status = context instanceof Response ? context.status : null;
-    return status === 401 || status === 403 ? 'forbidden' : 'failed';
+    if (status === 401 || status === 403) return 'forbidden';
+    return status === 404 ? 'not_deployed' : 'failed';
   }
   const parsed = MonitoringTestReplySchema.safeParse(reply.data);
   return parsed.success ? parsed.data.result : 'failed';

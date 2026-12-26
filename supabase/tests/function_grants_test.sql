@@ -761,13 +761,15 @@ begin
 end $$;
 
 -- ===================================================================== Tabla de personas
--- Las tres del panel las ejecuta solo authenticated (piden course_admin_gate por dentro) y son security definer con
--- search_path fijo. admin_release_device tiene dos firmas, la que libera todos y la que libera uno. Las dos ayudas nadie
+-- Las del panel las ejecuta solo authenticated (piden course_admin_gate por dentro) y son security definer con
+-- search_path fijo. admin_release_device tiene dos firmas, la que libera todos y la que libera uno. admin_new_students
+-- son los alumnos nuevos de Inicio (20270209000003_admin_closing.sql). Las dos ayudas nadie
 do $$
 declare
   v_f text;
   v_session constant text[] := array['public.admin_list_people(text, text, integer, integer)',
-    'public.admin_people_counts()', 'public.admin_release_device(uuid)', 'public.admin_release_device(uuid, bigint)'];
+    'public.admin_people_counts()', 'public.admin_release_device(uuid)', 'public.admin_release_device(uuid, bigint)',
+    'public.admin_new_students()'];
   v_internal constant text[] := array['public.people_fold(text)', 'public.people_clear_names_on_erase()'];
 begin
   foreach v_f in array v_session || v_internal loop

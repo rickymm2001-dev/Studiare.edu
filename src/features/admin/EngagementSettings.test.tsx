@@ -354,7 +354,21 @@ describe('Correos y alertas, error de prueba', () => {
     expect(await screen.findByText(text.alerts.server.forbidden)).toBeVisible();
   });
 
-  it('una función caída o sin desplegar se dice, sin lanzar', async () => {
+  it('sin monitoring-test publicada lo dice aparte, y la prueba del navegador sale igual', async () => {
+    const state = fakeCloud({
+      invoke: () =>
+        Promise.resolve({ data: null, error: { context: new Response('{}', { status: 404 }) } }),
+    });
+    const typing = userEvent.setup();
+    render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
+    await typing.click(await alertButton());
+    expect(await screen.findByText(text.alerts.server.not_deployed)).toBeVisible();
+    expect(screen.getByText(text.alerts.browser.sent)).toBeVisible();
+    expect(screen.queryByText(text.alerts.server.failed)).toBeNull();
+    expect(state.invoked).toEqual(['monitoring-test']);
+  });
+
+  it('una función caída se dice, sin lanzar', async () => {
     fakeCloud({ invoke: () => Promise.reject(new Error('sin red')) });
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);

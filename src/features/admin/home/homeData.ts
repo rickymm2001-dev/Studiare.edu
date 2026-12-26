@@ -6,6 +6,12 @@ import { NO_ORDER_FILTERS } from '@/data/admin/orders/types';
 import { orderSearchApi } from '@/data/admin/orders/api';
 import { directoryApi } from '@/data/admin/people/api';
 import type { DirectoryPage } from '@/data/admin/people/directoryTypes';
+import {
+  readNewStudents,
+  type NewStudentsCount,
+  type NewStudentsRead,
+} from '@/data/admin/people/newStudentsApi';
+import type { PeopleResult } from '@/data/admin/people/peopleApi';
 import { salesInsightsApi } from '@/data/admin/sales/api';
 import type { SalesInsightsApi, SalesSeries } from '@/data/admin/sales/types';
 import { videoMovesApi, type VideoMove } from '@/data/admin/videoMoves';
@@ -65,6 +71,11 @@ export interface NewStudents {
   weekMore: boolean;
   monthMore: boolean;
   latest: readonly { id: string; name: string | null; createdAt: string }[];
+  /**
+   * Las cuentas cargadas del sitio anterior en esas ventanas, que no cuentan como nuevas. Sin dato cuando el servidor
+   * todavía no las separa y el conteo sale de Personas, que sí las incluye
+   */
+  migrated?: { week: number; month: number };
 }
 
 /** Personas llega de la cuenta más nueva a la más vieja */
@@ -86,6 +97,34 @@ export function newStudentsOf(page: DirectoryPage, now: Date): NewStudents {
       createdAt: row.createdAt,
     })),
   };
+}
+
+/** El conteo de la base ya viene completo y sin las migradas */
+export function newStudentsFromCount(count: NewStudentsCount): NewStudents {
+  return {
+    week: count.week,
+    month: count.month,
+    weekMore: false,
+    monthMore: false,
+    latest: count.latest.slice(0, 3),
+    migrated: { week: count.weekMigrated, month: count.monthMigrated },
+  };
+}
+
+/**
+ * Los alumnos nuevos sin las cuentas migradas, con admin_new_students. Si el servidor todavía no la tiene, cuenta como
+ * antes con la primera página de alumnos de Personas
+ */
+export async function readNewStudentsCard(
+  counted: () => Promise<NewStudentsRead>,
+  listed: () => Promise<PeopleResult<DirectoryPage>>,
+  now: Date,
+): Promise<HomeResult<NewStudents>> {
+  const count = await counted();
+  if (count.ok) return { ok: true, value: newStudentsFromCount(count.value) };
+  if (count.reason !== 'unavailable') return { ok: false };
+  const page = await listed();
+  return page.ok ? { ok: true, value: newStudentsOf(page.value, now) } : { ok: false };
 }
 
 export interface TopSellers {
@@ -196,15 +235,15 @@ export const adminHomeReaders: AdminHomeReaders = {
       ? { ok: true, value: pendingOf(found.value.rows, found.value.total) }
       : failed(found);
   },
-  students: async () => {
-    const page = await directoryApi.list({
-      query: '',
-      filter: 'student',
-      page: 0,
-      pageSize: PEOPLE_MAX,
-    });
-    return page.ok ? { ok: true, value: newStudentsOf(page.value, new Date()) } : { ok: false };
-  },
+  students: () =>
+    readNewStudentsCard(
+      async () => {
+        const cloud = await loadCloud();
+        return cloud ? readNewStudents(cloud) : { ok: false, reason: 'failed' };
+      },
+      () => directoryApi.list({ query: '', filter: 'student', page: 0, pageSize: PEOPLE_MAX }),
+      new Date(),
+    ),
   top: async () => {
     const since = todayInMerida(new Date(Date.now() - 29 * DAY_MS));
     const found = await search({ status: 'paid', from: since });

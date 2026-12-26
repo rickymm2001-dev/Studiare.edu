@@ -132,7 +132,11 @@ export const adminEngagementText = {
       sent: 'Salió el error de prueba de las funciones.',
       missing_dsn: 'A las funciones les falta SENTRY_DSN, así que no salió nada de su lado.',
       forbidden: 'Las funciones no reconocieron tu sesión como admin con segundo factor.',
-      failed: 'No se pudo llamar a la función monitoring-test. Puede faltar desplegarla.',
+      // Mientras monitoring-test no esté publicada la prueba del navegador sigue sirviendo. Solo se dice qué lado no salió
+      not_deployed:
+        'La prueba de las funciones todavía no está publicada en el servidor, así que de ese lado no salió nada. La del navegador no depende de ella.',
+      failed:
+        'No se pudo llamar a la función monitoring-test. Revisa tu conexión e inténtalo de nuevo.',
     },
   },
 } as const;

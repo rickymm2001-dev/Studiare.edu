@@ -130,12 +130,23 @@ export function AdminHomeSection() {
         >
           {(students) =>
             students.month === 0 ? (
-              <Muted>{text.students.empty}</Muted>
+              <>
+                <Muted>{text.students.empty}</Muted>
+                {students.migrated && students.migrated.month > 0 ? (
+                  <Muted>{text.students.migrated(students.migrated.month)}</Muted>
+                ) : null}
+              </>
             ) : (
               <>
                 <div>
                   <Headline>{text.students.month(students.month, students.monthMore)}</Headline>
                   <Muted>{text.students.week(students.week, students.weekMore)}</Muted>
+                  {/* Las cuentas cargadas del sitio anterior no son alumnos nuevos. Sin el dato, se dice que pueden ir dentro */}
+                  {students.migrated === undefined ? (
+                    <Muted>{text.students.mayIncludeMigrated}</Muted>
+                  ) : students.migrated.month > 0 ? (
+                    <Muted>{text.students.migrated(students.migrated.month)}</Muted>
+                  ) : null}
                 </div>
                 <Rows
                   label={text.students.latest}

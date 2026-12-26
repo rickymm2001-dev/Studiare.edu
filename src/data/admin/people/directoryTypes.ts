@@ -1,7 +1,8 @@
 // Contrato de la tabla de personas del admin, con su universidad, su comisión y sus cursos, y de sus dispositivos
 import type { PeopleResult } from './peopleApi';
 
-export type DirectoryFilter = 'all' | 'student' | 'instructor' | 'admin' | 'promoter';
+/** suspended son las cuentas con una suspensión vigente. La base lo entiende desde 20270209000003_admin_closing.sql */
+export type DirectoryFilter = 'all' | 'student' | 'instructor' | 'admin' | 'promoter' | 'suspended';
 
 export interface DirectoryRow {
   userId: string;

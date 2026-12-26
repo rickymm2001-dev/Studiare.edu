@@ -294,6 +294,11 @@ psql_run -f "$here/student_dates_test.sql"
 # cada cosa, que deje de venderse con lo que lleva dentro sin quitarle nada a quien ya lo tiene, el candado del estado, el
 # aviso al instructor y la bitácora. Va antes de access_devices_test.sql. Prefijo 8d y se deshace entera
 psql_run -f "$here/course_deletion_test.sql"
+# Cierre del panel de Administración (20270209000003_admin_closing.sql). El filtro de cuentas suspendidas en Personas, los
+# alumnos nuevos de Inicio sin las cuentas migradas, el total de la compra en un cobro repetido del carrito y el trabajo de
+# Cron del aviso de vencimiento con una imitación de pg_cron. Va antes de access_devices_test.sql, que prende la regla del
+# dispositivo. Prefijo ac y se deshace entera
+psql_run -f "$here/admin_closing_test.sql"
 # La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
 # que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
 # que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera

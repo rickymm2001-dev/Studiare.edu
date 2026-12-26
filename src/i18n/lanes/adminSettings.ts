@@ -336,7 +336,7 @@ export const adminSettingsText = {
     },
     /** Lo que se lee, siempre a la vista, en una regla que manda correos a alumnos */
     emailsNote:
-      'Esta regla manda correos a alumnos. Para que salgan hace falta además que el envío de correos esté prendido en Configuración, que este tipo de correo no esté en pausa y que la tarea diaria del aviso esté programada en el servidor, que es un paso aparte con Ricardo.',
+      'Esta regla manda correos a alumnos. Para que salgan hace falta además que el envío de correos esté prendido en Configuración, que este tipo de correo no esté en pausa y que la tarea diaria del aviso esté programada en el servidor. Llega programada con la actualización del servidor de la apertura.',
     /** Lo que se confirma antes de prender una regla que manda correos, o de ampliar a quién le llegan */
     emailsConfirm: {
       title: '¿Mandar correos a los alumnos?',

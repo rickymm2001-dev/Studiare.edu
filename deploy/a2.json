@@ -445,6 +445,10 @@
     {
       "file": "supabase/migrations/20270208000001_course_deletion.sql",
       "note": "Eliminar cursos. El instructor lo pide, el administrador lo autoriza, lo elimina directo o lo restaura. Es un retiro que se deshace, no borra renglones ni toca órdenes, accesos o libros. Agrega course_deletion_requests, course_removals y course_deletion_log, sus funciones, el disparador subjects_removed_lock y el tipo de correo course_deletion_notice, que nace en pausa. Redefine open_course_checkout (parte de la de 20270204000001) y admin_pending_counts. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente. Escrita y sin aplicar. La bandera courseDeletion se prende después. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270209000003_admin_closing.sql",
+      "note": "Cierre del panel de Administración. admin_list_people suma el filtro de cuentas suspendidas y admin_money_attention dice el total de la compra en un cobro repetido del carrito, las dos con la misma firma. Agrega admin_new_students, los alumnos nuevos de Inicio sin las cuentas migradas, con sus permisos escritos. Programa en Cron el trabajo correos-vencimiento-cursos, el mismo que docs/DESPLIEGUE.md decía pegar a mano, que no encola nada mientras course_expiry_emails siga apagado. Antes de aplicarla hay que confirmar que ese ajuste sigue apagado o que Ricardo ya quiere mandar esos correos. No pide publicar ninguna Edge Function. La página funciona antes y después. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

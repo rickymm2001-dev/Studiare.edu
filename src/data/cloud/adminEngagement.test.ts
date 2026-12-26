@@ -201,6 +201,11 @@ describe('error de prueba desde las funciones', () => {
     }
   });
 
+  it('un 404 es que la función todavía no está publicada, no una falla', async () => {
+    const error = { context: new Response('{}', { status: 404 }) };
+    expect(await sendServerAlertTest(functions({ error }))).toBe('not_deployed');
+  });
+
   it('cualquier otra falla, una respuesta rara o la red caída es failed y nunca lanza', async () => {
     expect(
       await sendServerAlertTest(

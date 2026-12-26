@@ -41,7 +41,7 @@ const CAME_FROM: Record<Naming, string> = {
   promoter: panelsNav.paths.adminCommissions,
 };
 
-const FILTERS = ['all', 'student', 'instructor', 'admin', 'promoter'] as const;
+const FILTERS = ['all', 'student', 'instructor', 'admin', 'promoter', 'suspended'] as const;
 
 interface Query {
   words: string;
@@ -209,7 +209,12 @@ export function PeoplePanel({
       {state.status === 'failed' ? (
         <RetryNotice
           title={text.search.failed}
-          description={failureText(state.reason)}
+          description={
+            // Con el servidor de antes el filtro de suspendidas no existe y la base contesta que el filtro no vale
+            query.filter === 'suspended' && state.reason === 'invalid'
+              ? text.search.suspendedUnavailable
+              : failureText(state.reason)
+          }
           onRetry={reload}
         />
       ) : null}
