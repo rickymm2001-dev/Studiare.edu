@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { makeFakeCloud, type FakeRpcReply } from '../testing/fakeCloud';
 import { dataUrlToBlob, photoHash } from './avatars';
 import { deleteCloudAccount, eraseCloudData, failureOf } from './privacy';
@@ -281,16 +282,12 @@ describe('la pregunta previa a eliminar la cuenta (20270209000001)', () => {
     }
   });
 
-  it('si la base todavía no tiene la función sigue como antes, con la foto que vuelve si frena', async () => {
+  it('si delete_my_account frena después de una pregunta sin freno, la foto vuelve a su lugar', async () => {
+    // La pregunta no ve, por ejemplo, una compra que se pagó entre la pregunta y el borrado
     const fake = withPhoto(
       accountCloud(
         { error: { code: 'FR004', message: 'Tu cuenta tiene compras pagadas' } },
-        {
-          error: {
-            code: 'PGRST202',
-            message: 'Could not find the function public.my_account_delete_blocker',
-          },
-        },
+        { error: null },
       ),
     );
     expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({
@@ -304,13 +301,23 @@ describe('la pregunta previa a eliminar la cuenta (20270209000001)', () => {
       `upload:${OBJECT}`,
     ]);
     expect(fake.objects.get(OBJECT)?.size).toBe(10);
+  });
 
-    // Y sin freno elimina la cuenta como siempre
+  it('sin la función del freno, en pregrado no elimina nada y en el ENARM decide delete_my_account', async () => {
     const missing = accountCloud(
       { error: null },
       { error: { code: 'PGRST202', message: 'Could not find the function' } },
     );
-    expect(await deleteCloudAccount(missing.cloud, AUTH_ID)).toEqual({ ok: true });
+    if (isPregradoBuild()) {
+      expect(await deleteCloudAccount(missing.cloud, AUTH_ID)).toEqual({
+        ok: false,
+        reason: 'server_update',
+      });
+      expect(missing.rpcCalls).toEqual(['my_account_delete_blocker']);
+      expect(missing.storageCalls).toEqual([]);
+    } else {
+      expect(await deleteCloudAccount(missing.cloud, AUTH_ID)).toEqual({ ok: true });
+    }
   });
 
   it('otra falla de la pregunta deja decidir a delete_my_account', async () => {

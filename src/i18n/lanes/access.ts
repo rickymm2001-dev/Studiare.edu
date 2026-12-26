@@ -301,6 +301,9 @@ export const accessLaneText = {
         'Tu cuenta tiene compras y la ley pide conservar su registro, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda y te decimos qué pasa con tus datos. No se borró nada.',
       open_order:
         'Tienes un pago en curso que todavía puede llegar. Si vence sin pagarse, podrás eliminar tu cuenta. Si tienes dudas, escríbenos desde Ayuda. No se borró nada.',
+      // El servidor todavía no tiene my_account_delete_blocker (20270209000001 sin aplicar). Se frena para no perder compras
+      server_update:
+        'Eliminar tu cuenta no está disponible por ahora mientras actualizamos el servidor. Si lo necesitas, escríbenos desde Ayuda. No se borró nada.',
     },
     helpAction: 'Ir a Ayuda',
     plansNotice:

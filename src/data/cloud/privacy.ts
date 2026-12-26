@@ -5,6 +5,7 @@
 // (20270209000001), así una cuenta con compras no pierde su foto en el intento. Ninguna se puede
 // deshacer, así que quien llama pide confirmación.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isPregradoBuild } from '@/config/audience';
 import { isMissingFunction } from '@/data/catalog/rpcError';
 import { readCloudAvatar } from './account';
 import {
@@ -22,6 +23,7 @@ export type EraseFailure =
   | 'physician_reviews'
   | 'has_purchases'
   | 'open_order'
+  | 'server_update'
   | 'no_session'
   | 'network'
   | 'unknown';
@@ -97,10 +99,12 @@ const BLOCKERS: Readonly<Record<string, EraseFailure>> = {
 
 /**
  * Qué frenaría eliminar la cuenta, según la base, antes de tocar nada (20270209000001). null si nada
- * frena, y también si la base todavía no tiene la función, porque entonces decide delete_my_account
- * como antes. Sin sesión, desde otro dispositivo o sin red se detiene aquí, porque delete_my_account
- * contestaría lo mismo. Otra falla de la pregunta deja decidir a delete_my_account. Un freno que la
- * app no conoce es unknown, así no se toca la foto de una cuenta que la base no va a eliminar
+ * frena. Si la base todavía no tiene la función, en pregrado frena con server_update, porque el
+ * delete_my_account de antes se lleva las compras en cascada y la pantalla ya dice que una cuenta con
+ * compras se conserva. En el ENARM, en pausa, decide delete_my_account como antes. Sin sesión, desde
+ * otro dispositivo o sin red se detiene aquí, porque delete_my_account contestaría lo mismo. Otra
+ * falla de la pregunta deja decidir a delete_my_account. Un freno que la app no conoce es unknown, así
+ * no se toca la foto de una cuenta que la base no va a eliminar
  */
 async function blockerBeforeErase(
   cloud: Pick<SupabaseClient, 'rpc'>,
@@ -108,7 +112,7 @@ async function blockerBeforeErase(
   try {
     const reply = await cloud.rpc('my_account_delete_blocker');
     if (reply.error) {
-      if (isMissingFunction(reply.error)) return null;
+      if (isMissingFunction(reply.error)) return isPregradoBuild() ? 'server_update' : null;
       const reason = failureOf(reply.error);
       return reason === 'no_session' || reason === 'not_active_device' || reason === 'network'
         ? reason

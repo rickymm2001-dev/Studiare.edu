@@ -694,7 +694,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 14 | 20270203000005_default_privileges | Todas las de arriba |
 | 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
-| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta. La página funciona antes y después, porque sin my_account_delete_blocker sigue como antes. Desde que se aplica, el correo de un alumno se corrige con la receta de abajo (o con la salida de la bandera) |
+| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta. Con la página de pregrado publicada antes, eliminar la cuenta propia se frena con el aviso server_update (no está disponible mientras se actualiza el servidor) hasta aplicarla, porque el delete_my_account de antes se lleva las compras en cascada. Desde que se aplica, el correo de un alumno se corrige con la receta de abajo (o con la salida de la bandera) |
 | 18 | 20270209000002_instructor_panel_closing | El paso 2. Trae todos sus permisos escritos. Va antes que la página |
 | 19 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento solo si course_expiry_emails sigue apagado, y apagado no encola nada |
 | 20 | 20270209000004_video_youtube_fallback | Nada. Trae todos sus permisos escritos |

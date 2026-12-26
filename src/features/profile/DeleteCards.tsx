@@ -91,7 +91,9 @@ const eraseText = t.lanes.access.accountErase;
  * automático que frena puede ser un plan, que se cancela en Mis compras, así que su aviso también vive ahí
  */
 function eraseMessage(reason: DeleteFailure): string {
-  if (reason === 'has_purchases' || reason === 'open_order') return eraseText.errors[reason];
+  if (reason === 'has_purchases' || reason === 'open_order' || reason === 'server_update') {
+    return eraseText.errors[reason];
+  }
   if (reason === 'active_subscription' && isPregradoBuild() && isFeatureEnabled('coursePlans')) {
     return eraseText.errors.active_subscription;
   }
@@ -102,6 +104,7 @@ function eraseMessage(reason: DeleteFailure): string {
 const HELP_REASONS: readonly DeleteFailure[] = [
   'has_purchases',
   'open_order',
+  'server_update',
   'active_subscription',
   'physician_reviews',
 ];
