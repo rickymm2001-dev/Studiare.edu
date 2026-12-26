@@ -51,15 +51,15 @@ describe('InstructorsSection', () => {
 });
 
 describe('la bandera landingInstructors', () => {
-  it('nace apagada en producción y prendida donde se revisa', () => {
+  it('nace prendida en los tres entornos, en producción como en el servidor, y solo en pregrado', () => {
     expect(FEATURE_FLAGS.landingInstructors.defaults).toEqual({
       development: true,
       demo: true,
-      production: false,
+      production: true,
     });
     const at = (appEnv: 'demo' | 'production', audience: 'pregrado' | 'enarm') =>
       isFeatureEnabled('landingInstructors', { appEnv, stored: null, audience });
-    expect(at('production', 'pregrado')).toBe(false);
+    expect(at('production', 'pregrado')).toBe(true);
     expect(at('demo', 'pregrado')).toBe(true);
     expect(at('demo', 'enarm')).toBe(false);
   });

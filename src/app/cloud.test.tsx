@@ -70,12 +70,12 @@ beforeEach(() => {
   forgetDeviceClaim();
   usePreferences.setState(DEFAULT_PREFERENCES);
   useCloud.setState({ state: { status: 'checking' } });
-  useConfigUpdate.setState({ pending: false, flagsRevision: 0 });
+  useConfigUpdate.setState({ pending: false, flagsRevision: 0, screensRevision: 0 });
 });
 
 afterEach(() => {
   cleanup();
-  useConfigUpdate.setState({ pending: false, flagsRevision: 0 });
+  useConfigUpdate.setState({ pending: false, flagsRevision: 0, screensRevision: 0 });
   holder.cloud = null;
   localStorage.clear();
   forgetDeviceClaim();
@@ -580,9 +580,15 @@ describe('CloudBridge y la configuración del admin', () => {
 });
 
 describe('CloudBridge y las banderas de lanzamiento (D-119)', () => {
+  /** Un navegador que ya había abierto la app y tiene una copia de banderas, aunque esté vacía */
+  const previousCopy = (flags: Record<string, boolean> = {}) => {
+    localStorage.setItem(FLAGS_KEY, JSON.stringify(flags));
+  };
+
   it('copia las banderas del servidor al navegador y pide recargar para aplicarlas', async () => {
     const fake = useFake(makeFakeCloud());
     fake.flags = { demoTools: false };
+    previousCopy();
     mount();
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem(FLAGS_KEY) ?? 'null')).toEqual({ demoTools: false });
@@ -596,6 +602,7 @@ describe('CloudBridge y las banderas de lanzamiento (D-119)', () => {
     const fake = useFake(makeFakeCloud());
     fake.session = null;
     fake.flags = { googleSignIn: true, appleSignIn: true };
+    previousCopy();
     mount();
     await waitFor(() => {
       expect(useConfigUpdate.getState().flagsRevision).toBe(1);
@@ -611,6 +618,7 @@ describe('CloudBridge y las banderas de lanzamiento (D-119)', () => {
     const fake = useFake(makeFakeCloud());
     fake.session = null;
     fake.flags = { googleSignIn: true, demoTools: false };
+    previousCopy();
     mount();
     await waitFor(() => {
       expect(useConfigUpdate.getState().pending).toBe(true);
@@ -627,6 +635,50 @@ describe('CloudBridge y las banderas de lanzamiento (D-119)', () => {
       expect(JSON.parse(localStorage.getItem(FLAGS_KEY) ?? 'null')).toEqual({ demoTools: false });
     });
     expect(linked()).toBe(false);
+  });
+
+  it('en la primera visita, sin copia, aplica las banderas sin aviso y vuelve a montar la pantalla abierta', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.session = null;
+    fake.flags = { demoTools: false };
+    mount();
+    await waitFor(() => {
+      expect(useConfigUpdate.getState().screensRevision).toBe(1);
+    });
+    expect(JSON.parse(localStorage.getItem(FLAGS_KEY) ?? 'null')).toEqual({ demoTools: false });
+    expect(useConfigUpdate.getState().flagsRevision).toBe(1);
+    // Nada de Hay una configuración nueva ni de Recargar ahora para quien apenas llega
+    expect(useConfigUpdate.getState().pending).toBe(false);
+  });
+
+  it('en la primera visita, si la copia del servidor no cambia nada de lo que se ve, ni avisa ni vuelve a montar', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.session = null;
+    // Igual al valor del entorno de las pruebas, como en producción las banderas del servidor y las de la app
+    fake.flags = { demoTools: true, blog: false };
+    mount();
+    await waitFor(() => {
+      expect(useConfigUpdate.getState().flagsRevision).toBe(1);
+    });
+    expect(JSON.parse(localStorage.getItem(FLAGS_KEY) ?? 'null')).toEqual({
+      demoTools: true,
+      blog: false,
+    });
+    expect(useConfigUpdate.getState().screensRevision).toBe(0);
+    expect(useConfigUpdate.getState().pending).toBe(false);
+  });
+
+  it('en la primera visita de quien entra con su cuenta tampoco avisa', async () => {
+    const fake = useFake(makeFakeCloud());
+    fake.flags = { demoTools: false };
+    mount();
+    await waitFor(() => {
+      expect(linked()).toBe(true);
+    });
+    await waitFor(() => {
+      expect(useConfigUpdate.getState().screensRevision).toBe(1);
+    });
+    expect(useConfigUpdate.getState().pending).toBe(false);
   });
 
   it('con las mismas banderas en el navegador no pide recargar, y sin banderas en el servidor borra la copia', async () => {

@@ -3,7 +3,8 @@
 // bandera trae un valor por entorno (desarrollo, demo publicada y producción). El servidor puede
 // cambiarlo en platform_settings, clave feature_flags, que el admin escribe y todos leen. Cada
 // navegador guarda una copia en localStorage que se aplica al abrir la app, igual que los umbrales
-// del admin (D-105). Esa copia la puede escribir cualquiera desde su navegador, así que una bandera
+// del admin (D-105). Quien llega por primera vez no tiene copia y ve los valores de producción, así que estos
+// siguen a los del servidor. Esa copia la puede escribir cualquiera desde su navegador, así que una bandera
 // con remoteEnable en false, como demoTools, en producción solo se puede apagar desde la copia, nunca
 // prender. Sin dependencias de otros archivos de configuración para que cualquiera la lea.
 import { z } from 'zod';
@@ -91,12 +92,13 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
   },
   // Botón Continuar con Google en la bienvenida del ENARM (B9, respuesta 26) y en Entrar y Crear cuenta
-  // de pregrado (/acceso/entrar y /acceso/registro). Apagado en todos lados hasta que el proveedor de
-  // Google esté configurado en Supabase, porque sin él el botón lleva a una página de error. Se prende
-  // desde platform_settings, clave feature_flags, con el SQL de docs/SUPABASE.md. Sirve a las dos audiencias
+  // de pregrado (/acceso/entrar y /acceso/registro). Apagado en desarrollo y en la demo, porque sin el proveedor de
+  // Google configurado en Supabase el botón lleva a una página de error. Prendido en producción, igual que en
+  // platform_settings, clave feature_flags, donde ya está prendido con el proveedor configurado, para que quien
+  // llega por primera vez vea lo mismo que dice el servidor. Sirve a las dos audiencias
   googleSignIn: {
     description: 'Continuar con Google',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
   },
   // Botón Continuar con Apple en Entrar y Crear cuenta de pregrado. Apagado en los tres entornos hasta que el
   // proveedor de Apple esté configurado en Supabase (Services ID, clave .p8 y su secreto, que caduca a los 6
@@ -157,11 +159,11 @@ export const FEATURE_FLAGS = {
     defaults: { development: true, demo: true, production: true },
   },
   // Sección Recordatorios por correo en Ajustes del repaso (B15, respuesta 81). Prendida en
-  // desarrollo para verla. En producción la prende el servidor cuando Resend y el dominio funcionen
-  // y email_delivery esté prendido
+  // desarrollo para verla. En producción va prendida, igual que en el servidor, donde ya la prendieron con Resend y el
+  // dominio funcionando. Quien manda los correos sigue siendo email_delivery del servidor
   emailReminders: {
     description: 'Recordatorios por correo',
-    defaults: { development: true, demo: false, production: false },
+    defaults: { development: true, demo: false, production: true },
   },
   // Botones de un toque de Apple Pay y Google Pay dentro de Suscripción, con Stripe.js cargado solo ahí
   // (B17, 6.6, comentario 19 y 4.29 del plan del cambio). Apagada en los tres entornos. Se prende en modo
@@ -209,11 +211,12 @@ export const FEATURE_FLAGS = {
     audience: 'pregrado',
   },
   // Reseñas de las materias en su ficha de la tienda y su lista en el panel del admin (G3). Solo pregrado. Apagada en
-  // los tres entornos. Apagada no se pinta nada ni se pide nada a la nube. La base la hace cumplir aparte, una reseña
-  // solo la guarda quien tiene acceso vigente. Se prende desde platform_settings, clave feature_flags
+  // desarrollo y en la demo, y prendida en producción igual que en el servidor (platform_settings, clave feature_flags).
+  // Apagada no se pinta nada ni se pide nada a la nube. La base la hace cumplir aparte, una reseña solo la guarda quien
+  // tiene acceso vigente
   courseReviews: {
     description: 'Reseñas de las materias',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
   // Botón Agendar asesoría en Mis cursos (G3). Solo pregrado. Apagada en los tres entornos y sin pedir nada a la nube.
@@ -224,12 +227,13 @@ export const FEATURE_FLAGS = {
     audience: 'pregrado',
   },
   // Seguimiento del instructor por WhatsApp y sesión semanal en Google Meet, con grupos de estudio (migración
-  // 20270116000001_course_support.sql). Solo pregrado. Apagada en producción hasta que Ricardo aplique la migración con su
-  // sí. Aun prendida, nada se ve en un curso hasta que el instructor o el admin prenden su seguimiento, y el número y los
-  // enlaces solo los da la base a quien compró. Se prende desde platform_settings, clave feature_flags
+  // 20270116000001_course_support.sql). Solo pregrado. Prendida en los tres entornos. En producción, igual que en el
+  // servidor, con la migración ya aplicada. Aun prendida, nada se ve en un curso hasta que el instructor o el admin
+  // prenden su seguimiento, y el número y los enlaces solo los da la base a quien compró. Se apaga desde
+  // platform_settings, clave feature_flags
   courseSupport: {
     description: 'Seguimiento por WhatsApp y Meet',
-    defaults: { development: true, demo: true, production: false },
+    defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
   // Planes Pro, Max y Ultra por suscripción (B3, claves internas plus, premium y pro). Solo existen en la construcción de pregrado y nacen apagados en
@@ -241,57 +245,58 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // Carrito con varios cursos y cupones (docs/CARRITO_Y_CUPONES.md). Solo pregrado. Apagada en los tres entornos. Apagada la ficha
-  // del curso solo ofrece la compra directa y la ruta /carrito lleva al catálogo. El servidor tiene sus funciones aparte
-  // (quote_course_cart y create-cart-checkout), que Ricardo publica con su sí. Se prende desde platform_settings, clave
-  // feature_flags, cuando las migraciones y las funciones estén aplicadas y probadas en modo prueba de Stripe
+  // Carrito con varios cursos y cupones (docs/CARRITO_Y_CUPONES.md). Solo pregrado. Apagada en desarrollo y en la demo, y
+  // prendida en producción igual que en el servidor (platform_settings, clave feature_flags). Prendida, /cursos es la tienda
+  // nueva con la ficha de cada curso. Apagada la ficha del curso solo ofrece la compra directa y la ruta /carrito lleva al
+  // catálogo. El servidor tiene sus funciones aparte (quote_course_cart y create-cart-checkout). Un buscador nunca tiene la
+  // copia de banderas, así que lo que indexa sale de este valor de producción
   courseCart: {
     description: 'Carrito y cupones',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
-  // Cobro de cursos con Mercado Pago (Checkout Pro). Solo pregrado. Apagada en los tres entornos. Prendida, el carrito y la
+  // Cobro de cursos con Mercado Pago (Checkout Pro). Solo pregrado. Apagada en desarrollo y en la demo, y prendida en
+  // producción igual que en el servidor. Prendida, el carrito y la
   // compra de un solo curso ofrecen solo Mercado Pago, y ahí el alumno elige tarjeta, OXXO, SPEI o saldo. La compra de un
   // solo curso pasa entonces por create-cart-checkout con ese único curso. Apagada todo sigue con Stripe como antes. El
   // servidor la hace cumplir con la misma clave (billing_flag('courseMercadoPago')) y create-cart-checkout responde
-  // not_configured si allá está apagada. Se prende desde platform_settings, clave feature_flags, cuando la cuenta de Mercado
-  // Pago, su función de avisos y las migraciones estén aplicadas y probadas en modo prueba
+  // not_configured si allá está apagada. Se apaga desde platform_settings, clave feature_flags
   courseMercadoPago: {
     description: 'Cobro de cursos con Mercado Pago',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
-  // Apple Pay y Google Pay en la compra de cursos (17 de diciembre de 2026). Solo pregrado. Apagada en los tres entornos.
+  // Apple Pay y Google Pay en la compra de cursos (17 de diciembre de 2026). Solo pregrado. Apagada en desarrollo y en la
+  // demo, y prendida en producción igual que en el servidor.
   // Checkout Pro de Mercado Pago no los ofrece en México, y la página de pago de Stripe sí, en los aparatos que los
   // tienen, con la misma sesión de tarjeta de siempre. Prendida junto con courseMercadoPago, el carrito y la compra de un
   // solo curso ofrecen Mercado Pago (elegido de entrada), Apple Pay y Google Pay, un botón cada uno. Las dos billeteras
   // cobran con los botones de Stripe en la misma página, que necesitan la llave publicable, o en la página de pago de
   // Stripe si courseStripeHosted está prendida. Es solo de cliente:
-  // create-cart-checkout ya acepta card junto a mercadopago y no concede nada nuevo. Se prende cuando Stripe tenga su
-  // cuenta real, su webhook y las billeteras activas en el panel de Stripe
+  // create-cart-checkout ya acepta card junto a mercadopago y no concede nada nuevo
   courseWallets: {
     description: 'Apple Pay y Google Pay en la compra de cursos',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
-  // La página de pago de Stripe para cursos, con tarjeta, OXXO y SPEI. Solo pregrado. Apagada en los tres entornos por decisión
-  // de Ricardo (diciembre de 2026). Se cobra con Mercado Pago, y con Stripe solo por los botones de Apple Pay y Google Pay
-  // (courseWallets). Apagada, esas entradas no salen en el carrito ni en la compra de un solo curso. El servidor lo hace
-  // cumplir aparte con el ajuste COURSE_STRIPE_HOSTED de las funciones, que también nace cerrado. Para volver a ofrecerla
-  // hacen falta los dos. Prendida junto con courseMercadoPago y courseWallets no suma opciones: Apple Pay y Google Pay
-  // llevan a esa página, que muestra la billetera del aparato
+  // La página de pago de Stripe para cursos, con tarjeta, OXXO y SPEI. Solo pregrado. Apagada en desarrollo y en la demo, y
+  // prendida en producción igual que en el servidor (platform_settings, clave feature_flags). Apagada, esas entradas no salen
+  // en el carrito ni en la compra de un solo curso. El servidor lo hace cumplir aparte con el ajuste COURSE_STRIPE_HOSTED de
+  // las funciones, que nace cerrado. Para ofrecerla hacen falta los dos. Prendida junto con courseMercadoPago y
+  // courseWallets no suma opciones: Apple Pay y Google Pay llevan a esa página, que muestra la billetera del aparato
   courseStripeHosted: {
     description: 'Página de pago de Stripe para cursos',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
-  // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en los tres entornos. Apagada no sale la
-  // pestaña Instructor de la ficha, ni la página /instructores/:slug, ni las pestañas de edición y de revisión de los
-  // paneles, y no se pide nada a la nube. La portada ya no monta su sección Instructores, así que ahí no cambia nada. La
-  // base tiene sus funciones aparte (migración 20270103000005), que Ricardo aplica con su sí
+  // Perfil público del instructor (etapa 4 del replanteo). Solo pregrado. Apagada en desarrollo y en la demo, y prendida en
+  // producción igual que en el servidor. Apagada no sale la pestaña Instructor de la ficha, ni la página
+  // /instructores/:slug, ni las pestañas de edición y de revisión de los paneles, y no se pide nada a la nube. La portada
+  // ya no monta su sección Instructores, así que ahí no cambia nada. La base tiene sus funciones aparte (migración
+  // 20270103000005)
   instructorProfiles: {
     description: 'Perfil público del instructor',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
   // Pestaña Transcripción de la clase y su apartado en el editor del instructor (docs/TRANSCRIPCION.md). Solo pregrado.
@@ -317,23 +322,25 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // Registro anticipado de los cursos próximos (Investigación). Nace apagado en los tres entornos y solo existe en pregrado.
+  // Registro anticipado de los cursos próximos (Investigación). Apagado en desarrollo y en la demo, y prendido en producción
+  // igual que en el servidor. Solo existe en pregrado.
   // La que manda es la del servidor, platform_settings feature_flags.courseWaitlist, porque public_upcoming_courses no devuelve
   // cursos y join_course_waitlist rechaza el alta con ella apagada. Esta entrada solo deja que el servidor la guarde y la
   // pantalla de ajustes la conozca. No esconde ni muestra las tarjetas, que salen de lo que contesta el servidor
   // (docs/REGISTRO_ANTICIPADO.md)
   courseWaitlist: {
     description: 'Registro a cursos próximos',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
   // Encuesta de exalumnos (/resena), su panel en Administración y la sección en la ficha de cada curso
-  // (docs/RESENAS_EXALUMNOS.md). Solo pregrado. Apagada en los tres entornos. La que manda es la del servidor, porque
+  // (docs/RESENAS_EXALUMNOS.md). Solo pregrado. Apagada en desarrollo y en la demo, y prendida en producción igual que en
+  // el servidor. La que manda es la del servidor, porque
   // alumni_survey_options, submit_alumni_review y public_alumni_reviews no dan nada con ella apagada (migración
   // 20270113000001). El prototipo de las vistas previas no la necesita
   alumniReviews: {
     description: 'Encuesta y reseñas de exalumnos',
-    defaults: { development: false, demo: false, production: false },
+    defaults: { development: false, demo: false, production: true },
     audience: 'pregrado',
   },
   // Cambiar el correo de la cuenta desde Configuración (/acceso/cambiar-correo). Solo pregrado. Apagada en los tres
@@ -362,22 +369,21 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // Sección Instructores de la portada de pregrado. Prendida en desarrollo y en las vistas previas para revisarla, y
-  // apagada en producción hasta que Ricardo revise nombres, materias y fotos. Es solo de cliente y no abre nada en el
-  // servidor. Para publicarla se cambia aquí el valor de producción, porque quien llega por primera vez a la portada
-  // todavía no tiene la copia de banderas del servidor. Hoy prenderla o apagarla no cambia nada, porque la portada ya no
-  // monta su componente (src/features/landing/InstructorsSection.tsx)
+  // Sección Instructores de la portada de pregrado. Prendida en los tres entornos. En producción, igual que en el
+  // servidor. Es solo de cliente y no abre nada en el servidor. Hoy prenderla o apagarla no cambia nada, porque la
+  // portada ya no monta su componente (src/features/landing/InstructorsSection.tsx)
   landingInstructors: {
     description: 'Instructores en la portada',
-    defaults: { development: true, demo: true, production: false },
+    defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
   // Eliminar cursos. El instructor lo solicita, el administrador lo autoriza o lo hace directo, y se puede restaurar.
-  // Apagada en producción porque necesita 20270208000001_course_deletion.sql. Apagada no sale ningún botón ni se pide
-  // nada a la nube. Es solo de la app, y lo ya eliminado sigue fuera de la venta aunque se apague
+  // Prendida en los tres entornos. En producción, igual que en el servidor, con 20270208000001_course_deletion.sql ya
+  // aplicada. Apagada no sale ningún botón ni se pide nada a la nube. Es solo de la app, y lo ya eliminado sigue fuera
+  // de la venta aunque se apague
   courseDeletion: {
     description: 'Eliminar cursos',
-    defaults: { development: true, demo: true, production: false },
+    defaults: { development: true, demo: true, production: true },
     audience: 'pregrado',
   },
 } as const satisfies Record<string, FlagDef>;
@@ -419,6 +425,23 @@ export const RELOAD_FREE_FLAGS: readonly FeatureFlag[] = ['googleSignIn', 'apple
 /** Los nombres de las banderas cuyo valor guardado difiere entre dos copias */
 export function changedFlagNames(a: StoredFlags | null, b: StoredFlags | null): FeatureFlag[] {
   return FEATURE_FLAG_NAMES.filter((name) => (a?.[name] ?? null) !== (b?.[name] ?? null));
+}
+
+/**
+ * Las banderas que la app ve distinto con una copia que con la otra. A diferencia de changedFlagNames compara el valor
+ * que se usa, con el del entorno donde la copia no dice nada. Así la primera copia del servidor, si coincide con los
+ * valores de producción, no cambia nada en pantalla
+ */
+export function changedEffectiveFlags(
+  a: StoredFlags | null,
+  b: StoredFlags | null,
+  options: { appEnv?: AppEnv; audience?: Audience } = {},
+): FeatureFlag[] {
+  return FEATURE_FLAG_NAMES.filter(
+    (name) =>
+      isFeatureEnabled(name, { ...options, stored: a }) !==
+      isFeatureEnabled(name, { ...options, stored: b }),
+  );
 }
 
 /** Las banderas copiadas del servidor a este navegador. null si no hay copia o no se puede leer */

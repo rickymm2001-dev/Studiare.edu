@@ -1,13 +1,14 @@
-// La bandera courseDeletion. Prendida en desarrollo y demo, apagada en producción hasta aplicar su migración, y solo de pregrado
+// La bandera courseDeletion. Prendida en los tres entornos, en producción como en el servidor, que ya tiene su migración.
+// Solo de pregrado
 import { describe, expect, it } from 'vitest';
 import { APP_ENVS, FEATURE_FLAGS, isFeatureEnabled, resolveFlag } from './featureFlags';
 
 describe('courseDeletion', () => {
-  it('nace apagada solo en producción', () => {
+  it('nace prendida en los tres entornos', () => {
     for (const appEnv of APP_ENVS) {
       expect(
         isFeatureEnabled('courseDeletion', { appEnv, stored: null, audience: 'pregrado' }),
-      ).toBe(appEnv !== 'production');
+      ).toBe(true);
     }
   });
 

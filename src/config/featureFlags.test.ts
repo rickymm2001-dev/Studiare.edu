@@ -7,6 +7,7 @@ import {
   FLAGS_KEY,
   RELOAD_FREE_FLAGS,
   StoredFlagsSchema,
+  changedEffectiveFlags,
   changedFlagNames,
   isFeatureEnabled,
   readAppEnv,
@@ -109,10 +110,16 @@ describe('banderas de lanzamiento', () => {
     }
   });
 
-  it('Google y el segundo factor nacen apagados en todos lados y los prende el servidor (B9)', () => {
+  it('el segundo factor nace apagado en todos lados y Google solo en producción, y el servidor los cambia (B9)', () => {
     for (const appEnv of APP_ENVS) {
       // Sin la clave, el servidor tampoco pide segundo factor (staff_mfa_required), así que coinciden
-      expect(isFeatureEnabled('googleSignIn', { appEnv, stored: null })).toBe(false);
+      // Google ya está configurado y prendido en el servidor, así que en producción nace prendido como allá
+      expect(isFeatureEnabled('googleSignIn', { appEnv, stored: null })).toBe(
+        appEnv === 'production',
+      );
+      expect(isFeatureEnabled('googleSignIn', { appEnv, stored: { googleSignIn: false } })).toBe(
+        false,
+      );
       expect(isFeatureEnabled('requireMfa', { appEnv, stored: null })).toBe(false);
       expect(isFeatureEnabled('requireMfa', { appEnv, stored: { requireMfa: true } })).toBe(true);
       expect(isFeatureEnabled('googleSignIn', { appEnv, stored: { googleSignIn: true } })).toBe(
@@ -141,7 +148,8 @@ describe('banderas de lanzamiento', () => {
       productAnalytics: { development: false, demo: false, production: true },
       errorMonitoring: { development: false, demo: false, production: true },
       guidedTour: { development: true, demo: true, production: true },
-      emailReminders: { development: true, demo: false, production: false },
+      // En producción va prendida igual que en el servidor, que ya la prendió con Resend y el dominio funcionando
+      emailReminders: { development: true, demo: false, production: true },
     } as const;
     for (const [flag, expected] of Object.entries(table)) {
       for (const appEnv of APP_ENVS) {
@@ -155,9 +163,9 @@ describe('banderas de lanzamiento', () => {
     expect(
       isFeatureEnabled('emailReminders', {
         appEnv: 'production',
-        stored: { emailReminders: true },
+        stored: { emailReminders: false },
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isFeatureEnabled('productAnalytics', {
         appEnv: 'production',
@@ -258,13 +266,16 @@ describe('banderas de lanzamiento', () => {
 });
 
 describe('banderas de asesorías y reseñas (G3)', () => {
-  it('nacen apagadas en los tres entornos y en las dos audiencias', () => {
-    for (const name of ['courseReviews', 'courseBooking'] as const) {
-      for (const appEnv of APP_ENVS) {
-        expect(FEATURE_FLAGS[name].defaults[appEnv], `${name} ${appEnv}`).toBe(false);
-        for (const audience of ['pregrado', 'enarm'] as const) {
-          expect(isFeatureEnabled(name, { appEnv, stored: null, audience }), name).toBe(false);
-        }
+  it('las asesorías nacen apagadas en todos lados y las reseñas solo prendidas en producción de pregrado', () => {
+    for (const appEnv of APP_ENVS) {
+      expect(FEATURE_FLAGS.courseBooking.defaults[appEnv], appEnv).toBe(false);
+      // Las reseñas ya están prendidas en el servidor, y quien llega por primera vez ve lo mismo
+      expect(FEATURE_FLAGS.courseReviews.defaults[appEnv], appEnv).toBe(appEnv === 'production');
+      for (const audience of ['pregrado', 'enarm'] as const) {
+        expect(isFeatureEnabled('courseBooking', { appEnv, stored: null, audience })).toBe(false);
+        expect(isFeatureEnabled('courseReviews', { appEnv, stored: null, audience })).toBe(
+          appEnv === 'production' && audience === 'pregrado',
+        );
       }
     }
   });
@@ -322,11 +333,11 @@ describe('banderas que cambiaron entre dos copias (D-154)', () => {
 });
 
 describe('bandera del seguimiento por WhatsApp y Meet', () => {
-  it('apagada en producción y prendida en desarrollo y demostración, solo en pregrado', () => {
+  it('prendida en los tres entornos, como en el servidor, y solo en pregrado', () => {
     expect(FEATURE_FLAGS.courseSupport.defaults).toEqual({
       development: true,
       demo: true,
-      production: false,
+      production: true,
     });
     expect(
       isFeatureEnabled('courseSupport', {
@@ -334,16 +345,86 @@ describe('bandera del seguimiento por WhatsApp y Meet', () => {
         stored: null,
         audience: 'pregrado',
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isFeatureEnabled('courseSupport', {
         appEnv: 'production',
-        stored: { courseSupport: true },
+        stored: { courseSupport: false },
         audience: 'pregrado',
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isFeatureEnabled('courseSupport', { appEnv: 'development', stored: null, audience: 'enarm' }),
     ).toBe(false);
+  });
+});
+
+describe('primera visita, sin copia de banderas (nuevo-banderas-primera-visita)', () => {
+  // Lo que guarda el servidor en platform_settings, clave feature_flags, el 25 de diciembre de 2026
+  const SERVER_FLAGS = {
+    blog: false,
+    fileCards: false,
+    courseCart: true,
+    appleSignIn: false,
+    partialExam: false,
+    googleSignIn: true,
+    alumniReviews: true,
+    courseReviews: true,
+    courseSupport: true,
+    courseWallets: true,
+    courseDeletion: true,
+    courseWaitlist: true,
+    emailReminders: true,
+    referralRewards: true,
+    lessonTranscript: false,
+    courseMercadoPago: true,
+    courseStripeHosted: true,
+    instructorProfiles: true,
+    landingInstructors: true,
+  } as const;
+  const production = { appEnv: 'production', audience: 'pregrado' } as const;
+
+  it('quien llega sin copia ve en producción lo mismo que dice el servidor', () => {
+    expect(StoredFlagsSchema.safeParse(SERVER_FLAGS).success).toBe(true);
+    for (const [name, value] of Object.entries(SERVER_FLAGS)) {
+      expect(
+        isFeatureEnabled(name as keyof typeof SERVER_FLAGS, { ...production, stored: null }),
+        name,
+      ).toBe(value);
+    }
+    // Así la primera copia del servidor no cambia nada en pantalla
+    expect(changedEffectiveFlags(null, SERVER_FLAGS, production)).toEqual([]);
+  });
+
+  it('un buscador, que nunca tiene la copia, ve la tienda nueva con el carrito (tienda-vista-por-buscadores)', () => {
+    expect(FEATURE_FLAGS.courseCart.defaults.production).toBe(true);
+    expect(isFeatureEnabled('courseCart', { ...production, stored: null })).toBe(true);
+  });
+
+  it('lo que el servidor tiene apagado sigue apagado sin copia', () => {
+    for (const [name, value] of Object.entries(SERVER_FLAGS)) {
+      if (value) continue;
+      expect(FEATURE_FLAGS[name as keyof typeof SERVER_FLAGS].defaults.production, name).toBe(
+        false,
+      );
+    }
+  });
+
+  it('las que cambian de valor se comparan con lo que usa la app, no con lo guardado', () => {
+    // Una copia que repite el valor del entorno no cambia nada, aunque la copia guardada sí cambie
+    expect(changedEffectiveFlags(null, { demoTools: true }, { appEnv: 'development' })).toEqual([]);
+    expect(changedFlagNames(null, { demoTools: true })).toEqual(['demoTools']);
+    expect(changedEffectiveFlags(null, { demoTools: false }, { appEnv: 'development' })).toEqual([
+      'demoTools',
+    ]);
+    // Una bandera de la otra audiencia no cambia con ninguna copia
+    expect(
+      changedEffectiveFlags(
+        null,
+        { courseCart: false },
+        { appEnv: 'production', audience: 'enarm' },
+      ),
+    ).toEqual([]);
+    expect(changedEffectiveFlags(null, { courseCart: false }, production)).toEqual(['courseCart']);
   });
 });

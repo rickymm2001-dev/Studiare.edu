@@ -1,12 +1,13 @@
-// La bandera courseCart. Apagada por omisión en los tres entornos, solo existe en pregrado y el servidor la prende
+// La bandera courseCart. Apagada en desarrollo y demo y prendida en producción como en el servidor, que la puede apagar.
+// Solo existe en pregrado
 import { describe, expect, it } from 'vitest';
 import { APP_ENVS, FEATURE_FLAGS, isFeatureEnabled, resolveFlag } from './featureFlags';
 
 describe('courseCart', () => {
-  it('nace apagada en desarrollo, demo y producción', () => {
+  it('nace apagada en desarrollo y demo, y prendida en producción como en el servidor', () => {
     for (const appEnv of APP_ENVS) {
       expect(isFeatureEnabled('courseCart', { appEnv, stored: null, audience: 'pregrado' })).toBe(
-        false,
+        appEnv === 'production',
       );
     }
   });
