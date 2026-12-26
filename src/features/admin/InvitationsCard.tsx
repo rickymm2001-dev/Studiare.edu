@@ -16,6 +16,7 @@ import {
 } from '@/data/cloud/invitations';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { t } from '@/i18n/es-MX';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { surveyAdminTexts } from '@/i18n/survey';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -24,6 +25,7 @@ import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { appAddress } from './appAddress';
+import { ConfirmPanel } from './CourseAdminShared';
 
 type ListState =
   | { status: 'loading' }
@@ -33,6 +35,7 @@ type ListState =
 type Message = { kind: 'ok' | 'error'; text: string } | null;
 
 const invitationText = surveyAdminTexts.invitation;
+const revokeText = panelsLaneText.courseAdmin.confirms.revokeInvitation;
 
 /** El registro en borrador, para Configuración, donde nada cambia hasta Guardar cambios */
 export interface RegistrationDraft {
@@ -55,6 +58,9 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Quitar una invitación pide confirmarlo antes, como las demás acciones del panel que no se deshacen con un clic
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
   // Si el navegador no deja copiar, el mensaje se muestra para copiarlo a mano
   const [manualCopy, setManualCopy] = useState<string | null>(null);
 
@@ -111,10 +117,13 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
 
   const revoke = async (email: string) => {
     setMessage(null);
+    setRevokeBusy(true);
     const cloud = await loadCloud();
     const result = cloud
       ? await revokeInvitation(cloud, email)
       : { ok: false as const, reason: 'network' as const };
+    setRevokeBusy(false);
+    setRevoking(null);
     setMessage(
       result.ok
         ? { kind: 'ok', text: text.revoked(email) }
@@ -235,11 +244,29 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
                   size="sm"
                   variant="ghost"
                   aria-label={text.revokeLabel(invitation.email)}
-                  onClick={() => void revoke(invitation.email)}
+                  disabled={revoking !== null}
+                  onClick={() => {
+                    setMessage(null);
+                    setRevoking(invitation.email);
+                  }}
                 >
                   <Trash2 aria-hidden />
                   {text.revoke}
                 </Button>
+                {revoking === invitation.email ? (
+                  <div className="w-full">
+                    <ConfirmPanel
+                      title={revokeText.title}
+                      body={revokeText.body(invitation.email)}
+                      confirmLabel={revokeText.confirm}
+                      busy={revokeBusy}
+                      onConfirm={() => void revoke(invitation.email)}
+                      onCancel={() => {
+                        setRevoking(null);
+                      }}
+                    />
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

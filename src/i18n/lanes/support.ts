@@ -328,4 +328,20 @@ export const supportLaneText = {
       },
     },
   },
+  // El mismo panel abierto desde el panel del admin. El admin no contesta las dudas, prende el seguimiento de cada curso
+  // y revisa sus grupos. Lo demás del panel se comparte con el del instructor
+  staffAdmin: {
+    title: 'Seguimiento por WhatsApp y Meet',
+    description:
+      'Prende o apaga el seguimiento de cada curso y revisa sus grupos. Prendido, los alumnos del curso escriben al WhatsApp guardado y, desde el porcentaje que se elija, entran a la sesión semanal en Google Meet.',
+    coursesLabel: 'Cursos',
+    noSubjects: 'Todavía no hay cursos.',
+    turnedOn: 'Prendido. Los alumnos del curso ya ven el seguimiento en la ficha y en Mis cursos.',
+    turnedOff: 'Apagado. Ya no sale en la ficha ni en Mis cursos. Los datos quedan guardados.',
+    offHint:
+      'Está apagado. En la ficha del curso y en Mis cursos no sale nada del seguimiento. Puedes llenar los datos y prenderlo cuando quieras.',
+    noLiveNotice:
+      'Este curso no tiene enlace de Google Meet guardado. Mientras no se guarde, los alumnos no ven la sesión en vivo. La ficha, el carrito y Mis cursos solo les ofrecen el WhatsApp.',
+    saved: 'Guardado. Así lo ven los alumnos desde ahora.',
+  },
 } as const;

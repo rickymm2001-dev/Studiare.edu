@@ -513,6 +513,42 @@ describe('el panel del staff', () => {
     expect(await screen.findByText(text.staff.groups.empty)).toBeVisible();
   });
 
+  it('abierto por el admin le habla al admin, no como si fuera el instructor del curso', async () => {
+    const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
+    const view = render(
+      <SupportStaffScreen
+        audience="admin"
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () =>
+            Promise.resolve({ ok: true, settings: { ...settings, whatsapp: '+525512345678' } }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+          saveStaff,
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staffAdmin.description)).toBeVisible();
+    expect(screen.queryByText(text.staff.description)).toBeNull();
+    expect(screen.getByRole('navigation', { name: text.staffAdmin.coursesLabel })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: text.staff.coursesLabel })).toBeNull();
+    expect(screen.getByText(text.staffAdmin.offHint)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: text.staff.on }));
+    expect(await screen.findByText(text.staffAdmin.turnedOn)).toBeVisible();
+    // Ningún texto propio del admin le dice tus alumnos ni tus cursos
+    for (const line of Object.values(text.staffAdmin)) {
+      expect(line).not.toMatch(/\btus? (alumnos|cursos)\b/i);
+    }
+    view.unmount();
+    render(
+      <SupportStaffScreen
+        audience="admin"
+        loadSubjects={() => Promise.resolve([])}
+        api={fakeApi()}
+      />,
+    );
+    expect(await screen.findByText(text.staffAdmin.noSubjects)).toBeVisible();
+  });
+
   it('prendido y sin enlace de Meet avisa que los alumnos no ven la sesión en vivo', async () => {
     const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
     render(
