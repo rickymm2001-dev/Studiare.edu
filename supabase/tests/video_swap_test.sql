@@ -260,8 +260,8 @@ create or replace function pg_temp.transcript(p integer) returns text language s
 $$;
 do $$
 declare
-  j uuid := (select j.id from public.lesson_video_jobs j
-    where j.lesson_id = pg_temp.id('11') and j.part = 1 and j.status = 'processing');
+  j uuid := (select x.id from public.lesson_video_jobs x
+    where x.lesson_id = pg_temp.id('11') and x.part = 1 and x.status = 'processing');
   r jsonb;
 begin
   perform pg_temp.expect(pg_temp.settle(j, 'ready', 1210) = 'live' and pg_temp.asset(1) = 'e7/dQw4w9WgXcQ/1210',
