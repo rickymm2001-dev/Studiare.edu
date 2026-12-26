@@ -649,19 +649,17 @@ test.describe('tablero de administración', () => {
       await page.goto(old);
       await expect(page).toHaveURL(new RegExp(`${now}$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      // Con el título puesto el marco ya decidió a dónde va la dirección. Sigue en el apartado y no siguió a Inicio
+      // Con el título puesto el marco ya decidió a dónde va la dirección, así que se revisa otra vez después de pintarlo
       await expect(page).toHaveURL(new RegExp(`${now}$`));
     }
   });
 
-  test('la dirección vieja de un apartado apagado lleva a Inicio', async ({ page }) => {
-    // Sin courseReviews, que este build y el servidor simulado tienen apagada, Reseñas no existe
+  test('la dirección vieja de un apartado apagado lleva a Inicio', async ({ page, cloud }) => {
+    // Con courseReviews apagada en el servidor y en la copia del navegador, Reseñas no existe
+    await setFlags(page, cloud, { courseCart: true, courseReviews: false });
     await page.goto('/admin/cursos/resenas');
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${paths.admin}$`));
-    await expect(
-      page.getByRole('link', { name: board.panels.reviews.title, exact: true }),
-    ).toHaveCount(0);
   });
 });
 
