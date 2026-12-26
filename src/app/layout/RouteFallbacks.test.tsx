@@ -131,9 +131,10 @@ describe('RouteErrorScreen', () => {
 describe('NotFoundScreen', () => {
   const robots = () => document.head.querySelectorAll('meta[name="robots"]');
   const canonicals = () => document.head.querySelectorAll('link[rel="canonical"]');
+  const ogUrls = () => document.head.querySelectorAll('meta[property="og:url"]');
 
   afterEach(() => {
-    for (const link of canonicals()) link.remove();
+    for (const tag of [...canonicals(), ...ogUrls()]) tag.remove();
   });
 
   it('le dice al buscador que no la guarde, desde el head', () => {
@@ -150,19 +151,25 @@ describe('NotFoundScreen', () => {
     expect(robots()).toHaveLength(0);
   });
 
-  it('no reclama la dirección canónica de la portada y la regresa al salir', () => {
+  it('no reclama la dirección de la portada, ni canónica ni para compartir, y la regresa al salir', () => {
     const link = document.createElement('link');
     link.rel = 'canonical';
     link.href = 'https://studiare.com.mx/';
-    document.head.append(link);
+    const og = document.createElement('meta');
+    og.setAttribute('property', 'og:url');
+    og.content = 'https://studiare.com.mx/';
+    document.head.append(link, og);
     const { unmount } = render(
       <MemoryRouter>
         <NotFoundScreen />
       </MemoryRouter>,
     );
     expect(canonicals()).toHaveLength(0);
+    expect(ogUrls()).toHaveLength(0);
     unmount();
     expect(canonicals()).toHaveLength(1);
     expect(canonicals()[0]?.getAttribute('href')).toBe('https://studiare.com.mx/');
+    expect(ogUrls()).toHaveLength(1);
+    expect(ogUrls()[0]?.getAttribute('content')).toBe('https://studiare.com.mx/');
   });
 });
