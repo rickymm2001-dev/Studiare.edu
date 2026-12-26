@@ -7,7 +7,7 @@ import { readCloudConfig } from '../cloud/client';
 import { jwtRole } from '../cloud/keyRole';
 import type { EnarmDb } from '../db/database';
 import { createDexieRepositories } from '../repos/dexie/createRepositories';
-import type { Account } from '../schemas/people';
+import { PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY, type Account } from '../schemas/people';
 import { emptySyncState } from '../schemas/sync';
 import { makeFakeCloud, type FakeCloud } from '../testing/fakeCloud';
 import { freshDb } from '../testing/fixtures';
@@ -15,13 +15,14 @@ import { EMPTY_DETAILS, findAccountByEmail, registerAccount, updateAccount } fro
 import {
   PLACEHOLDER_ALIAS,
   aliasFor,
+  applySignupDefaults,
   hasLocalSignup,
   linkCloudIdentity,
   pushLocalAccount,
   resolveCloudSignup,
 } from './cloudLink';
 import { errorOwnerKey } from './errorCards';
-import { acceptedNoticeVersion, currentConsents } from './profile';
+import { acceptedNoticeVersion, currentConsents, updateProfile } from './profile';
 
 const openDbs: EnarmDb[] = [];
 afterEach(async () => {
@@ -889,5 +890,140 @@ describe('Completa tu registro se decide por datos y no por proveedor (B9)', () 
     expect((await findAccountByEmail(api, identity.email))?.adultConfirmedAt).toBeUndefined();
     expect(await acceptedNoticeVersion(api, userId)).toBe(NOTICE);
     expect(await hasLocalSignup(api, userId)).toBe(true);
+  });
+});
+
+describe('la carga diaria de una cuenta nueva de pregrado que se registró con el formulario', () => {
+  type Api = ReturnType<typeof setup>['api'];
+  const NOTICE = '2026-10-02';
+  const pending: PendingSignup = {
+    alias: 'Ricky',
+    dailyGoal: { metric: 'cards', value: 20 },
+    details: EMPTY_DETAILS,
+    adultConfirmedAt: '2026-10-13T09:00:00.000Z',
+    heardFrom: null,
+    consents: {},
+    savedAt: '2026-10-13T09:00:00.000Z',
+  };
+
+  const reviewsPerDay = async (api: Api, userId: string) =>
+    (await api.repos.users.get(userId))?.settings.reviewsPerDay;
+  const reviewChanges = async (api: Api, userId: string) =>
+    (await api.repos.events.query({ userId, types: ['settings_changed'] })).flatMap((event) =>
+      event.type === 'settings_changed' && event.payload.key === 'settings.reviewsPerDay'
+        ? [event.payload.value]
+        : [],
+    );
+
+  /** Crear cuenta con el correo en este navegador. Después abre aquí el enlace y la cuenta se une */
+  const createdWithEmail = async (api: Api) => {
+    const created = await registerAccount(api, {
+      alias: 'Rick',
+      email: identity.email,
+      dailyGoal: { metric: 'cards', value: 20 },
+      details: EMPTY_DETAILS,
+      signup: { adultConfirmedAt: '2026-10-13T09:00:00.000Z' },
+    });
+    if (!created.ok) throw new Error('no se creó');
+    const linked = await linkCloudIdentity(api, { ...identity, provider: 'email' });
+    expect(linked).toEqual({ userId: created.user.id, created: false });
+    return created.user.id;
+  };
+  /** Crear cuenta con Google. El perfil nace al volver, con lo que llenó antes de ir */
+  const createdWithGoogle = async (api: Api) =>
+    (await linkCloudIdentity(api, { ...identity, provider: 'google' }, pending)).userId;
+
+  /** Una nube que no se debe tocar */
+  const untouchedCloud = () => {
+    const from = vi.fn();
+    return { cloud: { from } as unknown as FakeCloud['cloud'], from };
+  };
+
+  it('con el correo o con Google, una cuenta nueva en la nube empieza con la carga de pregrado y deja un solo evento', async () => {
+    for (const create of [createdWithEmail, createdWithGoogle]) {
+      const { api } = setup();
+      const userId = await create(api);
+      // El perfil nace con la de fábrica, como cualquiera
+      expect(await reviewsPerDay(api, userId)).toBe(200);
+      const fake = makeFakeCloud();
+      fake.remoteAccount = { adult_confirmed_at: null };
+      await applySignupDefaults(api, fake.cloud, identity.authId, userId, 'pregrado');
+      expect(PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY).toBeLessThan(200);
+      expect(await reviewsPerDay(api, userId)).toBe(PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY);
+      expect(await reviewChanges(api, userId)).toEqual([PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY]);
+      // Otra vuelta del puente ya no pregunta a la nube ni deja otro evento
+      const again = untouchedCloud();
+      await applySignupDefaults(api, again.cloud, identity.authId, userId, 'pregrado');
+      expect(again.from).not.toHaveBeenCalled();
+      expect(await reviewChanges(api, userId)).toHaveLength(1);
+    }
+  });
+
+  it('una cuenta que ya existía y pasa por Crear cuenta en otro dispositivo se queda con lo que tenía', async () => {
+    // Con la edad confirmada en la nube, o solo con el aviso aceptado, que se lee aunque la fila de la cuenta no
+    for (const remote of [
+      { account: { adult_confirmed_at: '2026-10-12T09:00:00.000Z' }, acceptances: [NOTICE] },
+      { account: { adult_confirmed_at: '2026-10-12T09:00:00.000Z' }, acceptances: [] },
+      { account: null, acceptances: [NOTICE] },
+    ]) {
+      const { api } = setup();
+      const userId = await createdWithEmail(api);
+      const fake = makeFakeCloud();
+      fake.remoteAccount = remote.account;
+      fake.acceptances = remote.acceptances;
+      await applySignupDefaults(api, fake.cloud, identity.authId, userId, 'pregrado');
+      expect(await reviewsPerDay(api, userId)).toBe(200);
+      expect(await reviewChanges(api, userId)).toEqual([]);
+    }
+  });
+
+  it('si la nube no contesta lo deja como está', async () => {
+    const { api } = setup();
+    const userId = await createdWithGoogle(api);
+    const fake = makeFakeCloud();
+    fake.failAccountRead = 'error';
+    await applySignupDefaults(api, fake.cloud, identity.authId, userId, 'pregrado');
+    fake.failAccountRead = 'none';
+    fake.failAcceptanceRead = 'throw';
+    await applySignupDefaults(api, fake.cloud, identity.authId, userId, 'pregrado');
+    expect(await reviewsPerDay(api, userId)).toBe(200);
+    expect(await reviewChanges(api, userId)).toEqual([]);
+  });
+
+  it('no pregunta a la nube por un perfil sin formulario, una carga elegida, un dispositivo que ya sincronizó ni en el ENARM', async () => {
+    // Nació sin formulario. Lo resuelve Completa tu registro
+    const withoutForm = setup();
+    const bare = await linkCloudIdentity(withoutForm.api, { ...identity, provider: 'email' });
+    // Ya eligió su carga
+    const chosen = setup();
+    const chosenId = await createdWithEmail(chosen.api);
+    const profile = await chosen.api.repos.users.get(chosenId);
+    if (!profile) throw new Error('sin perfil');
+    await updateProfile(chosen.api, profile, { settings: { reviewsPerDay: 350 } });
+    // Este dispositivo ya sincronizó con la cuenta, así que lo que tiene ya es lo de la cuenta
+    const synced = setup();
+    const syncedId = await createdWithGoogle(synced.api);
+    await synced.api.repos.syncState.put({
+      ...emptySyncState(syncedId, identity.authId),
+      lastSyncAt: '2026-10-14T09:00:00.000Z',
+    });
+    // La construcción del ENARM
+    const enarm = setup();
+    const enarmId = await createdWithEmail(enarm.api);
+
+    for (const [api, userId, audience, expected] of [
+      [withoutForm.api, bare.userId, 'pregrado', 200],
+      [chosen.api, chosenId, 'pregrado', 350],
+      [synced.api, syncedId, 'pregrado', 200],
+      [enarm.api, enarmId, 'enarm', 200],
+    ] as const) {
+      const { cloud, from } = untouchedCloud();
+      await applySignupDefaults(api, cloud, identity.authId, userId, audience);
+      expect(from).not.toHaveBeenCalled();
+      expect(await reviewsPerDay(api, userId)).toBe(expected);
+    }
+    expect(await reviewChanges(withoutForm.api, bare.userId)).toEqual([]);
+    expect(await reviewChanges(chosen.api, chosenId)).toEqual([350]);
+    expect(await reviewChanges(enarm.api, enarmId)).toEqual([]);
   });
 });

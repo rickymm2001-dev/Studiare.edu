@@ -35,6 +35,7 @@ import { claimPendingAttribution } from '@/data/attribution/pendingInvite';
 import { redeemPendingReferral } from '@/data/referrals/pendingReferral';
 import { createSupabaseTransport } from '@/data/sync/supabaseTransport';
 import {
+  applySignupDefaults,
   hasLocalSignup,
   linkCloudIdentity,
   pushLocalAccount,
@@ -327,6 +328,12 @@ export function CloudBridge() {
             }
             useAccess.getState().setSignup(NO_SIGNUP_PENDING);
             signIn(userId);
+          } else {
+            // Una cuenta nueva de pregrado que se registró aquí con el formulario, con el correo o con Google, empieza
+            // con la carga diaria de pregrado, igual que la que completa su registro. Solo si la nube todavía no tiene
+            // su registro, así que va antes de subir la cuenta y de registrar el aviso
+            await applySignupDefaults(api, cloud, identity.authId, userId);
+            if (stopped() || isLeaving() || signedOutMeanwhile()) return;
           }
           // Antes de subir la cuenta se pone de acuerdo la foto de perfil y los datos opcionales. Gana
           // lo más reciente, así un dispositivo nuevo o uno que se quedó atrás baja lo de la nube (B2, H29)

@@ -17,8 +17,9 @@ export const MAX_NEW_CARDS_PER_DAY = 500;
 
 /**
  * Repasos por día con los que empieza una cuenta nueva de pregrado. El de fábrica del esquema (200) se pensó para el
- * ENARM y no cambia, porque cambiarlo movería a quien ya tiene cuenta en sus otros dispositivos. Este valor solo lo pone
- * Completa tu registro, con su evento, y el alumno lo cambia en Ajustes del repaso. Pendiente de confirmar con Ricardo
+ * ENARM y no cambia, porque cambiarlo movería a quien ya tiene cuenta en sus otros dispositivos. Este valor lo pone, con
+ * su evento, el alta de una cuenta nueva, sea en Completa tu registro o en Crear cuenta (applyNewAccountDefaults), y el
+ * alumno lo cambia en Ajustes del repaso. Pendiente de confirmar con Ricardo
  */
 export const PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY = 100;
 
