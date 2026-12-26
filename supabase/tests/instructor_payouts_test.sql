@@ -394,9 +394,12 @@ select pg_temp.expect(pg_temp.state(format('update public.orders set instructor_
     pg_temp.id('in2'), (select o from sale where k = 's1'))) = '42501',
   'P2. La marca del llenado cambió el instructor de una venta que ya lo tenía');
 select set_config('app.sale_instructor_backfill', '', true);
--- Una orden abierta sin pagar no tiene instructor
-select pg_temp.expect((select instructor_id_at_sale is null from public.orders
-    where id = (public.open_course_order(pg_temp.id('u8'), pg_temp.id('PA'), 'card') ->> 'order_id')::uuid),
+-- Una orden abierta sin pagar no tiene instructor. Abrirla y leerla van en dos sentencias, una sola no ve la orden nueva
+create temp table p2_open on commit drop as
+  select (public.open_course_order(pg_temp.id('u8'), pg_temp.id('PA'), 'card') ->> 'order_id')::uuid as id;
+select pg_temp.expect(
+  (select o.status = 'pending' and o.instructor_id_at_sale is null
+   from public.orders o join p2_open p on p.id = o.id),
   'P2. Una orden sin pagar no debía tener instructor');
 -- Un curso sin instructor. La venta no guarda ninguno y cuenta con el que el curso tenga hoy
 insert into sale select 's3', pg_temp.pay('u3', 'PN', 100000, 3);

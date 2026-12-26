@@ -375,8 +375,10 @@ select pg_temp.expect(
 select pg_temp.expect(pg_temp.erase('nb') = 'ok' and not pg_temp.exists_user('nb'),
   'G7. La cuenta sin compras no se eliminó');
 -- Un plan de cursos cancelado al final del periodo ya no cobra, así que no frena
+-- Eliminar y revisar van en dos sentencias. Una sola lee las tablas con la foto de antes de eliminar
+select pg_temp.expect(pg_temp.erase('cc') = 'ok', 'G7. El plan cancelado al final del periodo frenó la cuenta');
 select pg_temp.expect(
-  pg_temp.erase('cc') = 'ok' and not pg_temp.exists_user('cc')
+  not pg_temp.exists_user('cc')
   and not exists (select 1 from public.course_subscriptions where user_id = pg_temp.id('cc')),
   'G7. La cuenta con el plan cancelado al final del periodo no se eliminó');
 select pg_temp.expect(coalesce(current_setting('app.erasing_user', true), '') = '',
