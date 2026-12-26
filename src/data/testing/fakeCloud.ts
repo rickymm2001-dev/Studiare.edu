@@ -563,14 +563,17 @@ export function makeFakeCloud(options: FakeCloudOptions = {}): FakeCloud {
       },
       signOut: (signOutOptions?: unknown) => {
         fake.signOuts.push(signOutOptions);
-        // Supabase quita la sesión local y avisa SIGNED_OUT cuando termina de cerrarla
-        const finish = () => {
-          fake.session = null;
-          fake.emit('SIGNED_OUT');
-        };
-        if (fake.holdSignOut) heldSignOuts.push(finish);
-        else setTimeout(finish, fake.signOutDelay);
-        return Promise.resolve({ error: null });
+        // Supabase quita la sesión local y avisa SIGNED_OUT cuando termina de cerrarla, y solo entonces
+        // responde, como supabase-js (_signOut espera a _removeSession). Mientras tanto la sesión sigue ahí
+        return new Promise<{ error: null }>((resolve) => {
+          const finish = () => {
+            fake.session = null;
+            fake.emit('SIGNED_OUT');
+            resolve({ error: null });
+          };
+          if (fake.holdSignOut) heldSignOuts.push(finish);
+          else setTimeout(finish, fake.signOutDelay);
+        });
       },
     },
     from: table,

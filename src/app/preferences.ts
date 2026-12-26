@@ -12,6 +12,7 @@ import { RoleSchema } from '@/data/schemas/common';
 import { forgetSurveyLocal } from '@/features/survey/surveyLocal';
 import { AppearanceSchema, DEFAULT_APPEARANCE } from '@/ui/appearance';
 import { THEME_PREFERENCES } from '@/ui/theme';
+import { beginSignOut } from './sessionEpoch';
 
 export const DevicePreferencesSchema = z.object({
   /** Claro por omisión, a pedido de Ricardo. Oscuro o igual que el sistema solo si el alumno lo elige */
@@ -126,13 +127,6 @@ function writeStoredPreferences(prefs: DevicePreferences): void {
   }
 }
 
-/**
- * Cuántas veces se cerró la sesión en esta pestaña. El puente de la nube lo compara antes de abrir la
- * sesión, para que una revisión que empezó antes de cerrarla no la vuelva a abrir al terminar
- */
-let signOuts = 0;
-export const signOutCount = (): number => signOuts;
-
 interface PreferencesState extends DevicePreferences {
   /** Guarda el tema que elige el alumno. Vale para todas las pantallas y se lleva a las otras pestañas */
   setTheme: (theme: DevicePreferences['theme']) => void;
@@ -191,7 +185,9 @@ export const usePreferences = create<PreferencesState>()((set, get) => {
       update({ sessionUserId: null });
     },
     signOut: () => {
-      signOuts += 1;
+      // Desde aquí, lo que el puente de la nube empezó con esta sesión, o empiece mientras la nube termina de cerrarla,
+      // ya no la vuelve a abrir ni escribe nada a su nombre (sessionEpoch.ts)
+      const signOutSettled = beginSignOut();
       // El borrador de la encuesta (texto libre) y lo que se decidió con su franja no se quedan en un navegador que se
       // comparte. También cubre Borrar mis datos y Eliminar mi cuenta, que terminan aquí
       forgetSurveyLocal();
@@ -202,17 +198,21 @@ export const usePreferences = create<PreferencesState>()((set, get) => {
         cloudConfigured() ? { sessionUserId: null, role: 'student' } : { sessionUserId: null },
       );
       // Si el SDK aún no se bajaba, se espera, para que la sesión de la nube sí se cierre. Si no
-      // se pudo bajar, se quita la sesión guardada para que no vuelva a abrirse sola
-      void loadCloud().then(async (cloud) => {
-        if (cloud) {
-          // El cierre de sesión de la nube vive con el resto de la cuenta, que no hace falta para abrir la app (14.4)
-          const { signOutCloud } = await import('@/data/cloud/account');
-          await signOutCloud(cloud);
-          return;
-        }
-        const storage = safeLocalStorage();
-        if (cloudConfigured() && storage) forgetStoredCloudSession(storage);
-      });
+      // se pudo bajar, se quita la sesión guardada para que no vuelva a abrirse sola. El SDK termina
+      // de cerrarla cuando ya la quitó y avisó SIGNED_OUT. Al acabar, bien o mal, la siguiente sesión
+      // vuelve a contar
+      void loadCloud()
+        .then(async (cloud) => {
+          if (cloud) {
+            // El cierre de sesión de la nube vive con el resto de la cuenta, que no hace falta para abrir la app (14.4)
+            const { signOutCloud } = await import('@/data/cloud/account');
+            await signOutCloud(cloud);
+            return;
+          }
+          const storage = safeLocalStorage();
+          if (cloudConfigured() && storage) forgetStoredCloudSession(storage);
+        })
+        .finally(signOutSettled);
     },
   };
 });
