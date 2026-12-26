@@ -2,7 +2,7 @@
 // La pantalla de error de las rutas. Cuando el error es que el archivo de una pantalla ya no existe, porque se
 // publicó una versión nueva, la app pasa sola a esa versión en vez de enseñar el error (src/app/staleChunk.ts)
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetStaleChunkRecoveryForTests } from '@/app/staleChunk';
 import { t } from '@/i18n/core';
@@ -15,7 +15,7 @@ vi.mock('@/app/applyLatestVersion', () => ({
 }));
 vi.mock('@/app/errorReporter', () => ({ reportClientError }));
 
-import { RouteErrorScreen } from './RouteFallbacks';
+import { NotFoundScreen, RouteErrorScreen } from './RouteFallbacks';
 
 function renderFailing(error: Error) {
   const router = createMemoryRouter([
@@ -125,5 +125,44 @@ describe('RouteErrorScreen', () => {
     await waitFor(() => {
       expect(reportClientError).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('NotFoundScreen', () => {
+  const robots = () => document.head.querySelectorAll('meta[name="robots"]');
+  const canonicals = () => document.head.querySelectorAll('link[rel="canonical"]');
+
+  afterEach(() => {
+    for (const link of canonicals()) link.remove();
+  });
+
+  it('le dice al buscador que no la guarde, desde el head', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <NotFoundScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { name: t.notFound.title })).toBeInTheDocument();
+    expect(robots()).toHaveLength(1);
+    expect(robots()[0]?.getAttribute('content')).toBe('noindex');
+    unmount();
+    // Al salir, la página que sigue no se queda con el noindex
+    expect(robots()).toHaveLength(0);
+  });
+
+  it('no reclama la dirección canónica de la portada y la regresa al salir', () => {
+    const link = document.createElement('link');
+    link.rel = 'canonical';
+    link.href = 'https://studiare.com.mx/';
+    document.head.append(link);
+    const { unmount } = render(
+      <MemoryRouter>
+        <NotFoundScreen />
+      </MemoryRouter>,
+    );
+    expect(canonicals()).toHaveLength(0);
+    unmount();
+    expect(canonicals()).toHaveLength(1);
+    expect(canonicals()[0]?.getAttribute('href')).toBe('https://studiare.com.mx/');
   });
 });
