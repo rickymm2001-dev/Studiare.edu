@@ -9,12 +9,14 @@
 --
 -- Qué agrega
 --   - orders.instructor_id_at_sale, el instructor que tenía el curso cuando la orden pasó a pagada. Lo llena el disparador
---     orders_sale_instructor y después ya no cambia. null es que el curso no tenía instructor. Las órdenes pagadas de antes
---     se llenan una sola vez, al agregar la columna, con el instructor que su curso tiene hoy, sin mover su updated_at
+--     orders_sale_instructor y después ya no cambia, tampoco con una disputa ganada. null es que el curso no tenía
+--     instructor. Las órdenes pagadas de antes se llenan una sola vez, al agregar la columna, con el instructor que su
+--     curso tiene hoy, sin mover su updated_at
 --   - instructor_month_closes, el cierre de cada mes, uno tras otro y sin saltar ninguno. Al cerrar se guarda la foto de cada
 --     venta nueva o que cambió (instructor_close_orders) y los renglones del cierre por mes de venta e instructor
---     (instructor_close_lines). Lo que cambió después de un cierre, una devolución, un contracargo o un pago que llegó con
---     fecha de un mes cerrado, entra como ajuste en el cierre siguiente. Un mes cerrado no se mueve
+--     (instructor_close_lines). Lo que cambió después de un cierre, una devolución, un contracargo, un pago que llegó con
+--     fecha de un mes cerrado o la venta de un curso sin instructor que recibió uno, entra como ajuste en el cierre
+--     siguiente. Un mes cerrado no se mueve
 --   - instructor_payouts, los pagos que el admin ya hizo por transferencia, con el mes cerrado que pagan, el monto, la fecha,
 --     la referencia y la ruta del comprobante si la hay. Un pago equivocado se anula con otro renglón en negativo que lo
 --     señala y lleva el motivo
@@ -28,7 +30,8 @@
 --   - Ayudas internas sales_course_order_rows y sales_tax_order_rows, la cuenta de siempre orden por orden
 --
 -- Qué redefine, con la misma firma y las mismas columnas
---   - sales_course_rows (20270111000001). Usa el instructor del momento de la venta y, si no había, el que el curso tiene hoy
+--   - sales_course_rows (20270111000001). Usa el instructor del momento de la venta. Si no había, el primero con el que
+--     un cierre anotó esa venta y, si ningún cierre la ha anotado con instructor, el que el curso tiene hoy
 --   - sales_tax_rows (20270206000001). Sale de sales_tax_order_rows, así la cuenta vive en un solo lugar
 --   - admin_royalty_report (20270206000001). Lo único distinto es que los títulos de cada renglón siguen al mismo
 --     instructor que el dinero
@@ -45,10 +48,14 @@
 --     cuenta de hoy
 --   - Si se borra la cuenta de un alumno sus órdenes desaparecen, pero la foto de esas ventas se queda y no hay ajuste
 --   - Lo que le toca a cada instructor es la suma de sus renglones. Lo pendiente es eso menos sus pagos
---   - Los cursos sin instructor llevan su renglón con instructor null. No se le pagan a nadie
+--   - Una venta de un curso sin instructor va en el renglón con instructor null y no se le paga a nadie mientras el curso
+--     no tenga uno. El primer cierre después de que el curso recibe instructor se la pasa a él como ajuste, una sola vez.
+--     Si después el curso cambia otra vez de instructor, esa venta se queda con el primero
 --
 -- Lo que hay que saber
 --   - El primer cierre puede ser de cualquier mes que ya terminó. Lo vendido antes de ese mes no entra en el libro
+--   - Sin la tasa de IVA o sin la regalía de la plataforma guardadas no se cierra. La primera regalía que se guarda vale
+--     desde siempre, así que guardarla después de cerrar le quitaría a los instructores parte de meses ya pagados
 --   - Un pago no puede pasar de lo pendiente de ese instructor ni ser a la cuenta de quien lo registra
 --   - El comprobante no se sube aquí. Se guarda solo el texto de su ruta, sin validar que el archivo exista
 --   - No escribe commission_ledger ni credit_ledger y no cambia ningún monto de las órdenes
@@ -101,10 +108,12 @@ end
 $requisitos$;
 
 -- ===================================================================== El instructor de cada venta
--- La columna es solo del disparador. Al crear una orden pagada, o cuando pasa a pagada, guarda el instructor que el curso
--- tiene en ese momento. Después no cambia. Lo que se mande en la columna se ignora al llenarla, y cambiarla ya llena falla.
--- Con app.sale_instructor_backfill en on, solo dentro de esta migración, llena las órdenes cobradas de antes sin mover su
--- updated_at, que orders_guard acaba de poner en ahora. Corre después de orders_guard por el orden alfabético
+-- La columna es solo del disparador. Al crear una orden pagada, o cuando pasa de pendiente a pagada, guarda el instructor
+-- que el curso tiene en ese momento. Después no cambia. Una disputa ganada (de disputed a paid) no la vuelve a llenar, así
+-- la venta de un curso que no tenía instructor no toma el que el curso tenga ese día. Lo que se mande en la columna se
+-- ignora al llenarla, y cambiarla ya llena falla. Con app.sale_instructor_backfill en on, solo dentro de esta migración,
+-- llena las órdenes cobradas de antes sin mover su updated_at, que orders_guard acaba de poner en ahora. Corre después de
+-- orders_guard por el orden alfabético
 create or replace function public.orders_sale_instructor() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -119,7 +128,7 @@ begin
     return new;
   end if;
   if old.instructor_id_at_sale is null and (
-       (new.status = 'paid' and old.status is distinct from 'paid')
+       (new.status = 'paid' and old.status = 'pending')
        or (v_backfill and new.status in ('paid', 'disputed', 'refunded'))) then
     new.instructor_id_at_sale := null;
     select s.instructor_id into new.instructor_id_at_sale
@@ -163,77 +172,6 @@ $columna$;
 drop trigger if exists orders_sale_instructor on public.orders;
 create trigger orders_sale_instructor before insert or update on public.orders
   for each row execute function public.orders_sale_instructor();
-
--- ===================================================================== La cuenta por orden
--- La de sales_course_rows con la orden y su fecha de pago. El instructor es el del momento de la venta y, si el curso no
--- tenía, el que tiene hoy
-create or replace function public.sales_course_order_rows(p_from timestamptz, p_until timestamptz)
-returns table (
-  order_id uuid, paid_at timestamptz, instructor_id uuid, buyer text, gross_mxn numeric, net_mxn numeric,
-  referred boolean, commission_mxn numeric, term_id bigint
-)
-language sql stable security definer set search_path = public, pg_temp as $$
-  select r.order_id, r.paid_at, coalesce(o.instructor_id_at_sale, s.instructor_id), r.buyer, r.gross_mxn, r.net_mxn,
-    exists (select 1 from public.commission_ledger l where l.order_id = r.order_id and l.kind = 'accrual'),
-    coalesce((select sum(l.amount_mxn) from public.commission_ledger l
-      where l.order_id = r.order_id and l.kind in ('accrual', 'reversal')), 0),
-    (select t.id from public.platform_royalty_terms t where t.effective_from <= r.paid_at
-      order by t.effective_from desc, t.id desc limit 1)
-  from public.sales_rows(p_from, p_until) r
-  join public.orders o on o.id = r.order_id
-  join public.products p on p.id = o.product_id and p.kind <> 'plan'
-  left join public.lessons le on le.id = p.lesson_id
-  left join public.blocks b on b.id = coalesce(p.block_id, le.block_id)
-  left join public.subjects s on s.id = coalesce(p.subject_id, b.subject_id)
-$$;
-
--- La de 20270111000001, con las mismas columnas. Ahora sale de la de arriba
-create or replace function public.sales_course_rows(p_from timestamptz, p_until timestamptz)
-returns table (
-  instructor_id uuid, buyer text, gross_mxn numeric, net_mxn numeric, referred boolean, commission_mxn numeric,
-  term_id bigint
-)
-language sql stable security definer set search_path = public, pg_temp as $$
-  select x.instructor_id, x.buyer, x.gross_mxn, x.net_mxn, x.referred, x.commission_mxn, x.term_id
-  from public.sales_course_order_rows(p_from, p_until) x
-$$;
-
--- La cuenta de sales_tax_rows (20270206000001) orden por orden, con la tasa vigente el día en que se cobró. Un cobro en
--- 0 no entra
-create or replace function public.sales_tax_order_rows(p_from timestamptz, p_until timestamptz)
-returns table (
-  order_id uuid, paid_at timestamptz, instructor_id uuid, term_id bigint, gross_mxn numeric, iva_mxn numeric,
-  net_of_iva_mxn numeric, refunded_mxn numeric, commission_mxn numeric
-)
-language sql stable security definer set search_path = public, pg_temp as $$
-  select z.order_id, z.paid_at, z.instructor_id, z.term_id, z.gross_mxn, z.gross_mxn - z.sold, z.sold, z.sold - z.kept,
-    z.commission_mxn
-  from (
-    select x.order_id, x.paid_at, x.instructor_id, x.term_id, x.gross_mxn, x.commission_mxn,
-      round(x.gross_mxn / f.factor, 2) as sold, round(x.net_mxn / f.factor, 2) as kept
-    from (
-      select 1 + t.iva_pct / 100 as factor, t.effective_from as since,
-        coalesce(lead(t.effective_from) over (order by t.effective_from, t.id), 'infinity'::timestamptz) as until_at
-      from public.platform_tax_terms t
-      union all
-      select 1::numeric, '-infinity'::timestamptz, coalesce(min(t.effective_from), 'infinity'::timestamptz)
-      from public.platform_tax_terms t
-    ) f
-    cross join lateral public.sales_course_order_rows(greatest(p_from, f.since), least(p_until, f.until_at)) x
-    where f.since < f.until_at and f.since < p_until and f.until_at > p_from and x.gross_mxn > 0
-  ) z
-$$;
-
--- La de 20270206000001, con las mismas columnas. Ahora sale de la de arriba
-create or replace function public.sales_tax_rows(p_from timestamptz, p_until timestamptz)
-returns table (
-  instructor_id uuid, term_id bigint, gross_mxn numeric, iva_mxn numeric, net_of_iva_mxn numeric, refunded_mxn numeric,
-  commission_mxn numeric
-)
-language sql stable security definer set search_path = public, pg_temp as $$
-  select x.instructor_id, x.term_id, x.gross_mxn, x.iva_mxn, x.net_of_iva_mxn, x.refunded_mxn, x.commission_mxn
-  from public.sales_tax_order_rows(p_from, p_until) x
-$$;
 
 -- ===================================================================== El libro
 -- El cierre de cada mes. month es el día 1
@@ -336,6 +274,85 @@ revoke all on public.instructor_month_closes, public.instructor_close_orders, pu
 revoke all on sequence public.instructor_close_lines_id_seq, public.instructor_payouts_id_seq
   from public, anon, authenticated, service_role;
 
+-- ===================================================================== La cuenta por orden
+-- La de sales_course_rows con la orden y su fecha de pago. El instructor es el del momento de la venta. Si el curso no
+-- tenía, el primero con el que un cierre anotó esa venta, y si ningún cierre la ha anotado con instructor, el que el curso
+-- tiene hoy. Así una venta de un curso sin instructor pasa al primero que lo recibe una sola vez y ya no se mueve. El
+-- reporte, Mis ventas y el cierre usan esta misma regla. Va después del libro porque lo lee
+create or replace function public.sales_course_order_rows(p_from timestamptz, p_until timestamptz)
+returns table (
+  order_id uuid, paid_at timestamptz, instructor_id uuid, buyer text, gross_mxn numeric, net_mxn numeric,
+  referred boolean, commission_mxn numeric, term_id bigint
+)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select r.order_id, r.paid_at,
+    coalesce(o.instructor_id_at_sale,
+      (select c.instructor_id from public.instructor_close_orders c
+        where c.order_id = r.order_id and c.instructor_id is not null
+        order by c.close_month limit 1),
+      s.instructor_id),
+    r.buyer, r.gross_mxn, r.net_mxn,
+    exists (select 1 from public.commission_ledger l where l.order_id = r.order_id and l.kind = 'accrual'),
+    coalesce((select sum(l.amount_mxn) from public.commission_ledger l
+      where l.order_id = r.order_id and l.kind in ('accrual', 'reversal')), 0),
+    (select t.id from public.platform_royalty_terms t where t.effective_from <= r.paid_at
+      order by t.effective_from desc, t.id desc limit 1)
+  from public.sales_rows(p_from, p_until) r
+  join public.orders o on o.id = r.order_id
+  join public.products p on p.id = o.product_id and p.kind <> 'plan'
+  left join public.lessons le on le.id = p.lesson_id
+  left join public.blocks b on b.id = coalesce(p.block_id, le.block_id)
+  left join public.subjects s on s.id = coalesce(p.subject_id, b.subject_id)
+$$;
+
+-- La de 20270111000001, con las mismas columnas. Ahora sale de la de arriba
+create or replace function public.sales_course_rows(p_from timestamptz, p_until timestamptz)
+returns table (
+  instructor_id uuid, buyer text, gross_mxn numeric, net_mxn numeric, referred boolean, commission_mxn numeric,
+  term_id bigint
+)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select x.instructor_id, x.buyer, x.gross_mxn, x.net_mxn, x.referred, x.commission_mxn, x.term_id
+  from public.sales_course_order_rows(p_from, p_until) x
+$$;
+
+-- La cuenta de sales_tax_rows (20270206000001) orden por orden, con la tasa vigente el día en que se cobró. Un cobro en
+-- 0 no entra
+create or replace function public.sales_tax_order_rows(p_from timestamptz, p_until timestamptz)
+returns table (
+  order_id uuid, paid_at timestamptz, instructor_id uuid, term_id bigint, gross_mxn numeric, iva_mxn numeric,
+  net_of_iva_mxn numeric, refunded_mxn numeric, commission_mxn numeric
+)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select z.order_id, z.paid_at, z.instructor_id, z.term_id, z.gross_mxn, z.gross_mxn - z.sold, z.sold, z.sold - z.kept,
+    z.commission_mxn
+  from (
+    select x.order_id, x.paid_at, x.instructor_id, x.term_id, x.gross_mxn, x.commission_mxn,
+      round(x.gross_mxn / f.factor, 2) as sold, round(x.net_mxn / f.factor, 2) as kept
+    from (
+      select 1 + t.iva_pct / 100 as factor, t.effective_from as since,
+        coalesce(lead(t.effective_from) over (order by t.effective_from, t.id), 'infinity'::timestamptz) as until_at
+      from public.platform_tax_terms t
+      union all
+      select 1::numeric, '-infinity'::timestamptz, coalesce(min(t.effective_from), 'infinity'::timestamptz)
+      from public.platform_tax_terms t
+    ) f
+    cross join lateral public.sales_course_order_rows(greatest(p_from, f.since), least(p_until, f.until_at)) x
+    where f.since < f.until_at and f.since < p_until and f.until_at > p_from and x.gross_mxn > 0
+  ) z
+$$;
+
+-- La de 20270206000001, con las mismas columnas. Ahora sale de la de arriba
+create or replace function public.sales_tax_rows(p_from timestamptz, p_until timestamptz)
+returns table (
+  instructor_id uuid, term_id bigint, gross_mxn numeric, iva_mxn numeric, net_of_iva_mxn numeric, refunded_mxn numeric,
+  commission_mxn numeric
+)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select x.instructor_id, x.term_id, x.gross_mxn, x.iva_mxn, x.net_of_iva_mxn, x.refunded_mxn, x.commission_mxn
+  from public.sales_tax_order_rows(p_from, p_until) x
+$$;
+
 -- ===================================================================== Bitácora del admin
 -- Se suman los tipos nuevos a los que ya existan en el CHECK, sin reemplazar la lista
 do $$
@@ -380,6 +397,8 @@ $$;
 -- ===================================================================== Cerrar un mes
 -- Cierra el mes que se pide, en la hora de la plataforma. Tiene que haber terminado y ser el que sigue del último cerrado.
 -- El primero puede ser cualquiera desde 2020. Sin tasa de IVA guardada no se cierra, porque la cuenta saldría más alta.
+-- Sin la regalía de la plataforma tampoco. Saldría más alta igual, y la primera regalía que se guarda vale desde siempre,
+-- así que el cierre siguiente le restaría a cada instructor la regalía de los meses que ya se le pagaron completos.
 -- Devuelve el mes cerrado
 create or replace function public.admin_close_royalty_month(p_month date) returns date
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -411,6 +430,10 @@ begin
     raise exception 'Guarda primero la tasa de IVA. Sin ella el cierre saldría más alto de lo que es'
       using errcode = '22023';
   end if;
+  if not exists (select 1 from public.platform_royalty_terms) then
+    raise exception 'Guarda primero la regalía de la plataforma. Sin ella el cierre le daría al instructor toda la base'
+      using errcode = '22023';
+  end if;
   -- Uno a la vez. Cerrar, pagar y anular comparten el candado
   perform pg_advisory_xact_lock(hashtext('studiare.instructor_payouts'));
   select max(c.month), min(c.month) into v_last, v_first from public.instructor_month_closes c;
@@ -427,7 +450,9 @@ begin
 
   insert into public.instructor_month_closes (month, closed_by) values (v_month, auth.uid());
 
-  -- La foto de cada venta nueva o que cambió desde el último cierre. Una orden que ya no existe conserva su última foto
+  -- La foto de cada venta nueva o que cambió desde el último cierre. Una orden que ya no existe conserva su última foto.
+  -- El instructor sale de sales_course_order_rows, que para una venta sin instructor usa el primero con el que un cierre
+  -- la anotó. Así pasa de sin instructor al que recibe el curso una sola vez y un cambio posterior ya no la mueve
   insert into public.instructor_close_orders (close_month, order_id, source_month, instructor_id, term_id, gross_mxn,
     iva_mxn, net_of_iva_mxn, refunded_mxn, commission_mxn)
   select v_month, x.order_id, x.source_month, x.instructor_id, x.term_id, x.gross_mxn, x.iva_mxn, x.net_of_iva_mxn,
@@ -629,7 +654,8 @@ $$;
 -- ===================================================================== Lo que ve el admin
 -- El estado del libro. closed_through es el último mes cerrado y next_month el que sigue, null si todavía no hay ninguno.
 -- rows es lo de cada instructor, lo que le toca en todos los cierres, lo pagado y lo pendiente. unassigned_mxn es lo de
--- los cursos sin instructor. closes son los últimos 36 cierres y payouts los últimos 100 pagos, con sus anulaciones
+-- las ventas de cursos que todavía no tienen instructor. Pasa al que reciba el curso en el cierre siguiente. closes son
+-- los últimos 36 cierres y payouts los últimos 100 pagos, con sus anulaciones
 create or replace function public.admin_instructor_balance() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -747,7 +773,7 @@ $$;
 
 -- ===================================================================== El reporte del mes
 -- La de 20270206000001. Lo único distinto es que los títulos de cada renglón van con el instructor de la venta, el mismo
--- del dinero, y no con el que el curso tiene hoy
+-- del dinero y con la misma regla (sales_course_order_rows), y no con el que el curso tiene hoy
 create or replace function public.admin_royalty_report(p_month date default null) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -771,16 +797,15 @@ begin
   v_taxes := public.royalty_tax_settings(v_from);
 
   with titles as (
-    select coalesce(o.instructor_id_at_sale, s.instructor_id) as instructor_id,
-      jsonb_agg(distinct s.title order by s.title) as courses
-    from public.sales_rows(v_from, v_until) r
-    join public.orders o on o.id = r.order_id
-    join public.products p on p.id = o.product_id and p.kind <> 'plan'
+    select x.instructor_id, jsonb_agg(distinct s.title order by s.title) as courses
+    from public.sales_course_order_rows(v_from, v_until) x
+    join public.orders o on o.id = x.order_id
+    join public.products p on p.id = o.product_id
     left join public.lessons le on le.id = p.lesson_id
     left join public.blocks b on b.id = coalesce(p.block_id, le.block_id)
     join public.subjects s on s.id = coalesce(p.subject_id, b.subject_id)
-    where r.gross_mxn > 0
-    group by coalesce(o.instructor_id_at_sale, s.instructor_id)
+    where x.gross_mxn > 0
+    group by x.instructor_id
   ), listed as (
     select m.instructor_id, m.orders, m.gross_mxn, m.iva_mxn, m.net_of_iva_mxn, m.refunded_mxn, m.commission_mxn,
       m.royalty_base_mxn, m.royalty_mxn,

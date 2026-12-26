@@ -3,13 +3,15 @@
 -- montos, el IVA de 16 y la regalía de 10 por ciento son datos de prueba. Prueba
 --   P1  permisos por rol, ayudas internas cerradas y tablas cerradas a la API
 --   P2  el instructor de cada venta. Se guarda al pagar, no se mueve al cambiar el curso de instructor, no se puede
---       cambiar, una orden sin pagar no lo tiene, un curso sin instructor toma el de hoy, el llenado de las órdenes de
---       antes no mueve updated_at y los títulos del reporte siguen al mismo instructor que el dinero
---   P3  cerrar un mes. Lo que se rechaza, quién puede y en qué orden
+--       cambiar, una orden sin pagar no lo tiene, un curso sin instructor toma el de hoy mientras ningún cierre la anote
+--       con uno, una disputa ganada no lo llena, el llenado de las órdenes de antes no mueve updated_at y los títulos del
+--       reporte siguen al mismo instructor que el dinero
+--   P3  cerrar un mes. Lo que se rechaza (también sin tasa de IVA o sin regalía guardadas), quién puede y en qué orden
 --   P4  el cierre de un mes recién terminado da lo mismo que su reporte, con su renglón en la bitácora
 --   P5  lo que cambia después de un cierre entra como ajuste en el siguiente. Una devolución, un pago con fecha de un mes
 --       cerrado y un curso sin instructor que recibe uno. Lo que no cambió no deja renglón
---   P6  borrar la cuenta de un alumno no deja ajuste y el libro conserva su venta
+--   P6  borrar la cuenta de un alumno no deja ajuste y el libro conserva su venta. La venta del curso sin instructor que
+--       ya pasó a uno no se mueve si el curso cambia otra vez de instructor, ni en el libro ni en el reporte
 --   P7  los pagos. Lo que se rechaza, el tope de lo pendiente, la anulación, el saldo del admin y la bitácora
 --   P8  lo que ve el instructor. Solo lo suyo, sin la ruta del comprobante ni el motivo de una anulación
 --   P9  el libro solo se agrega y la suma de los cierres de un mes es su cuenta de hoy
@@ -427,6 +429,22 @@ update public.orders set instructor_id_at_sale = null where id = (select o from 
 select pg_temp.expect((select instructor_id_at_sale is null from public.orders where id = (select o from sale where k = 's2')),
   'P2. Sin la marca no se debía llenar el instructor');
 rollback to savepoint backfill;
+-- Una disputa ganada regresa la orden a pagada, pero no llena el instructor de una venta que no lo tenía, aunque el curso
+-- ya tenga uno
+savepoint dispute_won;
+update public.subjects set instructor_id = pg_temp.id('in3') where id = pg_temp.id('SN');
+select pg_temp.expect(
+  public.record_course_dispute((select o from sale where k = 's3'), 'dp_f8_s3', 'opened', 'pi_f8_u3_PN',
+    '{"status":"needs_response"}'::jsonb) ->> 'status' = 'opened'
+  and (select status = 'disputed' from public.orders where id = (select o from sale where k = 's3')),
+  'P2. La disputa de prueba debía dejar la orden en disputa');
+select pg_temp.expect(
+  public.record_course_dispute((select o from sale where k = 's3'), 'dp_f8_s3', 'won', 'pi_f8_u3_PN',
+    '{"status":"won"}'::jsonb) ->> 'restored' = 'true'
+  and (select status = 'paid' and instructor_id_at_sale is null from public.orders
+    where id = (select o from sale where k = 's3')),
+  'P2. Una disputa ganada llenó el instructor de una venta que no lo tenía');
+rollback to savepoint dispute_won;
 
 -- ===================================================================== P3. Cerrar un mes, lo que se rechaza
 select pg_temp.expect(pg_temp.close_month(0) = '22023', 'P3. Se cerró el mes que todavía no termina');
@@ -444,6 +462,13 @@ delete from public.platform_tax_terms;
 set local session_replication_role = origin;
 select pg_temp.expect(pg_temp.close_month(3) = '22023', 'P3. Se cerró un mes sin tasa de IVA');
 rollback to savepoint no_taxes;
+-- Sin la regalía de la plataforma tampoco. La primera que se guarda vale desde siempre y movería los meses ya cerrados
+savepoint no_royalty;
+set local session_replication_role = replica;
+delete from public.platform_royalty_terms;
+set local session_replication_role = origin;
+select pg_temp.expect(pg_temp.close_month(3) = '22023', 'P3. Se cerró un mes sin la regalía de la plataforma');
+rollback to savepoint no_royalty;
 select pg_temp.expect(pg_temp.close_month(3, 'in1') = '42501' and pg_temp.close_month(3, 'u1') = '42501',
   'P3. Alguien que no es admin cerró un mes');
 select pg_temp.expect(not exists (select 1 from public.instructor_month_closes), 'P3. Un rechazo dejó un cierre');
@@ -520,9 +545,26 @@ select pg_temp.expect(not exists (select 1 from public.orders where id = (select
 select pg_temp.expect(pg_temp.live(2) = 'in1 1 1000.00 137.93 862.07 0.00 0.00 862.07 86.21 775.86',
   'P6. El reporte vivo debía perder la venta, ' || pg_temp.live(2));
 insert into sale select 's7', pg_temp.pay('u7', 'PA', 100000, 1);
+-- El curso que no tenía instructor pasa de in3 a in4. Su venta ya se le anotó a in3 en el segundo cierre y ahí se queda,
+-- en el reporte, en Mis ventas y en sus títulos
+update public.subjects set instructor_id = pg_temp.id('in4') where id = pg_temp.id('SN');
+select pg_temp.expect(pg_temp.live(3) like '%in3 1 1000.00 137.93 862.07 0.00 0.00 862.07 86.21 775.86%'
+  and pg_temp.live(3) not like '%in4%' and pg_temp.live(3) not like '%none%'
+  and pg_temp.instr_balance('in3', pg_temp.month(3)) = 775.86
+  and pg_temp.instr_balance('in4', pg_temp.month(3)) is null,
+  'P6. La venta que el libro ya le anotó a in3 se movió al nuevo instructor del curso, ' || pg_temp.live(3));
+select pg_temp.expect(
+  (select e.value -> 'courses' = '["F8 Materia N"]'::jsonb
+   from jsonb_array_elements(r -> 'rows') e where e.value ->> 'instructor_id' = pg_temp.id('in3')::text)
+  and not exists (select 1 from jsonb_array_elements(r -> 'rows') e
+    where e.value ->> 'instructor_id' = pg_temp.id('in4')::text),
+  'P6. Los títulos del reporte debían seguir con in3, ' || (r -> 'rows')::text)
+from (select pg_temp.report(pg_temp.month(3)) as r) x;
 select pg_temp.expect(pg_temp.close_month(1) = pg_temp.month(1)::text, 'P6. El tercer cierre debía aceptarse');
 select pg_temp.expect(pg_temp.closed(1) = 'M1 in1 1 1000.00 137.93 862.07 0.00 0.00 862.07 86.21 775.86',
-  'P6. Borrar la cuenta de un alumno dejó un ajuste, ' || pg_temp.closed(1));
+  'P6. Borrar la cuenta de un alumno o cambiar otra vez el instructor del curso dejó un ajuste, ' || pg_temp.closed(1));
+select pg_temp.expect((select count(*) = 1 from public.instructor_close_orders where close_month = pg_temp.month(1)),
+  'P6. El tercer cierre solo debía guardar la foto de la venta nueva');
 select pg_temp.expect(pg_temp.booked(2) = 'in1 2 2000.00 275.86 1724.14 0.00 0.00 1724.14 172.41 1551.73'
   and pg_temp.booked(1) = pg_temp.live(1) and pg_temp.booked(3) = pg_temp.live(3),
   'P6. El libro debía conservar la venta de la cuenta borrada, ' || pg_temp.booked(2));

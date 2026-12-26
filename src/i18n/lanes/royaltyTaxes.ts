@@ -87,7 +87,7 @@ export const royaltyTaxesText = {
   },
   ledger: {
     title: 'Pagos a instructores',
-    hint: 'Cierra cada mes cuando termine. El cierre guarda lo que le toca a cada instructor y ya no cambia. Una devolución, un contracargo o un pago con fecha de un mes cerrado entra como ajuste en el cierre siguiente. La transferencia se hace en tu banco y aquí se anota.',
+    hint: 'Cierra cada mes cuando termine. El cierre guarda lo que le toca a cada instructor y ya no cambia. Una devolución, un contracargo, un pago con fecha de un mes cerrado o la venta de un curso sin instructor que recibió uno entra como ajuste en el cierre siguiente. La transferencia se hace en tu banco y aquí se anota.',
     unavailable:
       'Los pagos a instructores llegan con la próxima actualización del servidor. En cuanto esté, aparecen aquí solos.',
     closedThrough: (month: string | null) =>
@@ -111,7 +111,7 @@ export const royaltyTaxesText = {
     colActions: 'Acciones',
     noName: 'Instructor sin nombre',
     unassigned: (amount: string) =>
-      `Hay ${amount} de cursos sin instructor en los meses cerrados. No se le pagan a nadie.`,
+      `Hay ${amount} de cursos sin instructor en los meses cerrados. Se le pagan al instructor que reciba el curso, desde el cierre siguiente.`,
     payButton: 'Anotar pago',
     payFor: (name: string) => `Anotar un pago a ${name}`,
     nothingPending: (name: string) => `${name} no tiene saldo pendiente.`,
@@ -169,7 +169,7 @@ export const royaltyTaxesText = {
     colAdjustments: 'Ajustes',
     colPaid: 'Pagado',
     adjustmentsNote:
-      'Los ajustes son devoluciones, contracargos o ventas que llegaron después de cerrar un mes. Entran en el cierre siguiente y ya van sumados en Te toca.',
+      'Los ajustes son devoluciones, contracargos, ventas que llegaron después de cerrar un mes o ventas de un curso sin instructor que recibiste. Entran en el cierre siguiente y ya van sumados en Te toca.',
     payoutsLabel: 'Pagos recibidos',
     colPaidOn: 'Fecha',
     colAmount: 'Monto',

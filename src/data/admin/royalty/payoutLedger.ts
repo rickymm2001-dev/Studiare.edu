@@ -64,7 +64,7 @@ export interface PayoutLedger {
   closes: LedgerClose[];
   /** Un renglón por instructor con algo en el libro, del que tiene más pendiente al que menos */
   rows: LedgerBalance[];
-  /** Lo de los cursos sin instructor en los cierres. No se le paga a nadie */
+  /** Lo de los cursos sin instructor en los cierres. Pasa al instructor que reciba el curso en el cierre siguiente */
   unassignedMxn: number;
   /** Los últimos pagos y anulaciones, del más reciente al más antiguo */
   payouts: LedgerPayout[];
