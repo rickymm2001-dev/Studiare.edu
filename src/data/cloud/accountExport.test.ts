@@ -1,6 +1,7 @@
 // Lo de los cursos para Descargar mis datos. Con un cliente de Supabase mínimo, solo con lo que usa la lectura
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadMyLessonProgress, resetLessonProgressMemo } from '../catalog/lessonProgress';
 import {
   COURSE_EXPORT_ROW_LIMIT,
   courseExportUnavailable,
@@ -14,6 +15,7 @@ const ATTEMPT = '44444444-4444-4444-8444-444444444444';
 const ORDER = '55555555-5555-4555-8555-555555555555';
 const PRODUCT = '66666666-6666-4666-8666-666666666666';
 const BLOCK = '77777777-7777-4777-8777-777777777777';
+const LESSON_SEEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 const ORDER_ROW = {
   id: ORDER,
@@ -72,10 +74,34 @@ const DATE_ROW = {
   is_private: true,
 };
 
+/** Lo que da my_lesson_progress. Una clase con avance sin marca y otra marcada sin avance */
+const LESSON_PROGRESS_ROWS = [
+  {
+    lesson_id: LESSON,
+    watched_seconds: 850,
+    watched_percent: '47.2',
+    seen_marked: false,
+    last_watched_at: '2027-01-13T10:00:00+00:00',
+  },
+  {
+    lesson_id: LESSON_SEEN,
+    watched_seconds: 0,
+    watched_percent: null,
+    seen_marked: true,
+    last_watched_at: null,
+  },
+];
+
 interface Reply {
   data: unknown;
   error: unknown;
+  status?: number;
 }
+
+afterEach(() => {
+  // Un servidor sin my_lesson_progress se recuerda unos minutos. Cada prueba empieza sin eso
+  resetLessonProgressMemo();
+});
 
 function stubCloud(
   replies: {
@@ -85,6 +111,7 @@ function stubCloud(
     quiz_attempts?: Reply;
     my_student_dates?: Reply;
     student_dates?: Reply;
+    my_lesson_progress?: Reply;
   } = {},
   userId: string | null = USER,
 ) {
@@ -100,7 +127,9 @@ function stubCloud(
         ? (replies.my_orders ?? { data: [ORDER_ROW], error: null })
         : name === 'my_student_dates'
           ? (replies.my_student_dates ?? { data: [DATE_ROW], error: null })
-          : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
+          : name === 'my_lesson_progress'
+            ? (replies.my_lesson_progress ?? { data: LESSON_PROGRESS_ROWS, error: null })
+            : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
     ),
   );
   const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts' | 'student_dates') => {
@@ -203,6 +232,8 @@ describe('exportMyCourseData', () => {
         },
       ],
     });
+    // Las clases que marcó como vistas, aunque no tengan avance del reproductor. Una con avance y sin marca no sale
+    expect(data.seenMarks).toEqual({ status: 'included', data: [{ lessonId: LESSON_SEEN }] });
     // Quien administra lee filas de todos, así que cada consulta directa se filtra por la cuenta propia y lleva tope
     expect(queries).toHaveLength(2);
     for (const query of queries) {
@@ -292,6 +323,59 @@ describe('exportMyCourseData', () => {
       status: 'unavailable',
       reason: 'device',
     });
+  });
+
+  it('las clases vistas salen de my_lesson_progress, y si la función falla o no se encuentra lo dice', async () => {
+    const { cloud, rpc } = stubCloud();
+    await exportMyCourseData(cloud);
+    expect(rpc).toHaveBeenCalledWith('my_lesson_progress');
+    // Sin ninguna marca la parte va vacía, no falta
+    const none = stubCloud({
+      my_lesson_progress: { data: [LESSON_PROGRESS_ROWS[0]], error: null },
+    });
+    expect((await exportMyCourseData(none.cloud)).seenMarks).toEqual({
+      status: 'included',
+      data: [],
+    });
+    const device = stubCloud({
+      my_lesson_progress: { data: null, error: { code: '42501', message: 'otro dispositivo' } },
+    });
+    const fromOtherDevice = await exportMyCourseData(device.cloud);
+    expect(fromOtherDevice.seenMarks).toEqual({ status: 'unavailable', reason: 'device' });
+    // Las demás partes salen igual
+    expect(fromOtherDevice.lessonProgress.status).toBe('included');
+    // La base ya tiene la función. Si no la encuentra fue algo pasajero, y el archivo no dice que no hay marcas
+    const missing = stubCloud({
+      my_lesson_progress: {
+        data: null,
+        error: { code: 'PGRST202', message: 'no existe' },
+        status: 404,
+      },
+    });
+    const withoutFunction = await exportMyCourseData(missing.cloud);
+    expect(withoutFunction.seenMarks).toEqual({ status: 'unavailable', reason: 'failed' });
+    expect(withoutFunction.lessonProgress.status).toBe('included');
+  });
+
+  it('las clases vistas se vuelven a pedir aunque una pantalla haya recordado hace poco que la función no contestó', async () => {
+    const flaky = stubCloud({
+      my_lesson_progress: {
+        data: null,
+        error: { code: 'PGRST202', message: 'recargando el esquema' },
+        status: 404,
+      },
+    });
+    // La pantalla de la clase pidió el avance durante una recarga del esquema y lo recuerda unos minutos
+    expect(await loadMyLessonProgress(flaky.cloud)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await loadMyLessonProgress(flaky.cloud)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(flaky.rpc).toHaveBeenCalledTimes(1);
+    // Descargar mis datos vuelve a preguntar y trae las marcas
+    const { cloud, rpc } = stubCloud();
+    expect((await exportMyCourseData(cloud)).seenMarks).toEqual({
+      status: 'included',
+      data: [{ lessonId: LESSON_SEEN }],
+    });
+    expect(rpc).toHaveBeenCalledWith('my_lesson_progress');
   });
 
   it('sin sesión no pide nada y todas las partes faltan', async () => {

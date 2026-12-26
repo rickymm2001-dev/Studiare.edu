@@ -9,6 +9,9 @@
 // viñeta para no quitarle ancho al texto en el teléfono. La barra queda fija arriba, debajo del
 // encabezado, así sigue a la mano con el teclado abierto, y sus botones miden 44 px. Si no cabe a lo
 // ancho se recorre de lado sin mover la página.
+//
+// Con readOnly el apunte solo se lee, por ejemplo en pregrado sin curso activo. El editor no deja escribir y no pinta
+// la barra, el botón de tarjeta ni las ayudas de escritura. Saltar a una línea sigue igual.
 import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import {
@@ -86,6 +89,11 @@ export interface OutlineEditorProps {
   cardSlot?: HTMLElement | null;
   /** El texto del botón de tarjeta cuando va fuera de la barra */
   cardText?: string;
+  /**
+   * Solo para leer. No deja escribir ni avisa cambios, y no pinta la barra, el botón de tarjeta, el menú de tipos ni las
+   * ayudas de escritura. Puede cambiar con el editor montado
+   */
+  readOnly?: boolean;
 }
 
 /** Una línea con su lugar en el recuadro, para pintar lo que se le pone al lado */
@@ -282,6 +290,7 @@ export function OutlineEditor({
   lineAside,
   cardSlot,
   cardText,
+  readOnly = false,
 }: OutlineEditorProps) {
   const text = t.outlines.editor;
   const [initial] = useState(() => outlineToDoc(nodes, newId));
@@ -303,13 +312,15 @@ export function OutlineEditor({
   const editor = useEditor({
     extensions,
     content: initial,
-    autofocus: autoFocus && !initialLine ? 'end' : false,
+    editable: !readOnly,
+    autofocus: !readOnly && autoFocus && !initialLine ? 'end' : false,
     editorProps: {
       attributes: {
         class: 'outline-editor',
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': text.label,
+        ...(readOnly ? { 'aria-readonly': 'true' } : {}),
       },
       // La barra fija de arriba y la de navegación de abajo no deben tapar la línea donde escribes
       scrollMargin: { top: 140, bottom: 110, left: 0, right: 0 },
@@ -322,10 +333,18 @@ export function OutlineEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
+      // Solo para leer no hay cambios que avisar
+      if (!current.isEditable) return;
       setLimit(null);
       onChange(docToOutline(current.getJSON() as DocNode, newId));
     },
   });
+
+  // Al volver a pintarse, useEditor conserva si el editor deja escribir. Aquí se pone lo que pide readOnly, sin avisar
+  // un cambio, que el apunte no tuvo
+  useEffect(() => {
+    if (editor.isEditable === readOnly) editor.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
 
   useEffect(() => {
     onReady?.(editor);
@@ -449,8 +468,10 @@ export function OutlineEditor({
     },
   ] as const;
 
-  // El botón de la línea se ve mientras escribes en una línea con texto, o con su menú abierto
-  const showLineButton = spot !== null && !spot.empty && (focused || openMenu !== null);
+  // El botón de la línea se ve mientras escribes en una línea con texto, o con su menú abierto. Solo para leer, nunca
+  const showLineButton =
+    !readOnly && spot !== null && !spot.empty && (focused || openMenu !== null);
+  const menuOpen = readOnly ? null : openMenu;
 
   // El botón de tarjeta. Va primero en la barra, o donde diga cardSlot
   const outside = cardSlot !== undefined;
@@ -477,34 +498,36 @@ export function OutlineEditor({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="toolbar"
-        aria-label={text.toolbar}
-        // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
-        className="sticky top-[calc(3rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
-        {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
-      >
-        {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}
-        {tools.map((tool) => (
-          <Button
-            key={tool.key}
-            type="button"
-            variant="secondary"
-            size="icon"
-            className="shrink-0"
-            title={tool.label}
-            aria-label={tool.label}
-            disabled={'disabled' in tool ? tool.disabled : false}
-            // Sin mousedown el botón le quita el foco al editor antes de actuar
-            onMouseDown={keepFocus}
-            onClick={() => {
-              tool.run();
-            }}
-          >
-            {tool.icon}
-          </Button>
-        ))}
-      </div>
+      {readOnly ? null : (
+        <div
+          role="toolbar"
+          aria-label={text.toolbar}
+          // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
+          className="sticky top-[calc(3rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
+          {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
+        >
+          {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}
+          {tools.map((tool) => (
+            <Button
+              key={tool.key}
+              type="button"
+              variant="secondary"
+              size="icon"
+              className="shrink-0"
+              title={tool.label}
+              aria-label={tool.label}
+              disabled={'disabled' in tool ? tool.disabled : false}
+              // Sin mousedown el botón le quita el foco al editor antes de actuar
+              onMouseDown={keepFocus}
+              onClick={() => {
+                tool.run();
+              }}
+            >
+              {tool.icon}
+            </Button>
+          ))}
+        </div>
+      )}
       <div
         ref={box}
         className="relative rounded-lg border border-line-strong bg-surface p-3 focus-within:outline-2 focus-within:outline-focus"
@@ -558,12 +581,12 @@ export function OutlineEditor({
             <SquarePlus aria-hidden className="size-4" />
           </button>
         ) : null}
-        {openMenu && spot ? (
+        {menuOpen && spot ? (
           <LineCardMenu
             id={menuId}
             kind={spot.kind}
             empty={spot.empty}
-            focusFirst={openMenu.keyboard}
+            focusFirst={menuOpen.keyboard}
             style={{ top: spot.bottom + 4 }}
             onChoose={choose}
             onClose={(returnFocus) => {
@@ -573,26 +596,30 @@ export function OutlineEditor({
           />
         ) : null}
       </div>
-      <p role="status" className="text-sm font-medium text-warning">
-        {limit ? text.limits[limit] : ''}
-      </p>
-      {/* Las marcas siempre a la vista, también en el modo clase y en el teléfono. Cada marca va
+      {readOnly ? null : (
+        <>
+          <p role="status" className="text-sm font-medium text-warning">
+            {limit ? text.limits[limit] : ''}
+          </p>
+          {/* Las marcas siempre a la vista, también en el modo clase y en el teléfono. Cada marca va
           junta con lo que hace, y el renglón se parte en el espacio antes de cada punto, que queda
           fuera de lo que no se parte. Si ese espacio quedara dentro, el renglón no tendría dónde
           partirse y en el teléfono desbordaría la pantalla a lo ancho */}
-      <p className="text-sm text-fg-muted">
-        <span className="font-medium">{text.marksLabel}</span>
-        {text.marks.map((entry) => (
-          <Fragment key={entry.mark}>
-            {' ·\u00a0'}
-            <span className="whitespace-nowrap">
-              <code className="font-mono font-semibold text-fg">{entry.mark}</code> {entry.what}
-            </span>
-          </Fragment>
-        ))}
-      </p>
-      {/* En el teléfono no hay teclas Esc ni Tab, ahí sirven los botones de la barra */}
-      <p className="hidden text-sm text-fg-muted md:block">{text.escapeHint}</p>
+          <p className="text-sm text-fg-muted">
+            <span className="font-medium">{text.marksLabel}</span>
+            {text.marks.map((entry) => (
+              <Fragment key={entry.mark}>
+                {' ·\u00a0'}
+                <span className="whitespace-nowrap">
+                  <code className="font-mono font-semibold text-fg">{entry.mark}</code> {entry.what}
+                </span>
+              </Fragment>
+            ))}
+          </p>
+          {/* En el teléfono no hay teclas Esc ni Tab, ahí sirven los botones de la barra */}
+          <p className="hidden text-sm text-fg-muted md:block">{text.escapeHint}</p>
+        </>
+      )}
     </div>
   );
 }

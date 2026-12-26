@@ -113,6 +113,29 @@ describe('loadMyLessonProgress', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 
+  it('con fresh pregunta aunque lo recuerde, como Descargar mis datos, y la respuesta se sigue recordando', async () => {
+    let clock = 1_000_000;
+    const now = () => clock;
+    const missing = cloudWith(MISSING);
+    await loadMyLessonProgress(missing.cloud, now);
+    clock += 1000;
+    const { cloud, rpc } = cloudWith({ data: [], error: null });
+    expect(await loadMyLessonProgress(cloud, now)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(rpc).not.toHaveBeenCalled();
+    const fresh = await loadMyLessonProgress(cloud, now, { fresh: true });
+    expect(fresh.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    // Si con fresh tampoco la encuentra, lo recuerda igual que siempre
+    expect(await loadMyLessonProgress(missing.cloud, now, { fresh: true })).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
+    expect(missing.rpc).toHaveBeenCalledTimes(2);
+    clock += UNAVAILABLE_MEMO_MS - 1;
+    expect(await loadMyLessonProgress(cloud, now)).toEqual({ ok: false, reason: 'unavailable' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('reconoce la función ausente por el código de PostgREST, el de Postgres o el 404', async () => {
     for (const reply of [
       { error: { code: 'PGRST202' } },

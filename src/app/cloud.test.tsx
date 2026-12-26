@@ -16,8 +16,10 @@ import {
 import { acceptedNoticeVersion, decideAllConsents } from '@/data/usecases/profile';
 import { DataProvider } from '@/data/DataProvider';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
+import { isEnarmBuild } from '@/config/audience';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY } from '@/data/schemas/people';
 import { OVERRIDES_KEY } from '@/config/overridesStore';
 import { useAccess } from './accessState';
 import { CloudBridge } from './cloud';
@@ -468,6 +470,56 @@ describe('CloudBridge y el aviso de privacidad', () => {
     });
     expect(fake.claims).toHaveLength(1);
     expect(fake.acceptances).toEqual([]);
+  });
+});
+
+describe('CloudBridge y la carga diaria de una cuenta nueva', () => {
+  /** Crear cuenta con el correo en este navegador, con el formulario. Después abre el enlace aquí mismo */
+  const createWithForm = async (fake: FakeCloud, email: string) => {
+    mount();
+    await waitFor(() => {
+      expect(captured.api).toBeDefined();
+    });
+    const created = await registerAccount(captured.api as DataApi, {
+      alias: 'Formulario',
+      email,
+      dailyGoal: { metric: 'cards', value: 20 },
+      details: EMPTY_DETAILS,
+      signup: { adultConfirmedAt: '2026-10-13T09:00:00.000Z' },
+    });
+    if (!created.ok) throw new Error('no se creó');
+    // El perfil nace con la de fábrica, como cualquiera
+    expect(created.user.settings.reviewsPerDay).toBe(200);
+    fake.session = { id: AUTH_ID, email };
+    act(() => {
+      fake.emit('SIGNED_IN');
+    });
+    return created.user.id;
+  };
+  const reviewsPerDayOf = async (userId: string) =>
+    (await (captured.api as DataApi).repos.users.get(userId))?.settings.reviewsPerDay;
+
+  it('una cuenta nueva que se registró aquí con el formulario empieza con la carga de pregrado', async () => {
+    const fake = useFake(makeFakeCloud({ session: null }), { registered: false });
+    const userId = await createWithForm(fake, 'carga.nueva@example.com');
+    // El aviso se registra después de poner la carga
+    await waitFor(() => {
+      expect(fake.acceptances).toEqual([PRIVACY_NOTICE_VERSION]);
+    });
+    expect(await reviewsPerDayOf(userId)).toBe(
+      isEnarmBuild() ? 200 : PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY,
+    );
+  });
+
+  it('una cuenta que ya existía y pasa por Crear cuenta en este dispositivo se queda con lo que tenía', async () => {
+    const fake = useFake(makeFakeCloud({ session: null }));
+    fake.remoteAccount = { adult_confirmed_at: '2026-10-12T09:00:00.000Z' };
+    const userId = await createWithForm(fake, 'carga.existente@example.com');
+    // La cuenta sube después de decidir la carga
+    await waitFor(() => {
+      expect(fake.accountUpdates.length).toBeGreaterThan(0);
+    });
+    expect(await reviewsPerDayOf(userId)).toBe(200);
   });
 });
 

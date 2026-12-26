@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { useDataApi, type DataApi } from '@/data/context';
 import { DataProvider } from '@/data/DataProvider';
+import { PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY } from '@/data/schemas/people';
 import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount } from '@/data/usecases/account';
 import { PLACEHOLDER_ALIAS } from '@/data/usecases/cloudLink';
@@ -294,7 +295,12 @@ describe('completa tu registro', () => {
     expect(account?.detailsFromSignup).toBe(true);
     expect(account?.adultConfirmedAt).toBeDefined();
     // El perfil conserva el alias que tenía
-    expect((await api.repos.users.get(created.user.id))?.alias).toBe(PLACEHOLDER_ALIAS);
+    const profile = await api.repos.users.get(created.user.id);
+    expect(profile?.alias).toBe(PLACEHOLDER_ALIAS);
+    // Una cuenta nueva de pregrado empieza con la carga diaria de repasos de pregrado. En el ENARM sigue la de fábrica
+    expect(profile?.settings.reviewsPerDay).toBe(
+      isEnarmBuild() ? 200 : PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY,
+    );
     // Aquí sí acepta el aviso. Cada finalidad bajo esta versión
     expect(await acceptedNoticeVersion(api, created.user.id)).toBe(PRIVACY_NOTICE_VERSION);
     expect(await currentConsents(api, created.user.id)).toEqual({

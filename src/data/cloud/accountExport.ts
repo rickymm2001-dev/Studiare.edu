@@ -1,9 +1,11 @@
 // Lo de los cursos del alumno para Descargar mis datos. Compras, accesos, avance de clases, intentos de
-// cuestionario y fechas importantes.
+// cuestionario, fechas importantes y clases marcadas como vistas.
 // Solo lee, y solo lo que el alumno ya puede leer con su sesión
 //   - Compras. my_orders(), sin los ids de la pasarela
 //   - Accesos. my_access(), que da los vigentes. Los vencidos y los retirados no los lee el alumno
 //   - Avance de clases. Sus filas de lesson_progress, con su regla por fila
+//   - Clases marcadas como vistas. my_lesson_progress(), porque lesson_seen_marks no se lee por la API. Solo qué clase
+//     marcó, sin la fecha de la marca, que esa función no devuelve
 //   - Intentos de cuestionario. Sus filas de quiz_attempts, solo fecha, tiempo, calificación y conteos. Nunca lo que
 //     contestó ni si cada pregunta salió bien, igual que el historial (20270121000002_my_quiz_attempts.sql), para que el
 //     archivo no revele respuestas de un cuestionario que ya no puede abrir
@@ -11,6 +13,7 @@
 // Cada parte sale por separado. Si una falla, las demás van y el archivo dice cuál faltó y por qué. Nada lanza.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { loadMyLessonProgress } from '../catalog/lessonProgress';
 import { loadMyAccess, loadMyOrders, type AccessEntry, type MyOrder } from '../catalog/myCourses';
 import { classifySessionError, type SessionFailure } from '../catalog/rpcError';
 import { loadMyStudentDates, type StudentDate } from '../catalog/studentDates';
@@ -33,6 +36,11 @@ export interface LessonProgressExport {
   updatedAt: string;
 }
 
+/** Una clase que el alumno marcó como vista. La marca va aparte de lo reproducido */
+export interface SeenMarkExport {
+  lessonId: string;
+}
+
 export interface QuizAttemptExport {
   id: string;
   quizId: string;
@@ -52,6 +60,8 @@ export interface CourseCloudExport {
   lessonProgress: CourseExportPart<LessonProgressExport[]>;
   quizAttempts: CourseExportPart<QuizAttemptExport[]>;
   studentDates: CourseExportPart<StudentDate[]>;
+  /** Las clases que marcó como vistas */
+  seenMarks: CourseExportPart<SeenMarkExport[]>;
 }
 
 export const COURSE_EXPORT_PARTS = [
@@ -60,6 +70,7 @@ export const COURSE_EXPORT_PARTS = [
   'lessonProgress',
   'quizAttempts',
   'studentDates',
+  'seenMarks',
 ] as const;
 export type CourseExportPartName = (typeof COURSE_EXPORT_PARTS)[number];
 
@@ -105,6 +116,7 @@ export function courseExportUnavailable(reason: CourseExportFailure): CourseClou
     lessonProgress: unavailable(reason),
     quizAttempts: unavailable(reason),
     studentDates: unavailable(reason),
+    seenMarks: unavailable(reason),
   };
 }
 
@@ -248,16 +260,35 @@ async function exportStudentDates(
   };
 }
 
+async function exportSeenMarks(cloud: SupabaseClient): Promise<CourseExportPart<SeenMarkExport[]>> {
+  // Pregunta aunque una pantalla haya visto hace poco que la función no contestaba. Ese recuerdo es para no preguntar
+  // en cada pantalla, y aquí callaría marcas que sí existen
+  const result = await loadMyLessonProgress(cloud, Date.now, { fresh: true });
+  if (!result.ok) {
+    // La base ya tiene la función (20270121000009_lesson_seen_marks.sql). Si no la encuentra fue algo pasajero, como
+    // una recarga del esquema de PostgREST, así que el archivo dice que faltó esta parte y no que no hay marcas
+    return unavailable(result.reason === 'unavailable' ? 'failed' : result.reason);
+  }
+  const marks = [...result.progress.values()]
+    .filter((entry) => entry.seenMarked)
+    .map((entry) => ({ lessonId: entry.lessonId }))
+    .sort((a, b) => a.lessonId.localeCompare(b.lessonId));
+  return { status: 'included', data: marks.slice(0, COURSE_EXPORT_ROW_LIMIT) };
+}
+
 /** Lo de los cursos del alumno que tiene la sesión abierta. Cada parte por separado */
 export async function exportMyCourseData(cloud: SupabaseClient): Promise<CourseCloudExport> {
   const userId = await sessionUserId(cloud);
   if (userId === null) return courseExportUnavailable('unauthorized');
-  const [orders, access, lessonProgress, quizAttempts, studentDates] = await Promise.all([
-    part(() => exportOrders(cloud)),
-    part(() => exportAccess(cloud)),
-    part(() => exportLessonProgress(cloud, userId)),
-    part(() => exportQuizAttempts(cloud, userId)),
-    part(() => exportStudentDates(cloud, userId)),
-  ]);
-  return { orders, access, lessonProgress, quizAttempts, studentDates };
+  const [orders, access, lessonProgress, quizAttempts, studentDates, seenMarks] = await Promise.all(
+    [
+      part(() => exportOrders(cloud)),
+      part(() => exportAccess(cloud)),
+      part(() => exportLessonProgress(cloud, userId)),
+      part(() => exportQuizAttempts(cloud, userId)),
+      part(() => exportStudentDates(cloud, userId)),
+      part(() => exportSeenMarks(cloud)),
+    ],
+  );
+  return { orders, access, lessonProgress, quizAttempts, studentDates, seenMarks };
 }

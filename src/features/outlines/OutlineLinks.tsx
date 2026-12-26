@@ -24,8 +24,8 @@ export function OutlineLinks({
   missing: readonly string[];
   backlinks: readonly Backlink[];
   busy: boolean;
-  /** Crea el apunte que falta con ese título */
-  onCreate: (title: string) => void;
+  /** Crea el apunte que falta con ese título. Sin él, por ejemplo solo para leer, no se ofrece crearlo */
+  onCreate?: (title: string) => void;
 }) {
   const text = t.outlines.links;
   // Un apunte que menciona a este en varias líneas sale una sola vez
@@ -53,17 +53,19 @@ export function OutlineLinks({
               <li key={title} className="flex flex-wrap items-center gap-2">
                 <span>{title}</span>
                 <span className="text-fg-muted">{text.missing}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    onCreate(title);
-                  }}
-                >
-                  {t.outlines.create}
-                </Button>
+                {onCreate ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      onCreate(title);
+                    }}
+                  >
+                    {t.outlines.create}
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>

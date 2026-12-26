@@ -31,7 +31,7 @@ export const settingsPageText = {
     partial: (parts: string) =>
       `Este archivo trae lo de este dispositivo y parte de lo de tu cuenta en la nube. No pudimos leer ${parts}. Descárgalo de nuevo más tarde para tenerlo completo.`,
     offline:
-      'Este archivo se descargó sin conexión. Solo trae lo de este dispositivo. Tus compras, tus accesos, tu avance de clases, tus intentos de cuestionario y tus fechas importantes viven en la nube y no vienen aquí. Descárgalo de nuevo con conexión para tenerlos.',
+      'Este archivo se descargó sin conexión. Solo trae lo de este dispositivo. Tus compras, tus accesos, tu avance de clases, las clases que marcaste como vistas, tus intentos de cuestionario y tus fechas importantes viven en la nube y no vienen aquí. Descárgalo de nuevo con conexión para tenerlos.',
     not_connected:
       'Este archivo solo trae lo de este dispositivo, porque esta sesión no está conectada a una cuenta en la nube.',
     // Cómo se llama cada parte en la nota
@@ -44,6 +44,7 @@ export const settingsPageText = {
       'courseCloud.lessonProgress': 'tu avance de clases',
       'courseCloud.quizAttempts': 'tus intentos de cuestionario',
       'courseCloud.studentDates': 'tus fechas importantes',
+      'courseCloud.seenMarks': 'las clases que marcaste como vistas',
     } as Record<string, string>,
   },
   plan: {

@@ -4,6 +4,7 @@
 // sin formulario no vio el aviso, así que antes de entrar se revisa con la nube si la cuenta ya completó
 // su registro en otro lado. Después pone de acuerdo con la nube la foto (B2) y los datos opcionales
 // (H29), y gana lo más reciente.
+import { AUDIENCE, type Audience } from '@/config/audience';
 import type { DataApi } from '@/data/context';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -35,7 +36,7 @@ import { ACCOUNT_DETAIL_KEYS, ConsentSchema, type Account } from '@/data/schemas
 import { newId } from '@/data/ids';
 import { ensureSyncState } from '@/data/sync/syncStateFor';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount, sameAvatarChoice } from './account';
-import { acceptedNoticeVersion } from './profile';
+import { acceptedNoticeVersion, applyNewAccountDefaults, awaitsNewAccountDefaults } from './profile';
 
 type Api = Pick<DataApi, 'repos' | 'recordEvent'>;
 
@@ -301,6 +302,38 @@ export async function hasLocalSignup(
   const account = await api.repos.accounts.get(userId);
   if (account?.adultConfirmedAt) return true;
   return (await acceptedNoticeVersion(api, userId)) !== null;
+}
+
+/**
+ * Una cuenta nueva de pregrado que se registró con el formulario en este navegador, en Crear cuenta con su correo o
+ * con Google, empieza con la carga diaria de repasos de pregrado, igual que la que pasa por Completa tu registro. Solo
+ * si la nube todavía no tiene ningún registro de la cuenta, ni la edad confirmada ni un aviso aceptado, que es lo que
+ * dice que la cuenta es nueva. Una que ya existía y pasa por Crear cuenta en otro dispositivo se queda con lo que tenía,
+ * aunque sea el de fábrica, porque un evento de ahora pisaría en todos sus dispositivos una elección más antigua.
+ * Va después de reclamar el dispositivo y antes de subir la cuenta y registrar el aviso, que son los que dejan el
+ * registro en la nube. Solo pregunta a la nube mientras el perfil sigue con el valor de fábrica y este dispositivo no
+ * ha sincronizado con la cuenta. Si la nube no contesta lo deja como está
+ */
+export async function applySignupDefaults(
+  api: Pick<DataApi, 'repos' | 'recordEvent'>,
+  cloud: Pick<SupabaseClient, 'from'>,
+  authId: string,
+  userId: string,
+  audience: Audience = AUDIENCE,
+): Promise<void> {
+  const [user, account, sync] = await Promise.all([
+    api.repos.users.get(userId),
+    api.repos.accounts.get(userId),
+    api.repos.syncState.get(userId),
+  ]);
+  // Sin la edad confirmada aquí el perfil nació sin formulario, y eso lo resuelve Completa tu registro
+  if (!user || !account?.adultConfirmedAt || !awaitsNewAccountDefaults(user, audience)) return;
+  if (sync?.authId === authId && sync.lastSyncAt !== null) return;
+  const remote = await readCloudSignup(cloud, authId);
+  if (remote.status !== 'ok' || remote.adultConfirmedAt !== null || remote.noticeVersion !== null) {
+    return;
+  }
+  await applyNewAccountDefaults(api, user, audience);
 }
 
 /**

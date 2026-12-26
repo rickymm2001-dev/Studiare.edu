@@ -85,12 +85,18 @@ const rememberUnavailable = (now: number) => {
   unavailableUntil = now + UNAVAILABLE_MEMO_MS;
 };
 
-/** El avance de quien tiene la sesión, por clase */
+/**
+ * El avance de quien tiene la sesión, por clase. Con fresh pregunta aunque se recuerde que el servidor no tenía la
+ * función, como Descargar mis datos, que no debe callar marcas por una respuesta de hace unos minutos
+ */
 export async function loadMyLessonProgress(
   cloud: SupabaseClient,
   now: () => number = Date.now,
+  options: { fresh?: boolean } = {},
 ): Promise<LessonProgressResult> {
-  if (now() < unavailableUntil) return { ok: false, reason: 'unavailable' };
+  if (options.fresh !== true && now() < unavailableUntil) {
+    return { ok: false, reason: 'unavailable' };
+  }
   try {
     const reply = (await cloud.rpc('my_lesson_progress')) as RpcReplyLike & { data?: unknown };
     if (reply.error) {

@@ -4,6 +4,9 @@
 // Cerrar la fase tiene un solo dueño, usePomodoroClock, que el marco de la app monta una vez (PomodoroClock). Así la
 // fase se cierra, suena y anota sus minutos en cualquier pantalla, y una sola vez aunque haya varios controles a la
 // vista. usePomodoro solo pinta el tiempo y da los botones.
+// Con varias pestañas abiertas cada una tiene su dueño del reloj. Siguen lo que guardan las otras (followOtherTabs) y el
+// cierre de una fase pasa por el candado de las pestañas y por lo guardado, así solo una la cierra y anota sus minutos.
+// Las demás muestran igual el aviso de que terminó, sin anotar ni sonar (noticeClosedByOtherTab).
 import { useEffect, useEffectEvent, useState } from 'react';
 import { create } from 'zustand';
 import { usePreferences } from '@/app/preferences';
@@ -13,14 +16,19 @@ import { t } from '@/i18n/es-MX';
 import { celebrate } from '@/ui/celebrate';
 import type { ReadySession } from '../shared/RequireSession';
 import {
+  adoptStoredTimer,
   elapsedMinutes,
+  followOtherTabs,
   IDLE,
   nextPhase,
   phaseMinutes,
   remainingMs,
   usePomodoroTimer,
+  withCloseLock,
+  type PhaseLocks,
   type PomodoroConfig,
   type PomodoroPhase,
+  type TimerState,
 } from './timer';
 
 const UI_KEY = 'enarm.pomodoro.ui.v1';
@@ -116,25 +124,67 @@ function record(
   void api.recordEvent(event);
 }
 
+/** Si la fase de ese alumno corre y ya llegó su marca de tiempo */
+function isDue(timer: TimerState, userId: string, at: number): boolean {
+  return (
+    timer.userId === userId &&
+    timer.status === 'running' &&
+    timer.endsAt !== null &&
+    at >= timer.endsAt
+  );
+}
+
+/** El aviso de la fase que terminó, con la que sigue */
+function finishedText(finished: PomodoroPhase, next: PomodoroPhase): string {
+  return `${t.pomodoro.finished(t.pomodoro.phases[finished])}. ${t.pomodoro.next(t.pomodoro.phases[next])}`;
+}
+
 /**
- * Cierra la fase si ya llegó su marca de tiempo, y dice si la cerró. Lee el reloj guardado en ese instante y lo deja
- * quieto antes de anotar nada, así que una segunda llamada, de otro reloj o del mismo, ya no encuentra fase que cerrar y
- * los minutos se anotan una sola vez
+ * Si otra pestaña cerró la fase de este alumno que aquí corría y ya había terminado, y dejó lista la que sigue, esta
+ * pestaña muestra también el aviso, por si es la que el alumno tiene a la vista. Nada más, porque anotar los minutos,
+ * el sonido, el confeti y la notificación ya los hizo la pestaña que la cerró. before es lo que esta pestaña tenía en
+ * memoria y after lo que guardó la otra. Dice si mostró el aviso
+ */
+export function noticeClosedByOtherTab(
+  before: TimerState,
+  after: TimerState,
+  userId: string,
+  config: PomodoroConfig,
+  at: number,
+): boolean {
+  if (!isDue(before, userId, at) || after.userId !== userId || after.status !== 'idle') {
+    return false;
+  }
+  const next = nextPhase(before, config);
+  if (after.phase !== next.phase || after.cycle !== next.cycle) return false;
+  usePomodoroUi.getState().setMessage(finishedText(before.phase, next.phase), before.phase);
+  return true;
+}
+
+/**
+ * Cierra la fase si ya llegó su marca de tiempo, y dice si la cerró. Antes vuelve a leer lo guardado en el navegador,
+ * porque otra pestaña pudo cerrarla, pausarla o arrancar otra. Deja el reloj quieto antes de anotar nada, así que una
+ * segunda llamada, de otra pestaña o de esta, ya no encuentra fase que cerrar y los minutos se anotan una sola vez
  */
 export function closeDuePhase(
   owner: { api: Recorder; user: Owner; config: ClockConfig },
   at: number,
 ): boolean {
   const { api, user, config } = owner;
+  // Primero lo de memoria, que es lo que casi siempre dice que no. Lo guardado se lee solo cuando toca cerrar
+  if (!isDue(usePomodoroTimer.getState(), user.id, at)) return false;
+  // Si otra pestaña ya la cerró y lo guardado llegó antes que su evento storage, aquí solo se muestra el aviso
+  adoptStoredTimer((before, after) => {
+    noticeClosedByOtherTab(before, after, user.id, config, at);
+  });
   const timer = usePomodoroTimer.getState();
-  if (timer.userId !== user.id || timer.status !== 'running') return false;
-  if (timer.endsAt === null || at < timer.endsAt) return false;
+  if (!isDue(timer, user.id, at) || timer.endsAt === null) return false;
   const finished = { phase: timer.phase, cycle: timer.cycle };
   const minutes = elapsedMinutes(timer, timer.endsAt);
   const next = nextPhase(timer, config);
   timer.set({ ...IDLE, userId: user.id, ...next });
   record(api, user, config, 'pomodoro_completed', finished, minutes);
-  const text = `${t.pomodoro.finished(t.pomodoro.phases[finished.phase])}. ${t.pomodoro.next(t.pomodoro.phases[next.phase])}`;
+  const text = finishedText(finished.phase, next.phase);
   usePomodoroUi.getState().setMessage(text, finished.phase);
   // También respeta el ajuste general de sonidos (D-061)
   if (config.sound && usePreferences.getState().appearance.sounds) beep();
@@ -147,20 +197,39 @@ export function closeDuePhase(
  * El dueño del reloj. Revisa cada segundo si la fase ya terminó y la cierra. Se monta una sola vez, en el marco de la
  * app, para que cierre la fase en cualquier pantalla y no solo donde hay controles del Pomodoro a la vista
  */
-export function usePomodoroClock(session: ReadySession): void {
+export function usePomodoroClock(
+  session: ReadySession,
+  /** El candado de las pestañas. Cambia solo en pruebas. Sin él toma el del navegador, si lo tiene */
+  locks?: PhaseLocks | null,
+): void {
   const api = useDataApi();
   const { user, settings } = session;
   const close = useEffectEvent((at: number) =>
     closeDuePhase({ api, user, config: settings.pomodoro }, at),
   );
+  const tryClose = useEffectEvent(() => {
+    // Sin fase por cerrar no se pide el candado
+    if (!isDue(usePomodoroTimer.getState(), user.id, Date.now())) return;
+    const run = () => close(Date.now());
+    if (locks === undefined) withCloseLock(run);
+    else withCloseLock(run, locks);
+  });
+  const followed = useEffectEvent((before: TimerState, after: TimerState) => {
+    noticeClosedByOtherTab(before, after, user.id, settings.pomodoro, Date.now());
+  });
   useEffect(() => {
+    // Lo que arranca, pausa o cierra otra pestaña se ve también aquí. Si cerró la fase que corría, también su aviso
+    const stop = followOtherTabs((before, after) => {
+      followed(before, after);
+    });
     // Al abrir la app con una fase que terminó mientras estaba cerrada, se cierra de una vez
-    close(Date.now());
+    tryClose();
     const tick = window.setInterval(() => {
-      close(Date.now());
+      tryClose();
     }, 1000);
     return () => {
       window.clearInterval(tick);
+      stop();
     };
   }, []);
 }

@@ -1,6 +1,11 @@
 // Estado del Pomodoro (9.2). Cuenta con marcas de tiempo y no con intervalos, así no se desfasa en
 // segundo plano. Vive en un almacén de módulo para seguir corriendo al cambiar de pantalla, y se
 // guarda en localStorage para sobrevivir a una recarga. La lógica de fases es pura y tiene prueba.
+//
+// Varias pestañas abiertas comparten lo guardado en localStorage. Cada una sigue lo que escriben las demás con el
+// evento storage (followOtherTabs), y antes de cerrar una fase se vuelve a leer lo guardado y se cierra dentro de un
+// candado del navegador (withCloseLock). Así dos pestañas no cierran la misma fase ni anotan dos veces sus minutos.
+// La que no cerró ve igual el aviso de que terminó, con lo que le avisa adopt (AdoptListener)
 import { create } from 'zustand';
 
 export type PomodoroPhase = 'focus' | 'short_break' | 'long_break';
@@ -74,15 +79,31 @@ export function elapsedMinutes(state: TimerState, now: number): number {
   return (state.elapsedBeforePauseMs + running) / 60000;
 }
 
-const STORAGE_KEY = 'enarm.pomodoro.v1';
+export const STORAGE_KEY = 'enarm.pomodoro.v1';
 
-function load(): TimerState {
+/** Lo guardado en texto, o null si no se puede leer */
+function parseStored(raw: string): TimerState | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return null;
+    return { ...IDLE, ...(value as Partial<TimerState>) };
+  } catch {
+    return null;
+  }
+}
+
+/** Lo que tiene guardado este navegador, que es lo que comparten sus pestañas. null si no hay nada o no se lee */
+export function readStoredTimer(): TimerState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...IDLE, ...(JSON.parse(raw) as Partial<TimerState>) } : IDLE;
+    return raw ? parseStored(raw) : null;
   } catch {
-    return IDLE;
+    return null;
   }
+}
+
+function load(): TimerState {
+  return readStoredTimer() ?? IDLE;
 }
 
 function persist(state: TimerState) {
@@ -103,6 +124,114 @@ export const usePomodoroTimer = create<
     persist(state);
   },
 }));
+
+const TIMER_KEYS = Object.keys(IDLE) as (keyof TimerState)[];
+
+function sameTimer(a: TimerState, b: TimerState): boolean {
+  return TIMER_KEYS.every((key) => a[key] === b[key]);
+}
+
+/** El reloj en memoria, sin la función set */
+function memoryTimer(): TimerState {
+  const { set: _set, ...state } = usePomodoroTimer.getState();
+  return state;
+}
+
+/**
+ * Lo que hace una pestaña al tomar lo que guardó otra. before es lo que tenía en memoria y after lo que tomó. Sirve
+ * para mostrar aquí el aviso de una fase que cerró la otra pestaña
+ */
+export type AdoptListener = (before: TimerState, after: TimerState) => void;
+
+/** Pone en memoria lo que guardó otra pestaña, sin volver a guardarlo. No avisa a nadie si ya era lo mismo */
+function adopt(state: TimerState, onAdopt?: AdoptListener): void {
+  const before = memoryTimer();
+  if (sameTimer(before, state)) return;
+  usePomodoroTimer.setState({ ...state });
+  onAdopt?.(before, state);
+}
+
+/**
+ * Lo guardado manda sobre lo que esta pestaña tiene en memoria, porque otra pestaña pudo cerrar la fase, pausarla o
+ * arrancar otra. Si no se puede leer nada guardado se queda lo de memoria. Devuelve el reloj que quedó
+ */
+export function adoptStoredTimer(onAdopt?: AdoptListener): TimerState {
+  const stored = readStoredTimer();
+  if (stored !== null) adopt(stored, onAdopt);
+  return memoryTimer();
+}
+
+/**
+ * Sigue lo que las otras pestañas guardan. El evento storage solo llega a las demás pestañas, nunca a la que escribió.
+ * onAdopt se llama cada vez que lo guardado cambia lo que esta pestaña tenía. Devuelve cómo dejar de seguirlas
+ */
+export function followOtherTabs(
+  onAdopt?: AdoptListener,
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
+): () => void {
+  const onStorage = (event: StorageEvent) => {
+    // key null es que otra pestaña vació todo el almacenamiento
+    if (event.key !== null && event.key !== STORAGE_KEY) return;
+    if (event.newValue === null) {
+      adopt(IDLE, onAdopt);
+      return;
+    }
+    const next = parseStored(event.newValue);
+    if (next !== null) adopt(next, onAdopt);
+  };
+  target.addEventListener('storage', onStorage);
+  return () => {
+    target.removeEventListener('storage', onStorage);
+  };
+}
+
+/** Lo que se usa del candado del navegador (Web Locks), que comparten todas las pestañas del sitio */
+export type PhaseLocks = Pick<LockManager, 'request'>;
+
+/** El candado del navegador, o null si no lo tiene. Entonces se cierra sin candado, con la relectura de lo guardado */
+export function browserLocks(): PhaseLocks | null {
+  try {
+    // Hay navegadores, y jsdom en las pruebas, que no lo traen
+    return typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null;
+  } catch {
+    return null;
+  }
+}
+
+const CLOSE_LOCK = 'studiare.pomodoro.close';
+
+/**
+ * Cuánto se queda tomado el candado después de cerrar una fase. Lo que guarda una pestaña tarda unos milisegundos en
+ * llegar a las demás, y mientras tanto ninguna otra entra a cerrar
+ */
+export const CLOSE_LOCK_HOLD_MS = 500;
+
+/**
+ * Corre el cierre de una fase con el candado de las pestañas tomado. Si otra pestaña lo tiene, esta no hace nada y
+ * vuelve a revisar en su siguiente segundo. close dice si cerró la fase. Sin candado en el navegador corre directo
+ */
+export function withCloseLock(
+  close: () => boolean,
+  locks: PhaseLocks | null = browserLocks(),
+): void {
+  if (locks === null) {
+    close();
+    return;
+  }
+  let entered = false;
+  locks
+    .request(CLOSE_LOCK, { ifAvailable: true }, async (lock) => {
+      entered = true;
+      if (lock === null) return;
+      if (close()) {
+        await new Promise((resolve) => setTimeout(resolve, CLOSE_LOCK_HOLD_MS));
+      }
+    })
+    .catch(() => {
+      // El candado no se pudo pedir, por ejemplo en un marco sin permiso. Se cierra sin él, con la relectura
+      if (!entered) close();
+    });
+}
 
 export function formatClock(ms: number): string {
   const total = Math.ceil(ms / 1000);

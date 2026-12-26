@@ -3,6 +3,7 @@
 // apagadas y el alumno las prende cuando quiera en Configuración, Privacidad (4.27 del plan del
 // cambio, D-119). Cada una se registra bajo la versión del aviso que aceptó, así queda constancia de
 // qué texto vio. Sin contraseña; con la nube, la cuenta real usa la misma interfaz.
+import { AUDIENCE, type Audience } from '@/config/audience';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import type { DataApi } from '../context';
 import { createEvent } from '../events/createEvent';
@@ -11,6 +12,7 @@ import { ConsentPurposeSchema, DEFAULT_TIME_ZONE } from '../schemas/common';
 import {
   ConsentSchema,
   type Consent,
+  PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY,
   UserSchema,
   UserSettingsSchema,
   type User,
@@ -125,6 +127,40 @@ export async function updateProfile(
     );
   }
   return next;
+}
+
+/** Los repasos por día de fábrica, los del esquema */
+const FACTORY_REVIEWS_PER_DAY = UserSettingsSchema.shape.reviewsPerDay.parse(undefined);
+
+/**
+ * true si a este perfil todavía le tocan los ajustes con los que empieza una cuenta nueva de pregrado. Solo en
+ * pregrado y solo mientras la carga diaria de repasos sigue siendo la de fábrica, nunca con una que el alumno ya eligió
+ */
+export function awaitsNewAccountDefaults(user: User, audience: Audience = AUDIENCE): boolean {
+  return audience === 'pregrado' && user.settings.reviewsPerDay === FACTORY_REVIEWS_PER_DAY;
+}
+
+/**
+ * Los ajustes con los que empieza una cuenta nueva de pregrado. Hoy solo la carga diaria de repasos, que de fábrica es
+ * la del ENARM. La llaman los dos lugares donde una cuenta nueva de pregrado termina su alta. Completa tu registro, y
+ * para la que se registró con el formulario de Crear cuenta, con su correo o con Google, el puente de la nube al unir
+ * una cuenta que la nube todavía no tiene registrada (applySignupDefaults en cloudLink), o Crear cuenta mismo cuando no
+ * hay nube. Se guarda con updateProfile, así deja su settings_changed y llega igual a sus otros dispositivos. Solo
+ * cambia un valor que sigue siendo el de fábrica, nunca uno que el alumno ya eligió, y en la construcción del ENARM no
+ * hace nada
+ */
+export async function applyNewAccountDefaults(
+  api: Pick<DataApi, 'repos' | 'recordEvent'>,
+  user: User,
+  audience: Audience = AUDIENCE,
+): Promise<User> {
+  if (audience !== 'pregrado') return user;
+  // Lo más reciente de este perfil, por si cambió desde que se leyó
+  const current = (await api.repos.users.get(user.id)) ?? user;
+  if (!awaitsNewAccountDefaults(current, audience)) return current;
+  return updateProfile(api, current, {
+    settings: { reviewsPerDay: PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY },
+  });
 }
 
 /**

@@ -3,6 +3,8 @@
 //
 // La búsqueda recorre los títulos y todas las líneas de todos los apuntes, sin importar acentos ni
 // mayúsculas, y muestra las líneas que coinciden. Abrir una deja el cursor en esa línea (B6).
+//
+// Solo para leer (pregrado sin curso activo) la lista y la búsqueda siguen, y no se ofrece crear un apunte.
 import { CornerDownRight, FileText } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -12,6 +14,7 @@ import type { Outline } from '@/data/schemas/outlines';
 import { cardCountOf, countNodes, freeSubjects, planCards } from '@/engines/outline';
 import { searchOutlines, searchTerms, type OutlineHit } from '@/engines/outlineSearch';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import { Card } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
@@ -40,10 +43,13 @@ export function OutlinesList({
   session,
   outlines,
   decks,
+  readOnly = false,
 }: {
   session: ReadySession;
   outlines: readonly Outline[];
   decks: readonly Deck[];
+  /** Solo para leer, sin curso activo en pregrado. No se ofrece crear un apunte */
+  readOnly?: boolean;
 }) {
   const text = t.outlines;
   const [query, setQuery] = useState('');
@@ -88,10 +94,13 @@ export function OutlinesList({
 
   return (
     <div className="flex flex-col gap-4">
-      <NewOutline session={session} decks={decks} suggestions={suggestions} />
+      {readOnly ? null : <NewOutline session={session} decks={decks} suggestions={suggestions} />}
 
       {outlines.length === 0 ? (
-        <EmptyState title={text.listTitle} description={text.empty} />
+        <EmptyState
+          title={text.listTitle}
+          description={readOnly ? contentLaneText.toolsLock.readOnly.apuntes.empty : text.empty}
+        />
       ) : (
         <Card aria-label={text.listTitle}>
           <TextField
@@ -186,13 +195,20 @@ function groupByCourse(rows: readonly Row[]): {
     }
     const found = groups.get(lesson.blockId);
     if (found) found.rows.push(row);
-    else groups.set(lesson.blockId, { key: lesson.blockId, title: lesson.courseTitle, rows: [row] });
+    else
+      groups.set(lesson.blockId, { key: lesson.blockId, title: lesson.courseTitle, rows: [row] });
   }
   // Las filas ya vienen de la más reciente a la más antigua, así que el primer apunte de cada grupo manda
   return { groups: [...groups.values()], loose };
 }
 
-function OutlineRows({ rows, hits }: { rows: readonly Row[]; hits: ReadonlyMap<string, OutlineHit> }) {
+function OutlineRows({
+  rows,
+  hits,
+}: {
+  rows: readonly Row[];
+  hits: ReadonlyMap<string, OutlineHit>;
+}) {
   const text = t.outlines;
   return (
     <ul className="flex flex-col divide-y divide-line">

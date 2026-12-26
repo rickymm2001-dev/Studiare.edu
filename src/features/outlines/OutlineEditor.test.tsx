@@ -376,6 +376,48 @@ describe('OutlineEditor', () => {
     });
   });
 
+  it('solo para leer no deja escribir, no pinta la barra ni el botón de la línea, y vuelve a abrir al quitarlo', async () => {
+    let instance: Editor | undefined;
+    const onChange = vi.fn();
+    const props = {
+      nodes: [node(A, 'Cardiología', node(B, 'FA >> Arritmia'))],
+      onChange,
+      badgeOf,
+      onReady: (editor: Editor) => {
+        instance = editor;
+      },
+    };
+    const { rerender } = render(<OutlineEditor {...props} readOnly />);
+    const view = await screen.findByRole('textbox', { name: t.outlines.editor.label });
+    await waitFor(() => {
+      expect(instance).toBeDefined();
+    });
+    const editor = instance as Editor;
+    // Se lee completo, con sus insignias
+    expect(view).toHaveTextContent('Cardiología');
+    expect(view.querySelector('.outline-badge')).toHaveTextContent('Tarjeta');
+    expect(editor.isEditable).toBe(false);
+    expect(view).toHaveAttribute('contenteditable', 'false');
+    expect(view).toHaveAttribute('aria-readonly', 'true');
+    expect(screen.queryByRole('toolbar', { name: t.outlines.editor.toolbar })).toBeNull();
+    expect(screen.queryByText(t.outlines.editor.escapeHint)).toBeNull();
+    // Con el cursor en una línea con texto tampoco sale el botón de tarjeta
+    act(() => {
+      editor.commands.setTextSelection(posIn(editor, 1, 1));
+    });
+    expect(screen.queryByRole('button', { name: t.outlines.editor.lineButton })).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Si vuelve el curso activo se escribe sin montar otro editor
+    rerender(<OutlineEditor {...props} readOnly={false} />);
+    await waitFor(() => {
+      expect(editor.isEditable).toBe(true);
+    });
+    expect(screen.getByRole('toolbar', { name: t.outlines.editor.toolbar })).toBeVisible();
+    expect(view).toHaveAttribute('contenteditable', 'true');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   describe('el id sigue al contenido', () => {
     const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 

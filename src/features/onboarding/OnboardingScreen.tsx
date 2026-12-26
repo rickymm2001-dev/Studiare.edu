@@ -33,6 +33,7 @@ import {
   registerAccount,
   type AccountDetails,
 } from '@/data/usecases/account';
+import { applyNewAccountDefaults } from '@/data/usecases/profile';
 import { daysBetween, studyDayOf } from '@/engines/studyDay';
 import { markTourPending } from '@/features/tour/steps';
 import { t } from '@/i18n/es-MX';
@@ -407,6 +408,10 @@ function CreateAccountForm({
         setTaken(true);
         return;
       }
+      // Sin la nube la cuenta vive solo en este navegador y es nueva, así que empieza con los ajustes de una cuenta
+      // nueva de pregrado. Con la nube los pone el puente al unir la cuenta, solo si la nube todavía no la tiene
+      // registrada, para no mover a una cuenta que ya existía en otro dispositivo (applySignupDefaults)
+      if (!link) await applyNewAccountDefaults(api, result.user);
       // Medición de uso (B15, 1.5). Solo si marcó la casilla del registro, y sin cómo nos conoció (D-132)
       trackSignupCompleted(consents.product_analytics, {
         method: 'email',

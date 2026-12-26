@@ -13,7 +13,8 @@ import {
   sameAvatarChoice,
   updateAccount,
 } from './account';
-import { createProfile, currentConsents } from './profile';
+import { PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY } from '../schemas/people';
+import { applyNewAccountDefaults, createProfile, currentConsents, updateProfile } from './profile';
 
 const openDbs: EnarmDb[] = [];
 afterEach(async () => {
@@ -104,6 +105,68 @@ describe('ajustes con los que nace el perfil (B14, 2.3)', () => {
     const result = await signup(api, { metric: 'cards', value: 20 });
     if (!result.ok) throw new Error('no se registró');
     expect(await changes(api, result.user.id)).toEqual([]);
+  });
+});
+
+describe('carga diaria de una cuenta nueva de pregrado', () => {
+  const bornWithoutForm = async (api: ReturnType<typeof setup>['api']) => {
+    // Como lo crea el puente de la nube, igual para una cuenta nueva que para una que ya existía en otro dispositivo
+    const result = await registerAccount(api, {
+      alias: 'Alumno',
+      email: 'nueva@example.com',
+      dailyGoal: { metric: 'cards', value: 20 },
+      details: EMPTY_DETAILS,
+      noticeSeen: false,
+    });
+    if (!result.ok) throw new Error('no se registró');
+    return result.user;
+  };
+  const reviewChanges = async (api: ReturnType<typeof setup>['api'], userId: string) =>
+    (await api.repos.events.query({ userId, types: ['settings_changed'] })).flatMap((event) =>
+      event.type === 'settings_changed' && event.payload.key === 'settings.reviewsPerDay'
+        ? [event.payload.value]
+        : [],
+    );
+
+  it('el perfil nace con los repasos de fábrica, así una cuenta que ya existía no cambia al entrar en otro equipo', async () => {
+    const { api } = setup();
+    const user = await bornWithoutForm(api);
+    expect(user.settings.reviewsPerDay).toBe(200);
+    expect(await reviewChanges(api, user.id)).toEqual([]);
+  });
+
+  it('al completar el registro en pregrado toma la carga de pregrado y deja su evento para sus otros dispositivos', async () => {
+    const { api } = setup();
+    const user = await bornWithoutForm(api);
+    const next = await applyNewAccountDefaults(api, user, 'pregrado');
+    expect(PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY).toBeLessThan(200);
+    expect(next.settings.reviewsPerDay).toBe(PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY);
+    expect((await api.repos.users.get(user.id))?.settings.reviewsPerDay).toBe(
+      PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY,
+    );
+    expect(await reviewChanges(api, user.id)).toEqual([PREGRADO_NEW_ACCOUNT_REVIEWS_PER_DAY]);
+    // Los demás ajustes se quedan como estaban
+    expect(next.settings.newCardsPerDay).toBe(user.settings.newCardsPerDay);
+    // Otra vez no cambia nada ni deja otro evento
+    await applyNewAccountDefaults(api, next, 'pregrado');
+    expect(await reviewChanges(api, user.id)).toHaveLength(1);
+  });
+
+  it('no pisa una carga que el alumno ya eligió, y en el ENARM no hace nada', async () => {
+    const { api } = setup();
+    const user = await bornWithoutForm(api);
+    const chosen = await updateProfile(api, user, { settings: { reviewsPerDay: 350 } });
+    // Con el perfil que ya se tenía leído, antes del cambio, también respeta lo guardado
+    expect((await applyNewAccountDefaults(api, user, 'pregrado')).settings.reviewsPerDay).toBe(350);
+    expect(await reviewChanges(api, user.id)).toEqual([350]);
+
+    const other = setup();
+    const enarm = await bornWithoutForm(other.api);
+    expect((await applyNewAccountDefaults(other.api, enarm, 'enarm')).settings.reviewsPerDay).toBe(
+      200,
+    );
+    expect(await reviewChanges(other.api, enarm.id)).toEqual([]);
+    expect(chosen.settings.reviewsPerDay).toBe(350);
   });
 });
 

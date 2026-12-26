@@ -330,7 +330,8 @@ export const contentLaneText = {
       ] as readonly string[],
       kept: 'Los mazos que ya subiste no se borran. Siguen en Mazos y los puedes exportar cuando quieras.',
     },
-    // Mazos y Buscar sin curso activo. Se ve y se exporta, no se crea ni se edita. Mismo criterio que el candado de Repasar
+    // Mazos, Buscar y Apuntes sin curso activo. Se ve y se exporta, no se crea ni se edita. Mismo criterio que el candado
+    // de Repasar
     readOnly: {
       mazos: {
         id: 'mazos-consulta-pregrado',
@@ -341,6 +342,14 @@ export const contentLaneText = {
         id: 'buscar-consulta-pregrado',
         title: 'Tus tarjetas están en modo de consulta',
         body: 'Sin un curso activo puedes buscar y ver tus tarjetas. Editarlas, suspenderlas, moverlas y repasar se abren con una clase, una unidad o un curso activo. Nada de lo que ya tienes se borra.',
+      },
+      apuntes: {
+        id: 'apuntes-consulta-pregrado',
+        title: 'Tus apuntes están en modo de consulta',
+        body: 'Sin un curso activo puedes ver tus apuntes y buscar en ellos. Escribir, crear apuntes y sacar tarjetas de tus líneas se abren con una clase, una unidad o un curso activo. Nada de lo que ya tienes se borra.',
+        // La lista vacía. Sin curso activo no se ofrece crear el primero
+        empty:
+          'Todavía no tienes apuntes. Los escribes cuando tengas una clase, una unidad o un curso activo.',
       },
     },
     goToStore: 'Ver cursos',

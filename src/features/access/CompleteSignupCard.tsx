@@ -21,7 +21,7 @@ import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { ACCOUNT_TEXT_MAX, type Account, type User } from '@/data/schemas/people';
 import { completeSignup } from '@/data/usecases/account';
-import { decideAllConsents } from '@/data/usecases/profile';
+import { applyNewAccountDefaults, decideAllConsents } from '@/data/usecases/profile';
 import { markTourPending } from '@/features/tour/steps';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
@@ -92,6 +92,8 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
       });
       // Aquí acepta el aviso. Cada finalidad queda bajo esta versión, prendida solo si la marcó (4.27)
       await decideAllConsents(api, user, consents);
+      // Una cuenta nueva de pregrado empieza con la carga diaria de repasos de pregrado y no con la del ENARM
+      await applyNewAccountDefaults(api, user);
       // La aceptación del aviso queda también en la nube, como al registrarse. Si la red falla, el
       // puente la registra al subir la cuenta, con la versión que quedó en este perfil
       if (cloudState.status === 'linked') {
