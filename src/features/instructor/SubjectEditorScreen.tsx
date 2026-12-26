@@ -27,6 +27,7 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
+import { courseOriginFor } from './courseOrigin';
 import {
   ActionNote,
   ConfirmPanel,
@@ -71,15 +72,18 @@ export function SubjectEditorScreen({
 }) {
   const { subjectId = '' } = useParams();
   const tree = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
-  // El admin llega desde su panel de cursos y regresa ahí. El instructor, a sus cursos
+  // Se regresa al panel de donde se llegó. El admin que da clases y entra desde Mis cursos vuelve ahí, y desde su
+  // panel de cursos vuelve a Cursos y precios. Sin origen, el admin regresa a su panel y el instructor a sus cursos
   const role = usePreferences((state) => state.role);
   const admin = role === 'admin' || role === 'owner';
-  const home = admin ? panelsNav.paths.adminCourses : panelsNav.paths.instructorCourses;
+  const navState: unknown = useLocation().state;
+  const toAdmin = courseOriginFor(admin, navState) === 'admin';
+  const home = toAdmin ? panelsNav.paths.adminCourses : panelsNav.paths.instructorCourses;
   const ready = tree.state.status === 'ready' ? tree.state.value : null;
   return (
     <>
       <Button asChild variant="link" size="sm" className="self-start px-0">
-        <Link to={home}>{admin ? copy.backToAdmin : copy.back}</Link>
+        <Link to={home}>{toAdmin ? copy.backToAdmin : copy.back}</Link>
       </Button>
       <ScreenHeader
         title={ready?.title ?? copy.loadingTitle}
@@ -146,15 +150,18 @@ function draftsOf(tree: SubjectTree): DraftStep[] {
 
 /** La clase abierta, según la dirección. Las que ya se abrieron se quedan puestas, para no cortar un video que sube */
 function useOpenLesson() {
-  const { hash, search } = useLocation();
+  const location = useLocation();
+  const { hash, search } = location;
+  const state: unknown = location.state;
   const navigate = useNavigate();
   const open = LESSON_HASH.exec(hash)?.[1] ?? null;
   const [visited, setVisited] = useState<readonly string[]>(open ? [open] : []);
   if (open && !visited.includes(open)) setVisited([...visited, open]);
   const toggle = (id: string) => {
+    // El state guarda de qué panel se llegó (courseOrigin). Abrir una clase no lo pierde
     void navigate(
       { hash: open === id ? '' : `#clase-${id}`, search },
-      { replace: true, preventScrollReset: true },
+      { replace: true, preventScrollReset: true, state },
     );
   };
   return { open, visited, toggle };

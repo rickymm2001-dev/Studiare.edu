@@ -16,6 +16,7 @@ import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { CalibratingNote } from '@/ui/states/states';
+import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
 import { type HomeCourse, type HomeQuizzes, type HomeSales } from './homeData';
@@ -234,7 +235,11 @@ function CourseRow({ course }: { course: HomeCourse }) {
         ))}
       </div>
       <Button asChild variant="secondary" size="sm">
-        <Link to={panelText.subjectPath(course.id)} aria-label={text.courses.editFor(course.title)}>
+        <Link
+          to={panelText.subjectPath(course.id)}
+          state={fromInstructor}
+          aria-label={text.courses.editFor(course.title)}
+        >
           {text.courses.edit}
         </Link>
       </Button>

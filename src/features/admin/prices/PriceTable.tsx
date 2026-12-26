@@ -3,6 +3,7 @@
 import { Eye, EyeOff, Sigma } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { fromAdmin } from '@/features/instructor/courseOrigin';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
 import { text } from '../courseAdminState';
@@ -132,6 +133,8 @@ function Row({
               ? panelsLaneText.instructor.lessonPath(sheet.subjectId, row.targetId)
               : panelsLaneText.instructor.subjectPath(sheet.subjectId)
           }
+          // Volver desde el curso regresa a Cursos y precios, aunque el admin también dé clases
+          state={fromAdmin}
           aria-label={copy.openContentFor(name)}
           className="inline-flex min-h-touch items-center break-words hover:text-primary-ink hover:underline sm:min-h-6"
         >

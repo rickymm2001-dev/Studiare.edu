@@ -12,6 +12,7 @@ import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { TextField } from '@/ui/components/field';
+import { fromInstructor } from './courseOrigin';
 import { ActionNote, Loaded, StatusBadge } from './InstructorShared';
 import { failureOf, failureText, text, useActionNote, useInstructorLoad } from './instructorState';
 
@@ -43,8 +44,8 @@ export function CoursesListPanel({
     setBusy(true);
     const result = await api.createSubject(title.trim(), '');
     setBusy(false);
-    // Al crearlo se va a su página, que ya dice el nombre y que es un borrador
-    if (result.ok) void navigate(text.subjectPath(result.value));
+    // Al crearlo se va a su página, que ya dice el nombre y que es un borrador. Volver regresa aquí
+    if (result.ok) void navigate(text.subjectPath(result.value), { state: fromInstructor });
     else setNote({ kind: 'error', text: failureText(failureOf(result)) });
   };
 
@@ -72,6 +73,7 @@ export function CoursesListPanel({
                   <div className="flex min-w-0 flex-1 flex-col">
                     <Link
                       to={text.subjectPath(subject.id)}
+                      state={fromInstructor}
                       className="text-lg font-bold text-heading after:absolute after:inset-0 after:content-['']"
                     >
                       {subject.title}
