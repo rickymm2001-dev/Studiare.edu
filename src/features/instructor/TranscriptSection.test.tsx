@@ -20,6 +20,7 @@ const STATE: TranscriptState = {
   published: false,
   publishedAt: null,
   updatedAt: '2026-12-10T12:00:00+00:00',
+  videoChanged: false,
 };
 const STORED: EditorTranscript = {
   ...STATE,
@@ -44,13 +45,15 @@ function fakeApi(initial: EditorTranscript | null, overrides: Partial<Transcript
           ...STATE,
           corrected: source === 'edit',
           published: source === 'edit' ? (stored?.published ?? false) : false,
+          videoChanged: false,
           cues: cues.map((cue) => ({ ...cue })),
         };
         return Promise.resolve({ ok: true as const, value: stored });
       },
     ),
     publish: vi.fn((_lesson: string, _part: number, value: boolean) => {
-      if (stored) stored = { ...stored, published: value };
+      if (stored)
+        stored = { ...stored, published: value, videoChanged: value ? false : stored.videoChanged };
       return Promise.resolve({ ok: true as const, value: true });
     }),
     ...overrides,
@@ -188,6 +191,29 @@ describe('Transcripción del editor de clase', () => {
     fireEvent.click(await screen.findByRole('button', { name: copy.unpublish }));
     expect(await screen.findByText(copy.unpublishedNote)).toBeVisible();
     expect(api.publish).toHaveBeenLastCalledWith(LESSON, 1, false);
+  });
+
+  it('después de cambiar el video avisa que la transcripción regresó a borrador, y publicarla quita el aviso', async () => {
+    const api = fakeApi({ ...STORED, videoChanged: true });
+    render(<TranscriptSection lessonId={LESSON} parts={[1]} api={api} />);
+    expect(await screen.findByText(copy.state.videoChanged)).toBeVisible();
+    expect(screen.getByText(copy.state.videoChangedHint)).toBeVisible();
+    // El aviso del video explica por qué está sin corregir, así que no se repite el otro
+    expect(screen.queryByText(copy.state.uncorrectedHint)).toBeNull();
+    expect(screen.getByText(copy.state.draft)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: copy.publish }));
+    expect(await screen.findByText(copy.publishedNote)).toBeVisible();
+    expect(screen.queryByText(copy.state.videoChanged)).toBeNull();
+    expect(screen.queryByText(copy.state.videoChangedHint)).toBeNull();
+    expect(screen.getByText(copy.state.uncorrectedHint)).toBeVisible();
+  });
+
+  it('sin el aviso del video no lo enseña', async () => {
+    const api = fakeApi(STORED);
+    render(<TranscriptSection lessonId={LESSON} parts={[1]} api={api} />);
+    expect(await screen.findByText(copy.state.uncorrectedHint)).toBeVisible();
+    expect(screen.queryByText(copy.state.videoChanged)).toBeNull();
+    expect(screen.queryByText(copy.state.videoChangedHint)).toBeNull();
   });
 
   it('explica el error de la base con su hint', async () => {

@@ -948,11 +948,46 @@ describe('el video de la clase', () => {
     await waitFor(() => {
       expect(api.uploadLessonVideo.mock.calls[1]?.[0]).toMatchObject({ part: 2 });
     });
-    // Con dos videos la duración de un archivo ya no es la de la clase, y se avisa
+    // Con dos videos el servidor suma sus duraciones, porque el que ya estaba tiene la suya. No hay nada que revisar
+    await waitFor(() => {
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoDurationManual, { exact: false })).toBeNull();
+    expect(api.updateLesson).not.toHaveBeenCalled();
+  });
+
+  it('si otro video de la clase no tiene duración guardada, avisa que el total no se suma solo', async () => {
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(ok({ ...LESSON, assets: [{ ...VIDEO, durationSeconds: null }] })),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    const what = await screen.findByLabelText(text.lesson.partLabel);
+    expect(what).toHaveValue('');
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
     expect(
       await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationManual}`),
     ).toBeVisible();
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 2 });
     expect(api.updateLesson).not.toHaveBeenCalled();
+  });
+
+  it('cambiar el único video sin duración guardada no avisa, porque Bunny mide el nuevo', async () => {
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(ok({ ...LESSON, assets: [{ ...VIDEO, durationSeconds: null }] })),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(754) });
+    const what = await screen.findByLabelText(text.lesson.partLabel);
+    await user.selectOptions(what, text.lesson.partReplace(1));
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoDurationManual, { exact: false })).toBeNull();
   });
 
   it('un video que sigue en YouTube lo dice y sugiere subir su original', async () => {

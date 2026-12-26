@@ -67,7 +67,12 @@ const at = (id: string) => `${panelsNav.paths.instructor}/${id}`;
 
 describe('Panel del instructor', () => {
   it('abre en Inicio y el menú trae sus apartados por grupo, cada uno con su dirección', async () => {
-    writeStoredFlags({ studentDates: true, courseSupport: true, instructorProfiles: true });
+    writeStoredFlags({
+      studentDates: true,
+      courseBooking: true,
+      courseSupport: true,
+      instructorProfiles: true,
+    });
     open();
     expect(screen.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     const links = within(menu()).getAllByRole('link');
@@ -114,6 +119,7 @@ describe('Panel del instructor', () => {
     [ids.sales, board.panels.sales.title, copy.sales.monthsEmpty],
     [ids.booking, board.panels.booking.title, copy.booking.none],
   ])('/instructor/%s se abre directo, y también con el # de antes', async (id, title, inside) => {
+    writeStoredFlags({ courseBooking: true });
     for (const address of [at(id), `${panelsNav.paths.instructor}#${id}`]) {
       open(address);
       expect(await screen.findByText(inside, {}, WAIT)).toBeVisible();
@@ -128,6 +134,7 @@ describe('Panel del instructor', () => {
     ['instructorProfiles', ids.profile, board.panels.profile.title],
     ['studentDates', ids.dates, board.panels.dates.title],
     ['courseSupport', ids.support, board.panels.support.title],
+    ['courseBooking', ids.booking, board.panels.booking.title],
   ] as const)(
     'sin la bandera %s su apartado no sale, y su dirección lleva a Inicio',
     (flag, id, title) => {

@@ -303,6 +303,11 @@ psql_run -f "$here/royalty_taxes_test.sql"
 # frena con la bandera apagada y todo lo demás de auth.users pasa. Va antes de access_devices_test.sql. Prefijo 9e y se
 # deshace entera
 psql_run -f "$here/account_erase_guards_test.sql"
+# Cierre del panel del instructor (20270209000002_instructor_panel_closing.sql). Borrar un borrador que probó el equipo,
+# el cuestionario sin tiempo que se escondió a medio intento y la apertura que lo deja enviar, sus permisos y repetirla. La
+# transcripción y la duración al cambiar un video van en video_swap_test.sql. Va antes de access_devices_test.sql, que
+# prende la regla del dispositivo. Prefijo g4c y se deshace entera
+psql_run -f "$here/instructor_panel_closing_test.sql"
 # El libro de pagos a instructores (20270210000001_instructor_payouts.sql). El instructor de cada venta, que no se mueve,
 # el cierre de cada mes igual a su reporte, los ajustes del mes siguiente, la cuenta borrada de un alumno, los pagos con su
 # tope y su anulación, lo que ve el instructor y que el libro solo se agregue. Va antes de access_devices_test.sql.

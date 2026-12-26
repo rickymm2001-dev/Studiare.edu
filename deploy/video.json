@@ -1,9 +1,13 @@
 {
-  "description": "Video. El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Trae una migración y una función, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va sobre una base que ya tiene lesson_video_progress. Antes de correrlo se revisa que npm run test:sql pase en GitHub y que ninguna clase se vea ya desde Bunny. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
+  "description": "Video. El video nuevo de una clase entra solo cuando Bunny ya lo tiene listo. Trae su migración, la del cierre del panel del instructor que redefine tres de sus funciones, y una función, y nada más. No toca correos, cobros ni las funciones retiradas del ENARM. Va sobre una base que ya tiene lesson_video_progress. Antes de correrlo se revisa que npm run test:sql pase en GitHub y que ninguna clase se vea ya desde Bunny. Detalle en docs/VIDEO.md. Pide el sí de Ricardo",
   "migrations": [
     {
       "file": "supabase/migrations/20270202000001_video_swap_when_ready.sql",
       "note": "Agrega lesson_video_jobs y las funciones que cambian, confirman y regresan un video, y redefine register_lesson_video con la misma firma para que ya no cambie la clase al empezar una subida. No borra videos ni toca youtube_id"
+    },
+    {
+      "file": "supabase/migrations/20270209000002_instructor_panel_closing.sql",
+      "note": "Va también aquí, justo después, porque redefine settle_lesson_video, restore_lesson_video y sync_lesson_video_seconds de la anterior, y sin ella el plan se detendría. Con ella cambiar o regresar el video de una parte deja su transcripción en borrador y con aviso, y la clase con varios videos dura la suma de sus partes. Trae además los arreglos del panel del instructor (borrar un borrador que probó el equipo y el cuestionario sin tiempo escondido a medio intento). Si a2 ya la aplicó, aquí se salta. Pide el sí de Ricardo"
     }
   ],
   "functions": [

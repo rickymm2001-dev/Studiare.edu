@@ -872,6 +872,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'video_sweep',
         'course_deletion',
         'account_erase_guards',
+        'instructor_panel_closing',
         'instructor_payouts',
       ],
       functions: [
@@ -1349,10 +1350,12 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     }
   });
 
-  it('video sobre la base de hoy aplica solo su migración y publica solo su función', async () => {
+  it('video sobre la base de hoy aplica solo su migración y la que redefine sus funciones, y publica solo su función', async () => {
     const plan = loadPlan(ROOT, 'video');
     expect(plan.migrations.map((step) => step.file)).toEqual([
       'supabase/migrations/20270202000001_video_swap_when_ready.sql',
+      // Redefine settle_lesson_video, restore_lesson_video y sync_lesson_video_seconds. Sin ella el plan se detendría
+      'supabase/migrations/20270209000002_instructor_panel_closing.sql',
     ]);
     expect(plan.functions).toMatchObject([{ slug: 'lesson-video-status', verifyJwt: true }]);
     // Lo que falta en la base real el 21 de diciembre de 2026. Correr este plan no lo debe arrastrar
@@ -1372,7 +1375,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     const run = await runReal(fake, 'video');
     expect(run.text).toContain('Todo en verde.');
     expect(run.code).toBe(0);
-    expect(appliedSince(fake, 0)).toEqual(['video_swap_when_ready']);
+    expect(appliedSince(fake, 0)).toEqual(['video_swap_when_ready', 'instructor_panel_closing']);
     expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
     // El de devoluciones va después y tampoco arrastra nada
     const before = fake.writes().length;

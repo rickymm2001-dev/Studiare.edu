@@ -20,6 +20,9 @@ export const transcriptEditorLaneText = {
     sourceAuto: 'Automática',
     uncorrectedHint:
       'Mientras no la corrijas, el alumno ve el aviso «Transcripción automática sin corregir». Al guardar correcciones el aviso se quita.',
+    videoChanged: 'Video nuevo',
+    videoChangedHint:
+      'Cambiaste el video de esta parte, así que la transcripción regresó a borrador. Revisa que los tiempos cuadren con el video nuevo y vuelve a publicarla.',
   },
   importTitle: 'Subir o pegar',
   fileLabel: 'Archivo de subtítulos',

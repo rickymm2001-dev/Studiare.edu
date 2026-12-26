@@ -7,6 +7,9 @@
 --   W5  una subida nueva deja atrás a la anterior. Fallida y cancelada no tocan la clase
 --   W6  una parte nueva aparece solo cuando su video está listo
 --   W7  quién puede, permisos y que la lista del admin no lleva ids
+--   W8  cambiar o regresar el video de una parte deja su transcripción en borrador, sin corregir y con el aviso
+--       video_changed (20270209000002_instructor_panel_closing.sql). Publicarla o guardarla lo quita
+--   W9  la duración de la clase es la suma de sus partes cuando todas tienen duración, hasta 36,000 segundos
 \set ON_ERROR_STOP on
 begin;
 
@@ -192,9 +195,9 @@ begin
   perform pg_temp.expect(exists (select 1 from jsonb_array_elements(r) x
     where x ->> 'part' = '2' and x ->> 'status' = 'processing' and x ->> 'video_id' = pg_temp.vid('e6')),
     'W6. El servidor debe ver la subida pendiente, ' || r::text);
-  -- Sin duración anterior no hay con qué comparar y entra. Con dos videos la duración de la clase ya no es la de uno
+  -- Sin duración anterior no hay con qué comparar y entra. Con dos videos la clase dura la suma de los dos
   perform pg_temp.expect(pg_temp.settle(j, 'ready', 77) = 'live' and pg_temp.asset(2) = 'e6/-/77'
-    and pg_temp.lesson_seconds() = 1200, 'W6. La parte nueva debe entrar');
+    and pg_temp.lesson_seconds() = 1277, 'W6. La parte nueva debe entrar y sumarse a la duración de la clase');
   perform pg_temp.expect(
     pg_temp.hint_of('select pg_temp.back(2)') = 'no_previous' and pg_temp.offer(2) = 'live/-/false/false',
     'W6. Una parte nueva no tiene a dónde regresar');
@@ -217,7 +220,7 @@ begin
   select count(*), count(*) filter (where m::text ~ 'a2f2a2f2|dQw4w9WgXcQ') into rows_seen, leaked
     from public.admin_video_moves() m where m.lesson_id = pg_temp.id('11');
   perform pg_temp.expect(rows_seen = 2 and leaked = 0, 'W7. La lista del admin lleva una fila por parte y ningún id de video');
-  perform pg_temp.expect((select m.source = 'youtube' and m.job_status = 'processing' and not m.can_restore and not m.can_youtube and m.lesson_seconds = 1200
+  perform pg_temp.expect((select m.source = 'youtube' and m.job_status = 'processing' and not m.can_restore and not m.can_youtube and m.lesson_seconds = 1277
       and m.job_id is not null
     from public.admin_video_moves() m where m.lesson_id = pg_temp.id('11') and m.part = 1), 'W7. La lista dice en qué va');
   reset role;
@@ -242,6 +245,97 @@ select pg_temp.expect(
   and not has_table_privilege('service_role', 'public.lesson_video_jobs', 'select,insert,update,delete')
   and (select relrowsecurity from pg_class where oid = 'public.lesson_video_jobs'::regclass),
   'W7. Los permisos no son los esperados');
+
+-- ===================================================================== W8
+-- Las dos partes con su transcripción publicada y corregida. La subida e7 de la parte 1 sigue procesándose desde W7
+insert into public.lesson_transcripts (lesson_id, part, segments, source, corrected, published, published_at, updated_by)
+  select pg_temp.id('11'), p, '[{"start": 0, "end": 4, "text": "W Transcripcion"}]'::jsonb, 'upload', true, true, now(),
+    pg_temp.id('a1')
+  from unnest(array[1, 2]) p;
+create or replace function pg_temp.transcript(p integer) returns text language sql volatile as $$
+  select concat_ws('/', case when published then 'publicada' else 'borrador' end,
+    case when corrected then 'corregida' else 'sin-corregir' end,
+    case when video_changed then 'video-nuevo' else '-' end)
+  from public.lesson_transcripts where lesson_id = pg_temp.id('11') and part = p
+$$;
+do $$
+declare
+  j uuid := (select x.id from public.lesson_video_jobs x
+    where x.lesson_id = pg_temp.id('11') and x.part = 1 and x.status = 'processing');
+  r jsonb;
+begin
+  perform pg_temp.expect(pg_temp.settle(j, 'ready', 1210) = 'live' and pg_temp.asset(1) = 'e7/dQw4w9WgXcQ/1210',
+    'W8. El video de la parte 1 debía cambiar, ' || pg_temp.asset(1));
+  perform pg_temp.expect(pg_temp.transcript(1) = 'borrador/sin-corregir/video-nuevo'
+    and (select published_at is null and updated_by = pg_temp.id('b1')
+      from public.lesson_transcripts where lesson_id = pg_temp.id('11') and part = 1),
+    'W8. Con el video nuevo la transcripción debía quedar en borrador, sin corregir y marcada, ' || pg_temp.transcript(1));
+  perform pg_temp.expect(pg_temp.transcript(2) = 'publicada/corregida/-',
+    'W8. La transcripción de la otra parte no debía cambiar, ' || pg_temp.transcript(2));
+  perform pg_temp.as_user('c1');
+  r := public.lesson_transcript(pg_temp.id('11'), 1);
+  perform pg_temp.expect(r = '{"ok": false, "reason": "none"}'::jsonb
+      and (public.lesson_transcript(pg_temp.id('11'), 2) ->> 'ok')::boolean,
+    'W8. El alumno no debía ver la transcripción del video anterior, ' || r::text);
+  reset role;
+  perform pg_temp.as_user('b1');
+  r := public.instructor_lesson_transcript(pg_temp.id('11'), 1);
+  perform pg_temp.expect((r ->> 'video_changed')::boolean and not (r ->> 'published')::boolean
+      and not (r ->> 'corrected')::boolean
+      and not (public.instructor_lesson_transcript(pg_temp.id('11'), 2) ->> 'video_changed')::boolean,
+    'W8. El editor debía avisar del video nuevo solo en la parte 1, ' || r::text);
+  -- Publicarla es el sí del instructor y quita el aviso. Sigue sin corregir
+  perform pg_temp.expect(public.instructor_publish_lesson_transcript(pg_temp.id('11'), 1, true),
+    'W8. La transcripción debía poder publicarse otra vez');
+  reset role;
+  perform pg_temp.expect(pg_temp.transcript(1) = 'publicada/sin-corregir/-',
+    'W8. Publicar debía quitar el aviso, ' || pg_temp.transcript(1));
+
+  -- Regresar a YouTube también la marca, y la duración regresa con el video
+  perform pg_temp.expect(pg_temp.back(1) = 'reverted' and pg_temp.asset(1) = '-/dQw4w9WgXcQ/1200'
+    and pg_temp.lesson_seconds() = 1277, 'W8. Regresar a YouTube, ' || pg_temp.asset(1));
+  perform pg_temp.expect(pg_temp.transcript(1) = 'borrador/sin-corregir/video-nuevo'
+    and pg_temp.transcript(2) = 'publicada/corregida/-',
+    'W8. Regresar el video debía marcar solo la transcripción de esa parte, ' || pg_temp.transcript(1));
+  -- Guardar la corrección quita el aviso y no la publica
+  perform pg_temp.as_user('b1');
+  r := public.instructor_save_lesson_transcript(pg_temp.id('11'), 1,
+    '[{"start": 0, "end": 4, "text": "W Transcripcion corregida"}]'::jsonb, 'edit');
+  reset role;
+  perform pg_temp.expect(not (r ->> 'video_changed')::boolean and pg_temp.transcript(1) = 'borrador/corregida/-',
+    'W8. Guardar la corrección debía quitar el aviso, ' || r::text);
+  -- Lo que falla antes de cambiar el video no toca la transcripción
+  perform pg_temp.expect(pg_temp.hint_of('select pg_temp.back(1)') = 'nothing_to_restore'
+    and pg_temp.hint_of('select pg_temp.back(2)') = 'no_previous'
+    and pg_temp.transcript(1) = 'borrador/corregida/-' and pg_temp.transcript(2) = 'publicada/corregida/-',
+    'W8. Un regreso que no se hizo marcó una transcripción');
+end $$;
+
+-- ===================================================================== W9
+-- sync_lesson_video_seconds es interna. Aquí se llama como dueño de la base, que es como la llaman settle y restore
+do $$
+begin
+  update public.lessons set duration_seconds = 999 where id = pg_temp.id('11');
+  update public.lesson_assets set duration_seconds = null where lesson_id = pg_temp.id('11') and part = 2;
+  perform public.sync_lesson_video_seconds(pg_temp.id('11'));
+  perform pg_temp.expect(pg_temp.lesson_seconds() = 999,
+    'W9. Con una parte sin duración la de la clase no debía cambiar, ' || pg_temp.lesson_seconds());
+  update public.lesson_assets set duration_seconds = 0 where lesson_id = pg_temp.id('11') and part = 2;
+  perform public.sync_lesson_video_seconds(pg_temp.id('11'));
+  perform pg_temp.expect(pg_temp.lesson_seconds() = 999, 'W9. Una parte con cero tampoco tiene duración');
+  update public.lesson_assets set duration_seconds = 35000 where lesson_id = pg_temp.id('11') and part = 2;
+  perform public.sync_lesson_video_seconds(pg_temp.id('11'));
+  perform pg_temp.expect(pg_temp.lesson_seconds() = 999, 'W9. Una suma de más de 36,000 segundos no se copia');
+  update public.lesson_assets set duration_seconds = 300 where lesson_id = pg_temp.id('11') and part = 2;
+  perform public.sync_lesson_video_seconds(pg_temp.id('11'));
+  perform pg_temp.expect(pg_temp.lesson_seconds() = 1500,
+    'W9. Con todas las partes con duración la clase dura la suma, ' || pg_temp.lesson_seconds());
+  -- Un archivo que no es video no cuenta
+  insert into public.lesson_assets (lesson_id, kind, part, title, storage_path)
+    values (pg_temp.id('11'), 'pdf', 1, 'W Apuntes', 'a2f2/w-apuntes.pdf');
+  perform public.sync_lesson_video_seconds(pg_temp.id('11'));
+  perform pg_temp.expect(pg_temp.lesson_seconds() = 1500, 'W9. Un PDF sin duración no debía frenar la suma');
+end $$;
 
 rollback;
 

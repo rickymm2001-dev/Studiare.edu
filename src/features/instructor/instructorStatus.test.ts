@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 // Lo que dicen los paneles del instructor sin abrirlos. Los datos y montos son de prueba
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { instructorApi } from '@/data/instructor/api';
 import { fail, ok } from '@/data/instructor/fakeApi';
 import { INSTRUCTOR_PAGE_SIZE } from '@/data/instructor/instructorApi';
@@ -23,6 +25,10 @@ const students = (...subjects: string[]) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  writeStoredFlags(null);
 });
 
 describe('instructorStatus', () => {
@@ -50,11 +56,19 @@ describe('instructorStatus', () => {
   });
 
   it('dice si ya hay enlace de citas, y lo que falló se calla', async () => {
+    writeStoredFlags({ courseBooking: true });
     answer('getBookingUrl', ok(''));
     expect(await read(ids.booking)).toBe(text.noBooking);
     answer('getBookingUrl', ok('https://citas.ejemplo.mx'));
     expect(await read(ids.booking)).toBe(text.booking);
     answer('getBookingUrl', fail('network'));
     expect(await read(ids.booking)).toBeUndefined();
+  });
+
+  it('sin courseBooking no dice nada de la página de citas ni la pide, porque el alumno no ve el enlace', async () => {
+    writeStoredFlags({ courseBooking: false });
+    answer('getBookingUrl', ok('https://citas.ejemplo.mx'));
+    expect(await read(ids.booking)).toBeUndefined();
+    expect(instructorApi.getBookingUrl).not.toHaveBeenCalled();
   });
 });

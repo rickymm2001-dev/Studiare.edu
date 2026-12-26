@@ -14,6 +14,7 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { BookingScreen } from './BookingScreen';
+import { courseOriginOf, fromAdmin, fromInstructor } from './courseOrigin';
 import { CoursesListPanel } from './CoursesListPanel';
 import { SalesScreen } from './SalesScreen';
 import { StudentsScreen } from './StudentsScreen';
@@ -75,13 +76,20 @@ const TREE = {
   ],
 };
 
-/** A dónde llegó la navegación */
+/** A dónde llegó la navegación, y de qué panel dice que viene */
 function Here() {
-  const { pathname, hash } = useLocation();
-  return <output data-testid="aqui">{`${pathname}${hash}`}</output>;
+  const location = useLocation();
+  const { pathname, hash } = location;
+  const state: unknown = location.state;
+  return (
+    <output data-testid="aqui" data-from={courseOriginOf(state) ?? ''}>
+      {`${pathname}${hash}`}
+    </output>
+  );
 }
 
 const here = () => screen.getByTestId('aqui').textContent;
+const cameFrom = () => screen.getByTestId('aqui').dataset.from;
 
 /** Abre un apartado plegado por su título, como lo hace quien usa la página */
 async function unfold(user: UserEvent, title: string, inside: HTMLElement = document.body) {
@@ -160,6 +168,17 @@ describe('CoursesListPanel', () => {
       expect(here()).toBe(text.subjectPath(CREATED));
     });
     expect(api.createSubject).toHaveBeenCalledExactlyOnceWith('Fisiología', '');
+    // Llega a su curso diciendo que viene de Mis cursos, para que Volver regrese aquí y no a su panel
+    expect(cameFrom()).toBe('instructor');
+  });
+
+  it('abrir un curso de la lista dice que se viene de Mis cursos', async () => {
+    usePreferences.setState({ role: 'admin' });
+    const user = userEvent.setup();
+    open(fakeApi({ listSubjects: () => Promise.resolve(ok([COURSE])) }));
+    await user.click(await screen.findByRole('link', { name: 'Anatomía' }));
+    expect(here()).toBe(text.subjectPath(S1));
+    expect(cameFrom()).toBe('instructor');
   });
 
   it('si el servidor no deja crear, dice por qué, se queda en la lista y conserva el nombre', async () => {
@@ -198,9 +217,9 @@ describe('CoursesListPanel', () => {
 
 describe('SubjectEditorScreen', () => {
   const PATH = `${panelsNav.paths.instructor}/materias/:subjectId`;
-  const open = (api: InstructorApi) =>
+  const open = (api: InstructorApi, state?: unknown) =>
     render(
-      <MemoryRouter initialEntries={[text.subjectPath(S1)]}>
+      <MemoryRouter initialEntries={[{ pathname: text.subjectPath(S1), state }]}>
         <Routes>
           <Route path={PATH} element={<SubjectEditorScreen api={api} />} />
           <Route path="*" element={null} />
@@ -259,6 +278,44 @@ describe('SubjectEditorScreen', () => {
     usePreferences.setState({ role });
     open(withTree());
     expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', to);
+  });
+
+  it.each([
+    ['admin', fromInstructor, text.subject.back, panelsNav.paths.instructorCourses],
+    ['owner', fromInstructor, text.subject.back, panelsNav.paths.instructorCourses],
+    ['admin', fromAdmin, text.subject.backToAdmin, panelsNav.paths.adminCourses],
+    // Un instructor nunca regresa al panel de administración
+    ['instructor', fromAdmin, text.subject.back, panelsNav.paths.instructorCourses],
+  ] as const)(
+    '%s que llegó desde %o regresa al panel de donde vino',
+    async (role, state, label, to) => {
+      usePreferences.setState({ role });
+      open(withTree(), state);
+      expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', to);
+    },
+  );
+
+  it('el admin que llegó desde Mis cursos abre una clase, borra el curso y regresa a Mis cursos', async () => {
+    usePreferences.setState({ role: 'admin' });
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api, fromInstructor);
+    // Abrir una clase cambia la dirección y no pierde de dónde se vino
+    await user.click(await lessonRow('Corazón'));
+    expect(here()).toBe(`${text.subjectPath(S1)}#clase-${L1}`);
+    expect(cameFrom()).toBe('instructor');
+    expect(screen.getByRole('link', { name: text.subject.back })).toHaveAttribute(
+      'href',
+      panelsNav.paths.instructorCourses,
+    );
+    await unfold(user, text.subject.dataTitle);
+    await user.click(screen.getByRole('button', { name: text.deleteFor('Anatomía') }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: text.deleteConfirm }),
+    );
+    await waitFor(() => {
+      expect(here()).toBe(panelsNav.paths.instructorCourses);
+    });
   });
 
   /** El curso con el estado de Corazón que se pida */

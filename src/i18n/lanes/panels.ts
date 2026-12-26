@@ -1179,7 +1179,7 @@ export const panelsLaneText = {
       dataHint: 'Lo que lee el alumno en la clase',
       minutesLabel: 'Duración en minutos',
       minutesHint:
-        'Opcional. Si la clase tiene un solo video, se llena sola con la duración del archivo cuando lo subes. Con varios videos, escribe tú el total.',
+        'Opcional. Cuando subes un video se llena sola con la suma de los videos de la clase, si cada uno tiene su duración. Si a alguno le falta, escribe tú el total.',
       sample: 'Es una clase de muestra, los alumnos la ven sin pagar.',
       // Eliminar una clase que ya se publicó. Se archiva y su historia se queda
       remove: 'Eliminar clase',
@@ -1256,7 +1256,7 @@ export const panelsLaneText = {
       videoDone:
         'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',
       videoDurationManual:
-        'Esta clase tiene varios videos, así que su duración no se cambia sola. Revisa el total en Nombre, descripción y duración.',
+        'Otro video de esta clase no tiene su duración guardada, así que el total no se suma solo. Revísalo en Nombre, descripción y duración.',
       videoFailed: {
         forbidden: 'No puedes subir video a esta clase.',
         not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',

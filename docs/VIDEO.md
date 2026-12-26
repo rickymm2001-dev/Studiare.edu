@@ -193,7 +193,8 @@ Migración 20270202000001_video_swap_when_ready.sql y función lesson-video-stat
 - Regresar a un video de Bunny le pregunta primero a Bunny si todavía lo tiene. Si alguien lo borró, no se cambia nada. Volver a poner uno que se regresó no pide subirlo otra vez
 - Cancelar, confirmar o regresar lleva el número de la subida que la persona vio. Si otra persona subió algo a esa parte mientras tanto, contesta que cambió y enseña lo de ahora
 - Si Bunny contesta que no encuentra un video se ve como fallido, pero no se guarda así. Un número de biblioteca mal puesto daría la misma respuesta con todos, y al corregirlo se recuperan
-- La duración de la clase cambia junto con el video si la clase tiene uno solo. Con varios la revisa quien la administra
+- La duración de la clase cambia junto con el video si la clase tiene uno solo. Con varios la revisa quien la administra. Con 20270209000002_instructor_panel_closing.sql (Ricardo lo decidió) es la suma de todas las partes cuando cada una tiene su duración, hasta 600 minutos, y si a alguna le falta la sigue poniendo quien la administra
+- Con esa misma migración, poner el video nuevo o regresar al anterior deja la transcripción de esa parte en borrador, sin corregir y con un aviso en el editor, porque sus tiempos son del otro video. Publicarla o guardar la corrección quita el aviso
 - Devoluciones. Una clase con partes en Bunny y en YouTube no se mide. La migración 20270202000002_refund_mixed_videos.sql, con su plan deploy/video-refunds.json, la manda a que la revise una persona. Va antes de pasar el primer video
 - Con la página cerrada pregunta el servidor (sección 13). Bunny también puede avisar por su cuenta (webhook). No se usó, para no abrir una función pública ni sumar otro secreto
 - En una clase que ya abrió un alumno, el reproductor sigue con el video que cargó. El cambio se nota la siguiente vez que pide la dirección, a los 5 minutos o al recargar
