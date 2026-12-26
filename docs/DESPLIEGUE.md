@@ -672,6 +672,8 @@ Pruebas que lo cuidan (scripts/deploy)
 
 ### El orden de las migraciones del cierre
 
+**Estado en la base real, leído el 25 de diciembre de 2026 en supabase_migrations.schema_migrations.** Los pasos 1 a 16 ya están aplicados, junto con 20270118000001_stale_checkouts y también 20270122000004_student_emails, que quedaron registradas del 22 al 25 de diciembre. Todas las migraciones del repo hasta 20270208000001 están en la base. Del paso 17 en adelante (20270209000001 a 20270210000001) están escritas y sin aplicar, y cada una pide el sí de Ricardo. Las notas de los pasos 1 a 16 que todavía dicen «Escrita y sin aplicar» se escribieron antes de aplicarlas.
+
 Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para aplicarse juntas, los pasos 15 y 16 se sumaron el 22 de diciembre y el 17 el 25 de diciembre. Cada una pide el sí de Ricardo. 20270118000001_stale_checkouts va antes de la primera. 20270122000004_student_emails sería una más, solo si Ricardo la aprueba. Antes de empezar va un respaldo de la base y el trabajo sql del CI en verde. Se aplica una, se comprueba y solo entonces sigue la otra.
 
 | Paso | Migración | Qué pide antes |
