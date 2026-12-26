@@ -79,6 +79,25 @@ describe('borrar la copia en la nube', () => {
     });
   });
 
+  it('una cuenta con compras pagadas o con un pago en curso no se elimina y dice cuál de las dos', async () => {
+    expect(
+      await deleteCloudAccount(
+        accountCloud({
+          error: { code: 'FR004', message: 'Tu cuenta tiene compras pagadas' },
+        }).cloud,
+        AUTH_ID,
+      ),
+    ).toEqual({ ok: false, reason: 'has_purchases' });
+    expect(
+      await deleteCloudAccount(
+        accountCloud({
+          error: { code: 'FR003', message: 'Tienes un pago en curso' },
+        }).cloud,
+        AUTH_ID,
+      ),
+    ).toEqual({ ok: false, reason: 'open_order' });
+  });
+
   it('sin respuesta del servidor es un problema de red y no tira la pantalla', async () => {
     expect(failureOf({ message: 'Failed to fetch' })).toBe('network');
     expect(await deleteCloudAccount(accountCloud('throw').cloud, AUTH_ID)).toEqual({

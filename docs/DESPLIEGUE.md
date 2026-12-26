@@ -676,7 +676,8 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 14 | 20270203000005_default_privileges | Todas las de arriba |
 | 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
-| 17 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
+| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta |
+| 18 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

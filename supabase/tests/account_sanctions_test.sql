@@ -419,7 +419,10 @@ select public.admin_suspend_user(pg_temp.id('s7'), 'Sospecha que no se confirmó
 select public.admin_unsuspend_user(pg_temp.id('s7'));
 reset role;
 -- s4 cambia su correo ya suspendida, como deja hacerlo Supabase Auth, y después se elimina. Quedan las dos huellas
+-- Con la bandera accountEmailChange apagada hace falta la salida del equipo (20270209000001)
+select set_config('app.allow_email_change', 'on', true);
 update auth.users set email = 'a5-otro4@x.mx' where id = pg_temp.id('s4');
+select set_config('app.allow_email_change', '', true);
 select pg_temp.as_user('adm');
 select public.admin_delete_user(pg_temp.id('s4'));
 select public.admin_delete_user(pg_temp.id('s5'));

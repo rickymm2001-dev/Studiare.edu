@@ -621,8 +621,8 @@ select pg_temp.expect(not exists (select 1 from auth.users where id = pg_temp.id
   'C5. El instructor sin cursos no se eliminó');
 
 -- ===================================================================== C6. Los mismos pasos que delete_my_account
--- delete_my_account no se redefine, porque su texto está amarrado al plan b10. Si alguien le cambia un paso, esta
--- prueba avisa para llevarlo también a account_erase_core
+-- delete_my_account va aparte, en 20270209000001 con sus frenos de compras, y supabase/manual/pagos-b10.sql lleva la
+-- misma. Si alguien le cambia un paso, esta prueba avisa para llevarlo también a account_erase_core
 do $$
 declare
   v_mine text := pg_get_functiondef('public.delete_my_account()'::regprocedure);

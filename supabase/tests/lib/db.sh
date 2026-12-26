@@ -261,6 +261,7 @@ pg_migrate() {
     20270203000005_default_privileges \
     20270207000001_video_sweep \
     20270208000001_course_deletion \
+    20270209000001_account_erase_guards \
     20270210000001_instructor_payouts; do
     psql_run -f "$here/../migrations/$name.sql"
   done

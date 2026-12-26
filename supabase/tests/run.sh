@@ -298,6 +298,11 @@ psql_run -f "$here/course_deletion_test.sql"
 # que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
 # que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera
 psql_run -f "$here/royalty_taxes_test.sql"
+# Eliminar la cuenta propia y el correo de la cuenta (20270209000001_account_erase_guards.sql). Una compra pagada, devuelta
+# o en contracargo frena con FR004, un pago en curso con FR003, y lo que ya venció deja eliminar. El cambio de correo se
+# frena con la bandera apagada y todo lo demás de auth.users pasa. Va antes de access_devices_test.sql. Prefijo 9e y se
+# deshace entera
+psql_run -f "$here/account_erase_guards_test.sql"
 # El libro de pagos a instructores (20270210000001_instructor_payouts.sql). El instructor de cada venta, que no se mueve,
 # el cierre de cada mes igual a su reporte, los ajustes del mes siguiente, la cuenta borrada de un alumno, los pagos con su
 # tope y su anulación, lo que ve el instructor y que el libro solo se agregue. Va antes de access_devices_test.sql.

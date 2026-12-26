@@ -35,7 +35,10 @@ select pg_temp.expect(
 reset role;
 
 -- El correo se copia de auth.users cuando cambia
+-- Con la bandera accountEmailChange apagada el correo solo cambia con la salida del equipo (20270209000001)
+select set_config('app.allow_email_change', 'on', true);
 update auth.users set email = 'ah1-nuevo@x.mx' where id = 'a4000000-0000-0000-0000-000000000001';
+select set_config('app.allow_email_change', '', true);
 select pg_temp.expect(
   (select email from public.private_accounts where user_id = 'a4000000-0000-0000-0000-000000000001') = 'ah1-nuevo@x.mx',
   'ah3. El correo de la cuenta no siguió al de auth.users');

@@ -2,15 +2,19 @@
 // Borrar mis datos y eliminar mi cuenta (D-101). Con la nube conectada se borra primero la copia de
 // allá y solo si sale bien se limpia el dispositivo. Si falla, no se toca nada y se dice por qué.
 // Con la cuenta sin comprobar no se borra, y sin sesión solo se borra el dispositivo y se avisa.
-// Eliminar la cuenta quita antes la foto de perfil de Storage (B2).
+// Eliminar la cuenta quita antes la foto de perfil de Storage (B2). Si la base la frena por sus compras, por un pago
+// en curso o por un cobro automático, el aviso lleva a Ayuda (20270209000001)
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { useSyncStatus } from '@/app/syncState';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { dataUrlToBlob, photoHash } from '@/data/cloud/avatars';
 import { makeFakeCloud } from '@/data/testing/fakeCloud';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { DeleteAccountCard, DeleteDataCard } from './DeleteCards';
 
 const AUTH_ID = '6f1c0f1e-6b4a-4d2a-9d55-6f2f3f6a1b10';
@@ -65,7 +69,18 @@ beforeEach(() => {
   useCloud.getState().set({ status: 'signed-out' });
   useSyncStatus.getState().reset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+/** La tarjeta de eliminar la cuenta dentro de un router, para el enlace a Ayuda */
+const renderAccountCard = (props: Omit<ReturnType<typeof setup>, 'rpc' | 'storage'>) =>
+  render(
+    <MemoryRouter>
+      <DeleteAccountCard {...props} />
+    </MemoryRouter>,
+  );
 
 describe('Borrar mis datos', () => {
   it('sin la nube configurada solo limpia el dispositivo, sin avisos ni llamadas al servidor', async () => {
@@ -291,7 +306,7 @@ describe('Eliminar mi cuenta', () => {
     const { loadCloud, wipeLocal, onDone } = setup({
       error: { code: 'FR002', message: 'Cancela tu suscripción antes de eliminar tu cuenta' },
     });
-    render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
     await user.type(
       screen.getByLabelText(t.settings.accountDeleteConfirmLabel),
       t.settings.accountDeleteWord,
@@ -303,6 +318,46 @@ describe('Eliminar mi cuenta', () => {
     );
     expect(wipeLocal).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['FR004', 'Tu cuenta tiene compras pagadas', 'has_purchases'],
+    ['FR003', 'Tienes un pago en curso', 'open_order'],
+  ] as const)(
+    'con la base frenando por %s dice por qué, lleva a Ayuda y no borra nada',
+    async (code, message, reason) => {
+      link();
+      const user = userEvent.setup();
+      const { loadCloud, rpc, wipeLocal, onDone, storage } = setup({ error: { code, message } });
+      givePhoto(storage);
+      renderAccountCard({ loadCloud, wipeLocal, onDone });
+      await confirmAccountDelete(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        t.lanes.access.accountErase.errors[reason],
+      );
+      expect(
+        screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
+      ).toHaveAttribute('href', shellNavText.paths.help);
+      expect(rpc).toHaveBeenCalledWith('delete_my_account');
+      expect(storage.objects.has(PHOTO)).toBe(true);
+      expect(wipeLocal).not.toHaveBeenCalled();
+      expect(onDone).not.toHaveBeenCalled();
+    },
+  );
+
+  it('el aviso de los planes con tarjeta solo sale con los planes prendidos', () => {
+    link();
+    const { loadCloud, wipeLocal, onDone } = setup();
+    const { unmount } = renderAccountCard({ loadCloud, wipeLocal, onDone });
+    expect(screen.queryByText(t.lanes.access.accountErase.plansNotice)).not.toBeInTheDocument();
+    expect(t.settings.accountDeletePayments).not.toMatch(/plan/i);
+    expect(t.settings.eraseErrors.active_subscription).not.toMatch(/plan/i);
+    unmount();
+
+    writeStoredFlags({ coursePlans: true });
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
+    expect(screen.getByText(t.lanes.access.accountErase.plansNotice)).toBeInTheDocument();
   });
 
   it('el dueño no puede eliminarse y no se borra nada', async () => {
@@ -367,7 +422,7 @@ describe('Eliminar mi cuenta', () => {
       error: { code: 'FR002', message: 'Cancela tu suscripción antes de eliminar tu cuenta' },
     });
     givePhoto(storage);
-    render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
     await confirmAccountDelete(user);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
