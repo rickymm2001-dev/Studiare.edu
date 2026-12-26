@@ -1,5 +1,6 @@
-// Textos de la regalía sin IVA. El reporte del mes en Ventas del administrador, su archivo para el contador, las tasas y
-// las columnas nuevas de Mis ventas del instructor. Ninguna tasa vive aquí, llegan del servidor
+// Textos de la regalía sin IVA. El reporte del mes en Ventas del administrador, su archivo para el contador, las tasas,
+// el libro de pagos a instructores y las columnas nuevas de Mis ventas del instructor. Ninguna tasa ni ningún monto vive
+// aquí, llegan del servidor
 const list = new Intl.ListFormat('es-MX', { style: 'long', type: 'conjunction' });
 const pct = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 4 })} %`;
 /** Desde cuándo vale una tasa. month es el mes en letra, null es desde siempre */
@@ -26,7 +27,7 @@ export const royaltyTaxesText = {
   report: {
     title: 'Regalías del mes',
     description:
-      'De lo cobrado a lo que le toca a cada instructor, paso por paso. Es un reporte. El pago se hace por transferencia, fuera de la app.',
+      'De lo cobrado a lo que le toca a cada instructor, paso por paso. El pago se hace por transferencia, fuera de la app, y se anota abajo en Pagos a instructores.',
     month: 'Mes del reporte',
     instructor: 'Instructor',
     courses: 'Cursos',
@@ -83,6 +84,98 @@ export const royaltyTaxesText = {
       `IVA ${pct(iva)}, retención de ISR ${pct(isr)}, retención de IVA ${pct(withheld)}`,
     savedBy: (who: string | null, date: string) =>
       who === null ? `Guardado el ${date}` : `Lo guardó ${who} el ${date}`,
+  },
+  ledger: {
+    title: 'Pagos a instructores',
+    hint: 'Cierra cada mes cuando termine. El cierre guarda lo que le toca a cada instructor y ya no cambia. Una devolución, un contracargo o un pago con fecha de un mes cerrado entra como ajuste en el cierre siguiente. La transferencia se hace en tu banco y aquí se anota.',
+    unavailable:
+      'Los pagos a instructores llegan con la próxima actualización del servidor. En cuanto esté, aparecen aquí solos.',
+    closedThrough: (month: string | null) =>
+      month === null ? 'Todavía no hay ningún mes cerrado.' : `Último mes cerrado, ${month}.`,
+    close: (month: string) => `Cerrar ${month}`,
+    notYet: 'El mes del reporte todavía no termina. Se cierra cuando acabe.',
+    alreadyClosed: 'El mes del reporte ya está cerrado.',
+    inOrder: (month: string) => `Los meses se cierran en orden. Primero cierra ${month}.`,
+    closeTitle: (month: string) => `¿Cerrar ${month}?`,
+    closeBody:
+      'Se guarda lo que le toca a cada instructor con las ventas hasta ese mes. Un mes cerrado ya no cambia. Lo que cambie después entra como ajuste en el cierre siguiente.',
+    closeConfirm: 'Sí, cerrar',
+    closing: 'Cerrando…',
+    closed: (month: string) => `${month} quedó cerrado.`,
+    balanceTitle: 'Saldo por instructor',
+    empty: 'Todavía no hay nada que pagar. Aparece aquí al cerrar un mes con ventas.',
+    colInstructor: 'Instructor',
+    colOwed: 'Le toca',
+    colPaid: 'Pagado',
+    colPending: 'Pendiente',
+    colActions: 'Acciones',
+    noName: 'Instructor sin nombre',
+    unassigned: (amount: string) =>
+      `Hay ${amount} de cursos sin instructor en los meses cerrados. No se le pagan a nadie.`,
+    payButton: 'Anotar pago',
+    payFor: (name: string) => `Anotar un pago a ${name}`,
+    nothingPending: (name: string) => `${name} no tiene saldo pendiente.`,
+    payTitle: (name: string) => `Anotar un pago a ${name}`,
+    payBody: (pending: string) =>
+      `Anota una transferencia que ya hiciste. Lo pendiente es ${pending} y el pago no puede pasar de ahí. Un pago anotado no se borra. Si te equivocas, se anula con su motivo.`,
+    amount: 'Monto en pesos',
+    amountInvalid:
+      'Escribe un monto mayor a cero, con hasta dos decimales, que no pase de lo pendiente.',
+    month: 'Mes cerrado que paga',
+    paidOn: 'Fecha de la transferencia',
+    paidOnInvalid: 'Elige una fecha de hoy o de antes.',
+    reference: 'Referencia de la transferencia',
+    referenceHint: 'La clave de rastreo o el folio que dio tu banco.',
+    referenceRequired: 'Escribe la referencia de la transferencia.',
+    receipt: 'Ruta del comprobante, opcional',
+    receiptHint:
+      'Dónde guardaste el comprobante, por ejemplo comprobantes/2027-01/transferencia.pdf. Aquí solo se guarda el texto.',
+    payConfirm: 'Sí, anotar',
+    paying: 'Anotando…',
+    paid: 'El pago quedó anotado.',
+    payoutsTitle: 'Pagos anotados',
+    payoutsEmpty: 'Todavía no hay pagos anotados.',
+    colPaidOn: 'Fecha',
+    colMonth: 'Mes que paga',
+    colAmount: 'Monto',
+    colReference: 'Referencia',
+    voided: 'Anulado',
+    voids: (note: string) => `Anula un pago anterior. Motivo, ${note}`,
+    receiptAt: (path: string) => `Comprobante en ${path}`,
+    recordedBy: (who: string | null, date: string) =>
+      who === null ? `Anotado el ${date}` : `Lo anotó ${who} el ${date}`,
+    voidButton: 'Anular',
+    voidFor: (name: string, amount: string) => `Anular el pago de ${amount} a ${name}`,
+    voidTitle: '¿Anular este pago?',
+    voidBody: (amount: string, name: string) =>
+      `El pago de ${amount} a ${name} queda anulado con un renglón en negativo y lo pendiente vuelve a subir. El pago original no se borra.`,
+    reason: 'Motivo',
+    reasonHint: 'De 3 a 300 caracteres. Solo lo ve el equipo.',
+    reasonRequired: 'Escribe el motivo, de 3 a 300 caracteres.',
+    voidConfirm: 'Sí, anular',
+    voiding: 'Anulando…',
+    voidDone: 'El pago quedó anulado.',
+  },
+  payouts: {
+    title: 'Pagos',
+    description:
+      'Lo que te toca de cada mes cerrado, lo que ya se te pagó y lo que falta. El administrador cierra cada mes cuando termina y te paga por transferencia.',
+    pending: (amount: string) => `Pendiente por pagarte, ${amount}.`,
+    totals: (owed: string, paid: string) =>
+      `En los meses cerrados te tocó ${owed} y ya se te pagó ${paid}.`,
+    monthsLabel: 'Pagos por mes cerrado',
+    colMonth: 'Mes cerrado',
+    colOwed: 'Te toca',
+    colAdjustments: 'Ajustes',
+    colPaid: 'Pagado',
+    adjustmentsNote:
+      'Los ajustes son devoluciones, contracargos o ventas que llegaron después de cerrar un mes. Entran en el cierre siguiente y ya van sumados en Te toca.',
+    payoutsLabel: 'Pagos recibidos',
+    colPaidOn: 'Fecha',
+    colAmount: 'Monto',
+    colReference: 'Referencia',
+    voids: 'Anulación de un pago anterior',
+    noPayouts: 'Todavía no hay pagos.',
   },
   instructor: {
     balance: 'Te toca',

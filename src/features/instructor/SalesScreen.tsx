@@ -1,7 +1,8 @@
 // Mis ventas (D1). Órdenes pagadas de los cursos del instructor, con totales por mes y la lista por rango de
 // fechas. Sin datos del comprador ni del pago. Los montos salen de la base, ninguno vive en el código. Cada mes dice lo
 // cobrado, su IVA, el porcentaje de regalía y lo que le toca al instructor, con la misma cuenta que ve el administrador. Si el servidor todavía no trae
-// esa cuenta, la tabla muestra lo cobrado como antes y lo avisa
+// esa cuenta, la tabla muestra lo cobrado como antes y lo avisa. Abajo, en Pagos, lo que le tocó de cada mes que el
+// administrador ya cerró, lo que se le pagó y lo pendiente. Sin meses cerrados o sin esa función en el servidor no sale
 import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import {
@@ -10,10 +11,11 @@ import {
   type InstructorResult,
   type MonthEarnings,
   type MonthTotal,
+  type MyPayouts,
 } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
-import { monthLabel } from '../admin/commissionMonths';
+import { dayLabel, monthLabel } from '../admin/commissionMonths';
 import { formatDateTime } from '../admin/format';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -211,7 +213,116 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
         </Loaded>
         {earnings ? <p className="text-sm text-fg-muted">{copy.note}</p> : null}
       </Panel>
+      <PayoutsPanel api={api} />
     </div>
+  );
+}
+
+const paid = royaltyTaxesText.payouts;
+
+/** Lo que se le pagó. Se queda fuera mientras el servidor no tenga el libro de pagos o no haya ningún mes cerrado */
+function PayoutsPanel({ api }: { api: InstructorApi }) {
+  const payouts = useInstructorLoad(() => api.myPayouts(), 'payouts');
+  if (payouts.state.status === 'failed' && payouts.state.failure.hint === SERVER_UPDATE_NEEDED) {
+    return null;
+  }
+  if (payouts.state.status === 'ready' && !hasLedger(payouts.state.value)) return null;
+  return (
+    <Panel title={paid.title} description={paid.description}>
+      <Loaded state={payouts.state} reload={payouts.reload} label={paid.title}>
+        {(value) => <PayoutsBody value={value} />}
+      </Loaded>
+    </Panel>
+  );
+}
+
+const hasLedger = (value: MyPayouts): boolean =>
+  value.closedThrough !== null || value.months.length > 0 || value.payouts.length > 0;
+
+function PayoutsBody({ value }: { value: MyPayouts }) {
+  return (
+    <>
+      <p className="text-sm font-semibold">{paid.pending(formatMxn(value.pendingMxn))}</p>
+      <p className="text-sm text-fg-muted">
+        {paid.totals(formatMxn(value.owedMxn), formatMxn(value.paidMxn))}
+      </p>
+      {value.months.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table aria-label={paid.monthsLabel} className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-fg-muted">
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colMonth}
+                </th>
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colOwed}
+                </th>
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colAdjustments}
+                </th>
+                <th scope="col" className="py-2">
+                  {paid.colPaid}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {value.months.map((row) => (
+                <tr key={row.month} className="border-t border-line">
+                  <th scope="row" className="py-2 pr-3 font-semibold">
+                    {monthLabel(row.month)}
+                  </th>
+                  <td className="py-2 pr-3">{formatMxn(row.owedMxn)}</td>
+                  <td className="py-2 pr-3">{formatMxn(row.adjustmentsMxn)}</td>
+                  <td className="py-2">{formatMxn(row.paidMxn)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {value.months.some((row) => row.adjustmentsMxn !== 0) ? (
+        <p className="text-sm text-fg-muted">{paid.adjustmentsNote}</p>
+      ) : null}
+      {value.payouts.length === 0 ? (
+        <p className="text-sm text-fg-muted">{paid.noPayouts}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table aria-label={paid.payoutsLabel} className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-fg-muted">
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colPaidOn}
+                </th>
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colMonth}
+                </th>
+                <th scope="col" className="py-2 pr-3">
+                  {paid.colAmount}
+                </th>
+                <th scope="col" className="py-2">
+                  {paid.colReference}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {value.payouts.map((row, index) => (
+                <tr key={`${row.paidOn}-${String(index)}`} className="border-t border-line">
+                  <td className="py-2 pr-3">{dayLabel(row.paidOn)}</td>
+                  <td className="py-2 pr-3">{monthLabel(row.month)}</td>
+                  <td className="py-2 pr-3 font-semibold">{formatMxn(row.amountMxn)}</td>
+                  <td className="py-2 break-all">
+                    {row.reference}
+                    {row.voids ? (
+                      <span className="block text-xs text-fg-muted">{paid.voids}</span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 

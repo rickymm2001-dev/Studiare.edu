@@ -42,6 +42,7 @@ const KEYS = [
   'salesByMonth',
   'earningsByMonth',
   'royaltyNow',
+  'myPayouts',
   'listQuizResults',
   'getQuizResult',
   'getBookingUrl',

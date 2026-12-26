@@ -8,6 +8,7 @@ import {
   listAllStudents,
   listQuizResults,
   moveLesson,
+  myPayouts,
   STUDENTS_MAX,
   type InstructorCloud,
 } from './instructorApi';
@@ -247,6 +248,56 @@ describe('lo que le toca al instructor', () => {
 
   it('sin ventas regresa una lista vacía', async () => {
     expect(await earningsByMonth(replies(null))).toEqual({ ok: true, value: [] });
+  });
+});
+
+describe('lo que se le pagó al instructor', () => {
+  it('lee los meses cerrados, los pagos y lo pendiente, aunque los montos lleguen como texto', async () => {
+    const cloud = replies({
+      closed_through: '2027-02-01',
+      owed_mxn: '775.86',
+      paid_mxn: '300.00',
+      pending_mxn: '475.86',
+      months: [
+        { month: '2027-02-01', owed_mxn: '387.93', adjustments_mxn: '-387.93', paid_mxn: '300.00' },
+      ],
+      payouts: [
+        {
+          month: '2027-02-01',
+          amount_mxn: '300.00',
+          paid_on: '2027-03-05',
+          reference: 'SPEI de prueba',
+          voids: false,
+        },
+      ],
+    });
+    expect(await myPayouts(cloud)).toEqual({
+      ok: true,
+      value: {
+        closedThrough: '2027-02-01',
+        owedMxn: 775.86,
+        paidMxn: 300,
+        pendingMxn: 475.86,
+        months: [{ month: '2027-02-01', owedMxn: 387.93, adjustmentsMxn: -387.93, paidMxn: 300 }],
+        payouts: [
+          {
+            month: '2027-02-01',
+            amountMxn: 300,
+            paidOn: '2027-03-05',
+            reference: 'SPEI de prueba',
+            voids: false,
+          },
+        ],
+      },
+    });
+    expect(cloud.rpc).toHaveBeenCalledWith('instr_my_payouts', {});
+  });
+
+  it('una respuesta incompleta no se enseña y sin la función lo dice con su hint', async () => {
+    expect(await myPayouts(replies({ owed_mxn: 1 }))).toMatchObject({ ok: false });
+    expect(await myPayouts(replies(null))).toMatchObject({ ok: false });
+    const missing = { code: 'PGRST202', message: 'Could not find the function' };
+    expect(await myPayouts(fails(missing))).toMatchObject({ hint: 'server_update_needed' });
   });
 });
 

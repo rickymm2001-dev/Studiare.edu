@@ -30,6 +30,7 @@ import {
   RoyaltyNowSchema,
   LessonDetailSchema,
   MonthRowSchema,
+  MyPayoutsSchema,
   ProfileSchema,
   QuizDetailSchema,
   QuizResultDetailSchema,
@@ -832,6 +833,74 @@ export function royaltyNow(cloud: InstructorCloud) {
     (data) => {
       const parsed = RoyaltyNowSchema.safeParse(data ?? null);
       return parsed.success ? { pct: parsed.data } : null;
+    },
+    true,
+  );
+}
+
+/** Un mes cerrado, con lo que le tocó, los ajustes de meses anteriores que entraron en él y lo que se le pagó por él */
+export interface PayoutMonth {
+  /** El día 1 del mes, AAAA-MM-DD */
+  month: string;
+  /** Lo que le toca en ese cierre, con los ajustes ya sumados */
+  owedMxn: number;
+  adjustmentsMxn: number;
+  paidMxn: number;
+}
+
+/** Una transferencia que recibió, o la anulación de una con el monto en negativo */
+export interface ReceivedPayout {
+  /** El mes cerrado que paga */
+  month: string;
+  amountMxn: number;
+  /** El día de la transferencia, AAAA-MM-DD */
+  paidOn: string;
+  reference: string;
+  /** Es la anulación de un pago anterior */
+  voids: boolean;
+}
+
+export interface MyPayouts {
+  /** El último mes cerrado. null es que el admin todavía no cierra ninguno */
+  closedThrough: string | null;
+  owedMxn: number;
+  paidMxn: number;
+  pendingMxn: number;
+  /** Del cierre más reciente al más antiguo */
+  months: PayoutMonth[];
+  /** Del más reciente al más antiguo */
+  payouts: ReceivedPayout[];
+}
+
+/** Lo que le tocó de cada mes cerrado, lo que se le pagó y lo pendiente. Las cuentas son las del libro del admin */
+export function myPayouts(cloud: InstructorCloud) {
+  return call<MyPayouts>(
+    cloud,
+    'instr_my_payouts',
+    {},
+    (data) => {
+      const parsed = MyPayoutsSchema.safeParse(data ?? null);
+      if (!parsed.success) return null;
+      const value = parsed.data;
+      return {
+        closedThrough: value.closed_through,
+        owedMxn: value.owed_mxn,
+        paidMxn: value.paid_mxn,
+        pendingMxn: value.pending_mxn,
+        months: value.months.map((m) => ({
+          month: m.month,
+          owedMxn: m.owed_mxn,
+          adjustmentsMxn: m.adjustments_mxn,
+          paidMxn: m.paid_mxn,
+        })),
+        payouts: value.payouts.map((p) => ({
+          month: p.month,
+          amountMxn: p.amount_mxn,
+          paidOn: p.paid_on,
+          reference: p.reference,
+          voids: p.voids,
+        })),
+      };
     },
     true,
   );

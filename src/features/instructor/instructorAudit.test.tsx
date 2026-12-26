@@ -720,6 +720,76 @@ describe('Mis ventas', () => {
     expect(screen.getByText(text.sales.monthsEmpty)).toBeVisible();
   });
 
+  it('en Pagos dice lo pendiente, cada mes cerrado con sus ajustes y cada pago, también una anulación', async () => {
+    const api = fakeApi({
+      myPayouts: () =>
+        Promise.resolve(
+          ok({
+            closedThrough: '2027-03-01',
+            owedMxn: 1163.79,
+            paidMxn: 300,
+            pendingMxn: 863.79,
+            months: [
+              { month: '2027-03-01', owedMxn: 0.01, adjustmentsMxn: -387.92, paidMxn: 0 },
+              { month: '2027-02-01', owedMxn: 1163.78, adjustmentsMxn: 0, paidMxn: 300 },
+            ],
+            payouts: [
+              {
+                month: '2027-02-01',
+                amountMxn: -100,
+                paidOn: '2027-03-06',
+                reference: 'SPEI 0001',
+                voids: true,
+              },
+              {
+                month: '2027-02-01',
+                amountMxn: 400,
+                paidOn: '2027-03-05',
+                reference: 'SPEI 0001',
+                voids: false,
+              },
+            ],
+          }),
+        ),
+    });
+    render(<SalesScreen api={api} />);
+    const copy = royaltyTaxesText.payouts;
+    expect(await screen.findByRole('heading', { name: copy.title })).toBeVisible();
+    expect(screen.getByText(copy.pending('$863.79'))).toBeVisible();
+    expect(screen.getByText(copy.totals('$1,163.79', '$300.00'))).toBeVisible();
+    const months = screen.getByRole('table', { name: copy.monthsLabel });
+    const march = within(months).getByRole('row', { name: /marzo de 2027/ });
+    expect(
+      within(march)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['$0.01', '-$387.92', '$0.00']);
+    expect(screen.getByText(copy.adjustmentsNote)).toBeVisible();
+    const payouts = screen.getByRole('table', { name: copy.payoutsLabel });
+    expect(within(payouts).getAllByRole('row')).toHaveLength(3);
+    expect(within(payouts).getByText(copy.voids)).toBeVisible();
+    expect(within(payouts).getByText('-$100.00')).toBeVisible();
+    // Al instructor no le llega la ruta del comprobante ni el motivo de una anulación
+    expect(document.body.textContent).not.toContain('comprobantes');
+  });
+
+  it('sin meses cerrados o sin el libro en el servidor, Pagos no sale', async () => {
+    render(<SalesScreen api={fakeApi()} />);
+    await screen.findByText(text.sales.monthsEmpty);
+    expect(screen.queryByRole('heading', { name: royaltyTaxesText.payouts.title })).toBeNull();
+    cleanup();
+    const api = fakeApi({
+      myPayouts: () => Promise.resolve(fail('unknown', 'server_update_needed')),
+    });
+    render(<SalesScreen api={api} />);
+    await screen.findByText(text.sales.monthsEmpty);
+    await waitFor(() => {
+      expect(api.myPayouts).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('heading', { name: royaltyTaxesText.payouts.title })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('si falla por otra cosa no cae a la tabla vieja, muestra la falla', async () => {
     const api = fakeApi({ earningsByMonth: () => Promise.resolve(fail('network')) });
     render(<SalesScreen api={api} />);

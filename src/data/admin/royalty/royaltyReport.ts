@@ -147,7 +147,11 @@ const toSteps = (row: z.infer<typeof StepsSchema>): RoyaltySteps => ({
 /** PostgREST no encuentra la función, o la base dice que no existe */
 const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
 
-function failureOf(error: { code?: string; message?: string }): CourseAdminResult<never> {
+/** Las fallas de las funciones de la regalía y del libro de pagos. 42501 es que falta ser admin o el segundo factor */
+export function royaltyFailureOf(error: {
+  code?: string;
+  message?: string;
+}): CourseAdminResult<never> {
   if (error.code === '42501') return { ok: false, reason: 'not_admin' };
   if (error.code === '28000') return { ok: false, reason: 'no_session' };
   // 22023 trae un texto en español que sirve para decirle qué corregir
@@ -169,7 +173,7 @@ export async function loadRoyaltyReport(
 ): Promise<CourseAdminResult<RoyaltyReport>> {
   try {
     const reply = await cloud.rpc('admin_royalty_report', { p_month: month });
-    if (reply.error) return failureOf(reply.error);
+    if (reply.error) return royaltyFailureOf(reply.error);
     const parsed = ReportSchema.safeParse(reply.data);
     if (!parsed.success) return { ok: false, reason: 'unknown' };
     const { taxes, history, rows, instructors, total, unassigned } = parsed.data;
@@ -207,7 +211,7 @@ export async function saveRoyaltyTaxes(
       p_iva_withholding_pct: taxes.ivaWithholdingPct,
       p_from: from,
     });
-    if (reply.error) return failureOf(reply.error);
+    if (reply.error) return royaltyFailureOf(reply.error);
     return typeof reply.data === 'boolean'
       ? { ok: true, value: reply.data }
       : { ok: false, reason: 'unknown' };
