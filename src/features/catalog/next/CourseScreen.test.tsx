@@ -802,6 +802,20 @@ describe('Ficha nueva de un curso, duración y ahorro', () => {
     expect(saving()).toBeNull();
   });
 
+  it('si comprar clase por clase sale más barato que el curso no promete ahorro frente a las unidades', async () => {
+    // Todas las clases a la venta. El curso cuesta un poco más que su suma y mucho menos que las dos unidades juntas
+    const catalog = variant(
+      (lesson) =>
+        lesson.id === BIO.lesson4
+          ? { offer: { productId: UNKNOWN_PRODUCT, priceMxn: KIT_PRICES.lesson, accessMonths: 12 } }
+          : {},
+      KIT_PRICES.lesson * 4 + 62,
+    );
+    open({ loadCatalog: using(catalog) });
+    await ready();
+    expect(saving()).toBeNull();
+  });
+
   it('a quien ya tiene el curso no le dice cuánto ahorraría', async () => {
     const separate = KIT_PRICES.unitA + KIT_PRICES.unitB;
     open({

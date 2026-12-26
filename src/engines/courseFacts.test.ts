@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_LESSON_SECONDS,
   bundleSaving,
+  compareBundle,
   courseDurations,
   courseSaving,
   saneLessonSeconds,
@@ -94,6 +95,23 @@ describe('bundleSaving', () => {
   });
 });
 
+describe('compareBundle', () => {
+  it('distingue una parte que no se vende suelta de un paquete que no sale más barato', () => {
+    expect(compareBundle(250, [100, null, 100])).toEqual({ kind: 'unavailable' });
+    expect(compareBundle(300, [100, 100, 100])).toEqual({ kind: 'none' });
+    expect(compareBundle(250, [100, 100, 100])).toEqual({
+      kind: 'saving',
+      saving: { separateMxn: 300, savedMxn: 50, percent: 16, parts: 3 },
+    });
+  });
+
+  it('sin paquete a la venta o sin partes no hay comparación', () => {
+    expect(compareBundle(null, [100])).toEqual({ kind: 'unavailable' });
+    expect(compareBundle(0, [100])).toEqual({ kind: 'unavailable' });
+    expect(compareBundle(250, [])).toEqual({ kind: 'unavailable' });
+  });
+});
+
 describe('courseSaving', () => {
   const course = (patch: Partial<CourseSavingShape> = {}): CourseSavingShape => ({
     offer: offer(500),
@@ -147,6 +165,29 @@ describe('courseSaving', () => {
 
   it('si el curso completo no sale más barato no dice nada', () => {
     expect(courseSaving(course({ offer: offer(900) }))).toBeNull();
+  });
+
+  it('con todas las clases a la venta y más baratas que el curso no promete ahorro frente a las unidades', () => {
+    // Clase por clase cuesta 300 y el curso 500. Las unidades suman 600, pero comprar clase por clase sale más barato
+    const subject = course({
+      blocks: [
+        { offer: offer(350), lessons: [lesson(null, true), lesson(100), lesson(100)] },
+        { offer: offer(250), lessons: [lesson(100)] },
+      ],
+    });
+    expect(courseSaving(subject)).toBeNull();
+  });
+
+  it('con todas las unidades a la venta e igual o más baratas que el curso no promete ahorro frente a las clases', () => {
+    const subject = (unitB: number) =>
+      course({
+        blocks: [
+          { offer: offer(250), lessons: [lesson(null, true), lesson(200), lesson(200)] },
+          { offer: offer(unitB), lessons: [lesson(200)] },
+        ],
+      });
+    expect(courseSaving(subject(200))).toBeNull();
+    expect(courseSaving(subject(250))).toBeNull();
   });
 
   it('un curso que solo trae clases de muestra no compara contra clases', () => {
