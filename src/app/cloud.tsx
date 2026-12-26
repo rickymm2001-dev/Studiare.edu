@@ -54,7 +54,13 @@ import { endPasswordRecovery, isPasswordRecoveryActive } from '@/data/cloud/reco
 import { isSignInCheckActive } from '@/data/cloud/signInHold';
 import { startDeviceGuard, type DeviceGuard } from './deviceGuard';
 import { settlePlanCheck } from './planCheck';
-import { signOutCount, usePreferences } from './preferences';
+import { usePreferences } from './preferences';
+import {
+  endSessionEpoch,
+  onSessionEpochEnd,
+  settleSignOut,
+  takeSessionTicket,
+} from './sessionEpoch';
 import { startSyncScheduler, type SyncScheduler } from './syncScheduler';
 import { useSyncStatus } from './syncState';
 
@@ -72,6 +78,12 @@ function takeOAuthRedirectError(): void {
   clearPendingSignup();
   const clean = withoutOAuthError(window.location.href);
   if (clean) window.history.replaceState(window.history.state, '', clean);
+}
+
+/** La persona de la sesión que trae un aviso de Supabase, o null si no trae una */
+function sessionUserOf(session: unknown): string | null {
+  const user = (session as { user?: { id?: unknown } } | null | undefined)?.user;
+  return typeof user?.id === 'string' ? user.id : null;
 }
 
 /** Va dentro de DataProvider. No pinta nada */
@@ -138,15 +150,15 @@ export function CloudBridge() {
         guard = null;
         stopSync();
       };
-      // Mientras la sesión de la nube termina de cerrarse, un SIGNED_IN rezagado no debe volver a abrir
-      // el perfil local ni reclamar la cuenta de nuevo. Se apaga cuando llega el SIGNED_OUT
-      let leaving = false;
-      const isLeaving = () => leaving;
+      // Cuando la sesión termina o cambia de persona, el vigilante y la sincronización de la anterior se detienen en el
+      // acto. No esperan al SIGNED_OUT, que llega cuando el servidor contesta el cierre, y mientras tanto no deben revisar
+      // el dispositivo, sacar con otro motivo ni subir o bajar a nombre de la sesión que ya se cerró
+      const stopListening = onSessionEpochEnd(stopGuard);
       // Ganó otro dispositivo, o el servidor no dejó cambiar por el límite diario. Primero el aviso,
       // luego salir del perfil local, lo que también cierra la sesión de la nube solo en este
-      // navegador (signOutCloud usa alcance local)
+      // navegador (signOutCloud usa alcance local). Mientras termina de cerrarse, un SIGNED_IN rezagado
+      // no vuelve a abrir el perfil local ni reclama la cuenta de nuevo (sessionEpoch.ts)
       const leaveWith = (state: CloudState) => {
-        leaving = true;
         stopSync();
         setCloud(state);
         forgetDeviceClaim();
@@ -167,12 +179,16 @@ export function CloudBridge() {
       /**
        * Segundo factor del equipo (B9). Con la bandera requireMfa, que lee también el servidor, un
        * médico, un instructor, un admin o el dueño sin sesión aal2 ve la pantalla del código. Una sesión que ya lo dio
-       * no se vuelve a revisar. El alumno nunca
+       * no se vuelve a revisar. El alumno nunca. stale dice si la sesión de la revisión que la pidió ya terminó
        */
-      const checkMfa = async (identity: CloudIdentity, flags: Promise<unknown>) => {
+      const checkMfa = async (
+        identity: CloudIdentity,
+        flags: Promise<unknown>,
+        stale: () => boolean,
+      ) => {
         const access = useAccess.getState();
         await flags;
-        if (stopped() || isLeaving()) return;
+        if (stale()) return;
         if (!needsMfaRole(identity.role) || !isFeatureEnabled('requireMfa')) {
           access.setMfa({ status: 'not-required' });
           return;
@@ -181,7 +197,7 @@ export function CloudBridge() {
         if (useAccess.getState().mfa.status === 'not-required')
           access.setMfa({ status: 'checking' });
         const status = await readMfaStatus(cloud);
-        if (stopped() || isLeaving()) return;
+        if (stale()) return;
         access.setMfa(
           status.kind === 'challenge'
             ? { status: 'challenge', factorId: status.factorId }
@@ -205,10 +221,12 @@ export function CloudBridge() {
       };
 
       const sync = async () => {
-        // Si el alumno cierra la sesión mientras esta revisión espera a la nube, la revisión no la
-        // vuelve a abrir ni sigue a su nombre. El SIGNED_OUT que llega después hace su propia revisión
-        const signOutsAtStart = signOutCount();
-        const signedOutMeanwhile = () => signOutCount() !== signOutsAtStart;
+        // Si el alumno cierra la sesión mientras esta revisión espera a la nube, si ya la estaba cerrando cuando empezó
+        // (la sesión de la nube sigue en el SDK hasta que el servidor contesta el cierre) o si entra otra persona, la
+        // revisión no la vuelve a abrir ni escribe nada a su nombre. El SIGNED_OUT que llega después hace su propia
+        // revisión (sessionEpoch.ts)
+        const ticket = takeSessionTicket();
+        const stale = () => stopped() || !ticket.current();
         try {
           // Las banderas de lanzamiento del servidor valen también para quien no ha entrado, porque la
           // tabla las deja leer sin sesión. Mandan sobre el entorno y se aplican al recargar (D-119)
@@ -237,7 +255,8 @@ export function CloudBridge() {
           const identity = await readCloudIdentity(cloud);
           if (stopped()) return;
           if (!identity) {
-            leaving = false;
+            // La nube ya no tiene sesión. Si se estaba cerrando, ya terminó
+            settleSignOut();
             stopGuard();
             forgetDeviceClaim();
             useAccess.getState().resetSession();
@@ -246,6 +265,9 @@ export function CloudBridge() {
             setCloud(signedOutState(useCloud.getState().state));
             return;
           }
+          // Una sesión que el alumno ya estaba cerrando cuando empezó esta revisión, o que terminó o cambió de persona
+          // mientras se leía, ya no es de nadie. Se queda como está hasta el SIGNED_OUT
+          if (stale()) return;
           // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
           // dispositivo hasta que termine, o un equipo nuevo saldría con DV003 antes de guardarla
           if (isPasswordRecoveryActive()) {
@@ -256,7 +278,6 @@ export function CloudBridge() {
           }
           // Entrar con contraseña todavía no sabe si este equipo es nuevo (A1). La pantalla avisa al terminar
           if (isSignInCheckActive()) return;
-          if (isLeaving() || signedOutMeanwhile()) return;
           // Lo que el alumno llenó en Crear cuenta antes de ir a Google solo sirve para una cuenta que
           // entró con Google. Se lee sin borrarlo y se borra ya unida la cuenta, porque al volver de
           // Google corren dos revisiones a la vez, la del arranque y la de SIGNED_IN. Si solo una lo
@@ -268,7 +289,7 @@ export function CloudBridge() {
             identity.provider && identity.provider !== 'email' ? pending : null,
           );
           clearPendingSignup();
-          if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+          if (stale()) return;
           const { userId } = linked;
           // Una cuenta nueva que entró con Google o con Apple y trae el registro que llenó antes (B15, 1.5 y 4.1). Las
           // que llegan sin formulario terminan en Completa tu registro, que lo mide al guardar
@@ -284,7 +305,7 @@ export function CloudBridge() {
           // en otro lado. Así recargar o quedarse sin red no lo deja pasar. Se decide con lo que tiene el
           // perfil y la nube, no con cómo entró la cuenta (B9)
           const signedUpHere = await hasLocalSignup(api, userId);
-          if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+          if (stale()) return;
           const access = useAccess.getState();
           if (signedUpHere) {
             access.setSignup(NO_SIGNUP_PENDING);
@@ -298,7 +319,7 @@ export function CloudBridge() {
           }
           setRole(identity.role);
           setCloud({ status: 'linked', identity });
-          void checkMfa(identity, flags);
+          void checkMfa(identity, flags, stale);
           // La configuración que el admin fijó en el servidor manda sobre la de este navegador. Los
           // motores la leen al abrir la app, así que si cambió se pide recargar
           void mirrorRemoteOverrides(cloud).then((result) => {
@@ -322,17 +343,16 @@ export function CloudBridge() {
               first.status === 'other' ||
               first.status === 'limit' ||
               first.status === 'verify' ||
-              stopped()
+              stale()
             )
               return;
-            if (signedOutMeanwhile()) return;
           }
           if (!signedUpHere) {
             // Ya con el dispositivo reclamado, que es el que ve la fila de la cuenta. Si la nube ya tiene
             // su registro se copia aquí. Si falta, pide Completa tu registro, que guarda y vuelve a pasar
             // por aquí. Si la nube no contesta no deja pasar y lo vuelve a intentar
             const check = await resolveCloudSignup(api, cloud, identity.authId, userId);
-            if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+            if (stale()) return;
             if (check !== 'complete') {
               useAccess.getState().setSignup({ status: check, userId });
               if (check === 'unknown') scheduleRetry();
@@ -345,18 +365,18 @@ export function CloudBridge() {
             // con la carga diaria de pregrado, igual que la que completa su registro. Solo si la nube todavía no tiene
             // su registro, así que va antes de subir la cuenta y de registrar el aviso
             await applySignupDefaults(api, cloud, identity.authId, userId);
-            if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+            if (stale()) return;
           }
           // Antes de subir la cuenta se pone de acuerdo la foto de perfil y los datos opcionales. Gana
           // lo más reciente, así un dispositivo nuevo o uno que se quedó atrás baja lo de la nube (B2, H29)
           await pushLocalAccount(api, cloud, identity.authId, userId);
-          if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+          if (stale()) return;
           // Se registra la versión del aviso que el alumno aceptó de verdad, en Crear cuenta o en Completa
           // tu registro, y no la que trae la app ahora. Una versión nueva se registra cuando la acepte
           // (D-104). Un perfil que nació sin formulario no tiene ninguna hasta completar su registro
           const accepted = await acceptedNoticeVersion(api, userId);
           if (accepted) await recordPrivacyAcceptance(cloud, identity.authId, accepted);
-          if (stopped() || isLeaving() || signedOutMeanwhile()) return;
+          if (stale()) return;
           // El código del enlace de invitación que se abrió en este navegador se canjea ya con el
           // dispositivo reclamado y el registro completo, así quien todavía no acepta el aviso ni
           // confirma su edad no manda nada. Sin código guardado no hace nada (respuesta 77, B7)
@@ -398,11 +418,12 @@ export function CloudBridge() {
           // Con la bandera cloudBank, que llega del servidor, el catálogo se baja al conectar. El
           // dispositivo ya está reclamado, que es lo que piden las funciones del banco
           void flags.then(() => {
-            if (!stopped() && !isLeaving()) startBank();
+            if (!stale()) startBank();
           });
           retry.failures = 0;
         } catch {
-          if (stopped()) return;
+          // Una revisión de una sesión que ya terminó no avisa que la nube falló ni reintenta a su nombre
+          if (stale()) return;
           // Sin conexión o con el servidor caído. Se queda con el rol de la última vez que se
           // verificó, se avisa que la nube falló y se vuelve a intentar con espera creciente
           setCloud({ status: 'error' });
@@ -420,11 +441,27 @@ export function CloudBridge() {
       useAccess.getState().setRecheck(recheck);
       const onOnline = recheck;
       window.addEventListener('online', onOnline);
-      const { data } = cloud.auth.onAuthStateChange((event) => {
+      // La persona de la última sesión que avisó Supabase, para notar si entra otra sin pasar por SIGNED_OUT
+      let sessionUser: string | null = null;
+      const { data } = cloud.auth.onAuthStateChange((event, session) => {
         // La verificación del enlace de recuperación (PASSWORD_RECOVERY con el token de la dirección) la hace el
         // oyente que crea el cliente (data/cloud/client.ts), porque este puente puede montarse tarde. Aquí solo se
         // revisa. Si la sesión se cierra, la recuperación termina
-        if (event === 'SIGNED_OUT') endPasswordRecovery();
+        if (event === 'SIGNED_OUT') {
+          endPasswordRecovery();
+          // El SDK ya quitó la sesión, la cerrara esta pestaña u otra. Lo que empezó con ella deja de escribir y el
+          // cierre que estaba en curso ya terminó
+          sessionUser = null;
+          settleSignOut();
+          endSessionEpoch();
+        } else {
+          const user = sessionUserOf(session);
+          if (user !== null) {
+            // Otra persona entró, por ejemplo en otra pestaña. Lo que empezó con la anterior deja de escribir
+            if (sessionUser !== null && sessionUser !== user) endSessionEpoch();
+            sessionUser = user;
+          }
+        }
         // Supabase pide no esperar llamadas dentro del aviso, así que se agenda aparte
         if (
           event === 'SIGNED_IN' ||
@@ -440,6 +477,7 @@ export function CloudBridge() {
         if (retry.timer) clearTimeout(retry.timer);
         if (useAccess.getState().recheck === recheck) useAccess.getState().setRecheck(null);
         window.removeEventListener('online', onOnline);
+        stopListening();
         stopGuard();
         data.subscription.unsubscribe();
       };
