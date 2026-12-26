@@ -2,10 +2,20 @@
 // video, sus archivos y su cuestionario, sin otra pantalla. Al final, plegados, los datos del curso y los cuestionarios
 // de todo el curso. La clase abierta queda en la dirección después de #, para poder guardarla y volver a ella. Un curso
 // ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin. Una clase o una unidad
-// se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso.
-// Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se envía de una vez desde arriba
+// se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso, sola o
+// junto con otras que se eligen con sus casillas. Una unidad crea de una vez una clase por cada video que se elige y sube
+// sus videos (BulkLessonUpload). Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se envía de
+// una vez desde arriba
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
@@ -27,6 +37,7 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
+import { BulkLessonUpload } from './BulkLessonUpload';
 import { courseOriginFor } from './courseOrigin';
 import {
   ActionNote,
@@ -37,7 +48,7 @@ import {
   StatusBadge,
 } from './InstructorShared';
 import { LessonEditor } from './LessonEditor';
-import { MovePanel, type MoveUnit } from './MovePanel';
+import { MoveManyPanel, MovePanel, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
 import { submitDrafts, type DraftStep } from './submitDrafts';
 import { UnsavedScope } from './unsavedChanges';
@@ -116,6 +127,11 @@ type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
 type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
 type Withdraw = (kind: Kind, id: string) => void;
 type MoveLesson = (lessonId: string, unitId: string) => Promise<boolean>;
+/** Pasa varias clases a otra unidad. Devuelve cuántas pasaron */
+type MoveLessons = (
+  lessons: readonly { id: string; title: string }[],
+  unitId: string,
+) => Promise<number>;
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
 function focusOf(kind: Kind, id: string): HTMLElement | null {
@@ -332,6 +348,40 @@ function SubjectBody({
     return good;
   };
 
+  /**
+   * Pasa varias clases a otra unidad, de una en una y en el orden en que estaban, así llegan al final en ese orden. Una
+   * que la base rechaza no detiene a las demás. Al final sale un solo aviso con las que pasaron y, por cada motivo, las
+   * que no. Si el servidor todavía no trae la función, lo dice claro y no sigue, porque con las demás pasaría lo mismo
+   */
+  const moveLessons: MoveLessons = async (items, unitId) => {
+    setBusy(true);
+    const moved: string[] = [];
+    const failed: { title: string; why: string }[] = [];
+    for (const item of items) {
+      const result = await api.moveLesson(item.id, unitId);
+      if (result.ok) {
+        moved.push(item.title);
+        continue;
+      }
+      if (result.hint === SERVER_UPDATE_NEEDED) {
+        setBusy(false);
+        setNote({ kind: 'error', text: text.move.updateNeeded });
+        if (moved.length > 0) reload();
+        return moved.length;
+      }
+      failed.push({ title: item.title, why: failureText(failureOf(result)) });
+    }
+    setBusy(false);
+    const unit = units.find((item) => item.id === unitId)?.title ?? '';
+    setNote(
+      failed.length === 0
+        ? { kind: 'ok', text: text.moveMany.done(unit, moved) }
+        : { kind: 'error', text: text.moveMany.partial(unit, moved, failed) },
+    );
+    if (moved.length > 0) reload();
+    return moved.length;
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -416,6 +466,7 @@ function SubjectBody({
               reload={reload}
               units={units}
               moveLesson={moveLesson}
+              moveLessons={moveLessons}
               onMove={(by) => {
                 const next = moved(blockIds, index, by);
                 if (next) void act(() => api.reorder('block', tree.id, next), text.moved);
@@ -542,6 +593,7 @@ function BlockItem({
   reload,
   units,
   moveLesson,
+  moveLessons,
   onMove,
   onMoveTo,
 }: {
@@ -560,6 +612,7 @@ function BlockItem({
   /** Las unidades del curso, para pasar una clase a otra */
   units: readonly MoveUnit[];
   moveLesson: MoveLesson;
+  moveLessons: MoveLessons;
   onMove: (by: -1 | 1) => void;
   /** Lleva la unidad a cualquier posición del curso. true si quedó guardado */
   onMoveTo: (to: number) => Promise<boolean>;
@@ -572,6 +625,65 @@ function BlockItem({
   );
   const [quizzes, setQuizzes] = useState<'unseen' | 'open' | 'closed'>('unseen');
   const lessonIds = block.lessons.map((l) => l.id);
+
+  // Subir varias clases. Ya abierto se queda puesto, para no perder la lista ni cortar la subida
+  const bulkId = useId();
+  const [bulk, setBulk] = useState<'unseen' | 'open' | 'closed'>('unseen');
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const openLesson = (lessonId: string) => {
+    if (lessons.open !== lessonId) lessons.toggle(lessonId);
+    // Su renglón sube a la vista con el foco, porque la lista de la subida puede estar muy abajo
+    requestAnimationFrame(() => {
+      const row = list.current?.querySelector<HTMLElement>(`[data-lesson="${lessonId}"]`);
+      row?.querySelector<HTMLElement>('button[aria-controls]')?.focus({ preventScroll: true });
+      if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'start' });
+    });
+  };
+
+  // Mover varias clases. Cada renglón lleva su casilla, y aquí se sabe cuáles están marcadas y cuáles no se pueden elegir
+  const moveId = useId();
+  const others = units.filter((unit) => unit.id !== block.id);
+  const canMoveMany = others.length > 0 && block.lessons.length > 0;
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  // Las clases abiertas con algo sin guardar o un video subiendo. Pasarlas a otra unidad volvería a montar su editor
+  const [busyLessons, setBusyLessons] = useState<ReadonlySet<string>>(new Set());
+  const markBusy = useCallback((lessonId: string, lessonBusy: boolean) => {
+    setBusyLessons((before) => {
+      if (before.has(lessonId) === lessonBusy) return before;
+      const next = new Set(before);
+      if (lessonBusy) next.add(lessonId);
+      else next.delete(lessonId);
+      return next;
+    });
+  }, []);
+  // El instructor cambia de unidad lo que nunca se ha publicado, igual que con una sola clase
+  const unitFree = (lesson: TreeLesson) =>
+    !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
+  const choosable = (lesson: TreeLesson) => unitFree(lesson) && !busyLessons.has(lesson.id);
+  const choosableIds = block.lessons.filter(choosable).map((lesson) => lesson.id);
+  const chosen = block.lessons.filter((lesson) => picked.includes(lesson.id) && choosable(lesson));
+  const allChosen = choosableIds.every((lessonId) => picked.includes(lessonId));
+  const moveNotes = [
+    ...(block.lessons.some((lesson) => !unitFree(lesson)) ? [text.move.publishedNote] : []),
+    ...(block.lessons.some((lesson) => unitFree(lesson) && busyLessons.has(lesson.id))
+      ? [text.moveMany.busyNote]
+      : []),
+  ];
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+  };
+  const moveChosen = (unitId: string) => {
+    const going = chosen.map((lesson) => ({ id: lesson.id, title: lesson.title }));
+    void moveLessons(going, unitId).then((count) => {
+      if (count === 0) return;
+      stopSelecting();
+      // El botón que tenía el foco se va con el panel
+      document.getElementById(`unidad-${block.id}`)?.focus();
+    });
+  };
 
   const saveBlock = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -683,7 +795,8 @@ function BlockItem({
             noun={copy.blockNoun}
             what={block.title}
             status={block.status}
-            busy={busy}
+            // A media subida de varias clases no se borra la unidad donde se están creando
+            busy={busy || bulkRunning}
             onDelete={() => deleteKind('block', block.id)}
           />
         </div>
@@ -692,6 +805,7 @@ function BlockItem({
         <p className="text-sm text-fg-muted">{copy.lessonsEmpty}</p>
       ) : (
         <ul
+          ref={list}
           aria-label={copy.lessonsLabel(block.title)}
           className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
         >
@@ -722,6 +836,19 @@ function BlockItem({
               units={units}
               unitId={block.id}
               onMoveUnit={(unitId) => moveLesson(lesson.id, unitId)}
+              selecting={selecting && canMoveMany}
+              selected={picked.includes(lesson.id)}
+              selectable={choosable(lesson)}
+              onSelect={(checked) => {
+                setPicked((before) =>
+                  checked
+                    ? before.includes(lesson.id)
+                      ? before
+                      : [...before, lesson.id]
+                    : before.filter((lessonId) => lessonId !== lesson.id),
+                );
+              }}
+              onBusyChange={markBusy}
               onSetStatus={(status) => {
                 setStatus('lesson', lesson.id, status);
               }}
@@ -734,6 +861,23 @@ function BlockItem({
           ))}
         </ul>
       )}
+      {selecting && canMoveMany ? (
+        <MoveManyPanel
+          id={moveId}
+          label={text.moveMany.group(block.title)}
+          chosen={chosen.length}
+          allChosen={allChosen}
+          canChoose={choosableIds.length > 0}
+          units={others}
+          notes={moveNotes}
+          busy={busy}
+          onToggleAll={() => {
+            setPicked(allChosen ? [] : choosableIds);
+          }}
+          onMove={moveChosen}
+          onClose={stopSelecting}
+        />
+      ) : null}
       <AddForm
         label={copy.newLessonTitle}
         accessibleLabel={copy.newLessonLabel(block.title)}
@@ -755,7 +899,48 @@ function BlockItem({
         >
           {copy.blockQuizzes}
         </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-expanded={bulk === 'open'}
+          aria-controls={bulk === 'unseen' ? undefined : bulkId}
+          aria-label={text.bulkUpload.buttonFor(block.title)}
+          // A media subida no se cierra, para no esconder en qué va
+          disabled={bulkRunning}
+          onClick={() => {
+            setBulk(bulk === 'open' ? 'closed' : 'open');
+          }}
+        >
+          {text.bulkUpload.button}
+        </Button>
+        {canMoveMany ? (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={selecting}
+            aria-controls={selecting ? moveId : undefined}
+            aria-label={text.moveMany.buttonFor(block.title)}
+            onClick={() => {
+              if (selecting) stopSelecting();
+              else setSelecting(true);
+            }}
+          >
+            {text.moveMany.button}
+          </Button>
+        ) : null}
       </AddForm>
+      {bulk === 'unseen' ? null : (
+        <div id={bulkId} hidden={bulk === 'closed'}>
+          <BulkLessonUpload
+            api={api}
+            blockId={block.id}
+            blockTitle={block.title}
+            onSettled={reload}
+            onRunning={setBulkRunning}
+            onOpenLesson={openLesson}
+          />
+        </div>
+      )}
       {/* Ya abiertos se quedan puestos, para no perder una pregunta a medias */}
       {quizzes === 'unseen' ? null : (
         <div
@@ -785,6 +970,11 @@ function LessonRow({
   units,
   unitId,
   onMoveUnit,
+  selecting,
+  selected,
+  selectable,
+  onSelect,
+  onBusyChange,
   onSetStatus,
   onWithdraw,
   onDelete,
@@ -804,6 +994,14 @@ function LessonRow({
   units: readonly MoveUnit[];
   unitId: string;
   onMoveUnit: (unitId: string) => Promise<boolean>;
+  /** Se están eligiendo varias clases para moverlas. El renglón muestra su casilla */
+  selecting: boolean;
+  selected: boolean;
+  /** Se puede marcar. Una publicada para el instructor o una con su editor a medias no */
+  selectable: boolean;
+  onSelect: (checked: boolean) => void;
+  /** Avisa si su editor tiene algo sin guardar o un video subiendo */
+  onBusyChange: (lessonId: string, busy: boolean) => void;
   onSetStatus: (status: 'published' | 'hidden') => void;
   onWithdraw: () => void;
   onDelete: () => Promise<string | null>;
@@ -813,12 +1011,41 @@ function LessonRow({
   const [moving, setMoving] = useState(false);
   // Pasarla a otra unidad vuelve a montar su editor, y eso cortaría un video que sube o perdería algo sin guardar
   const [editorBusy, setEditorBusy] = useState(false);
+  const lessonId = lesson.id;
+  const reportBusy = useCallback(
+    (now: boolean) => {
+      setEditorBusy(now);
+      onBusyChange(lessonId, now);
+    },
+    [lessonId, onBusyChange],
+  );
+  // Un renglón que se va (se borró o pasó a otra unidad) ya no cuenta como ocupado aquí
+  useEffect(
+    () => () => {
+      onBusyChange(lessonId, false);
+    },
+    [lessonId, onBusyChange],
+  );
   // El instructor cambia de unidad lo que nunca se ha publicado. Lo demás lo mueve el administrador, y la base lo revisa
   const unitFree = !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
   const canMove = count > 1 || units.length > 1;
   return (
     <li data-lesson={lesson.id} className="flex scroll-mt-20 flex-col gap-3 py-3 lg:scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        {selecting ? (
+          <label className="flex min-h-touch shrink-0 items-center px-1">
+            <input
+              type="checkbox"
+              checked={selected && selectable}
+              disabled={!selectable}
+              aria-label={text.moveMany.pick(lesson.title)}
+              onChange={(event) => {
+                onSelect(event.target.checked);
+              }}
+              className="size-5 accent-[var(--color-indicator)] disabled:opacity-50"
+            />
+          </label>
+        ) : null}
         <button
           type="button"
           aria-expanded={open}
@@ -905,7 +1132,7 @@ function LessonRow({
       ) : null}
       <div id={bodyId} hidden={!open}>
         {visited ? (
-          <UnsavedScope onChange={setEditorBusy}>
+          <UnsavedScope onChange={reportBusy}>
             <LessonEditor
               api={api}
               lessonId={lesson.id}

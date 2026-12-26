@@ -1137,6 +1137,119 @@ export const panelsLaneText = {
       updateNeeded:
         'Cambiar una clase de unidad estará disponible cuando se aplique la actualización del servidor.',
     },
+    // Elegir varias clases de una unidad y pasarlas juntas a otra
+    moveMany: {
+      button: 'Mover varias clases',
+      buttonFor: (unit: string) => `Mover varias clases de ${unit}`,
+      group: (unit: string) => `Mover varias clases de ${unit}`,
+      pick: (title: string) => `Elegir la clase ${title} para moverla`,
+      count: (chosen: number) =>
+        chosen === 0
+          ? 'Todavía no eliges ninguna clase. Marca las que quieres mover.'
+          : chosen === 1
+            ? '1 clase elegida.'
+            : `${String(chosen)} clases elegidas.`,
+      all: 'Elegir todas',
+      none: 'Quitar todas',
+      target: 'Moverlas a la unidad',
+      apply: 'Mover a esa unidad',
+      toEndNote:
+        'En la otra unidad quedan al final, en el mismo orden que aquí. Después las acomodas donde quieras.',
+      busyNote:
+        'Una clase abierta con cambios sin guardar o con un video subiendo no se puede elegir. Guarda o espera a que termine.',
+      done: (unit: string, titles: readonly string[]) =>
+        titles.length === 1
+          ? `La clase ${titles[0] ?? ''} pasó a ${unit} y quedó al final.`
+          : `Las clases ${listOf(titles)} pasaron a ${unit} y quedaron al final.`,
+      /** Lo que sí se movió y, por cada motivo, las que no */
+      partial: (
+        unit: string,
+        moved: readonly string[],
+        failed: readonly { title: string; why: string }[],
+      ) => {
+        const head =
+          moved.length === 0
+            ? 'No se movió ninguna clase.'
+            : moved.length === 1
+              ? `La clase ${moved[0] ?? ''} pasó a ${unit} y quedó al final.`
+              : `Las clases ${listOf(moved)} pasaron a ${unit} y quedaron al final.`;
+        const byWhy = new Map<string, string[]>();
+        for (const item of failed)
+          byWhy.set(item.why, [...(byWhy.get(item.why) ?? []), item.title]);
+        const fails = [...byWhy].map(([why, titles]) =>
+          titles.length === 1
+            ? `No se movió la clase ${titles[0] ?? ''}. ${why}`
+            : `No se movieron las clases ${listOf(titles)}. ${why}`,
+        );
+        return [head, ...fails].join(' ');
+      },
+    },
+    // Subir los videos de varias clases de una vez. Cada video se vuelve una clase en borrador
+    bulkUpload: {
+      button: 'Subir varias clases',
+      buttonFor: (unit: string) => `Subir varias clases en ${unit}`,
+      title: 'Subir varias clases',
+      intro:
+        'Elige de una vez los videos de esta unidad. Cada video se vuelve una clase en borrador con su video. Se acomodan por el número con el que empieza el nombre del archivo, y el nombre de cada clase sale del archivo. Revísalo y corrígelo antes de empezar.',
+      filesLabel: 'Videos de las clases',
+      choose: 'Elegir videos',
+      none: 'Ningún video elegido',
+      chosen: (count: number) =>
+        count === 1 ? '1 video elegido' : `${String(count)} videos elegidos`,
+      listLabel: (unit: string) => `Clases nuevas para ${unit}`,
+      rowLabel: (place: number) => `Nombre de la clase ${String(place)}`,
+      rowFile: (name: string, size: string) => `Archivo ${name}, de ${size}.`,
+      titleMissing: 'Escribe el nombre de la clase.',
+      remove: 'Quitar',
+      removeFor: (name: string) => `Quitar ${name} de la lista`,
+      rejected: (problem: string) => `Este no se va a subir. ${problem}`,
+      rejectedCount: (count: number) =>
+        count === 1
+          ? '1 video no se puede subir y se va a saltar. El motivo está en su renglón.'
+          : `${String(count)} videos no se pueden subir y se van a saltar. El motivo está en su renglón.`,
+      start: (count: number) =>
+        count === 1
+          ? 'Crear 1 clase y subir su video'
+          : `Crear ${String(count)} clases y subir sus videos`,
+      running: (current: number, total: number) =>
+        `Va la clase ${String(current)} de ${String(total)}.`,
+      keepOpen:
+        'Deja esta página abierta mientras suben. Si se cierra, las clases que ya se crearon se quedan, y el video que iba a medias sigue donde iba si lo eliges otra vez en su clase.',
+      cancel: 'Cancelar todo',
+      cancelling: 'Cancelando',
+      again: 'Subir otros videos',
+      openFor: (title: string) => `Abrir la clase ${title}`,
+      open: 'Abrir la clase',
+      states: {
+        waiting: 'En espera.',
+        creating: 'Creando la clase.',
+        uploading: (percent: number) => `Subiendo el video, ${String(percent)} por ciento.`,
+        done: 'Lista. El video se está procesando y se pone solo en la clase, aunque cierres esta página.',
+        createFailed: (why: string) => `No se creó la clase. ${why}`,
+        uploadFailed: (why: string) => `La clase quedó creada, pero sin video. ${why}`,
+        cancelledCreated: 'Se canceló. La clase quedó creada, pero sin video.',
+        cancelled: 'Se canceló antes de crearla.',
+        skipped: 'No se creó, porque la subida se detuvo.',
+        kept: 'Ábrela y elige el mismo archivo para seguir donde iba.',
+        again: 'Ábrela para subir su video.',
+      },
+      summary: {
+        done: (count: number) =>
+          count === 1
+            ? 'Se creó 1 clase con su video.'
+            : `Se crearon ${String(count)} clases con su video.`,
+        processing: 'Cada video tarda unos minutos en procesarse y se pone solo en su clase.',
+        withoutVideo: (count: number) =>
+          count === 1
+            ? '1 clase quedó creada sin video. Ábrela desde su renglón para subirlo.'
+            : `${String(count)} clases quedaron creadas sin video. Ábrelas desde su renglón para subirlo.`,
+        notCreated: (count: number) =>
+          count === 1 ? '1 clase no se creó.' : `${String(count)} clases no se crearon.`,
+        cancelled: 'Se canceló la subida. Las clases que faltaban no se crearon.',
+        stopped: (why: string) =>
+          `Se detuvo la subida. ${why} Las clases que faltaban no se crearon.`,
+      },
+    },
     subjects: {
       loadingLabel: 'Cargando los cursos',
       empty: 'Todavía no tienes cursos. Escribe el nombre del primero y créalo.',
