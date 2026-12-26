@@ -158,12 +158,17 @@ describe('LessonPurchase', () => {
   });
 
   it('compara los ids sin importar mayúsculas', () => {
-    addToCart(IDS.subjectProduct);
+    // Un id con letras, porque los de testFixtures son solo números y toUpperCase no les cambia nada
+    const mixed = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAA1';
+    expect(mixed).not.toBe(mixed.toLowerCase());
+    // El carrito lo guarda en minúsculas y la página lo trae en mayúsculas
+    addToCart(mixed);
+    expect(readCart()).toEqual([mixed.toLowerCase()]);
     const base = page();
     if (!base.subjectOffer) throw new Error('La clase de prueba trae curso a la venta');
     const upper: LessonPage = {
       ...base,
-      subjectOffer: { ...base.subjectOffer, productId: IDS.subjectProduct.toUpperCase() },
+      subjectOffer: { ...base.subjectOffer, productId: mixed },
     };
     render(
       <MemoryRouter>

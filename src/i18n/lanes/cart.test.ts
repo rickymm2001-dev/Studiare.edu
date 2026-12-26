@@ -26,6 +26,7 @@ describe('textos del carrito sobre lo que lleva', () => {
       credits.before.usable('tus créditos', 50),
       summary.noDiscountChange,
       pay.blocked,
+      pay.accountNote,
       ...Object.values(pay.failures),
       result.itemsLabel,
       result.paidBody,
