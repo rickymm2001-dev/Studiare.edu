@@ -604,14 +604,16 @@ export const featureText = {
       unknown: 'El servidor no pudo borrar tus datos. No se borró nada. Inténtalo más tarde.',
     },
     accountDeleteTitle: 'Eliminar mi cuenta',
-    // En pregrado lo que se pierde son los cursos comprados. El borrado quita las compras y sus accesos
+    // En pregrado una cuenta con compras no se elimina desde aquí (20270209000001). Lo que se pierde al eliminar es el
+    // acceso que se recibió sin comprarlo
     accountDeleteDescription: isPregradoBuild()
-      ? 'Quita tu cuenta en la nube con tu correo, tu bitácora y tus compras en Studiare, y borra los datos de este dispositivo. Pierdes el acceso a todos los cursos que compraste, aunque sigan vigentes, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
+      ? 'Quita tu cuenta en la nube con tu correo y tu bitácora, y borra los datos de este dispositivo. Si tienes acceso a cursos que recibiste sin comprarlos, lo pierdes aunque siga vigente, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
       : 'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
     // En pregrado el aviso de los planes va aparte (t.lanes.access.accountErase.plansNotice) y solo sale con los planes
-    // prendidos. Una cuenta con compras no se elimina desde aquí (20270209000001)
+    // prendidos. Una cuenta con compras no se elimina desde aquí y no se promete cerrarla, porque hoy nadie del equipo
+    // puede (admin_delete_user la frena igual). Ayuda dice qué pasa con sus datos
     accountDeletePayments: isPregradoBuild()
-      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si ya compraste un curso, tu cuenta no se elimina desde aquí. Escríbenos desde Ayuda para cerrarla.'
+      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si ya compraste un curso, la ley pide conservar el registro de tu compra, así que tu cuenta no se elimina desde aquí. Escríbenos desde Ayuda y te decimos qué pasa con tus datos.'
       : 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',
     accountDeleteExportHint:
       'Antes de eliminar, descarga tus datos con el botón de arriba. Después de eliminar no se pueden recuperar.',

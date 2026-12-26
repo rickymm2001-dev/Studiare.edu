@@ -10,10 +10,17 @@ const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 const cloud = (reply: unknown) =>
   ({ rpc: vi.fn().mockImplementation(() => Promise.resolve(reply)) }) as never;
 
-/** La nube falsa con Storage en memoria y la respuesta que da delete_my_account */
-function accountCloud(reply: FakeRpcReply = { error: null }) {
+/**
+ * La nube falsa con Storage en memoria, la respuesta que da delete_my_account y la de la pregunta previa,
+ * my_account_delete_blocker, que por omisión dice que nada frena
+ */
+function accountCloud(
+  reply: FakeRpcReply = { error: null },
+  blocker: FakeRpcReply = { data: null, error: null },
+) {
   const fake = makeFakeCloud();
   fake.rpcReplies.delete_my_account = reply;
+  fake.rpcReplies.my_account_delete_blocker = blocker;
   fake.remoteAccount = { avatar: { kind: 'initials' }, avatar_changed_at: null };
   return fake;
 }
@@ -40,7 +47,7 @@ describe('borrar la copia en la nube', () => {
     expect((data as { rpc: ReturnType<typeof vi.fn> }).rpc).toHaveBeenCalledWith('delete_my_data');
     const account = accountCloud();
     expect(await deleteCloudAccount(account.cloud, AUTH_ID)).toEqual({ ok: true });
-    expect(account.rpcCalls).toEqual(['delete_my_account']);
+    expect(account.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
   });
 
   it('traduce el motivo del servidor', async () => {
@@ -117,7 +124,11 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
       return rpc(name as never);
     }) as never);
     expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: true });
-    expect(order).toEqual(['rpc:delete_my_account, foto en Storage false']);
+    // Primero la pregunta, con la foto todavía en su lugar, y al final la cuenta
+    expect(order).toEqual([
+      'rpc:my_account_delete_blocker, foto en Storage true',
+      'rpc:delete_my_account, foto en Storage false',
+    ]);
     // Se quita de su ruta fija, sin preguntar a la fila
     expect(fake.storageCalls).toContain(`remove:${OBJECT}`);
     expect(fake.objects.size).toBe(0);
@@ -128,7 +139,7 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
     expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: true });
     // Sin foto en la fila no hay nada que guardar para devolver, así que no se baja nada
     expect(fake.storageCalls).toEqual([`remove:${OBJECT}`]);
-    expect(fake.rpcCalls).toEqual(['delete_my_account']);
+    expect(fake.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
   });
 
   it('quita también una foto que quedó en Storage aunque la fila diga iniciales', async () => {
@@ -146,7 +157,7 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
       ok: false,
       reason: 'network',
     });
-    expect(offline.rpcCalls).toEqual([]);
+    expect(offline.rpcCalls).toEqual(['my_account_delete_blocker']);
     expect(offline.objects.has(OBJECT)).toBe(true);
 
     const refused = accountCloud();
@@ -156,7 +167,7 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
       ok: false,
       reason: 'unknown',
     });
-    expect(refused.rpcCalls).toEqual([]);
+    expect(refused.rpcCalls).toEqual(['my_account_delete_blocker']);
 
     const thrown = accountCloud();
     thrown.failStorage = 'throw';
@@ -164,7 +175,7 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
       ok: false,
       reason: 'network',
     });
-    expect(thrown.rpcCalls).toEqual([]);
+    expect(thrown.rpcCalls).toEqual(['my_account_delete_blocker']);
   });
 
   it('si la base no deja eliminar la cuenta, la foto vuelve a su lugar', async () => {
@@ -222,5 +233,89 @@ describe('la foto de perfil al eliminar la cuenta (B2)', () => {
     unread.failAccountRead = 'error';
     await deleteCloudAccount(unread.cloud, AUTH_ID);
     expect(unread.storageCalls).toEqual([`remove:${OBJECT}`]);
+  });
+});
+
+describe('la pregunta previa a eliminar la cuenta (20270209000001)', () => {
+  it.each([
+    ['has_purchases', 'has_purchases'],
+    ['active_subscription', 'active_subscription'],
+    ['has_open_order', 'open_order'],
+    ['owner', 'owner'],
+  ] as const)(
+    'si la base dice %s, contesta eso sin tocar la foto ni llamar a delete_my_account',
+    async (blocker, reason) => {
+      const fake = withPhoto(accountCloud({ error: null }, { data: blocker, error: null }));
+      expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: false, reason });
+      expect(fake.rpcCalls).toEqual(['my_account_delete_blocker']);
+      expect(fake.storageCalls).toEqual([]);
+      expect(fake.objects.get(OBJECT)?.size).toBe(10);
+    },
+  );
+
+  it('un freno que la app no conoce tampoco toca la foto', async () => {
+    const fake = withPhoto(accountCloud({ error: null }, { data: 'has_new_reason', error: null }));
+    expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({
+      ok: false,
+      reason: 'unknown',
+    });
+    expect(fake.storageCalls).toEqual([]);
+    expect(fake.rpcCalls).toEqual(['my_account_delete_blocker']);
+  });
+
+  it('sin sesión, desde otro dispositivo o sin red se detiene en la pregunta', async () => {
+    const cases = [
+      [{ error: { code: '28000', message: 'Hace falta iniciar sesión' } }, 'no_session'],
+      [
+        { error: { code: '42501', message: 'Este dispositivo no es el activo de la cuenta' } },
+        'not_active_device',
+      ],
+      [{ error: { message: 'Failed to fetch' } }, 'network'],
+      ['throw', 'network'],
+    ] as const;
+    for (const [blocker, reason] of cases) {
+      const fake = withPhoto(accountCloud({ error: null }, blocker));
+      expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: false, reason });
+      expect(fake.storageCalls).toEqual([]);
+      expect(fake.rpcCalls).toEqual(['my_account_delete_blocker']);
+    }
+  });
+
+  it('si la base todavía no tiene la función sigue como antes, con la foto que vuelve si frena', async () => {
+    const fake = withPhoto(
+      accountCloud(
+        { error: { code: 'FR004', message: 'Tu cuenta tiene compras pagadas' } },
+        {
+          error: {
+            code: 'PGRST202',
+            message: 'Could not find the function public.my_account_delete_blocker',
+          },
+        },
+      ),
+    );
+    expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({
+      ok: false,
+      reason: 'has_purchases',
+    });
+    expect(fake.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
+    expect(fake.storageCalls).toEqual([
+      `download:${OBJECT}`,
+      `remove:${OBJECT}`,
+      `upload:${OBJECT}`,
+    ]);
+    expect(fake.objects.get(OBJECT)?.size).toBe(10);
+
+    // Y sin freno elimina la cuenta como siempre
+    const missing = accountCloud(
+      { error: null },
+      { error: { code: 'PGRST202', message: 'Could not find the function' } },
+    );
+    expect(await deleteCloudAccount(missing.cloud, AUTH_ID)).toEqual({ ok: true });
+  });
+
+  it('otra falla de la pregunta deja decidir a delete_my_account', async () => {
+    const fake = accountCloud({ error: null }, { error: { code: 'XX000', message: 'raro' } });
+    expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: true });
+    expect(fake.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
   });
 });

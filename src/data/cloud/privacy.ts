@@ -1,8 +1,11 @@
 // Borrar la copia en la nube (D-101, Fase E bloque E6). Las dos funciones del servidor hacen el
 // trabajo y aquí solo se llaman y se traduce su error. Borrar mis datos deja la cuenta y el plan.
 // Borrar la cuenta quita además el correo, los pagos de la plataforma y los referidos, y antes la
-// foto de perfil de Storage (B2). Ninguna se puede deshacer, así que quien llama pide confirmación.
+// foto de perfil de Storage (B2). Antes de tocar la foto pregunta a la base qué frenaría eliminarla
+// (20270209000001), así una cuenta con compras no pierde su foto en el intento. Ninguna se puede
+// deshacer, así que quien llama pide confirmación.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMissingFunction } from '@/data/catalog/rpcError';
 import { readCloudAvatar } from './account';
 import {
   AvatarStorageError,
@@ -84,17 +87,55 @@ async function currentPhoto(
   return downloadAvatar(cloud, avatarPath(authId));
 }
 
+/** Lo que contesta my_account_delete_blocker, el mismo freno que pondría delete_my_account */
+const BLOCKERS: Readonly<Record<string, EraseFailure>> = {
+  owner: 'owner',
+  has_purchases: 'has_purchases',
+  active_subscription: 'active_subscription',
+  has_open_order: 'open_order',
+};
+
 /**
- * Borra la cuenta completa. Después de esto el correo queda libre. Antes quita la foto de perfil con
- * la API de Storage y la sesión del alumno, porque Storage no deja que la base borre sus archivos y la
- * foto quedaría huérfana. Se quita de su ruta fija aunque la fila no diga que hay una. Si no se pudo
- * quitar no se borra nada. Si después la base no deja eliminar la cuenta, como con una suscripción
- * activa, la foto vuelve a su lugar
+ * Qué frenaría eliminar la cuenta, según la base, antes de tocar nada (20270209000001). null si nada
+ * frena, y también si la base todavía no tiene la función, porque entonces decide delete_my_account
+ * como antes. Sin sesión, desde otro dispositivo o sin red se detiene aquí, porque delete_my_account
+ * contestaría lo mismo. Otra falla de la pregunta deja decidir a delete_my_account. Un freno que la
+ * app no conoce es unknown, así no se toca la foto de una cuenta que la base no va a eliminar
+ */
+async function blockerBeforeErase(
+  cloud: Pick<SupabaseClient, 'rpc'>,
+): Promise<EraseFailure | null> {
+  try {
+    const reply = await cloud.rpc('my_account_delete_blocker');
+    if (reply.error) {
+      if (isMissingFunction(reply.error)) return null;
+      const reason = failureOf(reply.error);
+      return reason === 'no_session' || reason === 'not_active_device' || reason === 'network'
+        ? reason
+        : null;
+    }
+    const blocker: unknown = reply.data;
+    if (blocker === null || blocker === undefined) return null;
+    return typeof blocker === 'string' ? (BLOCKERS[blocker] ?? 'unknown') : 'unknown';
+  } catch {
+    return 'network';
+  }
+}
+
+/**
+ * Borra la cuenta completa. Después de esto el correo queda libre. Primero pregunta a la base si algo
+ * la frena, como sus compras, y si sí, contesta eso sin tocar la foto ni la cuenta. Luego quita la
+ * foto de perfil con la API de Storage y la sesión del alumno, porque Storage no deja que la base
+ * borre sus archivos y la foto quedaría huérfana. Se quita de su ruta fija aunque la fila no diga que
+ * hay una. Si no se pudo quitar no se borra nada. Si después la base no deja eliminar la cuenta, por
+ * algo que la pregunta no ve o porque la base todavía no la tiene, la foto vuelve a su lugar
  */
 export async function deleteCloudAccount(
   cloud: Pick<SupabaseClient, 'rpc' | 'storage' | 'from'>,
   authId: string,
 ): Promise<EraseResult> {
+  const blocked = await blockerBeforeErase(cloud);
+  if (blocked) return { ok: false, reason: blocked };
   const backup = await currentPhoto(cloud, authId);
   try {
     await removeAvatar(cloud, authId);

@@ -288,13 +288,15 @@ export const accessLaneText = {
     devices: 'Dispositivos',
   },
   // Eliminar mi cuenta en Configuración (20270209000001_account_erase_guards.sql). Lo que frena sin borrar nada, el
-  // enlace a Ayuda que va debajo del aviso y el de los planes, que solo sale con los planes prendidos
+  // enlace al contacto de Ayuda que va debajo del aviso y el de los planes, que solo sale con los planes prendidos. Con
+  // compras no se promete cerrar la cuenta, porque hoy nadie del equipo puede (admin_delete_user la frena igual). Un
+  // pago en curso que se paga en lugar de vencer pasa a has_purchases
   accountErase: {
     errors: {
       has_purchases:
-        'Tu cuenta tiene compras registradas y ese registro se conserva, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda y te ayudamos a cerrarla. No se borró nada.',
+        'Tu cuenta tiene compras y la ley pide conservar su registro, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda y te decimos qué pasa con tus datos. No se borró nada.',
       open_order:
-        'Tienes un pago en curso que todavía puede llegar. Podrás eliminar tu cuenta cuando venza. Si tienes dudas, escríbenos desde Ayuda. No se borró nada.',
+        'Tienes un pago en curso que todavía puede llegar. Si vence sin pagarse, podrás eliminar tu cuenta. Si tienes dudas, escríbenos desde Ayuda. No se borró nada.',
     },
     helpAction: 'Ir a Ayuda',
     plansNotice:

@@ -448,7 +448,7 @@
     },
     {
       "file": "supabase/migrations/20270209000001_account_erase_guards.sql",
-      "note": "Eliminar la cuenta propia sin perder el registro de las compras. Redefine delete_my_account con la misma firma y los mismos permisos. Frena con FR004 una cuenta con órdenes pagadas, devueltas o en contracargo o con una compra del carrito pagada, y con FR003 una con un pago en curso. Agrega el disparador auth_users_email_change_guard en auth.users, que frena el cambio de correo mientras la bandera accountEmailChange esté apagada y deja pasar todo lo demás. supabase/manual/pagos-b10.sql lleva la misma delete_my_account. No borra datos y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo"
+      "note": "Eliminar la cuenta propia sin perder el registro de las compras. Redefine delete_my_account con la misma firma y los mismos permisos. Frena con FR004 una cuenta con órdenes pagadas, devueltas o en contracargo o con una compra del carrito pagada, con FR002 también un plan de cursos sin cancelar (course_subscriptions) y con FR003 una con un pago en curso. Agrega my_account_delete_blocker, de solo lectura y solo con sesión, que la app pregunta antes de quitar la foto de perfil. Agrega el disparador auth_users_email_change_guard en auth.users, que frena el cambio de correo mientras la bandera accountEmailChange esté apagada y deja pasar todo lo demás. supabase/manual/pagos-b10.sql lleva la misma delete_my_account. No borra datos y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo"
     },
     {
       "file": "supabase/migrations/20270209000002_instructor_panel_closing.sql",

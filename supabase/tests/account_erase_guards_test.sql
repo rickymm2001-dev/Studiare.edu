@@ -2,23 +2,26 @@
 -- sobre la misma base que las demás, con usuarios y catálogo propios (prefijo 9e, datos inventados) y dentro de una sola
 -- transacción que se deshace al final. Los precios son de prueba
 --   G0  la migración se repite sin daño y deja un solo disparador BEFORE UPDATE en auth.users
---   G1  permisos. delete_my_account solo con sesión y el disparador nadie lo ejecuta por la API
+--   G1  permisos. delete_my_account y my_account_delete_blocker solo con sesión y el disparador nadie lo ejecuta por la API
 --   G2  una orden pagada, devuelta o en contracargo, o una compra del carrito pagada, frena con FR004 y no borra nada
 --   G3  una orden o una compra del carrito en espera frena con FR003 y no borra nada
 --   G4  el orden de los frenos. El dueño primero, luego las compras pagadas, la suscripción y al final el pago en curso
---   G5  lo vencido, fallido o cancelado no frena, y la cuenta sin compras se elimina como antes
+--   G5  un plan de cursos (course_subscriptions) incompleto o vigente sin cancelar frena con FR002, como en el panel
+--   G6  my_account_delete_blocker contesta lo mismo que delete_my_account para cada cuenta y no cambia nada
+--   G7  lo vencido, fallido o cancelado no frena, y la cuenta sin compras se elimina como antes
 --   E1  con la bandera apagada se frena cambiar el correo, quitarlo o dejar uno nuevo en email_change
 --   E2  todo lo demás de auth.users pasa. Entrar, metadatos, confirmar, recuperar la contraseña, limpiar email_change,
 --       mayúsculas y espacios, la primera vez que una cuenta recibe correo y el borrado suave
 --   E3  la bandera. Sin fila, sin la clave, en false, como texto o sin objeto frena. Solo el booleano true deja pasar
 --   E4  la salida del equipo vale solo con on y solo en su transacción
 --   E5  si leer platform_settings falla, deja pasar
+--   E6  la receta del equipo de la cabecera cambia el correo de la cuenta y el de su identidad de email, y nada más
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
 begin
   if not (k = any (array['ins', 'own', 'pd', 'rf', 'dp', 'pc', 'po', 'pk', 'mx', 'sb', 'sx', 'cl', 'nb',
-                         'e1', 'e2', 'e3', 'S1', 'B1', 'L1', 'L2', 'P1', 'P2'])) then
+                         'cs', 'ci', 'cc', 'ot', 'e1', 'e2', 'e3', 'e4', 'S1', 'B1', 'L1', 'L2', 'P1', 'P2'])) then
     raise exception 'Llave de prueba desconocida %', k;
   end if;
   return ('9e' || substr(md5('account-erase-guards-' || k), 3))::uuid;
@@ -73,6 +76,21 @@ begin
   execute 'reset role';
   return v;
 end $$;
+-- Lo que contesta my_account_delete_blocker para la cuenta k. none si nada frena y el sqlstate si falla
+create or replace function pg_temp.blocker(k text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  perform pg_temp.as_user(k);
+  begin
+    execute 'select public.my_account_delete_blocker()' into v;
+    v := coalesce(v, 'none');
+  exception when others then
+    v := sqlstate;
+  end;
+  execute 'reset role';
+  return v;
+end $$;
 create or replace function pg_temp.exists_user(k text) returns boolean language sql as $$
   select exists (select 1 from auth.users where id = pg_temp.id(k))
 $$;
@@ -110,6 +128,7 @@ alter table auth.users add column if not exists last_sign_in_at timestamptz;
 alter table auth.users add column if not exists raw_app_meta_data jsonb;
 alter table auth.users add column if not exists recovery_token text;
 alter table auth.users add column if not exists recovery_sent_at timestamptz;
+alter table auth.users add column if not exists updated_at timestamptz;
 
 -- La bandera del cambio de correo empieza sin poner, como en producción
 insert into public.platform_settings (key, value) values ('feature_flags', '{}'::jsonb)
@@ -131,9 +150,14 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('sx'), '9e-suscripcion-y-pagada@x.mx', '{"alias":"9E Suscripción y pagada"}'),
   (pg_temp.id('cl'), '9e-vencidas@x.mx', '{"alias":"9E Vencidas"}'),
   (pg_temp.id('nb'), '9e-sin-compras@x.mx', '{"alias":"9E Sin compras"}'),
+  (pg_temp.id('cs'), '9e-plan-vigente@x.mx', '{"alias":"9E Plan vigente"}'),
+  (pg_temp.id('ci'), '9e-plan-incompleto@x.mx', '{"alias":"9E Plan incompleto"}'),
+  (pg_temp.id('cc'), '9e-plan-cancelado@x.mx', '{"alias":"9E Plan cancelado"}'),
+  (pg_temp.id('ot'), '9e-otro-dispositivo@x.mx', '{"alias":"9E Otro dispositivo"}'),
   (pg_temp.id('e1'), '9e-correo-uno@x.mx', '{"alias":"9E Correo uno"}'),
   (pg_temp.id('e2'), '9e-correo-dos@x.mx', '{"alias":"9E Correo dos"}'),
-  (pg_temp.id('e3'), '9e-correo-tres@x.mx', '{"alias":"9E Correo tres"}');
+  (pg_temp.id('e3'), '9e-correo-tres@x.mx', '{"alias":"9E Correo tres"}'),
+  (pg_temp.id('e4'), '9e-correo-cuatro-mal@x.mx', '{"alias":"9E Correo cuatro"}');
 update public.user_roles set role = 'instructor' where user_id = pg_temp.id('ins');
 
 -- Una materia publicada con dos clases de pago, cada una con su producto y su precio de prueba
@@ -176,11 +200,27 @@ update public.course_checkouts set status = 'expired' where user_id = pg_temp.id
 insert into public.subscriptions (user_id, plan, status, provider, current_period_end) values
   (pg_temp.id('sb'), 'monthly', 'active', 'stripe', now() + interval '20 days'),
   (pg_temp.id('sx'), 'monthly', 'active', 'stripe', now() + interval '20 days');
+-- Los planes de cursos con tarjeta (Pro, Max o Ultra). cs vigente, ci abierto en Stripe y sin pagar todavía, cc vigente
+-- pero cancelado al final del periodo
+insert into public.course_subscriptions (user_id, product_id, plan, stripe_subscription_id, status, current_period_end,
+                                         cancel_at_period_end)
+  select pg_temp.id(x.k), p.id, p.plan, x.sub, x.status, x.period_end, x.cancel
+  from (values
+    ('cs', 'sub_9evigente', 'active', now() + interval '20 days', false),
+    ('ci', 'sub_9eincompleta', 'incomplete', null::timestamptz, false),
+    ('cc', 'sub_9ecancelada', 'active', now() + interval '20 days', true)
+  ) as x(k, sub, status, period_end, cancel)
+  cross join lateral (select pr.id, pr.plan from public.products pr where pr.kind = 'plan' limit 1) as p;
+-- La cuenta de ot está tomada por otra sesión. Quien llama sin esa sesión no es el dispositivo activo
+insert into public.device_sessions (user_id, device_id, label, session_id)
+  values (pg_temp.id('ot'), 'dev-9e', 'Chrome', 'sesion-9e-otra');
 select pg_temp.expect(
   pg_temp.orders_of('mx') = 2 and pg_temp.orders_of('cl') = 3
   and (select status = 'paid' from public.course_checkouts where user_id = pg_temp.id('pc'))
-  and (select status = 'pending' from public.course_checkouts where user_id = pg_temp.id('pk')),
-  'Preparación. Las compras no empiezan como se esperaba');
+  and (select status = 'pending' from public.course_checkouts where user_id = pg_temp.id('pk'))
+  and (select count(*) = 3 from public.course_subscriptions
+       where user_id in (pg_temp.id('cs'), pg_temp.id('ci'), pg_temp.id('cc'))),
+  'Preparación. Las compras no empiezan como se esperaba, o no hay un producto de plan para las suscripciones');
 
 -- ===================================================================== G0. Se repite sin daño
 \ir ../migrations/20270209000001_account_erase_guards.sql
@@ -201,6 +241,27 @@ select pg_temp.expect(
   and not has_function_privilege('anon', 'public.delete_my_account()', 'execute')
   and not has_function_privilege('service_role', 'public.delete_my_account()', 'execute'),
   'G1. delete_my_account no es solo para quien tiene sesión');
+select pg_temp.expect(
+  has_function_privilege('authenticated', 'public.my_account_delete_blocker()', 'execute')
+  and not has_function_privilege('anon', 'public.my_account_delete_blocker()', 'execute')
+  and not has_function_privilege('service_role', 'public.my_account_delete_blocker()', 'execute')
+  and not has_function_privilege('public', 'public.my_account_delete_blocker()', 'execute'),
+  'G1. my_account_delete_blocker no es solo para quien tiene sesión');
+select pg_temp.expect(
+  (select p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=""']
+          and p.prorettype = 'text'::regtype
+   from pg_proc p where p.oid = 'public.my_account_delete_blocker()'::regprocedure),
+  'G1. my_account_delete_blocker no es security definer, de solo lectura, con search_path vacío y texto');
+-- Sin sesión no contesta. Como anon ni la puede llamar, y con el rol de sesión pero sin cuenta pide entrar
+set local role anon;
+select pg_temp.expect(pg_temp.state('select public.my_account_delete_blocker()') = '42501',
+  'G1. Anon pudo preguntar qué frena eliminar la cuenta');
+reset role;
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.expect(pg_temp.state('select public.my_account_delete_blocker()') = '28000',
+  'G1. Sin cuenta en la sesión my_account_delete_blocker no pidió entrar');
+reset role;
 select pg_temp.expect(
   not has_function_privilege('anon', 'public.auth_users_email_change_guard()', 'execute')
   and not has_function_privilege('authenticated', 'public.auth_users_email_change_guard()', 'execute')
@@ -251,16 +312,73 @@ select pg_temp.expect(pg_temp.erase('sx') = 'has_purchases' and pg_temp.exists_u
 select pg_temp.expect(pg_temp.erase('sb') = 'FR002' and pg_temp.exists_user('sb'),
   'G4. La suscripción con tarjeta vigente dejó de frenar con FR002');
 
--- ===================================================================== G5. Lo que no frena
-select pg_temp.expect(pg_temp.erase('cl') = 'ok', 'G5. Lo vencido, fallido o cancelado frenó la cuenta');
+-- ===================================================================== G5. Los planes de cursos
+-- La regla active_subscription del panel. Vigente o abierto en Stripe sin pagar, y sin cancelar, frena con FR002
+select pg_temp.expect(
+  pg_temp.erase('cs') = 'FR002' and pg_temp.erase('ci') = 'FR002'
+  and pg_temp.erase_code('cs') = 'FR002' and pg_temp.erase_code('ci') = 'FR002',
+  'G5. Un plan de cursos vigente o sin pagar todavía no frenó con FR002');
+select pg_temp.expect(
+  pg_temp.exists_user('cs') and pg_temp.exists_user('ci')
+  and (select count(*) = 2 from public.course_subscriptions where user_id in (pg_temp.id('cs'), pg_temp.id('ci'))),
+  'G5. Frenar borró la cuenta o su plan de cursos');
+
+-- ===================================================================== G6. Lo que frena, sin eliminar
+-- my_account_delete_blocker contesta lo que frenaría delete_my_account. Primero cada cuenta por su nombre
+select pg_temp.expect(
+  pg_temp.blocker('pd') = 'has_purchases' and pg_temp.blocker('rf') = 'has_purchases'
+  and pg_temp.blocker('dp') = 'has_purchases' and pg_temp.blocker('pc') = 'has_purchases'
+  and pg_temp.blocker('mx') = 'has_purchases' and pg_temp.blocker('sx') = 'has_purchases'
+  and pg_temp.blocker('sb') = 'active_subscription' and pg_temp.blocker('cs') = 'active_subscription'
+  and pg_temp.blocker('ci') = 'active_subscription'
+  and pg_temp.blocker('po') = 'has_open_order' and pg_temp.blocker('pk') = 'has_open_order'
+  and pg_temp.blocker('own') = 'owner' and pg_temp.blocker('ot') = '42501'
+  and pg_temp.blocker('cl') = 'none' and pg_temp.blocker('nb') = 'none' and pg_temp.blocker('cc') = 'none',
+  'G6. my_account_delete_blocker no contestó el freno de cada cuenta');
+-- Y lo mismo que delete_my_account, cuenta por cuenta, para que las dos no se separen
+do $$
+declare
+  v_key text;
+  v_erase text;
+  v_blocker text;
+begin
+  foreach v_key in array array['pd', 'rf', 'dp', 'pc', 'mx', 'sx', 'sb', 'cs', 'ci', 'po', 'pk', 'own', 'ot'] loop
+    v_erase := pg_temp.erase(v_key);
+    v_blocker := pg_temp.blocker(v_key);
+    if v_blocker is distinct from case
+         when v_erase = 'FR002' then 'active_subscription'
+         when v_erase = '42501' and v_key = 'own' then 'owner'
+         else v_erase end then
+      raise exception 'FALLA G6. Para % delete_my_account contesta % y my_account_delete_blocker %',
+        v_key, v_erase, v_blocker;
+    end if;
+  end loop;
+end $$;
+-- Solo lee. Ninguna cuenta, compra ni plan cambió
+select pg_temp.expect(
+  pg_temp.exists_user('pd') and pg_temp.exists_user('sb') and pg_temp.exists_user('cs') and pg_temp.exists_user('po')
+  and pg_temp.exists_user('own') and pg_temp.exists_user('ot') and pg_temp.exists_user('cl')
+  and pg_temp.exists_user('nb') and pg_temp.exists_user('cc')
+  and pg_temp.orders_of('pd') = 1 and pg_temp.orders_of('mx') = 2 and pg_temp.orders_of('cl') = 3
+  and (select count(*) = 3 from public.course_subscriptions
+       where user_id in (pg_temp.id('cs'), pg_temp.id('ci'), pg_temp.id('cc'))),
+  'G6. Preguntar qué frena cambió una cuenta, una compra o un plan');
+
+-- ===================================================================== G7. Lo que no frena
+select pg_temp.expect(pg_temp.erase('cl') = 'ok', 'G7. Lo vencido, fallido o cancelado frenó la cuenta');
 select pg_temp.expect(
   not pg_temp.exists_user('cl') and pg_temp.orders_of('cl') = 0
   and not exists (select 1 from public.course_checkouts where user_id = pg_temp.id('cl')),
-  'G5. La cuenta con lo vencido no se eliminó completa');
+  'G7. La cuenta con lo vencido no se eliminó completa');
 select pg_temp.expect(pg_temp.erase('nb') = 'ok' and not pg_temp.exists_user('nb'),
-  'G5. La cuenta sin compras no se eliminó');
+  'G7. La cuenta sin compras no se eliminó');
+-- Un plan de cursos cancelado al final del periodo ya no cobra, así que no frena
+select pg_temp.expect(
+  pg_temp.erase('cc') = 'ok' and not pg_temp.exists_user('cc')
+  and not exists (select 1 from public.course_subscriptions where user_id = pg_temp.id('cc')),
+  'G7. La cuenta con el plan cancelado al final del periodo no se eliminó');
 select pg_temp.expect(coalesce(current_setting('app.erasing_user', true), '') = '',
-  'G5. La marca del borrado se quedó puesta');
+  'G7. La marca del borrado se quedó puesta');
 
 -- ===================================================================== E1. Con la bandera apagada
 select pg_temp.expect(
@@ -367,5 +485,55 @@ select pg_temp.expect(pg_temp.set_pending('e1', '9e-sin-ajustes@x.mx') = 'ok',
 alter table public.platform_settings_9e rename to platform_settings;
 select pg_temp.expect(pg_temp.set_pending('e1', '9e-ya-con-ajustes@x.mx') = 'email_change_disabled',
   'E5. Con platform_settings de vuelta el disparador dejó de frenar');
+
+-- ===================================================================== E6. La receta del equipo
+-- El esqueleto no trae auth.identities. Se crea con la forma de Supabase Auth, con la columna email que sale de
+-- identity_data, y se quita con el rollback del final
+create table if not exists auth.identities (
+  provider_id text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  identity_data jsonb not null,
+  provider text not null,
+  last_sign_in_at timestamptz,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  email text generated always as (lower(identity_data ->> 'email')) stored,
+  id uuid primary key default gen_random_uuid(),
+  unique (provider_id, provider)
+);
+-- e4 escribió mal su correo al registrarse. Tiene su identidad de email y una de Google con otro correo
+insert into auth.identities (provider_id, user_id, identity_data, provider) values
+  (pg_temp.id('e4')::text, pg_temp.id('e4'),
+   jsonb_build_object('sub', pg_temp.id('e4')::text, 'email', '9e-correo-cuatro-mal@x.mx', 'email_verified', true),
+   'email'),
+  ('9e-google-sub', pg_temp.id('e4'),
+   jsonb_build_object('sub', '9e-google-sub', 'email', '9e-cuatro@gmail.example'), 'google');
+select pg_temp.expect(pg_temp.set_email('e4', '9e-correo-cuatro@x.mx') = 'email_change_disabled',
+  'E6. Con la bandera apagada se pudo cambiar el correo sin la receta');
+-- La receta de la cabecera, con la marca que vale para la transacción. Aquí la transacción es la de la prueba, así
+-- que la marca se quita a mano al terminar, como en E4
+select set_config('app.allow_email_change', 'on', true);
+update auth.users set email = '9e-correo-cuatro@x.mx', updated_at = now() where id = pg_temp.id('e4');
+update auth.identities
+   set identity_data = identity_data || jsonb_build_object('email', '9e-correo-cuatro@x.mx'), updated_at = now()
+ where user_id = pg_temp.id('e4') and provider = 'email';
+select set_config('app.allow_email_change', '', true);
+-- La revisión de la receta. Un solo renglón con el correo nuevo en las dos columnas
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(u.email = '9e-correo-cuatro@x.mx' and i.email = '9e-correo-cuatro@x.mx')
+   from auth.users u
+   left join auth.identities i on i.user_id = u.id and i.provider = 'email'
+   where u.id = pg_temp.id('e4')),
+  'E6. La revisión de la receta no dio un renglón con el correo nuevo en la cuenta y en su identidad');
+-- Lo demás de la identidad se queda, y la de Google no se toca
+select pg_temp.expect(
+  (select identity_data ->> 'email' = '9e-correo-cuatro@x.mx' and identity_data ->> 'sub' = pg_temp.id('e4')::text
+          and (identity_data ->> 'email_verified')::boolean
+   from auth.identities where user_id = pg_temp.id('e4') and provider = 'email')
+  and (select email = '9e-cuatro@gmail.example' and identity_data ->> 'email' = '9e-cuatro@gmail.example'
+       from auth.identities where user_id = pg_temp.id('e4') and provider = 'google'),
+  'E6. La receta cambió algo más que el correo de la identidad de email');
+select pg_temp.expect(pg_temp.set_email('e4', '9e-correo-cuatro-otro@x.mx') = 'email_change_disabled',
+  'E6. Después de la receta el correo se pudo cambiar sin ella');
 
 rollback;
