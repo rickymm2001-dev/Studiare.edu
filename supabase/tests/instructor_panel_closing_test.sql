@@ -6,6 +6,8 @@
 --   D1  un borrador que probó el equipo (instructor dueño y admin) se borra y sus intentos e inicios se quedan
 --   D2  un intento o un inicio de alumno, o de un instructor que no administra el curso, sigue frenando el borrado
 --   D3  borrar una clase en borrador con un cuestionario que probó el equipo, y la que tiene intentos de alumno no
+--   D4  un inicio es del equipo si su intento enviado es staff o si se abrió como staff, aunque la cuenta ya no
+--       administre el curso. quiz_for_attempt anota staff al abrir el inicio y lo usa al guardar uno vencido
 --   H1  abrir un cuestionario publicado sin tiempo deja una apertura del alumno, una sola por hora. Del equipo no
 --   H2  al esconderlo queda hidden_at, y quien lo abrió antes lo sigue viendo y lo envía una vez. Nadie más
 --   H3  una apertura de después de esconderlo, de hace más de 24 horas o sin acceso a la clase no abre nada
@@ -117,15 +119,18 @@ select pg_temp.expect(
   and (select p.provolatile = 's' from pg_proc p where p.oid = 'public.instructor_lesson_transcript(uuid, integer)'::regprocedure)
   and (select p.provolatile = 'v' from pg_proc p where p.oid = 'public.quiz_for_attempt(uuid)'::regprocedure),
   'P1. Cambió una firma o una lectura dejó de ser stable');
--- Las dos columnas nuevas
+-- Las tres columnas nuevas. staff de los inicios va sin valor por omisión, para que los de antes queden en null
 select pg_temp.expect(
   (select format_type(a.atttypid, a.atttypmod) = 'timestamp with time zone' and not a.attnotnull
     from pg_attribute a where a.attrelid = 'public.quizzes'::regclass and a.attname = 'hidden_at' and not a.attisdropped)
   and (select format_type(a.atttypid, a.atttypmod) = 'boolean' and a.attnotnull
       and pg_get_expr(d.adbin, d.adrelid) = 'false'
     from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-    where a.attrelid = 'public.lesson_transcripts'::regclass and a.attname = 'video_changed' and not a.attisdropped),
-  'P1. Falta quizzes.hidden_at o lesson_transcripts.video_changed con su forma');
+    where a.attrelid = 'public.lesson_transcripts'::regclass and a.attname = 'video_changed' and not a.attisdropped)
+  and (select format_type(a.atttypid, a.atttypmod) = 'boolean' and not a.attnotnull and not a.atthasdef
+    from pg_attribute a
+    where a.attrelid = 'public.quiz_attempt_starts'::regclass and a.attname = 'staff' and not a.attisdropped),
+  'P1. Falta quizzes.hidden_at, lesson_transcripts.video_changed o quiz_attempt_starts.staff con su forma');
 -- El disparador de hidden_at y quiz_openings. Con RLS y sin políticas, nadie de la API la escribe y solo el servidor la
 -- lee. Sin llaves foráneas, como quiz_attempt_starts, y solo se agrega
 select pg_temp.expect(
@@ -179,7 +184,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('in2'), 'g4c-instructor2@x.mx', '{"alias":"G4C Instructor 2"}'),
   (pg_temp.id('u1'), 'g4c-alumno1@x.mx', '{"alias":"G4C Alumno 1"}'),
   (pg_temp.id('u2'), 'g4c-alumno2@x.mx', '{"alias":"G4C Alumno 2"}'),
-  (pg_temp.id('u3'), 'g4c-sin-acceso@x.mx', '{"alias":"G4C Sin acceso"}');
+  (pg_temp.id('u3'), 'g4c-sin-acceso@x.mx', '{"alias":"G4C Sin acceso"}'),
+  -- Administró S1 y hoy es alumno, para D4
+  (pg_temp.id('in3'), 'g4c-exinstructor@x.mx', '{"alias":"G4C Ex instructor"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
@@ -209,7 +216,10 @@ insert into public.quizzes (id, lesson_id, title, status, time_limit_seconds, po
   (pg_temp.id('QL2'), pg_temp.id('L2'), 'G4C Borrador de la clase dos', 'draft', null, 1),
   (pg_temp.id('QL3'), pg_temp.id('L3'), 'G4C Borrador de la clase tres', 'draft', null, 1),
   (pg_temp.id('QU'), pg_temp.id('L1'), 'G4C Publicado sin tiempo', 'published', null, 5),
-  (pg_temp.id('QV'), pg_temp.id('L1'), 'G4C Otro publicado sin tiempo', 'published', null, 6);
+  (pg_temp.id('QV'), pg_temp.id('L1'), 'G4C Otro publicado sin tiempo', 'published', null, 6),
+  (pg_temp.id('QD5'), pg_temp.id('L1'), 'G4C Borrador que probó y envió quien ya no administra', 'draft', 120, 10),
+  (pg_temp.id('QD6'), pg_temp.id('L1'), 'G4C Borrador que abrió como staff quien ya no administra', 'draft', 120, 11),
+  (pg_temp.id('QD7'), pg_temp.id('L1'), 'G4C Borrador que abrió como alumno quien hoy administra', 'draft', 120, 12);
 insert into public.quiz_questions (id, quiz_id, position, kind, prompt, options, correct, explanation)
   select pg_temp.id('P-' || q), pg_temp.id(q), 1, 'single', 'G4C Pregunta de ' || q,
     '[{"id":"a","text":"Uno"},{"id":"b","text":"Dos"}]', '["b"]', 'EXPLICACION-SECRETA'
@@ -229,6 +239,15 @@ insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_sec
   (pg_temp.id('QD2'), pg_temp.id('u1'), null, false, 50),
   (pg_temp.id('QL2'), pg_temp.id('in1'), pg_temp.id('st-l2'), true, 20),
   (pg_temp.id('QL3'), pg_temp.id('u2'), null, false, 60);
+-- Para D4, con staff anotado en el inicio. in3 probó QD5 cuando administraba S1, como un inicio de antes de la migración
+-- (staff en null) que envió como staff. Abrió QD6 como staff y no lo envió. in1 abrió QD7 como alumno, antes de que el
+-- curso fuera suyo, y no lo envió
+insert into public.quiz_attempt_starts (id, quiz_id, user_id, started_at, staff) values
+  (pg_temp.id('st-ex5'), pg_temp.id('QD5'), pg_temp.id('in3'), now() - interval '2 days', null),
+  (pg_temp.id('st-ex6'), pg_temp.id('QD6'), pg_temp.id('in3'), now() - interval '1 day', true),
+  (pg_temp.id('st-in1-7'), pg_temp.id('QD7'), pg_temp.id('in1'), now() - interval '1 day', false);
+insert into public.quiz_attempts (quiz_id, user_id, start_id, staff, elapsed_seconds) values
+  (pg_temp.id('QD5'), pg_temp.id('in3'), pg_temp.id('st-ex5'), true, 70);
 
 -- ===================================================================== D1. El borrador que probó el equipo
 select pg_temp.expect(
@@ -310,6 +329,58 @@ select pg_temp.expect(
   and exists (select 1 from public.lessons where id = pg_temp.id('L3'))
   and exists (select 1 from public.quizzes where id = pg_temp.id('QL3')),
   'D3. Borrar la clase no dejó lo esperado');
+rollback to savepoint s;
+
+-- ===================================================================== D4. El inicio dice si era del equipo
+-- in3 ya no administra S1, pero su inicio enviado como staff (QD5) y el que abrió como staff (QD6) siguen siendo del
+-- equipo. El que in1 abrió como alumno (QD7) sigue contando aunque hoy administre el curso
+select pg_temp.expect(
+  not public.quiz_user_manages(pg_temp.id('in3'), pg_temp.id('QD5'))
+  and public.quiz_user_manages(pg_temp.id('in1'), pg_temp.id('QD7'))
+  and not public.quiz_has_student_attempts(pg_temp.id('QD5'))
+  and not public.quiz_has_student_attempts(pg_temp.id('QD6'))
+  and public.quiz_has_student_attempts(pg_temp.id('QD7')),
+  'D4. Un inicio del equipo de quien ya no administra el curso contó como de alumno, o uno abierto como alumno dejó de contar');
+savepoint s;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  pg_temp.hint(format('select public.instr_delete_quiz(%L::uuid)', pg_temp.id('QD5'))) = 'ok'
+  and pg_temp.hint(format('select public.instr_delete_quiz(%L::uuid)', pg_temp.id('QD6'))) = 'ok'
+  and pg_temp.hint(format('select public.instr_delete_quiz(%L::uuid)', pg_temp.id('QD7'))) = 'has_attempts',
+  'D4. El borrado no siguió el staff de los inicios');
+reset role;
+select pg_temp.expect(
+  not exists (select 1 from public.quizzes where id in (pg_temp.id('QD5'), pg_temp.id('QD6')))
+  and exists (select 1 from public.quizzes where id = pg_temp.id('QD7'))
+  and (select count(*) from public.quiz_attempt_starts where quiz_id in (pg_temp.id('QD5'), pg_temp.id('QD6'))) = 2
+  and (select count(*) from public.quiz_attempts where quiz_id = pg_temp.id('QD5') and staff) = 1,
+  'D4. Borrar los borradores no dejó lo esperado, o se llevó sus inicios o su intento');
+rollback to savepoint s;
+-- quiz_for_attempt anota staff en el inicio que abre. El instructor dueño en un borrador con tiempo lo abre como staff
+savepoint s;
+select pg_temp.as_user('in1');
+select pg_temp.expect((public.quiz_for_attempt(pg_temp.id('QD6')) ->> 'attempt_id') is not null,
+  'D4. El instructor no abrió un inicio en QD6');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(staff) from public.quiz_attempt_starts
+    where quiz_id = pg_temp.id('QD6') and user_id = pg_temp.id('in1')),
+  'D4. El inicio que abrió el instructor no quedó anotado como staff');
+rollback to savepoint s;
+-- Y al guardar el inicio vencido de QD7 como intento fuera de tiempo usa el staff de ese inicio, no el rol de hoy. El
+-- inicio nuevo sí es staff
+savepoint s;
+select pg_temp.as_user('in1');
+select pg_temp.expect((public.quiz_for_attempt(pg_temp.id('QD7')) ->> 'attempt_id') is not null,
+  'D4. El instructor no abrió un inicio en QD7');
+reset role;
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(late and not staff) from public.quiz_attempts
+    where start_id = pg_temp.id('st-in1-7'))
+  and (select count(*) = 1 and bool_and(staff) from public.quiz_attempt_starts
+    where quiz_id = pg_temp.id('QD7') and user_id = pg_temp.id('in1') and id <> pg_temp.id('st-in1-7'))
+  and public.quiz_has_student_attempts(pg_temp.id('QD7')),
+  'D4. El inicio vencido se guardó con el rol de hoy, o el inicio nuevo no quedó como staff');
 rollback to savepoint s;
 
 -- ===================================================================== H1. La apertura del alumno
@@ -473,7 +544,8 @@ select pg_temp.expect(
   (select (r ->> 'ok')::boolean and r ->> 'attempt_id' is not null and (r ->> 'seconds_left')::integer between 115 and 120
     from g4c_h5)
   and (select count(*) from public.quiz_attempts where quiz_id = pg_temp.id('QV') and user_id = pg_temp.id('u2')) = 0
-  and (select count(*) from public.quiz_attempt_starts where quiz_id = pg_temp.id('QV') and user_id = pg_temp.id('u2')) = 1
+  and (select count(*) = 1 and bool_and(staff is false) from public.quiz_attempt_starts
+    where quiz_id = pg_temp.id('QV') and user_id = pg_temp.id('u2'))
   and pg_temp.openings('QV', 'u2') = 1,
   'H5. Una apertura sin tiempo se volvió intento fuera de tiempo, o el intento con tiempo no se abrió. Salió '
     || (select r::text from g4c_h5));

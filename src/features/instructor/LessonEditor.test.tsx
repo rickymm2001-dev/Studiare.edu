@@ -975,6 +975,58 @@ describe('el video de la clase', () => {
     expect(api.updateLesson).not.toHaveBeenCalled();
   });
 
+  it('si con el archivo nuevo los videos pasan de 600 minutos, avisa que el total no se pone solo', async () => {
+    // sync_lesson_video_seconds no copia una suma de más de 36,000 segundos. 590 minutos más los 11 de este archivo
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(ok({ ...LESSON, assets: [{ ...VIDEO, durationSeconds: 590 * 60 }] })),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(11 * 60) });
+    expect(await screen.findByLabelText(text.lesson.partLabel)).toHaveValue('');
+    choose();
+    // Espera a que el navegador lea lo que dura el archivo
+    expect(
+      await screen.findByText(text.lesson.videoFileDuration(text.lesson.videoLength(11 * 60))),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(
+      await screen.findByText(`${text.lesson.videoDone} ${text.lesson.videoDurationOver}`),
+    ).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoDurationManual, { exact: false })).toBeNull();
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 2 });
+  });
+
+  it('cambiar un video por otro que deja la suma en 600 minutos o menos no avisa', async () => {
+    // El video 1 que se cambia ya no cuenta. Quedan los 590 minutos del 2 y los 10 del archivo, justo el máximo
+    const api = withLesson({
+      getLesson: () =>
+        Promise.resolve(
+          ok({
+            ...LESSON,
+            assets: [
+              { ...VIDEO, durationSeconds: 300 * 60 },
+              { ...VIDEO, id: A1, part: 2, durationSeconds: 590 * 60 },
+            ],
+          }),
+        ),
+    });
+    const user = userEvent.setup();
+    open(api, { readDuration: () => Promise.resolve(10 * 60) });
+    await user.selectOptions(
+      await screen.findByLabelText(text.lesson.partLabel),
+      text.lesson.partReplace(1),
+    );
+    choose();
+    expect(
+      await screen.findByText(text.lesson.videoFileDuration(text.lesson.videoLength(10 * 60))),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoDurationOver, { exact: false })).toBeNull();
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 1 });
+  });
+
   it('cambiar el único video sin duración guardada no avisa, porque Bunny mide el nuevo', async () => {
     const api = withLesson({
       getLesson: () =>
@@ -1279,6 +1331,11 @@ describe('los cuestionarios de la clase', () => {
     expect(await screen.findByText(text.quizzes.hidden)).toBeVisible();
     expect(text.quizzes.hidden).not.toBe(text.hidden);
     expect(screen.queryByText(text.hidden)).toBeNull();
+    // Este no tiene tiempo límite. Con 20270209000002 quien ya lo había abierto lo envía hasta 24 horas después, así que
+    // el aviso no dice que solo termina quien iba en un intento con tiempo
+    expect(PUBLISHED_QUIZ.timeLimitSeconds).toBeNull();
+    expect(text.quizzes.hidden).not.toMatch(/intento con tiempo/);
+    expect(text.quizzes.hidden).toMatch(/24 horas/);
   });
 
   it('si es lo único que tiene la clase, la base no deja esconderlo y el aviso dice por qué', async () => {
