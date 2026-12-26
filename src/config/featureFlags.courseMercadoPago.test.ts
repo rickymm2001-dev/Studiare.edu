@@ -1,16 +1,19 @@
-// La bandera courseMercadoPago. Apagada por omisión en los tres entornos, solo existe en pregrado y el servidor la prende
+// La bandera courseMercadoPago. Apagada en desarrollo y demo y prendida en producción como en el servidor, que la puede
+// apagar. Solo existe en pregrado
 import { describe, expect, it } from 'vitest';
 import { APP_ENVS, FEATURE_FLAGS, isFeatureEnabled, resolveFlag } from './featureFlags';
 
 describe('courseMercadoPago', () => {
-  it('nace apagada en desarrollo, demo y producción', () => {
+  it('nace apagada en desarrollo y demo, y prendida en producción como en el servidor', () => {
     expect(FEATURE_FLAGS.courseMercadoPago.description).toBe('Cobro de cursos con Mercado Pago');
     for (const appEnv of APP_ENVS) {
-      expect(FEATURE_FLAGS.courseMercadoPago.defaults[appEnv], appEnv).toBe(false);
+      expect(FEATURE_FLAGS.courseMercadoPago.defaults[appEnv], appEnv).toBe(
+        appEnv === 'production',
+      );
       expect(
         isFeatureEnabled('courseMercadoPago', { appEnv, stored: null, audience: 'pregrado' }),
         appEnv,
-      ).toBe(false);
+      ).toBe(appEnv === 'production');
     }
   });
 
@@ -23,7 +26,7 @@ describe('courseMercadoPago', () => {
     const on = {
       appEnv: 'production',
       audience: 'pregrado',
-      stored: { courseMercadoPago: true },
+      stored: { courseMercadoPago: true, courseCart: false },
     } as const;
     expect(isFeatureEnabled('courseMercadoPago', on)).toBe(true);
     expect(isFeatureEnabled('courseCart', on)).toBe(false);
@@ -34,12 +37,12 @@ describe('courseMercadoPago', () => {
 });
 
 describe('courseWallets', () => {
-  it('nace apagada en los tres entornos y es solo de pregrado', () => {
+  it('nace apagada en desarrollo y demo, prendida en producción como en el servidor, y es solo de pregrado', () => {
     expect(FEATURE_FLAGS.courseWallets.description).toBe(
       'Apple Pay y Google Pay en la compra de cursos',
     );
     for (const appEnv of APP_ENVS) {
-      expect(FEATURE_FLAGS.courseWallets.defaults[appEnv], appEnv).toBe(false);
+      expect(FEATURE_FLAGS.courseWallets.defaults[appEnv], appEnv).toBe(appEnv === 'production');
     }
     expect(FEATURE_FLAGS.courseWallets.audience).toBe('pregrado');
     expect(resolveFlag(FEATURE_FLAGS.courseWallets, 'production', true, 'enarm')).toBe(false);
@@ -47,17 +50,27 @@ describe('courseWallets', () => {
 });
 
 describe('courseStripeHosted', () => {
-  it('nace apagada en los tres entornos y es solo de pregrado', () => {
+  it('nace apagada en desarrollo y demo, prendida en producción como en el servidor, y es solo de pregrado', () => {
     for (const appEnv of APP_ENVS) {
-      expect(FEATURE_FLAGS.courseStripeHosted.defaults[appEnv], appEnv).toBe(false);
+      expect(FEATURE_FLAGS.courseStripeHosted.defaults[appEnv], appEnv).toBe(
+        appEnv === 'production',
+      );
     }
     expect(FEATURE_FLAGS.courseStripeHosted.audience).toBe('pregrado');
     // Prender las billeteras no abre la página de Stripe
     expect(
       isFeatureEnabled('courseStripeHosted', {
-        appEnv: 'production',
+        appEnv: 'demo',
         audience: 'pregrado',
         stored: { courseWallets: true },
+      }),
+    ).toBe(false);
+    // Y el servidor la apaga aunque producción la traiga prendida
+    expect(
+      isFeatureEnabled('courseStripeHosted', {
+        appEnv: 'production',
+        audience: 'pregrado',
+        stored: { courseStripeHosted: false },
       }),
     ).toBe(false);
   });

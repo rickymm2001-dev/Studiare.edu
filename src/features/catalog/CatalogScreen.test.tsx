@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
+import { FLAGS_KEY } from '@/config/featureFlags';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixtures';
@@ -303,13 +304,28 @@ describe('Catálogo de cursos, desvío al catálogo nuevo con el carrito', () =>
     expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
   });
 
-  it('con el carrito apagado, que es como está la bandera hoy, queda el catálogo de siempre', async () => {
+  it('en producción y sin copia de banderas, como un buscador o quien llega por primera vez, sale la tienda nueva', async () => {
+    vi.stubEnv('VITE_APP_ENV', 'production');
+    localStorage.removeItem(FLAGS_KEY);
+    try {
+      open({ next });
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Materia de prueba' }),
+      ).toBeVisible();
+      expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
+      expect(screen.queryByRole('navigation', { name: text.subjectsLabel })).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('con el carrito apagado queda el catálogo de siempre', async () => {
     open({ cartEnabled: false });
     await screen.findByRole('list', { name: text.regionLabel });
     expect(titles()).toEqual(['Bloque uno', 'Bloque dos', 'Alfa del corazón']);
     expect(screen.getByRole('navigation', { name: text.subjectsLabel })).toBeVisible();
     expect(document.querySelector('[data-course-catalog]')).toBeNull();
-    // Sin inyectar nada manda la bandera, apagada en los tres entornos
+    // Sin inyectar nada manda la bandera, que en desarrollo nace apagada
     cleanup();
     open();
     await screen.findByRole('list', { name: text.regionLabel });

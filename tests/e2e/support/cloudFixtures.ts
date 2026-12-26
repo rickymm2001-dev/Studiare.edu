@@ -2,6 +2,7 @@
 // Supabase simulado ya instalado en el contexto y con ayudas para entrar con el enlace del correo y
 // para abrir un segundo navegador con la misma nube, que es como se prueba el dispositivo único.
 import type { Browser, BrowserContext, ConsoleMessage, Page } from '@playwright/test';
+import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { installFakeSupabase, type FakeSupabaseServer } from './fakeSupabase';
 import {
@@ -116,13 +117,18 @@ export async function enterWithLink(
 
 /**
  * Aplica las banderas que se prendieron en platform_settings.feature_flags del Supabase simulado, como
- * lo hará Ricardo (B10, 5.4). La app copia las banderas del servidor al abrir, avisa que hay una
- * configuración nueva y con Recargar ahora las aplica
+ * lo hará Ricardo (B10, 5.4). La app copia las banderas del servidor al abrir. En la primera visita las
+ * aplica sin aviso ni recarga, así que se espera a que llegue la copia y se recarga, como quien vuelve a
+ * abrir la app, para que también tomen las que se leen al arrancar. Si el navegador ya tenía una copia,
+ * la app avisa que hay una configuración nueva y Recargar ahora las aplica
  */
 export async function reloadWithServerFlags(page: Page): Promise<void> {
   const reload = page.getByRole('button', { name: t.configUpdate.reload });
-  await expect(reload).toBeVisible({ timeout: 20_000 });
-  await reload.click();
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY), { timeout: 20_000 })
+    .not.toBeNull();
+  if (await reload.isVisible()) await reload.click();
+  else await page.reload();
   await page.waitForLoadState('load');
   await expect(page.getByRole('button', { name: t.configUpdate.reload })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });

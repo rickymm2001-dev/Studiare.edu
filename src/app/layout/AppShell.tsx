@@ -24,6 +24,7 @@ import { useSession } from '../session';
 import { usePreferences } from '../preferences';
 import { useAccess } from '../accessState';
 import { useCloud } from '../cloudState';
+import { useConfigUpdate } from '../configUpdate';
 import { AccessGate } from './AccessGate';
 import { AccountMenu } from './AccountMenu';
 import { BottomNav } from './BottomNav';
@@ -142,9 +143,17 @@ export function AppShell() {
     () => (side ? { node: slotNode, collapsed: navCollapsed } : null),
     [side, slotNode, navCollapsed],
   );
-  // El pie con la Ayuda y los textos legales. Solo en pregrado y solo donde hay barra de la app. La portada trae su
-  // propio pie y las pantallas de entrada y las que van sin navegación no llevan ninguno
-  const footer = light && !bare && !landing && !entry;
+  // El pie con la Ayuda y los textos legales. Solo en pregrado y solo donde hay barra de la app, también la del visitante
+  // en el catálogo, el carrito, el blog y el perfil del instructor. La portada trae su propio pie y las pantallas de
+  // entrada y las que van sin navegación no llevan ninguno
+  const footer = light && (!bare || guestCatalog) && !landing && !entry;
+  // Cuando la primera copia de banderas del servidor llega a este navegador, la pantalla abierta se vuelve a montar con
+  // ellas, sin aviso ni recarga. Leerla aquí también vuelve a pintar el marco, que lee sus propias banderas
+  const screensRevision = useConfigUpdate((store) => store.screensRevision);
+  // Las pantallas de entrada no se vuelven a montar, para no borrar lo que la persona ya escribió. Sus únicas banderas,
+  // Google y Apple, se pintan solas, y la pantalla que sigue ya abre con la copia
+  const [outletRevision, setOutletRevision] = useState(screensRevision);
+  if (!entry && outletRevision !== screensRevision) setOutletRevision(screensRevision);
   // Mientras el banco es de demostración, un aviso global en lugar de etiquetas por pantalla (4.1). Con
   // el banco de la nube se va solo, sin que haga falta apagar demoBank (B11, 5.1)
   const sourceKind = useQuestionSourceKind();
@@ -416,7 +425,7 @@ export function AppShell() {
             {/* Segundo factor del equipo y registro de Google por completar (B9) */}
             <SideNavSlotContext value={slot}>
               <AccessGate>
-                <Outlet />
+                <Outlet key={outletRevision} />
               </AccessGate>
             </SideNavSlotContext>
           </main>
@@ -434,7 +443,9 @@ export function AppShell() {
       {bare || guestCatalog || side ? null : (
         <BottomNav nav={nav} user={session.status === 'ready' ? session.user : null} />
       )}
-      <PwaUpdatePrompt />
+      {/* Que la app ya abre sin conexión solo se le dice a quien ya está dentro. A quien visita la portada o la tienda
+          sin cuenta no le sirve */}
+      <PwaUpdatePrompt offlineReadyNotice={session.status === 'ready'} />
       <SyncVersionNotice />
       <SignOutLauncher />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}

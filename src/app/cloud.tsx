@@ -8,10 +8,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect } from 'react';
 import { isPregradoBuild } from '@/config/audience';
 import {
+  changedEffectiveFlags,
   changedFlagNames,
   isFeatureEnabled,
   readStoredFlags,
   RELOAD_FREE_FLAGS,
+  type FeatureFlag,
 } from '@/config/featureFlags';
 import { signupMethodOf } from '@/data/analytics/catalog';
 import { trackSignupCompleted } from '@/data/analytics/control';
@@ -214,12 +216,22 @@ export function CloudBridge() {
             if (result !== 'changed' || stopped()) return;
             const update = useConfigUpdate.getState();
             update.bumpFlags();
-            // En pregrado los botones de Google y Apple se pintan solos con la bandera nueva. Si solo
-            // cambiaron esas, no se pide recargar, para no tapar Entrar con un aviso a quien llega (D-154)
-            const changed = changedFlagNames(flagsBefore, readStoredFlags());
-            const reloadFree =
-              isPregradoBuild() && changed.every((name) => RELOAD_FREE_FLAGS.includes(name));
-            if (!reloadFree) update.set(true);
+            const flagsAfter = readStoredFlags();
+            // En pregrado los botones de Google y Apple se pintan solos con la bandera nueva (D-154)
+            const needsRepaint = (name: FeatureFlag) =>
+              !(isPregradoBuild() && RELOAD_FREE_FLAGS.includes(name));
+            // Sin copia previa, como en la primera visita, no hay nada viejo que avisar. Las banderas del servidor se
+            // aplican sin aviso y sin recargar. Si alguna cambia lo que se ve, el marco vuelve a montar la pantalla
+            // abierta. Con los valores de producción iguales a los del servidor no cambia nada
+            if (flagsBefore === null) {
+              if (changedEffectiveFlags(null, flagsAfter).some(needsRepaint)) {
+                update.refreshScreens();
+              }
+              return;
+            }
+            // Si solo cambiaron las de Google y Apple, no se pide recargar, para no tapar Entrar con un aviso a quien
+            // llega
+            if (changedFlagNames(flagsBefore, flagsAfter).some(needsRepaint)) update.set(true);
           });
           const identity = await readCloudIdentity(cloud);
           if (stopped()) return;

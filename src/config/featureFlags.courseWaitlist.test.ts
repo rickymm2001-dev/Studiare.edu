@@ -1,13 +1,14 @@
-// La bandera courseWaitlist. Apagada por omisión en los tres entornos, solo existe en pregrado y solo el servidor la prende
+// La bandera courseWaitlist. Apagada en desarrollo y demo y prendida en producción como en el servidor, que es el que
+// manda. Solo existe en pregrado
 import { describe, expect, it } from 'vitest';
 import { APP_ENVS, FEATURE_FLAGS, isFeatureEnabled, resolveFlag } from './featureFlags';
 
 describe('courseWaitlist', () => {
-  it('nace apagada en desarrollo, demo y producción', () => {
+  it('nace apagada en desarrollo y demo, y prendida en producción como en el servidor', () => {
     for (const appEnv of APP_ENVS) {
       expect(
         isFeatureEnabled('courseWaitlist', { appEnv, stored: null, audience: 'pregrado' }),
-      ).toBe(false);
+      ).toBe(appEnv === 'production');
     }
   });
 
@@ -16,13 +17,20 @@ describe('courseWaitlist', () => {
     expect(resolveFlag(FEATURE_FLAGS.courseWaitlist, 'development', true, 'enarm')).toBe(false);
   });
 
-  it('el servidor la prende con la copia de banderas', () => {
+  it('el servidor la prende y la apaga con la copia de banderas', () => {
     expect(
       isFeatureEnabled('courseWaitlist', {
-        appEnv: 'production',
+        appEnv: 'demo',
         stored: { courseWaitlist: true },
         audience: 'pregrado',
       }),
     ).toBe(true);
+    expect(
+      isFeatureEnabled('courseWaitlist', {
+        appEnv: 'production',
+        stored: { courseWaitlist: false },
+        audience: 'pregrado',
+      }),
+    ).toBe(false);
   });
 });

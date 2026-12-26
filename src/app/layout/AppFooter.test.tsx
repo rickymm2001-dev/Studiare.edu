@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Pie de la app en pregrado. Lleva a la Ayuda, al aviso de privacidad, a los términos, a la política de devoluciones
-// y al contacto. Sale donde hay barra de la app, con sesión y en el catálogo público, y no en la portada ni en las
-// pantallas de entrada, que traen su propio marco
+// y al contacto. Sale donde hay barra de la app, con sesión y en la barra del visitante (catálogo, carrito, blog y
+// perfil del instructor), y no en la portada ni en las pantallas de entrada, que traen su propio marco
 import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -18,6 +19,7 @@ import { legalText } from '@/i18n/legal';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { usePreferences } from '../preferences';
 import { routes } from '../router';
+import { useSession } from '../session';
 import { LEGAL_REFUNDS_PATH } from '../routes/legal';
 import { AppFooter, FOOTER_CONTACT_PATH } from './AppFooter';
 
@@ -32,14 +34,22 @@ afterEach(async () => {
   app = undefined;
 });
 
+/** Deja ver en qué quedó la sesión, para revisar el pie cuando ya no está cargando */
+function SessionProbe() {
+  const session = useSession();
+  return <span hidden data-testid="sesion" data-status={session.status} />;
+}
+
 function renderSignedOut(path: string) {
   usePreferences.setState({ sessionUserId: null });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <DataProvider kind="real">
+      <SessionProbe />
       <RouterProvider router={router} />
     </DataProvider>,
   );
+  return router;
 }
 
 describe('pie de la app', () => {
@@ -85,13 +95,30 @@ describe.runIf(isPregradoBuild())('pie de la app en pregrado, dentro del marco',
     }, WAIT);
   });
 
-  it('sin sesión sale en el catálogo público', async () => {
-    renderSignedOut(shellNavText.paths.catalog);
+  it.each([
+    ['el catálogo público', shellNavText.paths.catalog],
+    ['el carrito', shellNavText.paths.cart],
+    ['el blog', shellNavText.paths.blog],
+    ['el perfil de un instructor', `${shellNavText.paths.instructors}/instructora-de-prueba`],
+  ])('sin sesión sale en %s, ya con la sesión resuelta', async (_where, path) => {
+    // Con las banderas de esas pantallas prendidas, como en producción, para que ninguna lleve a otra parte
+    writeStoredFlags({ courseCart: true, blog: true, instructorProfiles: true });
+    const router = renderSignedOut(path);
+    // Mientras la sesión carga el marco todavía no sabe que no hay sesión y el pie sale de paso. Se espera el estado
+    // final, sin sesión, antes de buscarlo
+    await waitFor(() => {
+      expect(screen.getByTestId('sesion')).toHaveAttribute('data-status', 'signed-out');
+    }, WAIT);
     await screen.findByRole('navigation', { name: shellNavText.guest.label }, WAIT);
-    // El pie llega con carga diferida, y la pantalla puede volver a pintarse mientras baja lo suyo
+    // El pie llega con carga diferida
     await waitFor(() => {
       expect(screen.getByRole('navigation', { name: text.label })).toBeVisible();
     }, WAIT);
+    // Y se queda. Antes se iba en cuanto el marco veía que no había sesión
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.getByRole('navigation', { name: text.label })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: shellNavText.guest.label })).toBeVisible();
+    expect(router.state.location.pathname).toBe(path);
   });
 
   it('la Ayuda se lee sin sesión, como los textos legales, sin el menú del alumno', async () => {
