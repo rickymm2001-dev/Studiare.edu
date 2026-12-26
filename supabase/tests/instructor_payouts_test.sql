@@ -436,15 +436,20 @@ rollback to savepoint backfill;
 -- ya tenga uno
 savepoint dispute_won;
 update public.subjects set instructor_id = pg_temp.id('in3') where id = pg_temp.id('SN');
+-- Registrar la disputa y leer la orden van en sentencias separadas, una sola lee la foto de antes
 select pg_temp.expect(
   public.record_course_dispute((select o from sale where k = 's3'), 'dp_f8_s3', 'opened', 'pi_f8_u3_PN',
-    '{"status":"needs_response"}'::jsonb) ->> 'status' = 'opened'
-  and (select status = 'disputed' from public.orders where id = (select o from sale where k = 's3')),
+    '{"status":"needs_response"}'::jsonb) ->> 'status' = 'opened',
+  'P2. La disputa de prueba no se registró');
+select pg_temp.expect(
+  (select status = 'disputed' from public.orders where id = (select o from sale where k = 's3')),
   'P2. La disputa de prueba debía dejar la orden en disputa');
 select pg_temp.expect(
   public.record_course_dispute((select o from sale where k = 's3'), 'dp_f8_s3', 'won', 'pi_f8_u3_PN',
-    '{"status":"won"}'::jsonb) ->> 'restored' = 'true'
-  and (select status = 'paid' and instructor_id_at_sale is null from public.orders
+    '{"status":"won"}'::jsonb) ->> 'restored' = 'true',
+  'P2. La disputa ganada no regresó la orden a pagada');
+select pg_temp.expect(
+  (select status = 'paid' and instructor_id_at_sale is null from public.orders
     where id = (select o from sale where k = 's3')),
   'P2. Una disputa ganada llenó el instructor de una venta que no lo tenía');
 rollback to savepoint dispute_won;
