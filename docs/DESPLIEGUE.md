@@ -638,6 +638,24 @@ Pruebas que lo cuidan (scripts/deploy)
   - Cómo se cierra. Un mes se cierra cuando ya terminó, en orden y sin saltar ninguno. El primero puede ser cualquier mes desde 2020 y lo vendido antes queda fuera del libro. Lo que cambia después de un cierre (una devolución, un contracargo, un pago con fecha de un mes cerrado o un curso sin instructor que recibe uno) entra como ajuste en el cierre siguiente. La venta de un curso sin instructor pasa al primero que lo recibe una sola vez, y si el curso cambia otra vez de instructor se queda con ese primero. Sin la tasa de IVA o sin la regalía de la plataforma guardadas no se cierra, porque la primera regalía vale desde siempre y guardarla después movería meses ya pagados
   - Lo que no hace. No sube comprobantes, solo guarda el texto de su ruta. No escribe commission_ledger ni credit_ledger y no cambia ningún monto de las órdenes. No pide publicar ninguna Edge Function. La página se puede publicar antes, y sin la migración la parte del libro dice que llega con la próxima actualización del servidor
   - Cómo se deshace. Volver a correr de 20270111000001 la función sales_course_rows, de 20270206000001 sales_tax_rows y admin_royalty_report y de 20270121000005 admin_action_group, y quitar las funciones nuevas y el disparador orders_sale_instructor. La columna y las tablas se conservan, porque son el rastro de lo que se pagó
+  - Comprobación de solo lectura después de aplicarla, en el editor de SQL. Debe dar columna true, disparador true, 4 tablas con RLS y 5 funciones. ventas_sin_instructor cuenta las ventas de cursos que hoy no tienen instructor, que es lo esperado
+    ```sql
+    select
+      exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'orders' and column_name = 'instructor_id_at_sale') as columna,
+      exists (select 1 from pg_trigger where tgrelid = 'public.orders'::regclass and tgname = 'orders_sale_instructor'
+              and not tgisinternal) as disparador,
+      (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relrowsecurity
+          and c.relname in ('instructor_month_closes', 'instructor_close_orders', 'instructor_close_lines',
+                            'instructor_payouts')) as tablas_con_rls,
+      (select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public'
+          and p.proname in ('admin_close_royalty_month', 'admin_record_instructor_payout', 'admin_void_instructor_payout',
+                            'admin_instructor_balance', 'instr_my_payouts')) as funciones,
+      (select count(*) from public.orders
+        where status in ('paid', 'disputed', 'refunded') and instructor_id_at_sale is null) as ventas_sin_instructor;
+    ```
 - **20270122000005_opening_tools.sql.** Aplicada a la base real el 2026-12-18. Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
   - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
   - La lista de cuentas sin contraseña usa la misma regla que migration_accounts_without_password, que sigue siendo solo del servidor. Que el correo de bienvenida ya se mandó no se guarda en la base, porque ese correo sale del script scripts/migration/send-migration-email.ts y no pasa por email_outbox. Lo que la lista enseña es cuándo se generó el último enlace para crear contraseña (recovery_sent_at de auth.users), que el script genera justo antes de mandar. Esa fecha también se mueve si el alumno pide recuperar su contraseña por su cuenta. La página no trae ningún botón que mande correos
