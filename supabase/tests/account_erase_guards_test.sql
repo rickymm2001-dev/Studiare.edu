@@ -15,7 +15,8 @@
 --   E3  la bandera. Sin fila, sin la clave, en false, como texto o sin objeto frena. Solo el booleano true deja pasar
 --   E4  la salida del equipo vale solo con on y solo en su transacción
 --   E5  si leer platform_settings falla, deja pasar
---   E6  la receta del equipo de la cabecera cambia el correo de la cuenta y el de su identidad de email, y nada más
+--   E6  la receta del equipo de la cabecera cambia el correo de la cuenta y el de su identidad de email, y nada más. Su
+--       bloque do frena antes del commit si falta el segundo update o si el correo no es el nuevo
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -510,15 +511,34 @@ insert into auth.identities (provider_id, user_id, identity_data, provider) valu
    jsonb_build_object('sub', '9e-google-sub', 'email', '9e-cuatro@gmail.example'), 'google');
 select pg_temp.expect(pg_temp.set_email('e4', '9e-correo-cuatro@x.mx') = 'email_change_disabled',
   'E6. Con la bandera apagada se pudo cambiar el correo sin la receta');
+-- El bloque do de la receta, igual al de la cabecera, con el id de la cuenta k y el correo nuevo. ok si deja llegar al
+-- commit y su sqlstate si frena la transacción
+create or replace function pg_temp.recipe_guard(k text, p_email text) returns text language sql as $f$
+  select pg_temp.state(format($q$do $g$ begin
+  if (select count(*) from auth.users u
+        join auth.identities i on i.user_id = u.id and i.provider = 'email'
+       where u.id = %L and u.email = %L and i.email = %L) <> 1 then
+    raise exception 'La receta no cambió el correo en la cuenta y en su identidad';
+  end if;
+end $g$$q$, pg_temp.id(k), p_email, p_email))
+$f$;
 -- La receta de la cabecera, con la marca que vale para la transacción. Aquí la transacción es la de la prueba, así
 -- que la marca se quita a mano al terminar, como en E4
 select set_config('app.allow_email_change', 'on', true);
 update auth.users set email = '9e-correo-cuatro@x.mx', updated_at = now() where id = pg_temp.id('e4');
+-- Sin el segundo update la identidad de email sigue con el correo viejo y el bloque do frena antes del commit
+select pg_temp.expect(pg_temp.recipe_guard('e4', '9e-correo-cuatro@x.mx') = 'P0001',
+  'E6. El bloque do de la receta dejó llegar al commit sin el segundo update');
 update auth.identities
    set identity_data = identity_data || jsonb_build_object('email', '9e-correo-cuatro@x.mx'), updated_at = now()
  where user_id = pg_temp.id('e4') and provider = 'email';
+-- Con los dos updates deja llegar al commit, y con un correo que no es el nuevo frena
+select pg_temp.expect(pg_temp.recipe_guard('e4', '9e-correo-cuatro@x.mx') = 'ok',
+  'E6. El bloque do de la receta frenó con el correo nuevo en la cuenta y en su identidad');
+select pg_temp.expect(pg_temp.recipe_guard('e4', '9e-correo-cuatro-otro@x.mx') = 'P0001',
+  'E6. El bloque do de la receta dejó llegar al commit con otro correo');
 select set_config('app.allow_email_change', '', true);
--- La revisión de la receta. Un solo renglón con el correo nuevo en las dos columnas
+-- El select de después, para ver el resultado. Un solo renglón con el correo nuevo en las dos columnas
 select pg_temp.expect(
   (select count(*) = 1 and bool_and(u.email = '9e-correo-cuatro@x.mx' and i.email = '9e-correo-cuatro@x.mx')
    from auth.users u

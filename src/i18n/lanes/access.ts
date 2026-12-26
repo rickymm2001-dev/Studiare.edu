@@ -290,9 +290,13 @@ export const accessLaneText = {
   // Eliminar mi cuenta en Configuración (20270209000001_account_erase_guards.sql). Lo que frena sin borrar nada, el
   // enlace al contacto de Ayuda que va debajo del aviso y el de los planes, que solo sale con los planes prendidos. Con
   // compras no se promete cerrar la cuenta, porque hoy nadie del equipo puede (admin_delete_user la frena igual). Un
-  // pago en curso que se paga en lugar de vencer pasa a has_purchases
+  // pago en curso que se paga en lugar de vencer pasa a has_purchases. active_subscription es el de FR002 con los planes
+  // prendidos, cuando el freno puede ser un plan que el alumno cancela en Mis compras o una suscripción vieja que cancela
+  // el equipo. Un plan cancelado al final del periodo ya no frena, por eso plansNotice dice que se pierde lo que quede
   accountErase: {
     errors: {
+      active_subscription:
+        'Tu cuenta tiene un plan o un cobro automático con tarjeta sin cancelar. Cancélalo en Mis compras, o escríbenos desde Ayuda si no lo ves ahí, y después podrás eliminar tu cuenta. No se borró nada.',
       has_purchases:
         'Tu cuenta tiene compras y la ley pide conservar su registro, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda y te decimos qué pasa con tus datos. No se borró nada.',
       open_order:
@@ -300,6 +304,6 @@ export const accessLaneText = {
     },
     helpAction: 'Ir a Ayuda',
     plansNotice:
-      'Si pagas un plan con tarjeta, cancélalo antes en Mis compras, porque eliminar la cuenta no detiene los cobros.',
+      'Si pagas un plan con tarjeta, cancélalo antes en Mis compras, porque eliminar la cuenta no detiene los cobros. Si ya lo cancelaste, al eliminar tu cuenta pierdes lo que quede del periodo que pagaste.',
   },
 } as const;

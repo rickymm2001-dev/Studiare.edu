@@ -277,16 +277,21 @@ describe('Eliminar mi cuenta', () => {
     expect(screen.queryByText(t.settings.accountDeleteTitle)).not.toBeInTheDocument();
   });
 
-  it('avisa que se pierde el acceso recibido sin compra, sin prometer quitar compras ni hablar de plan o referidos', () => {
+  it('avisa que se pierde lo que no se compró aquí, con lo trasladado de studiare.mx, sin hablar de plan o referidos', () => {
     link();
     const { loadCloud, wipeLocal, onDone } = setup();
     render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
     const warning = screen.getByText(t.settings.accountDeleteDescription);
     expect(warning).toBeInTheDocument();
-    // Una cuenta con compras no se elimina desde aquí (20270209000001), así que el aviso no dice que se van
-    expect(warning.textContent).toMatch(/cursos que recibiste sin comprarlos, lo pierdes/);
-    expect(warning.textContent).not.toMatch(/tus compras|que compraste/);
+    // Una cuenta con compras en esta plataforma no se elimina desde aquí (20270209000001). Lo trasladado de studiare.mx
+    // no tiene orden, así que la base no lo frena y el aviso tiene que decir que se pierde
+    expect(warning.textContent).toMatch(
+      /Pierdes el acceso a los cursos que no compraste en esta plataforma, como los que trasladamos de studiare\.mx/,
+    );
+    expect(warning.textContent).not.toMatch(/tus compras/);
     expect(warning.textContent).not.toMatch(/tu plan|referidos/);
+    // El freno de las compras es solo para lo comprado en esta plataforma
+    expect(t.settings.accountDeletePayments).toMatch(/Si compraste un curso en esta plataforma/);
     // Ni el aviso de pagos ni el freno de las compras prometen cerrar la cuenta
     expect(t.settings.accountDeletePayments).not.toMatch(/cerrarla/);
     expect(t.lanes.access.accountErase.errors.has_purchases).not.toMatch(/cerrar/);
@@ -408,6 +413,34 @@ describe('Eliminar mi cuenta', () => {
     writeStoredFlags({ coursePlans: true });
     renderAccountCard({ loadCloud, wipeLocal, onDone });
     expect(screen.getByText(t.lanes.access.accountErase.plansNotice)).toBeInTheDocument();
+    // Un plan cancelado al final del periodo ya no frena (G7 de account_erase_guards_test.sql), así que se avisa
+    expect(t.lanes.access.accountErase.plansNotice).toMatch(
+      /Si ya lo cancelaste, al eliminar tu cuenta pierdes lo que quede del periodo que pagaste/,
+    );
+  });
+
+  it('con los planes prendidos, el freno de un cobro automático manda a cancelarlo en Mis compras', async () => {
+    link();
+    writeStoredFlags({ coursePlans: true });
+    const user = userEvent.setup();
+    const { loadCloud, wipeLocal, onDone, storage } = setup(
+      { error: null },
+      { data: 'active_subscription', error: null },
+    );
+    givePhoto(storage);
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
+    await confirmAccountDelete(user);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(t.lanes.access.accountErase.errors.active_subscription);
+    expect(alert.textContent).toMatch(/Cancélalo en Mis compras, o escríbenos desde Ayuda/);
+    expect(alert.textContent).not.toBe(t.settings.eraseErrors.active_subscription);
+    expect(
+      screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
+    ).toHaveAttribute('href', shellNavText.paths.helpContact);
+    expect(storage.objects.has(PHOTO)).toBe(true);
+    expect(wipeLocal).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it('el dueño no puede eliminarse y no se borra nada', async () => {

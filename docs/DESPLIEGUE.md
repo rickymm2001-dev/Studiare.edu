@@ -692,7 +692,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 14 | 20270203000005_default_privileges | Todas las de arriba |
 | 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
-| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta. La página funciona antes y después, porque sin my_account_delete_blocker sigue como antes. Desde que se aplica, el correo de un alumno solo se corrige con la receta de abajo |
+| 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta. La página funciona antes y después, porque sin my_account_delete_blocker sigue como antes. Desde que se aplica, el correo de un alumno se corrige con la receta de abajo (o con la salida de la bandera) |
 | 18 | 20270209000002_instructor_panel_closing | El paso 2. Trae todos sus permisos escritos. Va antes que la página |
 | 19 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento solo si course_expiry_emails sigue apagado, y apagado no encola nada |
 | 20 | 20270209000004_video_youtube_fallback | Nada. Trae todos sus permisos escritos |
@@ -713,21 +713,33 @@ update auth.users set email = '<correo nuevo>', updated_at = now() where id = '<
 update auth.identities
    set identity_data = identity_data || jsonb_build_object('email', '<correo nuevo>'), updated_at = now()
  where user_id = '<id de la cuenta>' and provider = 'email';
-select u.email, i.email as identidad from auth.users u
-  left join auth.identities i on i.user_id = u.id and i.provider = 'email'
- where u.id = '<id de la cuenta>';
+do $$ begin
+  if (select count(*) from auth.users u
+        join auth.identities i on i.user_id = u.id and i.provider = 'email'
+       where u.id = '<id de la cuenta>' and u.email = '<correo nuevo>' and i.email = '<correo nuevo>') <> 1 then
+    raise exception 'La receta no cambió el correo en la cuenta y en su identidad';
+  end if;
+end $$;
 commit;
 ```
 
-- La revisión antes del commit debe dar un solo renglón con el correo nuevo en las dos columnas. Si no, se corre rollback en lugar de commit
+- El SQL Editor corre todo el texto en una sola petición, commit incluido, y cada Run es otra petición. No se puede dejar la transacción abierta para revisarla a mano y luego decidir entre commit y rollback. Por eso la revisión es el bloque do, antes del commit. Si la cuenta y su identidad de email no quedaron con el correo nuevo, frena la transacción, el commit no la guarda y no cambia nada
+- Para ver el resultado, después y en otro Run
+
+```sql
+select u.email, i.email as identidad from auth.users u
+  left join auth.identities i on i.user_id = u.id and i.provider = 'email'
+ where u.id = '<id de la cuenta>';
+```
+
 - El segundo update es el que importa. La identidad de email guarda su propia copia del correo en identity_data, y su columna email sale de ahí. Un update solo de auth.users la deja con el correo viejo, cosa que un cambio de correo de verdad de Supabase Auth sí corrige
 - No manda ningún correo, ni al viejo ni al nuevo, y no pide confirmar. email_confirmed_at se queda como está. Antes de correrla, el equipo confirma que el correo nuevo es del alumno, por ejemplo con un mensaje que llegue desde esa dirección
 - Si otra cuenta ya usa el correo nuevo, el primer update falla y no cambia nada
 - La marca app.allow_email_change vale solo para esa transacción y nadie la pone desde la API
 - Es para cuentas que entran con correo. Una cuenta que entra con Google no tiene identidad de email y su correo lo da Google, así que no se corrige así
 - El cliente de Stripe, las invitaciones y la atribución se quedan con el correo viejo, igual que con la bandera prendida (src/features/admin/settings/flagCatalog.ts)
-- La otra salida es prender accountEmailChange un momento, cambiar el correo con la Admin API de Supabase Auth y apagarla otra vez. Mientras está prendida cualquier alumno puede cambiar su correo desde la app, así que se recomienda la receta. Después de cualquiera de las dos se corre la misma revisión
-- La receta vive también en la cabecera de la migración y la prueba E6 de supabase/tests/account_erase_guards_test.sql la corre tal cual
+- La otra salida es prender accountEmailChange un momento, cambiar el correo con la Admin API de Supabase Auth y apagarla otra vez. Mientras está prendida cualquier alumno puede cambiar su correo desde la app, así que se recomienda la receta. Después de cualquiera de las dos se corre el select de arriba para ver el resultado
+- La receta vive también en la cabecera de la migración y la prueba E6 de supabase/tests/account_erase_guards_test.sql la corre tal cual, con el bloque do que frena si falta el segundo update
 
 ### El camino en dos pasadas
 

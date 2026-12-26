@@ -58,11 +58,21 @@
 --       update auth.identities
 --          set identity_data = identity_data || jsonb_build_object('email', '<correo nuevo>'), updated_at = now()
 --        where user_id = '<id de la cuenta>' and provider = 'email';
+--       do $$ begin
+--         if (select count(*) from auth.users u
+--               join auth.identities i on i.user_id = u.id and i.provider = 'email'
+--              where u.id = '<id de la cuenta>' and u.email = '<correo nuevo>' and i.email = '<correo nuevo>') <> 1 then
+--           raise exception 'La receta no cambió el correo en la cuenta y en su identidad';
+--         end if;
+--       end $$;
+--       commit;
+--     El editor SQL corre todo el texto en una sola petición, commit incluido, y cada Run es otra petición, así que no se
+--     puede dejar la transacción abierta para revisarla y decidir. El bloque do es la revisión antes del commit. Si la
+--     cuenta y su identidad de email no quedaron con el correo nuevo, frena la transacción, el commit no la guarda y no
+--     cambia nada. Para ver el resultado, después y en otro Run
 --       select u.email, i.email as identidad from auth.users u
 --         left join auth.identities i on i.user_id = u.id and i.provider = 'email'
 --        where u.id = '<id de la cuenta>';
---       commit;
---     La revisión antes del commit debe dar un solo renglón con el correo nuevo en las dos columnas. Si no, rollback
 --     La marca vale solo para esa transacción. Nadie la pone desde la API
 --     La identidad de email guarda su propia copia del correo (identity_data y su columna email, que sale de ahí). Sin el
 --     segundo update se queda con el viejo, que es lo que GoTrue sí cambia en un cambio de correo de verdad
@@ -73,7 +83,7 @@
 --     Google, así que no se corrige así
 --     La otra salida es prender accountEmailChange un momento, cambiar el correo con la Admin API de Supabase Auth y
 --     apagarla otra vez. Mientras está prendida cualquier alumno puede cambiar su correo desde la app, así que se prefiere
---     la receta de arriba. Después de cualquiera de las dos se corre la misma revisión
+--     la receta de arriba. Después de cualquiera de las dos se corre el select de arriba para ver el resultado
 --     docs/DESPLIEGUE.md repite la receta
 --
 -- Lo que no hace
@@ -83,6 +93,9 @@
 --   - No mira public.payments, los cobros de los planes del ENARM (paid, needs_refund o refunded). Esos se siguen yendo con
 --     la cuenta, como antes, y billing_plans_test y billing_portal_test eliminan cuentas que los tienen. El panel sí los
 --     frena. Queda anotado para cuando vuelva el ENARM
+--   - No mira access_grants. Lo que se trasladó de studiare.mx (source migration, sin orden ni compra del carrito) no
+--     frena y se va con la cuenta, igual que el acceso que dio el equipo. El aviso de la app lo dice
+--     (accountDeleteDescription). Frenarlo también en el servidor queda a decisión de Ricardo
 --
 -- Lo que hay que saber
 --   - supabase/manual/pagos-b10.sql trae esta misma delete_my_account, porque la herramienta de despliegue exige que un

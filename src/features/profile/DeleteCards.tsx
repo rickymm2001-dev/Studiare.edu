@@ -86,11 +86,16 @@ function Panel({ id, title, description, children }: PanelProps) {
 
 const eraseText = t.lanes.access.accountErase;
 
-/** El aviso de cada falla. Las de las compras viven con los textos de la cuenta */
+/**
+ * El aviso de cada falla. Las de las compras viven con los textos de la cuenta. Con los planes prendidos, el cobro
+ * automático que frena puede ser un plan, que se cancela en Mis compras, así que su aviso también vive ahí
+ */
 function eraseMessage(reason: DeleteFailure): string {
-  return reason === 'has_purchases' || reason === 'open_order'
-    ? eraseText.errors[reason]
-    : t.settings.eraseErrors[reason];
+  if (reason === 'has_purchases' || reason === 'open_order') return eraseText.errors[reason];
+  if (reason === 'active_subscription' && isPregradoBuild() && isFeatureEnabled('coursePlans')) {
+    return eraseText.errors.active_subscription;
+  }
+  return t.settings.eraseErrors[reason];
 }
 
 /** Las fallas que se resuelven escribiendo al equipo. Ayuda solo existe en pregrado */
