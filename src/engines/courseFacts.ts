@@ -78,11 +78,14 @@ const toCents = (mxn: number): number => Math.round(mxn * 100);
 /**
  * Cómo sale un paquete frente a sus partes. Separa dos casos que no son lo mismo
  * - unavailable. No hay comparación pareja, porque el paquete no se vende, no hay partes o alguna parte no se vende suelta
- * - none. Sí hay comparación y el paquete no sale más barato. Comprar por partes cuesta lo mismo o menos
+ * - none. Sí hay comparación y el paquete no sale más barato. Comprar por partes cuesta lo mismo (partsCheaper false) o
+ *   menos (partsCheaper true)
  * - saving. El paquete sale más barato que sus partes
  */
 export type BundleComparison =
-  { kind: 'unavailable' } | { kind: 'none' } | { kind: 'saving'; saving: BundleSaving };
+  | { kind: 'unavailable' }
+  | { kind: 'none'; partsCheaper: boolean }
+  | { kind: 'saving'; saving: BundleSaving };
 
 /** Compara un paquete con sus partes. Suma en centavos */
 export function compareBundle(
@@ -101,7 +104,7 @@ export function compareBundle(
     separate += toCents(part);
   }
   const saved = separate - toCents(bundleMxn);
-  if (saved <= 0) return { kind: 'none' };
+  if (saved <= 0) return { kind: 'none', partsCheaper: saved < 0 };
   return {
     kind: 'saving',
     saving: {
@@ -151,11 +154,12 @@ export interface CourseSaving extends BundleSaving {
  * Que una clase no se venda suelta no es lo mismo que no haya ahorro. Si las clases sí se venden todas y juntas salen
  * igual o más baratas que el curso, no hay ahorro que decir, aunque las unidades salgan más caras. Antes ese caso caía
  * a la comparación por unidades y la ficha prometía un ahorro que el alumno no tenía, porque comprar clase por clase le
- * salía más barato. Lo mismo al revés. Si las unidades se venden todas y salen igual o más baratas, tampoco se dice
- * nada frente a las clases.
+ * salía más barato. Al revés solo pesa si las unidades salen más baratas que el curso. Entonces tampoco se dice nada
+ * frente a las clases, porque comprar por unidades le sale mejor. Si las unidades cuestan justo lo mismo que el curso
+ * (un curso de una sola unidad, por ejemplo) el ahorro frente a las clases sigue siendo cierto y se dice.
  *
- * null si ninguna de las dos comparaciones se puede hacer pareja o si el curso no sale más barato que alguna forma de
- * comprarlo por partes que sí existe
+ * null si ninguna de las dos comparaciones se puede hacer pareja, si el curso no sale más barato que las clases que sí
+ * se venden todas o si las unidades salen más baratas que el curso
  */
 export function courseSaving(subject: CourseSavingShape): CourseSaving | null {
   if (!subject.offer) return null;
@@ -172,7 +176,8 @@ export function courseSaving(subject: CourseSavingShape): CourseSaving | null {
     price,
     units.map((block) => block.offer?.priceMxn ?? null),
   );
-  if (byLesson.kind === 'none' || byUnit.kind === 'none') return null;
+  if (byLesson.kind === 'none') return null;
+  if (byUnit.kind === 'none' && byUnit.partsCheaper) return null;
   if (byLesson.kind === 'saving') return { ...byLesson.saving, basis: 'lessons' };
   if (byUnit.kind === 'saving') return { ...byUnit.saving, basis: 'units' };
   return null;

@@ -12,7 +12,7 @@ const couponReasons = {
   expired: 'Ese cupón ya venció.',
   exhausted: 'Ese cupón ya se agotó.',
   user_limit: 'Ya usaste este cupón todas las veces que permite.',
-  not_applicable: 'Ese cupón no aplica a los cursos de tu carrito.',
+  not_applicable: 'Ese cupón no aplica a los productos de tu carrito.',
   too_many_attempts: 'Probaste muchos códigos seguidos. Espera una hora y vuelve a intentar.',
 } as const;
 
@@ -22,13 +22,14 @@ export const cartLaneText = {
   },
   screen: {
     title: 'Tu carrito',
-    description: 'Revisa tus cursos, aplica un cupón y paga todo en una sola compra.',
-    linesLabel: 'Cursos en tu carrito',
+    description: 'Revisa lo que llevas, aplica un cupón y paga todo en una sola compra.',
+    linesLabel: 'Productos en tu carrito',
     summaryLabel: 'Resumen de tu compra',
     loading: 'Calculando tu total',
     empty: {
       title: 'Tu carrito está vacío',
-      description: 'Agrega cursos desde el catálogo y págalos juntos, con un solo pago.',
+      description:
+        'Agrega clases, unidades o cursos desde el catálogo y págalos juntos, con un solo pago.',
       action: 'Ver cursos',
     },
     error: {
@@ -44,25 +45,26 @@ export const cartLaneText = {
     remove: 'Quitar',
     removeLabel: (title: string) => `Quitar ${title} del carrito`,
     removed: (title: string) => `Quitaste ${title} de tu carrito.`,
-    unknownCourse: 'Un curso de tu carrito',
+    unknownProduct: 'Un producto de tu carrito',
     kinds: { lesson: 'Clase', block: 'Curso', subject: 'Materia' },
     flags: {
-      already_owned: 'Ya tienes acceso a este curso. No se cobra y no entra en el total.',
-      unavailable: 'Este curso dejó de venderse. No entra en el total.',
-      no_price: 'Este curso todavía no tiene precio. No entra en el total.',
+      already_owned: 'Ya tienes acceso. No se cobra y no entra en el total.',
+      unavailable: 'Ya no está a la venta. No entra en el total.',
+      no_price: 'Todavía no tiene precio. No entra en el total.',
       cart_overlap:
-        'Se traslapa con otro curso de tu carrito y no entra en el total. Quítalo, o quita el otro para incluir este.',
+        'Se traslapa con otro producto de tu carrito y no entra en el total. Quítalo, o quita el otro para incluir este.',
     },
     flagsSummary: (count: number) =>
       count === 1
-        ? 'Un curso de tu carrito no entra en el total. Está señalado abajo.'
-        : `${String(count)} cursos de tu carrito no entran en el total. Están señalados abajo.`,
-    tooMany: (max: number) => `Tu carrito pasa de ${String(max)} cursos. Quita algunos para pagar.`,
+        ? 'Un producto de tu carrito no entra en el total. Está señalado abajo.'
+        : `${String(count)} productos de tu carrito no entran en el total. Están señalados abajo.`,
+    tooMany: (max: number) =>
+      `Tu carrito pasa de ${String(max)} productos. Quita algunos para pagar.`,
     minCharge: (min: string) =>
-      `El total mínimo de una compra es ${min}. Agrega otro curso o quita el cupón.`,
+      `El total mínimo de una compra es ${min}. Agrega otro producto o quita el cupón.`,
     minChargeCredits: (min: string) =>
-      `El total mínimo de una compra es ${min}. Usa tus créditos para cubrirla completa, agrega otro curso o quita el cupón.`,
-    invalid: 'No pudimos leer tu carrito. Quita los cursos y vuelve a agregarlos.',
+      `El total mínimo de una compra es ${min}. Usa tus créditos para cubrirla completa, agrega otro producto o quita el cupón.`,
+    invalid: 'No pudimos leer tu carrito. Quita los productos y vuelve a agregarlos.',
   },
   coupon: {
     label: 'Cupón de descuento',
@@ -81,7 +83,7 @@ export const cartLaneText = {
     usable: (usable: string, share: number) =>
       share >= 100
         ? `En esta compra puedes usar ${usable}. También los puedes juntar con un cupón.`
-        : `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % de lo que queda por pagar de cada curso, también con un cupón.`,
+        : `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % de lo que queda por pagar de cada producto, también con un cupón.`,
     // Cabían más y se frenaron. La pasarela no cobra montos tan chicos
     held: (min: string) =>
       `No caben más porque el pago mínimo es de ${min}. Cuando tus créditos alcancen para todo, no pagas nada.`,
@@ -90,7 +92,7 @@ export const cartLaneText = {
     // La regla de antes, mientras el servidor no tenga la nueva
     before: {
       usable: (usable: string, share: number) =>
-        `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % del precio de cada curso y no se juntan con un cupón.`,
+        `En esta compra puedes usar ${usable}. Cubren hasta el ${String(share)} % del precio de cada producto y no se juntan con un cupón.`,
       withCoupon: 'No se juntan con un cupón. Quita el cupón si prefieres usarlos.',
       notHere: 'En esta compra no se pueden usar, porque el total quedaría debajo del mínimo.',
     },
@@ -104,7 +106,7 @@ export const cartLaneText = {
     total: 'Total',
     // Lo del carrito puede ser una clase, una unidad o un curso, por eso se cuentan productos
     courses: (count: number) => (count === 1 ? '1 producto' : `${String(count)} productos`),
-    noDiscountChange: 'El descuento ya viene en el precio de cada curso.',
+    noDiscountChange: 'El descuento ya viene en el precio de cada producto.',
   },
   // Cuánto se ahorra y a cuántas clases equivale. La cuenta vive en src/features/cart/savings.ts
   savings: {
@@ -131,27 +133,29 @@ export const cartLaneText = {
     confirming: 'Confirmando tu compra',
     freeNote:
       'No tienes que pagar nada. Al confirmar se usan tus créditos y tu acceso se activa enseguida. Si pides una devolución, regresan tus créditos y no dinero.',
-    blocked: 'Quita los cursos señalados o resuelve el aviso para poder pagar.',
+    blocked: 'Quita los productos señalados o resuelve el aviso para poder pagar.',
     refundNote:
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
     accountNote:
-      'El acceso queda en la cuenta con la que pagas. Si el curso es para otra persona, entra con la suya.',
+      'El acceso queda en la cuenta con la que pagas. Si la compra es para otra persona, entra con la suya.',
     totalChanged: (total: string, button: string) =>
       `El total cambió a ${total}. Revísalo y vuelve a pulsar ${button}.`,
     failures: {
       invalid: 'No pudimos leer tu compra. Vuelve a intentarlo.',
       unauthorized: 'Inicia sesión para pagar.',
-      unavailable: 'Uno de tus cursos no está disponible por ahora. Lo señalamos en tu carrito.',
-      no_price: 'Uno de tus cursos todavía no tiene precio. Lo señalamos en tu carrito.',
-      already_owned: 'Ya tienes acceso a uno de tus cursos. Lo señalamos en tu carrito.',
+      unavailable: 'Uno de tus productos no está disponible por ahora. Lo señalamos en tu carrito.',
+      no_price: 'Uno de tus productos todavía no tiene precio. Lo señalamos en tu carrito.',
+      already_owned: 'Ya tienes acceso a uno de tus productos. Lo señalamos en tu carrito.',
       pending_overlap:
-        'Tienes un pago en espera de otra compra que incluye alguno de estos cursos. No abrimos otro para que no pagues dos veces. Revisa cómo va ese pago antes de intentarlo de nuevo.',
+        'Tienes un pago en espera de otra compra que incluye alguno de estos productos. No abrimos otro para que no pagues dos veces. Revisa cómo va ese pago antes de intentarlo de nuevo.',
       cart_overlap:
-        'Dos de tus cursos incluyen el mismo contenido. Quita uno de los dos para pagar.',
-      too_many_items: 'Tu carrito tiene más cursos de los que caben en una compra. Quita algunos.',
+        'Dos de tus productos incluyen el mismo contenido. Quita uno de los dos para pagar.',
+      too_many_items:
+        'Tu carrito tiene más productos de los que caben en una compra. Quita algunos.',
       method_limit: 'OXXO no acepta compras de este monto. Elige tarjeta o SPEI.',
-      min_charge: 'El total no llega al mínimo de una compra. Agrega otro curso o quita el cupón.',
+      min_charge:
+        'El total no llega al mínimo de una compra. Agrega otro producto o quita el cupón.',
       coupon_invalid: 'No pudimos aplicar el cupón.',
       price_changed: 'El total cambió. Revísalo y vuelve a intentarlo.',
       provider: 'No pudimos preparar tu pago. Intenta de nuevo en un momento.',
@@ -181,7 +185,7 @@ export const cartLaneText = {
   },
   // La pantalla de /compra/resultado cuando viene de una compra con carrito (?carrito=)
   result: {
-    itemsLabel: 'Cursos de esta compra',
+    itemsLabel: 'Productos de esta compra',
     itemActive: 'Acceso activo',
     itemWaiting: 'En espera del pago',
     itemRefunded: 'Devuelto',
@@ -194,8 +198,8 @@ export const cartLaneText = {
     couponLine: (code: string) => `Cupón ${code}`,
     creditsLine: 'Tus créditos',
     creditsBack: 'Los créditos que ibas a usar ya están de vuelta en tu saldo.',
-    paidBody: 'Tus cursos ya están activos.',
-    paidWaitingAccess: 'Estamos activando tus cursos. Esto tarda unos segundos.',
+    paidBody: 'Lo que compraste ya está activo.',
+    paidWaitingAccess: 'Estamos activando tu acceso. Esto tarda unos segundos.',
     // Una compra que quedó en 0 con cupón, créditos o los dos. No hubo ningún pago
     freeTitle: 'Tu compra quedó lista',
     freeBody: 'Tu acceso ya está activo.',

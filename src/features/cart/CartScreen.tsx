@@ -231,7 +231,7 @@ function CartBody({
         return {
           productId,
           title:
-            line?.title ?? q.titles.get(productId) ?? offer?.title ?? text.screen.unknownCourse,
+            line?.title ?? q.titles.get(productId) ?? offer?.title ?? text.screen.unknownProduct,
           quoted: line,
           flag,
           listMxn: guest ? (offer?.priceMxn ?? null) : null,
