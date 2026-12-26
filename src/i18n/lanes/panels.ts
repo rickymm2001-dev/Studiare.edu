@@ -487,6 +487,20 @@ export const panelsLaneText = {
           `${student}. Sale de los cobros por revisar sin devolver dinero y queda en la bitácora con tu motivo, «${note}». No se puede deshacer.`,
         confirm: 'Sí, descartar',
       },
+      // Rechazar una devolución. Aprobar y rechazar comparten la nota, así que se muestra la que se va a mandar
+      rejectRefund: {
+        title: '¿Rechazar esta solicitud?',
+        body: (student: string, title: string, note: string) =>
+          `${student}, por ${title}. Conserva su acceso y verá tu motivo, «${note}». Si te equivocas, la puedes reabrir desde Rechazadas recientes.`,
+        confirm: 'Sí, rechazar',
+      },
+      // Quitar una invitación del registro. Si el registro está cerrado, ese correo ya no podrá crear su cuenta
+      revokeInvitation: {
+        title: '¿Quitar esta invitación?',
+        body: (email: string) =>
+          `${email}. Mientras el registro esté cerrado ya no podrá crear su cuenta. Las cuentas que ya existen no cambian. Si te equivocas, invítalo otra vez.`,
+        confirm: 'Sí, quitar',
+      },
     },
     // Precios, la pantalla sencilla. Un curso a la vez, con el curso completo, sus unidades y sus clases
     prices: {

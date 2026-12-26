@@ -39,6 +39,10 @@ export const panelHomeText = {
       latest: 'Las más recientes',
       noName: 'Sin nombre',
       empty: 'Nadie ha creado su cuenta en los últimos 30 días.',
+      // Las cuentas que se cargaron del sitio anterior no son alumnos nuevos
+      migrated: (n: number) =>
+        `Sin contar ${plural(n, 'cuenta que se cargó', 'cuentas que se cargaron')} del sitio anterior`,
+      mayIncludeMigrated: 'Puede incluir cuentas que se cargaron del sitio anterior.',
       link: 'Ir a Personas',
     },
     top: {

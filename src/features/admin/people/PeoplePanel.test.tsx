@@ -150,6 +150,38 @@ describe('PeoplePanel. La tabla', () => {
     );
   });
 
+  it('filtra las cuentas suspendidas', async () => {
+    const w = fakeWorld();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    const filter = screen.getByLabelText(text.search.filterLabel);
+    expect(
+      within(filter).getByRole('option', { name: text.search.filters.suspended }),
+    ).toBeInTheDocument();
+    await user.selectOptions(filter, 'suspended');
+    expect(w.directory.list).toHaveBeenLastCalledWith({
+      query: '',
+      filter: 'suspended',
+      page: 0,
+      pageSize: 10,
+    });
+    expect(await nameButton()).toBeInTheDocument();
+  });
+
+  it('con el servidor de antes el filtro de suspendidas dice que llega después', async () => {
+    const w = fakeWorld();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    // La base de antes rechaza el filtro con 22023, que llega como invalid
+    w.directory.list.mockResolvedValueOnce({ ok: false, reason: 'invalid' });
+    await user.selectOptions(screen.getByLabelText(text.search.filterLabel), 'suspended');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(text.search.suspendedUnavailable);
+    expect(alert).not.toHaveTextContent(text.failures.invalid);
+  });
+
   it('sin resultados lo dice, y una falla trae su razón y Reintentar', async () => {
     const w = fakeWorld({ rows: [] });
     w.directory.list.mockResolvedValueOnce({ ok: false, reason: 'not_admin' });

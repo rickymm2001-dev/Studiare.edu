@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '@/i18n/es-MX';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { surveyAdminTexts } from '@/i18n/survey';
 import { appAddress } from './appAddress';
 import { InvitationsCard } from './InvitationsCard';
@@ -18,6 +19,7 @@ vi.mock('@/data/cloud/client', () => ({
 
 const text = t.accounts.admin.invitations;
 const invitation = surveyAdminTexts.invitation;
+const revokeConfirm = panelsLaneText.courseAdmin.confirms.revokeInvitation;
 
 /** Una nube con invitaciones en memoria y el interruptor del registro */
 function fakeServer(options: { open?: boolean; insertError?: { code: string } } = {}) {
@@ -100,10 +102,31 @@ describe('invitaciones', () => {
     expect(within(nuevo).getByText(text.pending)).toBeVisible();
 
     await typing.click(within(nuevo).getByRole('button', { name: text.revokeLabel('nuevo@x.mx') }));
+    // Quitar pide confirmarlo y hasta entonces no borra nada
+    const dialog = within(nuevo).getByRole('alertdialog', { name: revokeConfirm.title });
+    expect(dialog).toHaveTextContent(revokeConfirm.body('nuevo@x.mx'));
+    expect(server.calls.some((call) => call[1] === 'delete')).toBe(false);
+    await typing.click(within(dialog).getByRole('button', { name: revokeConfirm.confirm }));
     expect(await screen.findByText(text.revoked('nuevo@x.mx'))).toBeVisible();
+    expect(server.calls).toContainEqual(['signup_invitations', 'delete', 'nuevo@x.mx']);
     await waitFor(() => {
       expect(screen.queryByText('nuevo@x.mx')).toBeNull();
     });
+  });
+
+  it('cancelar la confirmación de quitar no borra la invitación', async () => {
+    const typing = userEvent.setup();
+    const server = fakeServer();
+    render(<InvitationsCard />);
+    const ana = (await screen.findByText('ana@x.mx')).closest('li') as HTMLElement;
+    await typing.click(within(ana).getByRole('button', { name: text.revokeLabel('ana@x.mx') }));
+    const dialog = within(ana).getByRole('alertdialog', { name: revokeConfirm.title });
+    await typing.click(
+      within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('ana@x.mx')).toBeVisible();
+    expect(server.calls.some((call) => call[1] === 'delete')).toBe(false);
   });
 
   it('un correo inválido o repetido lo dice sin llamar o con el rechazo de la base', async () => {

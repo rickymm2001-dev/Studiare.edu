@@ -420,9 +420,9 @@ Pruebas que lo cuidan (scripts/deploy)
 - **20270121000008_expired_access.sql.** Aplicada a la base real el 2026-12-18. Lo que pasa después de comprar. Agrega my_expired_access (los accesos propios a un curso, una unidad o una clase que ya vencieron o que se quitaron, con su fecha y un estado, sin el motivo guardado, y sin lo que hoy vuelve a estar cubierto por un acceso vigente), el tipo de correo course_access_expiring, el ajuste course_expiry_emails en platform_settings y enqueue_course_expiry_reminders. Solo agrega, no redefine nada y no lleva drop ni delete. Va al final de migrations de a2 y de la lista a2 de FROM_B10, con su comprobación (vencidos_creado, aviso_sembrado y la_api_encola_avisos) en el plan y en PREGRADO_CHECKS. Escrita y sin aplicar. Pide el sí de Ricardo
   - El orden entre publicar la página y aplicarla no importa. Sin la función, Mis cursos no muestra la sección Vencidos y todo lo demás sigue igual
   - Aplicarla no manda ni prepara ningún correo. El ajuste nace apagado (enabled en false) y la función no queda programada en Cron
-  - El aviso de vencimiento por correo son tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos
-    1. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Sin eso el correo queda en la cola como saltado por tipo desconocido
-    2. Programar el trabajo diario. NO está en ninguna migración. Se pega a mano en el editor de SQL, una vez
+  - El aviso de vencimiento por correo eran tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos. Hoy solo falta el 3
+    1. HECHO. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Se publicó el 2026-12-18 desde el commit d27512a7, con el sí de Ricardo, y esa versión ya la trae (PROGRESS.md, «Base real y funciones del servidor al día»). Sin ella el correo quedaría en la cola como saltado por tipo desconocido
+    2. Programar el trabajo diario. Desde 20270209000003_admin_closing.sql lo programa esa migración, con este mismo nombre y hora, solo si course_expiry_emails sigue apagado al aplicarla. Si ya está prendido no lo programa, lo dice con un aviso y se pega a mano en el editor de SQL con el sí de Ricardo en ese momento, porque desde el día siguiente salen correos. Antes de esa migración se pegaba a mano, una vez
 
        ```sql
        select cron.schedule(
@@ -432,7 +432,7 @@ Pruebas que lo cuidan (scripts/deploy)
        );
        ```
 
-    3. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
+    3. FALTA, con el sí de Ricardo. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
 
        ```sql
        update public.platform_settings
@@ -620,6 +620,12 @@ Pruebas que lo cuidan (scripts/deploy)
   - Lo primero que hace es revisar que la base tenga todo lo que usa. Si falta algo, falla diciendo qué y no instala nada
   - Orden. Va después de 20270202000001 y antes que la página. Está en a2 y también en deploy/video.json, justo después de 20270202000001, porque redefine settle_lesson_video, restore_lesson_video y sync_lesson_video_seconds y sin ella ese plan se detendría. El plan que llegue segundo la salta. No pide publicar ninguna Edge Function. Sin la migración la página funciona como hoy, sin el aviso del video nuevo en la transcripción
   - Lo que no hace. No edita ni borra intentos, inicios ni aperturas, y no cambia submit_quiz_attempt. Un cuestionario que ya estaba escondido antes de aplicarla no tiene hidden_at y sigue cerrado al alumno. Su archivo no lleva comprobación al final. Sus pruebas son supabase/tests/instructor_panel_closing_test.sql y video_swap_test.sql (W8 y W9)
+- **20270209000003_admin_closing.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Cierre del panel de Administración (g5-admin). Sin tablas nuevas y sin tocar datos
+  - admin_list_people suma el filtro suspended, las cuentas con una suspensión vigente. Misma firma y mismas columnas. Sin la migración, el filtro Suspendidas de Personas dice que llega con la próxima actualización del servidor
+  - admin_money_attention dice el total de la compra en un cobro repetido (duplicate_payment) de un carrito, en vez del precio de su primera orden hija. Misma firma. settle_course_checkout no se toca, porque el cobro repetido ya pasó la revisión del monto y lo que entró es el total
+  - admin_new_students, nueva, con sus permisos escritos. Los alumnos nuevos de Inicio sin las cuentas que se cargaron del sitio anterior, que se dicen aparte. Sin la migración, Inicio cuenta como antes con Personas y avisa que puede incluir esas cuentas
+  - Programa en Cron el trabajo correos-vencimiento-cursos, el paso 2 del aviso de vencimiento de 20270121000008. Mismo nombre, hora y llamada que el SQL de ese paso, así que si ya se pegó solo se reemplaza. No encola nada mientras course_expiry_emails siga con enabled en false. Si al aplicarla ya está prendido (el admin lo puede prender en Funciones y reglas), no programa el trabajo y lo dice con un aviso, porque desde el día siguiente saldrían correos a alumnos. En ese caso se programa a mano con el SQL del paso 2, con el sí de Ricardo en ese momento. Su comprobación lo dice en la tercera columna, que sale false cuando no lo programó por eso
+  - Orden. Va al final, después de 20270208000001. No pide publicar ninguna Edge Function. La página se puede publicar antes o después
 - **20270210000001_instructor_payouts.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El libro de pagos a instructores. Cada venta guarda el instructor que tenía el curso cuando se cobró, el admin cierra cada mes cuando termina, anota las transferencias que ya hizo y ve lo pendiente de cada instructor, y el instructor ve en Mis ventas lo que se le pagó y lo que falta. Está al final de migrations de a2, en la lista a2 de FROM_B10 y en la de las que se vuelven a correr en supabase/tests/lib/db.sh, sin comprobación al final. Su prueba es supabase/tests/instructor_payouts_test.sql
   - Qué agrega. La columna orders.instructor_id_at_sale, que llena el disparador orders_sale_instructor al pasar la orden de pendiente a pagada y que después no cambia, tampoco con una disputa ganada. Las órdenes cobradas de antes se llenan una sola vez, al agregar la columna, con el instructor que su curso tiene hoy y sin mover su updated_at. Cuatro tablas que solo se agregan, sin llave foránea a auth.users y cerradas a la API (instructor_month_closes, instructor_close_orders, instructor_close_lines e instructor_payouts). Las funciones admin_close_royalty_month, admin_record_instructor_payout, admin_void_instructor_payout, admin_instructor_balance e instr_my_payouts. Tres tipos nuevos en el CHECK de la bitácora, sumados sin reemplazar la lista
   - Qué redefine, con la misma firma. sales_course_rows y sales_tax_rows usan el instructor del momento de la venta. Si el curso no tenía, el primero con el que un cierre anotó esa venta y, si ningún cierre la ha anotado con instructor, el de hoy. admin_royalty_report agrupa los títulos igual que el dinero. admin_action_group manda todo lo que empieza con royalty_ al grupo Regalía. Si 20270111000001, 20270121000005 o 20270206000001 se vuelven a correr, después va esta
@@ -683,7 +689,8 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
 | 17 | 20270209000001_account_erase_guards | Nada. Trae todos sus permisos escritos. Si 20261022000002 o ejecutar-en-sql-editor.sql se vuelven a correr, después va esta |
 | 18 | 20270209000002_instructor_panel_closing | El paso 2. Trae todos sus permisos escritos. Va antes que la página |
-| 19 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
+| 19 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento solo si course_expiry_emails sigue apagado, y apagado no encola nada |
+| 20 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

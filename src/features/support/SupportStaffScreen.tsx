@@ -33,6 +33,35 @@ import { defaultCourseSupportApi } from './api';
 
 const text = supportLaneText.staff;
 
+/** Quién abre el panel. El instructor da el seguimiento de sus cursos y el admin lo prende o lo apaga en todos */
+export type StaffAudience = 'instructor' | 'admin';
+
+/**
+ * Los textos que cambian según quién lo abre. Lo demás del panel es igual para los dos. Los avisos de la sesión y del
+ * dispositivo sí le hablan de lo suyo a cualquiera de los dos
+ */
+type StaffVoice = Record<
+  | 'title'
+  | 'description'
+  | 'coursesLabel'
+  | 'noSubjects'
+  | 'turnedOn'
+  | 'turnedOff'
+  | 'offHint'
+  | 'noLiveNotice'
+  | 'saved'
+  | 'credentialHint'
+  | 'replyMin'
+  | 'serviceHours'
+  | 'liveUrlHint',
+  string
+> & { errors: { needs_whatsapp: string } };
+
+const voices: Record<StaffAudience, StaffVoice> = {
+  instructor: text,
+  admin: supportLaneText.staffAdmin,
+};
+
 export interface StaffSubject {
   id: string;
   title: string;
@@ -41,6 +70,8 @@ export interface StaffSubject {
 export interface SupportStaffScreenProps {
   loadSubjects: () => Promise<StaffSubject[] | null>;
   api?: CourseSupportApi;
+  /** El instructor si no se dice */
+  audience?: StaffAudience;
 }
 
 interface SubjectRow extends StaffSubject {
@@ -62,7 +93,9 @@ function Retry({ onRetry }: { onRetry: () => void }) {
 export function SupportStaffScreen({
   loadSubjects,
   api = defaultCourseSupportApi,
+  audience = 'instructor',
 }: SupportStaffScreenProps) {
+  const voice = voices[audience];
   const loadAll = useCallback(async (): Promise<SubjectRow[] | null> => {
     const subjects = await loadSubjects();
     if (subjects === null) return null;
@@ -85,7 +118,7 @@ export function SupportStaffScreen({
   if (state.status === 'loading') body = <LoadingState label={text.loading} />;
   else if (state.status === 'error' || state.value === null) body = <Retry onRetry={retry} />;
   else if (state.value.length === 0) {
-    body = <p className="m-0 text-sm text-fg-muted">{text.noSubjects}</p>;
+    body = <p className="m-0 text-sm text-fg-muted">{voice.noSubjects}</p>;
   } else {
     const rows = state.value.map((row) => ({ ...row, settings: saved[row.id] ?? row.settings }));
     const current = rows.find((row) => row.id === chosen) ?? rows[0];
@@ -94,6 +127,7 @@ export function SupportStaffScreen({
         <SupportCourseList
           rows={rows}
           current={current.id}
+          label={voice.coursesLabel}
           onPick={(id) => {
             if (id === current.id) return;
             // Con cambios sin guardar se pregunta antes. Sin cambios el curso se abre directo
@@ -108,6 +142,7 @@ export function SupportStaffScreen({
               subject={current}
               initial={current.settings}
               api={api}
+              voice={voice}
               onSaved={(settings) => {
                 setSaved((previous) => ({ ...previous, [current.id]: settings }));
               }}
@@ -131,7 +166,7 @@ export function SupportStaffScreen({
     ) : null;
   }
   return (
-    <Panel title={text.title} description={text.description}>
+    <Panel title={voice.title} description={voice.description}>
       {body}
     </Panel>
   );
@@ -146,15 +181,17 @@ function statusOf(settings: StaffSupportSettings | null): { text: string; tone: 
 function SupportCourseList({
   rows,
   current,
+  label,
   onPick,
 }: {
   rows: readonly SubjectRow[];
   current: string;
+  label: string;
   onPick: (id: string) => void;
 }) {
   return (
-    <nav aria-label={text.coursesLabel} className="flex min-w-0 flex-col gap-3">
-      <p className="m-0 text-xl font-semibold tracking-tight">{text.coursesLabel}</p>
+    <nav aria-label={label} className="flex min-w-0 flex-col gap-3">
+      <p className="m-0 text-xl font-semibold tracking-tight">{label}</p>
       <ul className="m-0 flex list-none gap-3 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {rows.map((row) => {
           const shown = statusOf(row.settings);
@@ -303,11 +340,13 @@ function SubjectSheet({
   subject,
   initial,
   api,
+  voice,
   onSaved,
 }: {
   subject: StaffSubject;
   initial: StaffSupportSettings;
   api: CourseSupportApi;
+  voice: StaffVoice;
   onSaved: (settings: StaffSupportSettings) => void;
 }) {
   // stored es lo que tiene la base; form, lo que el instructor está tecleando
@@ -325,7 +364,8 @@ function SubjectSheet({
     setNote(null);
   };
 
-  const errorOf = (reason: SaveSupportFailure) => text.errors[reason];
+  const errorOf = (reason: SaveSupportFailure) =>
+    reason === 'needs_whatsapp' ? voice.errors.needs_whatsapp : text.errors[reason];
 
   // El interruptor guarda lo que ya está en la base con el estado nuevo, sin llevarse lo que se esté tecleando
   const flip = async (active: boolean) => {
@@ -338,7 +378,7 @@ function SubjectSheet({
       setStored(next);
       setForm((previous) => ({ ...previous, active }));
       onSaved(next);
-      setSwitchNote({ ok: true, message: active ? text.turnedOn : text.turnedOff });
+      setSwitchNote({ ok: true, message: active ? voice.turnedOn : voice.turnedOff });
     } else {
       setSwitchNote({ ok: false, message: errorOf(result.reason) });
     }
@@ -357,7 +397,7 @@ function SubjectSheet({
     if (result.ok) {
       setStored(next);
       onSaved(next);
-      setNote({ ok: true, message: text.saved });
+      setNote({ ok: true, message: voice.saved });
     } else {
       setNote({ ok: false, message: errorOf(result.reason) });
     }
@@ -399,12 +439,12 @@ function SubjectSheet({
           </p>
         ) : null}
         {!stored.active && switchNote === null ? (
-          <p className="m-0 text-sm text-fg-muted">{text.offHint}</p>
+          <p className="m-0 text-sm text-fg-muted">{voice.offHint}</p>
         ) : null}
         {/* Prendido y sin enlace guardado, los alumnos solo ven el WhatsApp. Se dice aquí para que no lo descubra tarde */}
         {stored.active && stored.liveUrl === '' ? (
           <p role="note" className={cn('m-0 text-sm', statusTone.warn)}>
-            {text.noLiveNotice}
+            {voice.noLiveNotice}
           </p>
         ) : null}
 
@@ -430,7 +470,7 @@ function SubjectSheet({
               />
               <TextField
                 label={text.credential}
-                hint={text.credentialHint}
+                hint={voice.credentialHint}
                 value={form.instructorCredential}
                 maxLength={120}
                 onChange={(event) => {
@@ -439,7 +479,7 @@ function SubjectSheet({
               />
               <div className="grid grid-cols-2 gap-3">
                 <HoursField
-                  label={text.replyMin}
+                  label={voice.replyMin}
                   value={form.replyHoursMin}
                   onValue={(value) => {
                     set('replyHoursMin', value);
@@ -454,7 +494,7 @@ function SubjectSheet({
                 />
               </div>
               <TextField
-                label={text.serviceHours}
+                label={voice.serviceHours}
                 hint={text.serviceHoursHint}
                 value={form.serviceHours}
                 maxLength={60}
@@ -469,7 +509,7 @@ function SubjectSheet({
               <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
               <TextField
                 label={text.liveUrl}
-                hint={text.liveUrlHint}
+                hint={voice.liveUrlHint}
                 type="url"
                 placeholder="https://meet.google.com/abc-defg-hij"
                 value={form.liveUrl}

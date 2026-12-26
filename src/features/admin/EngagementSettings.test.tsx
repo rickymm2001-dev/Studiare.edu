@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Sección Correos y alertas de Plataforma (pantalla 25, B15). Sin la nube no se cambia nada. Con la nube lee
 // los interruptores y los conteos, prende y pausa, y manda el error de prueba. Todo se imita en memoria.
+import { FunctionsFetchError } from '@supabase/supabase-js';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -354,7 +355,37 @@ describe('Correos y alertas, error de prueba', () => {
     expect(await screen.findByText(text.alerts.server.forbidden)).toBeVisible();
   });
 
-  it('una función caída o sin desplegar se dice, sin lanzar', async () => {
+  it('sin monitoring-test publicada lo dice aparte, y la prueba del navegador sale igual', async () => {
+    const state = fakeCloud({
+      invoke: () =>
+        Promise.resolve({ data: null, error: { context: new Response('{}', { status: 404 }) } }),
+    });
+    const typing = userEvent.setup();
+    render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
+    await typing.click(await alertButton());
+    expect(await screen.findByText(text.alerts.server.not_deployed)).toBeVisible();
+    expect(screen.getByText(text.alerts.browser.sent)).toBeVisible();
+    expect(screen.queryByText(text.alerts.server.failed)).toBeNull();
+    expect(state.invoked).toEqual(['monitoring-test']);
+  });
+
+  it('sin ninguna respuesta de monitoring-test dice que puede faltar publicarla o la conexión', async () => {
+    fakeCloud({
+      invoke: () =>
+        Promise.resolve({
+          data: null,
+          error: new FunctionsFetchError(new TypeError('Failed to fetch')),
+        }),
+    });
+    const typing = userEvent.setup();
+    render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);
+    await typing.click(await alertButton());
+    expect(await screen.findByText(text.alerts.server.unreachable)).toBeVisible();
+    expect(screen.getByText(text.alerts.browser.sent)).toBeVisible();
+    expect(screen.queryByText(text.alerts.server.failed)).toBeNull();
+  });
+
+  it('una función caída se dice, sin lanzar', async () => {
     fakeCloud({ invoke: () => Promise.reject(new Error('sin red')) });
     const typing = userEvent.setup();
     render(<EngagementSettings sendBrowserTest={() => Promise.resolve('sent')} />);

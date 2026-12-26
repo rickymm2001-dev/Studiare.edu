@@ -489,6 +489,8 @@ function fakeClient(
   keys: string[],
   options: {
     failCreateAt?: number;
+    /** La marca de migración de la cuenta con este id falla */
+    failMarkFor?: string;
     blocks?: Record<string, (string | null)[]>;
     short?: boolean;
   } = {},
@@ -496,7 +498,9 @@ function fakeClient(
   const users = new Map<string, string>();
   const status = new Map<string, { confirmed: boolean; deleted: boolean }>();
   const grants = new Set<string>();
-  const calls = { create: 0, access: 0, find: 0 };
+  /** Las cuentas con su fila de llegó sola por la migración. Como user_attribution, se escribe una vez */
+  const marked = new Set<string>();
+  const calls = { create: 0, access: 0, find: 0, mark: 0 };
   let creates = 0;
   const client: ImportClient = {
     findUsers(emails) {
@@ -532,6 +536,15 @@ function fakeClient(
       users.set(email, `id-${users.size + 1}`);
       return Promise.resolve(users.get(email) ?? null);
     },
+    markMigrated(userId) {
+      calls.mark += 1;
+      if (options.failMarkFor === userId) {
+        return Promise.reject(Object.assign(new Error('rpc'), { code: '57014' }));
+      }
+      if (marked.has(userId)) return Promise.resolve(false);
+      marked.add(userId);
+      return Promise.resolve(true);
+    },
     importAccess(userId, requested) {
       calls.access += 1;
       if (options.short) return Promise.resolve([]);
@@ -545,7 +558,7 @@ function fakeClient(
       );
     },
   };
-  return { client, users, grants, calls, status };
+  return { client, users, grants, calls, status, marked };
 }
 
 function planKeys(plan: ImportPlan): string[] {
@@ -574,6 +587,40 @@ describe('carga real con un cliente simulado', () => {
     });
     expect(fake.users.size).toBe(6);
     expect(fake.grants.size).toBe(8);
+  });
+
+  it('marca cada cuenta cargada como llegada por la migración, también las que no traen compras', async () => {
+    const plan = fixturePlan();
+    expect(plan.accounts.some((account) => account.grants.length === 0)).toBe(true);
+    const fake = fakeClient(planKeys(plan));
+    await loadPlan(plan, fake.client);
+    expect(fake.marked).toEqual(new Set(fake.users.values()));
+    expect(fake.marked.size).toBe(plan.accounts.length);
+    // Repetir la carga no escribe otra atribución
+    const before = new Set(fake.marked);
+    const second = await loadPlan(plan, fake.client);
+    expect(second.failures).toEqual([]);
+    expect(fake.marked).toEqual(before);
+  });
+
+  it('si la marca de migración falla, la cuenta no recibe accesos en esa corrida y se repite', async () => {
+    const plan = fixturePlan();
+    const index = plan.accounts.findIndex((account) => account.grants.length > 0);
+    const fake = fakeClient(planKeys(plan), { failMarkFor: `id-${index + 1}` });
+    const cut = await loadPlan(plan, fake.client);
+    expect(cut.failures).toEqual([{ account: index + 1, step: 'attribution', code: '57014' }]);
+    expect([...fake.grants].some((grant) => grant.startsWith(`id-${index + 1}|`))).toBe(false);
+    expect(cut.mismatches).toEqual([]);
+    const rerun = await loadPlan(plan, {
+      ...fake.client,
+      markMigrated: (userId) => {
+        fake.marked.add(userId);
+        return Promise.resolve(true);
+      },
+    });
+    expect(rerun.failures).toEqual([]);
+    expect(fake.marked.has(`id-${index + 1}`)).toBe(true);
+    expect([...fake.grants].some((grant) => grant.startsWith(`id-${index + 1}|`))).toBe(true);
   });
 
   it('se puede retomar después de un corte sin duplicar', async () => {
@@ -662,8 +709,12 @@ describe('carga real con un cliente simulado', () => {
     expect(fake.calls.access).toBe(
       plan.accounts.slice(2).filter((x) => x.grants.length > 0).length,
     );
-    for (const id of ['id-previo-0', 'id-previo-1'])
+    for (const id of ['id-previo-0', 'id-previo-1']) {
       expect([...fake.grants].some((grant) => grant.startsWith(id))).toBe(false);
+      // Tampoco se marcan como migradas. Su correo no es de quien compró en el sitio anterior hasta que se confirme
+      expect(fake.marked.has(id)).toBe(false);
+    }
+    expect(fake.marked.has('id-previo-2')).toBe(true);
     expect(result.mismatches.join(' ')).toMatch(/sin accesos/);
     // La cuenta que ya estaba confirmada sí recibe sus accesos
     expect([...fake.grants].some((grant) => grant.startsWith('id-previo-2'))).toBe(

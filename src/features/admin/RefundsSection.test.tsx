@@ -26,6 +26,7 @@ const unfold = async (title: string) => {
 };
 const text = commerceLaneText.refunds.admin;
 const dismissConfirm = panelsLaneText.courseAdmin.confirms.dismissCharge;
+const rejectConfirm = panelsLaneText.courseAdmin.confirms.rejectRefund;
 const U = '11111111-1111-4111-8111-111111111111';
 
 const request = (patch: Partial<RefundQueueRow> = {}): RefundQueueRow => ({
@@ -220,6 +221,36 @@ describe('Admin, devoluciones de cursos', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Rechazar la solicitud de Ana por Mediastino' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: rejectConfirm.confirm }));
+    expect(await screen.findByText(text.rejectDone)).toBeInTheDocument();
+  });
+
+  it('rechazar pide confirmarlo con el alumno, el curso y la nota que se va a mandar', async () => {
+    const fake = api([request()]);
+    show(fake);
+    fireEvent.change(await screen.findByLabelText(text.noteLabel), {
+      target: { value: 'Ya vio casi todo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazar/ }));
+    const dialog = screen.getByRole('alertdialog', { name: rejectConfirm.title });
+    expect(dialog).toHaveTextContent(
+      rejectConfirm.body(text.student('Ana'), 'Mediastino', 'Ya vio casi todo'),
+    );
+    expect(fake.resolve).not.toHaveBeenCalled();
+    // Mientras confirma, la nota no cambia y Aprobar no se puede pulsar por error
+    expect(screen.getByLabelText(text.noteLabel)).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Aprobar/ })).toBeDisabled();
+    // Cancelar no manda nada
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fake.resolve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazar/ }));
+    fireEvent.click(screen.getByRole('button', { name: rejectConfirm.confirm }));
+    await waitFor(() => {
+      expect(fake.resolve).toHaveBeenCalledWith(U, 'reject', 'Ya vio casi todo');
+    });
     expect(await screen.findByText(text.rejectDone)).toBeInTheDocument();
   });
 

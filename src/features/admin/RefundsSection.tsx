@@ -42,6 +42,7 @@ import { useLoaded } from '@/features/store/useLoaded';
 
 const text = commerceLaneText.refunds.admin;
 const dismissText = panelsLaneText.courseAdmin.confirms.dismissCharge;
+const rejectText = panelsLaneText.courseAdmin.confirms.rejectRefund;
 const incidentText = panelsLaneText.courseAdmin.moneyIncidents;
 const money = (value: number) =>
   value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
@@ -245,11 +246,24 @@ function PendingRequest({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
+  // Rechazar pasa por una confirmación con la nota que se va a mandar, porque aprobar y rechazar comparten el campo
+  const [confirmingReject, setConfirmingReject] = useState(false);
   const needsNote = row.isException || row.manualReview;
   const title = row.title ?? commerceLaneText.refunds.untitled;
   const student = text.student(row.studentAlias);
+  const noteMissing = (decision: 'approve' | 'reject') =>
+    (decision === 'reject' || needsNote) && note.trim().length < 3;
+  const askReject = () => {
+    if (noteMissing('reject')) {
+      setIsError(true);
+      setMessage(text.noteRequired);
+      return;
+    }
+    setMessage(null);
+    setConfirmingReject(true);
+  };
   const decide = async (decision: 'approve' | 'reject') => {
-    if ((decision === 'reject' || needsNote) && note.trim().length < 3) {
+    if (noteMissing(decision)) {
       setIsError(true);
       setMessage(text.noteRequired);
       return;
@@ -257,6 +271,7 @@ function PendingRequest({
     setBusy(true);
     const result = await api.resolve(row.requestId, decision, note.trim());
     setBusy(false);
+    setConfirmingReject(false);
     const error = actionError(result);
     const done =
       decision === 'reject'
@@ -275,14 +290,27 @@ function PendingRequest({
         <TextAreaField
           label={text.noteLabel}
           value={note}
+          disabled={confirmingReject}
           onChange={(event) => {
             setNote(event.target.value);
           }}
           hint={needsNote ? text.noteRequired : undefined}
         />
+        {confirmingReject ? (
+          <ConfirmPanel
+            title={rejectText.title}
+            body={rejectText.body(student, title, note.trim())}
+            confirmLabel={rejectText.confirm}
+            busy={busy}
+            onConfirm={() => void decide('reject')}
+            onCancel={() => {
+              setConfirmingReject(false);
+            }}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={busy}
+            disabled={busy || confirmingReject}
             aria-label={text.approveFor(title, student)}
             onClick={() => void decide('approve')}
           >
@@ -290,9 +318,9 @@ function PendingRequest({
           </Button>
           <Button
             variant="danger"
-            disabled={busy}
+            disabled={busy || confirmingReject}
             aria-label={text.rejectFor(title, student)}
-            onClick={() => void decide('reject')}
+            onClick={askReject}
           >
             {text.reject}
           </Button>

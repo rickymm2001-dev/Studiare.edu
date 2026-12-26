@@ -23,6 +23,7 @@ import {
   newStudentsOf,
   pendingOf,
   readDeletionRequests,
+  readNewStudentsCard,
   topSellersOf,
   TOP_MIN_ORDERS,
   type AdminHomeReaders,
@@ -106,6 +107,51 @@ describe('cuentas de Inicio', () => {
       monthMore: true,
       weekMore: false,
     });
+  });
+
+  it('los alumnos nuevos salen de la base sin las migradas, y con la base de antes de Personas', async () => {
+    const counted = {
+      week: 1,
+      month: 3,
+      weekMigrated: 0,
+      monthMigrated: 120,
+      latest: [{ id: 'a', name: null, createdAt: daysAgo(1) }],
+    };
+    const listed = vi.fn(() =>
+      Promise.resolve({ ok: true as const, value: { rows: [student('a', 1)], total: 1 } }),
+    );
+    expect(
+      await readNewStudentsCard(() => Promise.resolve({ ok: true, value: counted }), listed, NOW),
+    ).toEqual({
+      ok: true,
+      value: {
+        week: 1,
+        month: 3,
+        weekMore: false,
+        monthMore: false,
+        latest: counted.latest,
+        migrated: { week: 0, month: 120 },
+      },
+    });
+    expect(listed).not.toHaveBeenCalled();
+    // Sin la función cuenta con Personas, que no sabe cuáles son migradas
+    const before = await readNewStudentsCard(
+      () => Promise.resolve({ ok: false, reason: 'unavailable' }),
+      listed,
+      NOW,
+    );
+    expect(before).toMatchObject({ ok: true, value: { week: 1, month: 1 } });
+    expect(before.ok && before.value.migrated).toBeUndefined();
+    // Una falla de la función se dice, no se cubre con el conteo de antes
+    listed.mockClear();
+    expect(
+      await readNewStudentsCard(
+        () => Promise.resolve({ ok: false, reason: 'failed' }),
+        listed,
+        NOW,
+      ),
+    ).toEqual({ ok: false });
+    expect(listed).not.toHaveBeenCalled();
   });
 
   it('lo más vendido junta por producto y deja fuera lo que no se pagó en el periodo', () => {
@@ -203,6 +249,27 @@ describe('AdminHomeSection', () => {
     expect(card(text.videos.title).getByText(text.videos.failed(1))).toBeVisible();
     expect(card(text.videos.title).getByText(text.videos.processing(2))).toBeVisible();
     expect(card(text.videos.title).queryByText(text.videos.review(0))).toBeNull();
+  });
+
+  it('alumnos nuevos dice aparte las cuentas migradas, y sin el dato que pueden ir dentro', async () => {
+    const students = { week: 1, month: 2, weekMore: false, monthMore: false, latest: [] };
+    show({ students: ok({ ...students, migrated: { week: 5, month: 120 } }) });
+    const box = () => card(text.students.title);
+    expect(await box().findByText(text.students.migrated(120))).toBeVisible();
+    expect(box().queryByText(text.students.mayIncludeMigrated)).toBeNull();
+    cleanup();
+    show({ students: ok({ ...students, migrated: { week: 0, month: 0 } }) });
+    expect(await box().findByText(text.students.month(2, false))).toBeVisible();
+    expect(box().queryByText(text.students.migrated(0))).toBeNull();
+    expect(box().queryByText(text.students.mayIncludeMigrated)).toBeNull();
+    cleanup();
+    show({ students: ok(students) });
+    expect(await box().findByText(text.students.mayIncludeMigrated)).toBeVisible();
+    cleanup();
+    // Sin alumnos nuevos, pero con cuentas cargadas en el mes
+    show({ students: ok({ ...students, week: 0, month: 0, migrated: { week: 0, month: 7 } }) });
+    expect(await box().findByText(text.students.empty)).toBeVisible();
+    expect(box().getByText(text.students.migrated(7))).toBeVisible();
   });
 
   it('con muy pocas compras lo más vendido sigue calibrando', async () => {

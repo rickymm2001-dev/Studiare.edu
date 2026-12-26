@@ -1145,7 +1145,7 @@ Pendientes que dejaron las revisiones
 - D1. La limpieza de archivos del cubo (sweep) solo corre cuando un instructor borra algo. El candado del último cuestionario quedó resuelto en P1
 - B1 y B2. Los nombres de los eventos de Stripe no se han verificado contra Stripe en modo prueba
 - A2 (despliegue). Sumar la función course-refund con verify_jwt y las migraciones 20261217000001 a 20261222000001. Subir a 24 horas la vigencia del código de correo de Supabase antes del correo de la migración, porque el enlace para crear contraseña vive lo que viva ese código
-- M2 carga real. Después de crear cada cuenta llamar a mark_arrived_alone con la razón migration, para que ningún alumno migrado quede atribuido a un promotor. E1 ya los trata como llegó solo si tienen un acceso de origen migración
+- M2 carga real. Después de crear cada cuenta llamar a mark_arrived_alone con la razón migration, para que ningún alumno migrado quede atribuido a un promotor. E1 ya los trata como llegó solo si tienen un acceso de origen migración. Resuelto el 2026-12-25 (g5-admin) en scripts/migration/load.ts, también para las cuentas sin compras, que sin esa marca contarían como alumnos nuevos en Inicio
 - E2 (comisiones). Sin comisión cuando la huella de la tarjeta o el correo de facturación coincide con quien invita. Las reversas cuelgan de on_course_order_reversed, que B2 llama una sola vez por orden revertida
 - D1 (panel de instructor). Los cuestionarios siguen el contrato de docs/CUESTIONARIOS.md
 - D2. Los precios de planes mensuales o anuales están bloqueados en el panel hasta validarlos contra Stripe. Los accesos que vienen de una compra no se quitan desde el panel, solo con una devolución

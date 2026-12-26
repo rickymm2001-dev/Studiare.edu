@@ -27,5 +27,5 @@ export function AdminSupportPanel() {
       }),
     [],
   );
-  return <SupportStaffScreen loadSubjects={loadSubjects} />;
+  return <SupportStaffScreen loadSubjects={loadSubjects} audience="admin" />;
 }

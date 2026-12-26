@@ -28,7 +28,10 @@ export const peopleLaneText = {
       instructor: 'Instructores',
       admin: 'Administradores',
       promoter: 'Promotores',
+      suspended: 'Suspendidas',
     },
+    suspendedUnavailable:
+      'El filtro de cuentas suspendidas llega con la próxima actualización del servidor. Mientras, la marca sale al abrir la ficha.',
     button: 'Buscar',
     searching: 'Buscando',
     none: 'No encontramos a nadie. Revisa el correo y que ya haya creado su cuenta.',
