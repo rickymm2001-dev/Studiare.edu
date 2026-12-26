@@ -35,6 +35,7 @@ import { ProgressBar } from '@/ui/components/progress-bar';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, Loaded, StatusActions } from './InstructorShared';
 import { LessonRemove } from './LessonRemove';
+import { LESSON_TITLE_MAX } from './lessonLimits';
 import { QuizSection } from './QuizSection';
 import {
   minutesToSeconds,
@@ -289,7 +290,7 @@ function LessonData({
         <TextField
           label={copy.titleLabel}
           value={title}
-          maxLength={120}
+          maxLength={LESSON_TITLE_MAX}
           onChange={(event) => {
             setTitle(event.target.value);
           }}

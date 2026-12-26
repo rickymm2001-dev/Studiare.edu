@@ -24,9 +24,12 @@ export function UnsavedScope({
   return <ScopeContext value={register}>{children}</ScopeContext>;
 }
 
-/** Junta los avisos de los formularios de adentro y pregunta una sola vez al cambiar de pantalla */
+/**
+ * Junta los avisos de los formularios de adentro y pregunta una sola vez al cambiar de pantalla. Si alguno trae su propio
+ * texto, como una subida de varias clases a medias, el aviso usa ese
+ */
 export function UnsavedChangesArea({ children }: { children: ReactNode }) {
-  const [dirty, register] = useRegistry();
+  const [dirty, register, own] = useRegistry();
   // El bloqueador solo existe en un router con datos, que es el de la app. Las pruebas que pintan una pantalla suelta en
   // otro router se quedan con el aviso del navegador
   const blockable = useContext(UNSAFE_DataRouterContext) !== null;
@@ -34,7 +37,7 @@ export function UnsavedChangesArea({ children }: { children: ReactNode }) {
     <UnsavedContext value={register}>
       {children}
       {blockable && dirty ? (
-        <UnsavedChangesGuard dirty text={text.unsaved} warnOnUnload={false} />
+        <UnsavedChangesGuard dirty text={own ?? text.unsaved} warnOnUnload={false} />
       ) : null}
     </UnsavedContext>
   );

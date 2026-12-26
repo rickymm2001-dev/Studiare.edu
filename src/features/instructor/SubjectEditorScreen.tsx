@@ -4,8 +4,8 @@
 // ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin. Una clase o una unidad
 // se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso, sola o
 // junto con otras que se eligen con sus casillas. Una unidad crea de una vez una clase por cada video que se elige y sube
-// sus videos (BulkLessonUpload). Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se envía de
-// una vez desde arriba
+// sus videos (BulkLessonUpload). Mientras sube, el renglón de esa clase no deja abrirla, moverla ni enviarla. Lo enviado a
+// aprobación se puede retirar, y todo lo que sigue en borrador se envía de una vez desde arriba
 import { ChevronDown } from 'lucide-react';
 import {
   useCallback,
@@ -48,6 +48,7 @@ import {
   StatusBadge,
 } from './InstructorShared';
 import { LessonEditor } from './LessonEditor';
+import { LESSON_TITLE_MAX } from './lessonLimits';
 import { MoveManyPanel, MovePanel, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
 import { submitDrafts, type DraftStep } from './submitDrafts';
@@ -127,11 +128,14 @@ type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
 type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
 type Withdraw = (kind: Kind, id: string) => void;
 type MoveLesson = (lessonId: string, unitId: string) => Promise<boolean>;
-/** Pasa varias clases a otra unidad. Devuelve cuántas pasaron */
+/** Pasa varias clases a otra unidad. Devuelve cuántas pasaron. onProgress dice cuántas ya se intentaron */
 type MoveLessons = (
   lessons: readonly { id: string; title: string }[],
   unitId: string,
+  onProgress?: (done: number) => void,
 ) => Promise<number>;
+/** Avisa qué clase de una unidad está subiendo su video desde Subir varias clases, o null */
+type BulkActive = (blockId: string, lessonId: string | null) => void;
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
 function focusOf(kind: Kind, id: string): HTMLElement | null {
@@ -142,13 +146,13 @@ function focusOf(kind: Kind, id: string): HTMLElement | null {
 /**
  * Lo que sigue en borrador, en el orden en que se puede enviar. Primero las clases de una unidad, luego la unidad, y al
  * final el curso, porque la base pide que una unidad tenga una clase enviada y un curso una unidad enviada. Lo pendiente,
- * lo publicado y lo escondido no entra
+ * lo publicado y lo escondido no entra, ni la clase cuyo video todavía sube desde Subir varias clases
  */
-function draftsOf(tree: SubjectTree): DraftStep[] {
+function draftsOf(tree: SubjectTree, uploading: ReadonlySet<string>): DraftStep[] {
   const steps: DraftStep[] = [];
   for (const block of tree.blocks) {
     for (const lesson of block.lessons) {
-      if (lesson.status === 'draft')
+      if (lesson.status === 'draft' && !uploading.has(lesson.id))
         steps.push({
           kind: 'lesson',
           id: lesson.id,
@@ -282,8 +286,19 @@ function SubjectBody({
     })();
   };
 
+  // La clase de cada unidad que está subiendo su video desde Subir varias clases. Puede haber una por unidad
+  const [bulkActive, setBulkActive] = useState<Readonly<Record<string, string>>>({});
+  const markBulkActive = useCallback<BulkActive>((blockId, lessonId) => {
+    setBulkActive((before) => {
+      if ((before[blockId] ?? null) === lessonId) return before;
+      const rest = Object.entries(before).filter(([key]) => key !== blockId);
+      return Object.fromEntries(lessonId === null ? rest : [...rest, [blockId, lessonId]]);
+    });
+  }, []);
+  const uploading = new Set(Object.values(bulkActive));
+
   // Enviar de una vez todo lo que sigue en borrador. Solo el instructor, porque el administrador publica directo
-  const drafts = needsApproval ? draftsOf(tree) : [];
+  const drafts = needsApproval ? draftsOf(tree, uploading) : [];
   const [askingAll, setAskingAll] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
   const submitAll = async () => {
@@ -353,12 +368,13 @@ function SubjectBody({
    * que la base rechaza no detiene a las demás. Al final sale un solo aviso con las que pasaron y, por cada motivo, las
    * que no. Si el servidor todavía no trae la función, lo dice claro y no sigue, porque con las demás pasaría lo mismo
    */
-  const moveLessons: MoveLessons = async (items, unitId) => {
+  const moveLessons: MoveLessons = async (items, unitId, onProgress) => {
     setBusy(true);
     const moved: string[] = [];
     const failed: { title: string; why: string }[] = [];
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const result = await api.moveLesson(item.id, unitId);
+      onProgress?.(index + 1);
       if (result.ok) {
         moved.push(item.title);
         continue;
@@ -467,6 +483,8 @@ function SubjectBody({
               units={units}
               moveLesson={moveLesson}
               moveLessons={moveLessons}
+              uploading={uploading}
+              onBulkActive={markBulkActive}
               onMove={(by) => {
                 const next = moved(blockIds, index, by);
                 if (next) void act(() => api.reorder('block', tree.id, next), text.moved);
@@ -594,6 +612,8 @@ function BlockItem({
   units,
   moveLesson,
   moveLessons,
+  uploading,
+  onBulkActive,
   onMove,
   onMoveTo,
 }: {
@@ -613,6 +633,9 @@ function BlockItem({
   units: readonly MoveUnit[];
   moveLesson: MoveLesson;
   moveLessons: MoveLessons;
+  /** Las clases cuyo video está subiendo desde Subir varias clases */
+  uploading: ReadonlySet<string>;
+  onBulkActive: BulkActive;
   onMove: (by: -1 | 1) => void;
   /** Lleva la unidad a cualquier posición del curso. true si quedó guardado */
   onMoveTo: (to: number) => Promise<boolean>;
@@ -661,7 +684,8 @@ function BlockItem({
   // El instructor cambia de unidad lo que nunca se ha publicado, igual que con una sola clase
   const unitFree = (lesson: TreeLesson) =>
     !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
-  const choosable = (lesson: TreeLesson) => unitFree(lesson) && !busyLessons.has(lesson.id);
+  const choosable = (lesson: TreeLesson) =>
+    unitFree(lesson) && !busyLessons.has(lesson.id) && !uploading.has(lesson.id);
   const choosableIds = block.lessons.filter(choosable).map((lesson) => lesson.id);
   const chosen = block.lessons.filter((lesson) => picked.includes(lesson.id) && choosable(lesson));
   const allChosen = choosableIds.every((lessonId) => picked.includes(lessonId));
@@ -670,14 +694,22 @@ function BlockItem({
     ...(block.lessons.some((lesson) => unitFree(lesson) && busyLessons.has(lesson.id))
       ? [text.moveMany.busyNote]
       : []),
+    ...(block.lessons.some((lesson) => uploading.has(lesson.id)) ? [text.moveMany.bulkNote] : []),
   ];
   const stopSelecting = () => {
     setSelecting(false);
     setPicked([]);
   };
+  // En cuál va mientras se mueven. Hasta que termina no se cierra el panel, porque cerrarlo no detendría las demás
+  const [movingMany, setMovingMany] = useState<{ done: number; total: number } | null>(null);
   const moveChosen = (unitId: string) => {
     const going = chosen.map((lesson) => ({ id: lesson.id, title: lesson.title }));
-    void moveLessons(going, unitId).then((count) => {
+    const total = going.length;
+    setMovingMany({ done: 0, total });
+    void moveLessons(going, unitId, (done) => {
+      setMovingMany({ done, total });
+    }).then((count) => {
+      setMovingMany(null);
       if (count === 0) return;
       stopSelecting();
       // El botón que tenía el foco se va con el panel
@@ -836,6 +868,7 @@ function BlockItem({
               units={units}
               unitId={block.id}
               onMoveUnit={(unitId) => moveLesson(lesson.id, unitId)}
+              bulkUploading={uploading.has(lesson.id)}
               selecting={selecting && canMoveMany}
               selected={picked.includes(lesson.id)}
               selectable={choosable(lesson)}
@@ -871,6 +904,7 @@ function BlockItem({
           units={others}
           notes={moveNotes}
           busy={busy}
+          progress={movingMany}
           onToggleAll={() => {
             setPicked(allChosen ? [] : choosableIds);
           }}
@@ -885,6 +919,7 @@ function BlockItem({
         accessibleButton={copy.newLessonFor(block.title)}
         startOpen={block.lessons.length === 0}
         busy={busy}
+        maxLength={LESSON_TITLE_MAX}
         onAdd={(value) => act(() => api.createLesson(block.id, value, '', null), copy.lessonAdded)}
       >
         {/* Vive dentro del formulario de la clase nueva. Sin su tipo, tocarlo mandaría el formulario y crearía una clase */}
@@ -920,6 +955,8 @@ function BlockItem({
             aria-expanded={selecting}
             aria-controls={selecting ? moveId : undefined}
             aria-label={text.moveMany.buttonFor(block.title)}
+            // Mientras se mueven no se cierra, porque cerrarlo no detendría las que faltan
+            disabled={movingMany !== null}
             onClick={() => {
               if (selecting) stopSelecting();
               else setSelecting(true);
@@ -935,8 +972,12 @@ function BlockItem({
             api={api}
             blockId={block.id}
             blockTitle={block.title}
+            existingTitles={block.lessons.map((lesson) => lesson.title)}
             onSettled={reload}
             onRunning={setBulkRunning}
+            onActive={(lessonId) => {
+              onBulkActive(block.id, lessonId);
+            }}
             onOpenLesson={openLesson}
           />
         </div>
@@ -970,6 +1011,7 @@ function LessonRow({
   units,
   unitId,
   onMoveUnit,
+  bulkUploading,
   selecting,
   selected,
   selectable,
@@ -994,6 +1036,11 @@ function LessonRow({
   units: readonly MoveUnit[];
   unitId: string;
   onMoveUnit: (unitId: string) => Promise<boolean>;
+  /**
+   * Su video se está subiendo desde Subir varias clases. Mientras tanto no se abre su editor, que ofrecería seguir esa
+   * misma subida, ni se mueve, se envía o se borra
+   */
+  bulkUploading: boolean;
   /** Se están eligiendo varias clases para moverlas. El renglón muestra su casilla */
   selecting: boolean;
   selected: boolean;
@@ -1063,7 +1110,9 @@ function LessonRow({
           <span className="flex min-w-0 flex-col">
             <span className="font-bold text-fg">{lesson.title}</span>
             <span className="text-sm text-fg-muted">
-              {copy.lessonMeta(lesson.assetCount, lesson.quizCount)}
+              {bulkUploading
+                ? text.bulkUpload.rowBusy
+                : copy.lessonMeta(lesson.assetCount, lesson.quizCount)}
             </span>
           </span>
         </button>
@@ -1073,7 +1122,7 @@ function LessonRow({
             only="status"
             what={lesson.title}
             status={lesson.status}
-            busy={busy}
+            busy={busy || bulkUploading}
             needsApproval={needsApproval}
             confirmHide={{
               title: text.hideLessonConfirmTitle,
@@ -1086,13 +1135,14 @@ function LessonRow({
             what={lesson.title}
             index={index}
             count={count}
-            busy={busy}
+            busy={busy || bulkUploading}
             onMove={onMove}
           />
           {canMove ? (
             <Button
               variant="ghost"
               size="sm"
+              disabled={bulkUploading}
               aria-expanded={moving}
               aria-label={text.move.lessonFor(lesson.title)}
               onClick={() => {
@@ -1104,7 +1154,7 @@ function LessonRow({
           ) : null}
         </div>
       </div>
-      {moving ? (
+      {moving && !bulkUploading ? (
         <MovePanel
           key={`${unitId}-${String(index)}`}
           label={text.move.lessonGroup(lesson.title)}
@@ -1131,7 +1181,9 @@ function LessonRow({
         />
       ) : null}
       <div id={bodyId} hidden={!open}>
-        {visited ? (
+        {bulkUploading ? (
+          <p className="text-sm text-fg-muted">{text.bulkUpload.rowBusyBody}</p>
+        ) : visited ? (
           <UnsavedScope onChange={reportBusy}>
             <LessonEditor
               api={api}
@@ -1160,6 +1212,7 @@ function AddForm({
   accessibleButton,
   startOpen,
   busy,
+  maxLength = 120,
   description,
   onAdd,
   children,
@@ -1170,6 +1223,8 @@ function AddForm({
   accessibleButton?: string;
   startOpen: boolean;
   busy: boolean;
+  /** El tope del nombre que pone la base. 120 para una unidad y LESSON_TITLE_MAX para una clase */
+  maxLength?: number;
   /** El campo de descripción, opcional de llenar. Sin esto solo se pide el nombre */
   description?: { label: string; hint: string };
   /** details llega vacío donde no se pide descripción */
@@ -1217,7 +1272,7 @@ function AddForm({
       aria-label={accessibleLabel}
       autoFocus={asked}
       value={title}
-      maxLength={120}
+      maxLength={maxLength}
       onChange={(event) => {
         setTitle(event.target.value);
       }}

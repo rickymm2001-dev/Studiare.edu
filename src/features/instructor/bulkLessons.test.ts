@@ -6,9 +6,10 @@ import {
   fileKey,
   fileProblemOf,
   lessonTitleOf,
-  LESSON_TITLE_MAX,
   sortByFileName,
+  titleKey,
 } from './bulkLessons';
+import { LESSON_TITLE_MAX } from './lessonLimits';
 
 /** Como los nombra Teams al bajar las grabaciones */
 const TEAMS = {
@@ -117,5 +118,13 @@ describe('qué no se puede subir', () => {
     const file = { name: '9. SNA.mp4', size: 10, lastModified: 5 };
     expect(fileKey(file)).toBe(fileKey({ ...file }));
     expect(fileKey(file)).not.toBe(fileKey({ ...file, lastModified: 6 }));
+  });
+});
+
+describe('una clase que ya existe', () => {
+  it('se reconoce aunque cambien las mayúsculas, los espacios o los acentos partidos', () => {
+    expect(titleKey('  Sistema  nervioso autónomo ')).toBe(titleKey('sistema nervioso AUTÓNOMO'));
+    expect(titleKey('Distribucio\u0301n del agua')).toBe(titleKey('Distribución del agua'));
+    expect(titleKey('SNA')).not.toBe(titleKey('SNC'));
   });
 });

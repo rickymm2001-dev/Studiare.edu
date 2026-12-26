@@ -9,6 +9,8 @@ export const fieldControl =
 export interface FieldShell {
   label: string;
   hint?: string;
+  /** Clases extra de la ayuda, por ejemplo para partir el nombre largo de un archivo que no trae espacios */
+  hintClassName?: string;
   error?: string | null;
   className?: string;
   /**
@@ -22,6 +24,7 @@ export function FieldShellView({
   id,
   label,
   hint,
+  hintClassName,
   error,
   className,
   labelHidden = false,
@@ -37,7 +40,7 @@ export function FieldShellView({
       </label>
       {children(describedBy)}
       {hint ? (
-        <p id={hintId} className="text-sm text-fg-muted">
+        <p id={hintId} className={cn('text-sm text-fg-muted', hintClassName)}>
           {hint}
         </p>
       ) : null}
@@ -53,6 +56,7 @@ export function FieldShellView({
 export function TextField({
   label,
   hint,
+  hintClassName,
   error,
   className,
   labelHidden = false,
@@ -64,6 +68,7 @@ export function TextField({
       id={id}
       label={label}
       hint={hint}
+      hintClassName={hintClassName}
       error={error}
       className={className}
       labelHidden={labelHidden}
@@ -84,13 +89,21 @@ export function TextField({
 export function TextAreaField({
   label,
   hint,
+  hintClassName,
   error,
   className,
   ...props
 }: FieldShell & Omit<ComponentProps<'textarea'>, 'className'>) {
   const id = useId();
   return (
-    <FieldShellView id={id} label={label} hint={hint} error={error} className={className}>
+    <FieldShellView
+      id={id}
+      label={label}
+      hint={hint}
+      hintClassName={hintClassName}
+      error={error}
+      className={className}
+    >
       {(describedBy) => (
         <textarea
           id={id}

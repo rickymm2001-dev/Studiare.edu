@@ -1,14 +1,23 @@
 // @vitest-environment jsdom
 // La tanda de Subir varias clases sin pantalla. Crea y sube en orden, una falla no detiene a las demás, se detiene cuando
-// las demás fallarían igual y cancelar deja la subida cortada para seguirla. jsdom es por el almacenamiento de la pestaña,
-// donde la subida recuerda lo que se cortó
+// las demás fallarían igual, sin conexión espera y vuelve a intentar, y cancelar deja la subida cortada para seguirla.
+// jsdom es por el almacenamiento de la pestaña, donde la subida recuerda lo que se cortó, y por el aviso de que volvió la red
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
-import { runBulkUpload, tallyOf, type BulkItem, type BulkRowState } from './bulkUpload';
+import {
+  retryable,
+  runBulkUpload,
+  tallyOf,
+  waitForConnection,
+  type BulkItem,
+  type BulkRowState,
+  type WaitToRetry,
+} from './bulkUpload';
 
 afterEach(() => {
   localStorage.clear();
+  vi.useRealTimers();
 });
 
 const B1 = '22222222-2222-4222-8222-222222222222';
@@ -34,11 +43,12 @@ async function run(
     items?: readonly BulkItem[];
     readDuration?: (file: Blob) => Promise<number | null>;
     controller?: AbortController;
+    waitToRetry?: WaitToRetry;
   } = {},
 ) {
   const last = new Map<string, BulkRowState>();
   const seen: [string, BulkRowState][] = [];
-  const onSettled = vi.fn();
+  const onCreated = vi.fn();
   const end = await runBulkUpload({
     api,
     blockId: B1,
@@ -49,9 +59,11 @@ async function run(
       last.set(key, state);
       seen.push([key, state]);
     },
-    onSettled,
+    onCreated,
+    // Sin esperar de verdad. Cada prueba que la necesita dice cuántas veces se vuelve a intentar
+    waitToRetry: options.waitToRetry ?? (() => Promise.resolve(false)),
   });
-  return { end, last, seen, onSettled };
+  return { end, last, seen, onCreated };
 }
 
 describe('runBulkUpload', () => {
@@ -63,7 +75,7 @@ describe('runBulkUpload', () => {
       // Más de cuatro horas no es una clase, así que no se manda
       'c.mp4': 99_999,
     };
-    const { end, last, onSettled } = await run(api, {
+    const { end, last, onCreated } = await run(api, {
       readDuration: (file) => Promise.resolve(durations[(file as File).name] ?? null),
     });
     expect(end).toBe('done');
@@ -88,7 +100,13 @@ describe('runBulkUpload', () => {
       { kind: 'done', lessonId: 'id-b' },
       { kind: 'done', lessonId: 'id-c' },
     ]);
-    expect(onSettled).toHaveBeenCalledTimes(3);
+    // El curso se vuelve a leer en cuanto existe cada clase, antes de subir su video, y no al terminar de subirlo
+    expect(onCreated).toHaveBeenCalledTimes(3);
+    const read = onCreated.mock.invocationCallOrder;
+    expect(created[0]).toBeLessThan(read[0] ?? 0);
+    expect(read[0]).toBeLessThan(uploaded[0] ?? 0);
+    expect(read[1]).toBeLessThan(uploaded[1] ?? 0);
+    expect(read[2]).toBeLessThan(uploaded[2] ?? 0);
   });
 
   it('avisa el avance de la subida en por ciento, sin repetir el mismo número', async () => {
@@ -122,7 +140,7 @@ describe('runBulkUpload', () => {
             : { ok: true },
         ),
     });
-    const { end, last, onSettled } = await run(api);
+    const { end, last, onCreated } = await run(api);
     expect(end).toBe('done');
     expect(api.createLesson).toHaveBeenCalledTimes(3);
     expect(api.uploadLessonVideo).toHaveBeenCalledTimes(2);
@@ -139,7 +157,7 @@ describe('runBulkUpload', () => {
     });
     expect(last.get('c')).toEqual({ kind: 'done', lessonId: 'id-Clase c' });
     // La que no se creó no tiene nada que volver a leer
-    expect(onSettled).toHaveBeenCalledTimes(2);
+    expect(onCreated).toHaveBeenCalledTimes(2);
     expect(tallyOf(last.values())).toEqual({ done: 1, withoutVideo: 1, notCreated: 1 });
   });
 
@@ -203,14 +221,14 @@ describe('runBulkUpload', () => {
           controller.abort(KEEP_UPLOAD);
         }),
     });
-    const { end, last, onSettled } = await run(api, { controller });
+    const { end, last, onCreated } = await run(api, { controller });
     expect(end).toBe('cancelled');
     expect(reasons).toEqual([KEEP_UPLOAD]);
     expect(api.createLesson).toHaveBeenCalledTimes(1);
     expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: 'id-a', kept: false });
     expect(last.get('b')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
     expect(last.get('c')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
-    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onCreated).toHaveBeenCalledTimes(1);
     expect(tallyOf(last.values())).toEqual({ done: 0, withoutVideo: 1, notCreated: 0 });
   });
 
@@ -241,5 +259,117 @@ describe('runBulkUpload', () => {
     expect(end).toBe('cancelled');
     expect(api.uploadLessonVideo).not.toHaveBeenCalled();
     expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: 'id-a', kept: false });
+  });
+
+  it('sin conexión al crear una clase espera a que regrese y la vuelve a intentar, sin perder las demás', async () => {
+    let calls = 0;
+    const api = withIds({
+      createLesson: (_block: string, title: string) => {
+        calls += 1;
+        // La primera clase choca dos veces con el corte
+        return Promise.resolve(calls <= 2 ? fail('network') : ok(`id-${title.slice(-1)}`));
+      },
+    });
+    const waits: number[] = [];
+    const { end, last, seen } = await run(api, {
+      waitToRetry: (attempt) => {
+        waits.push(attempt);
+        return Promise.resolve(true);
+      },
+    });
+    expect(end).toBe('done');
+    expect(waits).toEqual([0, 1]);
+    expect(api.createLesson).toHaveBeenCalledTimes(5);
+    expect(seen.filter(([key]) => key === 'a').map(([, state]) => state.kind)).toEqual([
+      'creating',
+      'offline',
+      'creating',
+      'offline',
+      'creating',
+      'uploading',
+      'done',
+    ]);
+    expect([...last.values()].map((state) => state.kind)).toEqual(['done', 'done', 'done']);
+  });
+
+  it('si la conexión no regresa se detiene y deja las que faltan para reintentarlas', async () => {
+    const api = withIds({ createLesson: () => Promise.resolve(fail('network')) });
+    const { end, last } = await run(api, {
+      waitToRetry: (attempt) => Promise.resolve(attempt < 2),
+    });
+    expect(end).toBe('network');
+    // Tres intentos con la primera, y ninguno con las demás
+    expect(api.createLesson).toHaveBeenCalledTimes(3);
+    expect(api.uploadLessonVideo).not.toHaveBeenCalled();
+    expect(last.get('a')).toEqual({ kind: 'createFailed', reason: 'network', hint: undefined });
+    expect(last.get('b')).toEqual({ kind: 'skipped' });
+    expect(last.get('c')).toEqual({ kind: 'skipped' });
+    expect([...last.values()].every(retryable)).toBe(true);
+  });
+
+  it('cancelar mientras espera la conexión no crea nada más', async () => {
+    const controller = new AbortController();
+    const api = withIds({ createLesson: () => Promise.resolve(fail('network')) });
+    const { end, last } = await run(api, {
+      controller,
+      waitToRetry: () => {
+        controller.abort(KEEP_UPLOAD);
+        return Promise.resolve(false);
+      },
+    });
+    expect(end).toBe('cancelled');
+    expect(api.createLesson).toHaveBeenCalledTimes(1);
+    expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
+    expect(last.get('c')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
+  });
+
+  it('lo que alcanzó a crearse no se vuelve a intentar', () => {
+    expect(retryable({ kind: 'done', lessonId: 'id-a' })).toBe(false);
+    expect(
+      retryable({ kind: 'uploadFailed', lessonId: 'id-a', reason: 'failed', kept: true }),
+    ).toBe(false);
+    expect(retryable({ kind: 'cancelled', lessonId: 'id-a', kept: false })).toBe(false);
+    expect(retryable({ kind: 'cancelled', lessonId: null, kept: false })).toBe(true);
+    expect(retryable({ kind: 'createFailed', reason: 'invalid', hint: 'invalid_title' })).toBe(
+      true,
+    );
+  });
+});
+
+describe('waitForConnection', () => {
+  const setOnline = (value: boolean) => {
+    Object.defineProperty(navigator, 'onLine', { value, configurable: true });
+  };
+  afterEach(() => {
+    setOnline(true);
+  });
+
+  it('sin red espera a que regrese y después un rato antes de volver a intentar', async () => {
+    vi.useFakeTimers();
+    setOnline(false);
+    let answer: boolean | null = null;
+    void waitForConnection(0, new AbortController().signal).then((value) => {
+      answer = value;
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(answer).toBeNull();
+    setOnline(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(answer).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toBe(true);
+  });
+
+  it('después de varios intentos ya no espera más', async () => {
+    await expect(waitForConnection(5, new AbortController().signal)).resolves.toBe(false);
+  });
+
+  it('cancelar corta la espera', async () => {
+    setOnline(false);
+    const controller = new AbortController();
+    const waiting = waitForConnection(0, controller.signal);
+    controller.abort(KEEP_UPLOAD);
+    await expect(waiting).resolves.toBe(false);
   });
 });

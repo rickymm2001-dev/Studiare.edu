@@ -1157,6 +1157,11 @@ export const panelsLaneText = {
         'En la otra unidad quedan al final, en el mismo orden que aquí. Después las acomodas donde quieras.',
       busyNote:
         'Una clase abierta con cambios sin guardar o con un video subiendo no se puede elegir. Guarda o espera a que termine.',
+      bulkNote:
+        'La clase cuyo video se está subiendo desde Subir varias clases no se puede elegir hasta que termine.',
+      working: 'Moviendo',
+      progress: (current: number, total: number) =>
+        `Moviendo ${String(current)} de ${String(total)}.`,
       done: (unit: string, titles: readonly string[]) =>
         titles.length === 1
           ? `La clase ${titles[0] ?? ''} pasó a ${unit} y quedó al final.`
@@ -1205,26 +1210,51 @@ export const panelsLaneText = {
       rejected: (problem: string) => `Este no se va a subir. ${problem}`,
       rejectedCount: (count: number) =>
         count === 1
-          ? '1 video no se puede subir y se va a saltar. El motivo está en su renglón.'
-          : `${String(count)} videos no se pueden subir y se van a saltar. El motivo está en su renglón.`,
+          ? '1 video se va a saltar. El motivo está en su renglón.'
+          : `${String(count)} videos se van a saltar. El motivo está en su renglón.`,
+      alreadyCreated:
+        'Este video ya se volvió clase desde esta lista, así que se va a saltar para no repetirla.',
+      titleTaken:
+        'Ya hay una clase con este nombre en la unidad, así que se va a saltar. Si es otra clase, cámbiale el nombre.',
       start: (count: number) =>
         count === 1
           ? 'Crear 1 clase y subir su video'
           : `Crear ${String(count)} clases y subir sus videos`,
       running: (current: number, total: number) =>
         `Va la clase ${String(current)} de ${String(total)}.`,
+      now: (title: string, state: string) => `${title}. ${state}`,
       keepOpen:
-        'Deja esta página abierta mientras suben. Si se cierra, las clases que ya se crearon se quedan, y el video que iba a medias sigue donde iba si lo eliges otra vez en su clase.',
+        'Deja esta página abierta hasta que terminen todas. Si la cierras o te vas a otra sección, el video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
+      // Salir a media subida. Dice lo que de verdad se pierde, que no es algo escrito
+      leaveRunning: (remaining: number) => ({
+        title: 'Se están subiendo tus clases',
+        body:
+          remaining === 0
+            ? 'Si sales ahora, el video que va a medias se corta. Lo puedes seguir después desde su clase con el mismo archivo.'
+            : remaining === 1
+              ? 'Si sales ahora, el video que va a medias se corta y la clase que falta no se crea.'
+              : `Si sales ahora, el video que va a medias se corta y las ${String(remaining)} clases que faltan no se crean.`,
+        stay: 'Quedarme',
+        leave: 'Salir y detener la subida',
+      }),
       cancel: 'Cancelar todo',
       cancelling: 'Cancelando',
       again: 'Subir otros videos',
+      retry: (count: number) =>
+        count === 1 ? 'Reintentar la que falta' : `Reintentar las ${String(count)} que faltan`,
       openFor: (title: string) => `Abrir la clase ${title}`,
       open: 'Abrir la clase',
+      // El renglón de la clase en la unidad mientras su video sube desde aquí
+      rowBusy: 'Su video se está subiendo desde Subir varias clases.',
+      rowBusyBody:
+        'El video de esta clase se está subiendo desde Subir varias clases, en esta misma unidad. Cuando termine puedes abrirla y editarla.',
       states: {
         waiting: 'En espera.',
         creating: 'Creando la clase.',
+        offline:
+          'No hay conexión con el servidor. Se vuelve a intentar en cuanto regrese el internet.',
         uploading: (percent: number) => `Subiendo el video, ${String(percent)} por ciento.`,
-        done: 'Lista. El video se está procesando y se pone solo en la clase, aunque cierres esta página.',
+        done: 'Lista. El video se está procesando y se pone solo en la clase.',
         createFailed: (why: string) => `No se creó la clase. ${why}`,
         uploadFailed: (why: string) => `La clase quedó creada, pero sin video. ${why}`,
         cancelledCreated: 'Se canceló. La clase quedó creada, pero sin video.',

@@ -1,16 +1,21 @@
 // La tanda de Subir varias clases, sin React. Por cada video, en orden y de uno en uno, crea la clase en borrador con la
 // duración que se pudo leer del archivo y sube el video como su Video 1. Una clase que no se crea o un video que no sube no
-// detiene a los demás, salvo cuando con los demás pasaría lo mismo (la sesión, el permiso o la subida sin configurar).
-// Cancelar corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con
-// el mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
+// detiene a los demás, salvo cuando con los demás pasaría lo mismo (la sesión, el permiso o la subida sin configurar). Si
+// al crear una clase no hay conexión, la tanda espera a que regrese y lo vuelve a intentar, y solo se detiene si sigue sin
+// conexión después de varios intentos. Cancelar corta la subida en curso como al salir de la pantalla, así que se puede
+// seguir desde el editor de esa clase con el mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por
+// onState para que la pantalla lo muestre
 import type { InstructorApi } from '@/data/instructor/api';
 import type { InstructorFailure, VideoFailure } from '@/data/instructor/instructorApi';
 import { readKeptUpload } from '@/data/video/uploadMemory';
 import { saneLessonSeconds } from '@/engines/courseFacts';
 import type { ReadVideoDuration } from './videoFileDuration';
 
-/** Fallas de crear una clase con las que las demás fallarían igual */
-const CREATE_STOPS = ['no_session', 'not_instructor', 'not_found'] as const;
+/**
+ * Fallas de crear una clase con las que las demás fallarían igual. network solo después de esperar a que regrese la
+ * conexión y volver a intentar (waitToRetry), porque un corte de unos minutos no debe tirar una tanda de horas
+ */
+const CREATE_STOPS = ['no_session', 'not_instructor', 'not_found', 'network'] as const;
 /** Fallas de subir un video con las que los demás fallarían igual */
 const UPLOAD_STOPS = ['not_configured', 'unauthorized', 'forbidden', 'rate_limited'] as const;
 
@@ -29,6 +34,8 @@ const PART = 1;
 export type BulkRowState =
   | { kind: 'waiting' }
   | { kind: 'creating' }
+  /** No hubo conexión al crear la clase. Se espera a que regrese para volver a intentar */
+  | { kind: 'offline' }
   | { kind: 'uploading'; lessonId: string; percent: number }
   /** Subió completo. Falta que se procese, y se pone solo en la clase */
   | { kind: 'done'; lessonId: string }
@@ -50,6 +57,57 @@ export interface BulkItem {
   title: string;
 }
 
+/**
+ * Cuánto se espera antes de cada nuevo intento de crear una clase cuando no hubo conexión, contado desde que el navegador
+ * vuelve a tener red. Unos cuatro minutos en total. Mientras el navegador dice que no hay red se espera sin límite, como
+ * una pausa, y Cancelar todo la corta
+ */
+const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
+
+/** Espera a que el navegador tenga red. Sigue de inmediato si ya la tiene o si se cancela */
+function online(signal: AbortSignal): Promise<void> {
+  if (signal.aborted || navigator.onLine) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      window.removeEventListener('online', done);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    window.addEventListener('online', done);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+/** Espera ms, o menos si se cancela */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    function stop() {
+      clearTimeout(timer);
+      resolve();
+    }
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
+/**
+ * Antes del intento attempt (desde 0) de volver a crear una clase sin conexión. Espera la red y un rato. false es que ya
+ * no vale la pena seguir intentando
+ */
+export type WaitToRetry = (attempt: number, signal: AbortSignal) => Promise<boolean>;
+
+export const waitForConnection: WaitToRetry = async (attempt, signal) => {
+  const delay = RETRY_DELAYS_MS[attempt];
+  if (delay === undefined) return false;
+  await online(signal);
+  await pause(delay, signal);
+  return !signal.aborted;
+};
+
 /** Espera la promesa, o se rinde con fallback si se cancela antes */
 function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal, fallback: T): Promise<T> {
   if (signal.aborted) return Promise.resolve(fallback);
@@ -66,8 +124,9 @@ function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal, fallback: T)
 }
 
 /**
- * Crea las clases y sube sus videos en el orden de items. No lanza. onSettled avisa cada vez que una clase quedó creada y
- * ya no se le sube nada más, para volver a leer el curso
+ * Crea las clases y sube sus videos en el orden de items. No lanza. onCreated avisa en cuanto una clase queda creada, antes
+ * de subir su video, para volver a leer el curso. Así la unidad la trae mientras sube y reordenar la unidad manda la lista
+ * completa, que es la única que acepta la base
  */
 export async function runBulkUpload({
   api,
@@ -76,7 +135,8 @@ export async function runBulkUpload({
   readDuration,
   signal,
   onState,
-  onSettled,
+  onCreated,
+  waitToRetry = waitForConnection,
 }: {
   api: Pick<InstructorApi, 'createLesson' | 'uploadLessonVideo'>;
   blockId: string;
@@ -85,7 +145,9 @@ export async function runBulkUpload({
   /** Cancela la tanda. Para poder seguir la subida cortada se aborta con KEEP_UPLOAD */
   signal: AbortSignal;
   onState: (key: string, state: BulkRowState) => void;
-  onSettled: () => void;
+  onCreated: () => void;
+  /** Solo cambia en pruebas */
+  waitToRetry?: WaitToRetry;
 }): Promise<BulkEnd> {
   // La duración de cada archivo se lee una vez. La del siguiente se lee mientras sube el actual
   const durations = new Map<number, Promise<number | null>>();
@@ -102,6 +164,21 @@ export async function runBulkUpload({
 
   // Una función y no la propiedad, porque la cancelación llega mientras se espera
   const cancelled = () => signal.aborted;
+
+  /**
+   * Crea la clase. Sin conexión espera a que regrese y lo vuelve a intentar. Si una petición sí llegó y solo se perdió la
+   * respuesta quedaría una clase repetida en borrador, pero eso es raro y se ve en la unidad. Perder la tanda no lo es
+   */
+  const create = async (item: BulkItem, seconds: number | null) => {
+    for (let attempt = 0; ; attempt += 1) {
+      const created = await api.createLesson(blockId, item.title, '', seconds);
+      if (created.ok || created.reason !== 'network' || cancelled()) return created;
+      onState(item.key, { kind: 'offline' });
+      if (!(await waitToRetry(attempt, signal)) || cancelled()) return created;
+      onState(item.key, { kind: 'creating' });
+    }
+  };
+
   let end: BulkEnd = 'done';
   for (const [index, item] of items.entries()) {
     if (end === 'done' && cancelled()) end = 'cancelled';
@@ -121,8 +198,14 @@ export async function runBulkUpload({
       onState(item.key, { kind: 'cancelled', lessonId: null, kept: false });
       continue;
     }
-    const created = await api.createLesson(blockId, item.title, '', seconds);
+    const created = await create(item, seconds);
     if (!created.ok) {
+      // Se canceló mientras se esperaba la conexión
+      if (created.reason === 'network' && cancelled()) {
+        end = 'cancelled';
+        onState(item.key, { kind: 'cancelled', lessonId: null, kept: false });
+        continue;
+      }
       onState(item.key, { kind: 'createFailed', reason: created.reason, hint: created.hint });
       if (isCreateStop(created.reason)) end = created.reason;
       continue;
@@ -131,12 +214,14 @@ export async function runBulkUpload({
     if (cancelled()) {
       end = 'cancelled';
       onState(item.key, { kind: 'cancelled', lessonId, kept: false });
-      onSettled();
+      onCreated();
       continue;
     }
     void durationOf(index + 1);
     let percent = 0;
+    // Primero se dice que sube, así la pantalla ya la marca como ocupada cuando el curso la traiga
     onState(item.key, { kind: 'uploading', lessonId, percent });
+    onCreated();
     const result = await api.uploadLessonVideo({
       lessonId,
       part: PART,
@@ -153,7 +238,6 @@ export async function runBulkUpload({
     });
     if (result.ok) {
       onState(item.key, { kind: 'done', lessonId });
-      onSettled();
       continue;
     }
     const kept = readKeptUpload(lessonId, PART) !== null;
@@ -164,9 +248,27 @@ export async function runBulkUpload({
       onState(item.key, { kind: 'uploadFailed', lessonId, reason: result.reason, kept });
       if (isUploadStop(result.reason)) end = result.reason;
     }
-    onSettled();
   }
   return end;
+}
+
+/** Si el renglón quedó sin clase y se puede volver a intentar con su mismo archivo */
+export const retryable = (state: BulkRowState | undefined): boolean =>
+  state?.kind === 'createFailed' ||
+  state?.kind === 'skipped' ||
+  (state?.kind === 'cancelled' && state.lessonId === null);
+
+/** La clase que dejó el renglón, si alcanzó a crearse */
+export function createdLesson(state: BulkRowState | undefined): string | null {
+  switch (state?.kind) {
+    case 'uploading':
+    case 'done':
+    case 'uploadFailed':
+    case 'cancelled':
+      return state.lessonId;
+    default:
+      return null;
+  }
 }
 
 /** La cuenta del final. done subió completo, withoutVideo quedó creada sin video y notCreated no se creó por una falla */

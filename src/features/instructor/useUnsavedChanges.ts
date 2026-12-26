@@ -1,32 +1,58 @@
 // Los avisos de cambios sin guardar del panel del instructor. Cada formulario avisa con useUnsavedChanges mientras tiene
-// algo tecleado y sin guardar. Los componentes que juntan esos avisos viven en unsavedChanges.tsx
+// algo tecleado y sin guardar. Lo que pierde algo distinto a lo tecleado, como una subida de varias clases a medias, puede
+// llevar su propio texto para el aviso. Los componentes que juntan esos avisos viven en unsavedChanges.tsx
 import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
+import type { UnsavedChangesText } from '@/features/shared/UnsavedChangesAlert';
 import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 
-export type Register = (id: string, active: boolean) => void;
+/** text es lo que dice el aviso por quien avisa. Sin text vale el aviso de cambios sin guardar */
+export type Register = (id: string, active: boolean, text?: UnsavedChangesText) => void;
 
 /** El aviso al cambiar de pantalla, uno para todo el panel */
 export const UnsavedContext = createContext<Register | null>(null);
 /** Lo que va a medias dentro de un pedazo de la pantalla, como una clase abierta */
 export const ScopeContext = createContext<Register | null>(null);
 
-/** Quiénes avisaron que van a medias, y cómo avisar */
-export function useRegistry(): [boolean, Register] {
-  const [ids, setIds] = useState<readonly string[]>([]);
-  const register = useCallback<Register>((id, active) => {
-    setIds((before) => {
-      if (active) return before.includes(id) ? before : [...before, id];
-      return before.includes(id) ? before.filter((other) => other !== id) : before;
-    });
-  }, []);
-  return [ids.length > 0, register];
+interface Entry {
+  id: string;
+  text: UnsavedChangesText | undefined;
 }
 
-function useRegistered(register: Register | null, active: boolean): void {
+/**
+ * Quiénes avisaron que van a medias, y cómo avisar. El tercero es el primer texto propio de quienes avisan, porque dice
+ * mejor lo que se pierde que el aviso general
+ */
+export function useRegistry(): [boolean, Register, UnsavedChangesText | null] {
+  const [entries, setEntries] = useState<readonly Entry[]>([]);
+  const register = useCallback<Register>((id, active, text) => {
+    setEntries((before) => {
+      const found = before.find((entry) => entry.id === id);
+      if (!active) return found ? before.filter((entry) => entry.id !== id) : before;
+      if (found) {
+        return found.text === text
+          ? before
+          : before.map((entry) => (entry.id === id ? { id, text } : entry));
+      }
+      return [...before, { id, text }];
+    });
+  }, []);
+  const text = entries.find((entry) => entry.text !== undefined)?.text ?? null;
+  return [entries.length > 0, register, text];
+}
+
+function useRegistered(
+  register: Register | null,
+  active: boolean,
+  text?: UnsavedChangesText,
+): void {
   const id = useId();
   useEffect(() => {
     if (!register || !active) return;
-    register(id, true);
+    register(id, true, text);
+  }, [register, id, active, text]);
+  // Se quita solo al dejar de avisar o al irse, no cada vez que cambia el texto
+  useEffect(() => {
+    if (!register || !active) return;
     return () => {
       register(id, false);
     };
@@ -35,11 +61,12 @@ function useRegistered(register: Register | null, active: boolean): void {
 
 /**
  * Mientras dirty sea true, salir de la página pide confirmación. Fuera de UnsavedChangesArea solo queda el aviso del
- * navegador al cerrar o recargar
+ * navegador al cerrar o recargar. text cambia lo que dice el aviso al cambiar de pantalla. Conviene que sea el mismo
+ * objeto mientras no cambie lo que dice
  */
-export function useUnsavedChanges(dirty: boolean): void {
+export function useUnsavedChanges(dirty: boolean, text?: UnsavedChangesText): void {
   useLeaveGuard(dirty);
-  useRegistered(useContext(UnsavedContext), dirty);
+  useRegistered(useContext(UnsavedContext), dirty, text);
   useRegistered(useContext(ScopeContext), dirty);
 }
 

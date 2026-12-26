@@ -107,7 +107,8 @@ const manyCopy = text.moveMany;
 
 /**
  * Lo que acompaña a las casillas de las clases de una unidad cuando se eligen varias. Cuántas van, elegir o quitar todas
- * y a qué unidad pasarlas. Las casillas viven en cada renglón y quien lo usa lleva cuáles están marcadas
+ * y a qué unidad pasarlas. Las casillas viven en cada renglón y quien lo usa lleva cuáles están marcadas. Mientras se
+ * mueven dice en cuál va, y no se cierra ni cambia nada hasta que termina, porque cerrar no detendría las que faltan
  */
 export function MoveManyPanel({
   id,
@@ -118,6 +119,7 @@ export function MoveManyPanel({
   units,
   notes,
   busy,
+  progress,
   onToggleAll,
   onMove,
   onClose,
@@ -136,6 +138,8 @@ export function MoveManyPanel({
   /** Por qué alguna clase no se puede elegir, si es el caso */
   notes: readonly string[];
   busy: boolean;
+  /** En cuál va mientras se mueven, o null */
+  progress: { done: number; total: number } | null;
   onToggleAll: () => void;
   onMove: (unitId: string) => void;
   onClose: () => void;
@@ -144,9 +148,10 @@ export function MoveManyPanel({
   // Si la unidad elegida ya no está, por ejemplo porque se borró, vale la primera
   const target = units.some((item) => item.id === unit) ? unit : (units[0]?.id ?? '');
 
+  const moving = progress !== null;
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (chosen === 0 || target === '') return;
+    if (moving || chosen === 0 || target === '') return;
     onMove(target);
   };
 
@@ -158,25 +163,34 @@ export function MoveManyPanel({
       onSubmit={submit}
     >
       <p role="status" className="text-sm font-semibold">
-        {manyCopy.count(chosen)}
+        {progress
+          ? manyCopy.progress(Math.min(progress.done + 1, progress.total), progress.total)
+          : manyCopy.count(chosen)}
       </p>
       <div className="flex flex-wrap items-end gap-2">
-        <Button type="button" variant="ghost" size="sm" disabled={!canChoose} onClick={onToggleAll}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={!canChoose || moving}
+          onClick={onToggleAll}
+        >
           {allChosen && chosen > 0 ? manyCopy.none : manyCopy.all}
         </Button>
         <SelectField
           className="min-w-0 flex-1 basis-48"
           label={manyCopy.target}
           value={target}
+          disabled={moving}
           onChange={(event) => {
             setUnit(event.target.value);
           }}
           options={units.map((item) => ({ value: item.id, label: item.title }))}
         />
-        <Button type="submit" size="sm" disabled={busy || chosen === 0 || target === ''}>
-          {manyCopy.apply}
+        <Button type="submit" size="sm" disabled={busy || moving || chosen === 0 || target === ''}>
+          {moving ? manyCopy.working : manyCopy.apply}
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+        <Button type="button" variant="ghost" size="sm" disabled={moving} onClick={onClose}>
           {text.cancel}
         </Button>
       </div>

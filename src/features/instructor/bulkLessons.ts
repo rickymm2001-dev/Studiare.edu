@@ -2,9 +2,7 @@
 // ni la nube. El nombre de clase que se propone a partir del nombre del archivo, el orden natural de los archivos y
 // cuáles no se pueden subir por su tamaño o su tipo. El instructor revisa y corrige cada nombre antes de empezar
 import { videoFileProblem, type VideoLimits } from '@/data/video/videoLimits';
-
-/** El tope que instr_create_lesson le pone al título (instr_text de 1 a 160 caracteres, sin los espacios de las orillas) */
-export const LESSON_TITLE_MAX = 160;
+import { LESSON_TITLE_MAX } from './lessonLimits';
 
 /** La extensión del archivo, igual que la lee videoFileProblem */
 const EXTENSION = /\.[A-Za-z0-9]{1,8}$/;
@@ -64,6 +62,13 @@ export function compareFileNames(a: string, b: string): number {
 export function sortByFileName<T>(items: readonly T[], nameOf: (item: T) => string): T[] {
   return [...items].sort((a, b) => compareFileNames(nameOf(a), nameOf(b)));
 }
+
+/**
+ * Un título como para compararlo con otro. Sin acentos partidos, sin espacios de sobra y sin distinguir mayúsculas, para
+ * notar que una clase ya existe aunque su nombre se haya escrito un poco distinto
+ */
+export const titleKey = (title: string): string =>
+  title.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-MX');
 
 /** Lo que distingue a un archivo elegido, para no ponerlo dos veces si se vuelve a elegir */
 export const fileKey = (file: { name: string; size: number; lastModified: number }): string =>
