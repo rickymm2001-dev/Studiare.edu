@@ -255,6 +255,9 @@ export function CloudBridge() {
           const identity = await readCloudIdentity(cloud);
           if (stopped()) return;
           if (!identity) {
+            // Si la sesión terminó o cambió de persona mientras se leía, la revisión que lanzó ese aviso limpia lo que
+            // toque. Así una lectura vieja no suelta el cierre de otra ni apaga lo de una sesión nueva
+            if (!ticket.sameEpoch()) return;
             // La nube ya no tiene sesión. Si se estaba cerrando, ya terminó
             settleSignOut();
             stopGuard();
@@ -266,7 +269,8 @@ export function CloudBridge() {
             return;
           }
           // Una sesión que el alumno ya estaba cerrando cuando empezó esta revisión, o que terminó o cambió de persona
-          // mientras se leía, ya no es de nadie. Se queda como está hasta el SIGNED_OUT
+          // mientras se leía, ya no es de nadie. Se queda como está hasta la revisión que sigue, la del SIGNED_OUT o la
+          // de la persona que entró
           if (stale()) return;
           // La sesión de recuperar la contraseña solo sirve para elegirla (A1). No une la cuenta ni reclama el
           // dispositivo hasta que termine, o un equipo nuevo saldría con DV003 antes de guardarla
@@ -458,7 +462,12 @@ export function CloudBridge() {
           const user = sessionUserOf(session);
           if (user !== null) {
             // Otra persona entró, por ejemplo en otra pestaña. Lo que empezó con la anterior deja de escribir
-            if (sessionUser !== null && sessionUser !== user) endSessionEpoch();
+            // Su segundo factor ya verificado y su dispositivo no pasan a la nueva
+            if (sessionUser !== null && sessionUser !== user) {
+              endSessionEpoch();
+              forgetDeviceClaim();
+              useAccess.getState().resetSession();
+            }
             sessionUser = user;
           }
         }

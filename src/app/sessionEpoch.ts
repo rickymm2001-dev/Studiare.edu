@@ -18,13 +18,21 @@ const listeners = new Set<() => void>();
 export interface SessionTicket {
   /** true mientras la sesión con la que empezó la tarea siga siendo la de esta pestaña */
   readonly current: () => boolean;
+  /**
+   * true mientras ninguna sesión haya terminado o cambiado de persona desde que empezó la tarea, aunque empezara durante
+   * un cierre. Sirve para confirmar que ya no hay sesión sin pisar lo de una sesión más nueva
+   */
+  readonly sameEpoch: () => boolean;
 }
 
 /** El boleto de una tarea que empieza ahora */
 export function takeSessionTicket(): SessionTicket {
   const start = epoch;
   const startedWhileClosing = closing !== 0;
-  return { current: () => !startedWhileClosing && epoch === start };
+  return {
+    current: () => !startedWhileClosing && epoch === start,
+    sameEpoch: () => epoch === start,
+  };
 }
 
 /** La sesión de esta pestaña terminó o cambió de persona. Lo que empezó antes ya no escribe nada */

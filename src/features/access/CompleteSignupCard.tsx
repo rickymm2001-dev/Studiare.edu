@@ -11,6 +11,7 @@ import { useCloud } from '@/app/cloudState';
 import { usePreferences } from '@/app/preferences';
 import { useSignOut } from '@/app/signOut';
 import { screenPath } from '@/app/screens';
+import { takeSessionTicket } from '@/app/sessionEpoch';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { MINIMUM_AGE } from '@/config/signup';
 import { signupMethodOf } from '@/data/analytics/catalog';
@@ -81,6 +82,8 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
     setSubmitted(true);
     if (!adult || !privacy || answer === 'invalid' || status === 'saving') return;
     setStatus('saving');
+    // Si el alumno sale sin completar mientras se guarda, el perfil no se vuelve a abrir al terminar (sessionEpoch.ts)
+    const ticket = takeSessionTicket();
     try {
       // La especialidad, el nombre y la universidad entran como los del registro, sin fecha, y no pisan los de
       // la nube (H29)
@@ -117,6 +120,7 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
         ),
         target_specialty_set: Boolean(specialty),
       });
+      if (!ticket.current()) return;
       markTourPending(user.id);
       // Ya con su registro, este navegador abre su perfil y el puente sube la cuenta y sincroniza
       signIn(user.id);

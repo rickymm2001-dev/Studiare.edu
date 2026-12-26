@@ -20,6 +20,7 @@ import { NO_SIGNUP_PENDING, useAccess } from './accessState';
 import { CloudBridge } from './cloud';
 import { useCloud } from './cloudState';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
+import { settleSignOut } from './sessionEpoch';
 
 const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
 vi.mock('@/data/cloud/client', () => ({
@@ -98,6 +99,8 @@ afterEach(() => {
   holder.cloud = null;
   localStorage.clear();
   forgetDeviceClaim();
+  // Un cierre que una prueba dejó sin soltar no vuelve viejas las revisiones de la siguiente
+  settleSignOut();
   usePreferences.setState(DEFAULT_PREFERENCES);
   useCloud.setState({ state: { status: 'off' } });
   useAccess.setState({ mfa: { status: 'not-required' }, signup: NO_SIGNUP_PENDING });

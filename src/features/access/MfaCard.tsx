@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useAccess, type MfaGateState } from '@/app/accessState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
+import { takeSessionTicket } from '@/app/sessionEpoch';
 import { useSignOut } from '@/app/signOut';
 import { loadCloud } from '@/data/cloud/client';
 import {
@@ -165,11 +166,14 @@ function CodeForm({
     if (formatError || busy) return;
     setBusy(true);
     setFailure(null);
+    // Un código que se verifica después de cerrar la sesión no abre la app de nadie (sessionEpoch.ts)
+    const ticket = takeSessionTicket();
     try {
       const cloud = await loadCloud();
       const result = cloud
         ? await verifyTotp(cloud, { factorId, code: clean })
         : ({ ok: false, reason: 'failed' } as const);
+      if (!ticket.current()) return;
       if (result.ok) {
         onVerified();
         return;

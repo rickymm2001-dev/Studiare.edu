@@ -26,6 +26,7 @@ import { CloudBridge } from './cloud';
 import { useCloud } from './cloudState';
 import { useConfigUpdate } from './configUpdate';
 import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
+import { settleSignOut } from './sessionEpoch';
 
 // getCloud devuelve el cliente falso que cada prueba arma. Sin él es como no tener nube configurada
 const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
@@ -77,6 +78,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  settleSignOut();
   useConfigUpdate.setState({ pending: false, flagsRevision: 0, screensRevision: 0 });
   holder.cloud = null;
   localStorage.clear();
