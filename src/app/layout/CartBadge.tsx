@@ -1,7 +1,7 @@
-// El contador del carrito en la barra superior. Un enlace con el número de cursos que el alumno juntó en este
-// dispositivo, visible también en el teléfono. No se pinta con el carrito vacío ni con la bandera courseCart apagada.
-// Va en el JavaScript inicial, así que solo importa el almacén local del carrito (sin zod ni la nube) y el texto de
-// shellNav, nunca es-MX.ts
+// El contador del carrito en la barra superior. Un enlace con el número de productos (cursos, unidades o clases)
+// juntados en este dispositivo, visible también en el teléfono. No se pinta con el carrito vacío ni con la bandera
+// courseCart apagada. Va en el JavaScript inicial, así que solo importa el almacén local del carrito (sin zod ni la
+// nube) y el texto de shellNav, nunca es-MX.ts
 import { ShoppingCart } from 'lucide-react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';

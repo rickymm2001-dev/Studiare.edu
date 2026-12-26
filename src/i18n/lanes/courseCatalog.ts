@@ -5,9 +5,12 @@
 export const courseCatalogLaneText = {
   title: 'Cursos',
   lead: 'Cada curso incluye clases en video y cuestionario para dominar el tema',
-  /** Renglón bajo el texto. Cada uno lleva su icono, el candado y el rayo */
+  /**
+   * Renglón bajo el texto. Cada uno lleva su icono, el candado y el rayo. No dice inmediato, porque con OXXO o SPEI el
+   * acceso llega hasta que el pago se confirma (pendiente del sí de Ricardo a esta frase)
+   */
   perkSecure: 'Pago seguro',
-  perkInstant: 'Acceso inmediato',
+  perkInstant: 'Acceso en cuanto se confirma tu pago',
   /** Títulos de las dos zonas, solo para el lector de pantalla */
   treeTitle: 'Temario de los cursos',
   listTitle: 'Cursos disponibles',

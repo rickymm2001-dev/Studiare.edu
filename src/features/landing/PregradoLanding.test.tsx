@@ -396,6 +396,13 @@ describe('portada pública de pregrado, catálogo con precios', () => {
     );
   });
 
+  it('no promete acceso inmediato, porque con OXXO o SPEI el acceso espera a que se confirme el pago', () => {
+    const { container } = renderLanding();
+    const section = screen.getByRole('region', { name: text.catalog.title });
+    expect(section.textContent).toContain(text.catalog.perks);
+    expect(container.textContent).not.toMatch(/inmediato/i);
+  });
+
   it('el menor precio de una lista de ofertas avisa si no todas cuestan igual', () => {
     const offer = (priceMxn: number) => ({ productId: 'p', priceMxn, accessMonths: 12 });
     expect(lowestPrice([offer(1003), offer(1003), null])).toEqual({ priceMxn: 1003, from: false });
