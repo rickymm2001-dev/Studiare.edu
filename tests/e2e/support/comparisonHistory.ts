@@ -51,7 +51,7 @@ export async function enterWithOpenBank(page: Page, cloud: FakeSupabaseServer) {
   openBank(cloud);
   cloud.setFeatureFlags({ freeTrial: true });
   await enterWithLink(page, cloud, COMPARISON_STUDENT, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 /** Empieza una práctica corta, que baja y guarda preguntas del banco en la cuenta, y vuelve a Inicio */

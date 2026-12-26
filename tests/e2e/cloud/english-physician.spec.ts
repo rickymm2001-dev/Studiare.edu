@@ -292,7 +292,7 @@ test.describe('Inglés médico, médico y revisor', () => {
 
     openBank(cloud);
     await enterWithLink(page, cloud, STUDENT, 'Alumna');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     await page.goto(SCREENS.simulatorSetup.path);
     // La tarjeta de Inglés médico de Simular es del paquete B (2.1 del plan de B13). Su título es un
     // encabezado, y la práctica de inglés lee del mismo catálogo que ya pidió la pantalla

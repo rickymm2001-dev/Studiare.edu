@@ -40,6 +40,7 @@ import { OtherDeviceNotice } from './OtherDeviceNotice';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 import { RecoveryRedirect } from './RecoveryRedirect';
+import { useScreenInUse } from './screenInUse';
 import { SyncVersionNotice } from './SyncVersionNotice';
 import { SignOutLauncher } from './SignOutLauncher';
 import { SiteNoticeLauncher } from './SiteNoticeLauncher';
@@ -150,10 +151,15 @@ export function AppShell() {
   // Cuando la primera copia de banderas del servidor llega a este navegador, la pantalla abierta se vuelve a montar con
   // ellas, sin aviso ni recarga. Leerla aquí también vuelve a pintar el marco, que lee sus propias banderas
   const screensRevision = useConfigUpdate((store) => store.screensRevision);
-  // Las pantallas de entrada no se vuelven a montar, para no borrar lo que la persona ya escribió. Sus únicas banderas,
-  // Google y Apple, se pintan solas, y la pantalla que sigue ya abre con la copia
+  // Las pantallas de entrada y las que la persona ya empezó a usar no se vuelven a montar, para no borrar lo que ya
+  // escribió o eligió, como un cupón en el carrito, la reseña o el pago. La copia puede llegar tarde, cuando la primera
+  // revisión falla y la nube reintenta. La pantalla que sigue ya abre con la copia, porque al cambiar de pantalla se
+  // aplica lo pendiente. Las únicas banderas de las de entrada, Google y Apple, se pintan solas
+  const screenInUse = useScreenInUse(pathname);
   const [outletRevision, setOutletRevision] = useState(screensRevision);
-  if (!entry && outletRevision !== screensRevision) setOutletRevision(screensRevision);
+  if (!entry && !screenInUse && outletRevision !== screensRevision) {
+    setOutletRevision(screensRevision);
+  }
   // Mientras el banco es de demostración, un aviso global en lugar de etiquetas por pantalla (4.1). Con
   // el banco de la nube se va solo, sin que haga falta apagar demoBank (B11, 5.1)
   const sourceKind = useQuestionSourceKind();

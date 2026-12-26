@@ -158,7 +158,7 @@ cloudTest.describe('Modelo del alumno, comparación y pantallas del equipo', () 
       openBank(cloud);
       cloud.setFeatureFlags({ freeTrial: true });
       await enterWithLink(page, cloud, ADAPTIVE_STUDENT, 'Ana');
-      await reloadWithServerFlags(page);
+      await reloadWithServerFlags(page, cloud);
 
       await page.goto(SCREENS.simulatorSetup.path);
       const practice = card(page, t.simulator.setupTitle);

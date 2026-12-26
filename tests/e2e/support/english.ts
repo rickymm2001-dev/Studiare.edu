@@ -52,7 +52,7 @@ export async function enterWithOpenBank(
     });
   }
   await enterWithLink(page, cloud, ANA, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 /** La práctica en español de Simular */

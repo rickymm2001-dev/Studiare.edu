@@ -63,7 +63,7 @@ async function openCheckout(
 ): Promise<void> {
   cloud.setFeatureFlags({ expressWallets: true, ...flags });
   await enterWithLink(page, cloud, EMAIL, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
   await page.goto(SCREENS.subscription.path);
   const monthly = page.getByRole('region', { name: t.billing.plans.monthly, exact: true });
   await monthly
@@ -84,7 +84,7 @@ test.describe('Apple Pay y Google Pay en Suscripción', () => {
   }) => {
     cloud.setFeatureFlags({ freeTrial: true });
     await enterWithLink(page, cloud, EMAIL, 'Ana');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     for (const path of [SCREENS.home.path, SCREENS.progress.path, SCREENS.subscription.path]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -117,7 +117,7 @@ test.describe('Apple Pay y Google Pay en Suscripción', () => {
   }) => {
     cloud.setFeatureFlags({ expressWallets: true, freeTrial: true, cashPasses: true });
     await enterWithLink(page, cloud, EMAIL, 'Ana');
-    await reloadWithServerFlags(page);
+    await reloadWithServerFlags(page, cloud);
     for (const path of [SCREENS.home.path, SCREENS.progress.path, SCREENS.subscription.path]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

@@ -3,6 +3,7 @@
 // para abrir un segundo navegador con la misma nube, que es como se prueba el dispositivo único.
 import type { Browser, BrowserContext, ConsoleMessage, Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { FLAGS_SETTING_KEY } from '@/data/cloud/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { installFakeSupabase, type FakeSupabaseServer } from './fakeSupabase';
 import {
@@ -12,6 +13,7 @@ import {
   FAKE_SUPABASE_URL,
 } from './fakeSupabaseConfig';
 import { expect, presetTourOffer, test as base, unexpectedPageErrors } from './fixtures';
+import { storedCopyMatchesServer } from './serverFlags';
 
 const FAKE_ORIGINS = [
   FAKE_SUPABASE_URL,
@@ -118,19 +120,27 @@ export async function enterWithLink(
 /**
  * Aplica las banderas que se prendieron en platform_settings.feature_flags del Supabase simulado, como
  * lo hará Ricardo (B10, 5.4). La app copia las banderas del servidor al abrir. En la primera visita las
- * aplica sin aviso ni recarga, así que se espera a que llegue la copia y se recarga, como quien vuelve a
- * abrir la app, para que también tomen las que se leen al arrancar. Si el navegador ya tenía una copia,
- * la app avisa que hay una configuración nueva y Recargar ahora las aplica
+ * aplica sin aviso ni recarga, y si el navegador ya tenía una copia avisa que hay una configuración nueva.
+ * Por eso se espera a que la copia del navegador sea la que tiene el servidor, y no cualquiera, porque una
+ * copia vieja ya está desde antes. Con esa copia guardada cualquier recarga abre con ella, como quien vuelve
+ * a abrir la app, y también toman las banderas que se leen al arrancar. Si el aviso ya salió, Recargar
+ * ahora hace esa recarga. Si todavía no sale, se recarga la página
  */
-export async function reloadWithServerFlags(page: Page): Promise<void> {
+export async function reloadWithServerFlags(page: Page, cloud: FakeSupabaseServer): Promise<void> {
   const reload = page.getByRole('button', { name: t.configUpdate.reload });
-  await expect
-    .poll(() => page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY), { timeout: 20_000 })
-    .not.toBeNull();
-  if (await reload.isVisible()) await reload.click();
+  const server = cloud.settingOf(FLAGS_SETTING_KEY);
+  // A la mitad de una recarga la página no contesta. Eso cuenta como que la copia todavía no llega
+  const copied = () =>
+    page
+      .evaluate((key) => localStorage.getItem(key), FLAGS_KEY)
+      .then(
+        (stored) => storedCopyMatchesServer(stored, server),
+        () => false,
+      );
+  await expect.poll(copied, { timeout: 20_000 }).toBe(true);
+  if (await reload.isVisible()) await Promise.all([page.waitForEvent('load'), reload.click()]);
   else await page.reload();
-  await page.waitForLoadState('load');
-  await expect(page.getByRole('button', { name: t.configUpdate.reload })).toHaveCount(0);
+  await expect(reload).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
 }
 

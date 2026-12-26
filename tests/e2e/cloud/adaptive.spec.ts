@@ -35,7 +35,7 @@ async function enterWithOpenBank(page: Page, cloud: FakeSupabaseServer) {
   openBank(cloud);
   cloud.setFeatureFlags({ freeTrial: true });
   await enterWithLink(page, cloud, ANA, 'Ana');
-  await reloadWithServerFlags(page);
+  await reloadWithServerFlags(page, cloud);
 }
 
 const setup = (page: Page) => page.getByRole('region', { name: t.simulator.setupTitle });
