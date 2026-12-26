@@ -200,6 +200,7 @@ const COURSE_DATA: CourseCloudExport = {
     ],
   },
   studentDates: { status: 'included', data: [] },
+  seenMarks: { status: 'included', data: [{ lessonId: '22222222-2222-4222-8222-222222222222' }] },
 };
 
 it('incluye compras, accesos, avance de clases e intentos de cuestionario, y sube la versión sin renombrar el formato', async () => {
@@ -248,6 +249,7 @@ it('dice qué parte de la nube faltó, y si la nube falla del todo el archivo sa
     'courseCloud.lessonProgress',
     'courseCloud.quizAttempts',
     'courseCloud.studentDates',
+    'courseCloud.seenMarks',
   ]);
   expect(failed.user?.id).toBe(user.id);
 });
