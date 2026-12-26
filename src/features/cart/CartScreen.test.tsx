@@ -873,7 +873,7 @@ describe('cursos que no se pueden cobrar', () => {
     expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
     expect(screen.getByText(copy.screen.flagsSummary(1))).toBeVisible();
     // El servidor nunca dio su título porque lo rechazó, así que sale el nombre genérico
-    expect(screen.getByText(copy.screen.unknownCourse)).toBeVisible();
+    expect(screen.getByText(copy.screen.unknownProduct)).toBeVisible();
     expect(screen.getByText('Fisiología renal')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: copy.pay.submit }));
     await waitFor(() => {
@@ -928,7 +928,7 @@ describe('cursos que no se pueden cobrar', () => {
     expect(screen.getByRole('button', { name: copy.pay.submit })).toBeDisabled();
   });
 
-  it('un carrito con más cursos de los que caben lo dice', async () => {
+  it('un carrito con más productos de los que caben lo dice', async () => {
     fill(A);
     mount({ quote: () => Promise.resolve(rejected('too_many_items', { maxItems: 3 })) });
     expect(await screen.findByText(copy.screen.tooMany(3))).toBeVisible();

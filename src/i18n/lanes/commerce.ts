@@ -75,7 +75,7 @@ export const commerceLaneText = {
     // Una ficha de OXXO o una transferencia que el alumno dejó sin pagar y que estorba a esta compra
     waitingVoucher: {
       title: 'Tienes una ficha o una transferencia sin pagar',
-      body: 'Es de una compra tuya con alguno de estos cursos. Puedes seguir con ese pago o cancelarlo y pagar lo que tienes aquí.',
+      body: 'Es de una compra tuya que incluye algo de lo que vas a pagar. Puedes seguir con ese pago o cancelarlo y pagar lo que tienes aquí.',
       paidAlready:
         'Si ya la pagaste, no la canceles. Un pago en OXXO puede tardar hasta 3 días en verse aquí.',
       coupon: 'Si esa compra tenía un cupón, al cancelarla tienes que volver a escribirlo.',
