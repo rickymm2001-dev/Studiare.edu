@@ -3,19 +3,26 @@
 // subir por su tamaño o su tipo se marca antes y se salta sin detener a los demás. Tampoco se repite lo que ya se subió:
 // un video que ya se volvió clase desde esta lista, o un nombre que ya tiene una clase de la unidad, se salta. Al terminar,
 // lo que no se creó se puede reintentar con los mismos archivos. Mientras sube, salir de la pantalla pregunta con su propio
-// aviso, y si se sale de todos modos la subida en curso queda cortada para seguirla desde el editor de esa clase
+// aviso, y si se sale de todos modos la subida en curso queda cortada para seguirla desde el editor de esa clase. Si se
+// corta la conexión a media subida lo dice, para que no parezca trabada. Una copia de otro archivo o dos que empiezan con
+// el mismo número se señalan en su renglón, sin saltarlos
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
 import { acceptOf, sizeLabel, typesLabel, type VideoLimits } from '@/data/video/videoLimits';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import {
   fileKey,
   fileProblemOf,
+  leadingNumber,
   lessonTitleOf,
+  looksLikeCopy,
+  repeatedNumbers,
   sortByFileName,
   titleKey,
   type FileProblem,
@@ -27,9 +34,9 @@ import {
   tallyOf,
   type BulkEnd,
   type BulkRowState,
+  type LessonsNow,
   type WaitToRetry,
 } from './bulkUpload';
-import { ActionNote } from './InstructorShared';
 import { failureText, text } from './instructorState';
 import { LESSON_TITLE_MAX } from './lessonLimits';
 import { useUnsavedChanges } from './useUnsavedChanges';
@@ -63,8 +70,8 @@ function problemText(problem: FileProblem, file: File, limits: VideoLimits): str
     : lessonCopy.videoTooLarge(sizeLabel(file.size), sizeLabel(limits.maxBytes));
 }
 
-/** Lo que dice el renglón de un video según en qué va */
-function stateText(state: BulkRowState): string {
+/** Lo que dice el renglón de un video según en qué va. online es si el navegador cree que hay red */
+function stateText(state: BulkRowState, online: boolean): string {
   const states = copy.states;
   switch (state.kind) {
     case 'waiting':
@@ -74,7 +81,9 @@ function stateText(state: BulkRowState): string {
     case 'offline':
       return states.offline;
     case 'uploading':
-      return states.uploading(state.percent);
+      if (state.retryIn !== undefined) return states.reconnecting(state.percent, state.retryIn);
+      // Sin red el avance no se mueve hasta que regrese. Se dice antes de que la subida note el corte
+      return online ? states.uploading(state.percent) : states.uploadOffline(state.percent);
     case 'done':
       return states.done;
     case 'createFailed':
@@ -97,22 +106,52 @@ function stopText(end: Exclude<BulkEnd, 'done' | 'cancelled'>): string {
   return lessonCopy.videoFailed[end];
 }
 
-/** El aviso del final. Es de error si algo quedó sin video, no se creó o la tanda se detuvo por una falla */
-function endNote(end: BulkEnd, states: Iterable<BulkRowState>) {
+/** El aviso del final, con un renglón por cada cosa para que se vea qué falta hacer */
+interface EndNote {
+  tone: 'ok' | 'neutral' | 'error';
+  lines: readonly string[];
+}
+
+/**
+ * Es de error si algo no se creó, quedó sin video por una falla o la tanda se detuvo por una falla. Si se canceló es
+ * neutro, porque lo pidió quien sube, aunque la clase en curso quede sin video
+ */
+function endNote(end: BulkEnd, states: readonly BulkRowState[]): EndNote {
   const tally = tallyOf(states);
-  const parts = [
+  const lines = [
+    ...(end === 'cancelled' ? [copy.summary.cancelled] : []),
+    ...(end === 'done' || end === 'cancelled' ? [] : [copy.summary.stopped(stopText(end))]),
     ...(tally.done > 0 ? [copy.summary.done(tally.done), copy.summary.processing] : []),
     ...(tally.withoutVideo > 0 ? [copy.summary.withoutVideo(tally.withoutVideo)] : []),
     ...(tally.notCreated > 0 ? [copy.summary.notCreated(tally.notCreated)] : []),
-    ...(end === 'cancelled'
-      ? [copy.summary.cancelled]
-      : end === 'done'
-        ? []
-        : [copy.summary.stopped(stopText(end))]),
   ];
-  const clean =
-    tally.withoutVideo === 0 && tally.notCreated === 0 && (end === 'done' || end === 'cancelled');
-  return { kind: clean ? ('ok' as const) : ('error' as const), text: parts.join(' ') };
+  const failed =
+    (end !== 'done' && end !== 'cancelled') ||
+    states.some((state) => state.kind === 'createFailed' || state.kind === 'uploadFailed');
+  const tone = failed ? 'error' : end === 'cancelled' ? 'neutral' : 'ok';
+  return { tone, lines };
+}
+
+/** Pinta el aviso del final. Vacío deja el lugar listo para que el lector de pantalla lo anuncie al llegar */
+function EndNoteView({ note }: { note: EndNote | null }) {
+  if (!note) return <p role="status" className="sr-only" />;
+  return (
+    <div
+      role={note.tone === 'error' ? 'alert' : 'status'}
+      className={cn(
+        'flex flex-col gap-1 rounded-lg p-3 text-sm',
+        note.tone === 'ok'
+          ? 'bg-success-soft text-success'
+          : note.tone === 'error'
+            ? 'bg-danger-soft text-danger'
+            : 'bg-surface text-fg',
+      )}
+    >
+      {note.lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
 }
 
 /** La clase que dejó el renglón, si alcanzó a crearse y le falta su video */
@@ -128,27 +167,33 @@ const pending = (state: BulkRowState) =>
 
 export function BulkLessonUpload({
   api,
+  subjectId,
   blockId,
   blockTitle,
-  existingTitles,
+  existing,
   onSettled,
   onRunning,
   onActive,
+  onUploaded,
   onOpenLesson,
   readDuration = readVideoDuration,
   waitToRetry,
 }: {
   api: InstructorApi;
+  /** El curso de la unidad, para volver a leer sus clases si se corta la conexión al crear una */
+  subjectId: string;
   blockId: string;
   blockTitle: string;
-  /** Los nombres de las clases que ya tiene la unidad, para no crear otra igual */
-  existingTitles: readonly string[];
+  /** Las clases que ya tiene la unidad, para no crear otra con el mismo nombre */
+  existing: readonly { id: string; title: string }[];
   /** Una clase quedó creada, o terminó la tanda. El curso se vuelve a leer */
   onSettled: () => void;
   /** true mientras la tanda corre */
   onRunning: (running: boolean) => void;
   /** La clase cuyo video se está subiendo ahora, o null. Su renglón no deja abrirla, moverla ni borrarla */
   onActive: (lessonId: string | null) => void;
+  /** El video de esa clase subió completo y falta que se procese */
+  onUploaded: (lessonId: string) => void;
   /** Abre en la página la clase que quedó sin video */
   onOpenLesson: (lessonId: string) => void;
   /** Solo cambia en pruebas */
@@ -171,6 +216,7 @@ export function BulkLessonUpload({
     value: null,
   });
   const unavailable = useVideoUploadUnavailable();
+  const online = useOnlineStatus();
 
   useEffect(() => {
     let alive = true;
@@ -232,7 +278,7 @@ export function BulkLessonUpload({
       element.scrollIntoView({ block: 'nearest' });
   });
 
-  const takenTitles = new Set(existingTitles.map(titleKey));
+  const takenTitles = new Set(existing.map((lesson) => titleKey(lesson.title)));
   const skipOf = (row: Row): Skip | null => {
     const problem = fileProblemOf(row.file, limits.value);
     if (problem !== null) return { kind: 'problem', problem };
@@ -242,7 +288,10 @@ export function BulkLessonUpload({
   };
   const ready = rows.filter((row) => skipOf(row) === null);
   const skipped = rows.length - ready.length;
-  const missingTitle = ready.some((row) => row.title.trim() === '');
+  // El primer renglón que va a subir y no tiene nombre, desde 0. -1 si no falta ninguno
+  const missingAt = rows.findIndex((row) => skipOf(row) === null && row.title.trim() === '');
+  const missingTitle = missingAt !== -1;
+  const repeated = repeatedNumbers(rows.map((row) => row.file.name));
 
   const add = (chosen: readonly File[]) => {
     // Elegir otra vez el mismo archivo no lo repite. Lo que ya se corrigió se queda
@@ -253,8 +302,24 @@ export function BulkLessonUpload({
     setRows(sortByFileName([...rows, ...fresh], (row) => row.file.name));
   };
 
+  /** Las clases que tiene la unidad ahora, para no repetir una que se creó en una petición cortada */
+  const lessonsNow: LessonsNow = async () => {
+    const tree = await api.getSubject(subjectId);
+    if (!tree.ok) return null;
+    return tree.value.blocks.find((block) => block.id === blockId)?.lessons ?? [];
+  };
+
   const start = async () => {
-    if (phase !== 'review' || unavailable || !limits.read || missingTitle) return;
+    // Con un nombre vacío no empieza. El foco va a ese nombre, que puede estar muy arriba en una lista larga
+    if (phase === 'review' && missingTitle) {
+      const field =
+        section.current?.querySelectorAll<HTMLInputElement>('input[data-title]')[missingAt];
+      field?.focus();
+      if (field && typeof field.scrollIntoView === 'function')
+        field.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (phase !== 'review' || unavailable || !limits.read) return;
     const items = ready.map((row) => ({ key: row.key, file: row.file, title: row.title.trim() }));
     if (items.length === 0) return;
     const controller = new AbortController();
@@ -273,6 +338,8 @@ export function BulkLessonUpload({
       api,
       blockId,
       items,
+      knownLessons: existing.map((lesson) => lesson.id),
+      lessonsNow,
       readDuration,
       signal: controller.signal,
       onState: (key, state) => {
@@ -282,6 +349,7 @@ export function BulkLessonUpload({
           setCreatedKeys((before) => (before.has(key) ? before : new Set(before).add(key)));
         // Va antes de volver a leer el curso, así la clase llega a la unidad ya marcada como ocupada
         onActive(state.kind === 'uploading' ? state.lessonId : null);
+        if (state.kind === 'done') onUploaded(state.lessonId);
       },
       onCreated: () => {
         if (alive.current) onSettled();
@@ -316,7 +384,7 @@ export function BulkLessonUpload({
   const current = currentKey === undefined ? null : order.indexOf(currentKey) + 1;
   const currentRow = rows.find((row) => row.key === currentKey);
   const currentState = currentKey === undefined ? undefined : states.get(currentKey);
-  const endText = phase === 'finished' && end !== null ? endNote(end, states.values()) : null;
+  const endText = phase === 'finished' && end !== null ? endNote(end, [...states.values()]) : null;
   const toRetry = phase === 'finished' ? rows.filter((row) => retryable(states.get(row.key))) : [];
 
   return (
@@ -375,8 +443,9 @@ export function BulkLessonUpload({
                       className="min-w-0 flex-1 basis-56"
                       label={copy.rowLabel(index + 1)}
                       hint={fileLine}
-                      // Un nombre de archivo sin espacios no se sale del renglón en el teléfono
-                      hintClassName="break-all"
+                      // Un nombre de archivo largo no se sale del renglón en el teléfono, y solo se parte si no cabe
+                      hintClassName="wrap-anywhere"
+                      data-title=""
                       value={row.title}
                       maxLength={LESSON_TITLE_MAX}
                       disabled={skip?.kind === 'problem' || skip?.kind === 'already'}
@@ -409,7 +478,7 @@ export function BulkLessonUpload({
                 ) : (
                   <div className="flex flex-col">
                     <span className="font-bold text-fg">{row.title.trim()}</span>
-                    <span className="text-sm break-all text-fg-muted">{fileLine}</span>
+                    <span className="text-sm wrap-anywhere text-fg-muted">{fileLine}</span>
                   </div>
                 )}
                 {skip?.kind === 'problem' && limits.value ? (
@@ -423,7 +492,17 @@ export function BulkLessonUpload({
                 {skip?.kind === 'taken' ? (
                   <p className="text-sm text-danger">{copy.titleTaken}</p>
                 ) : null}
-                {state ? <p className="text-sm">{stateText(state)}</p> : null}
+                {phase === 'review' && skip === null && looksLikeCopy(row.file.name) ? (
+                  <p className="text-sm text-danger">{copy.looksCopy}</p>
+                ) : null}
+                {phase === 'review' &&
+                skip === null &&
+                repeated.has(leadingNumber(row.file.name) ?? -1) ? (
+                  <p className="text-sm text-danger">
+                    {copy.sameNumber(leadingNumber(row.file.name) ?? 0)}
+                  </p>
+                ) : null}
+                {state ? <p className="text-sm">{stateText(state, online)}</p> : null}
                 {state?.kind === 'uploading' ? (
                   <ProgressBar
                     value={state.percent}
@@ -454,11 +533,29 @@ export function BulkLessonUpload({
       {phase === 'review' && skipped > 0 ? (
         <p className="text-sm">{copy.rejectedCount(skipped)}</p>
       ) : null}
-      {phase === 'review' && !unavailable && ready.length > 0 ? (
-        <div>
-          <Button disabled={!limits.read || missingTitle} onClick={() => void start()}>
-            {copy.start(ready.length)}
-          </Button>
+      {phase === 'review' && !unavailable && rows.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {missingTitle ? (
+            <p className="text-sm text-danger">{copy.missingTitleAt(missingAt + 1)}</p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {ready.length > 0 ? (
+              // Con un nombre vacío no se deshabilita, porque no diría por qué. Al tocarlo lleva a ese nombre
+              <Button disabled={!limits.read} onClick={() => void start()}>
+                {copy.start(ready.length)}
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                // Para volver a empezar si se eligió la carpeta equivocada. El foco pasa a elegir videos
+                focusNext.current = { kind: 'chooser' };
+                setRows([]);
+              }}
+            >
+              {copy.removeAll}
+            </Button>
+          </div>
         </div>
       ) : null}
       {phase === 'running' ? (
@@ -469,7 +566,7 @@ export function BulkLessonUpload({
           </p>
           {currentRow && currentState ? (
             <p className="text-sm wrap-anywhere">
-              {copy.now(currentRow.title.trim(), stateText(currentState))}
+              {copy.now(currentRow.title.trim(), stateText(currentState, online))}
             </p>
           ) : null}
           <p className="text-sm text-fg-muted">{copy.keepOpen}</p>
@@ -490,7 +587,7 @@ export function BulkLessonUpload({
       ) : null}
       {/* Al pie, junto a lo que sigue. Al terminar recibe el foco y sube a la vista */}
       <div ref={note} tabIndex={-1} className="outline-none">
-        <ActionNote note={endText} />
+        <EndNoteView note={endText} />
       </div>
       {phase === 'finished' ? (
         <div className="flex flex-wrap items-center gap-2">

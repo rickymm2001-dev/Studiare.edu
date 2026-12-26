@@ -6,6 +6,8 @@ import {
   fileKey,
   fileProblemOf,
   lessonTitleOf,
+  looksLikeCopy,
+  repeatedNumbers,
   sortByFileName,
   titleKey,
 } from './bulkLessons';
@@ -22,9 +24,9 @@ const TEAMS = {
 
 describe('lessonTitleOf', () => {
   it.each([
-    [TEAMS.celular, 'F. Celular Distribución del agua corporal y equilibrio electrolítico'],
+    [TEAMS.celular, 'F. Celular. Distribución del agua corporal y equilibrio electrolítico'],
     [TEAMS.sna, 'SNA'],
-    [TEAMS.endo, 'Endo Calcio y G.I Sistema nervioso y hormonas'],
+    [TEAMS.endo, 'Endo. Calcio y G.I. Sistema nervioso y hormonas'],
     [TEAMS.integradora, 'Clase integradora 4 (gastro)'],
     [TEAMS.bacterias, 'Clase 1 clasificación bacteriana'],
   ])('limpia %s', (name, title) => {
@@ -41,6 +43,34 @@ describe('lessonTitleOf', () => {
     ['  4 -  Tubo   colector  _ y asa .mp4', 'Tubo colector y asa'],
   ])('quita la numeración del principio de %s', (name, title) => {
     expect(lessonTitleOf(name)).toBe(title);
+  });
+
+  it('el guion bajo que separa el tema de la clase queda como punto, y entre palabras como espacio', () => {
+    expect(lessonTitleOf('Membrana_plasmática.mp4')).toBe('Membrana plasmática');
+    expect(lessonTitleOf('2. Renal_Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+    expect(lessonTitleOf('2. Renal._Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+    expect(lessonTitleOf('2. Renal _ Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+    expect(lessonTitleOf('_Intro del curso.mp4')).toBe('Intro del curso');
+  });
+
+  it.each([
+    [
+      'Fisiología-20260112_101503-Grabación de la reunión.mp4',
+      'Fisiología del 12 de enero de 2026',
+    ],
+    ['Fisiología-20260302_080000-Grabación de reunión.mp4', 'Fisiología del 2 de marzo de 2026'],
+    ['Physiology-20261105_180000-Meeting Recording.mp4', 'Physiology del 5 de noviembre de 2026'],
+    ['20260112_101503-Grabación de la reunión.mp4', 'Clase del 12 de enero de 2026'],
+    ['3. Nefrona-20260112_101503.mp4', 'Nefrona del 12 de enero de 2026'],
+  ])(
+    'una grabación de Teams como %s se lee con su fecha y sin lo que agrega Teams',
+    (name, title) => {
+      expect(lessonTitleOf(name)).toBe(title);
+    },
+  );
+
+  it('una fecha que no es fecha se queda como venía', () => {
+    expect(lessonTitleOf('Curso-20261312_101503.mp4')).toBe('Curso-20261312 101503');
   });
 
   it('no se come un número que es parte del nombre', () => {
@@ -64,6 +94,34 @@ describe('lessonTitleOf', () => {
     expect(lessonTitleOf(`1. ${'a'.repeat(300)}.mp4`)).toHaveLength(LESSON_TITLE_MAX);
     const astral = Array.from(lessonTitleOf(`${'𝔸'.repeat(200)}.mp4`));
     expect(astral).toHaveLength(LESSON_TITLE_MAX);
+  });
+});
+
+describe('señales de que un archivo no va', () => {
+  it('reconoce una copia de otro archivo', () => {
+    expect(looksLikeCopy('Osmolaridad (1).mp4')).toBe(true);
+    expect(looksLikeCopy('Osmolaridad (2).MP4')).toBe(true);
+    expect(looksLikeCopy('Osmolaridad - copia.mp4')).toBe(true);
+    expect(looksLikeCopy('Osmolaridad - Copia (2).mp4')).toBe(true);
+    expect(looksLikeCopy('Copia de Osmolaridad.mp4')).toBe(true);
+    expect(looksLikeCopy('Osmolaridad copy.mov')).toBe(true);
+    expect(looksLikeCopy('Osmolaridad.mp4')).toBe(false);
+    expect(looksLikeCopy(TEAMS.integradora)).toBe(false);
+    expect(looksLikeCopy('Copias de seguridad del ADN.mp4')).toBe(false);
+  });
+
+  it('junta los números con que empiezan dos o más archivos', () => {
+    expect([
+      ...repeatedNumbers([
+        '1. F. Celular.mp4',
+        '1. Farmacocinética.mp4',
+        '2. Membrana.mp4',
+        '10. Riñón.mp4',
+        '10_Nefrona.mp4',
+        'Sin número.mp4',
+      ]),
+    ]).toEqual([1, 10]);
+    expect(repeatedNumbers(Object.values(TEAMS)).size).toBe(0);
   });
 });
 

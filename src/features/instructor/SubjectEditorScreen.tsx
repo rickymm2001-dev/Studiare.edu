@@ -4,8 +4,10 @@
 // ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo pone el admin. Una clase o una unidad
 // se lleva a cualquier posición de una vez, y una clase que nunca se ha publicado se pasa a otra unidad del curso, sola o
 // junto con otras que se eligen con sus casillas. Una unidad crea de una vez una clase por cada video que se elige y sube
-// sus videos (BulkLessonUpload). Mientras sube, el renglón de esa clase no deja abrirla, moverla ni enviarla. Lo enviado a
-// aprobación se puede retirar, y todo lo que sigue en borrador se envía de una vez desde arriba
+// sus videos (BulkLessonUpload). Mientras sube, el renglón de esa clase no deja abrirla, moverla ni enviarla, y después dice
+// que su video se está procesando o que quedó a medias, en vez de que está vacía. El administrador confirma antes de pasar
+// a otra unidad algo que ya ven los alumnos. Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se
+// envía de una vez desde arriba
 import { ChevronDown } from 'lucide-react';
 import {
   useCallback,
@@ -30,6 +32,7 @@ import {
   type TreeBlock,
   type TreeLesson,
 } from '@/data/instructor/instructorApi';
+import { readKeptUpload } from '@/data/video/uploadMemory';
 import { CourseDeletionSection } from '@/features/courseDeletion/InstructorDeletions';
 import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -49,7 +52,7 @@ import {
 } from './InstructorShared';
 import { LessonEditor } from './LessonEditor';
 import { LESSON_TITLE_MAX } from './lessonLimits';
-import { MoveManyPanel, MovePanel, type MoveUnit } from './MovePanel';
+import { MoveManyPanel, MovePanel, type MoveConfirm, type MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
 import { submitDrafts, type DraftStep } from './submitDrafts';
 import { UnsavedScope } from './unsavedChanges';
@@ -136,6 +139,10 @@ type MoveLessons = (
 ) => Promise<number>;
 /** Avisa qué clase de una unidad está subiendo su video desde Subir varias clases, o null */
 type BulkActive = (blockId: string, lessonId: string | null) => void;
+
+/** Lo que ya ven los alumnos. El administrador lo cambia de unidad, y eso cambia lo que ve quien compró cada unidad */
+const seenByStudents = (lesson: TreeLesson) =>
+  lesson.status !== 'draft' && lesson.status !== 'pending';
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
 function focusOf(kind: Kind, id: string): HTMLElement | null {
@@ -296,6 +303,12 @@ function SubjectBody({
     });
   }, []);
   const uploading = new Set(Object.values(bulkActive));
+  // Las clases cuyo video subió completo desde Subir varias clases en esta visita. La base las cuenta hasta que el video
+  // se procesa, así que mientras tanto su renglón dice que se está procesando y no que está vacía
+  const [uploaded, setUploaded] = useState<ReadonlySet<string>>(new Set());
+  const markUploaded = useCallback((lessonId: string) => {
+    setUploaded((before) => (before.has(lessonId) ? before : new Set(before).add(lessonId)));
+  }, []);
 
   // Enviar de una vez todo lo que sigue en borrador. Solo el instructor, porque el administrador publica directo
   const drafts = needsApproval ? draftsOf(tree, uploading) : [];
@@ -469,6 +482,7 @@ function SubjectBody({
             <BlockItem
               key={block.id}
               api={api}
+              subjectId={tree.id}
               block={block}
               index={index}
               count={tree.blocks.length}
@@ -484,7 +498,9 @@ function SubjectBody({
               moveLesson={moveLesson}
               moveLessons={moveLessons}
               uploading={uploading}
+              uploaded={uploaded}
               onBulkActive={markBulkActive}
+              onUploaded={markUploaded}
               onMove={(by) => {
                 const next = moved(blockIds, index, by);
                 if (next) void act(() => api.reorder('block', tree.id, next), text.moved);
@@ -598,6 +614,7 @@ function SubjectData({
 
 function BlockItem({
   api,
+  subjectId,
   block,
   index,
   count,
@@ -613,11 +630,14 @@ function BlockItem({
   moveLesson,
   moveLessons,
   uploading,
+  uploaded,
   onBulkActive,
+  onUploaded,
   onMove,
   onMoveTo,
 }: {
   api: InstructorApi;
+  subjectId: string;
   block: TreeBlock;
   index: number;
   count: number;
@@ -635,7 +655,10 @@ function BlockItem({
   moveLessons: MoveLessons;
   /** Las clases cuyo video está subiendo desde Subir varias clases */
   uploading: ReadonlySet<string>;
+  /** Las clases cuyo video subió completo desde Subir varias clases y falta que se procese */
+  uploaded: ReadonlySet<string>;
   onBulkActive: BulkActive;
+  onUploaded: (lessonId: string) => void;
   onMove: (by: -1 | 1) => void;
   /** Lleva la unidad a cualquier posición del curso. true si quedó guardado */
   onMoveTo: (to: number) => Promise<boolean>;
@@ -700,6 +723,21 @@ function BlockItem({
     setSelecting(false);
     setPicked([]);
   };
+  // Al abrir, el foco pasa a la primera casilla que se puede marcar, que vive en el renglón de su clase. Sin ninguna, al
+  // estado del panel. Así quien usa teclado no se queda en el botón sin saber dónde empezó a elegir
+  const focusPick = useRef(false);
+  useEffect(() => {
+    if (!selecting || !focusPick.current) return;
+    focusPick.current = false;
+    const box = list.current?.querySelector<HTMLElement>('input[type="checkbox"]:not(:disabled)');
+    (box ?? document.getElementById(`${moveId}-estado`))?.focus();
+  }, [selecting, moveId]);
+  // Para el administrador, lo elegido que ya ven los alumnos pide confirmar antes de moverlo
+  const seen = chosen.filter(seenByStudents).length;
+  const confirmMove =
+    seen > 0
+      ? (to: MoveUnit): MoveConfirm => text.move.publishedConfirm(seen, block.title, to.title)
+      : null;
   // En cuál va mientras se mueven. Hasta que termina no se cierra el panel, porque cerrarlo no detendría las demás
   const [movingMany, setMovingMany] = useState<{ done: number; total: number } | null>(null);
   const moveChosen = (unitId: string) => {
@@ -711,9 +749,19 @@ function BlockItem({
     }).then((count) => {
       setMovingMany(null);
       if (count === 0) return;
-      stopSelecting();
-      // El botón que tenía el foco se va con el panel
-      document.getElementById(`unidad-${block.id}`)?.focus();
+      // Se queda abierto para seguir con la siguiente tanda. Lo que se movió ya no está, y lo que no se movió se desmarca
+      setPicked([]);
+      // Mover a esa unidad queda sin nada elegido. El foco pasa al estado del panel, o al título de la unidad si el panel
+      // se va porque la unidad quedó vacía. Si mientras tanto se fue a otra parte de la página, no se le quita
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        const panel = document.getElementById(moveId);
+        if (now && now !== document.body && now.isConnected && !panel?.contains(now)) return;
+        (
+          document.getElementById(`${moveId}-estado`) ??
+          document.getElementById(`unidad-${block.id}`)
+        )?.focus();
+      });
     });
   };
 
@@ -868,7 +916,13 @@ function BlockItem({
               units={units}
               unitId={block.id}
               onMoveUnit={(unitId) => moveLesson(lesson.id, unitId)}
+              confirmUnit={
+                needsApproval || !seenByStudents(lesson)
+                  ? undefined
+                  : (to) => text.move.publishedConfirm(1, block.title, to.title)
+              }
               bulkUploading={uploading.has(lesson.id)}
+              videoUploaded={uploaded.has(lesson.id)}
               selecting={selecting && canMoveMany}
               selected={picked.includes(lesson.id)}
               selectable={choosable(lesson)}
@@ -905,6 +959,7 @@ function BlockItem({
           notes={moveNotes}
           busy={busy}
           progress={movingMany}
+          confirmMove={confirmMove}
           onToggleAll={() => {
             setPicked(allChosen ? [] : choosableIds);
           }}
@@ -959,7 +1014,10 @@ function BlockItem({
             disabled={movingMany !== null}
             onClick={() => {
               if (selecting) stopSelecting();
-              else setSelecting(true);
+              else {
+                focusPick.current = true;
+                setSelecting(true);
+              }
             }}
           >
             {text.moveMany.button}
@@ -970,14 +1028,16 @@ function BlockItem({
         <div id={bulkId} hidden={bulk === 'closed'}>
           <BulkLessonUpload
             api={api}
+            subjectId={subjectId}
             blockId={block.id}
             blockTitle={block.title}
-            existingTitles={block.lessons.map((lesson) => lesson.title)}
+            existing={block.lessons}
             onSettled={reload}
             onRunning={setBulkRunning}
             onActive={(lessonId) => {
               onBulkActive(block.id, lessonId);
             }}
+            onUploaded={onUploaded}
             onOpenLesson={openLesson}
           />
         </div>
@@ -1011,7 +1071,9 @@ function LessonRow({
   units,
   unitId,
   onMoveUnit,
+  confirmUnit,
   bulkUploading,
+  videoUploaded,
   selecting,
   selected,
   selectable,
@@ -1036,11 +1098,15 @@ function LessonRow({
   units: readonly MoveUnit[];
   unitId: string;
   onMoveUnit: (unitId: string) => Promise<boolean>;
+  /** Pasarla a otra unidad se confirma antes, con lo que dice esto según la unidad de destino */
+  confirmUnit: ((unit: MoveUnit) => MoveConfirm) | undefined;
   /**
    * Su video se está subiendo desde Subir varias clases. Mientras tanto no se abre su editor, que ofrecería seguir esa
    * misma subida, ni se mueve, se envía o se borra
    */
   bulkUploading: boolean;
+  /** Su video subió completo desde Subir varias clases en esta visita y falta que se procese */
+  videoUploaded: boolean;
   /** Se están eligiendo varias clases para moverlas. El renglón muestra su casilla */
   selecting: boolean;
   selected: boolean;
@@ -1110,9 +1176,7 @@ function LessonRow({
           <span className="flex min-w-0 flex-col">
             <span className="font-bold text-fg">{lesson.title}</span>
             <span className="text-sm text-fg-muted">
-              {bulkUploading
-                ? text.bulkUpload.rowBusy
-                : copy.lessonMeta(lesson.assetCount, lesson.quizCount)}
+              {lessonMetaOf(lesson, bulkUploading, videoUploaded)}
             </span>
           </span>
         </button>
@@ -1173,6 +1237,7 @@ function LessonRow({
                   : undefined
           }
           busy={busy}
+          confirmUnit={confirmUnit}
           onPosition={onMoveTo}
           onUnit={onMoveUnit}
           onClose={() => {
@@ -1198,6 +1263,18 @@ function LessonRow({
       </div>
     </li>
   );
+}
+
+/**
+ * Lo que dice el renglón de una clase debajo de su nombre. La base cuenta un video hasta que se procesa, así que una clase
+ * cuyo video ya subió, o quedó a medias en este navegador, no se presenta como vacía
+ */
+function lessonMetaOf(lesson: TreeLesson, bulkUploading: boolean, videoUploaded: boolean): string {
+  if (bulkUploading) return text.bulkUpload.rowBusy;
+  if (lesson.assetCount === 0 && videoUploaded) return text.bulkUpload.rowProcessing;
+  if (lesson.assetCount === 0 && readKeptUpload(lesson.id, 1) !== null)
+    return text.bulkUpload.rowKept;
+  return copy.lessonMeta(lesson.assetCount, lesson.quizCount);
 }
 
 /**

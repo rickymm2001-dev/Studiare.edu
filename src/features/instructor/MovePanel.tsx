@@ -1,9 +1,11 @@
 // Mover una clase o una unidad a cualquier posición de una sola vez, y una clase a otra unidad del mismo curso. Las
 // flechas del renglón siguen moviendo de una en una. Esto es para los saltos largos. MoveManyPanel pasa varias clases
-// elegidas de una unidad a otra
+// elegidas de una unidad a otra. Pasar a otra unidad algo que ya ven los alumnos (solo lo hace el administrador) pide
+// confirmarlo antes, con lo que cambia para quien compró cada unidad
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
+import { ConfirmPanel } from './InstructorShared';
 import { text } from './instructorState';
 
 const copy = text.move;
@@ -11,6 +13,13 @@ const copy = text.move;
 export interface MoveUnit {
   id: string;
   title: string;
+}
+
+/** Lo que dice la confirmación antes de pasar a otra unidad algo que ya ven los alumnos */
+export interface MoveConfirm {
+  title: string;
+  body: string;
+  confirm: string;
 }
 
 export function MovePanel({
@@ -22,6 +31,7 @@ export function MovePanel({
   unitId,
   unitNote,
   busy,
+  confirmUnit,
   onPosition,
   onUnit,
   onClose,
@@ -38,6 +48,8 @@ export function MovePanel({
   /** Por qué no se ofrece cambiar de unidad, si es el caso */
   unitNote?: string | undefined;
   busy: boolean;
+  /** Si pasarla a otra unidad se confirma antes, lo que dice la confirmación según la unidad de destino */
+  confirmUnit?: ((unit: MoveUnit) => MoveConfirm) | undefined;
   /** true si quedó guardado */
   onPosition: (to: number) => Promise<boolean>;
   onUnit?: ((unitId: string) => Promise<boolean>) | undefined;
@@ -48,59 +60,93 @@ export function MovePanel({
   const canChangeUnit = units !== undefined && units.length > 1 && onUnit !== undefined;
   const otherUnit = canChangeUnit && unit !== unitId;
   const changed = otherUnit || Number(position) !== index;
+  const target = units?.find((item) => item.id === unit);
+  const asking = useConfirm();
 
-  const submit = (event: SyntheticEvent) => {
-    event.preventDefault();
-    if (!changed) return;
-    const run = otherUnit ? onUnit(unit) : onPosition(Number(position));
-    void run.then((good) => {
+  const run = () => {
+    const done = otherUnit ? onUnit(unit) : onPosition(Number(position));
+    void done.then((good) => {
       if (good) onClose();
     });
   };
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (!changed) return;
+    if (otherUnit && confirmUnit && target) asking.open(confirmUnit(target));
+    else run();
+  };
 
   return (
-    <form
-      aria-label={label}
-      className="flex flex-col gap-2 rounded-lg bg-muted p-3"
-      onSubmit={submit}
-    >
-      <div className="flex flex-wrap items-end gap-2">
-        {canChangeUnit ? (
+    <>
+      <form
+        aria-label={label}
+        className="flex flex-col gap-2 rounded-lg bg-muted p-3"
+        onSubmit={submit}
+      >
+        <div className="flex flex-wrap items-end gap-2">
+          {canChangeUnit ? (
+            <SelectField
+              className="min-w-0 flex-1 basis-48"
+              label={copy.unitLabel}
+              value={unit}
+              onChange={(event) => {
+                setUnit(event.target.value);
+              }}
+              options={units.map((item) => ({ value: item.id, label: item.title }))}
+            />
+          ) : null}
           <SelectField
-            className="min-w-0 flex-1 basis-48"
-            label={copy.unitLabel}
-            value={unit}
+            className="min-w-0 basis-40"
+            label={positionLabel}
+            value={position}
+            // En otra unidad la clase llega al final. Su lugar se elige después
+            disabled={otherUnit || count < 2}
             onChange={(event) => {
-              setUnit(event.target.value);
+              setPosition(event.target.value);
             }}
-            options={units.map((item) => ({ value: item.id, label: item.title }))}
+            options={Array.from({ length: count }, (_, place) => ({
+              value: String(place),
+              label: copy.positionOption(place + 1, count),
+            }))}
           />
-        ) : null}
-        <SelectField
-          className="min-w-0 basis-40"
-          label={positionLabel}
-          value={position}
-          // En otra unidad la clase llega al final. Su lugar se elige después
-          disabled={otherUnit || count < 2}
-          onChange={(event) => {
-            setPosition(event.target.value);
+          <Button type="submit" size="sm" disabled={busy || !changed}>
+            {copy.apply}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {text.cancel}
+          </Button>
+        </div>
+        {otherUnit ? <p className="text-sm text-fg-muted">{copy.toEndNote}</p> : null}
+        {unitNote ? <p className="text-sm text-fg-muted">{unitNote}</p> : null}
+      </form>
+      {asking.said ? (
+        <ConfirmPanel
+          tone="primary"
+          title={asking.said.title}
+          body={asking.said.body}
+          confirmLabel={asking.said.confirm}
+          busy={busy}
+          onCancel={asking.close}
+          onConfirm={() => {
+            asking.close();
+            run();
           }}
-          options={Array.from({ length: count }, (_, place) => ({
-            value: String(place),
-            label: copy.positionOption(place + 1, count),
-          }))}
         />
-        <Button type="submit" size="sm" disabled={busy || !changed}>
-          {copy.apply}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          {text.cancel}
-        </Button>
-      </div>
-      {otherUnit ? <p className="text-sm text-fg-muted">{copy.toEndNote}</p> : null}
-      {unitNote ? <p className="text-sm text-fg-muted">{unitNote}</p> : null}
-    </form>
+      ) : null}
+    </>
   );
+}
+
+/** La confirmación abierta, con lo que dice, o null */
+function useConfirm() {
+  const [said, setSaid] = useState<MoveConfirm | null>(null);
+  return {
+    said,
+    open: setSaid,
+    close: () => {
+      setSaid(null);
+    },
+  };
 }
 
 const manyCopy = text.moveMany;
@@ -120,6 +166,7 @@ export function MoveManyPanel({
   notes,
   busy,
   progress,
+  confirmMove,
   onToggleAll,
   onMove,
   onClose,
@@ -140,6 +187,8 @@ export function MoveManyPanel({
   busy: boolean;
   /** En cuál va mientras se mueven, o null */
   progress: { done: number; total: number } | null;
+  /** Si entre las elegidas hay algo que ya ven los alumnos, lo que dice la confirmación según la unidad de destino */
+  confirmMove: ((unit: MoveUnit) => MoveConfirm) | null;
   onToggleAll: () => void;
   onMove: (unitId: string) => void;
   onClose: () => void;
@@ -149,57 +198,88 @@ export function MoveManyPanel({
   const target = units.some((item) => item.id === unit) ? unit : (units[0]?.id ?? '');
 
   const moving = progress !== null;
+  const asking = useConfirm();
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (moving || chosen === 0 || target === '') return;
-    onMove(target);
+    if (moving || busy || chosen === 0 || target === '') return;
+    const unit = units.find((item) => item.id === target);
+    if (confirmMove && unit) asking.open(confirmMove(unit));
+    else onMove(target);
   };
 
   return (
-    <form
-      id={id}
-      aria-label={label}
-      className="flex flex-col gap-2 rounded-lg bg-muted p-3"
-      onSubmit={submit}
-    >
-      <p role="status" className="text-sm font-semibold">
-        {progress
-          ? manyCopy.progress(Math.min(progress.done + 1, progress.total), progress.total)
-          : manyCopy.count(chosen)}
-      </p>
-      <div className="flex flex-wrap items-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!canChoose || moving}
-          onClick={onToggleAll}
+    <>
+      <form
+        id={id}
+        aria-label={label}
+        className="flex flex-col gap-2 rounded-lg bg-muted p-3"
+        onSubmit={submit}
+      >
+        {/* Recibe el foco cuando no queda una casilla a la mano, como al abrir sin clases que elegir o después de mover */}
+        <p
+          id={`${id}-estado`}
+          role="status"
+          tabIndex={-1}
+          className="text-sm font-semibold outline-none"
         >
-          {allChosen && chosen > 0 ? manyCopy.none : manyCopy.all}
-        </Button>
-        <SelectField
-          className="min-w-0 flex-1 basis-48"
-          label={manyCopy.target}
-          value={target}
-          disabled={moving}
-          onChange={(event) => {
-            setUnit(event.target.value);
-          }}
-          options={units.map((item) => ({ value: item.id, label: item.title }))}
-        />
-        <Button type="submit" size="sm" disabled={busy || moving || chosen === 0 || target === ''}>
-          {moving ? manyCopy.working : manyCopy.apply}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" disabled={moving} onClick={onClose}>
-          {text.cancel}
-        </Button>
-      </div>
-      <p className="text-sm text-fg-muted">{manyCopy.toEndNote}</p>
-      {notes.map((note) => (
-        <p key={note} className="text-sm text-fg-muted">
-          {note}
+          {progress
+            ? manyCopy.progress(Math.min(progress.done + 1, progress.total), progress.total)
+            : manyCopy.count(chosen)}
         </p>
-      ))}
-    </form>
+        <div className="flex flex-wrap items-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!canChoose || moving}
+            onClick={onToggleAll}
+          >
+            {allChosen && chosen > 0 ? manyCopy.none : manyCopy.all}
+          </Button>
+          <SelectField
+            className="min-w-0 flex-1 basis-48"
+            label={manyCopy.target}
+            value={target}
+            disabled={moving}
+            onChange={(event) => {
+              setUnit(event.target.value);
+            }}
+            options={units.map((item) => ({ value: item.id, label: item.title }))}
+          />
+          {/* Mientras mueve no se deshabilita del todo, para que el foco no se vaya al inicio de la página */}
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!moving && (busy || chosen === 0 || target === '')}
+            aria-disabled={moving || undefined}
+          >
+            {moving ? manyCopy.working : manyCopy.apply}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={moving} onClick={onClose}>
+            {text.cancel}
+          </Button>
+        </div>
+        <p className="text-sm text-fg-muted">{manyCopy.toEndNote}</p>
+        {notes.map((note) => (
+          <p key={note} className="text-sm text-fg-muted">
+            {note}
+          </p>
+        ))}
+      </form>
+      {asking.said ? (
+        <ConfirmPanel
+          tone="primary"
+          title={asking.said.title}
+          body={asking.said.body}
+          confirmLabel={asking.said.confirm}
+          busy={busy || moving}
+          onCancel={asking.close}
+          onConfirm={() => {
+            asking.close();
+            onMove(target);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

@@ -3,11 +3,11 @@
 // panel, porque el router admite un solo bloqueador a la vez. Abrir o cerrar una clase o un panel cambia solo lo que va
 // después de #, y eso no es salir. UnsavedScope dice además si algo de adentro va a medias, para no desmontarlo (una
 // clase que se pasa a otra unidad). Los formularios avisan con los hooks de useUnsavedChanges.ts
-import { useContext, useEffect, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { UNSAFE_DataRouterContext } from 'react-router';
 import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';
 import { text } from './instructorState';
-import { ScopeContext, UnsavedContext, useRegistry } from './useUnsavedChanges';
+import { leaveTextOf, ScopeContext, UnsavedContext, useRegistry } from './useUnsavedChanges';
 
 /** Avisa con onChange si algo de adentro tiene cambios sin guardar o va a medias */
 export function UnsavedScope({
@@ -25,20 +25,20 @@ export function UnsavedScope({
 }
 
 /**
- * Junta los avisos de los formularios de adentro y pregunta una sola vez al cambiar de pantalla. Si alguno trae su propio
- * texto, como una subida de varias clases a medias, el aviso usa ese
+ * Junta los avisos de los formularios de adentro y pregunta una sola vez al cambiar de pantalla. Si el único que avisa trae
+ * su propio texto, como una subida de varias clases a medias, el aviso usa ese. Si hay más, el aviso dice todo lo que se
+ * pierde (leaveTextOf)
  */
 export function UnsavedChangesArea({ children }: { children: ReactNode }) {
-  const [dirty, register, own] = useRegistry();
+  const [dirty, register, texts] = useRegistry();
+  const leave = useMemo(() => leaveTextOf(texts, text.unsaved, text.unsavedSeveral), [texts]);
   // El bloqueador solo existe en un router con datos, que es el de la app. Las pruebas que pintan una pantalla suelta en
   // otro router se quedan con el aviso del navegador
   const blockable = useContext(UNSAFE_DataRouterContext) !== null;
   return (
     <UnsavedContext value={register}>
       {children}
-      {blockable && dirty ? (
-        <UnsavedChangesGuard dirty text={own ?? text.unsaved} warnOnUnload={false} />
-      ) : null}
+      {blockable && dirty ? <UnsavedChangesGuard dirty text={leave} warnOnUnload={false} /> : null}
     </UnsavedContext>
   );
 }

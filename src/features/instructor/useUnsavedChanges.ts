@@ -1,7 +1,7 @@
 // Los avisos de cambios sin guardar del panel del instructor. Cada formulario avisa con useUnsavedChanges mientras tiene
 // algo tecleado y sin guardar. Lo que pierde algo distinto a lo tecleado, como una subida de varias clases a medias, puede
 // llevar su propio texto para el aviso. Los componentes que juntan esos avisos viven en unsavedChanges.tsx
-import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import type { UnsavedChangesText } from '@/features/shared/UnsavedChangesAlert';
 import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 
@@ -19,10 +19,10 @@ interface Entry {
 }
 
 /**
- * Quiénes avisaron que van a medias, y cómo avisar. El tercero es el primer texto propio de quienes avisan, porque dice
- * mejor lo que se pierde que el aviso general
+ * Quiénes avisaron que van a medias, y cómo avisar. El tercero es el texto propio de cada quien avisa, en el orden en que
+ * avisaron, o undefined si no trae uno
  */
-export function useRegistry(): [boolean, Register, UnsavedChangesText | null] {
+export function useRegistry(): [boolean, Register, readonly (UnsavedChangesText | undefined)[]] {
   const [entries, setEntries] = useState<readonly Entry[]>([]);
   const register = useCallback<Register>((id, active, text) => {
     setEntries((before) => {
@@ -36,8 +36,26 @@ export function useRegistry(): [boolean, Register, UnsavedChangesText | null] {
       return [...before, { id, text }];
     });
   }, []);
-  const text = entries.find((entry) => entry.text !== undefined)?.text ?? null;
-  return [entries.length > 0, register, text];
+  const texts = useMemo(() => entries.map((entry) => entry.text), [entries]);
+  return [entries.length > 0, register, texts];
+}
+
+/**
+ * Lo que dice el aviso al cambiar de pantalla, con lo que avisó cada quien. Un texto propio vale solo si es lo único que
+ * va a medias, porque dice mejor lo que se pierde. Con dos o más textos propios, o con uno y algo escrito sin guardar,
+ * vale several, que junta todo lo que se pierde. Sin textos propios vale general. Los textos propios del panel son los de
+ * Subir varias clases a media subida, así que several cuenta esas subidas y dice si además hay algo escrito
+ */
+export function leaveTextOf(
+  texts: readonly (UnsavedChangesText | undefined)[],
+  general: UnsavedChangesText,
+  several: (typed: boolean, uploads: number) => UnsavedChangesText,
+): UnsavedChangesText {
+  const own = texts.filter((value) => value !== undefined);
+  const [only] = own;
+  if (only === undefined) return general;
+  if (texts.length === 1) return only;
+  return several(own.length < texts.length, own.length);
 }
 
 function useRegistered(

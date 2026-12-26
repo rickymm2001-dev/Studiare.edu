@@ -1145,6 +1145,8 @@ export async function uploadLessonVideo(
     title: string;
     file: File;
     onProgress?: (sent: number, total: number) => void;
+    /** Se cortó la conexión y se vuelve a intentar en waitMs. El siguiente onProgress es que ya siguió */
+    onRetry?: (waitMs: number) => void;
     /** Cancela la subida. Responde aborted */
     signal?: AbortSignal;
   },
@@ -1182,6 +1184,7 @@ export async function uploadLessonVideo(
       if (memory) keepUpload(lessonId, part, { ...memory, sent: done });
       input.onProgress?.(done, total);
     },
+    ...(input.onRetry ? { onRetry: input.onRetry } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   if (sent.ok) {

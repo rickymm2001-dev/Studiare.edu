@@ -250,6 +250,12 @@ describe('la página de un curso', () => {
     const panel = await openMove(user, 'Pulmón');
     await user.selectOptions(panel.getByLabelText(text.move.unitLabel), 'Abdomen');
     await user.click(panel.getByRole('button', { name: text.move.apply }));
+    // Ya la ven los alumnos, así que confirma antes con lo que cambia para quien compró cada unidad
+    expect(api.moveLesson).not.toHaveBeenCalled();
+    const { confirm } = text.move.publishedConfirm(1, '', '');
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }),
+    );
     await waitFor(() => {
       expect(api.moveLesson).toHaveBeenCalledWith(L2, B2);
     });

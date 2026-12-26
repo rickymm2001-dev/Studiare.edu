@@ -208,6 +208,42 @@ describe('uploadVideoDirect', () => {
     ]);
   });
 
+  it('avisa cada reintento con su espera, y el avance que sigue es que ya siguió', async () => {
+    const server = fakeTus({ failPatchAt: 2 });
+    const said: string[] = [];
+    const result = await uploadVideoDirect(TARGET, file(25), {
+      fetchImpl: server.fetchImpl,
+      chunkBytes: 10,
+      retryDelays: [1, 2],
+      onRetry: (wait) => said.push(`retry ${String(wait)}`),
+      onProgress: (sent) => said.push(`sent ${String(sent)}`),
+    });
+    expect(result).toEqual({ ok: true });
+    expect(said).toEqual(['sent 10', 'retry 1', 'sent 10', 'sent 20', 'sent 25']);
+
+    // Sin red, avisa cada espera hasta rendirse
+    const waits: number[] = [];
+    const dead = vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Promise.resolve(
+            new Response(null, {
+              status: 201,
+              headers: { location: 'https://video.bunnycdn.com/tusupload/abc' },
+            }),
+          )
+        : Promise.reject(new Error('sin red')),
+    ) as unknown as typeof fetch;
+    expect(
+      await uploadVideoDirect(TARGET, file(25), {
+        fetchImpl: dead,
+        chunkBytes: 10,
+        retryDelays: [0, 1, 2],
+        onRetry: (wait) => waits.push(wait),
+      }),
+    ).toEqual({ ok: false, reason: 'network' });
+    expect(waits).toEqual([0, 1, 2]);
+  });
+
   it('se rinde después de los reintentos, y respeta la cancelación', async () => {
     const dead = vi.fn((_url: string, init?: RequestInit) =>
       init?.method === 'POST'

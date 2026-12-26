@@ -2,13 +2,19 @@
 // duración que se pudo leer del archivo y sube el video como su Video 1. Una clase que no se crea o un video que no sube no
 // detiene a los demás, salvo cuando con los demás pasaría lo mismo (la sesión, el permiso o la subida sin configurar). Si
 // al crear una clase no hay conexión, la tanda espera a que regrese y lo vuelve a intentar, y solo se detiene si sigue sin
-// conexión después de varios intentos. Cancelar corta la subida en curso como al salir de la pantalla, así que se puede
-// seguir desde el editor de esa clase con el mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por
-// onState para que la pantalla lo muestre
+// conexión después de varios intentos. Antes de cada nuevo intento busca la clase en la unidad, porque la petición pudo
+// llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar.
+// Cancelar corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con
+// el mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
 import type { InstructorApi } from '@/data/instructor/api';
-import type { InstructorFailure, VideoFailure } from '@/data/instructor/instructorApi';
+import type {
+  InstructorFailure,
+  InstructorResult,
+  VideoFailure,
+} from '@/data/instructor/instructorApi';
 import { readKeptUpload } from '@/data/video/uploadMemory';
 import { saneLessonSeconds } from '@/engines/courseFacts';
+import { titleKey } from './bulkLessons';
 import type { ReadVideoDuration } from './videoFileDuration';
 
 /**
@@ -36,7 +42,11 @@ export type BulkRowState =
   | { kind: 'creating' }
   /** No hubo conexión al crear la clase. Se espera a que regrese para volver a intentar */
   | { kind: 'offline' }
-  | { kind: 'uploading'; lessonId: string; percent: number }
+  /**
+   * Sube el video. retryIn es que se cortó la conexión y se vuelve a intentar sola en esos segundos. Mientras tanto el
+   * avance no se mueve
+   */
+  | { kind: 'uploading'; lessonId: string; percent: number; retryIn?: number }
   /** Subió completo. Falta que se procese, y se pone solo en la clase */
   | { kind: 'done'; lessonId: string }
   | { kind: 'createFailed'; reason: InstructorFailure; hint?: string | undefined }
@@ -108,6 +118,9 @@ export const waitForConnection: WaitToRetry = async (attempt, signal) => {
   return !signal.aborted;
 };
 
+/** Las clases que tiene la unidad ahora, con su id y su nombre. null si no se pudo leer */
+export type LessonsNow = () => Promise<readonly { id: string; title: string }[] | null>;
+
 /** Espera la promesa, o se rinde con fallback si se cancela antes */
 function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal, fallback: T): Promise<T> {
   if (signal.aborted) return Promise.resolve(fallback);
@@ -132,6 +145,8 @@ export async function runBulkUpload({
   api,
   blockId,
   items,
+  knownLessons,
+  lessonsNow,
   readDuration,
   signal,
   onState,
@@ -141,6 +156,10 @@ export async function runBulkUpload({
   api: Pick<InstructorApi, 'createLesson' | 'uploadLessonVideo'>;
   blockId: string;
   items: readonly BulkItem[];
+  /** Los ids de las clases que ya tenía la unidad al empezar. Ninguna de ellas es una que creó la tanda */
+  knownLessons: readonly string[];
+  /** Lee las clases de la unidad, para saber si una petición que se cortó alcanzó a crear la clase */
+  lessonsNow: LessonsNow;
   readDuration: ReadVideoDuration;
   /** Cancela la tanda. Para poder seguir la subida cortada se aborta con KEEP_UPLOAD */
   signal: AbortSignal;
@@ -165,18 +184,44 @@ export async function runBulkUpload({
   // Una función y no la propiedad, porque la cancelación llega mientras se espera
   const cancelled = () => signal.aborted;
 
+  // Las clases que no puede haber creado la tanda en una petición cortada. Las que ya estaban y las que ya son suyas
+  const claimed = new Set(knownLessons);
+
   /**
-   * Crea la clase. Sin conexión espera a que regrese y lo vuelve a intentar. Si una petición sí llegó y solo se perdió la
-   * respuesta quedaría una clase repetida en borrador, pero eso es raro y se ve en la unidad. Perder la tanda no lo es
+   * La clase con ese nombre que la tanda creó en una petición cuya respuesta se perdió, en found. found es null si no
+   * está. Sin respuesta es que no se pudo leer la unidad
    */
-  const create = async (item: BulkItem, seconds: number | null) => {
-    for (let attempt = 0; ; attempt += 1) {
-      const created = await api.createLesson(blockId, item.title, '', seconds);
-      if (created.ok || created.reason !== 'network' || cancelled()) return created;
+  const lostCreate = async (title: string): Promise<{ found: string | null } | null> => {
+    const lessons = await lessonsNow();
+    if (lessons === null) return null;
+    const key = titleKey(title);
+    const found = lessons.find(
+      (lesson) => !claimed.has(lesson.id) && titleKey(lesson.title) === key,
+    );
+    return { found: found?.id ?? null };
+  };
+
+  /**
+   * Crea la clase. Sin conexión espera a que regrese y lo vuelve a intentar. La petición que falló pudo llegar a la base y
+   * solo perderse la respuesta, o la puerta pudo contestar con una página de error después de crearla, así que antes de
+   * cada nuevo intento se busca en la unidad. Si ya está se toma esa y no se crea otra
+   */
+  const create = async (
+    item: BulkItem,
+    seconds: number | null,
+  ): Promise<InstructorResult<string>> => {
+    let last = await api.createLesson(blockId, item.title, '', seconds);
+    for (let attempt = 0; !last.ok && last.reason === 'network' && !cancelled(); attempt += 1) {
       onState(item.key, { kind: 'offline' });
-      if (!(await waitToRetry(attempt, signal)) || cancelled()) return created;
+      if (!(await waitToRetry(attempt, signal)) || cancelled()) break;
       onState(item.key, { kind: 'creating' });
+      const lost = await lostCreate(item.title);
+      // Sin poder leer la unidad tampoco se podría crear. Se sigue esperando, sin arriesgar una clase repetida
+      if (lost === null) continue;
+      if (lost.found !== null) return { ok: true, value: lost.found };
+      last = await api.createLesson(blockId, item.title, '', seconds);
     }
+    return last;
   };
 
   let end: BulkEnd = 'done';
@@ -211,6 +256,7 @@ export async function runBulkUpload({
       continue;
     }
     const lessonId = created.value;
+    claimed.add(lessonId);
     if (cancelled()) {
       end = 'cancelled';
       onState(item.key, { kind: 'cancelled', lessonId, kept: false });
@@ -219,6 +265,7 @@ export async function runBulkUpload({
     }
     void durationOf(index + 1);
     let percent = 0;
+    let retrying = false;
     // Primero se dice que sube, así la pantalla ya la marca como ocupada cuando el curso la traiga
     onState(item.key, { kind: 'uploading', lessonId, percent });
     onCreated();
@@ -231,9 +278,20 @@ export async function runBulkUpload({
       signal,
       onProgress: (sent, total) => {
         const now = total > 0 ? Math.round((sent / total) * 100) : 0;
-        if (now === percent) return;
+        if (now === percent && !retrying) return;
         percent = now;
+        retrying = false;
         onState(item.key, { kind: 'uploading', lessonId, percent });
+      },
+      // Se cortó. Se dice que se vuelve a intentar sola, para que no parezca trabada y nadie cierre la página
+      onRetry: (waitMs) => {
+        retrying = true;
+        onState(item.key, {
+          kind: 'uploading',
+          lessonId,
+          percent,
+          retryIn: Math.ceil(waitMs / 1000),
+        });
       },
     });
     if (result.ok) {

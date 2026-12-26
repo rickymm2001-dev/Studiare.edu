@@ -128,6 +128,11 @@ export interface UploadOptions {
   /** Bunny ya creó la subida. Con esa dirección se puede seguir después */
   onCreated?: (uploadUrl: string) => void;
   onProgress?: (sentBytes: number, totalBytes: number) => void;
+  /**
+   * Se cortó la conexión con Bunny y se vuelve a intentar en waitMs. Sirve para decirlo en pantalla, porque mientras tanto
+   * el avance no se mueve. El siguiente onProgress es que ya siguió
+   */
+  onRetry?: (waitMs: number) => void;
   signal?: AbortSignal;
 }
 
@@ -208,6 +213,13 @@ export async function uploadVideoDirect(
     }
   };
 
+  /** Avisa y espera antes del intento que sigue a la falla número failures */
+  const waitToRetry = async (failures: number) => {
+    const wait = delays[Math.min(failures, delays.length) - 1] ?? 0;
+    options.onRetry?.(wait);
+    await pause(wait, options.signal);
+  };
+
   // 1. Crear la subida, o seguir la que ya estaba
   let uploadUrl: string;
   if (options.uploadUrl === undefined) {
@@ -240,7 +252,7 @@ export async function uploadVideoDirect(
       }
       failures += 1;
       if (failures > retries) return { ok: false, reason: 'network' };
-      await pause(delays[Math.min(failures, delays.length) - 1] ?? 0, options.signal);
+      await waitToRetry(failures);
       continue;
     }
     try {
@@ -264,7 +276,7 @@ export async function uploadVideoDirect(
       if (aborted()) return { ok: false, reason: 'aborted' };
       failures += 1;
       if (failures > retries) return { ok: false, reason: 'network' };
-      await pause(delays[Math.min(failures, delays.length) - 1] ?? 0, options.signal);
+      await waitToRetry(failures);
       known = false;
     }
   }

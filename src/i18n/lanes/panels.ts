@@ -1117,6 +1117,23 @@ export const panelsLaneText = {
       stay: 'Seguir editando',
       leave: 'Salir sin guardar',
     },
+    // Salir con más de una cosa a medias. Las subidas de Subir varias clases y, si typed, algo escrito sin guardar
+    unsavedSeveral: (typed: boolean, uploads: number) => {
+      const lost =
+        uploads === 1
+          ? 'se detiene la subida de varias clases que va a medias. Se corta el video que va subiendo y no se crean las clases que falten.'
+          : `se detienen las ${String(uploads)} subidas de varias clases que van a medias. En cada una se corta el video que va subiendo y no se crean las clases que falten.`;
+      return {
+        title: typed
+          ? 'Tienes cambios sin guardar y clases subiendo'
+          : 'Se están subiendo tus clases',
+        body: typed
+          ? `Si sales ahora se pierde lo que escribiste y no has guardado. Además ${lost}`
+          : `Si sales ahora ${lost}`,
+        stay: 'Quedarme',
+        leave: 'Salir de todos modos',
+      };
+    },
     // Mover a cualquier posición de una vez, y una clase a otra unidad
     move: {
       button: 'Mover',
@@ -1134,6 +1151,19 @@ export const panelsLaneText = {
       busyNote:
         'Esta clase tiene cambios sin guardar o un video subiendo. Guarda o espera a que termine para pasarla a otra unidad.',
       lessonMoved: (unit: string) => `La clase pasó a ${unit} y quedó al final.`,
+      // Para el administrador, que sí cambia de unidad lo publicado. Quien compró una unidad ve sus clases, así que se
+      // confirma antes. Quien compró el curso completo o la clase sola no nota el cambio
+      publishedConfirm: (count: number, from: string, to: string) => ({
+        title:
+          count === 1
+            ? 'Mover una clase que ya ven los alumnos'
+            : 'Mover clases que ya ven los alumnos',
+        body:
+          count === 1
+            ? `Esta clase está publicada o escondida. Quien compró la unidad ${from} deja de verla y quien compró la unidad ${to} empieza a verla. Quien compró el curso completo o la clase sola no nota el cambio.`
+            : `${String(count)} de las clases elegidas están publicadas o escondidas. Quien compró la unidad ${from} deja de verlas y quien compró la unidad ${to} empieza a verlas. Quien compró el curso completo o la clase sola no nota el cambio.`,
+        confirm: count === 1 ? 'Sí, moverla' : 'Sí, moverlas',
+      }),
       updateNeeded:
         'Cambiar una clase de unidad estará disponible cuando se aplique la actualización del servidor.',
     },
@@ -1162,10 +1192,13 @@ export const panelsLaneText = {
       working: 'Moviendo',
       progress: (current: number, total: number) =>
         `Moviendo ${String(current)} de ${String(total)}.`,
+      // Con más de tres se dice cuántas y no cuáles, para que el aviso de arriba no tape la lista. Ya se ven en su unidad
       done: (unit: string, titles: readonly string[]) =>
         titles.length === 1
           ? `La clase ${titles[0] ?? ''} pasó a ${unit} y quedó al final.`
-          : `Las clases ${listOf(titles)} pasaron a ${unit} y quedaron al final.`,
+          : titles.length <= 3
+            ? `Las clases ${listOf(titles)} pasaron a ${unit} y quedaron al final.`
+            : `${String(titles.length)} clases pasaron a ${unit} y quedaron al final.`,
       /** Lo que sí se movió y, por cada motivo, las que no */
       partial: (
         unit: string,
@@ -1177,7 +1210,9 @@ export const panelsLaneText = {
             ? 'No se movió ninguna clase.'
             : moved.length === 1
               ? `La clase ${moved[0] ?? ''} pasó a ${unit} y quedó al final.`
-              : `Las clases ${listOf(moved)} pasaron a ${unit} y quedaron al final.`;
+              : moved.length <= 3
+                ? `Las clases ${listOf(moved)} pasaron a ${unit} y quedaron al final.`
+                : `${String(moved.length)} clases pasaron a ${unit} y quedaron al final.`;
         const byWhy = new Map<string, string[]>();
         for (const item of failed)
           byWhy.set(item.why, [...(byWhy.get(item.why) ?? []), item.title]);
@@ -1205,8 +1240,18 @@ export const panelsLaneText = {
       rowLabel: (place: number) => `Nombre de la clase ${String(place)}`,
       rowFile: (name: string, size: string) => `Archivo ${name}, de ${size}.`,
       titleMissing: 'Escribe el nombre de la clase.',
+      // Junto al botón de empezar, que no empieza mientras falte un nombre
+      missingTitleAt: (place: number) =>
+        `Falta el nombre de la clase ${String(place)}. Escríbelo para poder empezar.`,
       remove: 'Quitar',
       removeFor: (name: string) => `Quitar ${name} de la lista`,
+      // Para empezar de nuevo si se eligió la carpeta equivocada
+      removeAll: 'Quitar todos',
+      // Señales de que la lista trae algo que no va. Solo avisan, no se saltan
+      looksCopy:
+        'Este archivo parece una copia de otro. Si es el mismo video, quítalo para no crear dos clases iguales.',
+      sameNumber: (number: number) =>
+        `Otro video de la lista también empieza con el número ${String(number)}. Revisa que los dos sean de esta unidad.`,
       rejected: (problem: string) => `Este no se va a subir. ${problem}`,
       rejectedCount: (count: number) =>
         count === 1
@@ -1246,6 +1291,9 @@ export const panelsLaneText = {
       open: 'Abrir la clase',
       // El renglón de la clase en la unidad mientras su video sube desde aquí
       rowBusy: 'Su video se está subiendo desde Subir varias clases.',
+      // El renglón de una clase que quedó sin video todavía, para que no diga que está vacía
+      rowProcessing: 'Su video ya subió y se está procesando. Se pone solo en unos minutos',
+      rowKept: 'Su video quedó a medias. Ábrela y elige el mismo archivo para seguir',
       rowBusyBody:
         'El video de esta clase se está subiendo desde Subir varias clases, en esta misma unidad. Cuando termine puedes abrirla y editarla.',
       states: {
@@ -1254,6 +1302,15 @@ export const panelsLaneText = {
         offline:
           'No hay conexión con el servidor. Se vuelve a intentar en cuanto regrese el internet.',
         uploading: (percent: number) => `Subiendo el video, ${String(percent)} por ciento.`,
+        // Se cortó la conexión a media subida. El video se vuelve a intentar solo
+        reconnecting: (percent: number, seconds: number) =>
+          `Se cortó la conexión en ${String(percent)} por ciento. ${
+            seconds > 0
+              ? `Se vuelve a intentar sola en ${String(seconds)} ${seconds === 1 ? 'segundo' : 'segundos'}.`
+              : 'Se vuelve a intentar sola.'
+          } No cierres esta página.`,
+        uploadOffline: (percent: number) =>
+          `No hay internet. El video va en ${String(percent)} por ciento y se vuelve a intentar solo cuando regrese. No cierres esta página.`,
         done: 'Lista. El video se está procesando y se pone solo en la clase.',
         createFailed: (why: string) => `No se creó la clase. ${why}`,
         uploadFailed: (why: string) => `La clase quedó creada, pero sin video. ${why}`,
