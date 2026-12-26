@@ -42,6 +42,12 @@ export interface TranscriptState {
   published: boolean;
   publishedAt: string | null;
   updatedAt: string;
+  /**
+   * El video de esa parte cambió después de guardarla, así que sus tiempos pueden no cuadrar. La base la regresó a
+   * borrador y sin corregir (migración 20270209000002). Publicarla o guardar la corrección lo quita. Sin esa migración
+   * el servidor no lo manda y queda en falso
+   */
+  videoChanged: boolean;
 }
 
 export interface EditorTranscript extends TranscriptState {
@@ -81,6 +87,7 @@ const StateSchema = z.object({
   published: z.boolean(),
   published_at: DbTimestampSchema.nullable(),
   updated_at: DbTimestampSchema,
+  video_changed: z.boolean().optional(),
 });
 
 const DetailSchema = StateSchema.extend({
@@ -93,6 +100,7 @@ const toState = (row: z.infer<typeof StateSchema>): TranscriptState => ({
   published: row.published,
   publishedAt: row.published_at,
   updatedAt: row.updated_at,
+  videoChanged: row.video_changed ?? false,
 });
 
 async function call<T>(

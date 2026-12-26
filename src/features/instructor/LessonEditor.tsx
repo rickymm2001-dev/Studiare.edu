@@ -452,8 +452,10 @@ function VideoPanel({
       return;
     }
     const partNumber = replaces === '' ? nextPart : Number(replaces);
-    // Con un solo video el servidor pone la duración de la clase al hacer el cambio. Con varios la revisa el instructor
-    const onlyVideo = new Set([...parts, partNumber]).size === 1;
+    // Al hacer el cambio el servidor pone la duración de la clase con la suma de sus videos, si cada uno tiene la suya
+    // (20270209000002). La de esta parte la mide Bunny, y uno que todavía va en camino la trae al entrar. Si a otro
+    // video ya cargado le falta, el total lo revisa el instructor
+    const sums = videos.every((v) => v.part === partNumber || (v.durationSeconds ?? 0) > 0);
     setBusy(true);
     setUploading(partNumber);
     setNote(null);
@@ -481,7 +483,7 @@ function VideoPanel({
       setBusy(false);
       setNote({
         kind: 'ok',
-        text: onlyVideo ? copy.videoDone : `${copy.videoDone} ${copy.videoDurationManual}`,
+        text: sums ? copy.videoDone : `${copy.videoDone} ${copy.videoDurationManual}`,
       });
       reading.current = null;
       setFile(null);

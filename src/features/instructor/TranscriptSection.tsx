@@ -320,11 +320,17 @@ function TranscriptEditor({
             <Badge variant={transcript.corrected ? 'success' : 'warning'}>
               {transcript.corrected ? copy.state.corrected : copy.state.uncorrected}
             </Badge>
+            {transcript.videoChanged ? (
+              <Badge variant="warning">{copy.state.videoChanged}</Badge>
+            ) : null}
             <span className="text-sm text-fg-muted">
               {transcript.source === 'auto' ? copy.state.sourceAuto : copy.state.sourceUpload}
             </span>
           </div>
-          {transcript.corrected ? null : (
+          {/* Con el video nuevo los tiempos pueden no cuadrar. Ese aviso explica por qué regresó a borrador */}
+          {transcript.videoChanged ? (
+            <p className="text-sm text-fg-muted">{copy.state.videoChangedHint}</p>
+          ) : transcript.corrected ? null : (
             <p className="text-sm text-fg-muted">{copy.state.uncorrectedHint}</p>
           )}
         </div>

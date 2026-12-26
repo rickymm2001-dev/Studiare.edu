@@ -41,6 +41,8 @@ describe('transcripción del instructor', () => {
         published: false,
         publishedAt: null,
         updatedAt: state.updated_at,
+        // Una base sin 20270209000002 no manda video_changed
+        videoChanged: false,
         cues: [{ start: 1, end: 2, text: 'Frase de relleno' }],
       },
     });
@@ -48,6 +50,48 @@ describe('transcripción del instructor', () => {
       ok: true,
       value: null,
     });
+  });
+
+  it('lee el aviso de que el video de la parte cambió, y guardar lo devuelve quitado', async () => {
+    const changed = await getLessonTranscript(
+      cloudWith({
+        data: {
+          ...state,
+          video_changed: true,
+          segments: [{ start: 1, end: 2, text: 'Frase de relleno' }],
+        },
+      }).cloud,
+      LESSON,
+      1,
+    );
+    expect(changed.ok && changed.value?.videoChanged).toBe(true);
+    const saved = await saveLessonTranscript(
+      cloudWith({ data: { ...state, segment_count: 1, corrected: true, video_changed: false } })
+        .cloud,
+      LESSON,
+      1,
+      [{ start: 1, end: 2, text: 'Frase de relleno' }],
+      'edit',
+    );
+    expect(saved).toEqual({
+      ok: true,
+      value: {
+        source: 'upload',
+        corrected: true,
+        published: false,
+        publishedAt: null,
+        updatedAt: state.updated_at,
+        videoChanged: false,
+      },
+    });
+    // Un valor que no es sí o no es una respuesta que no se entiende
+    expect(
+      await getLessonTranscript(
+        cloudWith({ data: { ...state, video_changed: 'sí', segments: [] } }).cloud,
+        LESSON,
+        1,
+      ),
+    ).toEqual({ ok: false, reason: 'unknown' });
   });
 
   it('guarda las frases limpias, con su origen', async () => {
