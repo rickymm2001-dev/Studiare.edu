@@ -448,7 +448,7 @@
     },
     {
       "file": "supabase/migrations/20270209000003_admin_closing.sql",
-      "note": "Cierre del panel de Administración. admin_list_people suma el filtro de cuentas suspendidas y admin_money_attention dice el total de la compra en un cobro repetido del carrito, las dos con la misma firma. Agrega admin_new_students, los alumnos nuevos de Inicio sin las cuentas migradas, con sus permisos escritos. Programa en Cron el trabajo correos-vencimiento-cursos, el mismo que docs/DESPLIEGUE.md decía pegar a mano, que no encola nada mientras course_expiry_emails siga apagado. Antes de aplicarla hay que confirmar que ese ajuste sigue apagado o que Ricardo ya quiere mandar esos correos. No pide publicar ninguna Edge Function. La página funciona antes y después. Escrita y sin aplicar. Pide el sí de Ricardo"
+      "note": "Cierre del panel de Administración. admin_list_people suma el filtro de cuentas suspendidas y admin_money_attention dice el total de la compra en un cobro repetido del carrito, las dos con la misma firma. Agrega admin_new_students, los alumnos nuevos de Inicio sin las cuentas migradas, con sus permisos escritos. Programa en Cron el trabajo correos-vencimiento-cursos, el mismo que docs/DESPLIEGUE.md decía pegar a mano, que no encola nada mientras course_expiry_emails siga apagado. Si ese ajuste ya está prendido no lo programa y lo dice con un aviso, porque desde el día siguiente saldrían correos a alumnos, y entonces se programa a mano con el sí de Ricardo. No pide publicar ninguna Edge Function, send-emails ya trae la plantilla course_access_expiring desde el 2026-12-18. La página funciona antes y después. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

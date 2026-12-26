@@ -5,9 +5,11 @@
 -- Prueba
 --   C1  forma y permisos de admin_new_students, y quién puede usar cada función
 --   C2  el filtro de suspendidas en Personas. Solo la suspensión vigente, con búsqueda y total, y un filtro que no existe
---   C3  los alumnos nuevos sin las cuentas migradas, que van aparte, y las más recientes sin correo
+--   C3  los alumnos nuevos sin las cuentas migradas, que van aparte, y las más recientes sin correo, con su nombre
+--       completo o, sin él, su alias
 --   C4  un cobro repetido de una compra del carrito dice el total de la compra. Una orden suelta dice su precio
---   C5  el trabajo de Cron del aviso de vencimiento, con una imitación de pg_cron. Repetible y sin encolar nada apagado
+--   C5  el trabajo de Cron del aviso de vencimiento, con una imitación de pg_cron. Con el aviso ya prendido no se programa.
+--       Apagado se programa una vez, es repetible y no encola nada
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.id(k text) returns uuid language plpgsql immutable as $$
@@ -17,7 +19,7 @@ declare
     "s1": "ac000000-0000-0000-0000-0000000000c1", "s2": "ac000000-0000-0000-0000-0000000000c2",
     "s3": "ac000000-0000-0000-0000-0000000000c3",
     "n1": "ac000000-0000-0000-0000-0000000000d1", "n2": "ac000000-0000-0000-0000-0000000000d2",
-    "n3": "ac000000-0000-0000-0000-0000000000d3",
+    "n3": "ac000000-0000-0000-0000-0000000000d3", "n4": "ac000000-0000-0000-0000-0000000000d4",
     "m1": "ac000000-0000-0000-0000-0000000000e1", "m2": "ac000000-0000-0000-0000-0000000000e2",
     "m3": "ac000000-0000-0000-0000-0000000000e3",
     "u1": "ac000000-0000-0000-0000-0000000000f1", "u2": "ac000000-0000-0000-0000-0000000000f2",
@@ -159,6 +161,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('n1'), 'ac9-nuevo1@x.mx', '{"alias":"AC Nuevo 1"}'),
   (pg_temp.id('n2'), 'ac9-nuevo2@x.mx', '{"alias":"AC Nuevo 2"}'),
   (pg_temp.id('n3'), 'ac9-nuevo3@x.mx', '{"alias":"AC Nuevo 3"}'),
+  (pg_temp.id('n4'), 'ac9-nuevo4@x.mx', '{"alias":"AC Nuevo 4"}'),
   (pg_temp.id('m1'), 'ac9-migrado1@x.mx', '{"alias":"AC Migrado 1"}'),
   (pg_temp.id('m2'), 'ac9-migrado2@x.mx', '{"alias":"AC Migrado 2"}'),
   (pg_temp.id('m3'), 'ac9-migrado3@x.mx', '{"alias":"AC Migrado 3"}'),
@@ -225,9 +228,10 @@ select pg_temp.expect(pg_temp.people('suspended') = '|0',
   'C2. Una suspensión levantada no debía salir, ' || pg_temp.people('suspended'));
 
 -- ===================================================================== C3. Alumnos nuevos
--- n1 hoy, n2 hace 10 días y n3 hace 40, fuera de la ventana. m1, m2 y m3 se cargaron del sitio anterior, m1 y m3 con un
--- acceso de migración y m2 con su atribución. s1, s2, s3, u1 y u2 también son alumnos nuevos, de ayer, así n1 es la más
--- reciente. in1 es instructor y no cuenta
+-- n1 y n4 hoy, n2 hace 10 días y n3 hace 40, fuera de la ventana. m1, m2 y m3 se cargaron del sitio anterior, m1 y m3 con
+-- un acceso de migración y m2 con su atribución. s1, s2, s3, u1 y u2 también son alumnos nuevos, de ayer, así n1 y n4
+-- son las más recientes, en ese orden por su id. n1 dio su nombre completo. n4 no, como casi todas las cuentas
+-- (handle_new_user solo guarda el correo), y sale con su alias. in1 es instructor y no cuenta
 update public.profiles set created_at = now() - interval '1 day'
   where id in (pg_temp.id('s1'), pg_temp.id('s2'), pg_temp.id('s3'), pg_temp.id('u1'), pg_temp.id('u2'));
 update public.profiles set created_at = now() - interval '10 days' where id = pg_temp.id('n2');
@@ -258,9 +262,9 @@ begin
   d_month := (v ->> 'month')::bigint - (b ->> 'month')::bigint;
   d_week_m := (v ->> 'week_migrated')::bigint - (b ->> 'week_migrated')::bigint;
   d_month_m := (v ->> 'month_migrated')::bigint - (b ->> 'month_migrated')::bigint;
-  -- Nuevos de la semana. n1, s1, s2, s3, u1 y u2. Del mes, esos y n2
-  perform pg_temp.expect(d_week = 6 and d_month = 7,
-    format('C3. Los nuevos debían sumar 6 en la semana y 7 en el mes, y sumaron %s y %s', d_week, d_month));
+  -- Nuevos de la semana. n1, n4, s1, s2, s3, u1 y u2. Del mes, esos y n2
+  perform pg_temp.expect(d_week = 7 and d_month = 8,
+    format('C3. Los nuevos debían sumar 7 en la semana y 8 en el mes, y sumaron %s y %s', d_week, d_month));
   perform pg_temp.expect(d_week_m = 2 and d_month_m = 3,
     format('C3. Las migradas debían sumar 2 en la semana y 3 en el mes, y sumaron %s y %s', d_week_m, d_month_m));
   select array_agg(e ->> 'user_id') into ids from jsonb_array_elements(v -> 'latest') e;
@@ -274,6 +278,11 @@ begin
     and v -> 'latest' -> 0 ->> 'name' = 'Persona Nueva de Prueba'
     and (v -> 'latest' -> 0 ->> 'created_at')::timestamptz = now(),
     'C3. n1 debía ser la más reciente, con su nombre, ' || (v -> 'latest')::text);
+  perform pg_temp.expect(
+    (select a.full_name is null from public.private_accounts a where a.user_id = pg_temp.id('n4'))
+    and v -> 'latest' -> 1 ->> 'user_id' = pg_temp.id('n4')::text
+    and v -> 'latest' -> 1 ->> 'name' = 'AC Nuevo 4',
+    'C3. Sin nombre completo, n4 debía salir con su alias y no sin nombre, ' || (v -> 'latest')::text);
   perform pg_temp.expect(v::text not like '%@%', 'C3. La respuesta no debe llevar correos');
 end $$;
 
@@ -354,6 +363,20 @@ end $$;
 -- Aquí no hay pg_cron. Aplicar la migración no lo programa ni crea el esquema
 select pg_temp.expect(to_regnamespace('cron') is null, 'C5. Sin pg_cron no debía existir el esquema cron');
 \ir stub_cron_vault.sql
+-- Con el aviso ya prendido, por ejemplo desde Funciones y reglas, la migración no programa el trabajo, porque desde el día
+-- siguiente saldrían correos a alumnos sin el sí de Ricardo
+update public.platform_settings set value = '{"enabled":true,"includeMigration":false}'::jsonb
+  where key = 'course_expiry_emails';
+select pg_temp.expect(
+  (select value -> 'enabled' = 'true'::jsonb from public.platform_settings where key = 'course_expiry_emails'),
+  'C5. Preparación. El ajuste course_expiry_emails debía existir y quedar prendido');
+\ir ../migrations/20270209000003_admin_closing.sql
+select pg_temp.expect(
+  not exists (select 1 from cron.job where jobname = 'correos-vencimiento-cursos'),
+  'C5. Con course_expiry_emails prendido la migración no debía programar el trabajo');
+-- Apagado, que es como nace, lo programa una sola vez aunque la migración corra dos veces
+update public.platform_settings set value = '{"enabled":false,"includeMigration":false}'::jsonb
+  where key = 'course_expiry_emails';
 \ir ../migrations/20270209000003_admin_closing.sql
 \ir ../migrations/20270209000003_admin_closing.sql
 select pg_temp.expect(
@@ -362,8 +385,6 @@ select pg_temp.expect(
    from cron.job where jobname = 'correos-vencimiento-cursos'),
   'C5. El trabajo debía quedar una vez, a las 15:17 UTC y llamando al aviso de vencimiento');
 -- Apagado, correr el trabajo no encola nada
-update public.platform_settings set value = '{"enabled":false,"includeMigration":false}'::jsonb
-  where key = 'course_expiry_emails';
 create temp table queued as
   select count(*) as n from public.email_outbox where kind = 'course_access_expiring';
 do $$ begin execute (select command from cron.job where jobname = 'correos-vencimiento-cursos'); end $$;

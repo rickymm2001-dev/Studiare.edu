@@ -420,9 +420,9 @@ Pruebas que lo cuidan (scripts/deploy)
 - **20270121000008_expired_access.sql.** Aplicada a la base real el 2026-12-18. Lo que pasa después de comprar. Agrega my_expired_access (los accesos propios a un curso, una unidad o una clase que ya vencieron o que se quitaron, con su fecha y un estado, sin el motivo guardado, y sin lo que hoy vuelve a estar cubierto por un acceso vigente), el tipo de correo course_access_expiring, el ajuste course_expiry_emails en platform_settings y enqueue_course_expiry_reminders. Solo agrega, no redefine nada y no lleva drop ni delete. Va al final de migrations de a2 y de la lista a2 de FROM_B10, con su comprobación (vencidos_creado, aviso_sembrado y la_api_encola_avisos) en el plan y en PREGRADO_CHECKS. Escrita y sin aplicar. Pide el sí de Ricardo
   - El orden entre publicar la página y aplicarla no importa. Sin la función, Mis cursos no muestra la sección Vencidos y todo lo demás sigue igual
   - Aplicarla no manda ni prepara ningún correo. El ajuste nace apagado (enabled en false) y la función no queda programada en Cron
-  - El aviso de vencimiento por correo son tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos
-    1. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Sin eso el correo queda en la cola como saltado por tipo desconocido
-    2. Programar el trabajo diario. Desde 20270209000003_admin_closing.sql lo programa esa migración, con este mismo nombre y hora. Antes de ella se pegaba a mano en el editor de SQL, una vez
+  - El aviso de vencimiento por correo eran tres pasos aparte, y cada uno pide el sí de Ricardo en ese momento porque es enviar correos a alumnos. Hoy solo falta el 3
+    1. HECHO. Volver a publicar la Edge Function send-emails, que trae la plantilla course_access_expiring. Se publicó el 2026-12-18 desde el commit d27512a7, con el sí de Ricardo, y esa versión ya la trae (PROGRESS.md, «Base real y funciones del servidor al día»). Sin ella el correo quedaría en la cola como saltado por tipo desconocido
+    2. Programar el trabajo diario. Desde 20270209000003_admin_closing.sql lo programa esa migración, con este mismo nombre y hora, solo si course_expiry_emails sigue apagado al aplicarla. Si ya está prendido no lo programa, lo dice con un aviso y se pega a mano en el editor de SQL con el sí de Ricardo en ese momento, porque desde el día siguiente salen correos. Antes de esa migración se pegaba a mano, una vez
 
        ```sql
        select cron.schedule(
@@ -432,7 +432,7 @@ Pruebas que lo cuidan (scripts/deploy)
        );
        ```
 
-    3. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
+    3. FALTA, con el sí de Ricardo. Prender el ajuste. Mientras enabled siga en false el trabajo corre y no encola nada. includeMigration en true suma los accesos que llegaron de la migración del sitio anterior
 
        ```sql
        update public.platform_settings
@@ -619,7 +619,7 @@ Pruebas que lo cuidan (scripts/deploy)
   - admin_list_people suma el filtro suspended, las cuentas con una suspensión vigente. Misma firma y mismas columnas. Sin la migración, el filtro Suspendidas de Personas dice que llega con la próxima actualización del servidor
   - admin_money_attention dice el total de la compra en un cobro repetido (duplicate_payment) de un carrito, en vez del precio de su primera orden hija. Misma firma. settle_course_checkout no se toca, porque el cobro repetido ya pasó la revisión del monto y lo que entró es el total
   - admin_new_students, nueva, con sus permisos escritos. Los alumnos nuevos de Inicio sin las cuentas que se cargaron del sitio anterior, que se dicen aparte. Sin la migración, Inicio cuenta como antes con Personas y avisa que puede incluir esas cuentas
-  - Programa en Cron el trabajo correos-vencimiento-cursos, el paso 2 del aviso de vencimiento de 20270121000008. Mismo nombre, hora y llamada que el SQL de ese paso, así que si ya se pegó solo se reemplaza. No encola nada mientras course_expiry_emails siga con enabled en false. Antes de aplicarla hay que confirmar que sigue apagado, o que Ricardo ya quiere mandar esos correos. Su comprobación lo dice en la tercera columna
+  - Programa en Cron el trabajo correos-vencimiento-cursos, el paso 2 del aviso de vencimiento de 20270121000008. Mismo nombre, hora y llamada que el SQL de ese paso, así que si ya se pegó solo se reemplaza. No encola nada mientras course_expiry_emails siga con enabled en false. Si al aplicarla ya está prendido (el admin lo puede prender en Funciones y reglas), no programa el trabajo y lo dice con un aviso, porque desde el día siguiente saldrían correos a alumnos. En ese caso se programa a mano con el SQL del paso 2, con el sí de Ricardo en ese momento. Su comprobación lo dice en la tercera columna, que sale false cuando no lo programó por eso
   - Orden. Va al final, después de 20270208000001. No pide publicar ninguna Edge Function. La página se puede publicar antes o después
 - **20270122000005_opening_tools.sql.** Aplicada a la base real el 2026-12-18. Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
   - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
@@ -675,7 +675,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 14 | 20270203000005_default_privileges | Todas las de arriba |
 | 15 | 20270207000001_video_sweep | El paso 2. Va con su plan, deploy/video-sweep.json. Trae todos sus permisos escritos, así que va bien antes o después del paso 14 |
 | 16 | 20270208000001_course_deletion | Los pasos 10 y 12. Trae todos sus permisos escritos |
-| 17 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento, que no encola mientras course_expiry_emails siga apagado |
+| 17 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento solo si course_expiry_emails sigue apagado, y apagado no encola nada |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

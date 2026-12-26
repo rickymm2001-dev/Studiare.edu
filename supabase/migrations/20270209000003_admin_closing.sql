@@ -20,7 +20,9 @@
 --     iba a pegar a mano, así que si ya se pegó solo se reemplaza. No manda nada por sí solo. enqueue_course_expiry_reminders
 --     no encola mientras el ajuste course_expiry_emails siga con enabled en false, que es como nace, ni con el interruptor
 --     general email_delivery apagado. Prenderlo sigue siendo un paso aparte con el sí de Ricardo, porque es enviar correos
---     a alumnos
+--     a alumnos. Si al aplicarla el ajuste ya está prendido (el admin lo pudo prender desde Funciones y reglas), NO programa
+--     el trabajo, porque desde el día siguiente saldrían correos a alumnos. Lo dice con un aviso y se programa a mano,
+--     con el sí de Ricardo en ese momento
 --
 -- Permisos. admin_list_people y admin_money_attention se reemplazan con create or replace y conservan los suyos. La
 -- función nueva trae los suyos escritos, como pide 20270203000005_default_privileges
@@ -180,7 +182,8 @@ $$;
 -- aunque su cuenta se haya creado en esos días, y van aparte en week_migrated y month_migrated. Una cuenta es de la
 -- migración si tiene un acceso de origen migration, vigente o no, o si su atribución dice migration o migrated (la carga
 -- de alumnos y write_arrived_alone de 20261218000001_attribution.sql). latest son las tres más recientes sin las migradas,
--- con su nombre completo si lo dio y nunca su correo
+-- con su nombre completo si lo dio y si no su alias, como hacía la página con Personas, y nunca su correo. El nombre
+-- completo es opcional (handle_new_user solo guarda el correo), así que casi todas llegan con su alias
 create or replace function public.admin_new_students() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -189,7 +192,7 @@ declare
 begin
   perform public.course_admin_gate();
   with students as (
-    select p.id, a.full_name, p.created_at,
+    select p.id, coalesce(nullif(btrim(a.full_name), ''), p.alias) as name, p.created_at,
       (exists (select 1 from public.access_grants g where g.user_id = p.id and g.source = 'migration')
         or exists (select 1 from public.user_attribution ua
                    where ua.user_id = p.id and ua.reason in ('migration', 'migrated'))) as migrated
@@ -205,9 +208,9 @@ begin
     'week_migrated', count(*) filter (where s.migrated and s.created_at >= v_now - interval '7 days'),
     'month_migrated', count(*) filter (where s.migrated),
     'latest', coalesce((
-      select jsonb_agg(jsonb_build_object('user_id', l.id, 'name', l.full_name, 'created_at', l.created_at)
+      select jsonb_agg(jsonb_build_object('user_id', l.id, 'name', l.name, 'created_at', l.created_at)
         order by l.created_at desc, l.id)
-      from (select x.id, x.full_name, x.created_at from students x where not x.migrated
+      from (select x.id, x.name, x.created_at from students x where not x.migrated
             order by x.created_at desc, x.id limit 3) l
     ), '[]'::jsonb))
   into v_result
@@ -223,8 +226,16 @@ grant execute on function public.admin_new_students() to authenticated;
 -- Solo donde hay pg_cron. El mismo nombre reemplaza el trabajo, así correr esto otra vez no lo duplica y el SQL que
 -- docs/DESPLIEGUE.md decía pegar a mano queda igual. No necesita Vault ni pg_net, porque no llama a nadie. En el Postgres
 -- de las pruebas no hace nada (admin_closing_test.sql lo prueba con una imitación de pg_cron)
+-- Con el aviso ya prendido no lo programa. Desde 20270121000005 el admin puede prender course_expiry_emails en Funciones y
+-- reglas, y la página decía que el trabajo era un paso aparte con Ricardo. Programarlo así mandaría correos a alumnos al
+-- día siguiente sin su sí. La misma regla de enqueue_course_expiry_reminders_at, prendido es enabled igual a true
 do $$
 begin
+  if exists (select 1 from public.platform_settings
+             where key = 'course_expiry_emails' and value -> 'enabled' = 'true'::jsonb) then
+    raise notice 'course_expiry_emails ya está prendido. No se programó correos-vencimiento-cursos, porque desde el día siguiente saldrían correos a alumnos. Se programa a mano con el sí de Ricardo (docs/DESPLIEGUE.md, 20270121000008)';
+    return;
+  end if;
   if to_regnamespace('cron') is null and not exists (select 1 from pg_available_extensions where name = 'pg_cron') then
     raise notice 'Sin pg_cron. El aviso de vencimiento se programa en el proyecto real';
     return;
@@ -238,8 +249,9 @@ begin
   $sql$;
 end $$;
 
--- Comprobación. Debe dar true, false y true. Si la tercera sale false, el aviso de vencimiento ya estaba prendido y con el
--- trabajo programado salen correos a alumnos desde las 15:17 UTC. Eso pide el sí de Ricardo antes de aplicar
+-- Comprobación. Debe dar true, false y true. Si la tercera sale false, el aviso de vencimiento ya estaba prendido y esta
+-- migración no programó el trabajo (lo dijo con un aviso). Programarlo a mano manda correos a alumnos desde las 15:17 UTC
+-- del día siguiente y pide el sí de Ricardo en ese momento. Revisarlo antes de aplicar evita la sorpresa
 select
   to_regprocedure('public.admin_new_students()') is not null as alumnos_nuevos_creado,
   has_function_privilege('anon', 'public.admin_new_students()', 'execute')
