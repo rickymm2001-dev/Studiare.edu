@@ -320,9 +320,19 @@ describe('la pregunta previa a eliminar la cuenta (20270209000001)', () => {
     }
   });
 
-  it('otra falla de la pregunta deja decidir a delete_my_account', async () => {
-    const fake = accountCloud({ error: null }, { error: { code: 'XX000', message: 'raro' } });
-    expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: true });
-    expect(fake.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
+  it('otra falla de la pregunta frena en pregrado y en el ENARM deja decidir a delete_my_account', async () => {
+    // Un tropiezo del servidor (PGRST002, el caché del esquema cargando) no debe llegar al delete_my_account de antes
+    const fake = accountCloud({ error: null }, { error: { code: 'PGRST002', message: 'raro' } });
+    if (isPregradoBuild()) {
+      expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+      expect(fake.rpcCalls).toEqual(['my_account_delete_blocker']);
+      expect(fake.storageCalls).toEqual([]);
+    } else {
+      expect(await deleteCloudAccount(fake.cloud, AUTH_ID)).toEqual({ ok: true });
+      expect(fake.rpcCalls).toEqual(['my_account_delete_blocker', 'delete_my_account']);
+    }
   });
 });

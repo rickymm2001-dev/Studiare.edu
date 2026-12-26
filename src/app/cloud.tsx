@@ -462,10 +462,13 @@ export function CloudBridge() {
           const user = sessionUserOf(session);
           if (user !== null) {
             // Otra persona entró, por ejemplo en otra pestaña. Lo que empezó con la anterior deja de escribir
-            // Su segundo factor ya verificado y su dispositivo no pasan a la nueva
+            // Su segundo factor, su dispositivo, su perfil abierto y su rol no pasan a la nueva. La revisión de la nueva
+            // abre lo suyo
             if (sessionUser !== null && sessionUser !== user) {
               endSessionEpoch();
               forgetDeviceClaim();
+              closeLocalSession();
+              setRole('student');
               useAccess.getState().resetSession();
             }
             sessionUser = user;

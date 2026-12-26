@@ -13,6 +13,7 @@ import { forgetSurveyLocal } from '@/features/survey/surveyLocal';
 import { AppearanceSchema, DEFAULT_APPEARANCE } from '@/ui/appearance';
 import { THEME_PREFERENCES } from '@/ui/theme';
 import { beginSignOut } from './sessionEpoch';
+import { useAccess } from './accessState';
 
 export const DevicePreferencesSchema = z.object({
   /** Claro por omisión, a pedido de Ricardo. Oscuro o igual que el sistema solo si el alumno lo elige */
@@ -206,7 +207,8 @@ export const usePreferences = create<PreferencesState>()((set, get) => {
           if (cloud) {
             // El cierre de sesión de la nube vive con el resto de la cuenta, que no hace falta para abrir la app (14.4)
             const { signOutCloud } = await import('@/data/cloud/account');
-            await signOutCloud(cloud);
+            // Si el SDK no pudo cerrarla no hay SIGNED_OUT, así que el puente revisa a mano y limpia como sin sesión
+            if (!(await signOutCloud(cloud))) useAccess.getState().recheck?.();
             return;
           }
           const storage = safeLocalStorage();

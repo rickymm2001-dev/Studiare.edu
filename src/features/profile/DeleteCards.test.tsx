@@ -401,6 +401,32 @@ describe('Eliminar mi cuenta', () => {
     },
   );
 
+  it('si la base todavía no tiene la pregunta previa, frena con server_update, lleva a Ayuda y no toca nada', async () => {
+    link();
+    const user = userEvent.setup();
+    const { loadCloud, rpc, wipeLocal, onDone, storage } = setup(
+      { error: null },
+      { error: { code: 'PGRST202', message: 'Could not find the function' } },
+    );
+    givePhoto(storage);
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
+    await confirmAccountDelete(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      t.lanes.access.accountErase.errors.server_update,
+    );
+    expect(
+      screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
+    ).toHaveAttribute('href', shellNavText.paths.helpContact);
+    expect(rpc).toHaveBeenCalledWith('my_account_delete_blocker');
+    expect(rpc).not.toHaveBeenCalledWith('delete_my_account');
+    expect(storage.storageCalls).toEqual([]);
+    expect(storage.objects.has(PHOTO)).toBe(true);
+    expect(wipeLocal).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(useSyncStatus.getState().paused).toBe(false);
+  });
+
   it('el aviso de los planes con tarjeta solo sale con los planes prendidos', () => {
     link();
     const { loadCloud, wipeLocal, onDone } = setup();

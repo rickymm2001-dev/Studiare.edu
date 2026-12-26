@@ -103,8 +103,10 @@ const BLOCKERS: Readonly<Record<string, EraseFailure>> = {
  * delete_my_account de antes se lleva las compras en cascada y la pantalla ya dice que una cuenta con
  * compras se conserva. En el ENARM, en pausa, decide delete_my_account como antes. Sin sesión, desde
  * otro dispositivo o sin red se detiene aquí, porque delete_my_account contestaría lo mismo. Otra
- * falla de la pregunta deja decidir a delete_my_account. Un freno que la app no conoce es unknown, así
- * no se toca la foto de una cuenta que la base no va a eliminar
+ * falla de la pregunta, como un tropiezo del servidor, en pregrado también frena (unknown) por la misma
+ * razón que server_update, y el alumno lo intenta otra vez. En el ENARM deja decidir a delete_my_account.
+ * Un freno que la app no conoce es unknown, así no se toca la foto de una cuenta que la base no va a
+ * eliminar
  */
 async function blockerBeforeErase(
   cloud: Pick<SupabaseClient, 'rpc'>,
@@ -114,9 +116,10 @@ async function blockerBeforeErase(
     if (reply.error) {
       if (isMissingFunction(reply.error)) return isPregradoBuild() ? 'server_update' : null;
       const reason = failureOf(reply.error);
-      return reason === 'no_session' || reason === 'not_active_device' || reason === 'network'
-        ? reason
-        : null;
+      if (reason === 'no_session' || reason === 'not_active_device' || reason === 'network') {
+        return reason;
+      }
+      return isPregradoBuild() ? 'unknown' : null;
     }
     const blocker: unknown = reply.data;
     if (blocker === null || blocker === undefined) return null;
@@ -132,7 +135,7 @@ async function blockerBeforeErase(
  * foto de perfil con la API de Storage y la sesión del alumno, porque Storage no deja que la base
  * borre sus archivos y la foto quedaría huérfana. Se quita de su ruta fija aunque la fila no diga que
  * hay una. Si no se pudo quitar no se borra nada. Si después la base no deja eliminar la cuenta, por
- * algo que la pregunta no ve o porque la base todavía no la tiene, la foto vuelve a su lugar
+ * algo que la pregunta no ve, la foto vuelve a su lugar
  */
 export async function deleteCloudAccount(
   cloud: Pick<SupabaseClient, 'rpc' | 'storage' | 'from'>,

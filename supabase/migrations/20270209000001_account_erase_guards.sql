@@ -108,8 +108,9 @@
 --     confirma ya apagada también se frena
 --   - Fallas. FR003 y FR004 de delete_my_account, que la app traduce (src/data/cloud/privacy.ts). 42501 con el hint
 --     email_change_disabled del disparador, que GoTrue contesta como un error de la base
---   - Mientras esta migración no esté aplicada, my_account_delete_blocker no existe. La app recibe PGRST202 y sigue como
---     antes, con la foto que se quita y vuelve si la base frena
+--   - Mientras esta migración no esté aplicada, my_account_delete_blocker no existe. La app de pregrado recibe PGRST202
+--     y frena eliminar la cuenta con server_update, porque el delete_my_account de antes se lleva las compras. La del
+--     ENARM sigue como antes
 --   - my_account_delete_blocker repite las revisiones de delete_my_account porque pagos-b10.sql tiene que traer
 --     delete_my_account sola. account_erase_guards_test.sql comprueba que las dos contesten lo mismo para cada cuenta
 --

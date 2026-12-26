@@ -17,6 +17,7 @@ import {
   type DetailsSide,
 } from './accountDetails';
 import { parseRemoteAvatar, type CloudAvatarColumns, type RemoteAvatarState } from './avatars';
+import { forgetStoredCloudSession } from './client';
 import { INVITATION_REQUIRED_MARK } from './oauth';
 import { settleWithin } from './timeout';
 
@@ -376,6 +377,12 @@ export async function recordSignupSource(
  * y revoca las sesiones de todos los dispositivos. Con un solo dispositivo activo por cuenta eso
  * sacaría también al que acaba de ganar la cuenta, así que el alcance es siempre local
  */
-export async function signOutCloud(cloud: SupabaseClient | null): Promise<void> {
-  if (cloud) await cloud.auth.signOut({ scope: 'local' });
+export async function signOutCloud(cloud: SupabaseClient | null): Promise<boolean> {
+  if (!cloud) return true;
+  const { error } = await cloud.auth.signOut({ scope: 'local' });
+  if (!error) return true;
+  // Con el token vencido y sin red el SDK no quita la sesión ni avisa SIGNED_OUT, y volvería a abrirse al regresar la
+  // red. Se quita de este navegador a mano. Devuelve false para que quien cerró pida al puente su revisión sin sesión
+  if (typeof localStorage !== 'undefined') forgetStoredCloudSession(localStorage);
+  return false;
 }
