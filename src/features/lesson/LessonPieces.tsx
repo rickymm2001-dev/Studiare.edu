@@ -211,8 +211,9 @@ export function NoAccessIntro({ page, className }: { page: LessonPage; className
 
 /**
  * La compra de la clase sola. Con el carrito prendido se agrega al carrito y se paga ahí, con el cupón y los créditos
- * del alumno (LessonCartBuy). Con el carrito apagado queda la compra directa de siempre (PurchasePanel). Sin sesión
- * invita a crear la cuenta o a entrar y regresa a la clase, como BuyPanel del catálogo. Una clase sin oferta lo dice
+ * del alumno (LessonCartBuy), salvo que su unidad o su curso ya estén en el carrito. Con el carrito apagado queda la
+ * compra directa de siempre (PurchasePanel). Sin sesión invita a crear la cuenta o a entrar y regresa a la clase, como
+ * BuyPanel del catálogo. Una clase sin oferta lo dice
  */
 function LessonAlone({ page, cartEnabled }: { page: LessonPage; cartEnabled: boolean }) {
   const signedOut = useSignedOut();
@@ -226,6 +227,8 @@ function LessonAlone({ page, cartEnabled }: { page: LessonPage; cartEnabled: boo
         productId={page.lessonOffer.productId}
         title={page.title}
         priceMxn={page.lessonOffer.priceMxn}
+        unitProductId={page.blockOffer?.productId ?? null}
+        courseProductId={page.subjectOffer?.productId ?? null}
       />
     );
   }

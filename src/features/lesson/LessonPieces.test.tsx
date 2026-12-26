@@ -2,13 +2,14 @@
 // Piezas de la página de clase que se prueban solas. La invitación que va en el lugar del video de una clase de
 // muestra sin sesión, que regresa a la misma clase después de crear la cuenta o de entrar, y la compra de la clase sola
 // desde la clase con candado, que con el carrito prendido pasa por el carrito (cupón y créditos)
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useCloud } from '@/app/cloudState';
-import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { addToCart, readCart, removeFromCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { resolveLesson, type LessonPage } from '../store/lessonView';
 import { lessonPath } from '../store/paths';
 import { CATALOG, IDS, NOW, TEST_PRICES } from '../store/testFixtures';
@@ -119,6 +120,69 @@ describe('LessonPurchase', () => {
     expect(readCart()).toEqual([]);
     expect(screen.getByRole('button', { name: cart.add.add })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(cart.screen.removed('Clase dos'));
+  });
+
+  it('con el curso completo en el carrito la clase ya va incluida y no se ofrece agregarla', () => {
+    addToCart(IDS.subjectProduct);
+    renderPurchase(true);
+    expect(screen.queryByRole('button', { name: cart.add.add })).toBeNull();
+    expect(within(region()).getByText(courseDetailLaneText.units.inCourse)).toBeVisible();
+    expect(document.querySelector('[data-covered-by]')).toHaveAttribute(
+      'data-covered-by',
+      'course',
+    );
+    expect(screen.getByRole('link', { name: cart.add.inCart })).toHaveAttribute(
+      'href',
+      cart.paths.cart,
+    );
+    // Ya no invita a agregarla, y el precio de la clase sigue a la vista
+    expect(screen.queryByText(text.cartIntro, { exact: false })).toBeNull();
+    expect(within(region()).getByText(t.billing.price(TEST_PRICES.lesson))).toBeVisible();
+    expect(readCart()).toEqual([IDS.subjectProduct]);
+  });
+
+  it('con la unidad en el carrito dice que va incluida en la unidad', () => {
+    addToCart(IDS.blockProduct);
+    renderPurchase(true);
+    expect(screen.queryByRole('button', { name: cart.add.add })).toBeNull();
+    expect(within(region()).getByText(courseDetailLaneText.units.inUnit)).toBeVisible();
+    expect(screen.queryByText(courseDetailLaneText.units.inCourse)).toBeNull();
+  });
+
+  it('con la unidad y el curso en el carrito manda el curso, como en la ficha', () => {
+    addToCart(IDS.blockProduct);
+    addToCart(IDS.subjectProduct);
+    renderPurchase(true);
+    expect(within(region()).getByText(courseDetailLaneText.units.inCourse)).toBeVisible();
+    expect(screen.queryByText(courseDetailLaneText.units.inUnit)).toBeNull();
+  });
+
+  it('compara los ids sin importar mayúsculas', () => {
+    addToCart(IDS.subjectProduct);
+    const base = page();
+    if (!base.subjectOffer) throw new Error('La clase de prueba trae curso a la venta');
+    const upper: LessonPage = {
+      ...base,
+      subjectOffer: { ...base.subjectOffer, productId: IDS.subjectProduct.toUpperCase() },
+    };
+    render(
+      <MemoryRouter>
+        <LessonPurchase page={upper} cartEnabled />
+      </MemoryRouter>,
+    );
+    expect(within(region()).getByText(courseDetailLaneText.units.inCourse)).toBeVisible();
+  });
+
+  it('si la unidad sale del carrito vuelve Agregar al carrito', () => {
+    addToCart(IDS.blockProduct);
+    renderPurchase(true);
+    expect(screen.queryByRole('button', { name: cart.add.add })).toBeNull();
+    act(() => {
+      removeFromCart(IDS.blockProduct);
+    });
+    expect(screen.getByRole('button', { name: cart.add.add })).toBeVisible();
+    expect(screen.queryByText(courseDetailLaneText.units.inUnit)).toBeNull();
+    expect(within(region()).getByText(text.cartIntro, { exact: false })).toBeVisible();
   });
 
   it('con el carrito apagado queda la compra directa de siempre', () => {
