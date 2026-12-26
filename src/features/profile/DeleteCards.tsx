@@ -2,12 +2,16 @@
 // conectada, primero se borra la copia de allá y, solo si salió bien, lo de este dispositivo. Así,
 // si el servidor falla, no queda el dispositivo vacío con la nube llena ni al revés. Eliminar la
 // cuenta quita antes la foto de perfil de Storage (B2). Borrar mis datos la deja, porque la cuenta
-// se queda. Ninguna de las dos se puede deshacer, por eso piden confirmación.
+// se queda. Ninguna de las dos se puede deshacer, por eso piden confirmación. Si la base frena la
+// cuenta por sus compras, por un pago en curso o por un cobro automático, el aviso lleva a Ayuda
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Trash2, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { pauseSync, resumeSync } from '@/app/syncState';
 import { useCloud } from '@/app/cloudState';
+import { isPregradoBuild } from '@/config/audience';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import {
   deleteCloudAccount,
   eraseCloudData,
@@ -15,6 +19,7 @@ import {
   type EraseResult,
 } from '@/data/cloud/privacy';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
@@ -78,12 +83,37 @@ function Panel({ id, title, description, children }: PanelProps) {
   );
 }
 
+const eraseText = t.lanes.access.accountErase;
+
+/** El aviso de cada falla. Las de las compras viven con los textos de la cuenta */
+function eraseMessage(reason: DeleteFailure): string {
+  return reason === 'has_purchases' || reason === 'open_order'
+    ? eraseText.errors[reason]
+    : t.settings.eraseErrors[reason];
+}
+
+/** Las fallas que se resuelven escribiendo al equipo. Ayuda solo existe en pregrado */
+const HELP_REASONS: readonly DeleteFailure[] = [
+  'has_purchases',
+  'open_order',
+  'active_subscription',
+  'physician_reviews',
+];
+
 function ErrorLine({ reason }: { reason: DeleteFailure | null }) {
-  return reason ? (
-    <p role="alert" className="text-sm text-danger">
-      {t.settings.eraseErrors[reason]}
-    </p>
-  ) : null;
+  if (!reason) return null;
+  return (
+    <>
+      <p role="alert" className="text-sm text-danger">
+        {eraseMessage(reason)}
+      </p>
+      {isPregradoBuild() && HELP_REASONS.includes(reason) ? (
+        <Button asChild variant="secondary" className="self-start">
+          <Link to={shellNavText.paths.help}>{eraseText.helpAction}</Link>
+        </Button>
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -201,6 +231,10 @@ export function DeleteAccountCard({ loadCloud, wipeLocal, onDone }: DeleteProps)
     >
       <p className="text-sm text-fg-muted">{t.settings.accountDeleteExportHint}</p>
       <p className="text-sm text-fg-muted">{t.settings.accountDeletePayments}</p>
+      {/* Los planes con tarjeta solo existen en pregrado y con su bandera prendida */}
+      {isPregradoBuild() && isFeatureEnabled('coursePlans') ? (
+        <p className="text-sm text-fg-muted">{eraseText.plansNotice}</p>
+      ) : null}
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {

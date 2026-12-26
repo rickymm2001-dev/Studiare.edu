@@ -592,8 +592,9 @@ export const featureText = {
       not_active_device:
         'Este no es el dispositivo activo de tu cuenta. Abre Studiare en el dispositivo donde usaste tu cuenta por última vez, o entra aquí de nuevo para tomarla.',
       owner: 'La cuenta del dueño de la plataforma no se puede borrar desde aquí.',
+      // En pregrado este freno solo lo pone una suscripción vieja con cobro automático, que se cancela con el equipo
       active_subscription: isPregradoBuild()
-        ? 'Tienes un plan con tarjeta activo. Cancélalo primero en Mis compras, porque eliminar la cuenta no detiene los cobros. No se borró nada.'
+        ? 'Tu cuenta tiene un cobro automático con tarjeta activo. Escríbenos desde Ayuda para cancelarlo antes de eliminar tu cuenta, porque eliminarla no detiene los cobros. No se borró nada.'
         : 'Tienes una suscripción con tarjeta activa. Cancélala primero en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
       physician_reviews: isPregradoBuild()
         ? 'Tu cuenta tiene registros que se deben conservar, así que no se puede eliminar desde aquí. Escríbenos desde Ayuda para cerrarla. No se borró nada.'
@@ -607,8 +608,10 @@ export const featureText = {
     accountDeleteDescription: isPregradoBuild()
       ? 'Quita tu cuenta en la nube con tu correo, tu bitácora y tus compras en Studiare, y borra los datos de este dispositivo. Pierdes el acceso a todos los cursos que compraste, aunque sigan vigentes, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
       : 'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
+    // En pregrado el aviso de los planes va aparte (t.lanes.access.accountErase.plansNotice) y solo sale con los planes
+    // prendidos. Una cuenta con compras no se elimina desde aquí (20270209000001)
     accountDeletePayments: isPregradoBuild()
-      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas un plan con tarjeta, cancélalo antes en Mis compras, porque eliminar la cuenta no detiene los cobros.'
+      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si ya compraste un curso, tu cuenta no se elimina desde aquí. Escríbenos desde Ayuda para cerrarla.'
       : 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',
     accountDeleteExportHint:
       'Antes de eliminar, descarga tus datos con el botón de arriba. Después de eliminar no se pueden recuperar.',

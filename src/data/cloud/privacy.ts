@@ -17,6 +17,8 @@ export type EraseFailure =
   | 'owner'
   | 'active_subscription'
   | 'physician_reviews'
+  | 'has_purchases'
+  | 'open_order'
   | 'no_session'
   | 'network'
   | 'unknown';
@@ -44,6 +46,10 @@ export function failureOf(error: RpcError): EraseFailure {
   }
   // La base se niega a eliminar la cuenta mientras haya una suscripción con tarjeta activa (D-106)
   if (error.code === 'FR002') return 'active_subscription';
+  // Una cuenta con compras pagadas, devueltas o en contracargo se conserva, y una con un pago en curso espera a que venza
+  // (20270209000001_account_erase_guards.sql). Solo los contesta delete_my_account
+  if (error.code === 'FR004') return 'has_purchases';
+  if (error.code === 'FR003') return 'open_order';
   // Un médico con decisiones de revisión no se elimina solo. Respaldan pagos que se conservan para los
   // impuestos y la llave de review_decisions no tiene on delete (B11, 8.33 del plan de B11)
   if (error.code === '23503') return 'physician_reviews';
