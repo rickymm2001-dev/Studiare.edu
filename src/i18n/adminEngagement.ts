@@ -135,8 +135,10 @@ export const adminEngagementText = {
       // Mientras monitoring-test no esté publicada la prueba del navegador sigue sirviendo. Solo se dice qué lado no salió
       not_deployed:
         'La prueba de las funciones todavía no está publicada en el servidor, así que de ese lado no salió nada. La del navegador no depende de ella.',
-      failed:
-        'No se pudo llamar a la función monitoring-test. Revisa tu conexión e inténtalo de nuevo.',
+      // Sin respuesta no se sabe si falta publicarla (el navegador no deja ver su 404) o si se cayó la red
+      unreachable:
+        'No se pudo llegar a la función monitoring-test. Si todavía no está publicada en el servidor es lo esperado, y de ese lado no salió nada. Si ya lo está, revisa tu conexión e inténtalo de nuevo. La prueba del navegador no depende de ella.',
+      failed: 'No se pudo llamar a la función monitoring-test. Puede faltar publicarla.',
     },
   },
 } as const;

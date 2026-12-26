@@ -7,6 +7,7 @@ Pasa a los alumnos de studiare.mx y sus compras a Studiare pregrado. Los datos r
 - Lee la lista de alumnos y el historial de inscripciones del panel viejo
 - Valida correos, cursos y alumnos, y dice cuántas cuentas y accesos crearía, sin escribir nada
 - La carga real crea cada cuenta sin contraseña y sus accesos por 12 meses desde el 11 de enero de 2027, con origen migración
+- Cada cuenta que carga, con compras o sin ellas, queda como llegó sola por la migración (mark_arrived_alone con la razón migration) antes de sus accesos. Así ningún enlace de promotor la alcanza y Administración no la cuenta como alumno nuevo en Inicio. Una cuenta que ya tenía su atribución no cambia. Las cuentas sin confirmar o borradas no se marcan, igual que no reciben accesos. Si la marca falla, esa cuenta queda en fallos con el paso attribution, sin accesos en esa corrida, y se repite la carga
 - No envía correos. El correo con el enlace para crear contraseña es el bloque M3 y su compuerta propia
 - La pantalla solo muestra conteos y números de renglón. Los correos solo aparecen en `plan-carga.json`, dentro de la carpeta de salida
 

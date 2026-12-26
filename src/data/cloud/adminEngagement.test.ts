@@ -1,5 +1,6 @@
 // Lo que lee y cambia el admin en Correos y alertas (B15, 3.1 y 2.4). La nube se imita con un cliente en
 // memoria: ninguna petición sale a la red
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import {
   OVERVIEW_DAYS,
@@ -204,6 +205,14 @@ describe('error de prueba desde las funciones', () => {
   it('un 404 es que la función todavía no está publicada, no una falla', async () => {
     const error = { context: new Response('{}', { status: 404 }) };
     expect(await sendServerAlertTest(functions({ error }))).toBe('not_deployed');
+    const http = new FunctionsHttpError(new Response('{}', { status: 404 }));
+    expect(await sendServerAlertTest(functions({ error: http }))).toBe('not_deployed');
+  });
+
+  it('sin ninguna respuesta, como cuando el navegador frena el preflight de una función sin publicar, es unreachable', async () => {
+    // Lo que devuelve supabase-js cuando fetch lanza. El contexto es el error de fetch, no una respuesta
+    const error = new FunctionsFetchError(new TypeError('Failed to fetch'));
+    expect(await sendServerAlertTest(functions({ error }))).toBe('unreachable');
   });
 
   it('cualquier otra falla, una respuesta rara o la red caída es failed y nunca lanza', async () => {

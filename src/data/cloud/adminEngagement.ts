@@ -109,9 +109,13 @@ export function readEmailOverview(
  *   missing_dsn  la función no tiene SENTRY_DSN y no mandó nada
  *   forbidden    la sesión no es de un admin con segundo factor
  *   not_deployed la función todavía no está publicada en el servidor (404). No es una falla del panel
- *   failed       la función no contestó o contestó algo raro
+ *   unreachable  la llamada no recibió ninguna respuesta (FunctionsFetchError). Las funciones contestan el OPTIONS de
+ *                CORS por su cuenta, así que una que no está publicada puede no pasar el preflight y el navegador no
+ *                deja ver su 404. Con eso no se distingue de la red caída, y la pantalla dice las dos cosas
+ *   failed       la función contestó con otra falla o algo raro
  */
-export type ServerAlertResult = 'sent' | 'missing_dsn' | 'forbidden' | 'not_deployed' | 'failed';
+export type ServerAlertResult =
+  'sent' | 'missing_dsn' | 'forbidden' | 'not_deployed' | 'unreachable' | 'failed';
 
 /** Llama a monitoring-test con la sesión del admin. Nunca lanza */
 export async function sendServerAlertTest(cloud: Functions): Promise<ServerAlertResult> {
@@ -122,10 +126,12 @@ export async function sendServerAlertTest(cloud: Functions): Promise<ServerAlert
     return 'failed';
   }
   if (reply.error) {
-    const context = (reply.error as { context?: unknown }).context;
-    const status = context instanceof Response ? context.status : null;
+    const error = reply.error as { context?: unknown; name?: unknown };
+    const status = error.context instanceof Response ? error.context.status : null;
     if (status === 401 || status === 403) return 'forbidden';
-    return status === 404 ? 'not_deployed' : 'failed';
+    if (status === 404) return 'not_deployed';
+    // Por nombre y no con instanceof, para no traer supabase-js a este módulo
+    return status === null && error.name === 'FunctionsFetchError' ? 'unreachable' : 'failed';
   }
   const parsed = MonitoringTestReplySchema.safeParse(reply.data);
   return parsed.success ? parsed.data.result : 'failed';

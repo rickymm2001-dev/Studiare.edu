@@ -7,6 +7,10 @@
 // Correr la carga dos veces, o retomarla después de un corte, no duplica nada.
 // Una cuenta que ya existe sin correo confirmado, o borrada, no recibe accesos. Se cuenta aparte, porque dar
 // acceso a un correo que nadie confirmó lo deja a quien lo registre primero.
+// Atribución. Toda cuenta que se carga, con compras o sin ellas, pasa por mark_arrived_alone con la razón migration
+// antes de que entre (20261218000001_attribution.sql). Así ningún enlace de promotor la alcanza y Administración no
+// la cuenta como alumno nuevo (admin_new_students). Una cuenta sin compras no tiene otra marca de que viene del sitio
+// anterior. Si ya tenía su atribución, no cambia, porque se escribe una sola vez.
 // No envía ningún correo. El correo de migración es otro bloque (M3) y otra compuerta.
 //
 // Privacidad. Los errores se resumen con un código, nunca con el mensaje del servidor, que puede citar el correo
@@ -32,6 +36,11 @@ export interface ImportClient {
   blockLessons(blockKeys: readonly string[]): Promise<Map<string, (string | null)[]>>;
   /** Crea la cuenta sin contraseña y con el correo confirmado. Devuelve nulo si ya existía */
   createUser(email: string): Promise<string | null>;
+  /**
+   * Deja la cuenta como llegó sola por la migración (mark_arrived_alone con la razón migration). Devuelve si escribió
+   * la fila. false es que ya tenía su atribución, que no se cambia
+   */
+  markMigrated(userId: string): Promise<boolean>;
   /** Da los accesos de migración de una cuenta en una sola transacción, sin repetir */
   importAccess(
     userId: string,
@@ -136,7 +145,7 @@ export async function compareWithServer(
 export interface LoadFailure {
   /** Posición de la cuenta en el plan (empieza en 1). Nunca el correo */
   account: number;
-  step: 'find' | 'create' | 'access';
+  step: 'find' | 'create' | 'attribution' | 'access';
   code: string;
 }
 
@@ -271,6 +280,14 @@ export async function loadPlan(plan: ImportPlan, client: ImportClient): Promise<
       });
       continue;
     }
+    // Antes de los accesos, y también para la cuenta sin compras. Si falla no se dan sus accesos en esta corrida, así la
+    // cuenta queda entera en failures y se repite
+    try {
+      await client.markMigrated(user.id);
+    } catch (error) {
+      result.failures.push({ account: position, step: 'attribution', code: errorCode(error) });
+      continue;
+    }
     if (account.grants.length === 0) continue;
     try {
       const states = await client.importAccess(
@@ -379,6 +396,10 @@ export async function createServiceClient(url: string, serviceKey: string): Prom
         throw Object.assign(new Error('auth'), { code: error.code ?? `http_${error.status ?? 0}` });
       }
       return data.user.id;
+    },
+    async markMigrated(userId) {
+      const data = await rpc('mark_arrived_alone', { p_user: userId, p_reason: 'migration' });
+      return data === true;
     },
     async importAccess(userId, keys, startsAt, endsAt) {
       const data = await rpc('import_student_access', {

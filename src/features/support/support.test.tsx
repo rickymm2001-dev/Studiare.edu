@@ -514,7 +514,10 @@ describe('el panel del staff', () => {
   });
 
   it('abierto por el admin le habla al admin, no como si fuera el instructor del curso', async () => {
-    const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
+    const saveStaff = vi
+      .fn<CourseSupportApi['saveStaff']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'needs_whatsapp' })
+      .mockResolvedValue({ ok: true });
     const view = render(
       <SupportStaffScreen
         audience="admin"
@@ -532,11 +535,28 @@ describe('el panel del staff', () => {
     expect(screen.getByRole('navigation', { name: text.staffAdmin.coursesLabel })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: text.staff.coursesLabel })).toBeNull();
     expect(screen.getByText(text.staffAdmin.offHint)).toBeVisible();
+    // El formulario tampoco le habla como si él contestara las dudas
+    expect(screen.getByLabelText(text.staffAdmin.replyMin)).toBeVisible();
+    expect(screen.queryByLabelText(text.staff.replyMin)).toBeNull();
+    expect(screen.getByLabelText(text.staffAdmin.serviceHours)).toBeVisible();
+    expect(screen.queryByLabelText(text.staff.serviceHours)).toBeNull();
+    expect(screen.getByText(text.staffAdmin.credentialHint)).toBeVisible();
+    expect(screen.getByText(text.staffAdmin.liveUrlHint)).toBeVisible();
+    expect(screen.queryByText(text.staff.liveUrlHint)).toBeNull();
+    // Si la base pide antes el WhatsApp, se lo dice sin tu WhatsApp
+    fireEvent.click(screen.getByRole('button', { name: text.staff.on }));
+    expect(await screen.findByText(text.staffAdmin.errors.needs_whatsapp)).toBeVisible();
+    expect(screen.queryByText(text.staff.errors.needs_whatsapp)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: text.staff.on }));
     expect(await screen.findByText(text.staffAdmin.turnedOn)).toBeVisible();
-    // Ningún texto propio del admin le dice tus alumnos ni tus cursos
-    for (const line of Object.values(text.staffAdmin)) {
-      expect(line).not.toMatch(/\btus? (alumnos|cursos)\b/i);
+    // Ningún texto propio del admin le dice tu ni tus, ni le habla como a quien contesta
+    const lines = (value: unknown): string[] =>
+      typeof value === 'string'
+        ? [value]
+        : Object.values(value as Record<string, unknown>).flatMap(lines);
+    for (const line of lines(text.staffAdmin)) {
+      expect(line).not.toMatch(/\btus?\b/i);
+      expect(line).not.toMatch(/\b(respondes|contestas)\b/i);
     }
     view.unmount();
     render(

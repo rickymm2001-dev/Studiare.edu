@@ -36,7 +36,10 @@ const text = supportLaneText.staff;
 /** Quién abre el panel. El instructor da el seguimiento de sus cursos y el admin lo prende o lo apaga en todos */
 export type StaffAudience = 'instructor' | 'admin';
 
-/** Los textos que cambian según quién lo abre. Lo demás del panel es igual para los dos */
+/**
+ * Los textos que cambian según quién lo abre. Lo demás del panel es igual para los dos. Los avisos de la sesión y del
+ * dispositivo sí le hablan de lo suyo a cualquiera de los dos
+ */
 type StaffVoice = Record<
   | 'title'
   | 'description'
@@ -46,9 +49,13 @@ type StaffVoice = Record<
   | 'turnedOff'
   | 'offHint'
   | 'noLiveNotice'
-  | 'saved',
+  | 'saved'
+  | 'credentialHint'
+  | 'replyMin'
+  | 'serviceHours'
+  | 'liveUrlHint',
   string
->;
+> & { errors: { needs_whatsapp: string } };
 
 const voices: Record<StaffAudience, StaffVoice> = {
   instructor: text,
@@ -357,7 +364,8 @@ function SubjectSheet({
     setNote(null);
   };
 
-  const errorOf = (reason: SaveSupportFailure) => text.errors[reason];
+  const errorOf = (reason: SaveSupportFailure) =>
+    reason === 'needs_whatsapp' ? voice.errors.needs_whatsapp : text.errors[reason];
 
   // El interruptor guarda lo que ya está en la base con el estado nuevo, sin llevarse lo que se esté tecleando
   const flip = async (active: boolean) => {
@@ -462,7 +470,7 @@ function SubjectSheet({
               />
               <TextField
                 label={text.credential}
-                hint={text.credentialHint}
+                hint={voice.credentialHint}
                 value={form.instructorCredential}
                 maxLength={120}
                 onChange={(event) => {
@@ -471,7 +479,7 @@ function SubjectSheet({
               />
               <div className="grid grid-cols-2 gap-3">
                 <HoursField
-                  label={text.replyMin}
+                  label={voice.replyMin}
                   value={form.replyHoursMin}
                   onValue={(value) => {
                     set('replyHoursMin', value);
@@ -486,7 +494,7 @@ function SubjectSheet({
                 />
               </div>
               <TextField
-                label={text.serviceHours}
+                label={voice.serviceHours}
                 hint={text.serviceHoursHint}
                 value={form.serviceHours}
                 maxLength={60}
@@ -501,7 +509,7 @@ function SubjectSheet({
               <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
               <TextField
                 label={text.liveUrl}
-                hint={text.liveUrlHint}
+                hint={voice.liveUrlHint}
                 type="url"
                 placeholder="https://meet.google.com/abc-defg-hij"
                 value={form.liveUrl}

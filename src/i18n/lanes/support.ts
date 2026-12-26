@@ -343,5 +343,15 @@ export const supportLaneText = {
     noLiveNotice:
       'Este curso no tiene enlace de Google Meet guardado. Mientras no se guarde, los alumnos no ven la sesión en vivo. La ficha, el carrito y Mis cursos solo les ofrecen el WhatsApp.',
     saved: 'Guardado. Así lo ven los alumnos desde ahora.',
+    // Los campos del formulario que al instructor le hablan de sus datos. El admin los llena por quien contesta
+    credentialHint:
+      'Se ve en la ficha del curso. Por ejemplo, la formación de quien contesta. Máximo 120 letras.',
+    replyMin: 'Se responde en, mínimo de horas',
+    serviceHours: 'Horario en que se contesta',
+    liveUrlHint:
+      'Crea en Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    errors: {
+      needs_whatsapp: 'Para prenderlo, primero escribe el WhatsApp de dudas y guarda.',
+    },
   },
 } as const;
