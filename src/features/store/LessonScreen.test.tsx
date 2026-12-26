@@ -889,6 +889,9 @@ describe('Pestañas de la clase', () => {
       'Materiales',
       'Temario',
     ]);
+    // Si no caben se recorren de lado sin pintar barra de desplazamiento, como las materias del catálogo
+    expect(list.className).toContain('[scrollbar-width:none]');
+    expect(list.className).toContain('[&::-webkit-scrollbar]:hidden');
     const first = tabNamed('Apuntes');
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(first).toHaveAttribute('tabindex', '0');
