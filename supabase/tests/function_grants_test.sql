@@ -708,14 +708,15 @@ end $$;
 -- ===================================================================== G17. Transcripción de la clase
 -- Ninguna función de la transcripción queda para public, anon ni service_role. Las del alumno y del instructor las
 -- ejecuta authenticated (piden sesión, dispositivo activo y acceso o rol por dentro). La ayuda que valida los segmentos
--- nadie de la API. Todas son security definer con search_path fijo y la tabla no tiene permisos para la API
+-- nadie de la API, igual que lesson_transcript_video_changed (20270209000002), que la llaman por dentro las funciones del
+-- video. Todas son security definer con search_path fijo y la tabla no tiene permisos para la API
 do $$
 declare
   r record;
   n integer := 0;
   v_session constant text[] := array['lesson_transcript', 'instructor_lesson_transcript',
     'instructor_save_lesson_transcript', 'instructor_publish_lesson_transcript'];
-  v_internal constant text[] := array['lesson_transcript_clean'];
+  v_internal constant text[] := array['lesson_transcript_clean', 'lesson_transcript_video_changed'];
 begin
   for r in
     select p.oid::regprocedure::text as f, p.proname::text as name, p.proacl, p.prosecdef
