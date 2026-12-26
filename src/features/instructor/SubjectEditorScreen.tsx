@@ -723,6 +723,9 @@ function BlockItem({
     setSelecting(false);
     setPicked([]);
   };
+  // Sin clases que mover, o sin otra unidad a dónde, el panel se va y la elección se cierra con él. Si no, volvería a
+  // salir abierto solo, por ejemplo al llegar la primera clase de Subir varias clases a una unidad que se vació
+  if (selecting && !canMoveMany) stopSelecting();
   // Al abrir, el foco pasa a la primera casilla que se puede marcar, que vive en el renglón de su clase. Sin ninguna, al
   // estado del panel. Así quien usa teclado no se queda en el botón sin saber dónde empezó a elegir
   const focusPick = useRef(false);
@@ -740,8 +743,11 @@ function BlockItem({
       : null;
   // En cuál va mientras se mueven. Hasta que termina no se cierra el panel, porque cerrarlo no detendría las demás
   const [movingMany, setMovingMany] = useState<{ done: number; total: number } | null>(null);
-  const moveChosen = (unitId: string) => {
-    const going = chosen.map((lesson) => ({ id: lesson.id, title: lesson.title }));
+  // Las que dijo la confirmación, si había una. De ellas solo las que todavía se pueden elegir
+  const moveChosen = (unitId: string, lessonIds: readonly string[]) => {
+    const going = chosen
+      .filter((lesson) => lessonIds.includes(lesson.id))
+      .map((lesson) => ({ id: lesson.id, title: lesson.title }));
     const total = going.length;
     setMovingMany({ done: 0, total });
     void moveLessons(going, unitId, (done) => {
@@ -952,7 +958,7 @@ function BlockItem({
         <MoveManyPanel
           id={moveId}
           label={text.moveMany.group(block.title)}
-          chosen={chosen.length}
+          chosen={chosen.map((lesson) => lesson.id)}
           allChosen={allChosen}
           canChoose={choosableIds.length > 0}
           units={others}
@@ -1176,7 +1182,7 @@ function LessonRow({
           <span className="flex min-w-0 flex-col">
             <span className="font-bold text-fg">{lesson.title}</span>
             <span className="text-sm text-fg-muted">
-              {lessonMetaOf(lesson, bulkUploading, videoUploaded)}
+              {lessonMetaOf(lesson, bulkUploading, videoUploaded, editorBusy)}
             </span>
           </span>
         </button>
@@ -1267,12 +1273,19 @@ function LessonRow({
 
 /**
  * Lo que dice el renglón de una clase debajo de su nombre. La base cuenta un video hasta que se procesa, así que una clase
- * cuyo video ya subió, o quedó a medias en este navegador, no se presenta como vacía
+ * cuyo video ya subió, o quedó a medias en este navegador, no se presenta como vacía. editorBusy es que su editor tiene
+ * algo a medias, como un video que sube desde ahí. Esa subida también se guarda para seguirla, y no es que haya quedado a
+ * medias
  */
-function lessonMetaOf(lesson: TreeLesson, bulkUploading: boolean, videoUploaded: boolean): string {
+function lessonMetaOf(
+  lesson: TreeLesson,
+  bulkUploading: boolean,
+  videoUploaded: boolean,
+  editorBusy: boolean,
+): string {
   if (bulkUploading) return text.bulkUpload.rowBusy;
   if (lesson.assetCount === 0 && videoUploaded) return text.bulkUpload.rowProcessing;
-  if (lesson.assetCount === 0 && readKeptUpload(lesson.id, 1) !== null)
+  if (lesson.assetCount === 0 && !editorBusy && readKeptUpload(lesson.id, 1) !== null)
     return text.bulkUpload.rowKept;
   return copy.lessonMeta(lesson.assetCount, lesson.quizCount);
 }

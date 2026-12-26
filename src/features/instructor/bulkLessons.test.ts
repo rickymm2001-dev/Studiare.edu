@@ -28,7 +28,7 @@ describe('lessonTitleOf', () => {
     [TEAMS.sna, 'SNA'],
     [TEAMS.endo, 'Endo. Calcio y G.I. Sistema nervioso y hormonas'],
     [TEAMS.integradora, 'Clase integradora 4 (gastro)'],
-    [TEAMS.bacterias, 'Clase 1 clasificación bacteriana'],
+    [TEAMS.bacterias, 'Clase 1. Clasificación bacteriana'],
   ])('limpia %s', (name, title) => {
     expect(lessonTitleOf(name)).toBe(title);
   });
@@ -40,7 +40,7 @@ describe('lessonTitleOf', () => {
     ['12) Riñón.mp4', 'Riñón'],
     ['12.- Riñón.mp4', 'Riñón'],
     ['03 – Riñón.MP4', 'Riñón'],
-    ['  4 -  Tubo   colector  _ y asa .mp4', 'Tubo colector y asa'],
+    ['  4 -  Tubo   colector   y asa .mp4', 'Tubo colector y asa'],
   ])('quita la numeración del principio de %s', (name, title) => {
     expect(lessonTitleOf(name)).toBe(title);
   });
@@ -51,6 +51,32 @@ describe('lessonTitleOf', () => {
     expect(lessonTitleOf('2. Renal._Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
     expect(lessonTitleOf('2. Renal _ Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
     expect(lessonTitleOf('_Intro del curso.mp4')).toBe('Intro del curso');
+  });
+
+  it('un mismo patrón queda igual en toda la tanda, sin importar si el resto trae espacios o minúscula', () => {
+    // Se decide con el nombre completo. Sin su numeración, el segundo ya no trae espacios
+    expect(lessonTitleOf('3. Renal_Nefrona y asa de Henle.mp4')).toBe(
+      'Renal. Nefrona y asa de Henle',
+    );
+    expect(lessonTitleOf('7. Renal_Glomérulo.mp4')).toBe('Renal. Glomérulo');
+    // La parte que sigue empieza con mayúscula, como la que ya venía así
+    expect(lessonTitleOf('Tema 2_enzimas.mp4')).toBe('Tema 2. Enzimas');
+    expect(lessonTitleOf('Tema 3_Coenzimas y vitaminas.mp4')).toBe('Tema 3. Coenzimas y vitaminas');
+    expect(lessonTitleOf('2. Renal _ nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+    // Una palabra con mayúsculas por dentro se queda como venía
+    expect(lessonTitleOf('Tema 4_pH sanguíneo.mp4')).toBe('Tema 4. pH sanguíneo');
+    // Sin espacios en ninguna parte, el guion bajo sigue valiendo un espacio
+    expect(lessonTitleOf('7_Fisiología_renal.mp4')).toBe('Fisiología renal');
+    expect(lessonTitleOf('Fisiología_renal-20260112_101503-Grabación de la reunión.mp4')).toBe(
+      'Fisiología renal del 12 de enero de 2026',
+    );
+  });
+
+  it('el guion bajo pegado al principio de una palabra no separa nada, como en el nombre de un canal de Teams', () => {
+    expect(lessonTitleOf('Reunión en _General_-20260112_101503-Grabación de la reunión.mp4')).toBe(
+      'Reunión en General del 12 de enero de 2026',
+    );
+    expect(lessonTitleOf('Repaso del canal _Fisiología_.mp4')).toBe('Repaso del canal Fisiología');
   });
 
   it.each([

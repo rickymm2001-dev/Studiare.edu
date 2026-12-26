@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
 import {
+  createdLesson,
   retryable,
   runBulkUpload,
   tallyOf,
@@ -58,7 +59,7 @@ async function run(
     items: options.items ?? ITEMS,
     knownLessons: options.knownLessons ?? [],
     // Por omisión la unidad no trae ninguna clase que la tanda haya creado sin saberlo
-    lessonsNow: options.lessonsNow ?? (() => Promise.resolve([])),
+    lessonsNow: options.lessonsNow ?? (() => Promise.resolve(ok([]))),
     readDuration: options.readDuration ?? (() => Promise.resolve(null)),
     signal: (options.controller ?? new AbortController()).signal,
     onState: (key, state) => {
@@ -344,7 +345,7 @@ describe('runBulkUpload', () => {
     const { end, last, seen } = await run(api, {
       items,
       knownLessons: ['vieja'],
-      lessonsNow: () => Promise.resolve([...base]),
+      lessonsNow: () => Promise.resolve(ok([...base])),
       waitToRetry: () => Promise.resolve(true),
     });
     expect(end).toBe('done');
@@ -382,7 +383,7 @@ describe('runBulkUpload', () => {
     const { end, last } = await run(api, {
       items,
       knownLessons: ['vieja'],
-      lessonsNow: () => Promise.resolve([...base]),
+      lessonsNow: () => Promise.resolve(ok([...base])),
       waitToRetry: () => Promise.resolve(true),
     });
     expect(end).toBe('done');
@@ -401,7 +402,7 @@ describe('runBulkUpload', () => {
       items: [item('a')],
       lessonsNow: () => {
         reads += 1;
-        return Promise.resolve(null);
+        return Promise.resolve(fail('network'));
       },
       waitToRetry: (attempt) => {
         waits.push(attempt);
@@ -443,16 +444,266 @@ describe('runBulkUpload', () => {
     ]);
   });
 
-  it('lo que alcanzó a crearse no se vuelve a intentar', () => {
+  it('lo que alcanzó a crearse no se vuelve a intentar, salvo el video que cortó la red, que sigue en esa clase', () => {
     expect(retryable({ kind: 'done', lessonId: 'id-a' })).toBe(false);
     expect(
-      retryable({ kind: 'uploadFailed', lessonId: 'id-a', reason: 'failed', kept: true }),
+      retryable({ kind: 'uploadFailed', lessonId: 'id-a', reason: 'failed', kept: false }),
     ).toBe(false);
+    expect(
+      retryable({ kind: 'uploadFailed', lessonId: 'id-a', reason: 'cannot_resume', kept: false }),
+    ).toBe(false);
+    const cut: BulkRowState = {
+      kind: 'uploadFailed',
+      lessonId: 'id-a',
+      reason: 'failed',
+      kept: true,
+    };
+    expect(retryable(cut)).toBe(true);
+    expect(createdLesson(cut)).toBe('id-a');
     expect(retryable({ kind: 'cancelled', lessonId: 'id-a', kept: false })).toBe(false);
     expect(retryable({ kind: 'cancelled', lessonId: null, kept: false })).toBe(true);
     expect(retryable({ kind: 'createFailed', reason: 'invalid', hint: 'invalid_title' })).toBe(
       true,
     );
+  });
+
+  it('si la sesión terminó mientras releía la unidad tras un corte, se detiene con eso y no sigue esperando', async () => {
+    const api = withIds({ createLesson: () => Promise.resolve(fail('network')) });
+    const waits: number[] = [];
+    const { end, last } = await run(api, {
+      lessonsNow: () => Promise.resolve(fail('no_session')),
+      waitToRetry: (attempt) => {
+        waits.push(attempt);
+        return Promise.resolve(attempt < 3);
+      },
+    });
+    expect(end).toBe('no_session');
+    // Una espera, la que va antes de releer. Después ya no se espera una conexión que no es el problema
+    expect(waits).toEqual([0]);
+    expect(api.createLesson).toHaveBeenCalledTimes(1);
+    expect(last.get('a')).toEqual({ kind: 'createFailed', reason: 'no_session' });
+    expect(last.get('b')).toEqual({ kind: 'skipped' });
+    expect(last.get('c')).toEqual({ kind: 'skipped' });
+  });
+
+  it('otra falla al releer la unidad es solo de esa clase, y las demás siguen', async () => {
+    let calls = 0;
+    const api = withIds({
+      createLesson: (_block: string, title: string) => {
+        calls += 1;
+        return Promise.resolve(calls === 1 ? fail('network') : ok(`id-${title.slice(-1)}`));
+      },
+    });
+    const { end, last } = await run(api, {
+      lessonsNow: () => Promise.resolve(fail('unknown')),
+      waitToRetry: (attempt) => Promise.resolve(attempt < 3),
+    });
+    expect(end).toBe('done');
+    expect(last.get('a')).toEqual({ kind: 'createFailed', reason: 'unknown' });
+    expect(last.get('b')).toEqual({ kind: 'done', lessonId: 'id-b' });
+    expect(last.get('c')).toEqual({ kind: 'done', lessonId: 'id-c' });
+  });
+
+  it('cancelar mientras relee la unidad tras un corte ya no crea la clase', async () => {
+    const controller = new AbortController();
+    const api = withIds({ createLesson: () => Promise.resolve(fail('network')) });
+    const { end, last } = await run(api, {
+      controller,
+      lessonsNow: () => {
+        controller.abort(KEEP_UPLOAD);
+        return Promise.resolve(ok([]));
+      },
+      waitToRetry: () => Promise.resolve(true),
+    });
+    expect(end).toBe('cancelled');
+    expect(api.createLesson).toHaveBeenCalledTimes(1);
+    expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
+    expect(last.get('b')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
+  });
+
+  it('si al releer encuentra la clase que sí se creó y se canceló mientras tanto, dice que quedó creada', async () => {
+    const controller = new AbortController();
+    const api = fakeApi({ createLesson: () => Promise.resolve(fail('network')) });
+    const { end, last } = await run(api, {
+      controller,
+      items: [item('a')],
+      lessonsNow: () => {
+        controller.abort(KEEP_UPLOAD);
+        return Promise.resolve(ok([{ id: 'nueva', title: 'Clase a' }]));
+      },
+      waitToRetry: () => Promise.resolve(true),
+    });
+    expect(end).toBe('cancelled');
+    expect(api.createLesson).toHaveBeenCalledTimes(1);
+    expect(api.uploadLessonVideo).not.toHaveBeenCalled();
+    expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: 'nueva', kept: false });
+  });
+
+  describe('cuando la red tarda más de lo que el video espera solo', () => {
+    /** Lo que guarda la subida de verdad cuando se corta por la red, para seguirla donde iba */
+    const keepCut = (lessonId: string) => {
+      localStorage.setItem(
+        `studiare.videoUpload.v1.${lessonId}.1`,
+        JSON.stringify({
+          job: 'J1',
+          uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
+          name: 'a.mp4',
+          size: 1,
+          lastModified: 5,
+          sent: 0,
+          expiresAt: '2100-01-01T00:00:00.000Z',
+        }),
+      );
+    };
+    const cut = { ok: false, reason: 'failed', incomplete: true, videoId: 'V1' } as const;
+
+    it('espera a que regrese la red y sigue el mismo video en la misma clase', async () => {
+      let uploads = 0;
+      const api = withIds({
+        uploadLessonVideo: (input: {
+          lessonId: string;
+          onProgress?: (sent: number, total: number) => void;
+        }) => {
+          uploads += 1;
+          if (uploads === 1) {
+            input.onProgress?.(30, 100);
+            keepCut(input.lessonId);
+            return Promise.resolve(cut);
+          }
+          // Sigue donde iba
+          input.onProgress?.(30, 100);
+          input.onProgress?.(100, 100);
+          return Promise.resolve({ ok: true });
+        },
+      });
+      const waits: number[] = [];
+      const { end, last, seen } = await run(api, {
+        items: [item('a')],
+        waitToRetry: (attempt) => {
+          waits.push(attempt);
+          return Promise.resolve(true);
+        },
+      });
+      expect(end).toBe('done');
+      expect(waits).toEqual([0]);
+      expect(api.createLesson).toHaveBeenCalledTimes(1);
+      expect(api.uploadLessonVideo.mock.calls.map((call): unknown => call[0])).toEqual([
+        expect.objectContaining({ lessonId: 'id-a', part: 1, file: ITEMS[0]?.file }),
+        expect.objectContaining({ lessonId: 'id-a', part: 1, file: ITEMS[0]?.file }),
+      ]);
+      // Mientras espera dice que se vuelve a intentar sola, y la clase sigue ocupada
+      expect(seen.map(([, state]) => state)).toEqual([
+        { kind: 'creating' },
+        { kind: 'uploading', lessonId: 'id-a', percent: 0 },
+        { kind: 'uploading', lessonId: 'id-a', percent: 30 },
+        { kind: 'uploading', lessonId: 'id-a', percent: 30, retryIn: 0 },
+        { kind: 'uploading', lessonId: 'id-a', percent: 30 },
+        { kind: 'uploading', lessonId: 'id-a', percent: 100 },
+        { kind: 'done', lessonId: 'id-a' },
+      ]);
+      expect(last.get('a')).toEqual({ kind: 'done', lessonId: 'id-a' });
+    });
+
+    it('si no regresa, la clase queda sin video y se puede reintentar en esa misma clase', async () => {
+      const api = withIds({
+        uploadLessonVideo: (input: { lessonId: string }) => {
+          keepCut(input.lessonId);
+          return Promise.resolve(cut);
+        },
+      });
+      const { end, last } = await run(api, {
+        items: [item('a'), item('b')],
+        waitToRetry: (attempt) => Promise.resolve(attempt < 2),
+      });
+      // No es una falla que se repita con las demás. La siguiente sigue
+      expect(end).toBe('done');
+      // Tres intentos con cada una
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(6);
+      const state = last.get('a');
+      expect(state).toEqual({
+        kind: 'uploadFailed',
+        lessonId: 'id-a',
+        reason: 'failed',
+        kept: true,
+      });
+      expect(retryable(state)).toBe(true);
+      expect(createdLesson(state)).toBe('id-a');
+    });
+
+    it('un video que no subió por otra cosa no espera la red', async () => {
+      const api = withIds({ uploadLessonVideo: () => Promise.resolve(cut) });
+      const waits: number[] = [];
+      const { last } = await run(api, {
+        items: [item('a')],
+        waitToRetry: (attempt) => {
+          waits.push(attempt);
+          return Promise.resolve(true);
+        },
+      });
+      expect(waits).toEqual([]);
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
+      expect(last.get('a')).toEqual({
+        kind: 'uploadFailed',
+        lessonId: 'id-a',
+        reason: 'failed',
+        kept: false,
+      });
+    });
+
+    it('cancelar mientras espera la red deja la subida guardada para seguirla', async () => {
+      const controller = new AbortController();
+      const api = withIds({
+        uploadLessonVideo: (input: { lessonId: string }) => {
+          keepCut(input.lessonId);
+          return Promise.resolve(cut);
+        },
+      });
+      const { end, last } = await run(api, {
+        controller,
+        waitToRetry: () => {
+          controller.abort(KEEP_UPLOAD);
+          return Promise.resolve(false);
+        },
+      });
+      expect(end).toBe('cancelled');
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
+      expect(last.get('a')).toEqual({ kind: 'cancelled', lessonId: 'id-a', kept: true });
+      expect(last.get('b')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
+    });
+
+    it('al reintentar sigue el video en la clase que ya estaba, sin crear otra ni volver a leer el curso', async () => {
+      keepCut('id-a');
+      const api = withIds();
+      const { end, last, onCreated } = await run(api, {
+        items: [{ ...item('a'), lessonId: 'id-a' }, item('b')],
+        knownLessons: ['id-a'],
+      });
+      expect(end).toBe('done');
+      expect(api.createLesson.mock.calls).toEqual([[B1, 'Clase b', '', null]]);
+      expect(api.uploadLessonVideo.mock.calls.map((call): unknown => call[0])).toEqual([
+        expect.objectContaining({ lessonId: 'id-a', part: 1, file: ITEMS[0]?.file }),
+        expect.objectContaining({ lessonId: 'id-b', part: 1 }),
+      ]);
+      expect(last.get('a')).toEqual({ kind: 'done', lessonId: 'id-a' });
+      expect(onCreated).toHaveBeenCalledTimes(1);
+    });
+
+    it('la clase que ya estaba y no se alcanzó a seguir dice que quedó creada sin video', async () => {
+      keepCut('id-b');
+      const api = withIds({
+        uploadLessonVideo: () =>
+          Promise.resolve({ ok: false, reason: 'forbidden', incomplete: false }),
+      });
+      const { end, last } = await run(api, {
+        items: [item('a'), { ...item('b'), lessonId: 'id-b' }],
+        knownLessons: ['id-b'],
+      });
+      expect(end).toBe('forbidden');
+      const state = last.get('b');
+      expect(state).toEqual({ kind: 'skipped', lessonId: 'id-b', kept: true });
+      expect(createdLesson(state)).toBe('id-b');
+      expect(tallyOf(last.values())).toEqual({ done: 0, withoutVideo: 2, notCreated: 0 });
+    });
   });
 });
 

@@ -1,7 +1,8 @@
 // Mover una clase o una unidad a cualquier posición de una sola vez, y una clase a otra unidad del mismo curso. Las
 // flechas del renglón siguen moviendo de una en una. Esto es para los saltos largos. MoveManyPanel pasa varias clases
 // elegidas de una unidad a otra. Pasar a otra unidad algo que ya ven los alumnos (solo lo hace el administrador) pide
-// confirmarlo antes, con lo que cambia para quien compró cada unidad
+// confirmarlo antes, con lo que cambia para quien compró cada unidad. Lo que se mueve al confirmar es lo que dice la
+// confirmación. Si mientras está abierta se cambia la unidad o las clases elegidas, se cierra
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
@@ -61,10 +62,10 @@ export function MovePanel({
   const otherUnit = canChangeUnit && unit !== unitId;
   const changed = otherUnit || Number(position) !== index;
   const target = units?.find((item) => item.id === unit);
-  const asking = useConfirm();
+  // La unidad que dice la confirmación, fija desde que se abre
+  const asking = useConfirm<string>();
 
-  const run = () => {
-    const done = otherUnit ? onUnit(unit) : onPosition(Number(position));
+  const finish = (done: Promise<boolean>) => {
     void done.then((good) => {
       if (good) onClose();
     });
@@ -72,8 +73,9 @@ export function MovePanel({
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     if (!changed) return;
-    if (otherUnit && confirmUnit && target) asking.open(confirmUnit(target));
-    else run();
+    if (!otherUnit) finish(onPosition(Number(position)));
+    else if (confirmUnit && target) asking.open(confirmUnit(target), unit);
+    else finish(onUnit(unit));
   };
 
   return (
@@ -91,6 +93,8 @@ export function MovePanel({
               value={unit}
               onChange={(event) => {
                 setUnit(event.target.value);
+                // La confirmación abierta hablaba de otra unidad
+                asking.close();
               }}
               options={units.map((item) => ({ value: item.id, label: item.title }))}
             />
@@ -119,17 +123,18 @@ export function MovePanel({
         {otherUnit ? <p className="text-sm text-fg-muted">{copy.toEndNote}</p> : null}
         {unitNote ? <p className="text-sm text-fg-muted">{unitNote}</p> : null}
       </form>
-      {asking.said ? (
+      {asking.asked ? (
         <ConfirmPanel
           tone="primary"
-          title={asking.said.title}
-          body={asking.said.body}
-          confirmLabel={asking.said.confirm}
+          title={asking.asked.said.title}
+          body={asking.asked.said.body}
+          confirmLabel={asking.asked.said.confirm}
           busy={busy}
           onCancel={asking.close}
           onConfirm={() => {
+            const to = asking.asked?.what;
             asking.close();
-            run();
+            if (to !== undefined && onUnit) finish(onUnit(to));
           }}
         />
       ) : null}
@@ -137,14 +142,19 @@ export function MovePanel({
   );
 }
 
-/** La confirmación abierta, con lo que dice, o null */
-function useConfirm() {
-  const [said, setSaid] = useState<MoveConfirm | null>(null);
+/**
+ * La confirmación abierta, con lo que dice y lo que se mueve al confirmar (what), o null. Las dos cosas quedan fijas al
+ * abrirla, porque la confirmación no tapa la página y lo de atrás se puede seguir cambiando
+ */
+function useConfirm<T>() {
+  const [asked, setAsked] = useState<{ said: MoveConfirm; what: T } | null>(null);
   return {
-    said,
-    open: setSaid,
+    asked,
+    open: (said: MoveConfirm, what: T) => {
+      setAsked({ said, what });
+    },
     close: () => {
-      setSaid(null);
+      setAsked(null);
     },
   };
 }
@@ -174,8 +184,8 @@ export function MoveManyPanel({
   id: string;
   /** Nombre del grupo, con la unidad de donde salen */
   label: string;
-  /** Cuántas clases van marcadas */
-  chosen: number;
+  /** Las clases marcadas, en su orden */
+  chosen: readonly string[];
   /** Ya están marcadas todas las que se pueden elegir */
   allChosen: boolean;
   /** Hay al menos una clase que se puede elegir */
@@ -190,7 +200,8 @@ export function MoveManyPanel({
   /** Si entre las elegidas hay algo que ya ven los alumnos, lo que dice la confirmación según la unidad de destino */
   confirmMove: ((unit: MoveUnit) => MoveConfirm) | null;
   onToggleAll: () => void;
-  onMove: (unitId: string) => void;
+  /** Pasa esas clases a esa unidad */
+  onMove: (unitId: string, lessonIds: readonly string[]) => void;
   onClose: () => void;
 }) {
   const [unit, setUnit] = useState(units[0]?.id ?? '');
@@ -198,13 +209,24 @@ export function MoveManyPanel({
   const target = units.some((item) => item.id === unit) ? unit : (units[0]?.id ?? '');
 
   const moving = progress !== null;
-  const asking = useConfirm();
+  // La unidad y las clases que dice la confirmación, fijas desde que se abre
+  const asking = useConfirm<{ unitId: string; lessonIds: readonly string[] }>();
+  // Si con la confirmación abierta cambia la unidad o lo elegido, ya no dice lo que se movería. Se cierra
+  const asked = asking.asked?.what;
+  if (
+    asked &&
+    (asked.unitId !== target ||
+      asked.lessonIds.length !== chosen.length ||
+      asked.lessonIds.some((lessonId, place) => lessonId !== chosen[place]))
+  )
+    asking.close();
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (moving || busy || chosen === 0 || target === '') return;
+    if (moving || busy || chosen.length === 0 || target === '') return;
     const unit = units.find((item) => item.id === target);
-    if (confirmMove && unit) asking.open(confirmMove(unit));
-    else onMove(target);
+    if (confirmMove && unit)
+      asking.open(confirmMove(unit), { unitId: target, lessonIds: [...chosen] });
+    else onMove(target, chosen);
   };
 
   return (
@@ -224,7 +246,7 @@ export function MoveManyPanel({
         >
           {progress
             ? manyCopy.progress(Math.min(progress.done + 1, progress.total), progress.total)
-            : manyCopy.count(chosen)}
+            : manyCopy.count(chosen.length)}
         </p>
         <div className="flex flex-wrap items-end gap-2">
           <Button
@@ -234,7 +256,7 @@ export function MoveManyPanel({
             disabled={!canChoose || moving}
             onClick={onToggleAll}
           >
-            {allChosen && chosen > 0 ? manyCopy.none : manyCopy.all}
+            {allChosen && chosen.length > 0 ? manyCopy.none : manyCopy.all}
           </Button>
           <SelectField
             className="min-w-0 flex-1 basis-48"
@@ -250,7 +272,7 @@ export function MoveManyPanel({
           <Button
             type="submit"
             size="sm"
-            disabled={!moving && (busy || chosen === 0 || target === '')}
+            disabled={!moving && (busy || chosen.length === 0 || target === '')}
             aria-disabled={moving || undefined}
           >
             {moving ? manyCopy.working : manyCopy.apply}
@@ -266,17 +288,18 @@ export function MoveManyPanel({
           </p>
         ))}
       </form>
-      {asking.said ? (
+      {asking.asked ? (
         <ConfirmPanel
           tone="primary"
-          title={asking.said.title}
-          body={asking.said.body}
-          confirmLabel={asking.said.confirm}
+          title={asking.asked.said.title}
+          body={asking.asked.said.body}
+          confirmLabel={asking.asked.said.confirm}
           busy={busy || moving}
           onCancel={asking.close}
           onConfirm={() => {
+            const what = asking.asked?.what;
             asking.close();
-            onMove(target);
+            if (what) onMove(what.unitId, what.lessonIds);
           }}
         />
       ) : null}

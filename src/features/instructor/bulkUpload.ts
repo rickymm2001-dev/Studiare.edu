@@ -3,9 +3,11 @@
 // detiene a los demás, salvo cuando con los demás pasaría lo mismo (la sesión, el permiso o la subida sin configurar). Si
 // al crear una clase no hay conexión, la tanda espera a que regrese y lo vuelve a intentar, y solo se detiene si sigue sin
 // conexión después de varios intentos. Antes de cada nuevo intento busca la clase en la unidad, porque la petición pudo
-// llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar.
-// Cancelar corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con
-// el mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
+// llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar, y
+// si la red tarda más de lo que la subida espera sola, espera a que regrese igual que al crear y sigue donde iba. Una
+// clase que quedó así sin video se puede volver a intentar después en esa misma clase, sin crear otra. Cancelar corta la
+// subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con el mismo archivo,
+// y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
 import type { InstructorApi } from '@/data/instructor/api';
 import type {
   InstructorFailure,
@@ -54,8 +56,11 @@ export type BulkRowState =
   | { kind: 'uploadFailed'; lessonId: string; reason: VideoFailure; kept: boolean }
   /** Se canceló. Con lessonId la clase alcanzó a crearse y quedó sin video */
   | { kind: 'cancelled'; lessonId: string | null; kept: boolean }
-  /** No se creó, porque la tanda se detuvo por una falla que se repetiría */
-  | { kind: 'skipped' };
+  /**
+   * No se creó, porque la tanda se detuvo por una falla que se repetiría. Con lessonId es una clase que ya estaba creada y
+   * cuyo video ya no se siguió
+   */
+  | { kind: 'skipped'; lessonId?: string; kept?: boolean };
 
 /** Cómo terminó la tanda. done es que llegó al final, aunque alguno haya fallado */
 export type BulkEnd = 'done' | 'cancelled' | CreateStop | UploadStop;
@@ -65,6 +70,11 @@ export interface BulkItem {
   file: File;
   /** Ya revisado, sin espacios en las orillas y sin pasar del tope */
   title: string;
+  /**
+   * La clase que ya se creó en una tanda anterior y quedó sin video porque se cortó la red. No se crea otra. Solo se sube
+   * su video, y sigue donde iba si este navegador guardó la subida
+   */
+  lessonId?: string | undefined;
 }
 
 /**
@@ -118,8 +128,8 @@ export const waitForConnection: WaitToRetry = async (attempt, signal) => {
   return !signal.aborted;
 };
 
-/** Las clases que tiene la unidad ahora, con su id y su nombre. null si no se pudo leer */
-export type LessonsNow = () => Promise<readonly { id: string; title: string }[] | null>;
+/** Las clases que tiene la unidad ahora, con su id y su nombre, o por qué no se pudieron leer */
+export type LessonsNow = () => Promise<InstructorResult<readonly { id: string; title: string }[]>>;
 
 /** Espera la promesa, o se rinde con fallback si se cancela antes */
 function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal, fallback: T): Promise<T> {
@@ -188,23 +198,24 @@ export async function runBulkUpload({
   const claimed = new Set(knownLessons);
 
   /**
-   * La clase con ese nombre que la tanda creó en una petición cuya respuesta se perdió, en found. found es null si no
-   * está. Sin respuesta es que no se pudo leer la unidad
+   * La clase con ese nombre que la tanda creó en una petición cuya respuesta se perdió, o null si no está. Una falla es
+   * que no se pudo leer la unidad
    */
-  const lostCreate = async (title: string): Promise<{ found: string | null } | null> => {
+  const lostCreate = async (title: string): Promise<InstructorResult<string | null>> => {
     const lessons = await lessonsNow();
-    if (lessons === null) return null;
+    if (!lessons.ok) return lessons;
     const key = titleKey(title);
-    const found = lessons.find(
+    const found = lessons.value.find(
       (lesson) => !claimed.has(lesson.id) && titleKey(lesson.title) === key,
     );
-    return { found: found?.id ?? null };
+    return { ok: true, value: found?.id ?? null };
   };
 
   /**
    * Crea la clase. Sin conexión espera a que regrese y lo vuelve a intentar. La petición que falló pudo llegar a la base y
    * solo perderse la respuesta, o la puerta pudo contestar con una página de error después de crearla, así que antes de
-   * cada nuevo intento se busca en la unidad. Si ya está se toma esa y no se crea otra
+   * cada nuevo intento se busca en la unidad. Si ya está se toma esa y no se crea otra. Si se canceló mientras se leía la
+   * unidad ya no se crea
    */
   const create = async (
     item: BulkItem,
@@ -216,89 +227,126 @@ export async function runBulkUpload({
       if (!(await waitToRetry(attempt, signal)) || cancelled()) break;
       onState(item.key, { kind: 'creating' });
       const lost = await lostCreate(item.title);
-      // Sin poder leer la unidad tampoco se podría crear. Se sigue esperando, sin arriesgar una clase repetida
-      if (lost === null) continue;
-      if (lost.found !== null) return { ok: true, value: lost.found };
+      // Ya estaba. Se toma aunque se haya cancelado mientras tanto, porque la clase existe y así se dice en su renglón
+      if (lost.ok && lost.value !== null) return { ok: true, value: lost.value };
+      if (cancelled()) break;
+      if (!lost.ok) {
+        // Sin red tampoco se podría crear. Se sigue esperando, sin arriesgar una clase repetida
+        if (lost.reason === 'network') continue;
+        // Otra falla al leer la unidad es la de esta clase. Si es la sesión, el permiso o el curso, con las demás pasaría
+        // lo mismo y la tanda se detiene con ella, en vez de seguir esperando una conexión que no es el problema
+        return lost;
+      }
       last = await api.createLesson(blockId, item.title, '', seconds);
     }
     return last;
   };
 
+  /** Si este navegador guardó la subida cortada de esa clase, para seguirla donde iba */
+  const keptFor = (lessonId: string): boolean => readKeptUpload(lessonId, PART) !== null;
+
   let end: BulkEnd = 'done';
   for (const [index, item] of items.entries()) {
+    // La clase ya creada de una tanda anterior, que solo sigue su video
+    const resumed = item.lessonId ?? null;
     if (end === 'done' && cancelled()) end = 'cancelled';
     if (end !== 'done') {
       onState(
         item.key,
         end === 'cancelled'
-          ? { kind: 'cancelled', lessonId: null, kept: false }
-          : { kind: 'skipped' },
+          ? {
+              kind: 'cancelled',
+              lessonId: resumed,
+              kept: resumed !== null && keptFor(resumed),
+            }
+          : resumed === null
+            ? { kind: 'skipped' }
+            : { kind: 'skipped', lessonId: resumed, kept: keptFor(resumed) },
       );
       continue;
     }
-    onState(item.key, { kind: 'creating' });
-    const seconds = await unlessAborted(durationOf(index), signal, null);
-    if (cancelled()) {
-      end = 'cancelled';
-      onState(item.key, { kind: 'cancelled', lessonId: null, kept: false });
-      continue;
-    }
-    const created = await create(item, seconds);
-    if (!created.ok) {
-      // Se canceló mientras se esperaba la conexión
-      if (created.reason === 'network' && cancelled()) {
+    let lessonId: string;
+    if (resumed === null) {
+      onState(item.key, { kind: 'creating' });
+      const seconds = await unlessAborted(durationOf(index), signal, null);
+      if (cancelled()) {
         end = 'cancelled';
         onState(item.key, { kind: 'cancelled', lessonId: null, kept: false });
         continue;
       }
-      onState(item.key, { kind: 'createFailed', reason: created.reason, hint: created.hint });
-      if (isCreateStop(created.reason)) end = created.reason;
-      continue;
-    }
-    const lessonId = created.value;
-    claimed.add(lessonId);
-    if (cancelled()) {
-      end = 'cancelled';
-      onState(item.key, { kind: 'cancelled', lessonId, kept: false });
-      onCreated();
-      continue;
-    }
+      const created = await create(item, seconds);
+      if (!created.ok) {
+        // Se canceló mientras se esperaba la conexión o se leía la unidad
+        if (created.reason === 'network' && cancelled()) {
+          end = 'cancelled';
+          onState(item.key, { kind: 'cancelled', lessonId: null, kept: false });
+          continue;
+        }
+        onState(item.key, { kind: 'createFailed', reason: created.reason, hint: created.hint });
+        if (isCreateStop(created.reason)) end = created.reason;
+        continue;
+      }
+      lessonId = created.value;
+      claimed.add(lessonId);
+      if (cancelled()) {
+        end = 'cancelled';
+        onState(item.key, { kind: 'cancelled', lessonId, kept: false });
+        onCreated();
+        continue;
+      }
+    } else lessonId = resumed;
     void durationOf(index + 1);
     let percent = 0;
     let retrying = false;
     // Primero se dice que sube, así la pantalla ya la marca como ocupada cuando el curso la traiga
     onState(item.key, { kind: 'uploading', lessonId, percent });
-    onCreated();
-    const result = await api.uploadLessonVideo({
-      lessonId,
-      part: PART,
-      // Sin título, como en el editor de la clase. Vacío, el alumno ve «Parte N» y no el nombre de la clase repetido
-      title: '',
-      file: item.file,
-      signal,
-      onProgress: (sent, total) => {
-        const now = total > 0 ? Math.round((sent / total) * 100) : 0;
-        if (now === percent && !retrying) return;
-        percent = now;
-        retrying = false;
-        onState(item.key, { kind: 'uploading', lessonId, percent });
-      },
-      // Se cortó. Se dice que se vuelve a intentar sola, para que no parezca trabada y nadie cierre la página
-      onRetry: (waitMs) => {
-        retrying = true;
-        onState(item.key, {
-          kind: 'uploading',
-          lessonId,
-          percent,
-          retryIn: Math.ceil(waitMs / 1000),
-        });
-      },
-    });
+    // La que ya estaba no cambia la unidad
+    if (resumed === null) onCreated();
+    const upload = () =>
+      api.uploadLessonVideo({
+        lessonId,
+        part: PART,
+        // Sin título, como en el editor de la clase. Vacío, el alumno ve «Parte N» y no el nombre de la clase repetido
+        title: '',
+        file: item.file,
+        signal,
+        onProgress: (sent, total) => {
+          const now = total > 0 ? Math.round((sent / total) * 100) : 0;
+          if (now === percent && !retrying) return;
+          percent = now;
+          retrying = false;
+          onState(item.key, { kind: 'uploading', lessonId, percent });
+        },
+        // Se cortó. Se dice que se vuelve a intentar sola, para que no parezca trabada y nadie cierre la página
+        onRetry: (waitMs) => {
+          retrying = true;
+          onState(item.key, {
+            kind: 'uploading',
+            lessonId,
+            percent,
+            retryIn: Math.ceil(waitMs / 1000),
+          });
+        },
+      });
+    let result = await upload();
+    // La red tardó más de lo que la subida espera sola y la subida quedó guardada. Se espera a que regrese igual que al
+    // crear una clase, y se sigue donde iba con el mismo archivo. Mientras tanto la clase sigue ocupada y su renglón dice
+    // que se vuelve a intentar sola, que es lo que pasa
+    for (
+      let attempt = 0;
+      !result.ok && result.reason === 'failed' && !cancelled() && keptFor(lessonId);
+      attempt += 1
+    ) {
+      retrying = true;
+      onState(item.key, { kind: 'uploading', lessonId, percent, retryIn: 0 });
+      if (!(await waitToRetry(attempt, signal)) || cancelled()) break;
+      result = await upload();
+    }
     if (result.ok) {
       onState(item.key, { kind: 'done', lessonId });
       continue;
     }
-    const kept = readKeptUpload(lessonId, PART) !== null;
+    const kept = keptFor(lessonId);
     if (cancelled() || result.reason === 'aborted') {
       end = 'cancelled';
       onState(item.key, { kind: 'cancelled', lessonId, kept });
@@ -310,11 +358,15 @@ export async function runBulkUpload({
   return end;
 }
 
-/** Si el renglón quedó sin clase y se puede volver a intentar con su mismo archivo */
+/**
+ * Si el renglón se puede volver a intentar con su mismo archivo. Lo que no se creó, y la clase que quedó sin video porque
+ * se cortó la red con la subida guardada, que se sigue en esa misma clase (createdLesson dice cuál)
+ */
 export const retryable = (state: BulkRowState | undefined): boolean =>
   state?.kind === 'createFailed' ||
   state?.kind === 'skipped' ||
-  (state?.kind === 'cancelled' && state.lessonId === null);
+  (state?.kind === 'cancelled' && state.lessonId === null) ||
+  (state?.kind === 'uploadFailed' && state.reason === 'failed' && state.kept);
 
 /** La clase que dejó el renglón, si alcanzó a crearse */
 export function createdLesson(state: BulkRowState | undefined): string | null {
@@ -324,6 +376,8 @@ export function createdLesson(state: BulkRowState | undefined): string | null {
     case 'uploadFailed':
     case 'cancelled':
       return state.lessonId;
+    case 'skipped':
+      return state.lessonId ?? null;
     default:
       return null;
   }
@@ -342,6 +396,7 @@ export function tallyOf(states: Iterable<BulkRowState>): BulkTally {
     if (state.kind === 'done') tally.done += 1;
     else if (state.kind === 'uploadFailed') tally.withoutVideo += 1;
     else if (state.kind === 'cancelled' && state.lessonId !== null) tally.withoutVideo += 1;
+    else if (state.kind === 'skipped' && state.lessonId !== undefined) tally.withoutVideo += 1;
     else if (state.kind === 'createFailed') tally.notCreated += 1;
   }
   return tally;

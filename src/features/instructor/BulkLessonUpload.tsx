@@ -2,7 +2,8 @@
 // al empezar se crea cada una en borrador y se sube su video, de una en una y en orden (runBulkUpload). Lo que no se puede
 // subir por su tamaño o su tipo se marca antes y se salta sin detener a los demás. Tampoco se repite lo que ya se subió:
 // un video que ya se volvió clase desde esta lista, o un nombre que ya tiene una clase de la unidad, se salta. Al terminar,
-// lo que no se creó se puede reintentar con los mismos archivos. Mientras sube, salir de la pantalla pregunta con su propio
+// lo que no se creó se puede reintentar con los mismos archivos, y la clase que quedó sin video porque se cortó la red
+// sigue su video en esa misma clase. Mientras sube, salir de la pantalla pregunta con su propio
 // aviso, y si se sale de todos modos la subida en curso queda cortada para seguirla desde el editor de esa clase. Si se
 // corta la conexión a media subida lo dice, para que no parezca trabada. Una copia de otro archivo o dos que empiezan con
 // el mismo número se señalan en su renglón, sin saltarlos
@@ -50,6 +51,8 @@ interface Row {
   key: string;
   file: File;
   title: string;
+  /** La clase que ya se creó y quedó sin video porque se cortó la red. Al reintentar solo se sube su video */
+  lessonId?: string | undefined;
 }
 
 type Phase = 'review' | 'running' | 'finished';
@@ -95,7 +98,9 @@ function stateText(state: BulkRowState, online: boolean): string {
         ? states.cancelled
         : `${states.cancelledCreated} ${state.kept ? states.kept : states.again}`;
     case 'skipped':
-      return states.skipped;
+      return state.lessonId === undefined
+        ? states.skipped
+        : `${states.skippedCreated} ${state.kept ? states.kept : states.again}`;
   }
 }
 
@@ -158,6 +163,7 @@ function EndNoteView({ note }: { note: EndNote | null }) {
 function lessonToOpen(state: BulkRowState | undefined): string | null {
   if (state?.kind === 'uploadFailed') return state.lessonId;
   if (state?.kind === 'cancelled') return state.lessonId;
+  if (state?.kind === 'skipped') return state.lessonId ?? null;
   return null;
 }
 
@@ -282,6 +288,8 @@ export function BulkLessonUpload({
   const skipOf = (row: Row): Skip | null => {
     const problem = fileProblemOf(row.file, limits.value);
     if (problem !== null) return { kind: 'problem', problem };
+    // Ya es clase y su nombre ya está en la unidad. Lo que falta es su video
+    if (row.lessonId !== undefined) return null;
     if (createdKeys.has(row.key)) return { kind: 'already' };
     const title = row.title.trim();
     return title !== '' && takenTitles.has(titleKey(title)) ? { kind: 'taken' } : null;
@@ -305,8 +313,11 @@ export function BulkLessonUpload({
   /** Las clases que tiene la unidad ahora, para no repetir una que se creó en una petición cortada */
   const lessonsNow: LessonsNow = async () => {
     const tree = await api.getSubject(subjectId);
-    if (!tree.ok) return null;
-    return tree.value.blocks.find((block) => block.id === blockId)?.lessons ?? [];
+    if (!tree.ok) return tree;
+    return {
+      ok: true,
+      value: tree.value.blocks.find((block) => block.id === blockId)?.lessons ?? [],
+    };
   };
 
   const start = async () => {
@@ -320,7 +331,12 @@ export function BulkLessonUpload({
       return;
     }
     if (phase !== 'review' || unavailable || !limits.read) return;
-    const items = ready.map((row) => ({ key: row.key, file: row.file, title: row.title.trim() }));
+    const items = ready.map((row) => ({
+      key: row.key,
+      file: row.file,
+      title: row.title.trim(),
+      lessonId: row.lessonId,
+    }));
     if (items.length === 0) return;
     const controller = new AbortController();
     abort.current = controller;
@@ -385,7 +401,15 @@ export function BulkLessonUpload({
   const currentRow = rows.find((row) => row.key === currentKey);
   const currentState = currentKey === undefined ? undefined : states.get(currentKey);
   const endText = phase === 'finished' && end !== null ? endNote(end, [...states.values()]) : null;
-  const toRetry = phase === 'finished' ? rows.filter((row) => retryable(states.get(row.key))) : [];
+  // La que ya es clase se reintenta en esa misma clase
+  const toRetry =
+    phase === 'finished'
+      ? rows
+          .filter((row) => retryable(states.get(row.key)))
+          .map((row) => ({ ...row, lessonId: createdLesson(states.get(row.key)) ?? undefined }))
+      : [];
+  // Con alguna que ya es clase, empezar no es crear todas
+  const resuming = ready.some((row) => row.lessonId !== undefined);
 
   return (
     <section
@@ -448,7 +472,12 @@ export function BulkLessonUpload({
                       data-title=""
                       value={row.title}
                       maxLength={LESSON_TITLE_MAX}
-                      disabled={skip?.kind === 'problem' || skip?.kind === 'already'}
+                      // La que ya es clase se renombra desde su editor
+                      disabled={
+                        skip?.kind === 'problem' ||
+                        skip?.kind === 'already' ||
+                        row.lessonId !== undefined
+                      }
                       error={
                         skip === null && row.title.trim() === '' ? copy.titleMissing : undefined
                       }
@@ -491,6 +520,9 @@ export function BulkLessonUpload({
                 ) : null}
                 {skip?.kind === 'taken' ? (
                   <p className="text-sm text-danger">{copy.titleTaken}</p>
+                ) : null}
+                {phase === 'review' && row.lessonId !== undefined ? (
+                  <p className="text-sm">{copy.resumes}</p>
                 ) : null}
                 {phase === 'review' && skip === null && looksLikeCopy(row.file.name) ? (
                   <p className="text-sm text-danger">{copy.looksCopy}</p>
@@ -542,7 +574,7 @@ export function BulkLessonUpload({
             {ready.length > 0 ? (
               // Con un nombre vacío no se deshabilita, porque no diría por qué. Al tocarlo lleva a ese nombre
               <Button disabled={!limits.read} onClick={() => void start()}>
-                {copy.start(ready.length)}
+                {resuming ? copy.startResume(ready.length) : copy.start(ready.length)}
               </Button>
             ) : null}
             <Button

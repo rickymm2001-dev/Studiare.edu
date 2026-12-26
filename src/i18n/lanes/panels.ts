@@ -1265,6 +1265,12 @@ export const panelsLaneText = {
         count === 1
           ? 'Crear 1 clase y subir su video'
           : `Crear ${String(count)} clases y subir sus videos`,
+      // Al reintentar, con alguna clase que ya está creada y solo le falta su video
+      startResume: (count: number) =>
+        count === 1
+          ? 'Seguir con la clase que falta'
+          : `Seguir con las ${String(count)} clases que faltan`,
+      resumes: 'Esta clase ya está creada, así que solo se sigue subiendo su video.',
       running: (current: number, total: number) =>
         `Va la clase ${String(current)} de ${String(total)}.`,
       now: (title: string, state: string) => `${title}. ${state}`,
@@ -1317,6 +1323,7 @@ export const panelsLaneText = {
         cancelledCreated: 'Se canceló. La clase quedó creada, pero sin video.',
         cancelled: 'Se canceló antes de crearla.',
         skipped: 'No se creó, porque la subida se detuvo.',
+        skippedCreated: 'La clase quedó creada, pero sin video, porque la subida se detuvo.',
         kept: 'Ábrela y elige el mismo archivo para seguir donde iba.',
         again: 'Ábrela para subir su video.',
       },

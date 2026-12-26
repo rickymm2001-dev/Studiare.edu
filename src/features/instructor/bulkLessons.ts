@@ -52,18 +52,33 @@ function fromTeams(base: string): string {
   return /^\s*del \d/u.test(dated) ? `Clase${dated}` : dated;
 }
 
+/** Lo que ya cierra una parte del nombre, así que antes de la siguiente no hace falta otro punto */
+const CLOSES = /[.,;:!?]/u;
+
 /**
- * Los espacios seguidos como uno solo, y el guion bajo según lo que hace en el nombre. En un nombre sin espacios separa
- * palabras y vale un espacio. En uno con espacios, si sigue una mayúscula, separa partes, como el tema y la clase en
- * «F. Celular_Distribución del agua», y vale un punto. Así queda «F. Celular. Distribución del agua» y no se pierde dónde
- * empezaba la clase. Antes de una minúscula, como en «Clase 1_clasificación», sigue valiendo un espacio
+ * La letra que empieza una parte nueva, en mayúscula. Una palabra que ya trae mayúsculas por dentro, como pH o mRNA, se
+ * queda como venía
  */
-function tidy(raw: string): string {
-  const spaced = /\s/.test(raw.replace(/_/g, ''));
+const capital = (letter: string, next: string): string =>
+  /\p{Lu}/u.test(next) ? letter : letter.toLocaleUpperCase('es-MX');
+
+/**
+ * Los espacios seguidos como uno solo, y el guion bajo según lo que hace en el nombre. spaced dice si el nombre del
+ * archivo trae espacios, y se decide con el nombre completo para que los de un mismo patrón queden iguales. En un nombre
+ * sin espacios el guion bajo separa palabras y vale un espacio. En uno con espacios separa partes, como el tema y la
+ * clase en «F. Celular_Distribución del agua» o «Clase 1_clasificación», y vale un punto con la parte que sigue en
+ * mayúscula. Así queda «F. Celular. Distribución del agua» y «Clase 1. Clasificación», y no se pierde dónde empezaba la
+ * clase. Un guion bajo pegado al principio de una palabra, como en «Reunión en _General_», no separa nada y se quita
+ */
+function tidy(raw: string, spaced: boolean): string {
   const parted = spaced
-    ? raw.replace(/(\S?)\s*_+\s*(?=\p{Lu})/gu, (_whole, before: string) =>
-        before === '' ? ' ' : `${before}${before === '.' ? ' ' : '. '}`,
-      )
+    ? raw
+        .replace(/(^|\s)_+(?=[^\s_])/gu, '$1')
+        .replace(
+          /(?<=(\S))\s*_+\s*(\S)(?=(\S?))/gu,
+          (_whole, before: string, letter: string, next: string) =>
+            `${CLOSES.test(before) ? ' ' : '. '}${capital(letter, next)}`,
+        )
     : raw;
   return parted.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -82,8 +97,12 @@ function clip(value: string, max: number): string {
  */
 export function lessonTitleOf(fileName: string): string {
   // Un nombre que viene de una Mac puede traer los acentos partidos en dos caracteres
-  const base = fromTeams(fileName.normalize('NFC').trim().replace(EXTENSION, ''));
-  const title = tidy(base.replace(NUMBERING, '')) || tidy(base);
+  const raw = fileName.normalize('NFC').trim().replace(EXTENSION, '');
+  // Con su numeración, para que «7. F.Celular_Neurotransmisores» cuente igual que «3. F.Celular_Homeostasis y
+  // transporte», y sin lo que agrega Teams, que trae sus propios espacios
+  const spaced = /\s/u.test(raw.replace(TEAMS_SUFFIX, '').replace(TEAMS_STAMP, ''));
+  const base = fromTeams(raw);
+  const title = tidy(base.replace(NUMBERING, ''), spaced) || tidy(base, spaced);
   return clip(title, LESSON_TITLE_MAX);
 }
 
