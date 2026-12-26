@@ -592,7 +592,9 @@ export const featureText = {
       not_active_device:
         'Este no es el dispositivo activo de tu cuenta. Abre Studiare en el dispositivo donde usaste tu cuenta por última vez, o entra aquí de nuevo para tomarla.',
       owner: 'La cuenta del dueño de la plataforma no se puede borrar desde aquí.',
-      // En pregrado este freno solo lo pone una suscripción vieja con cobro automático, que se cancela con el equipo
+      // En pregrado, con los planes apagados, este freno solo lo pone una suscripción vieja con cobro automático, que se
+      // cancela con el equipo. Con los planes prendidos también lo pone un plan sin cancelar (FR002 de 20270209000001) y
+      // el aviso es t.lanes.access.accountErase.errors.active_subscription, que manda a Mis compras
       active_subscription: isPregradoBuild()
         ? 'Tu cuenta tiene un cobro automático con tarjeta activo. Escríbenos desde Ayuda para cancelarlo antes de eliminar tu cuenta, porque eliminarla no detiene los cobros. No se borró nada.'
         : 'Tienes una suscripción con tarjeta activa. Cancélala primero en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros. No se borró nada.',
@@ -604,14 +606,17 @@ export const featureText = {
       unknown: 'El servidor no pudo borrar tus datos. No se borró nada. Inténtalo más tarde.',
     },
     accountDeleteTitle: 'Eliminar mi cuenta',
-    // En pregrado lo que se pierde son los cursos comprados. El borrado quita las compras y sus accesos
+    // En pregrado una cuenta con compras en esta plataforma no se elimina desde aquí (20270209000001). Lo que se pierde
+    // al eliminar es el acceso que no se compró aquí. Eso incluye lo que se trasladó de studiare.mx (access_grants con
+    // source migration y sin orden), que el alumno sí pagó allá y que la base no frena
     accountDeleteDescription: isPregradoBuild()
-      ? 'Quita tu cuenta en la nube con tu correo, tu bitácora y tus compras en Studiare, y borra los datos de este dispositivo. Pierdes el acceso a todos los cursos que compraste, aunque sigan vigentes, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
+      ? 'Quita tu cuenta en la nube con tu correo y tu bitácora, y borra los datos de este dispositivo. Pierdes el acceso a los cursos que no compraste en esta plataforma, como los que trasladamos de studiare.mx o los que te dio el equipo, aunque sigan vigentes, y no regresa si te registras otra vez con el mismo correo. No se puede deshacer.'
       : 'Quita tu cuenta en la nube con tu correo, tu bitácora, tu plan, tus pagos en Studiare y tus referidos, y borra los datos de este dispositivo. Tu correo queda libre para registrarte otra vez. No se puede deshacer.',
     // En pregrado el aviso de los planes va aparte (t.lanes.access.accountErase.plansNotice) y solo sale con los planes
-    // prendidos. Una cuenta con compras no se elimina desde aquí (20270209000001)
+    // prendidos. Una cuenta con compras no se elimina desde aquí y no se promete cerrarla, porque hoy nadie del equipo
+    // puede (admin_delete_user la frena igual). Ayuda dice qué pasa con sus datos
     accountDeletePayments: isPregradoBuild()
-      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si ya compraste un curso, tu cuenta no se elimina desde aquí. Escríbenos desde Ayuda para cerrarla.'
+      ? 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si compraste un curso en esta plataforma, la ley pide conservar el registro de tu compra, así que tu cuenta no se elimina desde aquí. Escríbenos desde Ayuda y te decimos qué pasa con tus datos.'
       : 'Los cobros que ya hizo la pasarela de pagos se conservan allá, porque la ley pide guardar las facturas. Para pedir que los quiten, habla con la pasarela. Si pagas una suscripción con tarjeta, cancélala antes en Suscripción, Administrar suscripción, porque eliminar la cuenta no detiene los cobros.',
     accountDeleteExportHint:
       'Antes de eliminar, descarga tus datos con el botón de arriba. Después de eliminar no se pueden recuperar.',

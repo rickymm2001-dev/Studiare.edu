@@ -21,7 +21,7 @@ import { usePreferences } from '../preferences';
 import { routes } from '../router';
 import { useSession } from '../session';
 import { LEGAL_REFUNDS_PATH } from '../routes/legal';
-import { AppFooter, FOOTER_CONTACT_PATH } from './AppFooter';
+import { AppFooter } from './AppFooter';
 
 vi.setConfig({ testTimeout: 30_000 });
 const WAIT = { timeout: 20_000 };
@@ -65,7 +65,7 @@ describe('pie de la app', () => {
       [text.refunds, LEGAL_REFUNDS_PATH],
       [text.contact, '/ayuda#contacto'],
     ]);
-    expect(FOOTER_CONTACT_PATH).toBe('/ayuda#contacto');
+    expect(shellNavText.paths.helpContact).toBe('/ayuda#contacto');
   });
 
   it('va sin dos puntos ni signos de exclamación', () => {
@@ -84,7 +84,7 @@ describe.runIf(isPregradoBuild())('pie de la app en pregrado, dentro del marco',
       'href',
       SCREENS.privacyNotice.path,
     );
-    await app.router.navigate(FOOTER_CONTACT_PATH);
+    await app.router.navigate(shellNavText.paths.helpContact);
     expect(
       await screen.findByRole('heading', { level: 1, name: helpLaneText.title }, WAIT),
     ).toBeVisible();

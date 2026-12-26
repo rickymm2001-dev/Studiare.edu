@@ -2,8 +2,9 @@
 // Borrar mis datos y eliminar mi cuenta (D-101). Con la nube conectada se borra primero la copia de
 // allá y solo si sale bien se limpia el dispositivo. Si falla, no se toca nada y se dice por qué.
 // Con la cuenta sin comprobar no se borra, y sin sesión solo se borra el dispositivo y se avisa.
-// Eliminar la cuenta quita antes la foto de perfil de Storage (B2). Si la base la frena por sus compras, por un pago
-// en curso o por un cobro automático, el aviso lleva a Ayuda (20270209000001)
+// Eliminar la cuenta pregunta primero a la base qué la frenaría y, si nada, quita la foto de perfil de Storage (B2). Si
+// la base la frena por sus compras, por un pago en curso o por un cobro automático, la foto no se toca y el aviso lleva
+// al contacto de Ayuda (20270209000001)
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -22,13 +23,22 @@ const PHOTO = `avatars/${AUTH_ID}/avatar.jpg`;
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 interface RpcResult {
+  data?: unknown;
   error: { code?: string; message?: string } | null;
 }
 
-function setup(result: RpcResult | 'throw' = { error: null }) {
-  const rpc = vi.fn(() =>
-    result === 'throw' ? Promise.reject(new Error('sin red')) : Promise.resolve(result),
-  );
+/**
+ * result es lo que contestan delete_my_data y delete_my_account. blocker es lo que contesta la pregunta previa,
+ * my_account_delete_blocker, que por omisión dice que nada frena
+ */
+function setup(
+  result: RpcResult | 'throw' = { error: null },
+  blocker: RpcResult = { data: null, error: null },
+) {
+  const rpc = vi.fn((name: string) => {
+    if (name === 'my_account_delete_blocker') return Promise.resolve(blocker);
+    return result === 'throw' ? Promise.reject(new Error('sin red')) : Promise.resolve(result);
+  });
   const wipeLocal = vi.fn(() => Promise.resolve());
   const onDone = vi.fn();
   // Storage en memoria del cliente falso y la fila de la cuenta, para la foto de perfil
@@ -267,14 +277,26 @@ describe('Eliminar mi cuenta', () => {
     expect(screen.queryByText(t.settings.accountDeleteTitle)).not.toBeInTheDocument();
   });
 
-  it('avisa que se pierden los cursos comprados, sin hablar de plan, referidos ni demostración', () => {
+  it('avisa que se pierde lo que no se compró aquí, con lo trasladado de studiare.mx, sin hablar de plan o referidos', () => {
     link();
     const { loadCloud, wipeLocal, onDone } = setup();
     render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
     const warning = screen.getByText(t.settings.accountDeleteDescription);
     expect(warning).toBeInTheDocument();
-    expect(warning.textContent).toMatch(/Pierdes el acceso a todos los cursos que compraste/);
+    // Una cuenta con compras en esta plataforma no se elimina desde aquí (20270209000001). Lo trasladado de studiare.mx
+    // no tiene orden, así que la base no lo frena y el aviso tiene que decir que se pierde
+    expect(warning.textContent).toMatch(
+      /Pierdes el acceso a los cursos que no compraste en esta plataforma, como los que trasladamos de studiare\.mx/,
+    );
+    expect(warning.textContent).not.toMatch(/tus compras/);
     expect(warning.textContent).not.toMatch(/tu plan|referidos/);
+    // El freno de las compras es solo para lo comprado en esta plataforma
+    expect(t.settings.accountDeletePayments).toMatch(/Si compraste un curso en esta plataforma/);
+    // Ni el aviso de pagos ni el freno de las compras prometen cerrar la cuenta
+    expect(t.settings.accountDeletePayments).not.toMatch(/cerrarla/);
+    expect(t.lanes.access.accountErase.errors.has_purchases).not.toMatch(/cerrar/);
+    expect(t.lanes.access.accountErase.errors.has_purchases).toMatch(/ley/);
+    expect(t.lanes.access.accountErase.errors.open_order).toMatch(/Si vence sin pagarse/);
     expect(t.settings.deleteConfirmText).not.toMatch(/demostración/i);
     expect(t.settings.eraseErrors.physician_reviews).not.toMatch(/Ricardo/);
   });
@@ -338,11 +360,44 @@ describe('Eliminar mi cuenta', () => {
       );
       expect(
         screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
-      ).toHaveAttribute('href', shellNavText.paths.help);
+      ).toHaveAttribute('href', shellNavText.paths.helpContact);
       expect(rpc).toHaveBeenCalledWith('delete_my_account');
       expect(storage.objects.has(PHOTO)).toBe(true);
       expect(wipeLocal).not.toHaveBeenCalled();
       expect(onDone).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['has_purchases', 'has_purchases'],
+    ['has_open_order', 'open_order'],
+  ] as const)(
+    'si la pregunta previa dice %s, avisa y no toca la foto de Storage ni la cuenta',
+    async (blocker, reason) => {
+      link();
+      const user = userEvent.setup();
+      const { loadCloud, rpc, wipeLocal, onDone, storage } = setup(
+        { error: null },
+        { data: blocker, error: null },
+      );
+      givePhoto(storage);
+      renderAccountCard({ loadCloud, wipeLocal, onDone });
+      await confirmAccountDelete(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        t.lanes.access.accountErase.errors[reason],
+      );
+      expect(
+        screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
+      ).toHaveAttribute('href', shellNavText.paths.helpContact);
+      expect(rpc).toHaveBeenCalledWith('my_account_delete_blocker');
+      expect(rpc).not.toHaveBeenCalledWith('delete_my_account');
+      // Ni se bajó ni se quitó la foto
+      expect(storage.storageCalls).toEqual([]);
+      expect(storage.objects.has(PHOTO)).toBe(true);
+      expect(wipeLocal).not.toHaveBeenCalled();
+      expect(onDone).not.toHaveBeenCalled();
+      expect(useSyncStatus.getState().paused).toBe(false);
     },
   );
 
@@ -358,6 +413,34 @@ describe('Eliminar mi cuenta', () => {
     writeStoredFlags({ coursePlans: true });
     renderAccountCard({ loadCloud, wipeLocal, onDone });
     expect(screen.getByText(t.lanes.access.accountErase.plansNotice)).toBeInTheDocument();
+    // Un plan cancelado al final del periodo ya no frena (G7 de account_erase_guards_test.sql), así que se avisa
+    expect(t.lanes.access.accountErase.plansNotice).toMatch(
+      /Si ya lo cancelaste, al eliminar tu cuenta pierdes lo que quede del periodo que pagaste/,
+    );
+  });
+
+  it('con los planes prendidos, el freno de un cobro automático manda a cancelarlo en Mis compras', async () => {
+    link();
+    writeStoredFlags({ coursePlans: true });
+    const user = userEvent.setup();
+    const { loadCloud, wipeLocal, onDone, storage } = setup(
+      { error: null },
+      { data: 'active_subscription', error: null },
+    );
+    givePhoto(storage);
+    renderAccountCard({ loadCloud, wipeLocal, onDone });
+    await confirmAccountDelete(user);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(t.lanes.access.accountErase.errors.active_subscription);
+    expect(alert.textContent).toMatch(/Cancélalo en Mis compras, o escríbenos desde Ayuda/);
+    expect(alert.textContent).not.toBe(t.settings.eraseErrors.active_subscription);
+    expect(
+      screen.getByRole('link', { name: t.lanes.access.accountErase.helpAction }),
+    ).toHaveAttribute('href', shellNavText.paths.helpContact);
+    expect(storage.objects.has(PHOTO)).toBe(true);
+    expect(wipeLocal).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it('el dueño no puede eliminarse y no se borra nada', async () => {
@@ -384,15 +467,18 @@ describe('Eliminar mi cuenta', () => {
     const { loadCloud, rpc, wipeLocal, onDone, storage } = setup();
     givePhoto(storage);
     const order: string[] = [];
-    rpc.mockImplementation(() => {
-      order.push(`nube, foto en Storage ${String(storage.objects.has(PHOTO))}`);
+    rpc.mockImplementation((name: string) => {
+      order.push(`${name}, foto en Storage ${String(storage.objects.has(PHOTO))}`);
       return Promise.resolve({ error: null });
     });
     render(<DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={onDone} />);
     await confirmAccountDelete(user);
 
     expect(rpc).toHaveBeenCalledWith('delete_my_account');
-    expect(order).toEqual(['nube, foto en Storage false']);
+    expect(order).toEqual([
+      'my_account_delete_blocker, foto en Storage true',
+      'delete_my_account, foto en Storage false',
+    ]);
     expect(storage.storageCalls).toContain(`remove:${PHOTO}`);
     expect(wipeLocal).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -408,7 +494,7 @@ describe('Eliminar mi cuenta', () => {
     await confirmAccountDelete(user);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(t.settings.eraseErrors.network);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith('delete_my_account');
     expect(wipeLocal).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
     expect(storage.objects.has(PHOTO)).toBe(true);

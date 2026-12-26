@@ -33,14 +33,16 @@ alter table public.subscriptions add constraint subscriptions_status_check
 -- (8.20). Una cancelada al final del periodo sí se puede. El freno lo decide
 -- billing_blocks_account_deletion, de la migración 20261022000002. También borra el correo de la
 -- invitación de esa persona, como dice el aviso de privacidad (B16). Desde 20270209000001 además frena una
--- cuenta con compras pagadas (FR004) o con un pago en curso (FR003). Esas dos revisiones solo corren si la
--- tabla existe, así que en una base de B10 sin orders ni course_checkouts se comporta como antes
+-- cuenta con compras pagadas (FR004), con un plan de cursos sin cancelar (también FR002) o con un pago en
+-- curso (FR003). Esas revisiones solo corren si la tabla existe, así que en una base de B10 sin orders,
+-- course_checkouts ni course_subscriptions se comporta como antes
 create or replace function public.delete_my_account() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := auth.uid();
   v_email text;
   v_paid boolean := false;
+  v_billing boolean := false;
   v_open boolean := false;
 begin
   if v_user is null then
@@ -66,13 +68,22 @@ begin
       into v_paid using v_user;
   end if;
   if v_paid then
-    raise exception 'Tu cuenta tiene compras pagadas. Escríbenos desde Ayuda para eliminarla'
+    raise exception 'Tu cuenta tiene compras pagadas y su registro se conserva. Escríbenos desde Ayuda'
       using errcode = 'FR004', hint = 'has_purchases';
   end if;
-  if public.billing_blocks_account_deletion(v_user) then
+  -- Lo que la pasarela seguiría cobrando. La suscripción del ENARM y la de un plan sin cancelar, como active_subscription
+  -- del panel
+  v_billing := public.billing_blocks_account_deletion(v_user);
+  if not v_billing and to_regclass('public.course_subscriptions') is not null then
+    execute 'select exists (select 1 from public.course_subscriptions cs where cs.user_id = $1'
+      || ' and cs.status in (''incomplete'', ''active'', ''past_due'') and not cs.cancel_at_period_end'
+      || ' and (cs.current_period_end is null or cs.current_period_end > now()))'
+      into v_billing using v_user;
+  end if;
+  if v_billing then
     raise exception 'Cancela tu suscripción antes de eliminar tu cuenta' using errcode = 'FR002';
   end if;
-  -- Un pago en camino que todavía puede llegar. Se libera cuando vence o cuando se paga, y entonces aplica lo de arriba
+  -- Un pago en camino que todavía puede llegar. Se libera si vence sin pagarse. Si se paga, aplica lo de arriba
   if to_regclass('public.orders') is not null then
     execute 'select exists (select 1 from public.orders o where o.user_id = $1 and o.status = ''pending'')'
       into v_open using v_user;
@@ -82,7 +93,7 @@ begin
       into v_open using v_user;
   end if;
   if v_open then
-    raise exception 'Tienes un pago en curso. Podrás eliminar tu cuenta cuando venza'
+    raise exception 'Tienes un pago en curso. Si vence sin pagarse, podrás eliminar tu cuenta'
       using errcode = 'FR003', hint = 'has_open_order';
   end if;
 

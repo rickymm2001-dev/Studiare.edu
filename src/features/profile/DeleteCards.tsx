@@ -1,9 +1,10 @@
 // Borrar mis datos y eliminar mi cuenta (D-101, Fase E bloque E6). Con la cuenta en la nube
 // conectada, primero se borra la copia de allá y, solo si salió bien, lo de este dispositivo. Así,
 // si el servidor falla, no queda el dispositivo vacío con la nube llena ni al revés. Eliminar la
-// cuenta quita antes la foto de perfil de Storage (B2). Borrar mis datos la deja, porque la cuenta
-// se queda. Ninguna de las dos se puede deshacer, por eso piden confirmación. Si la base frena la
-// cuenta por sus compras, por un pago en curso o por un cobro automático, el aviso lleva a Ayuda
+// cuenta pregunta primero a la base qué la frenaría y, si nada, quita la foto de perfil de Storage
+// (B2). Borrar mis datos la deja, porque la cuenta se queda. Ninguna de las dos se puede deshacer,
+// por eso piden confirmación. Si la base frena la cuenta por sus compras, por un pago en curso o por
+// un cobro automático, el aviso lleva al contacto de Ayuda
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Trash2, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -85,11 +86,16 @@ function Panel({ id, title, description, children }: PanelProps) {
 
 const eraseText = t.lanes.access.accountErase;
 
-/** El aviso de cada falla. Las de las compras viven con los textos de la cuenta */
+/**
+ * El aviso de cada falla. Las de las compras viven con los textos de la cuenta. Con los planes prendidos, el cobro
+ * automático que frena puede ser un plan, que se cancela en Mis compras, así que su aviso también vive ahí
+ */
 function eraseMessage(reason: DeleteFailure): string {
-  return reason === 'has_purchases' || reason === 'open_order'
-    ? eraseText.errors[reason]
-    : t.settings.eraseErrors[reason];
+  if (reason === 'has_purchases' || reason === 'open_order') return eraseText.errors[reason];
+  if (reason === 'active_subscription' && isPregradoBuild() && isFeatureEnabled('coursePlans')) {
+    return eraseText.errors.active_subscription;
+  }
+  return t.settings.eraseErrors[reason];
 }
 
 /** Las fallas que se resuelven escribiendo al equipo. Ayuda solo existe en pregrado */
@@ -107,9 +113,10 @@ function ErrorLine({ reason }: { reason: DeleteFailure | null }) {
       <p role="alert" className="text-sm text-danger">
         {eraseMessage(reason)}
       </p>
+      {/* Lleva directo al contacto, porque el aviso pide escribirnos */}
       {isPregradoBuild() && HELP_REASONS.includes(reason) ? (
         <Button asChild variant="secondary" className="self-start">
-          <Link to={shellNavText.paths.help}>{eraseText.helpAction}</Link>
+          <Link to={shellNavText.paths.helpContact}>{eraseText.helpAction}</Link>
         </Button>
       ) : null}
     </>

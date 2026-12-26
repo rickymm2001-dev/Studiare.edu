@@ -10,15 +10,13 @@ import { screenPath } from '../screens';
 
 const text = shellNavText.footer;
 
-/** A dónde lleva Contacto. La tarjeta de contacto de la página de Ayuda */
-export const FOOTER_CONTACT_PATH = `${shellNavText.paths.help}#contacto`;
-
 const LINKS: readonly { to: string; label: string }[] = [
   { to: shellNavText.paths.help, label: shellNavText.nav.help },
   { to: screenPath('privacyNotice'), label: legalText.links.privacy },
   { to: screenPath('terms'), label: legalText.links.terms },
   { to: LEGAL_REFUNDS_PATH, label: text.refunds },
-  { to: FOOTER_CONTACT_PATH, label: text.contact },
+  // Contacto lleva a la tarjeta de contacto de la página de Ayuda
+  { to: shellNavText.paths.helpContact, label: text.contact },
 ];
 
 export function AppFooter() {

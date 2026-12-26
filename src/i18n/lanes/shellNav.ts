@@ -15,6 +15,8 @@ export const shellNavText = {
     blog: '/blog',
     /** La página de Ayuda, con las preguntas frecuentes y el contacto. La registra el carril Legal (legal.ts) */
     help: '/ayuda',
+    /** La tarjeta de contacto de la página de Ayuda, que sabe si hay correo o WhatsApp configurados */
+    helpContact: '/ayuda#contacto',
   },
   nav: {
     catalog: 'Cursos',
