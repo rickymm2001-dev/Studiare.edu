@@ -20,6 +20,7 @@ import {
   usePomodoroTimer,
   withCloseLock,
   type PhaseLocks,
+  type PomodoroPhase,
   type TimerState,
 } from './timer';
 import { closeDuePhase, usePomodoroClock, usePomodoroUi } from './usePomodoro';
@@ -179,6 +180,10 @@ describe('el dueño del reloj del Pomodoro', () => {
   });
 });
 
+/** El aviso de una fase que terminó, con la que sigue, como lo muestra el Pomodoro */
+const finishedNotice = (finished: PomodoroPhase, next: PomodoroPhase) =>
+  `${t.pomodoro.finished(t.pomodoro.phases[finished])}. ${t.pomodoro.next(t.pomodoro.phases[next])}`;
+
 /** Lo que otra pestaña deja guardado. Esta pestaña no se entera en memoria hasta leerlo o hasta el evento storage */
 function writtenByOtherTab(state: TimerState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -220,9 +225,12 @@ describe('el Pomodoro con dos pestañas abiertas', () => {
     expect(usePomodoroTimer.getState().status).toBe('running');
     expect(closeDuePhase(owner, START + focusMs)).toBe(false);
     expect(completed()).toHaveLength(0);
-    // Y se queda con lo que guardó la otra
+    // Y se queda con lo que guardó la otra, con el aviso de que terminó, aunque no la cerró aquí
     expect(usePomodoroTimer.getState()).toMatchObject({ status: 'idle', phase: 'short_break' });
-    expect(usePomodoroUi.getState().message).toBe('');
+    expect(usePomodoroUi.getState()).toMatchObject({
+      message: finishedNotice('focus', 'short_break'),
+      finished: 'focus',
+    });
   });
 
   it('si la otra pestaña arrancó otra fase, esta no cierra la de antes', () => {
@@ -248,10 +256,55 @@ describe('el Pomodoro con dos pestañas abiertas', () => {
       storageEvent(STORAGE_KEY, JSON.stringify({ ...IDLE, userId: user.id, phase: 'short_break' }));
     });
     expect(usePomodoroTimer.getState()).toMatchObject({ status: 'idle', phase: 'short_break' });
+    // El enfoque no había terminado, así que la otra pestaña lo saltó o lo detuvo. No hay aviso de que terminó
+    expect(usePomodoroUi.getState().message).toBe('');
     act(() => {
       vi.advanceTimersByTime(focusMs + 5000);
     });
     expect(completed()).toHaveLength(0);
+    expect(usePomodoroUi.getState().message).toBe('');
+
+    // Si la fase ya había terminado y la otra pestaña la cerró, esta muestra el mismo aviso, sin anotar ni sonar
+    const beeps = vi.fn();
+    vi.stubGlobal('AudioContext', beeps);
+    usePomodoroTimer.setState({
+      ...IDLE,
+      userId: user.id,
+      phase: 'short_break',
+      status: 'running',
+      startedAt: Date.now() - 1000,
+      endsAt: Date.now() - 10,
+    });
+    act(() => {
+      storageEvent(
+        STORAGE_KEY,
+        JSON.stringify({ ...IDLE, userId: user.id, phase: 'focus', cycle: 2 }),
+      );
+    });
+    expect(usePomodoroTimer.getState()).toMatchObject({ status: 'idle', phase: 'focus', cycle: 2 });
+    expect(usePomodoroUi.getState()).toMatchObject({
+      message: finishedNotice('short_break', 'focus'),
+      finished: 'short_break',
+    });
+    expect(completed()).toHaveLength(0);
+    expect(beeps).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    // Lo que guarda otro perfil no es de este alumno, y tampoco avisa
+    usePomodoroUi.getState().setMessage('');
+    usePomodoroTimer.setState({
+      ...IDLE,
+      userId: user.id,
+      status: 'running',
+      startedAt: Date.now() - 1000,
+      endsAt: Date.now() - 10,
+    });
+    act(() => {
+      storageEvent(
+        STORAGE_KEY,
+        JSON.stringify({ ...IDLE, userId: 'otro-perfil', phase: 'short_break' }),
+      );
+    });
+    expect(usePomodoroUi.getState().message).toBe('');
 
     // Otra clave no le importa, y si la otra pestaña borró el reloj aquí también queda en cero
     usePomodoroTimer.setState({ ...IDLE, userId: user.id, status: 'paused', remainingMs: 1000 });

@@ -4,7 +4,8 @@
 //
 // Varias pestañas abiertas comparten lo guardado en localStorage. Cada una sigue lo que escriben las demás con el
 // evento storage (followOtherTabs), y antes de cerrar una fase se vuelve a leer lo guardado y se cierra dentro de un
-// candado del navegador (withCloseLock). Así dos pestañas no cierran la misma fase ni anotan dos veces sus minutos
+// candado del navegador (withCloseLock). Así dos pestañas no cierran la misma fase ni anotan dos veces sus minutos.
+// La que no cerró ve igual el aviso de que terminó, con lo que le avisa adopt (AdoptListener)
 import { create } from 'zustand';
 
 export type PomodoroPhase = 'focus' | 'short_break' | 'long_break';
@@ -136,37 +137,47 @@ function memoryTimer(): TimerState {
   return state;
 }
 
+/**
+ * Lo que hace una pestaña al tomar lo que guardó otra. before es lo que tenía en memoria y after lo que tomó. Sirve
+ * para mostrar aquí el aviso de una fase que cerró la otra pestaña
+ */
+export type AdoptListener = (before: TimerState, after: TimerState) => void;
+
 /** Pone en memoria lo que guardó otra pestaña, sin volver a guardarlo. No avisa a nadie si ya era lo mismo */
-function adopt(state: TimerState): void {
-  if (!sameTimer(memoryTimer(), state)) usePomodoroTimer.setState({ ...state });
+function adopt(state: TimerState, onAdopt?: AdoptListener): void {
+  const before = memoryTimer();
+  if (sameTimer(before, state)) return;
+  usePomodoroTimer.setState({ ...state });
+  onAdopt?.(before, state);
 }
 
 /**
  * Lo guardado manda sobre lo que esta pestaña tiene en memoria, porque otra pestaña pudo cerrar la fase, pausarla o
  * arrancar otra. Si no se puede leer nada guardado se queda lo de memoria. Devuelve el reloj que quedó
  */
-export function adoptStoredTimer(): TimerState {
+export function adoptStoredTimer(onAdopt?: AdoptListener): TimerState {
   const stored = readStoredTimer();
-  if (stored !== null) adopt(stored);
+  if (stored !== null) adopt(stored, onAdopt);
   return memoryTimer();
 }
 
 /**
  * Sigue lo que las otras pestañas guardan. El evento storage solo llega a las demás pestañas, nunca a la que escribió.
- * Devuelve cómo dejar de seguirlas
+ * onAdopt se llama cada vez que lo guardado cambia lo que esta pestaña tenía. Devuelve cómo dejar de seguirlas
  */
 export function followOtherTabs(
+  onAdopt?: AdoptListener,
   target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
 ): () => void {
   const onStorage = (event: StorageEvent) => {
     // key null es que otra pestaña vació todo el almacenamiento
     if (event.key !== null && event.key !== STORAGE_KEY) return;
     if (event.newValue === null) {
-      adopt(IDLE);
+      adopt(IDLE, onAdopt);
       return;
     }
     const next = parseStored(event.newValue);
-    if (next !== null) adopt(next);
+    if (next !== null) adopt(next, onAdopt);
   };
   target.addEventListener('storage', onStorage);
   return () => {
