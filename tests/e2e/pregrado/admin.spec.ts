@@ -14,7 +14,7 @@ import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { pushAlert } from './support/courseServer';
-import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
+import { ADMIN, expect, setFlags, signIn, STUDENT, test } from './support/fixtures';
 import { chooseSection } from './support/panelMenu';
 import { TEST_PEOPLE } from './support/peopleServer';
 
@@ -640,13 +640,26 @@ test.describe('tablero de administración', () => {
     await expect(page.getByText(board.nothing)).toBeVisible();
   });
 
-  test('las direcciones que había antes llevan a su apartado', async ({ page }) => {
+  test('las direcciones que había antes llevan a su apartado', async ({ page, cloud }) => {
+    // Reseñas y Blog salen con su bandera, apagada en este build y en el servidor simulado. Apagada, el apartado no existe
+    // y su dirección sigue a Inicio, así que se prenden para que cada dirección vieja tenga a dónde llegar
+    await setFlags(page, cloud, { courseCart: true, courseReviews: true, blog: true });
     for (const [old, now] of Object.entries(MOVED_PANELS)) {
       if (!old.startsWith('/admin')) continue;
       await page.goto(old);
       await expect(page).toHaveURL(new RegExp(`${now}$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Con el título puesto el marco ya decidió a dónde va la dirección, así que se revisa otra vez después de pintarlo
+      await expect(page).toHaveURL(new RegExp(`${now}$`));
     }
+  });
+
+  test('la dirección vieja de un apartado apagado lleva a Inicio', async ({ page, cloud }) => {
+    // Con courseReviews apagada en el servidor y en la copia del navegador, Reseñas no existe
+    await setFlags(page, cloud, { courseCart: true, courseReviews: false });
+    await page.goto('/admin/cursos/resenas');
+    await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${paths.admin}$`));
   });
 });
 
