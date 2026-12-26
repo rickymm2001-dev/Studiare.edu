@@ -404,10 +404,12 @@ select pg_temp.expect((s ->> 'students')::integer = 2 and (s ->> 'promoter_pct')
 -- Los cursos sin instructor van en su propio renglón. El contracargo también reversó la comisión, así que no resta
 select pg_temp.expect(s is not null and s ->> 'name' is null, 'V4. Faltó el renglón de los cursos sin instructor')
   from (select pg_temp.seller('5D', 'none') as s) x;
--- Los planes no entran en ningún renglón y el curso cuenta con el instructor que tiene hoy
+-- Los planes no entran en ningún renglón. Desde 20270210000001_instructor_payouts.sql cada venta se queda con el instructor
+-- que tenía el curso cuando se cobró, aunque el curso cambie de instructor después
 update public.subjects set instructor_id = pg_temp.id('in2') where id = pg_temp.id('S1');
-select pg_temp.expect(pg_temp.seller('5D', 'in1') is null and (pg_temp.seller('5D', 'in2') ->> 'balance_mxn')::numeric = 180,
-  'V4. Las ventas debían pasar al instructor que el curso tiene hoy');
+select pg_temp.expect((pg_temp.seller('5D', 'in1') ->> 'balance_mxn')::numeric = 180
+    and (pg_temp.seller('5D', 'in2') ->> 'balance_mxn')::numeric = 0,
+  'V4. Las ventas debían quedarse con el instructor que tenía el curso al cobrarse');
 
 -- ===================================================================== V5. Una compra
 do $$

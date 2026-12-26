@@ -46,6 +46,18 @@ export function fakeApi(overrides: Partial<Record<keyof InstructorApi, unknown>>
     salesByMonth: vi.fn(() => Promise.resolve(ok([]))),
     earningsByMonth: vi.fn(() => Promise.resolve(ok([]))),
     royaltyNow: vi.fn(() => Promise.resolve(ok({ pct: null }))),
+    myPayouts: vi.fn(() =>
+      Promise.resolve(
+        ok({
+          closedThrough: null,
+          owedMxn: 0,
+          paidMxn: 0,
+          pendingMxn: 0,
+          months: [],
+          payouts: [],
+        }),
+      ),
+    ),
     listQuizResults: vi.fn(() => Promise.resolve(ok({ minAttempts: 5, quizzes: [] }))),
     getQuizResult: vi.fn(() =>
       Promise.resolve(ok({ minAttempts: 5, attempts: 0, calibrating: true, questions: [] })),

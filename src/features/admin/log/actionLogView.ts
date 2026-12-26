@@ -26,6 +26,8 @@ const numberOf = (value: unknown): number | null =>
       : null;
 const textOf = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null;
+/** Un día escrito AAAA-MM-DD, como guarda la base un mes */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -136,6 +138,18 @@ export function actionSummary(entry: ActionLogEntry): string | null {
       const day =
         until === null || Number.isNaN(new Date(until).getTime()) ? null : showDate(until);
       return copy.batchGiven(given, already, missing, day);
+    }
+    case 'royalty_month_closed': {
+      const month = textOf(detail.month);
+      return month === null || !DAY.test(month) ? null : copy.monthClosed(monthLabel(month));
+    }
+    case 'royalty_payout_recorded':
+    case 'royalty_payout_voided': {
+      const amount = numberOf(detail.amount_mxn);
+      const month = textOf(detail.month);
+      return amount === null || month === null || !DAY.test(month)
+        ? null
+        : copy.payoutOf(formatMxn(amount), monthLabel(month));
     }
     case 'royalty_updated': {
       const parts = numberOf(detail.parts);

@@ -458,6 +458,10 @@ export const adminSettingsText = {
       course_node_approved: 'Aprobó contenido de un curso',
       free_sample_set: 'Cambió una clase de muestra',
       royalty_updated: 'Cambió la regalía',
+      // Las de 20270210000001_instructor_payouts.sql
+      royalty_month_closed: 'Cerró un mes de regalías',
+      royalty_payout_recorded: 'Anotó un pago a un instructor',
+      royalty_payout_voided: 'Anuló un pago a un instructor',
       coupon_created: 'Creó un cupón',
       coupon_updated: 'Cambió un cupón',
       coupon_removed: 'Quitó un cupón',
@@ -496,6 +500,8 @@ export const adminSettingsText = {
     accessUntil: (date: string) => `Hasta el ${date}`,
     batchGiven: (given: number, already: number, missing: number, date: string | null) =>
       `${plural(given, 'cuenta', 'cuentas')} con acceso nuevo${date === null ? '' : ` hasta el ${date}`}, ${plural(already, 'ya lo tenía', 'ya lo tenían')} y ${plural(missing, 'correo', 'correos')} sin cuenta`,
+    monthClosed: (month: string) => `Cierre de ${month}`,
+    payoutOf: (amount: string, month: string) => `${amount} del cierre de ${month}`,
     royaltyParts: (parts: number, total: string) =>
       `${plural(parts, 'parte', 'partes')}, ${total} % en total`,
     settingChange: (label: string, from: string, to: string) => `${label}, de ${from} a ${to}`,

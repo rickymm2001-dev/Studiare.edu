@@ -10,6 +10,7 @@ import {
   type RoyaltyReportApi,
   type RoyaltySteps,
 } from '@/data/admin/royalty/royaltyReport';
+import type { PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { downloadTextFile } from '../downloadTextFile';
 import { monthLabel } from '../commissionMonths';
@@ -20,9 +21,24 @@ vi.setConfig({ testTimeout: 30_000 });
 const asked = vi.hoisted(() => ({ secondFactor: vi.fn() }));
 vi.mock('@/features/physician/secondFactor', () => ({ askSecondFactor: asked.secondFactor }));
 vi.mock('../downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
+// Pagos a instructores tiene sus propias pruebas. Aquí el libro por omisión contesta que el servidor todavía no lo tiene
+vi.mock('@/data/admin/royalty/payoutLedger', async (importOriginal) => {
+  const real: object = await importOriginal();
+  const missing = { ok: false, reason: 'unknown', message: 'server_update_needed' } as const;
+  return {
+    ...real,
+    payoutLedgerApi: {
+      balance: () => Promise.resolve(missing),
+      closeMonth: () => Promise.resolve(missing),
+      recordPayout: () => Promise.resolve(missing),
+      voidPayout: () => Promise.resolve(missing),
+    },
+  };
+});
 
 const text = royaltyTaxesText.report;
 const tax = royaltyTaxesText.taxes;
+const ledger = royaltyTaxesText.ledger;
 
 beforeEach(() => {
   asked.secondFactor.mockReset();
@@ -253,6 +269,35 @@ describe('RoyaltyReportCard', () => {
     });
     expect(screen.getByRole('alertdialog')).toBeVisible();
     expect(api.report).toHaveBeenCalledTimes(1);
+  });
+
+  it('abajo van los pagos a instructores, con el mes que se ve para cerrarlo', async () => {
+    const ledgerApi = {
+      balance: vi.fn<PayoutLedgerApi['balance']>(() =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            currentMonth: '2099-01-01',
+            closedThrough: null,
+            nextMonth: null,
+            closes: [],
+            rows: [],
+            unassignedMxn: 0,
+            payouts: [],
+          },
+        }),
+      ),
+      closeMonth: vi.fn<PayoutLedgerApi['closeMonth']>(),
+      recordPayout: vi.fn<PayoutLedgerApi['recordPayout']>(),
+      voidPayout: vi.fn<PayoutLedgerApi['voidPayout']>(),
+    };
+    render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
+    const [month = ''] = recentMonths(1);
+    expect(await screen.findByRole('heading', { name: ledger.title })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }),
+    ).toBeEnabled();
+    expect(ledgerApi.balance).toHaveBeenCalledTimes(1);
   });
 
   it('mientras el servidor no tiene la función, lo dice sin un error', async () => {

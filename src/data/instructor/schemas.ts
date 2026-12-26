@@ -168,6 +168,33 @@ export const EarningsRowSchema = z.object({
 /** El porcentaje total de regalía vigente. null si no hay ninguno definido, y no pasa por coerce, que lo volvería 0 */
 export const RoyaltyNowSchema = z.union([z.null(), z.coerce.number()]);
 
+// Lo que se le pagó al instructor (20270210000001_instructor_payouts.sql). Solo lo suyo, de los meses que el admin ya
+// cerró. No trae la ruta del comprobante ni el motivo de una anulación, que son del equipo
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const MyPayoutsSchema = z.object({
+  closed_through: Day.nullable(),
+  owed_mxn: z.coerce.number(),
+  paid_mxn: z.coerce.number(),
+  pending_mxn: z.coerce.number(),
+  months: z.array(
+    z.object({
+      month: Day,
+      owed_mxn: z.coerce.number(),
+      adjustments_mxn: z.coerce.number(),
+      paid_mxn: z.coerce.number(),
+    }),
+  ),
+  payouts: z.array(
+    z.object({
+      month: Day,
+      amount_mxn: z.coerce.number(),
+      paid_on: Day,
+      reference: z.string(),
+      voids: z.boolean(),
+    }),
+  ),
+});
+
 // Resultados por cuestionario. Solo agregados. No llega el id ni el alias de ningún alumno, ni la respuesta correcta
 export const QuizResultRowSchema = z.object({
   id: z.uuid(),

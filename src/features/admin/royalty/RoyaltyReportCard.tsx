@@ -1,9 +1,11 @@
 // Regalías del mes, una tarjeta de Ventas. De lo cobrado con IVA a lo que le toca a cada instructor, paso por paso, con el
 // total de instructores, los cursos sin instructor aparte y el archivo para el contador. Los montos vienen calculados de la
-// base. Abajo se guardan las tasas desde un mes, con confirmación, y se ve quién hizo cada cambio
+// base. Abajo se guardan las tasas desde un mes, con confirmación, y se ve quién hizo cada cambio. Al final, Pagos a
+// instructores, donde se cierra el mes que se ve y se anotan las transferencias
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { formatMxn } from '@/data/admin/courses/money';
+import { payoutLedgerApi, type PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
 import {
   royaltyReportApi,
   SERVER_UPDATE_NEEDED,
@@ -23,6 +25,7 @@ import { showDate } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice, Panel } from '../CourseAdminShared';
 import { failureOf, failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
 import { downloadTextFile } from '../downloadTextFile';
+import { PayoutLedger } from './PayoutLedger';
 import {
   buildRoyaltyCsv,
   comingMonths,
@@ -43,7 +46,13 @@ const MONTHS_BACK = 24;
 /** El mes de hoy y los doce que siguen, que es lo que acepta la base */
 const MONTHS_AHEAD = 13;
 
-export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyReportApi }) {
+export function RoyaltyReportCard({
+  api = royaltyReportApi,
+  ledgerApi = payoutLedgerApi,
+}: {
+  api?: RoyaltyReportApi;
+  ledgerApi?: PayoutLedgerApi;
+}) {
   const [months] = useState(() => recentMonths(MONTHS_BACK));
   const [month, setMonth] = useState(months[0] ?? '');
   const { state, reload } = useCourseAdminLoad(() => api.report(month), month);
@@ -101,6 +110,7 @@ export function RoyaltyReportCard({ api = royaltyReportApi }: { api?: RoyaltyRep
                   reload();
                 }}
               />
+              <PayoutLedger month={report.month} api={ledgerApi} />
             </>
           )}
         </>

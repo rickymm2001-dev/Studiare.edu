@@ -86,6 +86,27 @@ describe('actionLabel', () => {
     for (const action of added) expect(labels[action], action).toBeTruthy();
   });
 
+  it('las acciones que suma el libro de pagos a instructores tienen su texto', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20270210000001_instructor_payouts.sql'),
+      'utf8',
+    );
+    const start = sql.indexOf('v_current || array[');
+    const added = [...sql.slice(start, sql.indexOf(']', start)).matchAll(/'([a-z_]+)'/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(added).toEqual([
+      'royalty_month_closed',
+      'royalty_payout_recorded',
+      'royalty_payout_voided',
+    ]);
+    const labels: Record<string, string> = copy.actions;
+    for (const action of added) {
+      expect(labels[action], action).toBeTruthy();
+      expect(actionLabel(entry({ action }))).toBe(labels[action]);
+    }
+  });
+
   it('una bandera dice si se prendió o se apagó', () => {
     const flag = (enabled: boolean) =>
       entry({ action: 'feature_flag_set', detail: { enabled, before: !enabled } });
@@ -246,6 +267,24 @@ describe('actionSummary', () => {
     expect(actionSummary(access)).toBe(copy.accessUntil(showDate(AT)));
     const royalty = entry({ action: 'royalty_updated', detail: { parts: 2, total_pct: 30 } });
     expect(actionSummary(royalty)).toBe(copy.royaltyParts(2, '30'));
+  });
+
+  it('de un cierre dice el mes, y de un pago o su anulación el monto y el mes que paga', () => {
+    const closed = entry({ action: 'royalty_month_closed', detail: { month: '2027-02-01' } });
+    expect(actionSummary(closed)).toBe(copy.monthClosed('febrero de 2027'));
+    const paid = entry({
+      action: 'royalty_payout_recorded',
+      detail: { month: '2027-02-01', amount_mxn: '300.00', receipt: false },
+    });
+    expect(actionSummary(paid)).toBe(copy.payoutOf(formatMxn(300), 'febrero de 2027'));
+    const voided = entry({
+      action: 'royalty_payout_voided',
+      detail: { month: '2027-02-01', amount_mxn: -300 },
+    });
+    expect(actionSummary(voided)).toBe(copy.payoutOf(formatMxn(-300), 'febrero de 2027'));
+    expect(
+      actionSummary(entry({ action: 'royalty_month_closed', detail: { month: 'febrero' } })),
+    ).toBeNull();
   });
 
   it('sin datos que leer no inventa nada', () => {
