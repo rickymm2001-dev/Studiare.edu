@@ -333,6 +333,16 @@ export const adminSettingsText = {
           },
         },
       },
+      video_force_youtube: {
+        title: 'Respaldo de video con YouTube',
+        hint: 'Por si Bunny falla o se queda sin saldo. Nace apagado',
+        fields: {
+          enabled: {
+            label: 'Mostrar los videos desde YouTube',
+            hint: 'Prendido, cada parte que también tiene su video en YouTube se ve desde YouTube en lugar de Bunny. La parte que solo está en Bunny sigue en Bunny. Apagado, todo vuelve a Bunny. Pasar los videos a Bunny sigue marcando En Bunny las partes que ya pasaron, aunque mientras esté prendido se vean desde YouTube.',
+          },
+        },
+      },
     },
     /** Lo que se lee, siempre a la vista, en una regla que manda correos a alumnos */
     emailsNote:
@@ -344,6 +354,17 @@ export const adminSettingsText = {
       warning:
         'Con el envío de correos prendido, el aviso sale solo desde la siguiente pasada diaria a todos los alumnos con un acceso por vencer. Un correo que ya salió no se puede recuperar. Si no estás seguro, cancela.',
       confirm: 'Sí, mandar los correos',
+    },
+    /** Lo que se lee, siempre a la vista, en el respaldo de video con YouTube */
+    videoNote:
+      'Úsalo solo si Bunny no está entregando los videos. En YouTube la dirección del video no vence ni está atada a Studiare, así que quien la copie puede verlo fuera de la plataforma. Quién ve cada clase no cambia, se siguen revisando la sesión, el dispositivo, la suspensión y el acceso.',
+    /** Lo que se confirma antes de prender el respaldo con YouTube */
+    videoConfirm: {
+      title: '¿Mostrar los videos desde YouTube?',
+      body: 'Al guardar, cada parte que tiene su video en YouTube se entrega desde YouTube en lugar de Bunny. Esto es lo que cambia.',
+      warning:
+        'La dirección de YouTube no vence y se puede abrir fuera de Studiare. Quien ya tenía una clase abierta ve el cambio al recargar o al pasar a otra clase. Para volver a Bunny, apaga esta regla.',
+      confirm: 'Sí, usar YouTube',
     },
   },
   money: {

@@ -299,6 +299,10 @@ psql_run -f "$here/course_deletion_test.sql"
 # Cron del aviso de vencimiento con una imitación de pg_cron. Va antes de access_devices_test.sql, que prende la regla del
 # dispositivo. Prefijo ac y se deshace entera
 psql_run -f "$here/admin_closing_test.sql"
+# El respaldo con YouTube (20270209000004_video_youtube_fallback.sql). Solo el admin prende la regla, con su renglón en la
+# bitácora. Prendida, la parte con YouTube sale de YouTube sin el id de Bunny y las revisiones de sesión, dispositivo,
+# suspensión y acceso siguen igual. Va antes de access_devices_test.sql. Prefijo 9a7 y se deshace entera
+psql_run -f "$here/video_youtube_fallback_test.sql"
 # La regalía sin IVA y el reporte del mes (20270206000001_royalty_taxes.sql). Una tabla de casos con IVA y con IVA en 0,
 # que los renglones, el total y las partes cuadren al centavo, el ajuste con su candado y sus rechazos, las retenciones
 # que solo informan, los cursos sin instructor y que el instructor vea lo mismo que el admin. Prefijo f6 y se deshace entera

@@ -1,6 +1,7 @@
 // Las reglas que el panel cambia, con el tipo y el rango de cada campo. Es la misma lista cerrada que la base tiene en
-// admin_setting_rules (migración 20270121000005_admin_settings_panel.sql), que es quien manda y quien rechaza lo que se
-// salga. rules.test.ts lee esa migración y avisa si esta copia deja de coincidir. Sumar un campo es sumarlo en las dos
+// admin_setting_rules (la última migración que la define, hoy 20270209000004_video_youtube_fallback.sql), que es quien
+// manda y quien rechaza lo que se salga. rules.test.ts lee esa migración y avisa si esta copia deja de coincidir. Sumar
+// un campo es sumarlo en las dos
 export type RuleField = { type: 'boolean' } | { type: 'integer'; min: number; max: number };
 
 export const SETTING_RULES = {
@@ -44,6 +45,12 @@ export const SETTING_RULES = {
     enabled: { type: 'boolean' },
     includeMigration: { type: 'boolean' },
   },
+  // enabled entrega desde YouTube cada parte que tenga youtube_id, en lugar de Bunny. Es el respaldo si Bunny falla o
+  // se queda sin saldo. Protege menos el video, así que el panel lo explica y pide confirmar al prenderlo
+  // (VIDEO_FALLBACK_RULE)
+  video_force_youtube: {
+    enabled: { type: 'boolean' },
+  },
 } as const satisfies Record<string, Record<string, RuleField>>;
 
 export type RuleKey = keyof typeof SETTING_RULES;
@@ -51,9 +58,9 @@ export const RULE_KEYS = Object.keys(SETTING_RULES) as RuleKey[];
 
 /**
  * Lo que vale un campo cuando la base no lo tiene guardado. Son los valores de respaldo de las funciones que leen cada
- * regla (device_rules, playback_binge_rules, course_waitlist_limits, alumni_review_limits, course_cart_settings y
- * enqueue_course_expiry_reminders_at). La devolución no tiene respaldo, sin su fila no hay política y el panel no la
- * inventa
+ * regla (device_rules, playback_binge_rules, course_waitlist_limits, alumni_review_limits, course_cart_settings,
+ * enqueue_course_expiry_reminders_at y lesson_playback_grant). La devolución no tiene respaldo, sin su fila no hay
+ * política y el panel no la inventa
  */
 export const RULE_FALLBACKS: Record<RuleKey, Record<string, boolean | number> | null> = {
   device_policy: {
@@ -77,6 +84,7 @@ export const RULE_FALLBACKS: Record<RuleKey, Record<string, boolean | number> | 
   alumni_review_limits: { perIpPerHour: 60, globalPerHour: 2000 },
   course_cart: { maxItems: 10 },
   course_expiry_emails: { enabled: false, includeMigration: false },
+  video_force_youtube: { enabled: false },
 };
 
 /**
@@ -87,6 +95,18 @@ export const EMAIL_SENDING_RULES: Partial<
   Record<RuleKey, { switch: string; widen: readonly string[] }>
 > = {
   course_expiry_emails: { switch: 'enabled', widen: ['includeMigration'] },
+};
+
+/**
+ * La regla que manda el video a YouTube, con el campo que la prende. Prenderla pide una confirmación aparte que dice
+ * qué se pierde. Apagarla regresa a Bunny y pide la confirmación de siempre
+ */
+export const VIDEO_FALLBACK_RULE = {
+  key: 'video_force_youtube',
+  switch: 'enabled',
+} as const satisfies {
+  key: RuleKey;
+  switch: string;
 };
 
 /** Las dos reglas donde el tope total no puede quedar debajo del tope por persona. La base lo revisa igual */

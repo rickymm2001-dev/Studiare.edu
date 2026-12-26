@@ -874,6 +874,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'account_erase_guards',
         'instructor_panel_closing',
         'admin_closing',
+        'video_youtube_fallback',
         'instructor_payouts',
       ],
       functions: [

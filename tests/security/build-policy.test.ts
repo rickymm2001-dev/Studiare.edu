@@ -24,7 +24,7 @@ import { precacheEntriesOf } from '../../scripts/precache-report.ts';
 import { readAudience } from '../../src/config/audience.ts';
 import { parseHeadersFile, startPagesServer } from '../../scripts/smoke/local-pages.ts';
 import { parseSmokeArgs, runSmoke } from '../../scripts/smoke/post-deploy.ts';
-import { sitemapLocations } from '../../scripts/site-files.ts';
+import { DEFAULT_SHARE_SITE, sitemapLocations } from '../../scripts/site-files.ts';
 import {
   APPLE_DOMAIN_FILE_PATH,
   BUNNY_PLAYER_ORIGIN,
@@ -791,14 +791,26 @@ describe('etiquetas de index.html (B17, 2.6)', () => {
     expect(html).toContain(`<meta name="twitter:image" content="${SITE_URL}/og-image.png" />`);
   });
 
-  it('sin dirección no hay canonical ni og:url y la imagen queda relativa', () => {
+  it('sin dirección no hay canonical ni og:url. La imagen queda relativa, salvo en producción', () => {
     for (const dir of [withoutCloud, production]) {
       const html = read(dir, 'index.html');
       expect(html, dir).not.toContain('rel="canonical"');
       expect(html, dir).not.toContain('og:url');
-      expect(html, dir).toContain('<meta property="og:image" content="/og-image.png" />');
+      expect(html, dir).not.toContain('twitter:title');
       expect(html, dir).toContain('<meta property="og:title" content="Studiare" />');
     }
+    expect(read(withoutCloud, 'index.html')).toContain(
+      '<meta property="og:image" content="/og-image.png" />',
+    );
+    // WhatsApp, Facebook y X no siguen una ruta relativa. Producción la pide a la dirección pública de siempre, aunque
+    // el build no traiga SITE_URL y no se deje indexar
+    const productionHtml = read(production, 'index.html');
+    expect(productionHtml).toContain(
+      `<meta property="og:image" content="${DEFAULT_SHARE_SITE}/og-image.png" />`,
+    );
+    expect(productionHtml).toContain(
+      `<meta name="twitter:image" content="${DEFAULT_SHARE_SITE}/og-image.png" />`,
+    );
   });
 
   it('la demo de GitHub Pages conserva la ruta en el canonical y en la imagen', () => {

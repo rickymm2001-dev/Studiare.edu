@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CART_MAX_LINES } from '@/data/commerce/cartStore';
@@ -9,18 +9,29 @@ import {
   RULE_FALLBACKS,
   RULE_KEYS,
   SETTING_RULES,
+  VIDEO_FALLBACK_RULE,
   ruleFields,
   ruleValueProblem,
 } from './rules';
 
-const MIGRATION = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20270121000005_admin_settings_panel.sql'),
-  'utf8',
-);
+const DEFINITION = 'create or replace function public.admin_setting_rules()';
+const MIGRATIONS_DIR = resolve(process.cwd(), 'supabase/migrations');
+
+/** La última migración que define admin_setting_rules, que es la que queda en la base */
+function lastDefinition(): { name: string; text: string } {
+  for (const name of readdirSync(MIGRATIONS_DIR).sort().reverse()) {
+    if (!name.endsWith('.sql')) continue;
+    const text = readFileSync(resolve(MIGRATIONS_DIR, name), 'utf8');
+    if (text.includes(DEFINITION)) return { name, text };
+  }
+  throw new Error('Ninguna migración define admin_setting_rules');
+}
+
+const MIGRATION = lastDefinition().text;
 
 /** El objeto que la base tiene en admin_setting_rules, leído del texto de la migración */
 function serverRules(): unknown {
-  const start = MIGRATION.indexOf('function public.admin_setting_rules()');
+  const start = MIGRATION.indexOf(DEFINITION);
   const open = MIGRATION.indexOf("select '{", start);
   const close = MIGRATION.indexOf("}'::jsonb", open);
   return JSON.parse(MIGRATION.slice(open + "select '".length, close + 1));
@@ -66,6 +77,21 @@ describe('las reglas que el panel cambia', () => {
     expect(rule?.switch).toBe('enabled');
     const fields = Object.keys(ruleFields('course_expiry_emails'));
     for (const name of [rule?.switch ?? '', ...(rule?.widen ?? [])]) expect(fields).toContain(name);
+  });
+
+  it('la lee de la última migración que la define', () => {
+    expect(lastDefinition().name).toBe('20270209000004_video_youtube_fallback.sql');
+  });
+
+  it('el respaldo con YouTube nace apagado, con un solo campo de sí o no', () => {
+    expect(ruleFields(VIDEO_FALLBACK_RULE.key)).toEqual({
+      [VIDEO_FALLBACK_RULE.switch]: { type: 'boolean' },
+    });
+    expect(RULE_FALLBACKS[VIDEO_FALLBACK_RULE.key]).toEqual({
+      [VIDEO_FALLBACK_RULE.switch]: false,
+    });
+    // No manda correos
+    expect(EMAIL_SENDING_RULES[VIDEO_FALLBACK_RULE.key]).toBeUndefined();
   });
 
   it('la devolución no tiene respaldo, porque sin su fila no hay política', () => {

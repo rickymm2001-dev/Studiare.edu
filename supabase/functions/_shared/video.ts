@@ -59,8 +59,31 @@ export interface VideoDeps {
 // ---------------------------------------------------------------------------------------------
 // Constantes
 
-/** Vida de la dirección firmada del reproductor. Corta, porque se firma en cada reproducción */
-export const PLAYBACK_TTL_SECONDS = 300;
+/**
+ * Vida de la dirección firmada del reproductor. La página no la renueva a media clase, porque el marco es de otro
+ * origen, no deja ver un 403 y recargarlo corta la reproducción. Por eso vale lo que dura la parte más un margen para
+ * pausas, con un piso y un tope. Lo que limita el reuso de una dirección que se copia son Allowed domains de la
+ * biblioteca y que la firma es de un solo video (docs/VIDEO.md, sección 7)
+ */
+export const PLAYBACK_TTL_MIN_SECONDS = 15 * 60;
+export const PLAYBACK_TTL_MARGIN_SECONDS = 30 * 60;
+export const PLAYBACK_TTL_MAX_SECONDS = 6 * 3600;
+
+/**
+ * Cuántos segundos vale la dirección firmada de una parte que dura durationSeconds. Sin duración conocida (un video
+ * recién cambiado que Bunny todavía no midió) vale el tope, porque cortar una clase a la mitad es peor que una
+ * dirección que vive más
+ */
+export function playbackTtlSeconds(durationSeconds: number | null): number {
+  if (durationSeconds === null || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return PLAYBACK_TTL_MAX_SECONDS;
+  }
+  const wanted = Math.max(
+    PLAYBACK_TTL_MIN_SECONDS,
+    Math.ceil(durationSeconds) + PLAYBACK_TTL_MARGIN_SECONDS,
+  );
+  return Math.min(PLAYBACK_TTL_MAX_SECONDS, wanted);
+}
 /** Vida de la firma de la subida. Bunny pide al menos una hora y la subida puede ser larga */
 export const UPLOAD_TTL_SECONDS = 6 * 3600;
 export const BUNNY_EMBED_HOST = 'https://player.mediadelivery.net';
@@ -182,7 +205,10 @@ function failureOf(
 
 export interface PlaybackReply {
   mode: 'bunny' | 'youtube';
-  /** Dirección del reproductor. Con firma y vencimiento corto en Bunny. Es la única que sale */
+  /**
+   * Dirección del reproductor. En Bunny va firmada y vence cuando termina la parte más un margen
+   * (playbackTtlSeconds). Es la única que sale
+   */
   embedUrl: string;
   /** Hasta cuándo vale la dirección firmada. null en YouTube, que no la firma */
   expiresAt: string | null;
@@ -273,7 +299,7 @@ export async function handleLessonPlayback(request: Request, deps: VideoDeps): P
     deps.log('lesson-playback: el id del video o de la biblioteca no tiene la forma esperada');
     return reply(deps, request, { error: 'unavailable' }, 502);
   }
-  const expires = Math.floor(deps.now() / 1000) + PLAYBACK_TTL_SECONDS;
+  const expires = Math.floor(deps.now() / 1000) + playbackTtlSeconds(common.durationSeconds);
   const body: PlaybackReply = {
     ...common,
     mode: 'bunny',

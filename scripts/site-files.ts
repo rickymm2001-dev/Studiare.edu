@@ -263,6 +263,25 @@ export function escapeHtmlAttribute(value: string): string {
     .replaceAll('>', '&gt;');
 }
 
+/**
+ * La dirección pública de siempre. Solo la usa la imagen para compartir de un build de producción que no trae SITE_URL,
+ * que se sirve desde la raíz. No suma canonical, og:url, twitter:title ni sitemap, y no deja indexar nada
+ */
+export const DEFAULT_SHARE_SITE = 'https://studiare.com.mx';
+
+/**
+ * Desde qué dirección se pide la imagen para compartir. Con SITE_URL, esa. En producción sin ella, la dirección pública
+ * de siempre, porque WhatsApp, Facebook y X no siguen una ruta relativa en og:image y la vista previa saldría sin
+ * imagen. En cualquier otro build, ninguna, y la imagen queda relativa
+ */
+export function shareSiteOf(
+  appEnv: string | undefined,
+  site: string | undefined,
+): string | undefined {
+  if (site !== undefined) return site;
+  return appEnv === 'production' ? DEFAULT_SHARE_SITE : undefined;
+}
+
 /** Marcadores de index.html que reemplaza applySiteMetadata (B17, 2.6) */
 export const HTML_MARKERS = {
   title: '%BRAND_TITLE%',
@@ -276,14 +295,20 @@ export interface SiteMetadataInput {
   site: string | undefined;
   /** BASE_URL del build, con diagonales en los dos extremos. La imagen para compartir vive ahí */
   base: string;
+  /**
+   * La dirección de la imagen para compartir cuando no hay site (shareSiteOf). Solo cambia og:image y twitter:image,
+   * nunca el canonical ni og:url
+   */
+  share?: string | undefined;
 }
 
 /**
  * Título y descripción desde la marca, y con dirección pública el canonical, og:url y twitter:title más la
  * imagen para compartir con dirección completa (WhatsApp, Facebook y X no siguen rutas relativas en og:image).
- * Sin dirección, la etiqueta seo desaparece y la imagen queda relativa, como siempre
+ * Sin dirección, la etiqueta seo desaparece. La imagen lleva entonces la dirección de share si la hay (producción) y
+ * si no queda relativa
  */
-export function applySiteMetadata(html: string, { site, base }: SiteMetadataInput): string {
+export function applySiteMetadata(html: string, { site, base, share }: SiteMetadataInput): string {
   const name = escapeHtmlAttribute(BRAND.name);
   const seo =
     site === undefined
@@ -302,10 +327,11 @@ export function applySiteMetadata(html: string, { site, base }: SiteMetadataInpu
       seo === '' ? new RegExp(`[ \\t]*${HTML_MARKERS.seo}\\r?\\n?`, 'g') : HTML_MARKERS.seo,
       seo,
     );
-  return site === undefined
+  const imageSite = site ?? share;
+  return imageSite === undefined
     ? withMarkers
     : withMarkers.replaceAll(
         `content="${base}og-image.png"`,
-        `content="${escapeHtmlAttribute(site)}/og-image.png"`,
+        `content="${escapeHtmlAttribute(imageSite)}/og-image.png"`,
       );
 }

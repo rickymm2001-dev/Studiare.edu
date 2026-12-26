@@ -16,9 +16,13 @@ import { ScreenHeader } from './ScreenHeader';
 // La página que no existe. El aviso va al centro de la pantalla, a lo ancho y a lo alto, con el título como h1, su
 // explicación y el botón marino (lámina 87 del rediseño de Ricardo, igual que el resultado de la compra)
 export function NotFoundScreen() {
+  useWithoutLandingAddress();
   return (
     <section className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col items-center justify-center gap-3 p-4 text-center">
       <title>{t.app.documentTitle(t.notFound.title)}</title>
+      {/* Cloudflare contesta 200 con la app en cualquier dirección, así que el buscador no sabe que esta no existe. React
+          sube la etiqueta al head */}
+      <meta name="robots" content="noindex" />
       <h1 tabIndex={-1} className="text-xl font-bold text-fg outline-none">
         {t.notFound.title}
       </h1>
@@ -28,6 +32,21 @@ export function NotFoundScreen() {
       </Button>
     </section>
   );
+}
+
+// index.html trae la dirección de la portada en producción, como canonical y como og:url (scripts/site-files.ts). Una
+// página que no existe no la reclama, así que las dos se quitan mientras esta pantalla se ve y se regresan al salir.
+// React no las maneja, vienen del HTML
+function useWithoutLandingAddress() {
+  useEffect(() => {
+    const tags = [
+      ...document.head.querySelectorAll('link[rel="canonical"], meta[property="og:url"]'),
+    ];
+    for (const tag of tags) tag.remove();
+    return () => {
+      document.head.append(...tags);
+    };
+  }, []);
 }
 
 export function RouteErrorScreen() {

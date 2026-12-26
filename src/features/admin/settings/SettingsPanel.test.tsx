@@ -508,6 +508,73 @@ describe('Reglas', () => {
     });
   });
 
+  describe('el respaldo de video con YouTube', () => {
+    const video = rules.items.video_force_youtube;
+    const youtube = rules.videoConfirm;
+
+    it('nace apagado y explica a la vista qué se pierde', async () => {
+      const user = userEvent.setup();
+      render(<SettingsPanel api={fakeApi()} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, video.title);
+      expect(form.getByText(rules.videoNote)).toBeVisible();
+      expect(form.queryByText(rules.emailsNote)).toBeNull();
+      expect(form.getByLabelText(video.fields.enabled.label)).not.toBeChecked();
+    });
+
+    it('prenderlo pide una confirmación aparte, y cancelar no guarda', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi();
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, video.title);
+      await user.click(form.getByLabelText(video.fields.enabled.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      const dialog = form.getByRole('alertdialog', { name: youtube.title });
+      expect(within(dialog).getByText(youtube.body)).toBeVisible();
+      expect(within(dialog).getByText(youtube.warning)).toBeVisible();
+      expect(
+        within(dialog).getByText(rules.change(video.fields.enabled.label, rules.no, rules.yes)),
+      ).toBeVisible();
+      expect(within(dialog).queryByRole('button', { name: rules.confirm })).toBeNull();
+      await user.click(
+        within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+      );
+      expect(api.updateSetting).not.toHaveBeenCalled();
+      await user.click(form.getByRole('button', { name: rules.save }));
+      await user.click(
+        within(form.getByRole('alertdialog', { name: youtube.title })).getByRole('button', {
+          name: youtube.confirm,
+        }),
+      );
+      expect(api.updateSetting).toHaveBeenCalledTimes(1);
+      expect(api.updateSetting).toHaveBeenCalledWith('video_force_youtube', { enabled: true });
+      expect(await screen.findByText(rules.saved(video.title))).toBeVisible();
+    });
+
+    it('apagarlo regresa a Bunny y se confirma como cualquier otra regla', async () => {
+      const user = userEvent.setup();
+      const api = fakeApi({
+        readSettings: vi.fn(() =>
+          Promise.resolve(ok({ ...SETTINGS, video_force_youtube: { enabled: true } })),
+        ),
+      });
+      render(<SettingsPanel api={api} />);
+      await screen.findByText(blog.name);
+      await openRules(user);
+      const form = await openRule(user, video.title);
+      expect(form.getByLabelText(video.fields.enabled.label)).toBeChecked();
+      await user.click(form.getByLabelText(video.fields.enabled.label));
+      await user.click(form.getByRole('button', { name: rules.save }));
+      const dialog = form.getByRole('alertdialog', { name: rules.confirmTitle(video.title) });
+      expect(within(dialog).queryByText(youtube.warning)).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: rules.confirm }));
+      expect(api.updateSetting).toHaveBeenCalledWith('video_force_youtube', { enabled: false });
+    });
+  });
+
   it('las reglas de dinero solo se leen', async () => {
     const user = userEvent.setup();
     const api = fakeApi();

@@ -6,6 +6,7 @@ import {
   EMAIL_SENDING_RULES,
   MONEY_SETTING_KEYS,
   RULE_KEYS,
+  VIDEO_FALLBACK_RULE,
   ruleFields,
   type RuleKey,
 } from '@/data/admin/settings/rules';
@@ -108,6 +109,19 @@ function RuleForm({
       on && (patch[mailing.switch] === true || mailing.widen.some((name) => patch[name] === true))
     );
   };
+  // El respaldo con YouTube. Prenderlo protege menos el video y también se confirma aparte. Apagarlo regresa a Bunny
+  const videoFallback = ruleKey === VIDEO_FALLBACK_RULE.key;
+  const forcesYoutube = (patch: RulePatch): boolean =>
+    videoFallback && patch[VIDEO_FALLBACK_RULE.switch] === true;
+  // La confirmación fuerte que toca, si alguna
+  const strong =
+    asking === null
+      ? null
+      : sendsEmails(asking)
+        ? copy.emailsConfirm
+        : forcesYoutube(asking)
+          ? copy.videoConfirm
+          : null;
 
   const confirm = async (patch: RulePatch) => {
     setBusy(true);
@@ -160,6 +174,9 @@ function RuleForm({
       {mailing ? (
         <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">{copy.emailsNote}</p>
       ) : null}
+      {videoFallback ? (
+        <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">{copy.videoNote}</p>
+      ) : null}
       {Object.entries(ruleFields(ruleKey)).map(([name, field]) => {
         const label = text.fields[name]?.label ?? name;
         const hint = text.fields[name]?.hint ?? '';
@@ -198,10 +215,10 @@ function RuleForm({
       <ActionNote note={note} />
       {asking ? (
         <ConfirmPanel
-          title={sendsEmails(asking) ? copy.emailsConfirm.title : copy.confirmTitle(text.title)}
-          body={sendsEmails(asking) ? copy.emailsConfirm.body : copy.confirmBody}
-          confirmLabel={sendsEmails(asking) ? copy.emailsConfirm.confirm : copy.confirm}
-          tone={sendsEmails(asking) ? 'danger' : 'primary'}
+          title={strong?.title ?? copy.confirmTitle(text.title)}
+          body={strong?.body ?? copy.confirmBody}
+          confirmLabel={strong?.confirm ?? copy.confirm}
+          tone={strong ? 'danger' : 'primary'}
           busy={busy}
           error={error}
           onConfirm={() => {
@@ -217,9 +234,9 @@ function RuleForm({
               <li key={line}>{line}</li>
             ))}
           </ul>
-          {sendsEmails(asking) ? (
+          {strong ? (
             <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
-              {copy.emailsConfirm.warning}
+              {strong.warning}
             </p>
           ) : null}
         </ConfirmPanel>

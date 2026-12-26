@@ -8,7 +8,7 @@
 // con remoteEnable en false, como demoTools, en producción solo se puede apagar desde la copia, nunca
 // prender. Sin dependencias de otros archivos de configuración para que cualquiera la lea.
 import { z } from 'zod';
-import { AUDIENCE, type Audience } from './audience';
+import { AUDIENCE, type Audience } from './audience.ts';
 
 export const APP_ENVS = ['development', 'demo', 'production'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];

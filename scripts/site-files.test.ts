@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { SCREENS, isPublicScreenPath, screenPath } from '../src/app/screens.ts';
 import { BRAND } from '../src/config/brand.ts';
 import {
+  DEFAULT_SHARE_SITE,
   HTML_MARKERS,
   ROBOTS_DISALLOW,
   SITEMAP_BLOG_PATH,
@@ -16,6 +17,7 @@ import {
   navigationDenylist,
   robotsTxt,
   securityTxt,
+  shareSiteOf,
   siteFiles,
   siteUrlOf,
   sitemapLocations,
@@ -396,6 +398,43 @@ describe('applySiteMetadata (marcadores de index.html)', () => {
       '<meta name="twitter:image" content="https://tudominio.mx/og-image.png" />',
     );
     expect(out).not.toMatch(/%BRAND_|<!--seo-->/);
+  });
+
+  it('en producción sin dirección la imagen lleva la dirección pública de siempre, sin canonical ni og:url', () => {
+    const withBase = html.replaceAll('%BASE_URL%', '/');
+    const share = shareSiteOf('production', undefined);
+    expect(share).toBe(DEFAULT_SHARE_SITE);
+    expect(DEFAULT_SHARE_SITE).toBe('https://studiare.com.mx');
+    const out = applySiteMetadata(withBase, { site: undefined, base: '/', share });
+    expect(out).toContain(
+      '<meta property="og:image" content="https://studiare.com.mx/og-image.png" />',
+    );
+    expect(out).toContain(
+      '<meta name="twitter:image" content="https://studiare.com.mx/og-image.png" />',
+    );
+    // La imagen no vuelve indexable al build. Nada de canonical, og:url ni twitter:title
+    expect(out).not.toContain('canonical');
+    expect(out).not.toContain('og:url');
+    expect(out).not.toContain('twitter:title');
+    expect(out).not.toMatch(/\n[ \t]*\n/);
+  });
+
+  it('shareSiteOf. SITE_URL manda, producción sin ella usa la de siempre y lo demás queda relativo', () => {
+    expect(shareSiteOf('production', SITE)).toBe(SITE);
+    expect(shareSiteOf('demo', SITE)).toBe(SITE);
+    expect(shareSiteOf('production', undefined)).toBe(DEFAULT_SHARE_SITE);
+    for (const appEnv of ['demo', 'development', '', undefined]) {
+      expect(shareSiteOf(appEnv, undefined), String(appEnv)).toBeUndefined();
+    }
+    // Una vista previa o un build local siguen con la imagen relativa
+    const out = applySiteMetadata(html.replaceAll('%BASE_URL%', '/'), {
+      site: undefined,
+      base: '/',
+      share: shareSiteOf('demo', undefined),
+    });
+    expect(out).toContain('<meta property="og:image" content="/og-image.png" />');
+    // Y la dirección de siempre no pasa por robots.txt ni por el sitemap
+    expect(isIndexableBuild('production', undefined)).toBe(false);
   });
 
   it('en la demo de GitHub Pages la imagen y el canonical conservan la ruta del sitio', () => {

@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { Json } from './http.ts';
 import {
   BUNNY_API_HOST,
-  PLAYBACK_TTL_SECONDS,
+  PLAYBACK_TTL_MARGIN_SECONDS,
+  PLAYBACK_TTL_MAX_SECONDS,
+  PLAYBACK_TTL_MIN_SECONDS,
   UPLOAD_TTL_SECONDS,
   handleLessonPlayback,
   handleLessonProgress,
   handleLessonVideoStatus,
   handleLessonVideoUpload,
+  playbackTtlSeconds,
   type PlaybackReply,
   type RpcResult,
   type UploadReply,
@@ -136,13 +139,14 @@ const post = (body: unknown, token: string | null = 'Bearer sesion-valida', orig
 const read = async (response: Response) => (await response.json()) as Record<string, unknown>;
 
 describe('lesson-playback', () => {
-  it('con acceso devuelve la dirección firmada con el token y el vencimiento corto', async () => {
+  it('con acceso devuelve la dirección firmada, que vence al terminar la parte más el margen', async () => {
     const h = harness();
     const response = await handleLessonPlayback(post({ lessonId: LESSON }), h.deps);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as PlaybackReply;
-    const expires = Math.floor(NOW / 1000) + PLAYBACK_TTL_SECONDS;
+    // La parte dura 600 segundos, así que la dirección vale 10 minutos de video más 30 de margen
+    const expires = Math.floor(NOW / 1000) + 600 + PLAYBACK_TTL_MARGIN_SECONDS;
     const url = new URL(body.embedUrl);
     expect(url.origin).toBe('https://player.mediadelivery.net');
     expect(url.pathname).toBe(`/embed/${LIBRARY}/${VIDEO}`);
@@ -163,6 +167,40 @@ describe('lesson-playback', () => {
     const text = JSON.stringify(body);
     expect(text).not.toContain(TOKEN_KEY);
     expect(text).not.toContain(API_KEY);
+  });
+
+  it('una clase larga no se corta, sin duración vale el tope y nunca pasa de 6 horas', async () => {
+    const signedFor = async (duration: number | null) => {
+      const h = harness({ grant: { ...GRANT_BUNNY, duration_seconds: duration } });
+      const body = (await (
+        await handleLessonPlayback(post({ lessonId: LESSON }), h.deps)
+      ).json()) as PlaybackReply;
+      const expires = Number(new URL(body.embedUrl).searchParams.get('expires'));
+      expect(body.expiresAt).toBe(new Date(expires * 1000).toISOString());
+      return expires - Math.floor(NOW / 1000);
+    };
+    // Una parte de hora y media queda cubierta completa, con su margen para pausas
+    expect(await signedFor(5400)).toBe(5400 + PLAYBACK_TTL_MARGIN_SECONDS);
+    expect(await signedFor(null)).toBe(PLAYBACK_TTL_MAX_SECONDS);
+    expect(await signedFor(10 * 3600)).toBe(PLAYBACK_TTL_MAX_SECONDS);
+  });
+
+  it('playbackTtlSeconds pone el piso, el margen y el tope', () => {
+    expect(PLAYBACK_TTL_MIN_SECONDS).toBe(15 * 60);
+    expect(PLAYBACK_TTL_MARGIN_SECONDS).toBe(30 * 60);
+    expect(PLAYBACK_TTL_MAX_SECONDS).toBe(6 * 3600);
+    expect(playbackTtlSeconds(60)).toBe(60 + PLAYBACK_TTL_MARGIN_SECONDS);
+    expect(playbackTtlSeconds(600.4)).toBe(601 + PLAYBACK_TTL_MARGIN_SECONDS);
+    expect(playbackTtlSeconds(PLAYBACK_TTL_MAX_SECONDS)).toBe(PLAYBACK_TTL_MAX_SECONDS);
+    // Lo que no es una duración vale el tope, nunca un vencimiento en el pasado ni de cero
+    for (const value of [null, 0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(playbackTtlSeconds(value)).toBe(PLAYBACK_TTL_MAX_SECONDS);
+    }
+    for (const value of [1, 900, 3600, 20_000, 50_000]) {
+      const ttl = playbackTtlSeconds(value);
+      expect(ttl).toBeGreaterThanOrEqual(PLAYBACK_TTL_MIN_SECONDS);
+      expect(ttl).toBeLessThanOrEqual(PLAYBACK_TTL_MAX_SECONDS);
+    }
   });
 
   it('llama a la base con el token del alumno y no con otra llave', async () => {

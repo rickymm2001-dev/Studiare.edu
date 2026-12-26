@@ -109,6 +109,7 @@ Production.
 - [ ] `VITE_SUPABASE_ANON_KEY`, la llave pública (anon o publishable) del proyecto. Ya puesta. Es pública por diseño. No es la llave de servicio
 - [ ] `VITE_LEGAL_NAME`, `VITE_LEGAL_ADDRESS`, `VITE_PRIVACY_EMAIL` y `VITE_SUPPORT_EMAIL`. Son los datos de Paco (nombre completo, domicilio, correo de privacidad y de ayuda) que salen en los textos legales. Si faltan, el alumno lee un texto neutro. Por confirmar si ya están puestas. Los datos los entrega Paco (plan de pregrado, fila 2 de sus pendientes)
 - [ ] `SITE_URL` con `https://studiare.com.mx`, sin diagonal al final y sin ruta. **Esta se pone el día de apertura (bloque 12), no antes.** Mientras no exista, el sitio le pide a Google que no lo indexe, a propósito
+  - Desde el 25 de diciembre de 2026, aun sin `SITE_URL`, el build de producción pide la imagen para compartir a `https://studiare.com.mx/og-image.png` (`DEFAULT_SHARE_SITE` en `scripts/site-files.ts`), porque WhatsApp, Facebook y X no siguen una ruta relativa y la vista previa salía sin imagen. Solo cambia la imagen. El canonical, og:url, robots.txt y el sitemap siguen esperando `SITE_URL`, y el sitio sigue sin dejarse indexar
 - [ ] No pongas `VITE_STRIPE_PUBLISHABLE_KEY`. Solo sirve para los botones de Apple Pay y Google Pay, que están apagados (bandera `expressWallets`)
 - [ ] No hace falta `VITE_AUDIENCE`. Sin ella, el sitio se construye como pregrado. Tampoco `VITE_POSTHOG_*` ni `VITE_SENTRY_DSN`, que están en pausa
 
@@ -556,7 +557,7 @@ La segunda sentencia usa el nombre de columna que el archivo anota. Se revisa co
 - [ ] **Paco.** Decidir los 10 cursos dudosos y si se publican los 16 privados (5 de enero)
 - [ ] **Paco.** Respuestas de las 17 preguntas de completar, la vacía y las 12 de varias respuestas correctas (10 de enero, o después con aviso), para que esas preguntas califiquen
 - [ ] **Paco.** Videos originales o acceso a YouTube Studio (bloque 6)
-- [x] La imagen para compartir `public/og-image.png` ya no trae la palabra ENARM. Se rehízo el 17 de diciembre de 2026 con `scripts/generate-og-image.ts`
+- [x] La imagen para compartir `public/og-image.png` ya no trae la palabra ENARM. Se rehízo el 17 de diciembre de 2026 con `scripts/generate-og-image.ts`. El 25 de diciembre se volvió a hacer con el titular que la portada muestra en producción, que habla de cuestionarios y no de simuladores mientras la bandera `partialExam` esté apagada. Si se prende, se vuelve a correr el guion
 - [ ] Alumnos migrados. Ver bloque 12
 
 **Cómo saber que quedó bien.** La tienda, vista con una cuenta de alumno, muestra solo materias reales, con su precio, su instructor y sus clases. Una clase de muestra gratis reproduce con sesión.
