@@ -115,11 +115,12 @@ type StudyTab = 'notes' | 'cards' | 'doubts' | 'transcript' | 'quiz' | 'material
 /**
  * Las clases del panel en computadora (lámina 11). En el teléfono las pestañas quedan como en el catálogo. Cuando no
  * caben se recorren de lado sin pintar barra de desplazamiento, que en Chrome de Windows sí se ve, igual que las
- * materias del catálogo
+ * materias del catálogo. Solo en el teléfono, donde se recorren con el dedo. En computadora la barra se queda, porque
+ * con la Transcripción prendida las cuatro pestañas no caben en el panel y con el ratón sería la única pista de la última
  */
 const PANEL_TABS = {
   root: 'gap-4 lg:h-full lg:min-h-0 lg:gap-0',
-  list: '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:shrink-0 lg:gap-6 lg:px-6',
+  list: 'max-lg:[-ms-overflow-style:none] max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden lg:shrink-0 lg:gap-6 lg:px-6',
   panel:
     'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pt-4 lg:pr-0.5 lg:pb-2 lg:pl-3.5 lg:-outline-offset-2',
 };

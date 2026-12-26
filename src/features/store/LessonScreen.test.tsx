@@ -889,9 +889,14 @@ describe('Pestañas de la clase', () => {
       'Materiales',
       'Temario',
     ]);
-    // Si no caben se recorren de lado sin pintar barra de desplazamiento, como las materias del catálogo
-    expect(list.className).toContain('[scrollbar-width:none]');
-    expect(list.className).toContain('[&::-webkit-scrollbar]:hidden');
+    // Si no caben se recorren de lado sin pintar barra de desplazamiento, como las materias del catálogo. Solo en el
+    // teléfono. En computadora la barra se queda, para que con el ratón se vea que hay más pestañas
+    const phoneOnly = ['[-ms-overflow-style:none]', '[scrollbar-width:none]', '[&::-webkit-scrollbar]:hidden'];
+    const classes = list.className.split(/\s+/);
+    for (const hide of phoneOnly) {
+      expect(classes).toContain(`max-lg:${hide}`);
+      expect(classes).not.toContain(hide);
+    }
     const first = tabNamed('Apuntes');
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(first).toHaveAttribute('tabindex', '0');
