@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // El reloj del Pomodoro tiene un solo dueño (PomodoroClock, que monta el marco de la app). Cierra la fase que termina
 // en cualquier pantalla y anota sus minutos una sola vez, aunque haya varios controles del Pomodoro a la vista.
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataContext, type DataApi } from '@/data/context';
@@ -12,8 +13,16 @@ import type { ReadySession } from '../shared/RequireSession';
 import { PomodoroFocusCard, PomodoroNotice } from './Pomodoro';
 import { PomodoroClock } from './PomodoroClock';
 import { PomodoroPill } from './PomodoroPill';
-import { IDLE, usePomodoroTimer } from './timer';
-import { closeDuePhase, usePomodoroUi } from './usePomodoro';
+import {
+  CLOSE_LOCK_HOLD_MS,
+  IDLE,
+  STORAGE_KEY,
+  usePomodoroTimer,
+  withCloseLock,
+  type PhaseLocks,
+  type TimerState,
+} from './timer';
+import { closeDuePhase, usePomodoroClock, usePomodoroUi } from './usePomodoro';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: vi.fn() }));
 
@@ -167,5 +176,169 @@ describe('el dueño del reloj del Pomodoro', () => {
     });
     expect(completed()).toHaveLength(0);
     expect(usePomodoroTimer.getState().status).toBe('paused');
+  });
+});
+
+/** Lo que otra pestaña deja guardado. Esta pestaña no se entera en memoria hasta leerlo o hasta el evento storage */
+function writtenByOtherTab(state: TimerState) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/** El evento que el navegador manda a esta pestaña cuando otra guarda algo */
+function storageEvent(key: string | null, newValue: string | null) {
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+}
+
+/** Un candado de pestañas falso. held es que otra pestaña lo tiene tomado */
+function fakeLocks(held: boolean) {
+  const request = vi.fn(
+    (_name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) =>
+      Promise.resolve(callback(held ? null : { name: 'pomodoro', mode: 'exclusive' })),
+  );
+  return { request } as unknown as PhaseLocks & { request: typeof request };
+}
+
+function clockWith(locks: PhaseLocks | null) {
+  return renderHook(
+    () => {
+      usePomodoroClock(session, locks);
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <DataContext value={api}>{children}</DataContext>
+      ),
+    },
+  );
+}
+
+describe('el Pomodoro con dos pestañas abiertas', () => {
+  it('una fase que ya cerró la otra pestaña no se vuelve a cerrar ni se anota dos veces', () => {
+    runFocus();
+    const owner = { api, user, config: user.settings.pomodoro };
+    // La otra pestaña cerró el enfoque y dejó listo el descanso. Esta todavía lo tiene corriendo en memoria
+    writtenByOtherTab({ ...IDLE, userId: user.id, phase: 'short_break', cycle: 1 });
+    expect(usePomodoroTimer.getState().status).toBe('running');
+    expect(closeDuePhase(owner, START + focusMs)).toBe(false);
+    expect(completed()).toHaveLength(0);
+    // Y se queda con lo que guardó la otra
+    expect(usePomodoroTimer.getState()).toMatchObject({ status: 'idle', phase: 'short_break' });
+    expect(usePomodoroUi.getState().message).toBe('');
+  });
+
+  it('si la otra pestaña arrancó otra fase, esta no cierra la de antes', () => {
+    runFocus();
+    const owner = { api, user, config: user.settings.pomodoro };
+    // La otra pestaña la detuvo y arrancó un enfoque nuevo que todavía no termina
+    writtenByOtherTab({
+      ...IDLE,
+      userId: user.id,
+      status: 'running',
+      startedAt: START + focusMs - 1000,
+      endsAt: START + 2 * focusMs,
+    });
+    expect(closeDuePhase(owner, START + focusMs)).toBe(false);
+    expect(completed()).toHaveLength(0);
+    expect(usePomodoroTimer.getState().endsAt).toBe(START + 2 * focusMs);
+  });
+
+  it('lo que guarda la otra pestaña llega por el evento storage, y ya no hay fase que cerrar aquí', () => {
+    runFocus();
+    renderIn(<PomodoroClock session={session} />);
+    act(() => {
+      storageEvent(STORAGE_KEY, JSON.stringify({ ...IDLE, userId: user.id, phase: 'short_break' }));
+    });
+    expect(usePomodoroTimer.getState()).toMatchObject({ status: 'idle', phase: 'short_break' });
+    act(() => {
+      vi.advanceTimersByTime(focusMs + 5000);
+    });
+    expect(completed()).toHaveLength(0);
+
+    // Otra clave no le importa, y si la otra pestaña borró el reloj aquí también queda en cero
+    usePomodoroTimer.setState({ ...IDLE, userId: user.id, status: 'paused', remainingMs: 1000 });
+    act(() => {
+      storageEvent('otra.clave', '{}');
+    });
+    expect(usePomodoroTimer.getState().status).toBe('paused');
+    act(() => {
+      storageEvent(null, null);
+    });
+    expect(usePomodoroTimer.getState()).toMatchObject({ ...IDLE });
+  });
+
+  it('al desmontarse deja de seguir a las otras pestañas', () => {
+    const { unmount } = renderIn(<PomodoroClock session={session} />);
+    unmount();
+    storageEvent(STORAGE_KEY, JSON.stringify({ ...IDLE, userId: user.id, phase: 'long_break' }));
+    expect(usePomodoroTimer.getState().phase).toBe('focus');
+  });
+
+  it('si otra pestaña tiene el candado esta no cierra la fase, y con el candado libre la cierra una vez', () => {
+    runFocus();
+    vi.setSystemTime(START + focusMs + 1000);
+    const held = fakeLocks(true);
+    const busy = clockWith(held);
+    expect(held.request).toHaveBeenCalledWith(
+      expect.any(String),
+      { ifAvailable: true },
+      expect.any(Function),
+    );
+    expect(completed()).toHaveLength(0);
+    expect(usePomodoroTimer.getState().status).toBe('running');
+    busy.unmount();
+
+    const free = fakeLocks(false);
+    clockWith(free);
+    expect(completed()).toHaveLength(1);
+    // Sin fase por cerrar ya no pide el candado
+    const calls = free.request.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(free.request).toHaveBeenCalledTimes(calls);
+    expect(completed()).toHaveLength(1);
+  });
+});
+
+describe('withCloseLock', () => {
+  it('sin candado en el navegador cierra de una vez', () => {
+    const close = vi.fn(() => true);
+    withCloseLock(close, null);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('tras cerrar se queda el candado un momento, para que lo guardado llegue a las otras pestañas', async () => {
+    let released = false;
+    const locks = {
+      request: (_name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) =>
+        Promise.resolve(callback({ name: 'pomodoro', mode: 'exclusive' })).then(() => {
+          released = true;
+        }),
+    } as unknown as PhaseLocks;
+    withCloseLock(() => true, locks);
+    await vi.advanceTimersByTimeAsync(CLOSE_LOCK_HOLD_MS - 50);
+    expect(released).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(released).toBe(true);
+  });
+
+  it('si el candado no se pudo pedir cierra sin él, y si ya había entrado no repite', async () => {
+    const close = vi.fn(() => true);
+    const failing = {
+      request: () => Promise.reject(new Error('sin permiso')),
+    } as unknown as PhaseLocks;
+    withCloseLock(close, failing);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const throwing = vi.fn(() => {
+      throw new Error('falla al anotar');
+    });
+    const entering = {
+      request: (_name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) =>
+        Promise.resolve().then(() => callback({ name: 'pomodoro', mode: 'exclusive' })),
+    } as unknown as PhaseLocks;
+    withCloseLock(throwing, entering);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(throwing).toHaveBeenCalledTimes(1);
   });
 });
