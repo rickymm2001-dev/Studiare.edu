@@ -36,6 +36,25 @@ describe('AddToCartButton', () => {
     expect(screen.getByRole('link', { name: copy.inCart })).toBeVisible();
   });
 
+  it('ya en el carrito dice En tu carrito, y Quitar lo saca, avisa y regresa el foco a Agregar', () => {
+    addToCart(A);
+    addToCart(B);
+    mount(<AddToCartButton productId={A} title="Anatomía del tórax" />);
+    expect(screen.getByText(copy.listed)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: t.lanes.cart.screen.removeLabel('Anatomía del tórax'),
+      }),
+    );
+    // Solo sale este curso. Lo demás del carrito se queda
+    expect(readCart()).toEqual([B]);
+    expect(screen.getByRole('button', { name: copy.add })).toHaveFocus();
+    expect(screen.queryByText(copy.listed)).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      t.lanes.cart.screen.removed('Anatomía del tórax'),
+    );
+  });
+
   it('cambia a Ver carrito si el carrito se llena desde otra parte', () => {
     mount(<AddToCartButton productId={A} title="Anatomía del tórax" />);
     expect(screen.getByRole('button', { name: copy.add })).toBeVisible();

@@ -171,9 +171,13 @@ export const cartLaneText = {
   add: {
     add: 'Agregar al carrito',
     inCart: 'Ver carrito',
+    /** Bajo Ver carrito, para que se sepa que ya quedó agregado. Quitar lo saca sin ir al carrito */
+    listed: 'En tu carrito',
+    remove: 'Quitar',
     added: (title: string) => `Agregaste ${title} a tu carrito.`,
-    full: (max: number) => `Tu carrito ya tiene ${String(max)} cursos. Págalos o quita alguno.`,
-    invalid: 'No pudimos agregar este curso. Intenta de nuevo.',
+    // El botón agrega cursos, unidades y clases, así que estos avisos no dicen curso
+    full: (max: number) => `Tu carrito ya tiene ${String(max)} productos. Págalos o quita alguno.`,
+    invalid: 'No pudimos agregarlo a tu carrito. Intenta de nuevo.',
   },
   // La pantalla de /compra/resultado cuando viene de una compra con carrito (?carrito=)
   result: {
