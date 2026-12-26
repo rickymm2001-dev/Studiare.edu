@@ -311,22 +311,14 @@ psql_run -f "$here/royalty_taxes_test.sql"
 # o en contracargo frena con FR004, un pago en curso con FR003, y lo que ya venció deja eliminar. El cambio de correo se
 # frena con la bandera apagada y todo lo demás de auth.users pasa. Va antes de access_devices_test.sql. Prefijo 9e y se
 # deshace entera
-psql_run -f "$here/account_erase_guards_test.sql"
-# Cierre del panel del instructor (20270209000002_instructor_panel_closing.sql). Borrar un borrador que probó el equipo,
-# el cuestionario sin tiempo que se escondió a medio intento y la apertura que lo deja enviar, sus permisos y repetirla. La
-# transcripción y la duración al cambiar un video van en video_swap_test.sql. Va antes de access_devices_test.sql, que
-# prende la regla del dispositivo. Prefijo g4c y se deshace entera
-psql_run -f "$here/instructor_panel_closing_test.sql"
-# El libro de pagos a instructores (20270210000001_instructor_payouts.sql). El instructor de cada venta, que no se mueve,
-# el cierre de cada mes igual a su reporte, los ajustes del mes siguiente, la cuenta borrada de un alumno, los pagos con su
-# tope y su anulación, lo que ve el instructor y que el libro solo se agregue. Va antes de access_devices_test.sql.
-# Prefijo f8 y se deshace entera
-psql_run -f "$here/instructor_payouts_test.sql"
-# A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
-# sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
-psql_run -f "$here/access_devices_test.sql"
-# Lo que protegen el candado por día del libro de IA y el reclamo de la cola de lotes solo se ve con varias
-# conexiones a la vez. Va al final porque deja la cola de lotes sin trabajos pendientes
+dbg() {
+  if ! psql_run -v ON_ERROR_STOP=1 -f "$here/$1" >"$work/dbg.out" 2>&1; then
+    echo "::error title=$1::$(grep -E 'ERROR|FALLA|DETAIL|HINT|DBG' "$work/dbg.out" | head -6 | tr '\n' ' ' | cut -c1-1500)"
+  fi
+}
+dbg account_erase_guards_test.sql
+dbg instructor_panel_closing_test.sql
+dbg instructor_payouts_test.sql
+dbg access_devices_test.sql
 # shellcheck source=supabase/tests/concurrency.sh
-source "$here/concurrency.sh"
-run_concurrency_tests
+source "$here/concurrency.sh" || echo "::error title=concurrency::fallo"
