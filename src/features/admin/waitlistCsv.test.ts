@@ -26,15 +26,19 @@ describe('buildWaitlistCsv', () => {
     const csv = buildWaitlistCsv([entry()]);
     const lines = csv.split('\r\n');
     expect(lines[0]).toBe(
-      '"Fecha","Curso","Nombre","Correo","Interés","Otro interés","Etapa","Semestre","Universidad","Especialidad de interés","Otra especialidad","Invitación","Descuento (%)","Vigencia (días)"',
+      '"Fecha","Curso","Nombre","Correo","Interés","Otro interés","Etapa","Semestre","Universidad","Especialidad de interés","Otra especialidad","Invitación","Descuento (%)","Vigencia (días)","Viene de"',
     );
     expect(lines[1]).toBe(
-      '"2027-01-10","investigacion","Ana Pérez","ana@ejemplo.mx","Para mi tesis","","Ciclos clínicos","","","","","","20","14"',
+      '"2027-01-10","investigacion","Ana Pérez","ana@ejemplo.mx","Para mi tesis","","Ciclos clínicos","","","","","","20","14",""',
     );
     const full = buildWaitlistCsv([
       entry({ semester: 3, university: 'UADY', specialty: 'other', specialtyOther: 'Genética' }),
     ]).split('\r\n')[1];
     expect(full).toContain('"3","UADY","Otra","Genética"');
+    const noe = buildWaitlistCsv([
+      entry({ interest: 'other', interestOther: 'Encuesta de Noé' }),
+    ]).split('\r\n')[1];
+    expect(noe?.endsWith('"20","14","Encuesta de Noé"')).toBe(true);
     expect(csv.endsWith('\r\n')).toBe(true);
   });
 

@@ -85,6 +85,13 @@ export const alumniRoutes: RouteObject[] = [
     }),
   },
   {
+    path: alumniPaths.noe,
+    lazy: async () => ({
+      Component: (await import('@/features/alumniReviews/AlumniSurveyScreen'))
+        .AlumniNoeSurveyRoute,
+    }),
+  },
+  {
     path: alumniPaths.prototype,
     lazy: async () => ({
       Component: (await import('@/features/alumniReviews/AlumniPrototypeScreen'))

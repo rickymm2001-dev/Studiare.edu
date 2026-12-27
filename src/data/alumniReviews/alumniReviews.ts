@@ -6,9 +6,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
 
-/** Los tutores que han dado clase en Studiare, en el orden en que los pidió Ricardo. La base tiene la misma lista */
-export const ALUMNI_TEACHERS = ['joss_millet', 'paco_aviles'] as const;
+/** Los tutores que pueden salir en una reseña. La base tiene la misma lista (alumni_reviews_teachers_check) */
+export const ALUMNI_TEACHERS = ['joss_millet', 'paco_aviles', 'noe_ceballos'] as const;
 export type AlumniTeacher = (typeof ALUMNI_TEACHERS)[number];
+
+/** Los que se marcan en la encuesta general (/resena), en el orden en que los pidió Ricardo */
+export const GENERAL_SURVEY_TEACHERS = ['joss_millet', 'paco_aviles'] as const satisfies readonly AlumniTeacher[];
+
+/**
+ * Los tutores con encuesta propia (/resena/noe, 20270211000001_alumni_reviews_noe.sql). Su encuesta no pregunta quién dio
+ * la clase y solo ofrece sus materias, las que la base marca con su clave
+ */
+export const TEACHER_SURVEYS = ['noe_ceballos'] as const satisfies readonly AlumniTeacher[];
+export type SurveyTeacher = (typeof TEACHER_SURVEYS)[number];
 
 export const ALUMNI_STATUSES = ['pending', 'published', 'hidden'] as const;
 export type AlumniStatus = (typeof ALUMNI_STATUSES)[number];
@@ -23,6 +33,8 @@ export const ALUMNI_ADMIN_PAGE_SIZE = 25;
 export interface AlumniSubject {
   id: string;
   title: string;
+  /** El tutor con encuesta propia que da la materia, o null. La base lo manda desde 20270211000001 */
+  teacher: AlumniTeacher | null;
 }
 
 /** Lo que la encuesta necesita para pintarse */
@@ -46,6 +58,19 @@ export interface AlumniReviewInput {
   research: boolean;
   consent: boolean;
   privacyVersion: string;
+}
+
+/** Las materias que ofrece cada encuesta. La de un tutor, solo las suyas. La general, las que no son de otro tutor */
+export function surveySubjects(options: AlumniOptions, teacher?: SurveyTeacher): AlumniOptions {
+  return {
+    ...options,
+    subjects: options.subjects.filter((subject) =>
+      teacher
+        ? subject.teacher === teacher
+        : subject.teacher === null ||
+          GENERAL_SURVEY_TEACHERS.some((general) => general === subject.teacher),
+    ),
+  };
 }
 
 export type AlumniFailure = 'rate_limited' | 'unavailable' | 'invalid' | 'network' | 'failed';
@@ -92,7 +117,9 @@ type Rpc = Pick<SupabaseClient, 'rpc'>;
 
 const OptionsSchema = z.object({
   open: z.boolean(),
-  subjects: z.array(z.object({ id: z.uuid(), title: z.string().min(1) })),
+  subjects: z.array(
+    z.object({ id: z.uuid(), title: z.string().min(1), teacher: z.string().nullish() }),
+  ),
   researchOpen: z.boolean(),
   researchDiscountPct: z.int().min(0).max(100),
 });
@@ -104,7 +131,16 @@ export async function loadAlumniOptions(cloud: Rpc): Promise<AlumniOptions | nul
     const parsed = OptionsSchema.safeParse(reply.data);
     if (!parsed.success || !parsed.data.open) return null;
     const { subjects, researchOpen, researchDiscountPct } = parsed.data;
-    return { subjects, researchOpen, researchDiscountPct };
+    return {
+      // Un tutor que esta versión de la página no conoce cuenta como sin tutor, en vez de cerrar la encuesta
+      subjects: subjects.map(({ id, title, teacher }) => ({
+        id,
+        title,
+        teacher: ALUMNI_TEACHERS.find((known) => known === teacher) ?? null,
+      })),
+      researchOpen,
+      researchDiscountPct,
+    };
   } catch {
     return null;
   }

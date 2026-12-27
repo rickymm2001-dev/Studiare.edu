@@ -3,6 +3,7 @@
 // Español de México con trato de tú
 import { plural } from '../plural';
 import { waitlistPaths } from './publicPaths';
+import type { SurveyOrigin } from '@/data/waitlist/surveyOrigin';
 import type { WaitlistInterest, WaitlistSpecialty, WaitlistStage } from '@/data/waitlist/waitlist';
 
 /** Un porcentaje como 20 %, con espacio, como se escribe en México */
@@ -247,9 +248,15 @@ export const waitlistLaneText = {
       university: 'Universidad',
       specialty: 'Especialidad',
       invite: 'Invitación',
+      origin: 'Viene de',
       offer: 'Oferta',
       actions: 'Acciones',
     },
+    /** De qué encuesta de exalumnos llegó el registro (surveyOrigin.ts) */
+    origins: {
+      paco: 'Encuesta de Paco',
+      noe: 'Encuesta de Noé',
+    } satisfies Record<SurveyOrigin, string>,
     offer: (pct: number, days: number) => `${percent(pct)}, ${plural(days, 'día', 'días')}`,
     csv: 'Descargar CSV',
     csvBusy: 'Preparando',
@@ -270,6 +277,7 @@ export const waitlistLaneText = {
       'Invitación',
       'Descuento (%)',
       'Vigencia (días)',
+      'Viene de',
     ] as const,
     remove: 'Dar de baja',
     removeTitle: 'Dar de baja este registro',

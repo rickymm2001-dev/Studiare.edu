@@ -6,7 +6,23 @@ import type {
   AlumniFailure,
   AlumniStatus,
   AlumniTeacher,
+  SurveyTeacher,
 } from '@/data/alumniReviews/alumniReviews';
+
+/** Lo que cambia entre la encuesta general (/resena) y la de un solo tutor */
+export interface SurveyWording {
+  documentTitle: string;
+  noticeTitle: string;
+  noticeBody: string;
+  title: string;
+  lead: string;
+  formTitle: string;
+  subjects: string;
+  subjectsHint: string;
+  rating: string;
+  bodyPlaceholder: string;
+  doneBody: string;
+}
 
 const percent = (pct: number) => `${pct.toLocaleString('es-MX')} %`;
 
@@ -15,6 +31,7 @@ export const alumniLaneText = {
     joss_millet: 'Joss Millet',
     // La clave interna se queda como nació, porque la base solo acepta esa. Lo que se lee es el nombre
     paco_aviles: 'Paco Murguía',
+    noe_ceballos: 'Noé Ceballos',
   } satisfies Record<AlumniTeacher, string>,
   rating: (rating: number) => (rating === 1 ? '1 estrella' : `${String(rating)} estrellas`),
   page: {
@@ -139,6 +156,23 @@ export const alumniLaneText = {
       unknown: 'No pudimos completar la acción. Inténtalo de nuevo.',
     } satisfies Record<AlumniAdminFailure, string>,
   },
+  /** La encuesta de un solo tutor (/resena/noe). No pregunta quién dio la clase. Lo demás sale como en la general */
+  teacherSurvey: {
+    noe_ceballos: {
+      documentTitle: 'Tu reseña de las clases de Noé',
+      noticeTitle: 'Las clases de Noé ya están en Studiare',
+      noticeBody: 'Encuéntralas en',
+      title: '¿Cómo te fue en las clases de Noé?',
+      lead: 'Toma un minuto y no necesitas cuenta.',
+      formTitle: 'Encuesta de alumnos de Noé',
+      subjects: '¿Qué cursos tomaste con Noé?',
+      subjectsHint: 'Marca todos los que apliquen. Tu reseña saldrá en cada uno.',
+      rating: '¿Cuántas estrellas le das a las clases de Noé?',
+      bodyPlaceholder: 'Qué te gustó de sus clases y en qué te ayudaron',
+      doneBody:
+        '¡Qué gusto saber de ti! Tu opinión le ayuda a quienes están por tomar clase con Noé.',
+    },
+  } satisfies Record<SurveyTeacher, SurveyWording>,
   demo: {
     badge: 'Prototipo',
     formNote: 'Lo que escribas se queda en este navegador. No se envía ningún correo.',
@@ -152,3 +186,22 @@ export const alumniLaneText = {
     reset: 'Empezar de cero',
   },
 };
+
+/** Los textos de la encuesta general o, con tutor, los de la suya */
+export function surveyWording(teacher?: SurveyTeacher): SurveyWording {
+  if (teacher) return alumniLaneText.teacherSurvey[teacher];
+  const { page, form, done } = alumniLaneText;
+  return {
+    documentTitle: page.documentTitle,
+    noticeTitle: page.movedTitle,
+    noticeBody: page.movedBody,
+    title: page.title,
+    lead: page.lead,
+    formTitle: form.title,
+    subjects: form.subjects,
+    subjectsHint: form.subjectsHint,
+    rating: form.rating,
+    bodyPlaceholder: form.bodyPlaceholder,
+    doneBody: done.body,
+  };
+}

@@ -12,9 +12,11 @@ export const waitlistPaths = {
   prefix: '/proximamente/',
 } as const;
 
-/** La encuesta de exalumnos. Corta, porque se manda por WhatsApp. Las dos están en PUBLIC_LANE_PATHS (screens.ts) */
+/** La encuesta de exalumnos. Corta, porque se manda por WhatsApp. Las tres están en PUBLIC_LANE_PATHS (screens.ts) */
 export const alumniPaths = {
   survey: '/resena',
+  /** La de los alumnos de Noé, con sus cursos y sin preguntar quién dio la clase */
+  noe: '/resena/noe',
   /** El recorrido del prototipo. Con la base de verdad lleva a la encuesta */
   prototype: '/resena/prototipo',
 } as const;

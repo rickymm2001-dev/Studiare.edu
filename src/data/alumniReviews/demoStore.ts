@@ -8,13 +8,15 @@ import {
   ALUMNI_TEACHERS,
   type AlumniOptions,
   type AlumniReviewsApi,
+  type AlumniTeacher,
 } from './alumniReviews';
 
 export const ALUMNI_DEMO_KEY = 'studiare.demo.alumni-reviews.v1';
 
-const subject = (n: number, title: string) => ({
+const subject = (n: number, title: string, teacher: AlumniTeacher | null = null) => ({
   id: `00000000-0000-4000-8000-00000000000${String(n)}`,
   title,
+  teacher,
 });
 
 /** Los cursos publicados hoy en el catálogo, con identificadores inventados */
@@ -27,6 +29,8 @@ export const ALUMNI_DEMO_OPTIONS: AlumniOptions = {
     subject(5, 'Estudios de laboratorio'),
     subject(6, 'Fisiología'),
     subject(7, 'Inmunología'),
+    // El curso de Noé, que solo sale en su encuesta (/resena/noe)
+    subject(8, 'Fisiología Médica', 'noe_ceballos'),
   ],
   researchOpen: true,
   researchDiscountPct: 15,

@@ -13,6 +13,27 @@ Pedido de Ricardo del 15 de diciembre de 2026. Una encuesta pública y corta par
 - Nada se publica solo. En Administración, el apartado Reseñas de exalumnos deja publicar, no publicar o borrar
 - En la ficha del curso, las publicadas salen en la pestaña Reseñas con su propio título. Las estrellas califican a Studiare, así que no entran en el promedio del curso
 
+## Encuesta de los alumnos de Noé
+
+Pedido de Ricardo del 27 de diciembre de 2026, migración `20270211000001_alumni_reviews_noe.sql`.
+
+- `/resena/noe` es la misma encuesta, solo para quien tomó clase con Noé Ceballos
+- No pregunta quién dio la clase. La reseña se guarda con `noe_ceballos`
+- Ofrece solo los cursos de Noé, los de su cuenta de instructor. Hoy es Fisiología Médica. Un curso nuevo suyo, publicado u oculto, sale solo
+- Pide estrellas para sus clases, reseña, permiso para publicarla y, antes de enviar, si le interesa Investigación, igual que la general
+- La general (`/resena`) ya no ofrece los cursos de Noé
+- `alumni_review_teachers` liga la clave `noe_ceballos` con su cuenta. Se llenó desde su perfil público (`noeceballos`). Si falta, su encuesta dice que está cerrada
+- La página publicada antes de aplicar la migración enseña la de Noé cerrada y la general como siempre
+
+## De qué encuesta viene cada interesado en Investigación
+
+Pedido de Ricardo del mismo día.
+
+- Quien dice Sí entra al registro anticipado con la nota «Encuesta de Paco» si llegó por `/resena`, o «Encuesta de Noé» si llegó por `/resena/noe`
+- La migración pasa a «Encuesta de Paco» los registros que ya traían la nota vieja «Encuesta de exalumnos»
+- En Administración, la lista de registros de cada curso enseña la columna «Viene de» con esa marca, y el CSV trae la columna del mismo nombre
+- `src/data/waitlist/surveyOrigin.ts` lee la nota. La nota vieja cuenta como de Paco aunque la migración no se haya aplicado
+
 ## Prototipo
 
 - Sin la nube configurada y fuera de producción, `/resena` guarda en el navegador y no envía nada. Lleva la etiqueta Prototipo
@@ -42,4 +63,5 @@ El código se manda solo, por correo, al registrarse. El descuento se puede usar
 ## Pruebas
 
 - `supabase/tests/alumni_reviews_test.sql`, de R1 a R11
+- `supabase/tests/alumni_reviews_noe_test.sql`, de N1 a N5
 - `src/data/alumniReviews/alumniReviews.test.ts` y `src/features/alumniReviews/alumniReviews.test.tsx`

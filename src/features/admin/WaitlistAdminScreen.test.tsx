@@ -34,6 +34,7 @@ const fakeEntries = () => ({
       value: [
         entry(1, { semester: 5, university: 'UADY', specialty: 'pediatrics' }),
         entry(2, { interest: 'other', interestOther: 'Congreso', stage: null }),
+        entry(3, { interest: 'other', interestOther: 'Encuesta de Noé', stage: null }),
       ],
     }),
   ),
@@ -317,6 +318,9 @@ describe('los registros de una encuesta', () => {
     expect(box.getByText('UADY')).toBeVisible();
     expect(box.getByText(waitlistLaneText.specialties.pediatrics)).toBeVisible();
     expect(box.getByText(copy.description)).toBeVisible();
+    // Quien llegó desde la encuesta de Noé lleva su marca en «Viene de», además de la nota del interés
+    expect(box.getByRole('columnheader', { name: copy.cols.origin })).toBeVisible();
+    expect(box.getAllByText(copy.origins.noe)).toHaveLength(2);
     await user.click(box.getByRole('button', { name: copy.closeEntries }));
     expect(
       screen.queryByRole('region', { name: copy.entriesTitle('Investigación') }),

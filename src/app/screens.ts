@@ -144,6 +144,7 @@ export const PUBLIC_LANE_PATHS: readonly string[] = [
   '/blog',
   // La encuesta de exalumnos y el recorrido de su prototipo. Quien la contesta no tiene cuenta
   '/resena',
+  '/resena/noe',
   '/resena/prototipo',
 ];
 

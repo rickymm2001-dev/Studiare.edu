@@ -1,5 +1,6 @@
 // La encuesta de exalumnos. Sin cuenta, en una sola pantalla y en el orden que pidió Ricardo: nombre, correo opcional,
-// quién dio clase, materias, estrellas, reseña y, antes de enviar, si le interesa Investigación, solo Sí o No. Con Sí el
+// quién dio clase, materias, estrellas, reseña y, antes de enviar, si le interesa Investigación, solo Sí o No. La de un
+// solo tutor (teacher, hoy Noé) no pregunta quién dio la clase y manda su clave. Con Sí el
 // correo deja de ser opcional y se pide ahí mismo si faltaba. Valida con las reglas de la base (alumniForm.ts), asocia
 // cada error a su pregunta, lleva el foco al primero y deshabilita el botón mientras envía
 import { useId, useRef, useState, type ReactNode, type Ref, type SyntheticEvent } from 'react';
@@ -8,12 +9,13 @@ import { screenPath } from '@/app/screens';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import {
   ALUMNI_BODY_MAX,
-  ALUMNI_TEACHERS,
+  GENERAL_SURVEY_TEACHERS,
   type AlumniFailure,
   type AlumniOptions,
   type AlumniReviewsApi,
   type AlumniTeacher,
   type ResearchOutcome,
+  type SurveyTeacher,
 } from '@/data/alumniReviews/alumniReviews';
 import {
   firstAlumniError,
@@ -21,7 +23,7 @@ import {
   type AlumniField,
 } from '@/data/alumniReviews/alumniForm';
 import { cleanName, cleanWaitlistEmail } from '@/data/waitlist/waitlistForm';
-import { alumniLaneText } from '@/i18n/lanes/alumniReviews';
+import { alumniLaneText, surveyWording } from '@/i18n/lanes/alumniReviews';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
@@ -118,12 +120,15 @@ export interface AlumniSurveyFormProps {
   options: AlumniOptions;
   submit: AlumniReviewsApi['submit'];
   onDone: (done: { name: string; research: ResearchOutcome }) => void;
+  /** La encuesta de un solo tutor. Sin pregunta de quién dio la clase */
+  teacher?: SurveyTeacher | undefined;
 }
 
-export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormProps) {
+export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSurveyFormProps) {
+  const words = surveyWording(teacher);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [teachers, setTeachers] = useState<readonly AlumniTeacher[]>([]);
+  const [teachers, setTeachers] = useState<readonly AlumniTeacher[]>(teacher ? [teacher] : []);
   const [subjectIds, setSubjectIds] = useState<readonly string[]>([]);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState('');
@@ -194,7 +199,9 @@ export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormPr
     const result = await submit({
       name: cleanName(name),
       email: cleanWaitlistEmail(email),
-      teachers: ALUMNI_TEACHERS.filter((teacher) => teachers.includes(teacher)),
+      teachers: teacher
+        ? [teacher]
+        : GENERAL_SURVEY_TEACHERS.filter((general) => teachers.includes(general)),
       subjectIds: options.subjects
         .filter((subject) => subjectIds.includes(subject.id))
         .map((subject) => subject.id),
@@ -214,7 +221,7 @@ export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormPr
     <form
       noValidate
       onSubmit={(event) => void send(event)}
-      aria-label={text.title}
+      aria-label={words.formTitle}
       className="flex flex-col gap-7"
     >
       <TextField
@@ -246,26 +253,28 @@ export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormPr
           setEmail(event.target.value);
         }}
       />
-      <Question legend={text.teachers} hint={text.teachersHint} error={errorText('teachers')}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {ALUMNI_TEACHERS.map((teacher, index) => (
-            <Choice
-              key={teacher}
-              type="checkbox"
-              name="teachers"
-              value={teacher}
-              label={alumniLaneText.teachers[teacher]}
-              checked={teachers.includes(teacher)}
-              invalid={errors.teachers !== undefined}
-              inputRef={index === 0 ? teachersRef : undefined}
-              onChange={(on) => {
-                setTeachers(toggle(teachers, teacher, on));
-              }}
-            />
-          ))}
-        </div>
-      </Question>
-      <Question legend={text.subjects} hint={text.subjectsHint} error={errorText('subjects')}>
+      {teacher ? null : (
+        <Question legend={text.teachers} hint={text.teachersHint} error={errorText('teachers')}>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {GENERAL_SURVEY_TEACHERS.map((general, index) => (
+              <Choice
+                key={general}
+                type="checkbox"
+                name="teachers"
+                value={general}
+                label={alumniLaneText.teachers[general]}
+                checked={teachers.includes(general)}
+                invalid={errors.teachers !== undefined}
+                inputRef={index === 0 ? teachersRef : undefined}
+                onChange={(on) => {
+                  setTeachers(toggle(teachers, general, on));
+                }}
+              />
+            ))}
+          </div>
+        </Question>
+      )}
+      <Question legend={words.subjects} hint={words.subjectsHint} error={errorText('subjects')}>
         <div className="grid gap-2 sm:grid-cols-2">
           {options.subjects.map((subject, index) => (
             <Choice
@@ -284,7 +293,7 @@ export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormPr
           ))}
         </div>
       </Question>
-      <Question role="radiogroup" legend={text.rating} error={errorText('rating')}>
+      <Question role="radiogroup" legend={words.rating} error={errorText('rating')}>
         <StarPicker
           name={`${groupName}-estrellas`}
           value={rating}
@@ -297,7 +306,7 @@ export function AlumniSurveyForm({ options, submit, onDone }: AlumniSurveyFormPr
         ref={bodyRef}
         label={text.body}
         hint={text.bodyHint(Math.max(ALUMNI_BODY_MAX - body.trim().length, 0))}
-        placeholder={text.bodyPlaceholder}
+        placeholder={words.bodyPlaceholder}
         name="body"
         aria-required
         maxLength={ALUMNI_BODY_MAX}

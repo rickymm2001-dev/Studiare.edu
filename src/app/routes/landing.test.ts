@@ -85,9 +85,13 @@ describe('ruta del registro anticipado', () => {
 });
 
 describe('rutas de la encuesta de exalumnos', () => {
-  it('registra /resena y su recorrido, públicas y con carga diferida', async () => {
-    expect(alumniRoutes.map((route) => route.path)).toEqual(['/resena', '/resena/prototipo']);
-    const names = ['AlumniSurveyRoute', 'AlumniPrototypeRoute'];
+  it('registra /resena, la de Noé y su recorrido, públicas y con carga diferida', async () => {
+    expect(alumniRoutes.map((route) => route.path)).toEqual([
+      '/resena',
+      '/resena/noe',
+      '/resena/prototipo',
+    ]);
+    const names = ['AlumniSurveyRoute', 'AlumniNoeSurveyRoute', 'AlumniPrototypeRoute'];
     for (const [index, route] of alumniRoutes.entries()) {
       expect(landingRoutes).toContain(route);
       expect(isPublicScreenPath(route.path ?? '')).toBe(true);

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstAlumniError, validateAlumni, type AlumniValues } from './alumniForm';
 import {
   ALUMNI_TEACHERS,
+  GENERAL_SURVEY_TEACHERS,
+  TEACHER_SURVEYS,
   listAlumniReviews,
   loadAlumniOptions,
   loadAlumniReviews,
@@ -95,9 +97,14 @@ describe('validateAlumni', () => {
 
 describe('las llamadas a la base', () => {
   it('lee las opciones, y cerrada, con error o rota contesta null', async () => {
+    // Una base sin la migración de Noé no manda el tutor, y se lee como sin tutor
     const options = { subjects: [{ id: SUBJECT, title: 'Bioquímica' }], researchOpen: true };
     const open = cloudWith({ data: { open: true, ...options, researchDiscountPct: 15 } });
-    expect(await loadAlumniOptions(open.cloud)).toEqual({ ...options, researchDiscountPct: 15 });
+    expect(await loadAlumniOptions(open.cloud)).toEqual({
+      subjects: [{ id: SUBJECT, title: 'Bioquímica', teacher: null }],
+      researchOpen: true,
+      researchDiscountPct: 15,
+    });
     for (const reply of [
       { data: { open: false, subjects: [], researchOpen: false, researchDiscountPct: 0 } },
       { data: null, error: { code: 'PGRST202' } },
@@ -105,6 +112,25 @@ describe('las llamadas a la base', () => {
     ]) {
       expect(await loadAlumniOptions(cloudWith(reply).cloud)).toBeNull();
     }
+  });
+
+  it('lee el tutor de cada materia, y uno que no conoce cuenta como sin tutor', async () => {
+    const OTHER = '00000000-0000-4000-8000-0000000000aa';
+    const { cloud } = cloudWith({
+      data: {
+        open: true,
+        subjects: [
+          { id: SUBJECT, title: 'Fisiología Médica', teacher: 'noe_ceballos' },
+          { id: OTHER, title: 'Otra', teacher: 'alguien_nuevo' },
+        ],
+        researchOpen: false,
+        researchDiscountPct: 0,
+      },
+    });
+    expect((await loadAlumniOptions(cloud))?.subjects).toEqual([
+      { id: SUBJECT, title: 'Fisiología Médica', teacher: 'noe_ceballos' },
+      { id: OTHER, title: 'Otra', teacher: null },
+    ]);
   });
 
   it('manda la reseña con los nombres de la función, y sin correo manda null', async () => {
@@ -214,6 +240,8 @@ describe('el prototipo', () => {
   });
 });
 
-it('los tutores son los dos que pidió Ricardo', () => {
-  expect(ALUMNI_TEACHERS).toEqual(['joss_millet', 'paco_aviles']);
+it('la encuesta general pregunta por los dos que pidió Ricardo, y Noé tiene la suya', () => {
+  expect(GENERAL_SURVEY_TEACHERS).toEqual(['joss_millet', 'paco_aviles']);
+  expect(TEACHER_SURVEYS).toEqual(['noe_ceballos']);
+  expect(ALUMNI_TEACHERS).toEqual(['joss_millet', 'paco_aviles', 'noe_ceballos']);
 });

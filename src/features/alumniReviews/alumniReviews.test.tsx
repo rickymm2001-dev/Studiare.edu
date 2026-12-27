@@ -163,6 +163,82 @@ describe('la encuesta', () => {
   });
 });
 
+describe('la encuesta de Noé', () => {
+  const noe = text.teacherSurvey.noe_ceballos;
+
+  async function openNoe(
+    options: AlumniOptions | null = ALUMNI_DEMO_OPTIONS,
+    submit: AlumniReviewsApi['submit'] = () => Promise.resolve({ ok: true, research: 'none' }),
+  ) {
+    render(
+      <MemoryRouter>
+        <AlumniSurveyScreen
+          api={{ options: () => Promise.resolve(options), submit }}
+          demo={false}
+          teacher="noe_ceballos"
+        />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1 });
+  }
+
+  it('ofrece solo sus cursos, no pregunta quién dio la clase y manda su clave con Investigación', async () => {
+    const user = userEvent.setup();
+    const submit = vi
+      .fn<AlumniReviewsApi['submit']>()
+      .mockResolvedValue({ ok: true, research: 'joined' });
+    await openNoe(ALUMNI_DEMO_OPTIONS, submit);
+    expect(screen.getByRole('heading', { level: 1, name: noe.title })).toBeVisible();
+    expect(screen.getByText(noe.noticeTitle)).toBeVisible();
+    expect(screen.queryByRole('group', { name: form.teachers })).toBeNull();
+    const courses = within(screen.getByRole('group', { name: noe.subjects })).getAllByRole(
+      'checkbox',
+    );
+    expect(courses.map((box) => box.closest('label')?.textContent)).toEqual(['Fisiología Médica']);
+    expect(screen.getByRole('radiogroup', { name: noe.rating })).toBeVisible();
+    expect(screen.getByText(form.researchOffer(15))).toBeVisible();
+
+    await user.type(screen.getByLabelText(form.name), 'Luis Gómez');
+    await user.click(screen.getByRole('checkbox', { name: 'Fisiología Médica' }));
+    await user.click(screen.getByRole('radio', { name: text.rating(5) }));
+    await user.type(screen.getByLabelText(form.body), 'Explica clarísimo y con calma');
+    await user.click(screen.getByRole('radio', { name: form.researchYes }));
+    await user.type(screen.getByLabelText(form.researchEmail), 'luis@correo.test');
+    await user.click(screen.getByRole('checkbox', { name: form.consent }));
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    const noeCourse = ALUMNI_DEMO_OPTIONS.subjects.find((item) => item.teacher === 'noe_ceballos');
+    expect(submit).toHaveBeenCalledWith({
+      name: 'Luis Gómez',
+      email: 'luis@correo.test',
+      teachers: ['noe_ceballos'],
+      subjectIds: [noeCourse?.id],
+      rating: 5,
+      body: 'Explica clarísimo y con calma',
+      research: true,
+      consent: true,
+      privacyVersion: PRIVACY_NOTICE_VERSION,
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text.done.title('Luis Gómez') }),
+    ).toBeVisible();
+    expect(screen.getByText(noe.doneBody)).toBeVisible();
+    expect(screen.getByText(text.done.researchOffer)).toBeVisible();
+  });
+
+  it('sin cursos de Noé dice que está cerrada, y la general no ofrece los suyos', async () => {
+    await openNoe({
+      ...ALUMNI_DEMO_OPTIONS,
+      subjects: ALUMNI_DEMO_OPTIONS.subjects.filter((item) => item.teacher === null),
+    });
+    expect(screen.getByRole('heading', { level: 1, name: text.page.closedTitle })).toBeVisible();
+    cleanup();
+    await openSurvey();
+    expect(screen.queryByRole('checkbox', { name: 'Fisiología Médica' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Fisiología' })).toBeVisible();
+    expect(screen.getByRole('group', { name: form.teachers })).toBeVisible();
+  });
+});
+
 describe('el recorrido del prototipo', () => {
   const openTour = (demo: boolean) =>
     render(
