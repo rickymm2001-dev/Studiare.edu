@@ -61,7 +61,14 @@ describe('la encuesta', () => {
       .mockResolvedValue({ ok: true, research: 'none' });
     await openSurvey(ALUMNI_DEMO_OPTIONS, submit);
     await fill(user);
+    // Con Sí se despliegan las preguntas del registro, y al cambiar a No se esconden
+    const interestGroup = { name: waitlistLaneText.form.interestLegend };
+    await user.click(screen.getByRole('radio', { name: form.researchYes }));
+    expect(screen.getByRole('radiogroup', interestGroup)).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: waitlistLaneText.interests.thesis }));
     await user.click(screen.getByRole('radio', { name: form.researchNo }));
+    expect(screen.queryByRole('radiogroup', interestGroup)).toBeNull();
+    expect(screen.queryByLabelText(waitlistLaneText.form.stage)).toBeNull();
     await user.click(screen.getByRole('button', { name: form.submit }));
     const idOf = (title: string) =>
       ALUMNI_DEMO_OPTIONS.subjects.find((item) => item.title === title)?.id;
@@ -77,10 +84,6 @@ describe('la encuesta', () => {
       consent: true,
       privacyVersion: PRIVACY_NOTICE_VERSION,
     });
-    // Con No no se despliegan las preguntas del registro
-    expect(
-      screen.queryByRole('radiogroup', { name: waitlistLaneText.form.interestLegend }),
-    ).toBeNull();
     expect(
       await screen.findByRole('heading', { level: 1, name: text.done.title('Ana Pérez') }),
     ).toBeVisible();

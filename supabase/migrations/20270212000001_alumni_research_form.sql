@@ -28,6 +28,9 @@
 --   update public.course_waitlist set interest_other = case source when 'survey_noe' then 'Encuesta de Noé'
 --     else 'Encuesta de Paco' end where source is not null and interest = 'other' and interest_other is null;
 --   y después drop function public.admin_waitlist_origins(uuid[]); alter table public.course_waitlist drop column source;
+--   Los registros que llegaron con otro motivo que Otro, o con su propio texto en Otro, no tienen dónde guardar la nota
+--   y pierden de qué encuesta vienen al borrar la columna
+-- Orden. Va después de publicar la página, porque la anterior lee el origen solo en la nota que esta quita
 
 -- ===================================================================== De qué encuesta viene
 alter table public.course_waitlist add column if not exists source text;

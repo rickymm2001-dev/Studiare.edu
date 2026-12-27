@@ -76,20 +76,26 @@ export interface WaitlistEntry {
 
 const OriginRowSchema = z.object({ id: z.uuid(), source: z.string() });
 
+/** La base todavía sin admin_waitlist_origins (antes de 20270212000001) */
+const MISSING_FUNCTION_CODES = new Set(['PGRST202', '42883']);
+
 /**
  * De qué encuesta viene cada registro de la página (admin_waitlist_origins, 20270212000001). Si la base todavía no la
- * tiene o falla, queda vacío y se lee la nota de antes. No es motivo para no enseñar la lista
+ * tiene, queda vacío y se lee la nota de antes. Cualquier otro error es una falla de la página entera, porque con la
+ * migración aplicada la nota ya no está y la columna saldría vacía sin aviso
  */
-async function loadOrigins(cloud: WaitlistAdminCloud, ids: string[]): Promise<Map<string, string>> {
+async function loadOrigins(
+  cloud: WaitlistAdminCloud,
+  ids: string[],
+): Promise<Map<string, string> | { ok: false; reason: WaitlistAdminFailure }> {
   if (ids.length === 0) return new Map();
-  try {
-    const reply = await cloud.rpc('admin_waitlist_origins', { p_ids: ids });
-    if (reply.error) return new Map();
-    const parsed = z.array(OriginRowSchema).safeParse(reply.data ?? []);
-    return parsed.success ? new Map(parsed.data.map((row) => [row.id, row.source])) : new Map();
-  } catch {
-    return new Map();
+  const reply = await cloud.rpc('admin_waitlist_origins', { p_ids: ids });
+  if (reply.error) {
+    return MISSING_FUNCTION_CODES.has(reply.error.code) ? new Map() : failure(reply.error);
   }
+  const parsed = z.array(OriginRowSchema).safeParse(reply.data ?? []);
+  if (!parsed.success) return { ok: false, reason: 'unknown' };
+  return new Map(parsed.data.map((row) => [row.id, row.source]));
 }
 
 export async function listWaitlist(
@@ -111,6 +117,7 @@ export async function listWaitlist(
       cloud,
       parsed.data.map((row) => row.id),
     );
+    if (!(sources instanceof Map)) return sources;
     return {
       ok: true,
       value: parsed.data.map((row) => ({

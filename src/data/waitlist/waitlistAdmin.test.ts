@@ -24,8 +24,15 @@ const row = (n: number, patch: object = {}) => ({
   ...patch,
 });
 
+// La consulta de origen contesta vacía. Sus casos van en su propia prueba
 const cloudWith = (reply: { data?: unknown; error?: unknown }) => {
-  const rpc = vi.fn().mockResolvedValue({ data: reply.data ?? null, error: reply.error ?? null });
+  const rpc = vi.fn((name: string, _args?: unknown) =>
+    Promise.resolve(
+      name === 'admin_waitlist_origins'
+        ? { data: [], error: null }
+        : { data: reply.data ?? null, error: reply.error ?? null },
+    ),
+  );
   return { cloud: { rpc } as unknown as WaitlistAdminCloud, rpc };
 };
 
@@ -59,7 +66,7 @@ describe('listWaitlist', () => {
     await listWaitlist(cloud, 'investigacion', 0);
     await listAllWaitlist(cloud, 'investigacion');
     await loadWaitlistCounts(cloud, 'investigacion');
-    const calls = rpc.mock.calls as [string, { p_slug: string }][];
+    const calls = rpc.mock.calls as unknown as [string, { p_slug: string }][];
     const asked = calls
       .filter(([name]) => name !== 'admin_waitlist_origins')
       .map(([name, args]) => [name, args.p_slug]);
@@ -103,6 +110,33 @@ describe('listWaitlist', () => {
       0,
     );
     expect(before.ok && before.value.map((item) => item.origin)).toEqual([null, 'paco', null]);
+
+    // Con la función, cualquier otra falla detiene la página. Con la migración aplicada la nota ya no está
+    for (const [reply, reason] of [
+      [{ data: null, error: { code: '42501' } }, 'not_admin'],
+      [{ data: null, error: { code: '500' } }, 'unknown'],
+      [{ data: [{ id: 'no-es-uuid', source: 'survey_noe' }], error: null }, 'unknown'],
+    ] as const) {
+      const falla = vi.fn((name: string) =>
+        Promise.resolve(name === 'admin_waitlist_origins' ? reply : { data: lista, error: null }),
+      );
+      expect(await listWaitlist({ rpc: falla } as unknown as WaitlistAdminCloud, null, 0)).toEqual({
+        ok: false,
+        reason,
+      });
+    }
+    const caida = vi.fn((name: string) =>
+      name === 'admin_waitlist_origins'
+        ? Promise.reject(new Error('red'))
+        : Promise.resolve({ data: lista, error: null }),
+    );
+    expect(await listWaitlist({ rpc: caida } as unknown as WaitlistAdminCloud, null, 0)).toEqual({
+      ok: false,
+      reason: 'network',
+    });
+    expect(
+      await listAllWaitlist({ rpc: caida } as unknown as WaitlistAdminCloud, null),
+    ).toMatchObject({ ok: false });
   });
 
   it('traduce quién no puede, la sesión caída, la red y un dato raro', async () => {
