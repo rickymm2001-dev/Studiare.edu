@@ -3,7 +3,6 @@
 // ninguna parte
 import { useEffect, useRef, useState } from 'react';
 import type { WaitlistAdminApi } from '@/data/waitlist/api';
-import { surveyOrigin } from '@/data/waitlist/surveyOrigin';
 import { WAITLIST_ADMIN_PAGE_SIZE, type WaitlistEntry } from '@/data/waitlist/waitlistAdmin';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Badge } from '@/ui/components/badge';
@@ -51,11 +50,8 @@ function optional(rows: readonly WaitlistEntry[]): ResultColumn<WaitlistEntry>[]
       // Quién llegó desde la encuesta de exalumnos de Paco o desde la de Noé
       id: 'origin',
       header: copy.cols.origin,
-      has: (row) => surveyOrigin(row.interest, row.interestOther) !== null,
-      cell: (row) => {
-        const origin = surveyOrigin(row.interest, row.interestOther);
-        return origin ? <Badge variant="info">{copy.origins[origin]}</Badge> : '';
-      },
+      has: (row) => row.origin !== null,
+      cell: (row) => (row.origin ? <Badge variant="info">{copy.origins[row.origin]}</Badge> : ''),
     },
     {
       id: 'invite',

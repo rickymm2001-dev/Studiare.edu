@@ -2,6 +2,7 @@
 // vuelve a validar todo). Devuelve códigos y la pantalla los pone en español. El filtro de correos y teléfonos en la
 // reseña es el de la encuesta de los primeros días (src/config/surveys.ts)
 import { commentProblem } from '@/config/surveys';
+import { WAITLIST_OTHER_MAX, type WaitlistInterest } from '@/data/waitlist/waitlist';
 import { cleanName, cleanWaitlistEmail, isWaitlistEmail } from '@/data/waitlist/waitlistForm';
 import {
   ALUMNI_BODY_MAX,
@@ -22,6 +23,11 @@ export interface AlumniValues {
   research: boolean | null;
   /** Si la pregunta de Investigación sale en la encuesta */
   researchAsked: boolean;
+  /** Si con Sí se despliegan las preguntas del registro de Investigación. Opcional para quien no las usa */
+  researchQuestions?: boolean;
+  /** Para qué le interesa. Vacío es que no ha elegido */
+  researchInterest?: WaitlistInterest | '';
+  researchInterestOther?: string;
   consent: boolean;
 }
 
@@ -34,6 +40,8 @@ export const ALUMNI_FIELD_ORDER = [
   'rating',
   'body',
   'research',
+  'researchInterest',
+  'researchInterestOther',
   'consent',
 ] as const;
 export type AlumniField = (typeof ALUMNI_FIELD_ORDER)[number];
@@ -51,6 +59,8 @@ export type AlumniErrorCode =
   | 'body_long'
   | 'body_contact'
   | 'research_required'
+  | 'research_interest_required'
+  | 'research_other_long'
   | 'consent_required';
 
 export type AlumniErrors = Partial<Record<AlumniField, AlumniErrorCode>>;
@@ -76,6 +86,16 @@ export function validateAlumni(values: AlumniValues): AlumniErrors {
   else if (body.length > ALUMNI_BODY_MAX) errors.body = 'body_long';
   else if (commentProblem(body) !== null) errors.body = 'body_contact';
   if (values.researchAsked && values.research === null) errors.research = 'research_required';
+  // Las preguntas del registro de Investigación, con las reglas de join_course_waitlist. La etapa es opcional
+  if (values.researchAsked && values.research === true && values.researchQuestions === true) {
+    if (!values.researchInterest) errors.researchInterest = 'research_interest_required';
+    else if (
+      values.researchInterest === 'other' &&
+      (values.researchInterestOther ?? '').trim().length > WAITLIST_OTHER_MAX
+    ) {
+      errors.researchInterestOther = 'research_other_long';
+    }
+  }
   if (!values.consent) errors.consent = 'consent_required';
   return errors;
 }

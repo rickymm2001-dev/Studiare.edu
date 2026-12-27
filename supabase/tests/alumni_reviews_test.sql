@@ -211,8 +211,8 @@ select pg_temp.expect(
   'R7. No entró al registro de Investigación');
 reset role;
 select pg_temp.expect(
-  -- Desde 20270211000001 la nota dice de qué encuesta viene. Esta, la de /resena, es la de Paco
-  (select w.interest = 'other' and w.interest_other = 'Encuesta de Paco' and w.early_code_at is not null
+  -- Desde 20270212000001 la marca de la encuesta va en source. Esta, la de /resena, es la de Paco. Sin motivo queda Otro
+  (select w.interest = 'other' and w.interest_other is null and w.source = 'survey_paco' and w.early_code_at is not null
      from public.course_waitlist w where w.email_norm = 'dos@ejemplo.mx')
   and (select count(*) = 1 from public.email_outbox o join public.course_waitlist w on w.id = o.recipient_waitlist
         where w.email_norm = 'dos@ejemplo.mx' and o.kind = 'waitlist_early_code'),

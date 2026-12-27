@@ -656,7 +656,13 @@ Pruebas que lo cuidan (scripts/deploy)
       (select count(*) from public.orders
         where status in ('paid', 'disputed', 'refunded') and instructor_id_at_sale is null) as ventas_sin_instructor;
     ```
-- **20270211000001_alumni_reviews_noe.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La encuesta de los alumnos de Noé (/resena/noe) y la marca «Encuesta de Paco» o «Encuesta de Noé» en cada interesado en Investigación que llega de una encuesta. Detalle en docs/RESENAS_EXALUMNOS.md
+- **20270212000001_alumni_research_form.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Las preguntas del registro de Investigación (para qué le interesa, con Otro y su texto, y en qué etapa está) dentro de las encuestas de exalumnos, para que sus respuestas entren a las cuentas de Encuestas en Administración. Detalle en docs/RESENAS_EXALUMNOS.md
+  - Qué agrega. course_waitlist.source, de qué encuesta viene un registro (survey_paco o survey_noe), que solo escribe submit_alumni_review, y admin_waitlist_origins, que la lee para Administración y pasa por course_admin_gate
+  - Qué redefine. alumni_survey_options con la misma firma, que dice researchQuestions true. submit_alumni_review pasa de nueve a doce parámetros, los tres nuevos al final con valor por omisión. Se borra la de nueve, así la página anterior la sigue llamando igual. Si 20270113000001 o 20270211000001 se vuelven a correr, después va esta
+  - Qué cambia en datos. Los registros con la nota «Encuesta de Paco» o «Encuesta de Noé» y con su reseña de exalumno pasan la marca a source y se les quita la nota. Siguen en Otro
+  - Orden. Va al final, después de 20270211000001. No pide publicar ninguna Edge Function. La página se puede publicar antes, y sin la migración no despliega las preguntas
+  - Su prueba es supabase/tests/alumni_research_form_test.sql
+- **20270211000001_alumni_reviews_noe.sql.** Aplicada a la base real el 2026-12-27 con el sí de Ricardo. La encuesta de los alumnos de Noé (/resena/noe) y la marca «Encuesta de Paco» o «Encuesta de Noé» en cada interesado en Investigación que llega de una encuesta. Detalle en docs/RESENAS_EXALUMNOS.md
   - Qué agrega. alumni_review_teachers, que liga la clave noe_ceballos con la cuenta de instructor de Noé, tomada de su perfil público noeceballos, y alumni_subject_teacher, interna. Amplía alumni_reviews_teachers_check a noe_ceballos
   - Qué redefine, con la misma firma y los mismos permisos. alumni_survey_options y submit_alumni_review, las de 20270113000001. Si esa se vuelve a correr, después va esta
   - Qué cambia en datos. La nota «Encuesta de exalumnos» de los registros anticipados que ya estaban pasa a «Encuesta de Paco». Nada más
@@ -724,6 +730,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 20 | 20270209000004_video_youtube_fallback | Nada. Trae todos sus permisos escritos |
 | 21 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
 | 22 | 20270211000001_alumni_reviews_noe | Nada. Trae todos sus permisos escritos |
+| 23 | 20270212000001_alumni_research_form | El paso 22. Trae todos sus permisos escritos |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

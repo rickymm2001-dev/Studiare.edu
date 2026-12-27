@@ -3,7 +3,10 @@
 // solo tutor (teacher, hoy Noé) no pregunta quién dio la clase ni las materias. Manda su clave y todas sus materias, que
 // la pantalla ya filtró (hoy solo Fisiología Médica, pedido de Ricardo del 27 de diciembre de 2026). Con Sí el
 // correo deja de ser opcional y se pide ahí mismo si faltaba. Valida con las reglas de la base (alumniForm.ts), asocia
-// cada error a su pregunta, lleva el foco al primero y deshabilita el botón mientras envía
+// cada error a su pregunta, lleva el foco al primero y deshabilita el botón mientras envía. Con Sí se despliegan ahí mismo
+// las preguntas del registro de Investigación, las de /proximamente/investigacion (para qué le interesa, con Otro y su
+// texto, y su etapa, opcional), así sus respuestas entran a las cuentas de Encuestas en Administración. Pedido de Ricardo
+// del 27 de diciembre de 2026. Solo salen si la base ya las guarda (options.researchQuestions)
 import { useId, useRef, useState, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -23,11 +26,19 @@ import {
   validateAlumni,
   type AlumniField,
 } from '@/data/alumniReviews/alumniForm';
+import {
+  WAITLIST_INTERESTS,
+  WAITLIST_OTHER_MAX,
+  WAITLIST_STAGES,
+  type WaitlistInterest,
+  type WaitlistStage,
+} from '@/data/waitlist/waitlist';
 import { cleanName, cleanWaitlistEmail } from '@/data/waitlist/waitlistForm';
 import { alumniLaneText, surveyWording } from '@/i18n/lanes/alumniReviews';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { TextAreaField, TextField } from '@/ui/components/field';
+import { SelectField, TextAreaField, TextField } from '@/ui/components/field';
 import { StarPicker } from './Stars';
 
 const text = alumniLaneText.form;
@@ -134,6 +145,9 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState('');
   const [research, setResearch] = useState<boolean | null>(null);
+  const [researchInterest, setResearchInterest] = useState<WaitlistInterest | ''>('');
+  const [researchInterestOther, setResearchInterestOther] = useState('');
+  const [researchStage, setResearchStage] = useState<WaitlistStage | ''>('');
   // Si al decir Sí faltaba el correo, se pide junto a la pregunta y se queda ahí mientras lo escribe
   const [emailBelow, setEmailBelow] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -151,10 +165,15 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
   const ratingRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const researchRef = useRef<HTMLInputElement>(null);
+  const researchInterestRef = useRef<HTMLInputElement>(null);
+  const researchOtherRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
 
   const researchAsked = options.researchOpen;
   const offer = options.researchDiscountPct > 0;
+  // Las preguntas del registro se despliegan con Sí, si la base ya las guarda
+  const researchQuestions = researchAsked && options.researchQuestions;
+  const answersShown = researchQuestions && research === true;
   // Con tutor, sus materias van todas. options ya trae solo las suyas
   const chosenSubjects = teacher ? options.subjects.map((subject) => subject.id) : subjectIds;
   const values = {
@@ -166,6 +185,9 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
     body,
     research,
     researchAsked,
+    researchQuestions,
+    researchInterest,
+    researchInterestOther,
     consent,
   };
   const errors = attempted ? validateAlumni(values) : {};
@@ -192,6 +214,8 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
         rating: ratingRef,
         body: bodyRef,
         research: researchRef,
+        researchInterest: researchInterestRef,
+        researchInterestOther: researchOtherRef,
         consent: consentRef,
       }[first];
       target.current?.focus();
@@ -211,6 +235,14 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
       rating,
       body: body.trim(),
       research: researchAsked && research === true,
+      researchAnswers:
+        answersShown && researchInterest !== ''
+          ? {
+              interest: researchInterest,
+              interestOther: researchInterest === 'other' ? researchInterestOther.trim() : '',
+              stage: researchStage === '' ? null : researchStage,
+            }
+          : null,
       consent,
       privacyVersion: PRIVACY_NOTICE_VERSION,
     });
@@ -370,6 +402,63 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
                 setEmail(event.target.value);
               }}
             />
+          ) : null}
+          {answersShown ? (
+            <>
+              <Question
+                role="radiogroup"
+                legend={waitlistLaneText.form.interestLegend}
+                error={errorText('researchInterest')}
+              >
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {WAITLIST_INTERESTS.map((value, index) => (
+                    <Choice
+                      key={value}
+                      type="radio"
+                      name="research_interest"
+                      value={value}
+                      label={waitlistLaneText.interests[value]}
+                      checked={researchInterest === value}
+                      invalid={errors.researchInterest !== undefined}
+                      inputRef={index === 0 ? researchInterestRef : undefined}
+                      onChange={() => {
+                        setResearchInterest(value);
+                      }}
+                    />
+                  ))}
+                </div>
+              </Question>
+              {researchInterest === 'other' ? (
+                <TextField
+                  ref={researchOtherRef}
+                  label={waitlistLaneText.form.interestOther}
+                  name="research_interest_other"
+                  maxLength={WAITLIST_OTHER_MAX + 50}
+                  value={researchInterestOther}
+                  error={errorText('researchInterestOther')}
+                  onChange={(event) => {
+                    setResearchInterestOther(event.target.value);
+                  }}
+                />
+              ) : null}
+              <SelectField
+                label={waitlistLaneText.form.stage}
+                name="research_stage"
+                value={researchStage}
+                options={[
+                  { value: '', label: waitlistLaneText.form.stageEmpty },
+                  ...WAITLIST_STAGES.map((value) => ({
+                    value,
+                    label: waitlistLaneText.stages[value],
+                  })),
+                ]}
+                onChange={(event) => {
+                  setResearchStage(
+                    WAITLIST_STAGES.find((value) => value === event.target.value) ?? '',
+                  );
+                }}
+              />
+            </>
           ) : null}
         </section>
       ) : null}

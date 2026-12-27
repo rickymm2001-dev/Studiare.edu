@@ -34,6 +34,7 @@ export const ALUMNI_DEMO_OPTIONS: AlumniOptions = {
   ],
   researchOpen: true,
   researchDiscountPct: 15,
+  researchQuestions: true,
 };
 
 const StoredSchema = z.array(

@@ -3,9 +3,10 @@
 -- Cada envío va en su sentencia y su comprobación en otra
 -- Prueba
 --   N1  cada materia de las opciones dice qué tutor con encuesta propia la da, o null
---   N2  una reseña solo de Noé con interés en Investigación se guarda y entra al registro marcado «Encuesta de Noé»
+--   N2  una reseña solo de Noé con interés en Investigación se guarda y entra al registro marcado survey_noe (desde
+--       20270212000001 la marca va en course_waitlist.source y no en la nota de Otro)
 --   N3  una reseña solo de Noé no puede marcar una materia que no es suya, ni un tutor que no existe. No deja fila
---   N4  la encuesta general sigue igual y marca sus registros «Encuesta de Paco»
+--   N4  la encuesta general sigue igual y marca sus registros survey_paco
 --   N5  nadie lee la tabla de tutores por la API ni corre la ayuda interna
 \set ON_ERROR_STOP on
 
@@ -77,7 +78,7 @@ select pg_temp.expect(
    from public.alumni_reviews r where r.email_norm = 'noe-uno@ejemplo.mx'),
   'N2. La fila de la reseña de Noé no quedó como se esperaba');
 select pg_temp.expect(
-  (select w.interest = 'other' and w.interest_other = 'Encuesta de Noé'
+  (select w.interest = 'other' and w.interest_other is null and w.source = 'survey_noe'
      from public.course_waitlist w where w.email_norm = 'noe-uno@ejemplo.mx'),
   'N2. El registro de Investigación no dice que viene de la encuesta de Noé');
 
@@ -103,7 +104,7 @@ select pg_temp.expect(
   'N4. La encuesta general dejó de aceptar su envío');
 reset role;
 select pg_temp.expect(
-  (select w.interest_other = 'Encuesta de Paco' from public.course_waitlist w
+  (select w.interest_other is null and w.source = 'survey_paco' from public.course_waitlist w
     where w.email_norm = 'general-uno@ejemplo.mx'),
   'N4. El registro de la encuesta general no dice que viene de la de Paco');
 

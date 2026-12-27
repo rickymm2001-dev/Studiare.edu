@@ -39,6 +39,7 @@ const input: AlumniReviewInput = {
   rating: 5,
   body: 'Me ayudó mucho a entender',
   research: false,
+  researchAnswers: null,
   consent: true,
   privacyVersion: '2026-12-15',
 };
@@ -81,6 +82,22 @@ describe('validateAlumni', () => {
     expect(validateAlumni({ ...valid, research: true, email: 'ana@ejemplo.mx' })).toEqual({});
   });
 
+  it('con Sí y las preguntas desplegadas, pide para qué le interesa, y Otro tiene tope', () => {
+    const yes = { ...valid, email: 'ana@ejemplo.mx', research: true, researchQuestions: true };
+    expect(validateAlumni(yes)).toEqual({ researchInterest: 'research_interest_required' });
+    expect(firstAlumniError(validateAlumni(yes))).toBe('researchInterest');
+    expect(validateAlumni({ ...yes, researchInterest: 'thesis' })).toEqual({});
+    expect(
+      validateAlumni({ ...yes, researchInterest: 'other', researchInterestOther: 'a'.repeat(201) }),
+    ).toEqual({ researchInterestOther: 'research_other_long' });
+    expect(
+      validateAlumni({ ...yes, researchInterest: 'other', researchInterestOther: '' }),
+    ).toEqual({});
+    // Con No, o sin las preguntas en la base, no se piden
+    expect(validateAlumni({ ...yes, research: false })).toEqual({});
+    expect(validateAlumni({ ...yes, researchQuestions: false })).toEqual({});
+  });
+
   it('si la pregunta no sale, no la exige', () => {
     expect(validateAlumni({ ...valid, research: null, researchAsked: false })).toEqual({});
   });
@@ -104,7 +121,13 @@ describe('las llamadas a la base', () => {
       subjects: [{ id: SUBJECT, title: 'Bioquímica', teacher: null }],
       researchOpen: true,
       researchDiscountPct: 15,
+      // Una base sin 20270212000001 no dice que guarda las preguntas, y no se despliegan
+      researchQuestions: false,
     });
+    const withQuestions = cloudWith({
+      data: { open: true, ...options, researchDiscountPct: 15, researchQuestions: true },
+    });
+    expect((await loadAlumniOptions(withQuestions.cloud))?.researchQuestions).toBe(true);
     for (const reply of [
       { data: { open: false, subjects: [], researchOpen: false, researchDiscountPct: 0 } },
       { data: null, error: { code: 'PGRST202' } },
@@ -147,6 +170,45 @@ describe('las llamadas a la base', () => {
       p_consent: true,
       p_privacy_version: '2026-12-15',
     });
+  });
+
+  it('con Sí y respuestas manda los tres parámetros nuevos, y el texto de Otro solo con Otro', async () => {
+    const { rpc, cloud } = cloudWith({ data: { ok: true, research: 'joined' } });
+    await submitAlumniReview(cloud, {
+      ...input,
+      email: 'ana@ejemplo.mx',
+      research: true,
+      researchAnswers: { interest: 'publish', interestOther: 'no va', stage: 'clinical' },
+    });
+    expect(rpc).toHaveBeenLastCalledWith(
+      'submit_alumni_review',
+      expect.objectContaining({
+        p_research: true,
+        p_research_interest: 'publish',
+        p_research_interest_other: null,
+        p_research_stage: 'clinical',
+      }),
+    );
+    await submitAlumniReview(cloud, {
+      ...input,
+      email: 'ana@ejemplo.mx',
+      research: true,
+      researchAnswers: { interest: 'other', interestOther: ' Un congreso ', stage: null },
+    });
+    expect(rpc).toHaveBeenLastCalledWith(
+      'submit_alumni_review',
+      expect.objectContaining({
+        p_research_interest: 'other',
+        p_research_interest_other: 'Un congreso',
+        p_research_stage: null,
+      }),
+    );
+    // Con No, las respuestas no viajan aunque hubiera
+    await submitAlumniReview(cloud, {
+      ...input,
+      researchAnswers: { interest: 'thesis', interestOther: '', stage: null },
+    });
+    expect(Object.keys(rpc.mock.lastCall?.[1] as object)).not.toContain('p_research_interest');
   });
 
   it.each([

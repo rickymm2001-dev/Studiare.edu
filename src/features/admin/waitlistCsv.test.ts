@@ -18,6 +18,7 @@ const entry = (patch: Partial<WaitlistEntry> = {}): WaitlistEntry => ({
   discountPct: 20,
   discountDays: 14,
   createdAt: '2027-01-10T12:00:00.000Z',
+  origin: null,
   ...patch,
 });
 
@@ -35,9 +36,7 @@ describe('buildWaitlistCsv', () => {
       entry({ semester: 3, university: 'UADY', specialty: 'other', specialtyOther: 'Genética' }),
     ]).split('\r\n')[1];
     expect(full).toContain('"3","UADY","Otra","Genética"');
-    const noe = buildWaitlistCsv([
-      entry({ interest: 'other', interestOther: 'Encuesta de Noé' }),
-    ]).split('\r\n')[1];
+    const noe = buildWaitlistCsv([entry({ interest: 'publish', origin: 'noe' })]).split('\r\n')[1];
     expect(noe?.endsWith('"20","14","Encuesta de Noé"')).toBe(true);
     expect(csv.endsWith('\r\n')).toBe(true);
   });

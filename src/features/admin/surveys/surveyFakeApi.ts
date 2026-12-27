@@ -40,6 +40,7 @@ export const entry = (n: number, patch: Partial<WaitlistEntry> = {}): WaitlistEn
   discountPct: 20,
   discountDays: 14,
   createdAt: '2027-01-10T12:00:00.000Z',
+  origin: null,
   ...patch,
 });
 

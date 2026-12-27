@@ -88,6 +88,8 @@ export const alumniLaneText = {
       body_long: 'Tu reseña puede tener hasta 500 letras.',
       body_contact: 'Quita el correo o el teléfono, porque la reseña es pública.',
       research_required: 'Elige Sí o No.',
+      research_interest_required: 'Elige para qué te interesa el curso.',
+      research_other_long: 'Usa hasta 200 caracteres.',
       consent_required: 'Necesitamos tu permiso para publicar la reseña.',
     } satisfies Record<AlumniErrorCode, string>,
     failures: {

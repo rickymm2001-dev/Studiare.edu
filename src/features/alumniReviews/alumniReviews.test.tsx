@@ -8,6 +8,7 @@ import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import type { AlumniOptions, AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import { ALUMNI_DEMO_OPTIONS, resetAlumniDemo } from '@/data/alumniReviews/demoStore';
 import { alumniLaneText as text } from '@/i18n/lanes/alumniReviews';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { AlumniPrototypeScreen } from './AlumniPrototypeScreen';
 import { AlumniReviews } from './AlumniReviews';
 import { AlumniSurveyScreen } from './AlumniSurveyScreen';
@@ -72,9 +73,14 @@ describe('la encuesta', () => {
       rating: 4,
       body: 'Me ayudó mucho a entender',
       research: false,
+      researchAnswers: null,
       consent: true,
       privacyVersion: PRIVACY_NOTICE_VERSION,
     });
+    // Con No no se despliegan las preguntas del registro
+    expect(
+      screen.queryByRole('radiogroup', { name: waitlistLaneText.form.interestLegend }),
+    ).toBeNull();
     expect(
       await screen.findByRole('heading', { level: 1, name: text.done.title('Ana Pérez') }),
     ).toBeVisible();
@@ -97,11 +103,48 @@ describe('la encuesta', () => {
     expect(email).toHaveFocus();
     expect(email).toHaveAccessibleDescription(form.errors.email_for_code);
     await user.type(email, ' Ana@Ejemplo.MX ');
+    // Con Sí se despliegan las preguntas de /proximamente/investigacion, y para qué le interesa es obligatoria
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    expect(submit).not.toHaveBeenCalled();
+    const interest = screen.getByRole('radiogroup', { name: waitlistLaneText.form.interestLegend });
+    expect(within(interest).getByText(form.errors.research_interest_required)).toBeVisible();
+    expect(within(interest).getAllByRole('radio')[0]).toHaveFocus();
+    await user.click(
+      within(interest).getByRole('radio', { name: waitlistLaneText.interests.other }),
+    );
+    await user.type(screen.getByLabelText(waitlistLaneText.form.interestOther), ' Un congreso ');
+    await user.selectOptions(
+      screen.getByLabelText(waitlistLaneText.form.stage),
+      waitlistLaneText.stages.clinical,
+    );
     await user.click(screen.getByRole('button', { name: form.submit }));
     expect(submit).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'ana@ejemplo.mx', research: true }),
+      expect.objectContaining({
+        email: 'ana@ejemplo.mx',
+        research: true,
+        researchAnswers: { interest: 'other', interestOther: 'Un congreso', stage: 'clinical' },
+      }),
     );
     expect(await screen.findByText(text.done.researchOffer)).toBeVisible();
+  });
+
+  it('si la base todavía no guarda las preguntas, con Sí no las despliega ni las manda', async () => {
+    const user = userEvent.setup();
+    const submit = vi
+      .fn<AlumniReviewsApi['submit']>()
+      .mockResolvedValue({ ok: true, research: 'joined' });
+    await openSurvey({ ...ALUMNI_DEMO_OPTIONS, researchQuestions: false }, submit);
+    await fill(user);
+    await user.click(screen.getByRole('radio', { name: form.researchYes }));
+    expect(
+      screen.queryByRole('radiogroup', { name: waitlistLaneText.form.interestLegend }),
+    ).toBeNull();
+    expect(screen.queryByLabelText(waitlistLaneText.form.stage)).toBeNull();
+    await user.type(screen.getByLabelText(form.researchEmail), 'ana@ejemplo.mx');
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ research: true, researchAnswers: null }),
+    );
   });
 
   it('vacía marca los errores, lleva el foco al nombre y no envía', async () => {
@@ -155,6 +198,7 @@ describe('la encuesta', () => {
     await fill(user);
     await user.click(screen.getByRole('radio', { name: form.researchYes }));
     expect(screen.queryByLabelText(form.researchEmail)).toBeNull();
+    await user.click(screen.getByRole('radio', { name: waitlistLaneText.interests.thesis }));
     await user.click(screen.getByRole('button', { name: form.submit }));
     expect(await screen.findByRole('link', { name: text.done.researchLink })).toHaveAttribute(
       'href',
@@ -201,6 +245,7 @@ describe('la encuesta de Noé', () => {
     await user.type(screen.getByLabelText(form.body), 'Explica clarísimo y con calma');
     await user.click(screen.getByRole('radio', { name: form.researchYes }));
     await user.type(screen.getByLabelText(form.researchEmail), 'luis@correo.test');
+    await user.click(screen.getByRole('radio', { name: waitlistLaneText.interests.publish }));
     await user.click(screen.getByRole('checkbox', { name: form.consent }));
     await user.click(screen.getByRole('button', { name: form.submit }));
     const noeCourse = ALUMNI_DEMO_OPTIONS.subjects.find((item) => item.teacher === 'noe_ceballos');
@@ -212,6 +257,7 @@ describe('la encuesta de Noé', () => {
       rating: 5,
       body: 'Explica clarísimo y con calma',
       research: true,
+      researchAnswers: { interest: 'publish', interestOther: '', stage: null },
       consent: true,
       privacyVersion: PRIVACY_NOTICE_VERSION,
     });

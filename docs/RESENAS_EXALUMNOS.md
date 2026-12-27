@@ -33,6 +33,18 @@ Pedido de Ricardo del mismo día.
 - La migración pasa a «Encuesta de Paco» los registros que ya traían la nota vieja «Encuesta de exalumnos»
 - En Administración, la lista de registros de cada curso enseña la columna «Viene de» con esa marca, y el CSV trae la columna del mismo nombre
 - `src/data/waitlist/surveyOrigin.ts` lee la nota. La nota vieja cuenta como de Paco aunque la migración no se haya aplicado
+- Desde `20270212000001_alumni_research_form.sql` la marca ya no va en la nota sino en `course_waitlist.source` (`survey_paco` o `survey_noe`), que solo escribe `submit_alumni_review`. Administración la lee con `admin_waitlist_origins`, que pasa por el permiso de admin. La migración pasa a esa columna la nota de los registros que tienen su reseña de exalumno y les quita la nota. Mientras la base no tenga la función, la página lee la nota como antes
+
+## Las preguntas del registro de Investigación dentro de la encuesta
+
+Pedido de Ricardo del mismo día, migración `20270212000001_alumni_research_form.sql`.
+
+- En las dos encuestas, al contestar Sí a Investigación se despliegan ahí mismo las preguntas de `/proximamente/investigacion`. Para qué le interesa (obligatoria, con Otro y su texto de hasta 200 caracteres) y en qué etapa está (opcional)
+- Sus respuestas entran al mismo registro anticipado, así que cuentan en Encuestas de Administración por interés y por etapa, igual que las de la página del curso
+- Si la persona ya estaba registrada por su cuenta, su registro se queda como estaba y no se marca como de la encuesta
+- Las preguntas salen solo si la base dice que ya las guarda (`researchQuestions` en `alumni_survey_options`). La página publicada antes de la migración sigue con Sí o No, y sus registros quedan en Otro y sin etapa
+- `submit_alumni_review` pasa a doce parámetros, los tres nuevos al final y opcionales. La llamada de nueve de la página anterior sigue funcionando
+- Los registros que ya habían llegado de la encuesta antes de este cambio se quedan en Otro y sin etapa, porque no se les preguntó
 
 ## Prototipo
 

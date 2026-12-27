@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
+import type { WaitlistInterest, WaitlistStage } from '@/data/waitlist/waitlist';
 
 /** Los tutores que pueden salir en una reseña. La base tiene la misma lista (alumni_reviews_teachers_check) */
 export const ALUMNI_TEACHERS = ['joss_millet', 'paco_aviles', 'noe_ceballos'] as const;
@@ -47,6 +48,19 @@ export interface AlumniOptions {
   researchOpen: boolean;
   /** El descuento que todavía se ofrece, en porcentaje. 0 es que ya no quedan códigos */
   researchDiscountPct: number;
+  /**
+   * Si la base ya guarda las preguntas del registro de Investigación (20270212000001). Sin eso la página no las despliega,
+   * para no preguntar algo que se perdería
+   */
+  researchQuestions: boolean;
+}
+
+/** Lo que contesta quien dice que sí le interesa Investigación. Las mismas preguntas de /proximamente/investigacion */
+export interface ResearchAnswers {
+  interest: WaitlistInterest;
+  /** Solo cuenta con Otro */
+  interestOther: string;
+  stage: WaitlistStage | null;
 }
 
 export interface AlumniReviewInput {
@@ -59,6 +73,8 @@ export interface AlumniReviewInput {
   body: string;
   /** Le interesa Investigación. Con true la base lo registra y le manda el código si quedan */
   research: boolean;
+  /** Sus respuestas del registro, solo con research y si la base ya las guarda. null es que no se mandan */
+  researchAnswers: ResearchAnswers | null;
   consent: boolean;
   privacyVersion: string;
 }
@@ -125,6 +141,8 @@ const OptionsSchema = z.object({
   ),
   researchOpen: z.boolean(),
   researchDiscountPct: z.int().min(0).max(100),
+  // Antes de 20270212000001 no viene
+  researchQuestions: z.boolean().optional(),
 });
 
 export async function loadAlumniOptions(cloud: Rpc): Promise<AlumniOptions | null> {
@@ -133,7 +151,7 @@ export async function loadAlumniOptions(cloud: Rpc): Promise<AlumniOptions | nul
     if (reply.error) return null;
     const parsed = OptionsSchema.safeParse(reply.data);
     if (!parsed.success || !parsed.data.open) return null;
-    const { subjects, researchOpen, researchDiscountPct } = parsed.data;
+    const { subjects, researchOpen, researchDiscountPct, researchQuestions } = parsed.data;
     return {
       // Un tutor que esta versión de la página no conoce cuenta como sin tutor, en vez de cerrar la encuesta
       subjects: subjects.map(({ id, title, teacher }) => ({
@@ -143,6 +161,7 @@ export async function loadAlumniOptions(cloud: Rpc): Promise<AlumniOptions | nul
       })),
       researchOpen,
       researchDiscountPct,
+      researchQuestions: researchQuestions === true,
     };
   } catch {
     return null;
@@ -181,6 +200,17 @@ export async function submitAlumniReview(
       p_research: input.research,
       p_consent: input.consent,
       p_privacy_version: input.privacyVersion,
+      // Los tres van solo con respuestas. Sin ellas la llamada es la de nueve, la que también entiende la base anterior
+      ...(input.research && input.researchAnswers
+        ? {
+            p_research_interest: input.researchAnswers.interest,
+            p_research_interest_other:
+              input.researchAnswers.interest === 'other'
+                ? input.researchAnswers.interestOther.trim() || null
+                : null,
+            p_research_stage: input.researchAnswers.stage,
+          }
+        : {}),
     });
     if (reply.error) return { ok: false, reason: classifyAlumniError(reply.error) };
     const parsed = SubmitSchema.safeParse(reply.data);

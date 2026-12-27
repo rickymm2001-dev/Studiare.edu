@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
+import { entryOrigin, type SurveyOrigin } from './surveyOrigin';
 import {
   WAITLIST_INTERESTS,
   WAITLIST_SPECIALTIES,
@@ -69,6 +70,26 @@ export interface WaitlistEntry {
   discountPct: number;
   discountDays: number;
   createdAt: string;
+  /** La encuesta de exalumnos de la que llegó, o null (src/data/waitlist/surveyOrigin.ts) */
+  origin: SurveyOrigin | null;
+}
+
+const OriginRowSchema = z.object({ id: z.uuid(), source: z.string() });
+
+/**
+ * De qué encuesta viene cada registro de la página (admin_waitlist_origins, 20270212000001). Si la base todavía no la
+ * tiene o falla, queda vacío y se lee la nota de antes. No es motivo para no enseñar la lista
+ */
+async function loadOrigins(cloud: WaitlistAdminCloud, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  try {
+    const reply = await cloud.rpc('admin_waitlist_origins', { p_ids: ids });
+    if (reply.error) return new Map();
+    const parsed = z.array(OriginRowSchema).safeParse(reply.data ?? []);
+    return parsed.success ? new Map(parsed.data.map((row) => [row.id, row.source])) : new Map();
+  } catch {
+    return new Map();
+  }
 }
 
 export async function listWaitlist(
@@ -86,6 +107,10 @@ export async function listWaitlist(
     if (reply.error) return failure(reply.error);
     const parsed = z.array(RowSchema).safeParse(reply.data ?? []);
     if (!parsed.success) return { ok: false, reason: 'unknown' };
+    const sources = await loadOrigins(
+      cloud,
+      parsed.data.map((row) => row.id),
+    );
     return {
       ok: true,
       value: parsed.data.map((row) => ({
@@ -104,6 +129,7 @@ export async function listWaitlist(
         discountPct: row.discount_pct,
         discountDays: row.discount_days,
         createdAt: row.created_at,
+        origin: entryOrigin(sources.get(row.id), row.interest, row.interest_other),
       })),
     };
   } catch {
