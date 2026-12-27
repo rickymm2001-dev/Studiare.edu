@@ -6,7 +6,10 @@
 // sigue su video en esa misma clase, si sigue en la unidad y este navegador todavía guarda esa subida. Mientras sube,
 // salir de la pantalla pregunta con su propio aviso, y si se sale de todos modos la subida en curso queda cortada para
 // seguirla desde el editor de esa clase. Si se corta la conexión a media subida lo dice, para que no parezca trabada. Una
-// copia de otro archivo o dos que empiezan con el mismo número se señalan en su renglón, sin saltarlos
+// copia de otro archivo, dos que empiezan con el mismo número o dos con el mismo nombre de clase se señalan en su renglón,
+// sin saltarlos. Volver a elegir un video cuya clase ya existe y quedó con la subida a medias en este navegador sigue esa
+// subida en esa clase, en vez de saltarlo por el nombre. Los avisos de cada renglón describen su nombre y su botón de
+// quitar, y al elegir videos se anuncia cuántos quedaron y cuántos se van a saltar
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
@@ -73,11 +76,20 @@ type Skip =
 /** A dónde va el foco después de que se va el botón que lo tenía */
 type FocusTarget = { kind: 'remove'; index: number } | { kind: 'chooser' | 'cancel' | 'note' };
 
-/** Lo que dice el renglón de un video que no se puede subir */
-function problemText(problem: FileProblem, file: File, limits: VideoLimits): string {
+/** Lo que dice el renglón de un video que no se puede subir. null si sin los límites no se sabe qué decir */
+function problemText(problem: FileProblem, file: File, limits: VideoLimits | null): string | null {
+  if (problem === 'empty') return copy.emptyFile;
+  if (limits === null) return null;
   return problem === 'type'
     ? lessonCopy.videoWrongType(typesLabel(limits))
     : lessonCopy.videoTooLarge(sizeLabel(file.size), sizeLabel(limits.maxBytes));
+}
+
+/** Un aviso del renglón. danger es que señala algo que no va */
+interface RowNote {
+  key: string;
+  text: string;
+  danger: boolean;
 }
 
 /** Lo que dice el renglón de un video según en qué va. online es si el navegador cree que hay red */
@@ -227,6 +239,8 @@ export function BulkLessonUpload({
   const [phase, setPhase] = useState<Phase>('review');
   const [end, setEnd] = useState<BulkEnd | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Lo que se anuncia al elegir videos, porque el foco se queda en el botón de elegir
+  const [announced, setAnnounced] = useState('');
   // Los archivos que ya se volvieron clase desde esta lista. Sobrevive a Subir otros videos, para no repetirlos
   const [createdKeys, setCreatedKeys] = useState<ReadonlySet<string>>(new Set());
   // El tope y los tipos permitidos. read es que ya se preguntó, y null en limits es que no se pudieron leer
@@ -318,14 +332,28 @@ export function BulkLessonUpload({
   const missingAt = rows.findIndex((row) => skipOf(row) === null && row.title.trim() === '');
   const missingTitle = missingAt !== -1;
   const repeated = repeatedNumbers(rows.map((row) => row.file.name));
+  // Los nombres que se repiten entre los renglones que van a crear una clase. Saldrían dos clases iguales
+  const newTitles = rows
+    .filter((row) => row.lessonId === undefined && skipOf(row) === null && row.title.trim() !== '')
+    .map((row) => titleKey(row.title.trim()));
+  const repeatedTitles = new Set(newTitles.filter((key, at) => newTitles.indexOf(key) !== at));
 
   const add = (chosen: readonly File[]) => {
     // Elegir otra vez el mismo archivo no lo repite. Lo que ya se corrigió se queda
     const seen = new Set(rows.map((row) => row.key));
     const fresh = chosen
       .filter((file) => !seen.has(fileKey(file)))
-      .map((file) => ({ key: fileKey(file), file, title: lessonTitleOf(file.name) }));
-    setRows(sortByFileName([...rows, ...fresh], (row) => row.file.name));
+      .map((file): Row => {
+        // La clase que ya se creó con este mismo archivo y quedó con su video a medias en este navegador, por ejemplo
+        // porque se salió a media subida. No se crea otra ni se salta por su nombre. Se sigue su video
+        const half = existing.find((lesson) => resumable(lesson.id, file));
+        return half
+          ? { key: fileKey(file), file, title: half.title, lessonId: half.id }
+          : { key: fileKey(file), file, title: lessonTitleOf(file.name) };
+      });
+    const next = sortByFileName([...rows, ...fresh], (row) => row.file.name);
+    setRows(next);
+    setAnnounced(copy.listReady(next.length, next.filter((row) => skipOf(row) !== null).length));
   };
 
   /** Las clases que tiene la unidad ahora, para no repetir una que se creó en una petición cortada */
@@ -405,6 +433,7 @@ export function BulkLessonUpload({
     setRows(keep);
     setStates(new Map());
     setEnd(null);
+    setAnnounced('');
     focusNext.current = { kind: 'chooser' };
     setPhase('review');
   };
@@ -477,6 +506,34 @@ export function BulkLessonUpload({
             const state = states.get(row.key);
             const toOpen = phase === 'finished' ? lessonToOpen(state) : null;
             const fileLine = copy.rowFile(row.file.name, sizeLabel(row.file.size));
+            // Los avisos del renglón, en el orden en que se ven. Describen su nombre y su botón de quitar, porque el nombre
+            // de uno que se salta no se puede enfocar y con el teclado solo se llega a Quitar
+            const notes: RowNote[] = [];
+            const problem =
+              skip?.kind === 'problem' ? problemText(skip.problem, row.file, limits.value) : null;
+            if (problem !== null)
+              notes.push({ key: 'problema', text: copy.rejected(problem), danger: true });
+            if (skip?.kind === 'already')
+              notes.push({ key: 'ya', text: copy.alreadyCreated, danger: true });
+            if (skip?.kind === 'taken')
+              notes.push({ key: 'nombre', text: copy.titleTaken, danger: true });
+            if (skip?.kind === 'gone')
+              notes.push({ key: 'no-esta', text: copy.resumeGone, danger: true });
+            if (skip?.kind === 'notKept')
+              notes.push({ key: 'no-guarda', text: copy.resumeNotKept, danger: true });
+            if (phase === 'review' && skip === null) {
+              if (row.lessonId !== undefined)
+                notes.push({ key: 'sigue', text: copy.resumes, danger: false });
+              if (looksLikeCopy(row.file.name))
+                notes.push({ key: 'copia', text: copy.looksCopy, danger: true });
+              const number = leadingNumber(row.file.name);
+              if (number !== null && repeated.has(number))
+                notes.push({ key: 'numero', text: copy.sameNumber(number), danger: true });
+              if (row.lessonId === undefined && repeatedTitles.has(titleKey(row.title.trim())))
+                notes.push({ key: 'repetido', text: copy.sameTitle, danger: true });
+            }
+            const noteId = (key: string) => `${id}-fila-${String(index)}-${key}`;
+            const describedBy = notes.map((note) => noteId(note.key)).join(' ') || undefined;
             return (
               <li key={row.key} className="flex flex-col gap-2 rounded-lg bg-surface p-3">
                 {phase === 'review' ? (
@@ -488,6 +545,7 @@ export function BulkLessonUpload({
                       // Un nombre de archivo largo no se sale del renglón en el teléfono, y solo se parte si no cabe
                       hintClassName="wrap-anywhere"
                       data-title=""
+                      describedBy={describedBy}
                       value={row.title}
                       maxLength={LESSON_TITLE_MAX}
                       // La que ya es clase se renombra desde su editor
@@ -513,6 +571,7 @@ export function BulkLessonUpload({
                       className="sm:mt-[2.125rem]"
                       data-remove=""
                       aria-label={copy.removeFor(row.file.name)}
+                      aria-describedby={describedBy}
                       onClick={() => {
                         // El renglón se va con el botón. El foco pasa al Quitar que queda en su lugar
                         focusNext.current = { kind: 'remove', index };
@@ -528,36 +587,15 @@ export function BulkLessonUpload({
                     <span className="text-sm wrap-anywhere text-fg-muted">{fileLine}</span>
                   </div>
                 )}
-                {skip?.kind === 'problem' && limits.value ? (
-                  <p className="text-sm text-danger">
-                    {copy.rejected(problemText(skip.problem, row.file, limits.value))}
+                {notes.map((note) => (
+                  <p
+                    key={note.key}
+                    id={noteId(note.key)}
+                    className={note.danger ? 'text-sm text-danger' : 'text-sm'}
+                  >
+                    {note.text}
                   </p>
-                ) : null}
-                {skip?.kind === 'already' ? (
-                  <p className="text-sm text-danger">{copy.alreadyCreated}</p>
-                ) : null}
-                {skip?.kind === 'taken' ? (
-                  <p className="text-sm text-danger">{copy.titleTaken}</p>
-                ) : null}
-                {skip?.kind === 'gone' ? (
-                  <p className="text-sm text-danger">{copy.resumeGone}</p>
-                ) : null}
-                {skip?.kind === 'notKept' ? (
-                  <p className="text-sm text-danger">{copy.resumeNotKept}</p>
-                ) : null}
-                {phase === 'review' && skip === null && row.lessonId !== undefined ? (
-                  <p className="text-sm">{copy.resumes}</p>
-                ) : null}
-                {phase === 'review' && skip === null && looksLikeCopy(row.file.name) ? (
-                  <p className="text-sm text-danger">{copy.looksCopy}</p>
-                ) : null}
-                {phase === 'review' &&
-                skip === null &&
-                repeated.has(leadingNumber(row.file.name) ?? -1) ? (
-                  <p className="text-sm text-danger">
-                    {copy.sameNumber(leadingNumber(row.file.name) ?? 0)}
-                  </p>
-                ) : null}
+                ))}
                 {state ? <p className="text-sm">{stateText(state, online)}</p> : null}
                 {state?.kind === 'uploading' ? (
                   <ProgressBar
@@ -588,6 +626,11 @@ export function BulkLessonUpload({
       ) : null}
       {phase === 'review' && skipped > 0 ? (
         <p className="text-sm">{copy.rejectedCount(skipped)}</p>
+      ) : null}
+      {phase === 'review' ? (
+        <p role="status" className="sr-only">
+          {announced}
+        </p>
       ) : null}
       {phase === 'review' && !unavailable && rows.length > 0 ? (
         <div className="flex flex-col gap-2">

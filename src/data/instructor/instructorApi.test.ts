@@ -365,6 +365,22 @@ describe('uploadLessonVideo', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('si al pedir la subida se cae la red, lo dice aparte para volver a pedirla cuando regrese', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const offline = cloudWith(
+      () => Promise.resolve({ data: null, error: null }),
+      () => Promise.resolve({ data: null, error: new Error('Failed to fetch') }),
+    );
+    expect(await uploadLessonVideo(offline, input())).toEqual({
+      ok: false,
+      reason: 'failed',
+      incomplete: false,
+      unreachable: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('sube el archivo a Bunny con lo que firmó el servidor', async () => {
     const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
       Promise.resolve(

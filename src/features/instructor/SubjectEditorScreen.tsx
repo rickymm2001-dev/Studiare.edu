@@ -131,17 +131,20 @@ type DeleteKind = (kind: Kind, id: string) => Promise<string | null>;
 type SetStatus = (kind: Kind, id: string, status: 'published' | 'hidden') => void;
 type Withdraw = (kind: Kind, id: string) => void;
 type MoveLesson = (lessonId: string, unitId: string) => Promise<boolean>;
-/** Pasa varias clases a otra unidad. Devuelve cuántas pasaron. onProgress dice cuántas ya se intentaron */
+/**
+ * Pasa varias clases a otra unidad. Devuelve cuántas pasaron y el aviso que se dio. onProgress dice cuántas ya se
+ * intentaron
+ */
 type MoveLessons = (
   lessons: readonly { id: string; title: string }[],
   unitId: string,
   onProgress?: (done: number) => void,
-) => Promise<number>;
+) => Promise<{ moved: number; said: string }>;
 /** Avisa qué clase de una unidad está subiendo su video desde Subir varias clases, o null */
 type BulkActive = (blockId: string, lessonId: string | null) => void;
 
 /** Lo que ya ven los alumnos. El administrador lo cambia de unidad, y eso cambia lo que ve quien compró cada unidad */
-const seenByStudents = (lesson: TreeLesson) =>
+const seenByStudents = (lesson: { status: TreeLesson['status'] }) =>
   lesson.status !== 'draft' && lesson.status !== 'pending';
 
 /** Lo que conserva el foco cuando se va el botón que lo tenía */
@@ -359,7 +362,11 @@ function SubjectBody({
   };
 
   const blockIds = tree.blocks.map((b) => b.id);
-  const units: MoveUnit[] = tree.blocks.map((b) => ({ id: b.id, title: b.title }));
+  const units: MoveUnit[] = tree.blocks.map((b) => ({
+    id: b.id,
+    title: b.title,
+    status: b.status,
+  }));
 
   /** Pasa una clase a otra unidad. Si el servidor todavía no trae la función, lo dice claro y no cambia nada */
   const moveLesson: MoveLesson = async (lessonId, unitId) => {
@@ -396,19 +403,19 @@ function SubjectBody({
         setBusy(false);
         setNote({ kind: 'error', text: text.move.updateNeeded });
         if (moved.length > 0) reload();
-        return moved.length;
+        return { moved: moved.length, said: text.move.updateNeeded };
       }
       failed.push({ title: item.title, why: failureText(failureOf(result)) });
     }
     setBusy(false);
     const unit = units.find((item) => item.id === unitId)?.title ?? '';
-    setNote(
+    const said =
       failed.length === 0
-        ? { kind: 'ok', text: text.moveMany.done(unit, moved) }
-        : { kind: 'error', text: text.moveMany.partial(unit, moved, failed) },
-    );
+        ? text.moveMany.done(unit, moved)
+        : text.moveMany.partial(unit, moved, failed);
+    setNote({ kind: failed.length === 0 ? 'ok' : 'error', text: said });
     if (moved.length > 0) reload();
-    return moved.length;
+    return { moved: moved.length, said };
   };
 
   return (
@@ -483,6 +490,7 @@ function SubjectBody({
               key={block.id}
               api={api}
               subjectId={tree.id}
+              courseOnSale={tree.status === 'published'}
               block={block}
               index={index}
               count={tree.blocks.length}
@@ -615,6 +623,7 @@ function SubjectData({
 function BlockItem({
   api,
   subjectId,
+  courseOnSale,
   block,
   index,
   count,
@@ -638,6 +647,8 @@ function BlockItem({
 }: {
   api: InstructorApi;
   subjectId: string;
+  /** El curso está publicado, así que sus unidades publicadas se venden */
+  courseOnSale: boolean;
   block: TreeBlock;
   index: number;
   count: number;
@@ -690,9 +701,15 @@ function BlockItem({
   // Mover varias clases. Cada renglón lleva su casilla, y aquí se sabe cuáles están marcadas y cuáles no se pueden elegir
   const moveId = useId();
   const others = units.filter((unit) => unit.id !== block.id);
-  const canMoveMany = others.length > 0 && block.lessons.length > 0;
+  // El instructor cambia de unidad lo que nunca se ha publicado, igual que con una sola clase
+  const unitFree = (lesson: TreeLesson) =>
+    !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
+  // Sin ninguna clase que se pueda cambiar de unidad no se ofrece, porque abriría con todas las casillas apagadas
+  const canMoveMany = others.length > 0 && block.lessons.some(unitFree);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  // Lo que pasó al mover la última vez, para decirlo en el estado del panel
+  const [moveResult, setMoveResult] = useState<string | null>(null);
   // Las clases abiertas con algo sin guardar o un video subiendo. Pasarlas a otra unidad volvería a montar su editor
   const [busyLessons, setBusyLessons] = useState<ReadonlySet<string>>(new Set());
   const markBusy = useCallback((lessonId: string, lessonBusy: boolean) => {
@@ -704,9 +721,6 @@ function BlockItem({
       return next;
     });
   }, []);
-  // El instructor cambia de unidad lo que nunca se ha publicado, igual que con una sola clase
-  const unitFree = (lesson: TreeLesson) =>
-    !needsApproval || lesson.status === 'draft' || lesson.status === 'pending';
   const choosable = (lesson: TreeLesson) =>
     unitFree(lesson) && !busyLessons.has(lesson.id) && !uploading.has(lesson.id);
   const choosableIds = block.lessons.filter(choosable).map((lesson) => lesson.id);
@@ -722,10 +736,25 @@ function BlockItem({
   const stopSelecting = () => {
     setSelecting(false);
     setPicked([]);
+    setMoveResult(null);
   };
   // Sin clases que mover, o sin otra unidad a dónde, el panel se va y la elección se cierra con él. Si no, volvería a
   // salir abierto solo, por ejemplo al llegar la primera clase de Subir varias clases a una unidad que se vació
   if (selecting && !canMoveMany) stopSelecting();
+  // Cuando el panel se va con el foco adentro, como al tocar Cancelar o al quedar vacía la unidad después de mover, el
+  // foco pasa al botón que lo abre o, si ya no está, al título de la unidad. Así no cae al inicio de la página
+  const panelShown = selecting && canMoveMany;
+  const wasShown = useRef(false);
+  useEffect(() => {
+    const was = wasShown.current;
+    wasShown.current = panelShown;
+    if (!was || panelShown) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    (
+      document.getElementById(`${moveId}-boton`) ?? document.getElementById(`unidad-${block.id}`)
+    )?.focus();
+  }, [panelShown, moveId, block.id]);
   // Al abrir, el foco pasa a la primera casilla que se puede marcar, que vive en el renglón de su clase. Sin ninguna, al
   // estado del panel. Así quien usa teclado no se queda en el botón sin saber dónde empezó a elegir
   const focusPick = useRef(false);
@@ -735,12 +764,24 @@ function BlockItem({
     const box = list.current?.querySelector<HTMLElement>('input[type="checkbox"]:not(:disabled)');
     (box ?? document.getElementById(`${moveId}-estado`))?.focus();
   }, [selecting, moveId]);
-  // Para el administrador, lo elegido que ya ven los alumnos pide confirmar antes de moverlo
-  const seen = chosen.filter(seenByStudents).length;
-  const confirmMove =
-    seen > 0
-      ? (to: MoveUnit): MoveConfirm => text.move.publishedConfirm(seen, block.title, to.title)
-      : null;
+  // Para el administrador, lo elegido que ya ven los alumnos pide confirmar antes de moverlo. La confirmación dice si
+  // la unidad de destino no está publicada, porque entonces nadie las ve, y si la de origen se queda sin clases que vean
+  // los alumnos, porque se sigue vendiendo
+  const confirmFor = (moving: readonly TreeLesson[]) => {
+    const seen = moving.filter(seenByStudents).length;
+    if (seen === 0) return null;
+    const staying = block.lessons.filter((lesson) => !moving.includes(lesson));
+    const emptied =
+      (block.status === 'published' || block.status === 'hidden') && !staying.some(seenByStudents)
+        ? block.status
+        : null;
+    return (to: MoveUnit): MoveConfirm =>
+      text.move.publishedConfirm(seen, block.title, to.title, {
+        toUnseen: to.status === 'draft' || to.status === 'pending',
+        emptied,
+      });
+  };
+  const confirmMove = confirmFor(chosen);
   // En cuál va mientras se mueven. Hasta que termina no se cierra el panel, porque cerrarlo no detendría las demás
   const [movingMany, setMovingMany] = useState<{ done: number; total: number } | null>(null);
   // Las que dijo la confirmación, si había una. De ellas solo las que todavía se pueden elegir
@@ -752,13 +793,15 @@ function BlockItem({
     setMovingMany({ done: 0, total });
     void moveLessons(going, unitId, (done) => {
       setMovingMany({ done, total });
-    }).then((count) => {
+    }).then(({ moved: count, said }) => {
       setMovingMany(null);
       if (count === 0) return;
       // Se queda abierto para seguir con la siguiente tanda. Lo que se movió ya no está, y lo que no se movió se desmarca
       setPicked([]);
-      // Mover a esa unidad queda sin nada elegido. El foco pasa al estado del panel, o al título de la unidad si el panel
-      // se va porque la unidad quedó vacía. Si mientras tanto se fue a otra parte de la página, no se le quita
+      setMoveResult(said);
+      // Mover a esa unidad queda sin nada elegido. El foco pasa al estado del panel, que dice lo que pasó, o al título de la
+      // unidad si el panel ya se fue. Si el panel se va después, cuando el curso vuelve a leerse con la unidad vacía, el
+      // foco lo lleva el efecto de panelShown. Si mientras tanto se fue a otra parte de la página, no se le quita
       requestAnimationFrame(() => {
         const now = document.activeElement;
         const panel = document.getElementById(moveId);
@@ -887,6 +930,11 @@ function BlockItem({
           />
         </div>
       ) : null}
+      {courseOnSale &&
+      block.status === 'published' &&
+      !block.lessons.some((l) => l.status === 'published') ? (
+        <p className="text-sm text-danger">{copy.unitOnSaleEmpty}</p>
+      ) : null}
       {block.lessons.length === 0 ? (
         <p className="text-sm text-fg-muted">{copy.lessonsEmpty}</p>
       ) : (
@@ -922,17 +970,14 @@ function BlockItem({
               units={units}
               unitId={block.id}
               onMoveUnit={(unitId) => moveLesson(lesson.id, unitId)}
-              confirmUnit={
-                needsApproval || !seenByStudents(lesson)
-                  ? undefined
-                  : (to) => text.move.publishedConfirm(1, block.title, to.title)
-              }
+              confirmUnit={needsApproval ? undefined : (confirmFor([lesson]) ?? undefined)}
               bulkUploading={uploading.has(lesson.id)}
               videoUploaded={uploaded.has(lesson.id)}
               selecting={selecting && canMoveMany}
               selected={picked.includes(lesson.id)}
               selectable={choosable(lesson)}
               onSelect={(checked) => {
+                setMoveResult(null);
                 setPicked((before) =>
                   checked
                     ? before.includes(lesson.id)
@@ -965,8 +1010,10 @@ function BlockItem({
           notes={moveNotes}
           busy={busy}
           progress={movingMany}
+          result={moveResult}
           confirmMove={confirmMove}
           onToggleAll={() => {
+            setMoveResult(null);
             setPicked(allChosen ? [] : choosableIds);
           }}
           onMove={moveChosen}
@@ -1013,6 +1060,7 @@ function BlockItem({
           <Button
             type="button"
             variant="ghost"
+            id={`${moveId}-boton`}
             aria-expanded={selecting}
             aria-controls={selecting ? moveId : undefined}
             aria-label={text.moveMany.buttonFor(block.title)}

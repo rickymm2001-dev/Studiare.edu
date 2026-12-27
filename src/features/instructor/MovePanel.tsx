@@ -4,6 +4,7 @@
 // confirmarlo antes, con lo que cambia para quien compró cada unidad. Lo que se mueve al confirmar es lo que dice la
 // confirmación. Si mientras está abierta se cambia la unidad o las clases elegidas, se cierra
 import { useState, type SyntheticEvent } from 'react';
+import type { ContentStatus } from '@/data/instructor/schemas';
 import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
 import { ConfirmPanel } from './InstructorShared';
@@ -14,7 +15,18 @@ const copy = text.move;
 export interface MoveUnit {
   id: string;
   title: string;
+  /** Sin él se toma como publicada. Una que no lo está se dice en la lista */
+  status?: ContentStatus;
 }
+
+/** Cómo sale una unidad en la lista de destinos. La que no está publicada lleva su estado, porque nadie ve sus clases */
+const unitOptionOf = (unit: MoveUnit) => ({
+  value: unit.id,
+  label:
+    unit.status === undefined || unit.status === 'published'
+      ? unit.title
+      : copy.unitOption(unit.title, text.statuses[unit.status].toLocaleLowerCase('es-MX')),
+});
 
 /** Lo que dice la confirmación antes de pasar a otra unidad algo que ya ven los alumnos */
 export interface MoveConfirm {
@@ -96,7 +108,7 @@ export function MovePanel({
                 // La confirmación abierta hablaba de otra unidad
                 asking.close();
               }}
-              options={units.map((item) => ({ value: item.id, label: item.title }))}
+              options={units.map(unitOptionOf)}
             />
           ) : null}
           <SelectField
@@ -176,6 +188,7 @@ export function MoveManyPanel({
   notes,
   busy,
   progress,
+  result = null,
   confirmMove,
   onToggleAll,
   onMove,
@@ -197,6 +210,11 @@ export function MoveManyPanel({
   busy: boolean;
   /** En cuál va mientras se mueven, o null */
   progress: { done: number; total: number } | null;
+  /**
+   * Lo que pasó al mover la última vez. Se dice en el estado del panel, que recibe el foco al terminar, mientras no se
+   * marque otra clase, para que lo primero que se oiga sea el resultado y no una instrucción
+   */
+  result?: string | null;
   /** Si entre las elegidas hay algo que ya ven los alumnos, lo que dice la confirmación según la unidad de destino */
   confirmMove: ((unit: MoveUnit) => MoveConfirm) | null;
   onToggleAll: () => void;
@@ -246,7 +264,9 @@ export function MoveManyPanel({
         >
           {progress
             ? manyCopy.progress(Math.min(progress.done + 1, progress.total), progress.total)
-            : manyCopy.count(chosen.length)}
+            : chosen.length > 0
+              ? manyCopy.count(chosen.length)
+              : (result ?? (canChoose ? manyCopy.count(0) : manyCopy.noneChoosable))}
         </p>
         <div className="flex flex-wrap items-end gap-2">
           <Button
@@ -266,7 +286,7 @@ export function MoveManyPanel({
             onChange={(event) => {
               setUnit(event.target.value);
             }}
-            options={units.map((item) => ({ value: item.id, label: item.title }))}
+            options={units.map(unitOptionOf)}
           />
           {/* Mientras mueve no se deshabilita del todo, para que el foco no se vaya al inicio de la página */}
           <Button

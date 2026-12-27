@@ -37,6 +37,9 @@ describe('el tope y los tipos de video', () => {
     expect(sizeLabel(10 * 1024 ** 3)).toBe('10 GB');
     expect(sizeLabel(1.26 * 1024 ** 3)).toBe('1.3 GB');
     expect(sizeLabel(512 * 1024 ** 2)).toBe('512 MB');
+    // Uno chico se redondea a 1 MB, pero uno vacío no, para que se note que no trae nada
+    expect(sizeLabel(10)).toBe('1 MB');
+    expect(sizeLabel(0)).toBe('0 MB');
     expect(typesLabel(LIMITS)).toBe('MP4, MOV y MKV');
   });
 });

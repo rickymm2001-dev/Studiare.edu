@@ -7,6 +7,10 @@ import { LESSON_TITLE_MAX } from './lessonLimits';
 
 /** La extensión del archivo, igual que la lee videoFileProblem */
 const EXTENSION = /\.[A-Za-z0-9]{1,8}$/;
+/**
+ * Una extensión de video que quedó repetida, como en «clase 16.mp4.mp4», que pasa en Windows con las extensiones ocultas
+ */
+const VIDEO_EXTENSION = /\.(?:mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g)$/i;
 
 /**
  * La numeración del principio, como «12. », «12 - », «12_», «12) » o «12.- ». Solo con su separador, para no comerse un
@@ -16,8 +20,12 @@ const NUMBERING = /^\s*\d{1,4}\s*(?:\.-|[.)_:–—-])\s*(?!\d)/;
 
 const LEADING_NUMBER = /^\s*(\d+)/;
 
-/** Lo que Teams le pone al final a una grabación, en español o en inglés */
-const TEAMS_SUFFIX = /[\s_-]+(?:grabaci[oó]n de (?:la )?reuni[oó]n|meeting recording)\s*$/iu;
+/**
+ * Lo que Teams le pone al final a una grabación, en español o en inglés, con la marca de copia que Windows le agrega a un
+ * archivo repetido, como «(1)» o «- copia»
+ */
+const TEAMS_SUFFIX =
+  /[\s_-]+(?:grabaci[oó]n de (?:la )?reuni[oó]n|meeting recording)(?:\s*\(\d+\)|[\s_-]+(?:copia|copy)(?:\s*\(?\d+\)?)?)?\s*$/iu;
 /** La fecha y la hora con que Teams nombra una grabación, como 20260112_101503 */
 const TEAMS_STAMP = /[\s_-]*(\d{4})(\d{2})(\d{2})_\d{6}(?=$|[\s_-])/u;
 const MONTHS = [
@@ -100,10 +108,17 @@ function wordRuns(value: string): string {
   );
 }
 
-/** Corta a max caracteres como los cuenta la base (char_length), no en unidades de UTF-16 */
+/**
+ * Corta a max caracteres como los cuenta la base (char_length), no en unidades de UTF-16. Si el corte cae a media palabra
+ * y hay un espacio no muy atrás, corta ahí, para no dejar una palabra partida
+ */
 function clip(value: string, max: number): string {
   const chars = Array.from(value);
-  return chars.length <= max ? value : chars.slice(0, max).join('').trimEnd();
+  if (chars.length <= max) return value;
+  const cut = chars.slice(0, max);
+  if (/\s/u.test(chars[max] ?? ' ')) return cut.join('').trimEnd();
+  const space = cut.findLastIndex((char) => /\s/u.test(char));
+  return (space >= max * 0.6 ? cut.slice(0, space) : cut).join('').trimEnd();
 }
 
 /**
@@ -114,7 +129,9 @@ function clip(value: string, max: number): string {
  */
 export function lessonTitleOf(fileName: string): string {
   // Un nombre que viene de una Mac puede traer los acentos partidos en dos caracteres
-  const raw = fileName.normalize('NFC').trim().replace(EXTENSION, '');
+  const named = fileName.normalize('NFC').trim();
+  const bare = named.replace(EXTENSION, '');
+  const raw = bare === named ? bare : bare.replace(VIDEO_EXTENSION, '');
   // Con su numeración, para que «7. F.Celular_Neurotransmisores» cuente igual que «3. F.Celular_Homeostasis y
   // transporte», y sin lo que agrega Teams, que trae sus propios espacios
   const spaced = /\s/u.test(raw.replace(TEAMS_SUFFIX, '').replace(TEAMS_STAMP, ''));
@@ -188,13 +205,17 @@ export function repeatedNumbers(names: readonly string[]): ReadonlySet<number> {
 export const fileKey = (file: { name: string; size: number; lastModified: number }): string =>
   `${file.name}/${String(file.size)}/${String(file.lastModified)}`;
 
-export type FileProblem = 'type' | 'too_large';
+/** empty es un archivo de 0 bytes, como una descarga o una exportación que falló */
+export type FileProblem = 'type' | 'too_large' | 'empty';
 
 /**
  * Qué tiene de malo un archivo según el tope y los tipos de video. null si se puede subir, o si los límites no se
- * pudieron leer y entonces decide el servidor
+ * pudieron leer y entonces decide el servidor. Uno vacío nunca se puede subir, haya límites o no
  */
 export const fileProblemOf = (
   file: { name: string; size: number },
   limits: VideoLimits | null,
-): FileProblem | null => (limits === null ? null : videoFileProblem(file, limits));
+): FileProblem | null => {
+  if (file.size <= 0) return 'empty';
+  return limits === null ? null : videoFileProblem(file, limits);
+};

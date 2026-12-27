@@ -4,7 +4,8 @@
 // al crear una clase no hay conexión, la tanda espera a que regrese y lo vuelve a intentar, y solo se detiene si sigue sin
 // conexión después de varios intentos. Antes de cada nuevo intento busca la clase en la unidad, porque la petición pudo
 // llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar, y
-// si la red tarda más de lo que la subida espera sola, espera a que regrese igual que al crear y sigue donde iba. Una
+// si la red tarda más de lo que la subida espera sola, espera a que regrese igual que al crear y sigue donde iba. Si la
+// red se cae al pedir la subida del video, antes de mandar nada, también espera y la vuelve a pedir en esa clase. Una
 // clase que quedó así sin video se puede volver a intentar después en esa misma clase, sin crear otra, mientras este
 // navegador guarde esa subida. Si ya no la guarda o la clase ya no está, se dice en su renglón sin tocarla. Cancelar
 // corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con el
@@ -354,11 +355,15 @@ export async function runBulkUpload({
       });
     let result = await upload();
     // La red tardó más de lo que la subida espera sola y la subida quedó guardada. Se espera a que regrese igual que al
-    // crear una clase, y se sigue donde iba con el mismo archivo. Mientras tanto la clase sigue ocupada y su renglón dice
-    // que se vuelve a intentar sola, que es lo que pasa
+    // crear una clase, y se sigue donde iba con el mismo archivo. Lo mismo si la red se cayó al pedir la subida, antes de
+    // mandar nada, y entonces se vuelve a pedir. Mientras tanto la clase sigue ocupada y su renglón dice que se vuelve a
+    // intentar sola, que es lo que pasa
     for (
       let attempt = 0;
-      !result.ok && result.reason === 'failed' && !cancelled() && keptFor(lessonId);
+      !result.ok &&
+      result.reason === 'failed' &&
+      !cancelled() &&
+      (keptFor(lessonId) || (!result.incomplete && result.unreachable === true));
       attempt += 1
     ) {
       retrying = true;

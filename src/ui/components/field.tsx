@@ -18,6 +18,11 @@ export interface FieldShell {
    * qué es el campo. Sigue siendo la etiqueta del control
    */
   labelHidden?: boolean;
+  /**
+   * Ids de otros textos que también describen el campo y viven fuera de él, como un aviso debajo del renglón. Se suman a
+   * la ayuda y al error
+   */
+  describedBy?: string | undefined;
 }
 
 export function FieldShellView({
@@ -28,11 +33,12 @@ export function FieldShellView({
   error,
   className,
   labelHidden = false,
+  describedBy: also,
   children,
 }: FieldShell & { id: string; children: (describedBy: string | undefined) => ReactNode }) {
   const hintId = hint ? `${id}-ayuda` : undefined;
   const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const describedBy = [hintId, errorId, also].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('flex flex-col gap-1', className)}>
       <label htmlFor={id} className={labelHidden ? 'sr-only' : 'font-semibold text-fg'}>
@@ -60,6 +66,7 @@ export function TextField({
   error,
   className,
   labelHidden = false,
+  describedBy,
   ...props
 }: FieldShell & Omit<ComponentProps<'input'>, 'className'>) {
   const id = useId();
@@ -72,6 +79,7 @@ export function TextField({
       error={error}
       className={className}
       labelHidden={labelHidden}
+      describedBy={describedBy}
     >
       {(describedBy) => (
         <input
@@ -92,6 +100,7 @@ export function TextAreaField({
   hintClassName,
   error,
   className,
+  describedBy,
   ...props
 }: FieldShell & Omit<ComponentProps<'textarea'>, 'className'>) {
   const id = useId();
@@ -103,6 +112,7 @@ export function TextAreaField({
       hintClassName={hintClassName}
       error={error}
       className={className}
+      describedBy={describedBy}
     >
       {(describedBy) => (
         <textarea
@@ -145,6 +155,7 @@ export function SelectField({
   className,
   labelHidden,
   options,
+  describedBy,
   ...props
 }: FieldShell &
   Omit<ComponentProps<'select'>, 'className'> & {
@@ -163,6 +174,7 @@ export function SelectField({
       hint={hint}
       error={error}
       className={className}
+      describedBy={describedBy}
       {...(labelHidden === undefined ? {} : { labelHidden })}
     >
       {(describedBy) => (
@@ -192,6 +204,7 @@ export function CheckboxField({
   label,
   hint,
   className,
+  describedBy,
   ...props
 }: Omit<FieldShell, 'error'> & Omit<ComponentProps<'input'>, 'className' | 'type'>) {
   const id = useId();
@@ -202,7 +215,7 @@ export function CheckboxField({
         id={id}
         type="checkbox"
         className="mt-1 size-5 shrink-0 accent-[var(--color-indicator)]"
-        aria-describedby={hintId}
+        aria-describedby={[hintId, describedBy].filter(Boolean).join(' ') || undefined}
         {...props}
       />
       <div className="flex flex-col">

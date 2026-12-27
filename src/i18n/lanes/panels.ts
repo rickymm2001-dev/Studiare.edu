@@ -1095,8 +1095,9 @@ export const panelsLaneText = {
     deleteConfirm: 'Sí, borrar',
     deleted: 'Se borró.',
     stale: 'No pudimos actualizar lo que ves. Puede faltar el último cambio.',
-    moveUp: (what: string) => `Subir ${what}`,
-    moveDown: (what: string) => `Bajar ${what}`,
+    // Las flechas de reordenar. No dicen subir, que en la misma unidad es subir videos (Subir varias clases)
+    moveUp: (what: string) => `Mover ${what} hacia arriba`,
+    moveDown: (what: string) => `Mover ${what} hacia abajo`,
     moved: 'El orden quedó guardado.',
     // Esconder un curso publicado lo saca de la venta, así que se confirma
     hideConfirmTitle: 'Esconder este curso',
@@ -1152,18 +1153,41 @@ export const panelsLaneText = {
         'Esta clase tiene cambios sin guardar o un video subiendo. Guarda o espera a que termine para pasarla a otra unidad.',
       lessonMoved: (unit: string) => `La clase pasó a ${unit} y quedó al final.`,
       // Para el administrador, que sí cambia de unidad lo publicado. Quien compró una unidad ve sus clases, así que se
-      // confirma antes. Quien compró el curso completo o la clase sola no nota el cambio
-      publishedConfirm: (count: number, from: string, to: string) => ({
-        title:
-          count === 1
+      // confirma antes. Quien compró el curso completo o la clase sola no nota el cambio, salvo que la unidad de destino
+      // no esté publicada (toUnseen), porque entonces nadie ve esas clases. emptied es el estado de la unidad de donde
+      // salen si se queda sin ninguna clase que vean los alumnos
+      publishedConfirm: (
+        count: number,
+        from: string,
+        to: string,
+        {
+          toUnseen = false,
+          emptied = null,
+        }: { toUnseen?: boolean; emptied?: 'published' | 'hidden' | null } = {},
+      ) => {
+        const one = count === 1;
+        const head = one
+          ? 'Esta clase está publicada o escondida.'
+          : `${String(count)} de las clases elegidas están publicadas o escondidas.`;
+        const change = toUnseen
+          ? `La unidad ${to} todavía no está publicada, así que mientras siga así nadie ${one ? 'la' : 'las'} ve, ni quien compró la unidad ${from}, el curso completo o la clase sola.`
+          : `Quien compró la unidad ${from} deja de ${one ? 'verla' : 'verlas'} y quien compró la unidad ${to} empieza a ${one ? 'verla' : 'verlas'}. Quien compró el curso completo o la clase sola no nota el cambio.`;
+        const left =
+          emptied === 'published'
+            ? ` La unidad ${from} se queda sin clases que vean los alumnos, pero sigue publicada y a la venta. Si ya no la vas a usar, escóndela.`
+            : emptied === 'hidden'
+              ? ` La unidad ${from} se queda sin clases que vean los alumnos, y quien la compró la va a ver vacía.`
+              : '';
+        return {
+          title: one
             ? 'Mover una clase que ya ven los alumnos'
             : 'Mover clases que ya ven los alumnos',
-        body:
-          count === 1
-            ? `Esta clase está publicada o escondida. Quien compró la unidad ${from} deja de verla y quien compró la unidad ${to} empieza a verla. Quien compró el curso completo o la clase sola no nota el cambio.`
-            : `${String(count)} de las clases elegidas están publicadas o escondidas. Quien compró la unidad ${from} deja de verlas y quien compró la unidad ${to} empieza a verlas. Quien compró el curso completo o la clase sola no nota el cambio.`,
-        confirm: count === 1 ? 'Sí, moverla' : 'Sí, moverlas',
-      }),
+          body: `${head} ${change}${left}`,
+          confirm: one ? 'Sí, moverla' : 'Sí, moverlas',
+        };
+      },
+      // Una unidad de destino que no está publicada se dice en la lista, con su estado
+      unitOption: (title: string, status: string) => `${title} (${status})`,
       updateNeeded:
         'Cambiar una clase de unidad estará disponible cuando se aplique la actualización del servidor.',
     },
@@ -1179,6 +1203,8 @@ export const panelsLaneText = {
           : chosen === 1
             ? '1 clase elegida.'
             : `${String(chosen)} clases elegidas.`,
+      // Las que hay están ocupadas o no se pueden mover. El motivo va abajo, en las notas del panel
+      noneChoosable: 'Ahora no hay ninguna clase que puedas elegir. Abajo dice por qué.',
       all: 'Elegir todas',
       none: 'Quitar todas',
       target: 'Moverlas a la unidad',
@@ -1260,7 +1286,22 @@ export const panelsLaneText = {
       alreadyCreated:
         'Este video ya se volvió clase desde esta lista, así que se va a saltar para no repetirla.',
       titleTaken:
-        'Ya hay una clase con este nombre en la unidad, así que se va a saltar. Si es otra clase, cámbiale el nombre.',
+        'Ya hay una clase con este nombre en la unidad, así que se va a saltar. Si es otra clase, cámbiale el nombre. Si es esa misma y le falta su video, ábrela en la unidad y súbelo ahí.',
+      // Dos renglones de la misma lista con el mismo nombre. Solo avisa
+      sameTitle:
+        'Otro video de la lista tiene este mismo nombre de clase. Cámbiale el nombre a uno para no crear dos clases iguales.',
+      // Un archivo de 0 bytes, como una descarga o una exportación que falló
+      emptyFile:
+        'El archivo está vacío. Puede ser una descarga o una exportación que falló. Vuelve a bajarlo o a exportarlo.',
+      // Se anuncia al elegir videos, porque el foco se queda en el botón de elegir
+      listReady: (count: number, skipped: number) =>
+        `${count === 1 ? 'Hay 1 video en la lista.' : `Hay ${String(count)} videos en la lista.`}${
+          skipped === 0
+            ? ''
+            : skipped === 1
+              ? ' 1 se va a saltar, y el motivo está en su renglón.'
+              : ` ${String(skipped)} se van a saltar, y el motivo está en su renglón.`
+        }`,
       start: (count: number) =>
         count === 1
           ? 'Crear 1 clase y subir su video'
@@ -1287,8 +1328,8 @@ export const panelsLaneText = {
           remaining === 0
             ? 'Si sales ahora, el video que va a medias se corta. Lo puedes seguir después desde su clase con el mismo archivo.'
             : remaining === 1
-              ? 'Si sales ahora, el video que va a medias se corta y la clase que falta no se crea.'
-              : `Si sales ahora, el video que va a medias se corta y las ${String(remaining)} clases que faltan no se crean.`,
+              ? 'Si sales ahora, el video que va a medias se corta y la clase que falta no se crea. Para seguir después, vuelve a elegir los mismos videos aquí. El que iba a medias sigue donde iba y se crea la que falta.'
+              : `Si sales ahora, el video que va a medias se corta y las ${String(remaining)} clases que faltan no se crean. Para seguir después, vuelve a elegir los mismos videos aquí. El que iba a medias sigue donde iba y se crean las que faltan.`,
         stay: 'Quedarme',
         leave: 'Salir y detener la subida',
       }),
@@ -1391,6 +1432,9 @@ export const panelsLaneText = {
       blockEdit: (title: string) => `Editar la unidad ${title}`,
       lessonsLabel: (title: string) => `Clases de ${title}`,
       lessonsEmpty: 'Esta unidad todavía no tiene clases.',
+      // Una unidad publicada se vende aunque los alumnos no vean ninguna de sus clases
+      unitOnSaleEmpty:
+        'Esta unidad está publicada y a la venta, pero no tiene ninguna clase publicada. Publícale clases o escóndela para que deje de venderse.',
       newLessonTitle: 'Nombre de la clase nueva',
       newLessonLabel: (title: string) => `Nombre de la clase nueva en ${title}`,
       newLessonButton: 'Agregar clase',

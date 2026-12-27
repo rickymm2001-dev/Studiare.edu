@@ -90,10 +90,12 @@ describe('requestVideoUpload', () => {
       ok: false,
       reason: 'failed',
     });
+    // Sin respuesta es que no hubo red, y se dice aparte para poder volver a pedirla cuando regrese
     const offline = cloudWith({ error: new Error('Failed to fetch') });
     expect(await requestVideoUpload(offline, { lessonId: 'L', file: FILE })).toEqual({
       ok: false,
       reason: 'failed',
+      unreachable: true,
     });
     const coded = cloudWith({
       error: { context: new Response('{"error":"lesson_gone"}', { status: 404 }) },

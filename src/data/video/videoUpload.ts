@@ -47,8 +47,14 @@ export type UploadRequestFailure =
   | 'type'
   | 'cannot_resume'
   | 'failed';
+/**
+ * unreachable es que la petición no recibió respuesta, como cuando se cae la red. Si llegó y solo se perdió la respuesta,
+ * lo que el servidor anotó no tiene nada subido, así que pedirla otra vez cuando regrese la conexión no corta ninguna
+ * subida que valga
+ */
 export type UploadRequestResult =
-  { ok: true; target: UploadTarget } | { ok: false; reason: UploadRequestFailure };
+  | { ok: true; target: UploadTarget }
+  | { ok: false; reason: UploadRequestFailure; unreachable?: true };
 
 const REQUEST_FAILURES: Readonly<Record<string, UploadRequestFailure>> = {
   forbidden: 'forbidden',
@@ -99,6 +105,10 @@ export async function requestVideoUpload(
       // campo error. No es un problema de internet de quien sube, es que la subida no está lista en el servidor
       if (code === null && functionErrorStatus(reply.error) === 404) {
         return { ok: false, reason: 'not_configured' };
+      }
+      // Sin respuesta, como cuando se cae la red justo al pedirla
+      if (code === null && functionErrorStatus(reply.error) === null) {
+        return { ok: false, reason: 'failed', unreachable: true };
       }
       return { ok: false, reason: 'failed' };
     }

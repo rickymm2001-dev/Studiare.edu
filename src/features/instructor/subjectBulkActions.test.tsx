@@ -506,6 +506,93 @@ describe('Subir varias clases', () => {
     ]);
   });
 
+  it('al volver a elegir el video de una clase que quedó a medias en este navegador, sigue su subida en esa clase', async () => {
+    const half = video('1. Membrana.mp4', 10);
+    keepUpload(L1, 1, {
+      job: 'job-1',
+      uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
+      name: half.name,
+      size: half.size,
+      lastModified: half.lastModified,
+      sent: 5,
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    const api = withTree();
+    const user = userEvent.setup();
+    open(api);
+    await openBulk(user);
+    choose([half, video('2. Riñón.mp4')]);
+    // No se toma por un nombre repetido ni invita a cambiarle el nombre, que crearía otra clase
+    expect(screen.queryByText(bulk.titleTaken)).toBeNull();
+    expect(screen.getByText(bulk.resumes)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: bulk.rowLabel(1) })).toHaveValue('Membrana');
+    await user.click(screen.getByRole('button', { name: bulk.startResume(2) }));
+    expect(await screen.findByText(bulk.summary.done(2), { exact: false })).toBeVisible();
+    expect(api.createLesson.mock.calls.map((call): unknown => call[1])).toEqual(['Riñón']);
+    expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ lessonId: L1, file: half });
+    // El aviso al salir a media subida dice cómo seguir después
+    expect(bulk.leaveRunning(2).body).toContain('vuelve a elegir los mismos videos aquí');
+    expect(bulk.leaveRunning(1).body).toContain('vuelve a elegir los mismos videos aquí');
+  });
+
+  it('dos renglones con el mismo nombre de clase se señalan, aunque no empiecen con el mismo número', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    await openBulk(user);
+    choose([
+      video('Fisiología-20260114_080312-Grabación de la reunión.mp4'),
+      video('Fisiología-20260114_093044-Grabación de la reunión.mp4'),
+      video('3. Riñón.mp4'),
+    ]);
+    expect(titles()).toEqual([
+      'Riñón',
+      'Fisiología del 14 de enero de 2026',
+      'Fisiología del 14 de enero de 2026',
+    ]);
+    expect(screen.getAllByText(bulk.sameTitle)).toHaveLength(2);
+    // También al escribir a mano el mismo nombre, sin distinguir mayúsculas
+    await user.clear(screen.getByRole('textbox', { name: bulk.rowLabel(2) }));
+    await user.type(screen.getByRole('textbox', { name: bulk.rowLabel(2) }), 'riñón');
+    expect(screen.getAllByText(bulk.sameTitle)).toHaveLength(2);
+    // El que quedó solo ya no se señala
+    expect(screen.getByRole('textbox', { name: bulk.rowLabel(3) })).toHaveAccessibleDescription(
+      bulk.rowFile('Fisiología-20260114_093044-Grabación de la reunión.mp4', '300 MB'),
+    );
+    expect(screen.getByRole('textbox', { name: bulk.rowLabel(2) })).toHaveAccessibleDescription(
+      `${bulk.rowFile('Fisiología-20260114_080312-Grabación de la reunión.mp4', '300 MB')} ${bulk.sameTitle}`,
+    );
+    // Solo avisa. Se puede empezar igual
+    expect(screen.getByRole('button', { name: bulk.start(3) })).toBeEnabled();
+  });
+
+  it('un video vacío se salta con su motivo, y no dice que pesa 1 MB', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    await openBulk(user);
+    choose([video('7. Clase vacía.mp4', 0), video('8. Clase buena.mp4')]);
+    expect(screen.getByText(bulk.rowFile('7. Clase vacía.mp4', '0 MB'))).toBeVisible();
+    expect(screen.getByText(bulk.rejected(bulk.emptyFile))).toBeVisible();
+    expect(screen.getByRole('button', { name: bulk.start(1) })).toBeEnabled();
+  });
+
+  it('los avisos de cada renglón describen su nombre y su botón de quitar, y al elegir se anuncia cuántos quedaron', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    const panel = await openBulk(user);
+    choose([video('Apuntes clase 3.pdf'), video('4. Bomba.mp4'), video('4. Bomba sodio.mp4')]);
+    // El que se salta tiene el nombre apagado. Con el teclado se llega a Quitar, que dice por qué
+    const pdf = screen.getByRole('button', { name: bulk.removeFor('Apuntes clase 3.pdf') });
+    expect(pdf).toHaveAccessibleDescription(
+      bulk.rejected(text.lesson.videoWrongType(typesLabel(LIMITS))),
+    );
+    expect(screen.getByRole('textbox', { name: bulk.rowLabel(1) })).toHaveAccessibleDescription(
+      `${bulk.rowFile('4. Bomba sodio.mp4', sizeLabel(300 * 1024 ** 2))} ${bulk.sameNumber(4)}`,
+    );
+    expect(
+      panel.getAllByRole('status').some((region) => region.textContent === bulk.listReady(3, 1)),
+    ).toBe(true);
+  });
+
   it('lo que no se creó se reintenta con los mismos archivos, y lo que ya es clase no se repite', async () => {
     let calls = 0;
     const api = withTree({
@@ -802,15 +889,25 @@ describe('Mover varias clases', () => {
       [L3, B2],
       [L4, B2],
     ]);
-    // Se vuelve a leer el curso y se sigue eligiendo para la siguiente tanda, sin nada marcado y sin perder el foco
+    // Se vuelve a leer el curso y se sigue eligiendo para la siguiente tanda, sin nada marcado y sin perder el foco. El
+    // estado del panel, que recibe el foco, dice lo que pasó y no pide marcar clases como si nada hubiera pasado
     await waitFor(() => {
       expect(api.getSubject.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
-    expect(group().getByText(many.count(0))).toBeVisible();
+    const said = many.partial(
+      'Renal',
+      ['Membrana', 'Músculo'],
+      [{ title: 'Sinapsis', why: text.hints.published_move as string }],
+    );
+    expect(group().getByRole('status')).toHaveTextContent(said);
     await waitFor(() => {
-      expect(group().getByText(many.count(0))).toHaveFocus();
+      expect(group().getByRole('status')).toHaveFocus();
     });
+    expect(group().queryByText(many.count(0))).toBeNull();
     expect(pick('Sinapsis')).not.toBeChecked();
+    // Al marcar otra clase ya dice cuántas van
+    await user.click(pick('Sinapsis'));
+    expect(group().getByRole('status')).toHaveTextContent(many.count(1));
   });
 
   it('al abrir lleva el foco a la primera casilla que se puede marcar', async () => {
@@ -818,15 +915,43 @@ describe('Mover varias clases', () => {
     open(withTree());
     await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
     expect(pick('Membrana')).toHaveFocus();
-    // Sin ninguna que se pueda elegir, al estado del panel
+    // Sin ninguna que se pueda elegir en ese momento, al estado del panel, que dice que ahora no hay ninguna
     cleanup();
+    const busyOnly = {
+      ...TREE,
+      blocks: [
+        {
+          ...CELULAR,
+          lessons: [
+            lesson(L1, 'Membrana', 'draft'),
+            lesson(L2, 'Potencial de acción', 'published'),
+          ],
+        },
+        RENAL,
+      ],
+    };
+    open(withTree({ getSubject: () => Promise.resolve(ok(busyOnly)) }));
+    await user.click(await screen.findByRole('button', { name: /^Membrana/ }));
+    await user.type(await screen.findByLabelText(text.lesson.titleLabel), ' plasmática');
+    await user.click(screen.getByRole('button', { name: many.buttonFor('Celular') }));
+    expect(group().getByText(many.noneChoosable)).toHaveFocus();
+    expect(group().queryByText(many.count(0))).toBeNull();
+    expect(group().getByText(many.busyNote)).toBeVisible();
+  });
+
+  it('al instructor no se le ofrece en una unidad donde todas las clases ya están publicadas', async () => {
     const published = {
       ...TREE,
       blocks: [{ ...CELULAR, lessons: [lesson(L2, 'Potencial de acción', 'published')] }, RENAL],
     };
     open(withTree({ getSubject: () => Promise.resolve(ok(published)) }));
-    await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
-    expect(group().getByText(many.count(0))).toHaveFocus();
+    expect(await screen.findByRole('button', { name: bulk.buttonFor('Celular') })).toBeVisible();
+    expect(screen.queryByRole('button', { name: many.buttonFor('Celular') })).toBeNull();
+    // El administrador sí la puede mover
+    cleanup();
+    usePreferences.setState({ role: 'admin' });
+    open(withTree({ getSubject: () => Promise.resolve(ok(published)) }));
+    expect(await screen.findByRole('button', { name: many.buttonFor('Celular') })).toBeVisible();
   });
 
   it('si todas pasan lo dice en un solo aviso', async () => {
@@ -838,9 +963,9 @@ describe('Mover varias clases', () => {
     expect(group().getByText(many.count(3))).toBeVisible();
     expect(group().getByRole('button', { name: many.none })).toBeVisible();
     await user.click(group().getByRole('button', { name: many.apply }));
-    expect(
-      await screen.findByText(many.done('Renal', ['Membrana', 'Sinapsis', 'Músculo'])),
-    ).toBeVisible();
+    const said = many.done('Renal', ['Membrana', 'Sinapsis', 'Músculo']);
+    // Arriba, en el aviso de la página, y en el estado del panel
+    expect((await screen.findAllByText(said)).length).toBe(2);
     expect(api.moveLesson).toHaveBeenCalledTimes(3);
     // Con más de tres dice cuántas y no cuáles, para que el aviso de arriba no tape la lista
     expect(many.done('Renal', ['A', 'B', 'C', 'D'])).toBe(
@@ -878,8 +1003,10 @@ describe('Mover varias clases', () => {
     await user.click(pick('Membrana'));
     await user.click(pick('Potencial de acción'));
     await user.click(group().getByRole('button', { name: many.apply }));
-    // Dice cuántas ya ven los alumnos y qué cambia para quien compró cada unidad
-    const said = text.move.publishedConfirm(1, 'Celular', 'Renal');
+    // Dice cuántas ya ven los alumnos y qué cambia para quien compró cada unidad. Celular se queda sin ninguna clase que
+    // vean los alumnos y sigue a la venta, y también lo dice
+    const said = text.move.publishedConfirm(1, 'Celular', 'Renal', { emptied: 'published' });
+    expect(said.body).toContain('sigue publicada y a la venta');
     const dialog = screen.getByRole('alertdialog', { name: said.title });
     expect(within(dialog).getByText(said.body)).toBeVisible();
     expect(dialog).toHaveFocus();
@@ -910,7 +1037,7 @@ describe('Mover varias clases', () => {
     );
     await user.selectOptions(form.getByRole('combobox', { name: text.move.unitLabel }), B2);
     await user.click(form.getByRole('button', { name: text.move.apply }));
-    const said = text.move.publishedConfirm(1, 'Celular', 'Renal');
+    const said = text.move.publishedConfirm(1, 'Celular', 'Renal', { emptied: 'published' });
     await user.click(
       within(screen.getByRole('alertdialog', { name: said.title })).getByRole('button', {
         name: said.confirm,
@@ -987,13 +1114,13 @@ describe('Mover varias clases', () => {
     await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
     await user.click(pick('Potencial de acción'));
     await user.click(group().getByRole('button', { name: many.apply }));
-    const toRenal = text.move.publishedConfirm(1, 'Celular', 'Renal');
+    const toRenal = text.move.publishedConfirm(1, 'Celular', 'Renal', { emptied: 'published' });
     expect(within(screen.getByRole('alertdialog')).getByText(toRenal.body)).toBeVisible();
     // Con la confirmación abierta se cambia la unidad. Ya no dice a dónde irían, así que se cierra
     await user.selectOptions(group().getByRole('combobox', { name: many.target }), B3);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await user.click(group().getByRole('button', { name: many.apply }));
-    const toOseo = text.move.publishedConfirm(1, 'Celular', 'Óseo');
+    const toOseo = text.move.publishedConfirm(1, 'Celular', 'Óseo', { emptied: 'published' });
     expect(within(screen.getByRole('alertdialog')).getByText(toOseo.body)).toBeVisible();
     // Y si cambia lo elegido, también
     await user.click(pick('Membrana'));
@@ -1026,18 +1153,129 @@ describe('Mover varias clases', () => {
     const unit = form.getByRole('combobox', { name: text.move.unitLabel });
     await user.selectOptions(unit, B2);
     await user.click(form.getByRole('button', { name: text.move.apply }));
-    const toRenal = text.move.publishedConfirm(1, 'Celular', 'Renal');
+    const toRenal = text.move.publishedConfirm(1, 'Celular', 'Renal', { emptied: 'published' });
     expect(within(screen.getByRole('alertdialog')).getByText(toRenal.body)).toBeVisible();
     await user.selectOptions(unit, B3);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await user.click(form.getByRole('button', { name: text.move.apply }));
-    const toOseo = text.move.publishedConfirm(1, 'Celular', 'Óseo');
+    const toOseo = text.move.publishedConfirm(1, 'Celular', 'Óseo', { emptied: 'published' });
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: toOseo.confirm }),
     );
     await waitFor(() => {
       expect(api.moveLesson.mock.calls).toEqual([[L2, B3]]);
     });
+  });
+
+  it('a una unidad sin publicar, la lista lo dice y la confirmación avisa que nadie las va a ver', async () => {
+    usePreferences.setState({ role: 'admin' });
+    const otherPublished = lesson(NEW, 'Excitabilidad', 'published');
+    const three = {
+      ...TREE,
+      blocks: [
+        { ...CELULAR, lessons: [...CELULAR.lessons, otherPublished] },
+        RENAL,
+        { ...OSEO, status: 'draft' },
+      ],
+    };
+    const api = withTree({ getSubject: () => Promise.resolve(ok(three)) });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
+    const target = group().getByRole('combobox', { name: many.target });
+    expect(
+      within(target).getByRole('option', { name: text.move.unitOption('Óseo', 'borrador') }),
+    ).toBeInTheDocument();
+    expect(within(target).getByRole('option', { name: 'Renal' })).toBeInTheDocument();
+    await user.click(pick('Potencial de acción'));
+    await user.selectOptions(target, B3);
+    await user.click(group().getByRole('button', { name: many.apply }));
+    // Queda otra clase publicada en Celular, así que no se dice que se vacía
+    const said = text.move.publishedConfirm(1, 'Celular', 'Óseo', { toUnseen: true });
+    const dialog = screen.getByRole('alertdialog', { name: said.title });
+    expect(within(dialog).getByText(said.body)).toBeVisible();
+    expect(said.body).toContain('nadie la ve');
+    expect(said.body).not.toContain('no nota el cambio');
+    expect(said.body).not.toContain('sigue publicada');
+  });
+
+  it('una unidad publicada sin clases publicadas avisa que se sigue vendiendo', async () => {
+    open(withTree());
+    // Renal está publicada y vacía. Celular tiene una clase publicada
+    expect(await screen.findByText(text.subject.unitOnSaleEmpty)).toBeVisible();
+    expect(screen.getAllByText(text.subject.unitOnSaleEmpty)).toHaveLength(1);
+    const renal = screen.getByRole('heading', { name: 'Renal' }).closest('li');
+    expect(renal).toHaveTextContent(text.subject.unitOnSaleEmpty);
+    // Con el curso sin publicar no se vende nada, así que no avisa
+    cleanup();
+    open(withTree({ getSubject: () => Promise.resolve(ok({ ...TREE, status: 'draft' })) }));
+    expect(await screen.findByRole('heading', { name: 'Renal' })).toBeVisible();
+    expect(screen.queryByText(text.subject.unitOnSaleEmpty)).toBeNull();
+  });
+
+  it('al cancelar, el foco regresa al botón que abrió la elección', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    const button = await screen.findByRole('button', { name: many.buttonFor('Celular') });
+    await user.click(button);
+    await user.click(group().getByRole('button', { name: text.cancel }));
+    expect(screen.queryByRole('form', { name: many.group('Celular') })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: many.buttonFor('Celular') })).toHaveFocus();
+    });
+  });
+
+  it('si la unidad se queda vacía después de mover, el foco pasa al título de la unidad', async () => {
+    const drafts = [lesson(L1, 'Membrana', 'draft'), lesson(L4, 'Músculo', 'draft')];
+    let moved = false;
+    const api = withTree({
+      // El curso tarda en volver a leerse, así el panel sigue ahí cuando termina de mover
+      getSubject: () =>
+        moved
+          ? new Promise((resolve) => {
+              setTimeout(() => {
+                resolve(
+                  ok({
+                    ...TREE,
+                    blocks: [
+                      { ...CELULAR, lessons: [] },
+                      { ...RENAL, lessons: drafts },
+                    ],
+                  }),
+                );
+              }, 100);
+            })
+          : Promise.resolve(ok({ ...TREE, blocks: [{ ...CELULAR, lessons: drafts }, RENAL] })),
+      moveLesson: () => {
+        moved = true;
+        return Promise.resolve(ok(true));
+      },
+    });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
+    await user.click(group().getByRole('button', { name: many.all }));
+    await user.click(group().getByRole('button', { name: many.apply }));
+    await waitFor(() => {
+      expect(group().getByRole('status')).toHaveFocus();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: many.group('Celular') })).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Celular' })).toHaveFocus();
+    });
+  });
+
+  it('las flechas de reordenar no se llaman subir, que es subir videos', async () => {
+    open(withTree());
+    await screen.findByRole('button', { name: bulk.buttonFor('Celular') });
+    const named = screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      .filter((name) => name.startsWith('Subir'));
+    expect(named.sort()).toEqual([bulk.buttonFor('Celular'), bulk.buttonFor('Renal')].sort());
+    expect(screen.getByRole('button', { name: text.moveDown('Membrana') })).toBeVisible();
   });
 
   it('con una sola unidad no se ofrece', async () => {
@@ -1478,7 +1716,7 @@ describe('Mover varias clases, a medias', () => {
     act(() => {
       pending[1]?.(ok(true));
     });
-    expect(await screen.findByText(many.done('Renal', ['Membrana', 'Músculo']))).toBeVisible();
+    expect(await group().findByText(many.done('Renal', ['Membrana', 'Músculo']))).toBeVisible();
     expect(screen.getByRole('button', { name: many.buttonFor('Celular') })).toBeEnabled();
   });
 

@@ -661,6 +661,54 @@ describe('runBulkUpload', () => {
       });
     });
 
+    it('si la red se cae al pedir la subida, ya con la clase creada, espera y la vuelve a pedir en esa misma clase', async () => {
+      let uploads = 0;
+      const api = withIds({
+        uploadLessonVideo: () => {
+          uploads += 1;
+          return Promise.resolve(
+            uploads === 1
+              ? { ok: false, reason: 'failed', incomplete: false, unreachable: true }
+              : { ok: true },
+          );
+        },
+      });
+      const waits: number[] = [];
+      const { end, last } = await run(api, {
+        items: [item('a'), item('b')],
+        waitToRetry: (attempt) => {
+          waits.push(attempt);
+          return Promise.resolve(true);
+        },
+      });
+      expect(end).toBe('done');
+      expect(waits).toEqual([0]);
+      // No se crea otra clase. Se vuelve a pedir el video de la misma antes de seguir con la siguiente
+      expect(api.createLesson).toHaveBeenCalledTimes(2);
+      expect(
+        api.uploadLessonVideo.mock.calls.map((call) => (call[0] as { lessonId: string }).lessonId),
+      ).toEqual(['id-a', 'id-a', 'id-b']);
+      expect(last.get('a')).toEqual({ kind: 'done', lessonId: 'id-a' });
+    });
+
+    it('si el servidor contestó con una falla al pedir la subida, no espera la red', async () => {
+      const api = withIds({
+        uploadLessonVideo: () =>
+          Promise.resolve({ ok: false, reason: 'failed', incomplete: false }),
+      });
+      const waits: number[] = [];
+      const { last } = await run(api, {
+        items: [item('a')],
+        waitToRetry: (attempt) => {
+          waits.push(attempt);
+          return Promise.resolve(true);
+        },
+      });
+      expect(waits).toEqual([]);
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
+      expect(last.get('a')).toMatchObject({ kind: 'uploadFailed', kept: false });
+    });
+
     it('cancelar mientras espera la red deja la subida guardada para seguirla', async () => {
       const controller = new AbortController();
       const api = withIds({

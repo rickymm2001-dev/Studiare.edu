@@ -41,8 +41,9 @@ export const acceptOf = (limits: VideoLimits | null): string =>
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
-/** Un tamaño como lo diría una persona, por ejemplo 10 GB o 512 MB */
+/** Un tamaño como lo diría una persona, por ejemplo 10 GB o 512 MB. Uno vacío dice 0 MB y no se redondea a 1 */
 export function sizeLabel(bytes: number): string {
+  if (bytes <= 0) return '0 MB';
   if (bytes >= GB) return `${String(Math.round((bytes / GB) * 10) / 10)} GB`;
   return `${String(Math.max(1, Math.round(bytes / MB)))} MB`;
 }

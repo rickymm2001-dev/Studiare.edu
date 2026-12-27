@@ -113,6 +113,20 @@ describe('lessonTitleOf', () => {
     },
   );
 
+  it('una grabación de Teams copiada por Windows se lee igual que la original', () => {
+    expect(lessonTitleOf('Fisiología-20260116_080312-Grabación de la reunión (1).mp4')).toBe(
+      'Fisiología del 16 de enero de 2026',
+    );
+    expect(lessonTitleOf('Fisiología-20260121_080312-Grabación de la reunión - copia.mp4')).toBe(
+      'Fisiología del 21 de enero de 2026',
+    );
+    expect(lessonTitleOf('Physiology-20261105_180000-Meeting Recording - Copy (2).mp4')).toBe(
+      'Physiology del 5 de noviembre de 2026',
+    );
+    // Sigue marcándose como copia para revisarla
+    expect(looksLikeCopy('Fisiología-20260116_080312-Grabación de la reunión (1).mp4')).toBe(true);
+  });
+
   it('una fecha que no es fecha se queda como venía', () => {
     expect(lessonTitleOf('Curso-20261312_101503.mp4')).toBe('Curso-20261312 101503');
   });
@@ -132,6 +146,23 @@ describe('lessonTitleOf', () => {
     const decomposed = '2. Distribucio\u0301n del agua.mp4';
     expect(lessonTitleOf(decomposed)).toBe('Distribución del agua');
     expect(lessonTitleOf(decomposed)).toHaveLength('Distribución del agua'.length);
+  });
+
+  it('quita una extensión de video repetida, como las que deja Windows con las extensiones ocultas', () => {
+    expect(lessonTitleOf('clase 16.mp4.mp4')).toBe('clase 16');
+    expect(lessonTitleOf('16. Renal.MOV.mp4')).toBe('Renal');
+    // Un punto que es parte del nombre se queda
+    expect(lessonTitleOf('Clase 1.5.mp4')).toBe('Clase 1.5');
+  });
+
+  it('un nombre muy largo se corta sin partir una palabra', () => {
+    // El tope cae a media palabra, en «Distribución»
+    const source = `${'Distribución del agua corporal '.repeat(8)}fin`;
+    const title = lessonTitleOf(`19. ${source}.mp4`);
+    expect(Array.from(title).length).toBeLessThanOrEqual(LESSON_TITLE_MAX);
+    expect(Array.from(title).length).toBeGreaterThan(LESSON_TITLE_MAX * 0.6);
+    expect(source.startsWith(title)).toBe(true);
+    expect(source[title.length]).toBe(' ');
   });
 
   it('respeta el tope de la base, contando caracteres y no unidades de UTF-16', () => {
@@ -214,6 +245,11 @@ describe('qué no se puede subir', () => {
 
   it('si los límites no se pudieron leer, decide el servidor', () => {
     expect(fileProblemOf({ name: 'apuntes.pdf', size: 10 }, null)).toBeNull();
+  });
+
+  it('un archivo vacío, como una descarga que falló, no se sube aunque no se sepan los límites', () => {
+    expect(fileProblemOf({ name: '7. Clase vacía.mp4', size: 0 }, limits)).toBe('empty');
+    expect(fileProblemOf({ name: '7. Clase vacía.mp4', size: 0 }, null)).toBe('empty');
   });
 
   it('un archivo se reconoce por su nombre, su tamaño y su fecha', () => {

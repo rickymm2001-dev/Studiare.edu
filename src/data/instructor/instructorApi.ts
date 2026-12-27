@@ -1127,7 +1127,8 @@ export type VideoFailure = UploadRequestFailure | 'aborted';
  */
 export type VideoResult =
   | { ok: true }
-  | { ok: false; reason: VideoFailure; incomplete: false }
+  /** unreachable es que al pedir la subida no hubo respuesta, como cuando se cae la red. No quedó nada */
+  | { ok: false; reason: VideoFailure; incomplete: false; unreachable?: true }
   /** videoId es el que se firmó para esta subida. Sirve para cancelar esa y no la de otra persona */
   | { ok: false; reason: VideoFailure; incomplete: true; videoId: string };
 
@@ -1167,7 +1168,12 @@ export async function uploadLessonVideo(
   // saber desde aquí es que la respuesta se pierda en el camino después de guardar. Se trata como que no cambió
   if (!target.ok) {
     if (target.reason === 'cannot_resume') forgetUpload(lessonId, part);
-    return { ok: false, reason: target.reason, incomplete: false };
+    return {
+      ok: false,
+      reason: target.reason,
+      incomplete: false,
+      ...(target.unreachable ? { unreachable: true } : {}),
+    };
   }
   const { job, videoId, expiresAt } = target.target;
   let memory: KeptUpload | null = resumed;
