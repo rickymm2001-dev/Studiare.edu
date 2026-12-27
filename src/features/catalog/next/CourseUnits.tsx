@@ -334,6 +334,14 @@ export function CourseUnits({
             className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[4.75px]"
           />
         </div>
+        {lesson.description ? (
+          <p
+            data-lesson-description=""
+            className="m-0 -mt-2.5 pb-3 text-[0.875rem] leading-5 text-fg-muted lg:mt-0 lg:pb-2"
+          >
+            {lesson.description}
+          </p>
+        ) : null}
         <Failure message={failureOf(state)} />
       </li>
     );
@@ -434,6 +442,15 @@ export function CourseUnits({
                     />
                   </div>
                   <Failure message={failureOf(state)} />
+                  {block.description ? (
+                    <p
+                      data-unit-description=""
+                      hidden={!open}
+                      className="m-0 ps-[29.7px] pb-2 text-[0.875rem] leading-5 text-fg-muted"
+                    >
+                      {block.description}
+                    </p>
+                  ) : null}
                   <ol id={panelId} hidden={!open} className="m-0 list-none p-0 ps-[29.7px]">
                     {block.lessons.length === 0 ? (
                       <li className="py-[4.75px] text-fg-muted">{text.unitEmpty}</li>

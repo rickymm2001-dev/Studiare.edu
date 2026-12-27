@@ -281,6 +281,34 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('la descripción de la unidad sale al abrirla y la de cada clase va bajo su título', async () => {
+    const described: StoreCatalog = {
+      subjects: COURSES.subjects.map((subject) => ({
+        ...subject,
+        blocks: subject.blocks.map((block) =>
+          block.id === BIO.unitA
+            ? {
+                ...block,
+                description: 'Qué se ve en la unidad.',
+                lessons: block.lessons.map((lesson) =>
+                  lesson.id === BIO.lesson2
+                    ? { ...lesson, description: 'Qué se ve en la clase dos.' }
+                    : lesson,
+                ),
+              }
+            : block,
+        ),
+      })),
+    };
+    open({ loadCatalog: () => Promise.resolve({ ok: true as const, catalog: described }) });
+    await ready();
+    expect(screen.getByText('Qué se ve en la unidad.')).not.toBeVisible();
+    openUnits('La célula');
+    expect(screen.getByText('Qué se ve en la unidad.')).toBeVisible();
+    expect(within(lessonRow(BIO.lesson2)).getByText('Qué se ve en la clase dos.')).toBeVisible();
+    expect(lessonRow(BIO.lesson3).querySelector('[data-lesson-description]')).toBeNull();
+  });
+
   it('cada unidad se abre y se cierra con su botón, cambia la pista y no cierra las demás', async () => {
     open();
     await ready();
