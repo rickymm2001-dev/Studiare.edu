@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
+import { applyLatestVersion, browserEnvironment } from '@/app/applyLatestVersion';
 import { reportClientError } from '@/app/errorReporter';
 import { activateNewVersionOnly, recoverNow } from '@/app/moduleRecovery';
 import {
@@ -17,6 +18,7 @@ import { ScreenHeader } from './ScreenHeader';
 // explicación y el botón marino (lámina 87 del rediseño de Ricardo, igual que el resultado de la compra)
 export function NotFoundScreen() {
   useWithoutLandingAddress();
+  useNewerVersionMayHaveIt();
   return (
     <section className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col items-center justify-center gap-3 p-4 text-center">
       <title>{t.app.documentTitle(t.notFound.title)}</title>
@@ -32,6 +34,23 @@ export function NotFoundScreen() {
       </Button>
     </section>
   );
+}
+
+// Quien ya había entrado tiene guardada la versión anterior de la app, que no conoce las páginas que se publicaron después
+// (pasó con /resena/noe el 27 de diciembre de 2026). Si hay una versión nueva, se pasa a ella y se recarga, y ahí la
+// página ya existe. Sin versión nueva no hace nada, así que no puede ciclar. Al salir de esta pantalla ya no recarga
+function useNewerVersionMayHaveIt() {
+  useEffect(() => {
+    let mounted = true;
+    void applyLatestVersion({
+      ...browserEnvironment(),
+      onlyNewVersion: true,
+      stillWanted: () => mounted,
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 }
 
 // index.html trae la dirección de la portada en producción, como canonical y como og:url (scripts/site-files.ts). Una

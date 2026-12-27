@@ -137,6 +137,25 @@ describe('NotFoundScreen', () => {
     for (const tag of [...canonicals(), ...ogUrls()]) tag.remove();
   });
 
+  it('pasa sola a la versión nueva si la hay, porque la anterior no conoce las páginas nuevas, y deja de quererlo al salir', () => {
+    applyLatestVersion.mockClear();
+    const { unmount } = render(
+      <MemoryRouter>
+        <NotFoundScreen />
+      </MemoryRouter>,
+    );
+    expect(applyLatestVersion).toHaveBeenCalledTimes(1);
+    const env = applyLatestVersion.mock.calls[0]?.[0] as {
+      onlyNewVersion?: boolean;
+      stillWanted?: () => boolean;
+    };
+    // Solo recarga si una versión nueva toma el control, así una página que de verdad no existe no recarga
+    expect(env.onlyNewVersion).toBe(true);
+    expect(env.stillWanted?.()).toBe(true);
+    unmount();
+    expect(env.stillWanted?.()).toBe(false);
+  });
+
   it('le dice al buscador que no la guarde, desde el head', () => {
     const { unmount } = render(
       <MemoryRouter>
