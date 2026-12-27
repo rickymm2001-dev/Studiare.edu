@@ -1271,6 +1271,10 @@ export const panelsLaneText = {
           ? 'Seguir con la clase que falta'
           : `Seguir con las ${String(count)} clases que faltan`,
       resumes: 'Esta clase ya está creada, así que solo se sigue subiendo su video.',
+      // Al reintentar, la clase que ya estaba y ya no se puede seguir desde aquí
+      resumeGone: 'Esta clase ya no está en la unidad, así que se va a saltar.',
+      resumeNotKept:
+        'Este navegador ya no guarda el video a medias de esta clase, así que se va a saltar. Si no terminaste de subirlo desde la clase, ábrela y súbelo desde ahí.',
       running: (current: number, total: number) =>
         `Va la clase ${String(current)} de ${String(total)}.`,
       now: (title: string, state: string) => `${title}. ${state}`,
@@ -1326,6 +1330,11 @@ export const panelsLaneText = {
         skippedCreated: 'La clase quedó creada, pero sin video, porque la subida se detuvo.',
         kept: 'Ábrela y elige el mismo archivo para seguir donde iba.',
         again: 'Ábrela para subir su video.',
+        // La clase de una tanda anterior cuyo video ya no se siguió, sin tocar lo que tiene
+        notResumedKept:
+          'No se siguió su video, porque este navegador ya no lo guarda a medias. Si no terminaste de subirlo desde la clase, ábrela y súbelo desde ahí.',
+        notResumedGone:
+          'No se siguió su video, porque la clase ya no está en la unidad o ya no puedes editarla.',
       },
       summary: {
         done: (count: number) =>
@@ -1339,6 +1348,10 @@ export const panelsLaneText = {
             : `${String(count)} clases quedaron creadas sin video. Ábrelas desde su renglón para subirlo.`,
         notCreated: (count: number) =>
           count === 1 ? '1 clase no se creó.' : `${String(count)} clases no se crearon.`,
+        notResumed: (count: number) =>
+          count === 1
+            ? 'El video de 1 clase que ya estaba creada no se siguió. El motivo está en su renglón.'
+            : `El video de ${String(count)} clases que ya estaban creadas no se siguió. El motivo está en su renglón.`,
         cancelled: 'Se canceló la subida. Las clases que faltaban no se crearon.',
         stopped: (why: string) =>
           `Se detuvo la subida. ${why} Las clases que faltaban no se crearon.`,

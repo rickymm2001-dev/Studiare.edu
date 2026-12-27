@@ -3,10 +3,10 @@
 // subir por su tamaño o su tipo se marca antes y se salta sin detener a los demás. Tampoco se repite lo que ya se subió:
 // un video que ya se volvió clase desde esta lista, o un nombre que ya tiene una clase de la unidad, se salta. Al terminar,
 // lo que no se creó se puede reintentar con los mismos archivos, y la clase que quedó sin video porque se cortó la red
-// sigue su video en esa misma clase. Mientras sube, salir de la pantalla pregunta con su propio
-// aviso, y si se sale de todos modos la subida en curso queda cortada para seguirla desde el editor de esa clase. Si se
-// corta la conexión a media subida lo dice, para que no parezca trabada. Una copia de otro archivo o dos que empiezan con
-// el mismo número se señalan en su renglón, sin saltarlos
+// sigue su video en esa misma clase, si sigue en la unidad y este navegador todavía guarda esa subida. Mientras sube,
+// salir de la pantalla pregunta con su propio aviso, y si se sale de todos modos la subida en curso queda cortada para
+// seguirla desde el editor de esa clase. Si se corta la conexión a media subida lo dice, para que no parezca trabada. Una
+// copia de otro archivo o dos que empiezan con el mismo número se señalan en su renglón, sin saltarlos
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
@@ -30,6 +30,7 @@ import {
 } from './bulkLessons';
 import {
   createdLesson,
+  resumable,
   retryable,
   runBulkUpload,
   tallyOf,
@@ -59,9 +60,15 @@ type Phase = 'review' | 'running' | 'finished';
 
 /**
  * Por qué un renglón no se va a subir. problem es el tamaño o el tipo, already que ese mismo archivo ya se volvió clase
- * desde esta lista y taken que la unidad ya tiene una clase con ese nombre
+ * desde esta lista y taken que la unidad ya tiene una clase con ese nombre. Al reintentar en la clase que ya estaba, gone
+ * es que esa clase ya no está en la unidad y notKept que este navegador ya no guarda su subida cortada
  */
-type Skip = { kind: 'problem'; problem: FileProblem } | { kind: 'already' } | { kind: 'taken' };
+type Skip =
+  | { kind: 'problem'; problem: FileProblem }
+  | { kind: 'already' }
+  | { kind: 'taken' }
+  | { kind: 'gone' }
+  | { kind: 'notKept' };
 
 /** A dónde va el foco después de que se va el botón que lo tenía */
 type FocusTarget = { kind: 'remove'; index: number } | { kind: 'chooser' | 'cancel' | 'note' };
@@ -101,6 +108,8 @@ function stateText(state: BulkRowState, online: boolean): string {
       return state.lessonId === undefined
         ? states.skipped
         : `${states.skippedCreated} ${state.kept ? states.kept : states.again}`;
+    case 'notResumed':
+      return state.why === 'gone' ? states.notResumedGone : states.notResumedKept;
   }
 }
 
@@ -129,11 +138,13 @@ function endNote(end: BulkEnd, states: readonly BulkRowState[]): EndNote {
     ...(tally.done > 0 ? [copy.summary.done(tally.done), copy.summary.processing] : []),
     ...(tally.withoutVideo > 0 ? [copy.summary.withoutVideo(tally.withoutVideo)] : []),
     ...(tally.notCreated > 0 ? [copy.summary.notCreated(tally.notCreated)] : []),
+    ...(tally.notResumed > 0 ? [copy.summary.notResumed(tally.notResumed)] : []),
   ];
   const failed =
     (end !== 'done' && end !== 'cancelled') ||
     states.some((state) => state.kind === 'createFailed' || state.kind === 'uploadFailed');
-  const tone = failed ? 'error' : end === 'cancelled' ? 'neutral' : 'ok';
+  // La que ya no se siguió no es una falla, pero hay que verla
+  const tone = failed ? 'error' : end === 'cancelled' || tally.notResumed > 0 ? 'neutral' : 'ok';
   return { tone, lines };
 }
 
@@ -164,6 +175,8 @@ function lessonToOpen(state: BulkRowState | undefined): string | null {
   if (state?.kind === 'uploadFailed') return state.lessonId;
   if (state?.kind === 'cancelled') return state.lessonId;
   if (state?.kind === 'skipped') return state.lessonId ?? null;
+  // Para revisar si su video ya está. La que ya no está no se abre
+  if (state?.kind === 'notResumed') return state.why === 'gone' ? null : state.lessonId;
   return null;
 }
 
@@ -288,8 +301,13 @@ export function BulkLessonUpload({
   const skipOf = (row: Row): Skip | null => {
     const problem = fileProblemOf(row.file, limits.value);
     if (problem !== null) return { kind: 'problem', problem };
-    // Ya es clase y su nombre ya está en la unidad. Lo que falta es su video
-    if (row.lessonId !== undefined) return null;
+    // Ya es clase y su nombre ya está en la unidad. Lo que falta es su video, que solo se sigue si la clase sigue en la
+    // unidad y este navegador todavía guarda su subida cortada. Si ya se terminó desde su editor, subirla otra vez
+    // empezaría otra subida y cancelaría la que ya llegó
+    if (row.lessonId !== undefined) {
+      if (!existing.some((lesson) => lesson.id === row.lessonId)) return { kind: 'gone' };
+      return resumable(row.lessonId, row.file) ? null : { kind: 'notKept' };
+    }
     if (createdKeys.has(row.key)) return { kind: 'already' };
     const title = row.title.trim();
     return title !== '' && takenTitles.has(titleKey(title)) ? { kind: 'taken' } : null;
@@ -521,7 +539,13 @@ export function BulkLessonUpload({
                 {skip?.kind === 'taken' ? (
                   <p className="text-sm text-danger">{copy.titleTaken}</p>
                 ) : null}
-                {phase === 'review' && row.lessonId !== undefined ? (
+                {skip?.kind === 'gone' ? (
+                  <p className="text-sm text-danger">{copy.resumeGone}</p>
+                ) : null}
+                {skip?.kind === 'notKept' ? (
+                  <p className="text-sm text-danger">{copy.resumeNotKept}</p>
+                ) : null}
+                {phase === 'review' && skip === null && row.lessonId !== undefined ? (
                   <p className="text-sm">{copy.resumes}</p>
                 ) : null}
                 {phase === 'review' && skip === null && looksLikeCopy(row.file.name) ? (

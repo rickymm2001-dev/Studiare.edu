@@ -5,16 +5,17 @@
 // conexión después de varios intentos. Antes de cada nuevo intento busca la clase en la unidad, porque la petición pudo
 // llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar, y
 // si la red tarda más de lo que la subida espera sola, espera a que regrese igual que al crear y sigue donde iba. Una
-// clase que quedó así sin video se puede volver a intentar después en esa misma clase, sin crear otra. Cancelar corta la
-// subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con el mismo archivo,
-// y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
+// clase que quedó así sin video se puede volver a intentar después en esa misma clase, sin crear otra, mientras este
+// navegador guarde esa subida. Si ya no la guarda o la clase ya no está, se dice en su renglón sin tocarla. Cancelar
+// corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con el
+// mismo archivo, y las que faltan ya no se crean. Cada cambio se avisa por onState para que la pantalla lo muestre
 import type { InstructorApi } from '@/data/instructor/api';
 import type {
   InstructorFailure,
   InstructorResult,
   VideoFailure,
 } from '@/data/instructor/instructorApi';
-import { readKeptUpload } from '@/data/video/uploadMemory';
+import { isSameFile, readKeptUpload } from '@/data/video/uploadMemory';
 import { saneLessonSeconds } from '@/engines/courseFacts';
 import { titleKey } from './bulkLessons';
 import type { ReadVideoDuration } from './videoFileDuration';
@@ -60,7 +61,13 @@ export type BulkRowState =
    * No se creó, porque la tanda se detuvo por una falla que se repetiría. Con lessonId es una clase que ya estaba creada y
    * cuyo video ya no se siguió
    */
-  | { kind: 'skipped'; lessonId?: string; kept?: boolean };
+  | { kind: 'skipped'; lessonId?: string; kept?: boolean }
+  /**
+   * La clase de una tanda anterior cuyo video ya no se siguió, sin tocar lo que tiene. notKept es que este navegador ya no
+   * guarda su subida cortada con ese archivo, por ejemplo porque se terminó desde su editor. Subirlo otra vez empezaría
+   * otra subida, que cancela la que haya. gone es que la clase ya no está o ya no se puede editar
+   */
+  | { kind: 'notResumed'; lessonId: string; why: 'notKept' | 'gone' };
 
 /** Cómo terminó la tanda. done es que llegó al final, aunque alguno haya fallado */
 export type BulkEnd = 'done' | 'cancelled' | CreateStop | UploadStop;
@@ -71,10 +78,19 @@ export interface BulkItem {
   /** Ya revisado, sin espacios en las orillas y sin pasar del tope */
   title: string;
   /**
-   * La clase que ya se creó en una tanda anterior y quedó sin video porque se cortó la red. No se crea otra. Solo se sube
-   * su video, y sigue donde iba si este navegador guardó la subida
+   * La clase que ya se creó en una tanda anterior y quedó sin video porque se cortó la red. No se crea otra. Solo se
+   * sigue su video donde iba, y solo si este navegador todavía guarda esa subida con el mismo archivo (resumable)
    */
   lessonId?: string | undefined;
+}
+
+/**
+ * Si este navegador todavía guarda la subida cortada de esa clase con ese mismo archivo, para seguirla donde iba. Sin
+ * ella, subir el video empezaría otra subida y el servidor cancelaría la que tenga la clase, aunque ya haya terminado
+ */
+export function resumable(lessonId: string, file: File): boolean {
+  const kept = readKeptUpload(lessonId, PART);
+  return kept !== null && isSameFile(kept, file);
 }
 
 /**
@@ -294,7 +310,15 @@ export async function runBulkUpload({
         onCreated();
         continue;
       }
-    } else lessonId = resumed;
+    } else {
+      // Se vuelve a revisar al llegar su turno, porque mientras tanto se pudo terminar desde su editor. Sin la subida
+      // guardada no se sube otra vez, que cancelaría la que ya tiene. Se dice en su renglón y las demás siguen
+      if (!resumable(resumed, item.file)) {
+        onState(item.key, { kind: 'notResumed', lessonId: resumed, why: 'notKept' });
+        continue;
+      }
+      lessonId = resumed;
+    }
     void durationOf(index + 1);
     let percent = 0;
     let retrying = false;
@@ -350,6 +374,10 @@ export async function runBulkUpload({
     if (cancelled() || result.reason === 'aborted') {
       end = 'cancelled';
       onState(item.key, { kind: 'cancelled', lessonId, kept });
+    } else if (resumed !== null && result.reason === 'forbidden') {
+      // La clase de una tanda anterior se borró o se archivó mientras tanto. Es solo de ella y la tanda no se detiene. Si
+      // fuera el permiso sobre el curso, la siguiente clase no se crearía y ahí se detiene con su motivo
+      onState(item.key, { kind: 'notResumed', lessonId, why: 'gone' });
     } else {
       onState(item.key, { kind: 'uploadFailed', lessonId, reason: result.reason, kept });
       if (isUploadStop(result.reason)) end = result.reason;
@@ -378,26 +406,34 @@ export function createdLesson(state: BulkRowState | undefined): string | null {
       return state.lessonId;
     case 'skipped':
       return state.lessonId ?? null;
+    // La que ya no está no se puede abrir
+    case 'notResumed':
+      return state.why === 'gone' ? null : state.lessonId;
     default:
       return null;
   }
 }
 
-/** La cuenta del final. done subió completo, withoutVideo quedó creada sin video y notCreated no se creó por una falla */
+/**
+ * La cuenta del final. done subió completo, withoutVideo quedó creada sin video, notCreated no se creó por una falla y
+ * notResumed es una clase de una tanda anterior cuyo video ya no se siguió
+ */
 export interface BulkTally {
   done: number;
   withoutVideo: number;
   notCreated: number;
+  notResumed: number;
 }
 
 export function tallyOf(states: Iterable<BulkRowState>): BulkTally {
-  const tally: BulkTally = { done: 0, withoutVideo: 0, notCreated: 0 };
+  const tally: BulkTally = { done: 0, withoutVideo: 0, notCreated: 0, notResumed: 0 };
   for (const state of states) {
     if (state.kind === 'done') tally.done += 1;
     else if (state.kind === 'uploadFailed') tally.withoutVideo += 1;
     else if (state.kind === 'cancelled' && state.lessonId !== null) tally.withoutVideo += 1;
     else if (state.kind === 'skipped' && state.lessonId !== undefined) tally.withoutVideo += 1;
     else if (state.kind === 'createFailed') tally.notCreated += 1;
+    else if (state.kind === 'notResumed') tally.notResumed += 1;
   }
   return tally;
 }

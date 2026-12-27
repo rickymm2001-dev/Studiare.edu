@@ -72,6 +72,24 @@ describe('lessonTitleOf', () => {
     );
   });
 
+  it('un tramo con dos o más guiones bajos los usa entre palabras, aunque el nombre traiga espacios o numeración', () => {
+    expect(lessonTitleOf('1. Introduccion_a_la_fisiologia.mp4')).toBe(
+      'Introduccion a la fisiologia',
+    );
+    expect(lessonTitleOf('12. Clase_de_fisiologia.mp4')).toBe('Clase de fisiologia');
+    expect(lessonTitleOf('Repaso_parcial_1 (final).mp4')).toBe('Repaso parcial 1 (final)');
+    // El que va antes de la fecha de Teams cuenta en el tramo. El de adentro de la fecha no
+    expect(
+      lessonTitleOf('5 - Fisiologia_cardiaca_20260112_101503-Grabación de la reunión.mp4'),
+    ).toBe('Fisiologia cardiaca del 12 de enero de 2026');
+    // Con uno solo sigue separando partes, y la numeración no cuenta en el tramo
+    expect(lessonTitleOf('7. F.Celular_Neurotransmisores.mp4')).toBe(
+      'F.Celular. Neurotransmisores',
+    );
+    expect(lessonTitleOf('12_Renal_Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+    expect(lessonTitleOf('Renal__Nefrona y asa.mp4')).toBe('Renal. Nefrona y asa');
+  });
+
   it('el guion bajo pegado al principio de una palabra no separa nada, como en el nombre de un canal de Teams', () => {
     expect(lessonTitleOf('Reunión en _General_-20260112_101503-Grabación de la reunión.mp4')).toBe(
       'Reunión en General del 12 de enero de 2026',

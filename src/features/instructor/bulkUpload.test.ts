@@ -4,7 +4,7 @@
 // jsdom es por el almacenamiento de la pestaña, donde la subida recuerda lo que se cortó, y por el aviso de que volvió la red
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
-import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
+import { forgetUpload, KEEP_UPLOAD } from '@/data/video/uploadMemory';
 import {
   createdLesson,
   retryable,
@@ -26,7 +26,8 @@ const B1 = '22222222-2222-4222-8222-222222222222';
 
 const item = (key: string): BulkItem => ({
   key,
-  file: new File(['x'], `${key}.mp4`, { type: 'video/mp4' }),
+  // La fecha es la que guarda keepCut, para que la subida guardada sea de este mismo archivo
+  file: new File(['x'], `${key}.mp4`, { type: 'video/mp4', lastModified: 5 }),
   title: `Clase ${key}`,
 });
 const ITEMS = [item('a'), item('b'), item('c')];
@@ -165,7 +166,12 @@ describe('runBulkUpload', () => {
     expect(last.get('c')).toEqual({ kind: 'done', lessonId: 'id-Clase c' });
     // La que no se creó no tiene nada que volver a leer
     expect(onCreated).toHaveBeenCalledTimes(2);
-    expect(tallyOf(last.values())).toEqual({ done: 1, withoutVideo: 1, notCreated: 1 });
+    expect(tallyOf(last.values())).toEqual({
+      done: 1,
+      withoutVideo: 1,
+      notCreated: 1,
+      notResumed: 0,
+    });
   });
 
   it('dice si la subida cortada se puede seguir desde la clase', async () => {
@@ -236,7 +242,12 @@ describe('runBulkUpload', () => {
     expect(last.get('b')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
     expect(last.get('c')).toEqual({ kind: 'cancelled', lessonId: null, kept: false });
     expect(onCreated).toHaveBeenCalledTimes(1);
-    expect(tallyOf(last.values())).toEqual({ done: 0, withoutVideo: 1, notCreated: 0 });
+    expect(tallyOf(last.values())).toEqual({
+      done: 0,
+      withoutVideo: 1,
+      notCreated: 0,
+      notResumed: 0,
+    });
   });
 
   it('cancelar mientras se lee la duración no espera a que termine ni crea la clase', async () => {
@@ -540,14 +551,14 @@ describe('runBulkUpload', () => {
   });
 
   describe('cuando la red tarda más de lo que el video espera solo', () => {
-    /** Lo que guarda la subida de verdad cuando se corta por la red, para seguirla donde iba */
-    const keepCut = (lessonId: string) => {
+    /** Lo que guarda la subida de verdad cuando se corta por la red, para seguirla donde iba. Por omisión, del archivo a */
+    const keepCut = (lessonId: string, name = 'a.mp4') => {
       localStorage.setItem(
         `studiare.videoUpload.v1.${lessonId}.1`,
         JSON.stringify({
           job: 'J1',
           uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
-          name: 'a.mp4',
+          name,
           size: 1,
           lastModified: 5,
           sent: 0,
@@ -688,6 +699,75 @@ describe('runBulkUpload', () => {
       expect(onCreated).toHaveBeenCalledTimes(1);
     });
 
+    it('al reintentar, si ya no guarda la subida de esa clase, no sube otra vez su video y las demás siguen', async () => {
+      // La b guarda la suya. La a se terminó desde su editor mientras la tanda subía la b, así que se revisa al llegar
+      // su turno y no al empezar
+      keepCut('id-a');
+      keepCut('id-c', 'c.mp4');
+      const api = withIds({
+        uploadLessonVideo: (input: { lessonId: string }) => {
+          if (input.lessonId === 'id-b') forgetUpload('id-a', 1);
+          return Promise.resolve({ ok: true });
+        },
+      });
+      const { end, last } = await run(api, {
+        items: [item('b'), { ...item('a'), lessonId: 'id-a' }, { ...item('c'), lessonId: 'id-c' }],
+        knownLessons: ['id-a', 'id-c'],
+      });
+      expect(end).toBe('done');
+      // Otra subida de la a cancelaría en el servidor la que ya terminó desde el editor
+      expect(api.uploadLessonVideo.mock.calls.map((call): unknown => call[0])).toEqual([
+        expect.objectContaining({ lessonId: 'id-b' }),
+        expect.objectContaining({ lessonId: 'id-c' }),
+      ]);
+      const state = last.get('a');
+      expect(state).toEqual({ kind: 'notResumed', lessonId: 'id-a', why: 'notKept' });
+      expect(retryable(state)).toBe(false);
+      // Se puede abrir para revisar su video
+      expect(createdLesson(state)).toBe('id-a');
+      expect(last.get('c')).toEqual({ kind: 'done', lessonId: 'id-c' });
+      expect(tallyOf(last.values())).toEqual({
+        done: 2,
+        withoutVideo: 0,
+        notCreated: 0,
+        notResumed: 1,
+      });
+    });
+
+    it('si la subida guardada es de otro archivo, tampoco sube este en esa clase', async () => {
+      keepCut('id-a', 'otro.mp4');
+      const api = withIds();
+      const { last } = await run(api, {
+        items: [{ ...item('a'), lessonId: 'id-a' }],
+        knownLessons: ['id-a'],
+      });
+      expect(api.uploadLessonVideo).not.toHaveBeenCalled();
+      expect(last.get('a')).toEqual({ kind: 'notResumed', lessonId: 'id-a', why: 'notKept' });
+    });
+
+    it('la clase que ya estaba y se borró mientras tanto no detiene la tanda ni dice que falta el permiso', async () => {
+      keepCut('id-a');
+      const api = withIds({
+        uploadLessonVideo: (input: { lessonId: string }) =>
+          Promise.resolve(
+            input.lessonId === 'id-a'
+              ? { ok: false, reason: 'forbidden', incomplete: false }
+              : { ok: true },
+          ),
+      });
+      const { end, last } = await run(api, {
+        items: [{ ...item('a'), lessonId: 'id-a' }, item('b')],
+        knownLessons: ['id-a'],
+      });
+      expect(end).toBe('done');
+      expect(api.createLesson.mock.calls).toEqual([[B1, 'Clase b', '', null]]);
+      const state = last.get('a');
+      expect(state).toEqual({ kind: 'notResumed', lessonId: 'id-a', why: 'gone' });
+      // Ya no está, así que no se ofrece abrirla
+      expect(createdLesson(state)).toBeNull();
+      expect(last.get('b')).toEqual({ kind: 'done', lessonId: 'id-b' });
+    });
+
     it('la clase que ya estaba y no se alcanzó a seguir dice que quedó creada sin video', async () => {
       keepCut('id-b');
       const api = withIds({
@@ -702,7 +782,12 @@ describe('runBulkUpload', () => {
       const state = last.get('b');
       expect(state).toEqual({ kind: 'skipped', lessonId: 'id-b', kept: true });
       expect(createdLesson(state)).toBe('id-b');
-      expect(tallyOf(last.values())).toEqual({ done: 0, withoutVideo: 2, notCreated: 0 });
+      expect(tallyOf(last.values())).toEqual({
+        done: 0,
+        withoutVideo: 2,
+        notCreated: 0,
+        notResumed: 0,
+      });
     });
   });
 });

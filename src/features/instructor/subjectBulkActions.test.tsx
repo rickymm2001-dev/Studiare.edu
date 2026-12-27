@@ -17,7 +17,7 @@ import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { InstructorApi } from '@/data/instructor/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
-import { keepUpload } from '@/data/video/uploadMemory';
+import { forgetUpload, keepUpload } from '@/data/video/uploadMemory';
 import { sizeLabel, typesLabel } from '@/data/video/videoLimits';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { BulkLessonUpload } from './BulkLessonUpload';
@@ -1160,6 +1160,114 @@ describe('Subir varias clases sin conexión', () => {
     expect(api.uploadLessonVideo).toHaveBeenLastCalledWith(
       expect.objectContaining({ lessonId: NEW, part: 1 }),
     );
+  });
+});
+
+describe('reintentar en la clase que ya estaba', () => {
+  /**
+   * Una tanda donde el video de «1. Nefrona» se corta por la red y queda guardado, y «2. Riñón» no se crea. Después todo
+   * sale bien
+   */
+  function firstRun() {
+    let creates = 0;
+    let uploads = 0;
+    const api = withTree({
+      createLesson: () => {
+        creates += 1;
+        return Promise.resolve(creates === 1 ? ok(NEW) : creates === 2 ? fail('unknown') : ok(L1));
+      },
+      uploadLessonVideo: (input: { lessonId: string; file: File }) => {
+        uploads += 1;
+        if (uploads > 1) return Promise.resolve({ ok: true });
+        keepUpload(input.lessonId, 1, {
+          job: 'job-1',
+          uploadUrl: 'https://video.bunnycdn.com/tusupload/abc',
+          name: input.file.name,
+          size: input.file.size,
+          lastModified: input.file.lastModified,
+          sent: 5,
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+        return Promise.resolve({ ok: false, reason: 'failed', incomplete: true, videoId: 'V1' });
+      },
+    });
+    const props = {
+      api,
+      subjectId: S1,
+      blockId: B1,
+      blockTitle: 'Celular',
+      onSettled: vi.fn(),
+      onRunning: vi.fn(),
+      onActive: vi.fn(),
+      onUploaded: vi.fn(),
+      onOpenLesson: vi.fn(),
+      readDuration: () => Promise.resolve(null),
+      waitToRetry: () => Promise.resolve(false),
+    };
+    return { api, props };
+  }
+
+  async function runFirst(
+    user: ReturnType<typeof userEvent.setup>,
+    props: ReturnType<typeof firstRun>['props'],
+    files: File[],
+  ) {
+    const view = render(<BulkLessonUpload {...props} existing={[]} />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(text.lesson.videoLimits(sizeLabel(LIMITS.maxBytes), typesLabel(LIMITS))),
+      ).toBeVisible();
+    });
+    choose(files);
+    await user.click(screen.getByRole('button', { name: bulk.start(files.length) }));
+    expect(
+      await screen.findByText(
+        `${bulk.states.uploadFailed(text.lesson.videoFailed.failed)} ${bulk.states.kept}`,
+      ),
+    ).toBeVisible();
+    return view;
+  }
+
+  it('si el video ya se terminó desde el editor de la clase, no se sube otra vez', async () => {
+    const { api, props } = firstRun();
+    const user = userEvent.setup();
+    const { rerender } = await runFirst(user, props, [video('1. Nefrona.mp4')]);
+    // Se abrió la clase, se eligió el mismo archivo y terminó desde ahí. El curso se volvió a leer
+    forgetUpload(NEW, 1);
+    rerender(<BulkLessonUpload {...props} existing={[{ id: NEW, title: 'Nefrona' }]} />);
+    await user.click(screen.getByRole('button', { name: bulk.retry(1) }));
+    // Se salta con su motivo y no queda nada que empezar
+    expect(screen.getByText(bulk.resumeNotKept)).toBeVisible();
+    expect(screen.queryByText(bulk.resumes)).toBeNull();
+    expect(screen.getByText(bulk.rejectedCount(1))).toBeVisible();
+    expect(screen.queryByRole('button', { name: bulk.startResume(1) })).toBeNull();
+    expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la clase se borró antes de reintentar, se salta y las demás se crean sin detener la tanda', async () => {
+    const { api, props } = firstRun();
+    const user = userEvent.setup();
+    const { rerender } = await runFirst(user, props, [
+      video('1. Nefrona.mp4'),
+      video('2. Riñón.mp4'),
+    ]);
+    // Se borró la clase Nefrona desde su renglón y el curso se volvió a leer sin ella
+    rerender(<BulkLessonUpload {...props} existing={[]} />);
+    await user.click(screen.getByRole('button', { name: bulk.retry(2) }));
+    expect(screen.getByText(bulk.resumeGone)).toBeVisible();
+    // Solo queda la que no se creó, así que empezar es crearla
+    await user.click(screen.getByRole('button', { name: bulk.start(1) }));
+    expect(await screen.findByText(bulk.summary.done(1), { exact: false })).toBeVisible();
+    expect(api.createLesson).toHaveBeenCalledTimes(3);
+    expect(api.createLesson).toHaveBeenLastCalledWith(B1, 'Riñón', '', null);
+    // La clase borrada no se vuelve a intentar
+    expect(api.uploadLessonVideo).toHaveBeenCalledTimes(2);
+    expect(api.uploadLessonVideo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lessonId: L1, part: 1 }),
+    );
+    expect(
+      screen.queryByText(bulk.summary.stopped(text.lesson.videoFailed.forbidden), { exact: false }),
+    ).toBeNull();
   });
 });
 

@@ -83,6 +83,23 @@ function tidy(raw: string, spaced: boolean): string {
   return parted.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Los guiones bajos seguidos que separan algo en el nombre. No cuenta el de adentro de la fecha de Teams (20260112_101503),
+ * que es parte de la fecha
+ */
+const UNDERSCORES = /(?<!\d{8})_+|_+(?!\d{6}(?:$|[\s_-]))/gu;
+
+/**
+ * Un tramo sin espacios con dos o más guiones bajos, como «Introduccion_a_la_fisiologia», los usa para separar palabras, y
+ * cada uno vale un espacio. Así no se parte en «Introduccion. A. La. Fisiologia» aunque el resto del nombre traiga
+ * espacios. Con uno solo, como «F.Celular_Neurotransmisores» o «1_clasificación», lo decide tidy
+ */
+function wordRuns(value: string): string {
+  return value.replace(/\S+/gu, (run) =>
+    (run.match(UNDERSCORES)?.length ?? 0) >= 2 ? run.replace(UNDERSCORES, ' ') : run,
+  );
+}
+
 /** Corta a max caracteres como los cuenta la base (char_length), no en unidades de UTF-16 */
 function clip(value: string, max: number): string {
   const chars = Array.from(value);
@@ -91,9 +108,9 @@ function clip(value: string, max: number): string {
 
 /**
  * El nombre de clase que se propone para un archivo. Sin la extensión, sin la numeración del principio, con los guiones
- * bajos como dice tidy y con lo que Teams agrega a una grabación en palabras (fromTeams). Lo demás se queda como venía,
- * también «Clase 1» o un prefijo como «F. Celular», porque el instructor lo edita antes de empezar. Si quitar la
- * numeración lo deja vacío, se queda con ella. Vacío solo si el nombre no trae nada que sirva
+ * bajos como dicen wordRuns y tidy, y con lo que Teams agrega a una grabación en palabras (fromTeams). Lo demás se queda
+ * como venía, también «Clase 1» o un prefijo como «F. Celular», porque el instructor lo edita antes de empezar. Si quitar
+ * la numeración lo deja vacío, se queda con ella. Vacío solo si el nombre no trae nada que sirva
  */
 export function lessonTitleOf(fileName: string): string {
   // Un nombre que viene de una Mac puede traer los acentos partidos en dos caracteres
@@ -101,7 +118,9 @@ export function lessonTitleOf(fileName: string): string {
   // Con su numeración, para que «7. F.Celular_Neurotransmisores» cuente igual que «3. F.Celular_Homeostasis y
   // transporte», y sin lo que agrega Teams, que trae sus propios espacios
   const spaced = /\s/u.test(raw.replace(TEAMS_SUFFIX, '').replace(TEAMS_STAMP, ''));
-  const base = fromTeams(raw);
+  // La numeración no cuenta en el tramo, para que «12_Renal_Nefrona y asa» quede igual que «12. Renal_Nefrona y asa»
+  const numbering = NUMBERING.exec(raw)?.[0] ?? '';
+  const base = fromTeams(numbering + wordRuns(raw.slice(numbering.length)));
   const title = tidy(base.replace(NUMBERING, ''), spaced) || tidy(base, spaced);
   return clip(title, LESSON_TITLE_MAX);
 }
