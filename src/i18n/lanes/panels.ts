@@ -1154,8 +1154,9 @@ export const panelsLaneText = {
       lessonMoved: (unit: string) => `La clase pasó a ${unit} y quedó al final.`,
       // Para el administrador, que sí cambia de unidad lo publicado. Quien compró una unidad ve sus clases, así que se
       // confirma antes. Quien compró el curso completo o la clase sola no nota el cambio, salvo que la unidad de destino
-      // no esté publicada (toUnseen), porque entonces nadie ve esas clases. emptied es el estado de la unidad de donde
-      // salen si se queda sin ninguna clase que vean los alumnos
+      // no esté publicada (toUnseen), porque entonces nadie ve esas clases. emptied es cómo queda la unidad de donde salen
+      // si se queda sin ninguna clase que vean los alumnos. published es que sigue a la venta, porque ella y su curso están
+      // publicados, y hidden que ya no se vende pero quien la compró la sigue viendo
       publishedConfirm: (
         count: number,
         from: string,
@@ -1321,15 +1322,16 @@ export const panelsLaneText = {
       now: (title: string, state: string) => `${title}. ${state}`,
       keepOpen:
         'Deja esta página abierta hasta que terminen todas. Si la cierras o te vas a otra sección, el video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
-      // Salir a media subida. Dice lo que de verdad se pierde, que no es algo escrito
+      // Salir a media subida. Dice lo que de verdad se pierde, que no es algo escrito. Para seguir pide solo el que iba a
+      // medias y los que faltan, porque uno que ya subió y al que se le cambió el nombre no se reconoce y se crearía otra vez
       leaveRunning: (remaining: number) => ({
         title: 'Se están subiendo tus clases',
         body:
           remaining === 0
             ? 'Si sales ahora, el video que va a medias se corta. Lo puedes seguir después desde su clase con el mismo archivo.'
             : remaining === 1
-              ? 'Si sales ahora, el video que va a medias se corta y la clase que falta no se crea. Para seguir después, vuelve a elegir los mismos videos aquí. El que iba a medias sigue donde iba y se crea la que falta.'
-              : `Si sales ahora, el video que va a medias se corta y las ${String(remaining)} clases que faltan no se crean. Para seguir después, vuelve a elegir los mismos videos aquí. El que iba a medias sigue donde iba y se crean las que faltan.`,
+              ? 'Si sales ahora, el video que va a medias se corta y la clase que falta no se crea. Para seguir después, vuelve a elegir aquí solo el video que iba a medias y el que falta. El que iba a medias sigue donde iba, en su misma clase.'
+              : `Si sales ahora, el video que va a medias se corta y las ${String(remaining)} clases que faltan no se crean. Para seguir después, vuelve a elegir aquí solo el video que iba a medias y los que faltan. El que iba a medias sigue donde iba, en su misma clase.`,
         stay: 'Quedarme',
         leave: 'Salir y detener la subida',
       }),

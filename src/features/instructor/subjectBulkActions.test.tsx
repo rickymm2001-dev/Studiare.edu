@@ -530,9 +530,27 @@ describe('Subir varias clases', () => {
     expect(await screen.findByText(bulk.summary.done(2), { exact: false })).toBeVisible();
     expect(api.createLesson.mock.calls.map((call): unknown => call[1])).toEqual(['Riñón']);
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ lessonId: L1, file: half });
-    // El aviso al salir a media subida dice cómo seguir después
-    expect(bulk.leaveRunning(2).body).toContain('vuelve a elegir los mismos videos aquí');
-    expect(bulk.leaveRunning(1).body).toContain('vuelve a elegir los mismos videos aquí');
+  });
+
+  it('el aviso al salir pide volver a elegir solo el que iba a medias y los que faltan, porque uno que ya subió con otro nombre se crearía otra vez', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    await openBulk(user);
+    // Músculo ya subió desde una lista anterior, donde se le cambió el nombre que proponía su archivo. Elegir ese archivo
+    // otra vez no lo reconoce y crearía otra clase con su video
+    choose([video('4. Contracción muscular.mp4')]);
+    expect(screen.getByRole('textbox', { name: bulk.rowLabel(1) })).toHaveValue(
+      'Contracción muscular',
+    );
+    expect(screen.queryByText(bulk.titleTaken)).toBeNull();
+    expect(screen.getByRole('button', { name: bulk.start(1) })).toBeEnabled();
+    // Por eso el aviso no pide volver a elegir los mismos videos
+    for (const remaining of [1, 2]) {
+      const said = bulk.leaveRunning(remaining).body;
+      expect(said).toContain('vuelve a elegir aquí solo el video que iba a medias');
+      expect(said).not.toContain('los mismos videos');
+      expect(said).not.toContain(':');
+    }
   });
 
   it('dos renglones con el mismo nombre de clase se señalan, aunque no empiecen con el mismo número', async () => {
@@ -1197,6 +1215,25 @@ describe('Mover varias clases', () => {
     expect(said.body).toContain('nadie la ve');
     expect(said.body).not.toContain('no nota el cambio');
     expect(said.body).not.toContain('sigue publicada');
+  });
+
+  it('con el curso escondido la unidad que se vacía ya no se vende, y la confirmación no dice que sigue a la venta', async () => {
+    usePreferences.setState({ role: 'admin' });
+    const hiddenCourse = { ...TREE, status: 'hidden' };
+    const api = withTree({ getSubject: () => Promise.resolve(ok(hiddenCourse)) });
+    const user = userEvent.setup();
+    open(api);
+    await user.click(await screen.findByRole('button', { name: many.buttonFor('Celular') }));
+    // Potencial de acción es la única de Celular que ven los alumnos
+    await user.click(pick('Potencial de acción'));
+    await user.click(group().getByRole('button', { name: many.apply }));
+    const said = text.move.publishedConfirm(1, 'Celular', 'Renal', { emptied: 'hidden' });
+    const dialog = screen.getByRole('alertdialog', { name: said.title });
+    expect(within(dialog).getByText(said.body)).toBeVisible();
+    expect(said.body).toContain('la va a ver vacía');
+    expect(said.body).not.toContain('a la venta');
+    // El editor tampoco dice que se vende
+    expect(screen.queryByText(text.subject.unitOnSaleEmpty)).toBeNull();
   });
 
   it('una unidad publicada sin clases publicadas avisa que se sigue vendiendo', async () => {

@@ -5,7 +5,8 @@
 // conexión después de varios intentos. Antes de cada nuevo intento busca la clase en la unidad, porque la petición pudo
 // llegar y solo perderse la respuesta, y así no la crea dos veces. Si el video se corta, avisa que se vuelve a intentar, y
 // si la red tarda más de lo que la subida espera sola, espera a que regrese igual que al crear y sigue donde iba. Si la
-// red se cae al pedir la subida del video, antes de mandar nada, también espera y la vuelve a pedir en esa clase. Una
+// red se cae al pedir la subida del video, antes de mandar nada, también espera y la vuelve a pedir en esa clase, y si
+// sigue sin respuesta después de varios intentos se detiene igual que al crear. Una
 // clase que quedó así sin video se puede volver a intentar después en esa misma clase, sin crear otra, mientras este
 // navegador guarde esa subida. Si ya no la guarda o la clase ya no está, se dice en su renglón sin tocarla. Cancelar
 // corta la subida en curso como al salir de la pantalla, así que se puede seguir desde el editor de esa clase con el
@@ -386,6 +387,9 @@ export async function runBulkUpload({
     } else {
       onState(item.key, { kind: 'uploadFailed', lessonId, reason: result.reason, kept });
       if (isUploadStop(result.reason)) end = result.reason;
+      // Sin respuesta al pedir la subida aun después de esperar la red varias veces. Con las demás pasaría lo mismo, así
+      // que la tanda se detiene como al crear una clase, en vez de crear las que faltan sin video
+      else if (!result.incomplete && result.unreachable === true) end = 'network';
     }
   }
   return end;

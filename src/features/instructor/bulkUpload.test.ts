@@ -709,6 +709,35 @@ describe('runBulkUpload', () => {
       expect(last.get('a')).toMatchObject({ kind: 'uploadFailed', kept: false });
     });
 
+    it('si al pedir la subida sigue sin respuesta después de esperar varias veces, se detiene como al crear', async () => {
+      const api = withIds({
+        uploadLessonVideo: () =>
+          Promise.resolve({ ok: false, reason: 'failed', incomplete: false, unreachable: true }),
+      });
+      const waits: number[] = [];
+      const { end, last } = await run(api, {
+        items: [item('a'), item('b'), item('c')],
+        waitToRetry: (attempt) => {
+          waits.push(attempt);
+          return Promise.resolve(attempt < 2);
+        },
+      });
+      expect(end).toBe('network');
+      expect(waits).toEqual([0, 1, 2]);
+      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(3);
+      // Solo queda la primera sin video. Las demás no se crean y se pueden reintentar después
+      expect(api.createLesson).toHaveBeenCalledTimes(1);
+      expect(last.get('a')).toEqual({
+        kind: 'uploadFailed',
+        lessonId: 'id-a',
+        reason: 'failed',
+        kept: false,
+      });
+      expect(last.get('b')).toEqual({ kind: 'skipped' });
+      expect(last.get('c')).toEqual({ kind: 'skipped' });
+      expect(retryable(last.get('b'))).toBe(true);
+    });
+
     it('cancelar mientras espera la red deja la subida guardada para seguirla', async () => {
       const controller = new AbortController();
       const api = withIds({

@@ -766,14 +766,17 @@ function BlockItem({
   }, [selecting, moveId]);
   // Para el administrador, lo elegido que ya ven los alumnos pide confirmar antes de moverlo. La confirmación dice si
   // la unidad de destino no está publicada, porque entonces nadie las ve, y si la de origen se queda sin clases que vean
-  // los alumnos, porque se sigue vendiendo
+  // los alumnos. Si se sigue vendiendo lo dice así, y solo se vende si el curso también está publicado. Si no, quien la
+  // compró la ve vacía, igual que una escondida
   const confirmFor = (moving: readonly TreeLesson[]) => {
     const seen = moving.filter(seenByStudents).length;
     if (seen === 0) return null;
     const staying = block.lessons.filter((lesson) => !moving.includes(lesson));
     const emptied =
       (block.status === 'published' || block.status === 'hidden') && !staying.some(seenByStudents)
-        ? block.status
+        ? block.status === 'published' && courseOnSale
+          ? 'published'
+          : 'hidden'
         : null;
     return (to: MoveUnit): MoveConfirm =>
       text.move.publishedConfirm(seen, block.title, to.title, {
