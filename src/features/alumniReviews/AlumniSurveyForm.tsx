@@ -1,6 +1,7 @@
 // La encuesta de exalumnos. Sin cuenta, en una sola pantalla y en el orden que pidió Ricardo: nombre, correo opcional,
 // quién dio clase, materias, estrellas, reseña y, antes de enviar, si le interesa Investigación, solo Sí o No. La de un
-// solo tutor (teacher, hoy Noé) no pregunta quién dio la clase y manda su clave. Con Sí el
+// solo tutor (teacher, hoy Noé) no pregunta quién dio la clase ni las materias. Manda su clave y todas sus materias, que
+// la pantalla ya filtró (hoy solo Fisiología Médica, pedido de Ricardo del 27 de diciembre de 2026). Con Sí el
 // correo deja de ser opcional y se pide ahí mismo si faltaba. Valida con las reglas de la base (alumniForm.ts), asocia
 // cada error a su pregunta, lleva el foco al primero y deshabilita el botón mientras envía
 import { useId, useRef, useState, type ReactNode, type Ref, type SyntheticEvent } from 'react';
@@ -120,7 +121,7 @@ export interface AlumniSurveyFormProps {
   options: AlumniOptions;
   submit: AlumniReviewsApi['submit'];
   onDone: (done: { name: string; research: ResearchOutcome }) => void;
-  /** La encuesta de un solo tutor. Sin pregunta de quién dio la clase */
+  /** La encuesta de un solo tutor. Sin preguntas de quién dio la clase ni de materias */
   teacher?: SurveyTeacher | undefined;
 }
 
@@ -154,11 +155,13 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
 
   const researchAsked = options.researchOpen;
   const offer = options.researchDiscountPct > 0;
+  // Con tutor, sus materias van todas. options ya trae solo las suyas
+  const chosenSubjects = teacher ? options.subjects.map((subject) => subject.id) : subjectIds;
   const values = {
     name,
     email,
     teachers,
-    subjectIds,
+    subjectIds: chosenSubjects,
     rating,
     body,
     research,
@@ -203,7 +206,7 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
         ? [teacher]
         : GENERAL_SURVEY_TEACHERS.filter((general) => teachers.includes(general)),
       subjectIds: options.subjects
-        .filter((subject) => subjectIds.includes(subject.id))
+        .filter((subject) => chosenSubjects.includes(subject.id))
         .map((subject) => subject.id),
       rating,
       body: body.trim(),
@@ -274,25 +277,27 @@ export function AlumniSurveyForm({ options, submit, onDone, teacher }: AlumniSur
           </div>
         </Question>
       )}
-      <Question legend={words.subjects} hint={words.subjectsHint} error={errorText('subjects')}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {options.subjects.map((subject, index) => (
-            <Choice
-              key={subject.id}
-              type="checkbox"
-              name="subjects"
-              value={subject.id}
-              label={subject.title}
-              checked={subjectIds.includes(subject.id)}
-              invalid={errors.subjects !== undefined}
-              inputRef={index === 0 ? subjectsRef : undefined}
-              onChange={(on) => {
-                setSubjectIds(toggle(subjectIds, subject.id, on));
-              }}
-            />
-          ))}
-        </div>
-      </Question>
+      {teacher ? null : (
+        <Question legend={text.subjects} hint={text.subjectsHint} error={errorText('subjects')}>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {options.subjects.map((subject, index) => (
+              <Choice
+                key={subject.id}
+                type="checkbox"
+                name="subjects"
+                value={subject.id}
+                label={subject.title}
+                checked={subjectIds.includes(subject.id)}
+                invalid={errors.subjects !== undefined}
+                inputRef={index === 0 ? subjectsRef : undefined}
+                onChange={(on) => {
+                  setSubjectIds(toggle(subjectIds, subject.id, on));
+                }}
+              />
+            ))}
+          </div>
+        </Question>
+      )}
       <Question role="radiogroup" legend={words.rating} error={errorText('rating')}>
         <StarPicker
           name={`${groupName}-estrellas`}

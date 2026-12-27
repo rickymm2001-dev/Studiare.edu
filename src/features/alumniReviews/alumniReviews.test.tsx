@@ -182,7 +182,7 @@ describe('la encuesta de Noé', () => {
     await screen.findByRole('heading', { level: 1 });
   }
 
-  it('ofrece solo sus cursos, no pregunta quién dio la clase y manda su clave con Investigación', async () => {
+  it('no pregunta quién dio la clase ni las materias, y manda su clave y su materia con Investigación', async () => {
     const user = userEvent.setup();
     const submit = vi
       .fn<AlumniReviewsApi['submit']>()
@@ -191,15 +191,12 @@ describe('la encuesta de Noé', () => {
     expect(screen.getByRole('heading', { level: 1, name: noe.title })).toBeVisible();
     expect(screen.getByText(noe.noticeTitle)).toBeVisible();
     expect(screen.queryByRole('group', { name: form.teachers })).toBeNull();
-    const courses = within(screen.getByRole('group', { name: noe.subjects })).getAllByRole(
-      'checkbox',
-    );
-    expect(courses.map((box) => box.closest('label')?.textContent)).toEqual(['Fisiología Médica']);
+    expect(screen.queryByRole('group', { name: form.subjects })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Fisiología Médica' })).toBeNull();
     expect(screen.getByRole('radiogroup', { name: noe.rating })).toBeVisible();
     expect(screen.getByText(form.researchOffer(15))).toBeVisible();
 
     await user.type(screen.getByLabelText(form.name), 'Luis Gómez');
-    await user.click(screen.getByRole('checkbox', { name: 'Fisiología Médica' }));
     await user.click(screen.getByRole('radio', { name: text.rating(5) }));
     await user.type(screen.getByLabelText(form.body), 'Explica clarísimo y con calma');
     await user.click(screen.getByRole('radio', { name: form.researchYes }));
@@ -223,6 +220,38 @@ describe('la encuesta de Noé', () => {
     ).toBeVisible();
     expect(screen.getByText(noe.doneBody)).toBeVisible();
     expect(screen.getByText(text.done.researchOffer)).toBeVisible();
+  });
+
+  it('si Noé tiene varias materias la reseña va a todas, sin preguntar', async () => {
+    const user = userEvent.setup();
+    const submit = vi
+      .fn<AlumniReviewsApi['submit']>()
+      .mockResolvedValue({ ok: true, research: 'none' });
+    const second = {
+      id: '99999999-0000-4000-8000-000000000009',
+      title: 'Fisiopatología',
+      teacher: 'noe_ceballos' as const,
+    };
+    await openNoe(
+      {
+        ...ALUMNI_DEMO_OPTIONS,
+        researchOpen: false,
+        subjects: [...ALUMNI_DEMO_OPTIONS.subjects, second],
+      },
+      submit,
+    );
+    expect(screen.queryByRole('group', { name: form.subjects })).toBeNull();
+    await user.type(screen.getByLabelText(form.name), 'Ana Ruiz');
+    await user.click(screen.getByRole('radio', { name: text.rating(4) }));
+    await user.type(screen.getByLabelText(form.body), 'Muy buenas clases de Noé');
+    await user.click(screen.getByRole('checkbox', { name: form.consent }));
+    await user.click(screen.getByRole('button', { name: form.submit }));
+    const noeIds = ALUMNI_DEMO_OPTIONS.subjects
+      .filter((item) => item.teacher === 'noe_ceballos')
+      .map((item) => item.id);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.mock.calls[0]?.[0].subjectIds).toEqual([...noeIds, second.id]);
+    expect(submit.mock.calls[0]?.[0].research).toBe(false);
   });
 
   it('sin cursos de Noé dice que está cerrada, y la general no ofrece los suyos', async () => {

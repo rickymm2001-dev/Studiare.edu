@@ -17,8 +17,6 @@ export interface SurveyWording {
   title: string;
   lead: string;
   formTitle: string;
-  subjects: string;
-  subjectsHint: string;
   rating: string;
   bodyPlaceholder: string;
   doneBody: string;
@@ -159,7 +157,10 @@ export const alumniLaneText = {
       unknown: 'No pudimos completar la acción. Inténtalo de nuevo.',
     } satisfies Record<AlumniAdminFailure, string>,
   },
-  /** La encuesta de un solo tutor (/resena/noe). No pregunta quién dio la clase. Lo demás sale como en la general */
+  /**
+   * La encuesta de un solo tutor (/resena/noe). No pregunta quién dio la clase ni qué materias tomó, la reseña va a sus
+   * materias (hoy Fisiología Médica, pedido de Ricardo del 27 de diciembre de 2026). Lo demás sale como en la general
+   */
   teacherSurvey: {
     noe_ceballos: {
       documentTitle: 'Tu reseña de las clases de Noé',
@@ -168,8 +169,6 @@ export const alumniLaneText = {
       title: '¿Cómo te fue en las clases de Noé?',
       lead: 'Toma un minuto y no necesitas cuenta.',
       formTitle: 'Encuesta de alumnos de Noé',
-      subjects: '¿Qué materias tomaste con Noé?',
-      subjectsHint: 'Marca todas las que apliquen. Tu reseña saldrá en cada una.',
       rating: '¿Cuántas estrellas le das a las clases de Noé?',
       bodyPlaceholder: 'Qué te gustó de sus clases y en qué te ayudaron',
       doneBody:
@@ -201,8 +200,6 @@ export function surveyWording(teacher?: SurveyTeacher): SurveyWording {
     title: page.title,
     lead: page.lead,
     formTitle: form.title,
-    subjects: form.subjects,
-    subjectsHint: form.subjectsHint,
     rating: form.rating,
     bodyPlaceholder: form.bodyPlaceholder,
     doneBody: done.body,

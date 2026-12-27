@@ -19,7 +19,7 @@ Pedido de Ricardo del 27 de diciembre de 2026, migración `20270211000001_alumni
 
 - `/resena/noe` es la misma encuesta, solo para quien tomó clase con Noé Ceballos
 - No pregunta quién dio la clase. La reseña se guarda con `noe_ceballos`
-- Ofrece solo los cursos de Noé, los de su cuenta de instructor. Hoy es Fisiología Médica. Un curso nuevo suyo, publicado u oculto, sale solo
+- No pregunta qué materias tomó. La reseña va a todos los cursos de su cuenta de instructor, que hoy son solo Fisiología Médica (pedido de Ricardo del mismo día). Si Noé publica otro curso, sus reseñas nuevas irían también ahí. Sin ningún curso suyo, la encuesta dice que está cerrada
 - Pide estrellas para sus clases, reseña, permiso para publicarla y, antes de enviar, si le interesa Investigación, igual que la general
 - La general (`/resena`) ya no ofrece los cursos de Noé
 - `alumni_review_teachers` liga la clave `noe_ceballos` con su cuenta. Se llenó desde su perfil público (`noeceballos`). Si falta, su encuesta dice que está cerrada
