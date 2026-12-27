@@ -656,6 +656,12 @@ Pruebas que lo cuidan (scripts/deploy)
       (select count(*) from public.orders
         where status in ('paid', 'disputed', 'refunded') and instructor_id_at_sale is null) as ventas_sin_instructor;
     ```
+- **20270211000001_alumni_reviews_noe.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La encuesta de los alumnos de Noé (/resena/noe) y la marca «Encuesta de Paco» o «Encuesta de Noé» en cada interesado en Investigación que llega de una encuesta. Detalle en docs/RESENAS_EXALUMNOS.md
+  - Qué agrega. alumni_review_teachers, que liga la clave noe_ceballos con la cuenta de instructor de Noé, tomada de su perfil público noeceballos, y alumni_subject_teacher, interna. Amplía alumni_reviews_teachers_check a noe_ceballos
+  - Qué redefine, con la misma firma y los mismos permisos. alumni_survey_options y submit_alumni_review, las de 20270113000001. Si esa se vuelve a correr, después va esta
+  - Qué cambia en datos. La nota «Encuesta de exalumnos» de los registros anticipados que ya estaban pasa a «Encuesta de Paco». Nada más
+  - Orden. Va al final, después de 20270210000001. No pide publicar ninguna Edge Function. La página se puede publicar antes, y sin la migración la encuesta de Noé dice que está cerrada
+  - Su prueba es supabase/tests/alumni_reviews_noe_test.sql
 - **20270122000005_opening_tools.sql.** Aplicada a la base real el 2026-12-18. Tres herramientas del panel del administrador para el día de la apertura. La lista de cuentas migradas que no han creado su contraseña (admin_accounts_without_password) y, en la ficha de una persona, si ya la creó y cuándo entró por última vez (admin_person_sign_in). Dar acceso a varios alumnos a la vez (admin_give_course_access_batch). Y el aviso general que se ve arriba de toda la app (la clave site_notice de platform_settings, con site_notice, admin_site_notice y admin_set_site_notice). Igual, al final de migrations de a2 y de la lista a2 de FROM_B10, sin comprobación al final, y al final de la lista de las que se vuelven a correr en supabase/tests/lib/db.sh. Su prueba es supabase/tests/opening_tools_test.sql. Solo agrega, no redefine ninguna función anterior y es idempotente. Escrita y sin aplicar. Pide el sí de Ricardo
   - Aplicarla no manda correos, no da accesos y no prende ningún aviso. No pide volver a publicar ninguna Edge Function. La página se puede publicar antes o después. Sin la migración, la lista de Personas, Dar acceso a varios y la tarjeta Aviso para todos dicen que la herramienta llega con la próxima actualización del servidor, y la franja del aviso no pinta nada
   - La lista de cuentas sin contraseña usa la misma regla que migration_accounts_without_password, que sigue siendo solo del servidor. Que el correo de bienvenida ya se mandó no se guarda en la base, porque ese correo sale del script scripts/migration/send-migration-email.ts y no pasa por email_outbox. Lo que la lista enseña es cuándo se generó el último enlace para crear contraseña (recovery_sent_at de auth.users), que el script genera justo antes de mandar. Esa fecha también se mueve si el alumno pide recuperar su contraseña por su cuenta. La página no trae ningún botón que mande correos
@@ -717,6 +723,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 19 | 20270209000003_admin_closing | Nada. Trae sus permisos escritos. Programa el trabajo del aviso de vencimiento solo si course_expiry_emails sigue apagado, y apagado no encola nada |
 | 20 | 20270209000004_video_youtube_fallback | Nada. Trae todos sus permisos escritos |
 | 21 | 20270210000001_instructor_payouts | El paso 13. Trae todos sus permisos escritos |
+| 22 | 20270211000001_alumni_reviews_noe | Nada. Trae todos sus permisos escritos |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

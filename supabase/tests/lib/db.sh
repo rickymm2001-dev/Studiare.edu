@@ -270,7 +270,8 @@ pg_migrate() {
     20270209000002_instructor_panel_closing \
     20270209000003_admin_closing \
     20270209000004_video_youtube_fallback \
-    20270210000001_instructor_payouts; do
+    20270210000001_instructor_payouts \
+    20270211000001_alumni_reviews_noe; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba

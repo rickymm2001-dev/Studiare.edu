@@ -102,7 +102,7 @@ export const alumniLaneText = {
   },
   done: {
     title: (name: string) => `Gracias, ${name}`,
-    body: '¡Qué gusto saber de ti! Tu experiencia le ayuda a quienes apenas van empezando la carrera.',
+    body: '¡Qué gusto saber de ti! Tu experiencia les ayuda a quienes apenas van empezando la carrera.',
     /** Contempla a quien ya estaba registrado, porque la base contesta igual y a esa persona no le manda otro */
     researchOffer:
       'Tu código de Investigación te llega por correo en unos minutos. Revisa también tu correo no deseado. Si ya te habías registrado, usa el que te mandamos antes.',
@@ -112,9 +112,12 @@ export const alumniLaneText = {
     visit: 'Conocer la página nueva',
   },
   course: {
-    title: 'Lo que dicen los exalumnos de Studiare',
-    /** Las estrellas son de Studiare, no de la materia, y no entran en el promedio del curso */
-    note: 'Opiniones sobre Studiare de quienes tomaron esta materia.',
+    title: 'Lo que dicen los exalumnos',
+    /**
+     * Las de /resena califican a Studiare y las de /resena/noe las clases de Noé. Ninguna califica la materia, así que no
+     * entran en el promedio del curso y se dice
+     */
+    note: 'Opiniones de exalumnos sobre sus clases. Sus estrellas no entran en la calificación del curso.',
     listLabel: 'Reseñas de exalumnos',
     withTeachers: (names: string) => `Clases con ${names}`,
     empty: 'Todavía no hay reseñas de exalumnos en esta materia.',
@@ -165,12 +168,12 @@ export const alumniLaneText = {
       title: '¿Cómo te fue en las clases de Noé?',
       lead: 'Toma un minuto y no necesitas cuenta.',
       formTitle: 'Encuesta de alumnos de Noé',
-      subjects: '¿Qué cursos tomaste con Noé?',
-      subjectsHint: 'Marca todos los que apliquen. Tu reseña saldrá en cada uno.',
+      subjects: '¿Qué materias tomaste con Noé?',
+      subjectsHint: 'Marca todas las que apliquen. Tu reseña saldrá en cada una.',
       rating: '¿Cuántas estrellas le das a las clases de Noé?',
       bodyPlaceholder: 'Qué te gustó de sus clases y en qué te ayudaron',
       doneBody:
-        '¡Qué gusto saber de ti! Tu opinión le ayuda a quienes están por tomar clase con Noé.',
+        '¡Qué gusto saber de ti! Tu opinión les ayuda a quienes están por tomar clase con Noé.',
     },
   } satisfies Record<SurveyTeacher, SurveyWording>,
   demo: {

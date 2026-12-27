@@ -11,7 +11,10 @@ export const ALUMNI_TEACHERS = ['joss_millet', 'paco_aviles', 'noe_ceballos'] as
 export type AlumniTeacher = (typeof ALUMNI_TEACHERS)[number];
 
 /** Los que se marcan en la encuesta general (/resena), en el orden en que los pidió Ricardo */
-export const GENERAL_SURVEY_TEACHERS = ['joss_millet', 'paco_aviles'] as const satisfies readonly AlumniTeacher[];
+export const GENERAL_SURVEY_TEACHERS = [
+  'joss_millet',
+  'paco_aviles',
+] as const satisfies readonly AlumniTeacher[];
 
 /**
  * Los tutores con encuesta propia (/resena/noe, 20270211000001_alumni_reviews_noe.sql). Su encuesta no pregunta quién dio

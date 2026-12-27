@@ -465,6 +465,10 @@
     {
       "file": "supabase/migrations/20270210000001_instructor_payouts.sql",
       "note": "El libro de pagos a instructores. Agrega orders.instructor_id_at_sale, el instructor del curso cuando se cobró, que llena un disparador y ya no cambia. Las órdenes cobradas de antes se llenan una vez con el instructor de hoy, sin mover su updated_at. Agrega cuatro tablas que solo se agregan (instructor_month_closes, instructor_close_orders, instructor_close_lines e instructor_payouts), sin llave foránea a auth.users y cerradas a la API, y las funciones para cerrar un mes, anotar o anular un pago y leer los saldos, más instr_my_payouts para Mis ventas. Redefine sales_course_rows, sales_tax_rows, admin_royalty_report y admin_action_group con la misma firma. Si a la base le falta un requisito, falla diciendo cuál y no instala nada. Es idempotente y no borra datos. Su archivo no lleva comprobación al final, lo que hace lo revisa instructor_payouts_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270211000001_alumni_reviews_noe.sql",
+      "note": "La encuesta de los alumnos de Noé (/resena/noe) y la marca de qué encuesta viene cada interesado en Investigación. Agrega alumni_review_teachers (la clave noe_ceballos con su cuenta de instructor, tomada de su perfil noeceballos) y alumni_subject_teacher (interna), amplía el check alumni_reviews_teachers_check a noe_ceballos y redefine con la misma firma y los mismos permisos alumni_survey_options (cada materia trae su tutor) y submit_alumni_review (acepta a Noé, una reseña solo de Noé marca solo materias suyas y el registro de Investigación queda con la nota «Encuesta de Noé» o «Encuesta de Paco»). Cambia a «Encuesta de Paco» la nota «Encuesta de exalumnos» de los registros que ya estaban. Si 20270113000001 se vuelve a correr, después va esta. Es idempotente. La página funciona antes y después, sin ella la encuesta de Noé dice que está cerrada. Su archivo no lleva comprobación al final, lo que hace lo revisa alumni_reviews_noe_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

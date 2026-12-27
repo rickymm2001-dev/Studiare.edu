@@ -277,7 +277,7 @@ describe('el recorrido del prototipo', () => {
 });
 
 describe('la sección del curso', () => {
-  it('dice que las estrellas son de Studiare, y si no se pudo leer no estorba', async () => {
+  it('dice que las estrellas no son de la materia y con quién tomó clase cada quien, y si no se pudo leer no estorba', async () => {
     const { rerender } = render(
       <AlumniReviews
         subjectId="a"
@@ -290,6 +290,13 @@ describe('la sección del curso', () => {
               body: 'Muy claro todo',
               createdAt: '2026-12-16T18:00:00Z',
             },
+            {
+              name: 'Luis Gómez',
+              teachers: ['noe_ceballos'],
+              rating: 4,
+              body: 'Explica clarísimo',
+              createdAt: '2026-12-27T18:00:00Z',
+            },
           ])
         }
       />,
@@ -297,6 +304,7 @@ describe('la sección del curso', () => {
     expect(await screen.findByText(text.course.note)).toBeVisible();
     expect(screen.getByRole('img', { name: '5 estrellas' })).toBeVisible();
     expect(screen.getByText('Clases con Joss Millet y Paco Murguía')).toBeVisible();
+    expect(screen.getByText('Clases con Noé Ceballos')).toBeVisible();
     rerender(<AlumniReviews key="b" subjectId="b" load={() => Promise.resolve(null)} />);
     await waitFor(() => {
       expect(screen.queryByText(text.course.title)).toBeNull();

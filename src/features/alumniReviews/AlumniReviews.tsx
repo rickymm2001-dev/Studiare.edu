@@ -1,6 +1,7 @@
 // Las reseñas de exalumnos en la ficha de un curso. Son las que el admin ya publicó y cuya persona marcó esta materia. Las
-// estrellas califican a Studiare y no a la materia, así que se dice y no se mezclan con el promedio de las reseñas de quien
-// tiene acceso al curso (SubjectReviews). Un fallo de lectura no rompe la ficha
+// estrellas califican a Studiare (/resena) o las clases de Noé (/resena/noe), nunca la materia, así que se dice y no se
+// mezclan con el promedio de las reseñas de quien tiene acceso al curso (SubjectReviews). Cada una dice con quién tomó
+// clase. Un fallo de lectura no rompe la ficha
 import { useCallback, useId } from 'react';
 import { alumniReviewsApi } from '@/data/alumniReviews/api';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
