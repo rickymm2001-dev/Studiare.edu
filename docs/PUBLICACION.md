@@ -19,7 +19,6 @@ El dominio de ejemplo de todo el documento es `tudominio.mx`. El tuyo no está e
 | Sitio de mudanza | Cuando la demo de GitHub Pages se muda, un sitio chico dice a dónde y lleva a la persona allá | `.github/workflows/pages.yml` y `scripts/deploy/moved-site.ts` |
 | Aviso de catorce días | Un aviso dentro de la demo con la fecha de la mudanza | `src/app/layout/MovedNotice.tsx` |
 | Limpieza de vistas previas | Borra las vistas previas viejas. Tú la corres a mano | `scripts/deploy/prune-previews.sh` |
-| Vista previa de cada curso | Al compartir `/cursos/<curso>` por WhatsApp, Facebook o X se ve el nombre y la descripción de ese curso (sección 12) | `functions/cursos/[subjectSlug].ts` |
 
 ## 1. Cómo se publica y por qué así
 
@@ -307,7 +306,6 @@ node scripts/smoke/local-pages.ts dist-moved --port 4181
 | El flujo `publicado` dice que la caché guarda otra cosa | La caché de la zona tiene una respuesta equivocada en esas direcciones | **Caching, Configuration, Custom Purge, URL** en Cloudflare, con las direcciones que da el registro |
 | El flujo `publicado` dice que el sitio no llegó al commit | Cloudflare no terminó de construir, o la construcción falló | Revisa la última publicación en **Workers & Pages** |
 | Un cambio no se ve después de publicar | La caché de la zona | **Caching, Configuration, Purge Everything** en Cloudflare |
-| Al compartir un curso sale la vista previa general de Studiare | Faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_ANON_KEY` en Production, Supabase tardó más de 1.5 s, el curso no está publicado o WhatsApp guardó la vista previa de antes | Revisa las variables y la pestaña **Functions** del despliegue (sección 12). WhatsApp guarda la vista previa de cada dirección un tiempo |
 
 ## 11. Para quien programa
 
@@ -330,9 +328,6 @@ node scripts/smoke/local-pages.ts dist-moved --port 4181
 | `scripts/secrets.ts` | El revisor de secretos del build. Marca también los tokens de Cloudflare (`cfat_`, `cfut_` y `cfk_`) |
 | `tests/security/build-policy.test.ts` | Revisa un build real. Encabezados, sin `404.html`, política con Stripe, archivos para buscadores y aviso de mudanza |
 | `tests/e2e/moved-site.spec.ts` | La mudanza en un navegador de verdad |
-| `functions/cursos/[subjectSlug].ts` | La Pages Function de la ficha de un curso (sección 12) |
-| `functions/_lib/courseLinkPreview.ts` | Lo que hace esa función, con su prueba y un doble de `HTMLRewriter` |
-| `src/features/catalog/next/courseMeta.ts` | El título y la descripción de un curso, la misma regla para la ficha y para la función |
 
 Pruebas del flujo. No hay `actionlint` en la máquina de la sesión y no se puede llamar a Cloudflare ni a GitHub desde ahí, así que `scripts/cloudflare-workflow.test.ts` revisa las reglas de seguridad leyendo el archivo y corre los pasos reales en `bash` con un `npx` falso. La corrida de verdad la hace GitHub, y es la que manda.
 
@@ -341,23 +336,3 @@ Lo que sigue por confirmar con la cuenta real de Cloudflare.
 - Que `wrangler` suba bien una carpeta que empieza con punto, como `.well-known`. Vite sí la copia al build.
 - Que la dirección del despliegue salga del archivo de `wrangler` con las entradas `pages-deploy` y `pages-deploy-detailed`. Está verificado en el código de `wrangler`, pero no con una publicación real.
 - Los nombres exactos de los menús de Cloudflare.
-
-## 12. Vista previa de cada curso al compartir
-
-La app pone el título y la descripción de cada curso con JavaScript. WhatsApp, Facebook, X y los buscadores que no corren JavaScript solo leían las etiquetas fijas de `index.html`, así que todo enlace a un curso se veía como la portada. Una Pages Function de Cloudflare arregla eso.
-
-- **Qué hace.** Antes de servir `/cursos/<curso>`, lee de Supabase el título, la descripción y cuántas unidades y clases publicadas tiene el curso, y cambia en el HTML el título, la descripción, `og:title`, `og:description`, `canonical` y `og:url` (siempre `https://studiare.com.mx`, sin `www`). La imagen sigue siendo `og-image.png`, porque los cursos todavía no tienen imagen propia
-- **Sin precios.** La descripción sigue la misma regla que la ficha en el navegador (`courseMeta.ts`). Es la propia del curso o una armada con sus unidades y clases. Nunca lee productos ni precios
-- **Falla abierto.** Sin las variables, con un curso que no existe o no está publicado, con cualquier error o si Supabase tarda más de 1.5 s, sirve la página de siempre sin tocar
-- **Qué no toca.** Ninguna otra dirección. Pages solo la invoca en `/cursos/*` (arma `_routes.json` solo) y lo demás se sirve como siempre. Tampoco toca el service worker ni los encabezados de seguridad, que llegan de `_headers` como antes. Solo quita `ETag` y `Content-Length` de esas páginas, porque cambian con el HTML
-- **De dónde saca los datos.** De `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, las mismas variables de Production del proyecto `studiare` con las que se construye la app. Pages también se las pasa a las funciones, así que no hay nada nuevo que poner. La llave es la pública y solo lee lo que ya lee el catálogo sin sesión. Las vistas previas por rama no tienen esas variables y salen sin cambio
-- **Cómo se publica.** Sola, con el sitio. Cloudflare compila la carpeta `functions` de la raíz del repositorio con la conexión de Git, y `wrangler pages deploy` también la toma si algún día se prende el flujo de GitHub. Cuesta una invocación de Functions por visita a una ficha de curso. El plan gratis de Cloudflare da 100,000 al día
-
-Cómo comprobarlo después de publicar.
-
-1. En Cloudflare, **Workers & Pages**, proyecto `studiare`, abre el último despliegue de producción. Debe aparecer la pestaña **Functions** con la ruta `/cursos/:subjectSlug`
-2. Abre en el navegador `view-source:https://studiare.com.mx/cursos/anatomia-ii`. El `<title>` debe decir `Anatomía II · Studiare` y debe haber `og:url` con esa dirección
-3. Pega la dirección en el depurador de Facebook (developers.facebook.com/tools/debug) y pide que la vuelva a leer. Debe mostrar el nombre y la descripción del curso
-4. Corre `curl -sI https://studiare.com.mx/cursos/anatomia-ii` y compáralo con `curl -sI https://studiare.com.mx/`. Las dos deben traer `Content-Security-Policy` con `frame-ancestors 'none'`, `Strict-Transport-Security` y `X-Frame-Options`. La función los toma de la respuesta de `context.next()`, y la guía de Cloudflare solo promete `_headers` en las respuestas de archivos. Si a la ficha le faltan, quita la carpeta `functions` y vuelve a publicar mientras se resuelve, porque la ficha quedaría sin esos encabezados
-5. Si no sale, revisa en la misma pestaña **Functions** los registros en tiempo real. La función nunca rompe la página, en el peor caso se ve la vista previa general
-

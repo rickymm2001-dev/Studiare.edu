@@ -3,8 +3,7 @@
   // tipos de Node (B12, 1.4 y 10.3 del plan). Lo poco de Deno que usan los index.ts está en
   // supabase/functions/deno.d.ts. Es el respaldo de deno check mientras Deno no está en el proyecto. El
   // SDK de Anthropic trae los tipos de Node por undici-types, así que los globales de Node en _shared
-  // los frena ESLint (eslint.config.js). Las pruebas y sus dobles corren en Vitest y quedan fuera. También revisa la
-  // Pages Function de Cloudflare (carpeta functions), que corre con las mismas API web y sin Node.
+  // los frena ESLint (eslint.config.js). Las pruebas y sus dobles corren en Vitest y quedan fuera.
   "compilerOptions": {
     "target": "ES2024",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
@@ -28,10 +27,6 @@
     "noUnusedParameters": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["supabase/functions", "functions"],
-  "exclude": [
-    "supabase/functions/**/*.test.ts",
-    "supabase/functions/**/testing/**",
-    "functions/**/*.test.ts"
-  ]
+  "include": ["supabase/functions"],
+  "exclude": ["supabase/functions/**/*.test.ts", "supabase/functions/**/testing/**"]
 }
