@@ -1574,7 +1574,10 @@ describe('salir a media subida', () => {
       held.release();
     });
     await screen.findByText(bulk.summary.done(1), { exact: false });
-    expect(leavePrevented()).toBe(false);
+    // El aviso se quita en el efecto que corre después de pintar el resumen
+    await waitFor(() => {
+      expect(leavePrevented()).toBe(false);
+    });
   });
 
   it('cambiar de pantalla a media subida dice lo que se pierde, y quedarse no corta la subida', async () => {
