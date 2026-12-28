@@ -96,7 +96,9 @@ export function LessonHeader({
             {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
           </p>
         ) : null}
-        <h1 tabIndex={-1} className="screen-title outline-none">
+        {/* Un nombre con una palabra más ancha que el teléfono, como uno que viene de un archivo con guiones bajos,
+            se parte en vez de salirse de la pantalla */}
+        <h1 tabIndex={-1} className="screen-title wrap-anywhere outline-none">
           {page.title}
         </h1>
         {facts ? <p className="text-sm leading-tight text-fg-muted">{facts}</p> : null}

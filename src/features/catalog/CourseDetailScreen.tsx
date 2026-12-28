@@ -20,12 +20,13 @@ import {
 } from '@/features/store/loaders';
 import { InstructorTab } from '@/features/instructors/InstructorTab';
 import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
-import { LoadFailed, OwnedBadge, PurchaseIncludes } from '@/features/store/parts';
+import { LoadFailed, MyCoursesLink, OwnedBadge, PurchaseIncludes } from '@/features/store/parts';
 import {
   blockPath,
   catalogPath,
   coursePath,
   lessonPath,
+  myCoursesPath,
   subjectPath,
 } from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
@@ -330,6 +331,7 @@ function CourseDetailBody({
                       <Link to={lessonPath(firstLesson.id)}>{sidebar.goToCourse}</Link>
                     </Button>
                   ) : null}
+                  <MyCoursesLink className="inline-flex min-h-11 items-center self-start text-sm" />
                 </>
               ) : block.offer ? (
                 <div id="compra" tabIndex={-1} className="outline-offset-4">
@@ -419,11 +421,14 @@ function MobileBar({
       {owned ? (
         <>
           <Badge variant="success">{bar.owned}</Badge>
-          {goTo ? (
-            <Button asChild>
+          {/* Sin clases publicadas no hay a dónde entrar, y entonces lleva a Mis cursos */}
+          <Button asChild>
+            {goTo ? (
               <Link to={goTo}>{bar.goToCourse}</Link>
-            </Button>
-          ) : null}
+            ) : (
+              <Link to={myCoursesPath}>{store.goToMyCourses}</Link>
+            )}
+          </Button>
         </>
       ) : (
         <>

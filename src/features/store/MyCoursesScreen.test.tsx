@@ -93,10 +93,12 @@ describe('Mis cursos', () => {
       `/clase/${IDS.lesson1}`,
     );
     expect(within(list).getByRole('link', { name: 'Clase dos' })).toBeVisible();
-    // Sin catálogo el avance se reparte entre las clases que tiene. 50 % de una de dos es 25 %
+    // El avance se reparte entre las clases que tiene. 50 % de una de dos es 25 %. Sin catálogo no se sabe si tiene
+    // el curso entero, así que el anillo dice que es de lo comprado
     expect(
-      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 25) }),
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 25) }),
     ).toBeVisible();
+    expect(within(subject).getByText(text.ringBottomOwned)).toBeInTheDocument();
     expect(subject).toHaveTextContent('Tienes acceso a 2 clases. Vence el 9 de diciembre de 2027.');
     expect(screen.queryByText(text.soonBadge)).toBeNull();
     expect(screen.getByRole('link', { name: text.moreCourses })).toHaveAttribute('href', '/cursos');
@@ -107,53 +109,79 @@ describe('Mis cursos', () => {
     );
   });
 
-  it('con el catálogo dice cuántas clases tiene el curso y reparte el avance entre todas', async () => {
-    const lesson = (id: string) => ({
-      id,
-      blockId: IDS.block1,
-      title: id,
-      description: '',
-      durationSeconds: null,
-      position: 0,
-      isFreeSample: false,
-      offer: null,
-    });
-    renderMine({
-      loadCatalog: () =>
-        Promise.resolve({
-          ok: true as const,
-          catalog: {
-            subjects: [
+  /** Un catálogo con el curso de prueba y estas clases publicadas en su única unidad */
+  const catalogWith = (ids: readonly string[]) => () =>
+    Promise.resolve({
+      ok: true as const,
+      catalog: {
+        subjects: [
+          {
+            id: IDS.subject,
+            slug: 'materia-de-prueba',
+            title: 'Materia de prueba',
+            description: '',
+            position: 0,
+            offer: null,
+            blocks: [
               {
-                id: IDS.subject,
-                slug: 'materia-de-prueba',
-                title: 'Materia de prueba',
+                id: IDS.block1,
+                subjectId: IDS.subject,
+                slug: 'bloque-uno',
+                title: 'Bloque uno',
                 description: '',
                 position: 0,
                 offer: null,
-                blocks: [
-                  {
-                    id: IDS.block1,
-                    subjectId: IDS.subject,
-                    slug: 'bloque-uno',
-                    title: 'Bloque uno',
-                    description: '',
-                    position: 0,
-                    offer: null,
-                    lessons: ['a', 'b', 'c', 'd'].map(lesson),
-                  },
-                ],
+                lessons: ids.map((id) => ({
+                  id,
+                  blockId: IDS.block1,
+                  title: id,
+                  description: '',
+                  durationSeconds: null,
+                  position: 0,
+                  isFreeSample: false,
+                  offer: null,
+                })),
               },
             ],
           },
-        }),
+        ],
+      },
     });
+
+  it('con una parte del curso dice cuántas clases tiene y cuenta el avance sobre lo comprado', async () => {
+    renderMine({ loadCatalog: catalogWith(['a', 'b', 'c', 'd']) });
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
     expect(subject).toHaveTextContent('Tienes acceso a 2 de 4 clases. Vence el 9 de diciembre');
-    // 50 % de una clase entre cuatro son 13 %
+    // 50 % de una de las dos clases compradas es 25 %. Antes se repartía entre las cuatro y daba 13 %
     expect(
-      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 13) }),
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 25) }),
     ).toBeVisible();
+    expect(within(subject).getByText(text.ringBottomOwned)).toBeInTheDocument();
+    expect(within(subject).queryByText(text.ringBottom)).toBeNull();
+  });
+
+  it('quien compró solo una unidad llega al 100 % al ver todas sus clases', async () => {
+    const data = myCourses();
+    for (const lesson of data.subjects[0]?.blocks[0]?.lessons ?? []) lesson.watchedPercent = 100;
+    renderMine({
+      loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: data }),
+      loadCatalog: catalogWith(['a', 'b', 'c', 'd', 'e', 'f']),
+    });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 100) }),
+    ).toBeVisible();
+  });
+
+  it('con el curso entero el anillo dice que el avance es del curso', async () => {
+    renderMine({ loadCatalog: catalogWith([IDS.lesson1, IDS.lesson2]) });
+    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(subject).toHaveTextContent('Tienes acceso a 2 de 2 clases. Vence el 9 de diciembre');
+    expect(
+      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 25) }),
+    ).toBeVisible();
+    expect(within(subject).getByText(text.ringBottom)).toBeInTheDocument();
+    expect(within(subject).queryByText(text.ringBottomOwned)).toBeNull();
   });
 
   it('avisa cuando faltan 30 días o menos', async () => {
@@ -395,7 +423,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(2);
     // 90 de la primera y 100 de la segunda por la marca, entre dos clases
     expect(
-      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 95) }),
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 95) }),
     ).toBeVisible();
   });
 
@@ -419,7 +447,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(1);
     // 50 del servidor en la primera y 97 de este dispositivo en la segunda, entre dos clases
     expect(
-      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 74) }),
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 74) }),
     ).toBeVisible();
   });
 
@@ -429,7 +457,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     renderMine();
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
     expect(
-      within(subject).getByRole('img', { name: text.ringLabel('Materia de prueba', 25) }),
+      within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 25) }),
     ).toBeVisible();
   });
 

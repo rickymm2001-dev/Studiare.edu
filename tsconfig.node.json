@@ -27,6 +27,7 @@
     "server",
     "scripts",
     "supabase/functions",
+    "functions",
     "vite.config.ts",
     "vite.calibration.config.ts",
     "vitest.config.ts",

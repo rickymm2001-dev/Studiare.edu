@@ -295,6 +295,15 @@ describe('LessonPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Casos' }));
     expect(onPartChange).toHaveBeenCalledWith(2);
     expect(screen.getByRole('button', { name: 'Parte 1' })).toHaveAttribute('aria-current', 'true');
+    // Un nombre de parte largo baja de renglón en vez de salirse del teléfono, y ahí el botón mide 44 px
+    const casos = screen.getByRole('button', { name: 'Casos' });
+    expect(casos).toHaveClass(
+      'max-w-full',
+      'whitespace-normal',
+      'wrap-anywhere',
+      'max-lg:min-h-11',
+    );
+    expect(casos).not.toHaveClass('whitespace-nowrap');
   });
 
   it('el modo de respaldo no cuenta progreso y ya no avisa que el video es temporal', async () => {

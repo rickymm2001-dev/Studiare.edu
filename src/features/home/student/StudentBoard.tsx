@@ -63,6 +63,7 @@ import {
   type SoonestExpiry,
 } from './boardModel';
 import { PlayMark } from '@/ui/components/play-mark';
+import { lessonsWatchedSince } from './weekStudy';
 
 const text = t.lanes.homeStudent;
 const accessPaths = t.lanes.access.paths;
@@ -73,8 +74,15 @@ export interface StudyStats {
   activeDays: number;
   /** Hoy ya hay estudio registrado */
   studiedToday: boolean;
-  /** Minutos de estudio desde el lunes */
+  /** Minutos de estudio desde el lunes. Son de repasos, simuladores y Pomodoro, los que trae la bitácora */
   weekMinutes: number;
+  /**
+   * Cuándo empezó la semana de estudio, el lunes a las 4 a. m. del alumno, en milisegundos. Desde ahí se cuentan las
+   * clases con reproducción, que salen de los cursos
+   */
+  weekStartsAt: number;
+  /** Cuestionarios distintos enviados desde el lunes en este dispositivo */
+  weekQuizzes: number;
   cardsActive: number;
   cardsUpToDate: number;
   cardsDue: number;
@@ -173,6 +181,11 @@ export function StudentBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el reloj cambia en cada pintura y no debe recalcular
     [subjects],
   );
+  // Las clases con reproducción esta semana, para sumarlas a «Estudio esta semana». null mientras no hay cursos
+  const weekLessons = useMemo(
+    () => (view.status === 'ok' ? lessonsWatchedSince(subjects, stats.weekStartsAt) : null),
+    [view.status, subjects, stats.weekStartsAt],
+  );
   const lessonTotals = useMemo(() => {
     let seen = 0;
     let total = 0;
@@ -251,7 +264,11 @@ export function StudentBoard({
   return (
     <BoardContext value={data}>
       <div className="flex min-w-0 flex-col gap-4">
-        <Indicators stats={stats} lessons={view.status === 'ok' ? lessonTotals : null} />
+        <Indicators
+          stats={stats}
+          lessons={view.status === 'ok' ? lessonTotals : null}
+          weekLessons={weekLessons ?? 0}
+        />
         {expiringSoon ? <ExpiryNote expiry={expiringSoon} /> : null}
         <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
           <ContinueBlock
@@ -341,14 +358,19 @@ function ExpiryNote({ expiry }: { expiry: SoonestExpiry }) {
 function Indicators({
   stats,
   lessons,
+  weekLessons,
 }: {
   stats: StudyStats;
   /** null mientras cargan los cursos o si no hay nube */
   lessons: { seen: number; total: number } | null;
+  /** Clases con reproducción desde el lunes. 0 mientras cargan los cursos o si no hay nube */
+  weekLessons: number;
 }) {
   const id = useId();
   const copy = text.indicators;
   const lessonsReady = lessons !== null && lessons.total > 0;
+  // «Estudio esta semana». Los minutos son los de la bitácora. Las clases y los cuestionarios de la semana se suman en
+  // la frase de abajo, porque de ellos no se sabe cuántos minutos fueron (hallazgo B24)
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="sr-only">
@@ -365,7 +387,11 @@ function Indicators({
           icon={Timer}
           label={copy.focus}
           value={copy.focusValue(stats.weekMinutes)}
-          hint={copy.focusHint}
+          hint={
+            weekLessons + stats.weekQuizzes > 0
+              ? copy.focusHintWith(weekLessons, stats.weekQuizzes)
+              : copy.focusHint
+          }
         />
         <Figure
           icon={BookOpenCheck}
@@ -876,13 +902,16 @@ function CoursesPanel() {
                 </Link>
               </h3>
               <span className="text-sm text-fg-muted">
-                {copy.lessons(course.seen, course.total)}
+                {(course.partial ? copy.lessonsOwned : copy.lessons)(course.seen, course.total)}
               </span>
             </div>
             <ProgressBar
               value={course.percent}
               max={100}
-              label={copy.progressLabel(course.title, course.percent)}
+              label={(course.partial ? copy.progressLabelOwned : copy.progressLabel)(
+                course.title,
+                course.percent,
+              )}
             />
             <span className="text-sm font-bold text-primary-ink tabular-nums">
               {copy.progress(course.percent)}

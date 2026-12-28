@@ -1,9 +1,10 @@
 // Franja con la oferta de Materia completa, arriba de la rejilla cuando hay una materia elegida. Muestra su precio
-// y un botón que abre el panel de compra de la materia en la misma franja
+// y un botón que abre el panel de compra de la materia en la misma franja. Si ya es suya, Ya es tuya e Ir a Mis cursos
 import { useState } from 'react';
 import { coveringAccess } from '@/data/catalog/coverage';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreSubject } from '@/data/catalog/storeCatalog';
+import { MyCoursesLink } from '@/features/store/parts';
 import { t } from '@/i18n/es-MX';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -41,7 +42,10 @@ export function SubjectOffer({
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {owned ? (
-            <Badge variant="success">{text.owned}</Badge>
+            <>
+              <Badge variant="success">{text.owned}</Badge>
+              <MyCoursesLink className="inline-flex min-h-11 items-center text-sm" />
+            </>
           ) : subject.offer ? (
             <>
               <CoursePrice priceMxn={subject.offer.priceMxn} />

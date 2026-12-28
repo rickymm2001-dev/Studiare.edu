@@ -83,6 +83,8 @@ import { ReviewLoadCard } from './sections/ReviewLoadCard';
 import { cardsDueToday, cardsForecast } from './student/cardsForecast';
 import { readLastLesson } from './student/lastLesson';
 import { StudentBoard, type StudyStats } from './student/StudentBoard';
+import { quizzesSentSince, weekMonday, weekStartsAt } from './student/weekStudy';
+import { quizScoreTimes } from '../quiz/localQuizScores';
 import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
 import { reviewSettingsPath } from '../review/settings/panelParam';
 import { homeStudentLaneText as homeStudentText } from '@/i18n/lanes/homeStudent';
@@ -265,7 +267,7 @@ function Dashboard({ session }: { session: ReadySession }) {
             dueCards={dueToday}
             cards={forecast}
             lastLessonId={lastLessonId}
-            stats={studyStats(snapshot)}
+            stats={studyStats(snapshot, user)}
             focusTimer={
               <PomodoroFocusCard
                 session={session}
@@ -379,10 +381,13 @@ function figuresFrom(events: readonly AppEvent[], timeZone: string, today: strin
 const studied = (day: Snapshot['activity'][string] | undefined): boolean =>
   day !== undefined && day.cards + day.questions + day.focusMinutes > 0;
 
-/** Las cifras de los indicadores del Inicio de pregrado. Los minutos cuentan desde el lunes del día de estudio */
-function studyStats(snapshot: Snapshot): StudyStats {
-  const weekday = new Date(`${snapshot.today}T12:00:00Z`).getUTCDay();
-  const monday = addDays(snapshot.today, -((weekday + 6) % 7));
+/**
+ * Las cifras de los indicadores del Inicio de pregrado. Los minutos cuentan desde el lunes del día de estudio. Los
+ * cuestionarios de la semana salen de lo enviado en este dispositivo, y las clases las cuenta el tablero con sus cursos
+ */
+function studyStats(snapshot: Snapshot, user: { id: string; timeZone: string }): StudyStats {
+  const monday = weekMonday(snapshot.today);
+  const weekStart = weekStartsAt(snapshot.today, user.timeZone);
   let weekMinutes = 0;
   let activeDays = 0;
   for (let day = monday; day <= snapshot.today; day = addDays(day, 1)) {
@@ -395,6 +400,8 @@ function studyStats(snapshot: Snapshot): StudyStats {
     activeDays,
     studiedToday: studied(snapshot.activity[snapshot.today]),
     weekMinutes,
+    weekStartsAt: weekStart,
+    weekQuizzes: quizzesSentSince(quizScoreTimes(user.id), weekStart),
     cardsActive: active,
     cardsUpToDate: upToDate,
     cardsDue: due + forgotten,

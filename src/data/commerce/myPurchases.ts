@@ -5,6 +5,9 @@
 // Una compra con carrito y sus órdenes nacen en la misma transacción, así que comparten el instante en que se crearon.
 // my_orders no trae a qué carrito pertenece cada orden y my_checkouts no trae qué se compró, y por ese instante se
 // unen. Si las compras con carrito no se pudieron leer, cada orden sale como una compra suelta, igual que antes
+//
+// La billetera (Apple Pay o Google Pay) llega aparte, por el id de la compra del carrito o de la orden, porque Stripe la
+// cobra como tarjeta y method dice card. Sin ella la compra sigue diciendo Tarjeta
 import {
   isAwaitingPayment,
   upcomingDue,
@@ -13,6 +16,7 @@ import {
 } from '@/data/catalog/myCourses';
 import type { OrderMethod, OrderStatus, ProductKind } from '@/data/schemas/commerce';
 import type { MyCheckout } from './myCheckouts';
+import type { PaymentWallet } from './myPurchaseWallets';
 
 /** Lo que el alumno pagó, aunque después se haya devuelto o esté en aclaración con su banco */
 const SETTLED: readonly string[] = ['paid', 'refunded', 'disputed'];
@@ -48,6 +52,8 @@ export interface Purchase {
   discountMxn: number | null;
   /** Con qué se pagó. credits si los créditos la cubrieron completa, porque entonces no hubo forma de pago */
   method: OrderMethod | 'credits' | null;
+  /** Con method card, si se pagó con Apple Pay o Google Pay. null con la tarjeta directa o si no se sabe */
+  wallet: PaymentWallet | null;
   /** El estado de la compra. En un carrito, el de sus órdenes si todas coinciden */
   status: OrderStatus;
   createdAt: string;
@@ -78,7 +84,14 @@ const methodOf = (
   method: OrderMethod | null,
 ): Purchase['method'] => (chargedMxn === 0 && paidAt !== null ? 'credits' : method);
 
-function single(order: MyOrder, now: Date): Purchase {
+/** La billetera solo cuenta en lo que se cobró con tarjeta */
+const walletOf = (method: Purchase['method'], wallet: PaymentWallet | undefined) =>
+  method === 'card' ? (wallet ?? null) : null;
+
+type Wallets = ReadonlyMap<string, PaymentWallet>;
+
+function single(order: MyOrder, now: Date, wallets: Wallets): Purchase {
+  const method = methodOf(order.chargedMxn, order.paidAt, order.method);
   return {
     id: order.id,
     source: 'order',
@@ -86,7 +99,8 @@ function single(order: MyOrder, now: Date): Purchase {
     itemCount: 1,
     chargedMxn: order.chargedMxn,
     discountMxn: null,
-    method: methodOf(order.chargedMxn, order.paidAt, order.method),
+    method,
+    wallet: walletOf(method, wallets.get(order.id)),
     status: order.status,
     createdAt: order.createdAt,
     paidAt: order.paidAt,
@@ -94,10 +108,19 @@ function single(order: MyOrder, now: Date): Purchase {
   };
 }
 
-function fromCart(cart: MyCheckout, children: readonly MyOrder[], now: Date): Purchase {
+function fromCart(
+  cart: MyCheckout,
+  children: readonly MyOrder[],
+  now: Date,
+  wallets: Wallets,
+): Purchase {
   const [first] = children;
   const paidAt = cart.paidAt ?? children.find((child) => child.paidAt !== null)?.paidAt ?? null;
   const same = first !== undefined && children.every((child) => child.status === first.status);
+  const method = methodOf(cart.chargedMxn, paidAt, cart.method ?? first?.method ?? null);
+  const wallet =
+    wallets.get(cart.id) ??
+    children.map((child) => wallets.get(child.id)).find((found) => found !== undefined);
   return {
     id: cart.id,
     source: 'cart',
@@ -105,7 +128,8 @@ function fromCart(cart: MyCheckout, children: readonly MyOrder[], now: Date): Pu
     itemCount: children.length > 0 ? children.length : cart.itemCount,
     chargedMxn: cart.chargedMxn,
     discountMxn: cart.discountMxn > 0 ? cart.discountMxn : null,
-    method: methodOf(cart.chargedMxn, paidAt, cart.method ?? first?.method ?? null),
+    method,
+    wallet: walletOf(method, wallet),
     status: same ? first.status : cart.status,
     createdAt: cart.createdAt,
     paidAt,
@@ -118,12 +142,14 @@ function fromCart(cart: MyCheckout, children: readonly MyOrder[], now: Date): Pu
 /**
  * Las compras del alumno en una sola lista, de la más nueva a la más vieja. Cada orden sale una sola vez, suelta o
  * dentro de su carrito. Un carrito sale si alguna de sus órdenes cuenta para el historial, o si está pagado aunque
- * sus órdenes no se hayan encontrado. checkouts vacío deja cada orden como una compra suelta
+ * sus órdenes no se hayan encontrado. checkouts vacío deja cada orden como una compra suelta. wallets trae la billetera
+ * de las compras pagadas con Apple Pay o Google Pay, por su id
  */
 export function buildPurchases(
   orders: readonly MyOrder[],
   checkouts: readonly MyCheckout[],
   now: Date,
+  wallets: ReadonlyMap<string, PaymentWallet> = new Map(),
 ): Purchase[] {
   const cartAt = new Map<number, MyCheckout>();
   for (const cart of checkouts) {
@@ -142,12 +168,12 @@ export function buildPurchases(
 
   const purchases: Purchase[] = loose
     .filter((order) => isShownOrder(order, now))
-    .map((order) => single(order, now));
+    .map((order) => single(order, now, wallets));
   for (const cart of checkouts) {
     const own = children.get(cart.id) ?? [];
     const counts =
       own.length > 0 ? own.some((order) => isShownOrder(order, now)) : cart.status === 'paid';
-    if (counts) purchases.push(fromCart(cart, own, now));
+    if (counts) purchases.push(fromCart(cart, own, now, wallets));
   }
   // El orden es estable. Dos compras del mismo instante quedan como las mandó el servidor
   return purchases.sort((a, b) => (instant(b.createdAt) ?? 0) - (instant(a.createdAt) ?? 0));

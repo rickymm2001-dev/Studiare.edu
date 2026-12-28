@@ -1,15 +1,33 @@
-// Piezas que comparten las pantallas de la tienda y de Mis cursos
+// Piezas que comparten las pantallas de la tienda, del catálogo y de Mis cursos
 import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { longDate } from '@/features/billing/planState';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { ErrorState } from '@/ui/states/states';
 import { Button } from '@/ui/components/button';
-import { storePath } from './paths';
+import { myCoursesPath, storePath } from './paths';
 
 const store = contentLaneText.store;
+
+/**
+ * Ir a Mis cursos. Acompaña a todo aviso de que el alumno ya tiene lo que mira (Ya es tuyo, Ya lo tienes, Ya tienes
+ * acceso), en el catálogo, la ficha, el carrito y el panel de compra, para que sepa dónde abrirlo. Dentro de un aviso
+ * de color se pasa text-inherit y toma el color del aviso
+ */
+export function MyCoursesLink({ className }: { className?: string }) {
+  return (
+    <Link
+      to={myCoursesPath}
+      data-my-courses-link=""
+      className={cn('font-semibold text-primary-ink underline underline-offset-4', className)}
+    >
+      {store.goToMyCourses}
+    </Link>
+  );
+}
 export function OwnedBadge({ endsAt }: { endsAt: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">

@@ -835,6 +835,9 @@ export function LessonPlayer({
                   variant={item.part === playback.part ? 'primary' : 'secondary'}
                   aria-current={item.part === playback.part ? 'true' : undefined}
                   onClick={() => onPartChange?.(item.part)}
+                  // Un nombre de parte largo baja de renglón en vez de salirse de la pantalla del teléfono, y ahí el
+                  // botón mide los 44 px de un dedo
+                  className="max-w-full py-1 whitespace-normal wrap-anywhere max-lg:min-h-11"
                 >
                   {item.title !== '' ? item.title : text.parts.part(item.part)}
                 </Button>

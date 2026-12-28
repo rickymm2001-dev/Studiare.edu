@@ -12,6 +12,7 @@ import type {
   QuoteCredits,
   QuoteLine,
 } from '@/data/commerce/cartCheckout';
+import { MyCoursesLink } from '@/features/store/parts';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { formatCredits } from '@/i18n/lanes/referrals';
@@ -83,6 +84,13 @@ export function CartLineItem({
       {flag ? (
         <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
           {text.screen.flags[flag]}
+          {/* Lo que ya tiene se abre en Mis cursos */}
+          {flag === 'already_owned' ? (
+            <>
+              {' '}
+              <MyCoursesLink className="text-inherit" />
+            </>
+          ) : null}
         </p>
       ) : null}
     </li>

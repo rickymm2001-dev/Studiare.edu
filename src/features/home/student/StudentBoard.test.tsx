@@ -35,6 +35,9 @@ const STATS = {
   activeDays: 4,
   studiedToday: false,
   weekMinutes: 95,
+  // El lunes 11 de enero de 2027 a las 4 a. m. de la Ciudad de México. NOW es el viernes de esa semana
+  weekStartsAt: Date.parse('2027-01-11T10:00:00Z'),
+  weekQuizzes: 0,
   cardsActive: 40,
   cardsUpToDate: 28,
   cardsDue: 12,
@@ -109,6 +112,43 @@ describe('Inicio del alumno, tablero', () => {
     expect(await within(region).findByText('0 de 2')).toBeVisible();
     expect(within(region).getByText('28 de 40')).toBeVisible();
     expect(within(region).getByText(text.indicators.cardsHint(12))).toBeVisible();
+    // Sin clases ni cuestionarios esta semana queda la frase de siempre
+    expect(within(region).getByText('Repasos y Pomodoro desde el lunes')).toBeVisible();
+  });
+
+  it('Estudio esta semana suma las clases con reproducción y los cuestionarios enviados desde el lunes', async () => {
+    const data = myCourses();
+    const [first, second] = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (!first || !second) throw new Error('fixture');
+    // La primera se vio el martes. La segunda se vio el viernes anterior, así que no es de esta semana
+    first.lastWatchedAt = '2027-01-12T18:00:00Z';
+    second.watchedSeconds = 120;
+    second.lastWatchedAt = '2027-01-08T18:00:00Z';
+    board({
+      stats: { ...STATS, weekQuizzes: 2 },
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }),
+    });
+    const region = group(text.indicators.title);
+    expect(within(region).getByText('1 h 35 min')).toBeVisible();
+    expect(
+      await within(region).findByText('Repasos y Pomodoro, más 1 clase y 2 cuestionarios'),
+    ).toBeVisible();
+  });
+
+  it('una clase con menos de un minuto visto no cuenta para la semana', async () => {
+    const data = myCourses();
+    const first = data.subjects[0]?.blocks[0]?.lessons[0];
+    if (!first) throw new Error('fixture');
+    first.watchedSeconds = 30;
+    first.lastWatchedAt = '2027-01-14T18:00:00Z';
+    board({
+      stats: { ...STATS, weekQuizzes: 1 },
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }),
+    });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(
+      within(group(text.indicators.title)).getByText('Repasos y Pomodoro, más 1 cuestionario'),
+    ).toBeVisible();
   });
 
   it('el kit de estudio enlaza al repaso, los mazos, el calendario y el progreso', async () => {
@@ -298,17 +338,21 @@ describe('Inicio del alumno, tablero', () => {
     board();
     const region = await panel(text.courses.title);
     const list = await within(region).findByRole('list', { name: text.courses.listLabel });
-    // Un renglón por curso, no por unidad, con el avance repartido entre las tres clases del catálogo. Es el mismo
-    // número que el anillo de la tarjeta en Mis cursos (50 % de una de tres clases)
+    // Un renglón por curso, no por unidad, con el avance repartido entre las dos clases que compró de las tres del
+    // catálogo. Es el mismo número que el anillo de la tarjeta en Mis cursos (50 % de una de dos clases) y dice que
+    // es de lo comprado
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(within(list).getByRole('link', { name: 'Materia de prueba' })).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson1}`,
     );
     expect(
-      within(list).getByRole('progressbar', { name: /Materia de prueba, 17 % visto/ }),
+      await within(list).findByRole('progressbar', {
+        name: text.courses.progressLabelOwned('Materia de prueba', 25),
+      }),
     ).toBeVisible();
-    expect(within(list).getByText(/0 de 2 clases/)).toBeVisible();
+    expect(within(list).getByText(text.courses.lessonsOwned(0, 2))).toBeVisible();
+    expect(within(list).getByText('0 de 2 clases compradas')).toBeVisible();
     expect(within(list).queryByText(/Bloque uno/)).toBeNull();
     expect(within(region).getByRole('link', { name: text.courses.seeAll })).toHaveAttribute(
       'href',

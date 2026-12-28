@@ -307,6 +307,37 @@ describe('las reglas del negocio dichas en los textos', () => {
     expect(privacy).not.toMatch(/plazo razonable/);
   });
 
+  it('con compras la cuenta no se elimina desde la página, como frena delete_my_account (20270209000001)', () => {
+    expect(privacy).toMatch(
+      /Si no has comprado cursos en esta plataforma, ahí también puedes eliminar tu cuenta completa/,
+    );
+    expect(privacy).toMatch(
+      /Si compraste un curso en esta plataforma, tu cuenta no se elimina desde la página, porque conservamos el registro de tus compras\. En ese caso escribe a privacidad@studiare\.example/,
+    );
+    expect(privacy).not.toMatch(/También puedes eliminar tu cuenta completa/);
+    expect(privacy).not.toMatch(/pierdes el acceso a lo que compraste/);
+    expect(terms).toMatch(
+      /puedes dejar de usarlo y, si no has comprado cursos en esta plataforma, eliminar tu cuenta/,
+    );
+    expect(terms).toMatch(/Si compraste un curso aquí, tu cuenta no se elimina desde la página/);
+    expect(terms).not.toMatch(/Si no estás de acuerdo, puedes eliminar tu cuenta\./);
+    expect(legalText.onboarding.summary).toMatch(
+      /eliminar tu cuenta si no has comprado cursos en esta plataforma/,
+    );
+    expect(legalText.onboarding.summary).not.toMatch(/eliminar tu cuenta cuando quieras/);
+    // Sin el correo de privacidad el alumno lee el contacto neutro
+    expect(studentText(legalDocs.privacy)).toMatch(
+      /En ese caso escribe al equipo de Studiare por el medio donde te dieron acceso y te decimos qué pasa con tus datos/,
+    );
+  });
+
+  it('la devolución de una suscripción solo la ve el abogado, como pregunta pendiente', () => {
+    expect(refunds).not.toMatch(/Devolución de una suscripción/);
+    expect(lawyerText(legalDocs.refunds)).toMatch(
+      /Devolución de una suscripción\. \[Pendiente del abogado\. Si la regla de 7 días y 10 %/,
+    );
+  });
+
   it('el aviso cubre a los alumnos migrados y a los promotores', () => {
     expect(privacy).toMatch(/Si ya eras alumno de studiare\.mx/);
     expect(privacy).toMatch(/no se mandan a ningún otro servicio/i);

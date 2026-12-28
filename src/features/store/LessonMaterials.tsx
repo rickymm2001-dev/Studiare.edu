@@ -94,13 +94,16 @@ export function LessonMaterials({
             key={item.id}
             className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3"
           >
-            <span className="min-w-0 text-sm">
+            {/* Un nombre de archivo largo y sin espacios se parte en vez de salirse de la pantalla del teléfono */}
+            <span className="min-w-0 text-sm wrap-anywhere">
               <span className="font-semibold text-fg">{item.title}</span>{' '}
               <span className="text-fg-muted">({text.materialKind[item.kind]})</span>
             </span>
             <Button
               variant="secondary"
               size="sm"
+              // En el teléfono mide los 44 px de un dedo
+              className="max-lg:min-h-11"
               disabled={busy !== null}
               aria-label={text.download(item.title)}
               onClick={() => void download(item)}

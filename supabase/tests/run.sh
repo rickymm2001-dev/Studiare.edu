@@ -189,6 +189,8 @@ psql_run -f "$here/alumni_reviews_test.sql"
 # La encuesta de alumnos de Noé (20270211000001_alumni_reviews_noe.sql). Prefijo an y se deshace entera
 psql_run -f "$here/alumni_reviews_noe_test.sql"
 psql_run -f "$here/alumni_research_form_test.sql"
+# La billetera de una compra, Apple Pay o Google Pay (20270213000001_payment_wallet.sql). Prefijo 7a y se deshace entera
+psql_run -f "$here/payment_wallet_test.sql"
 # Créditos por invitar (20270115000001_referral_credits.sql). Quién gana y quién no, reparto con topes, apartar, usar y regresar,
 # devolución, contracargo, deuda, vencimiento, lo que ve el alumno y permisos. Prefijo cd y cada sección se deshace
 psql_run -f "$here/referral_credits_test.sql"

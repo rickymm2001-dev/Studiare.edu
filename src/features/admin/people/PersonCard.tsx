@@ -19,8 +19,10 @@ import { InstructorFilePanel } from './InstructorFilePanel';
 import { PersonDelete } from './PersonDelete';
 import { PersonDevices } from './PersonDevices';
 import { PersonLog } from './PersonLog';
+import { PersonPasswordLink } from './PersonPasswordLink';
 import { PersonSanction } from './PersonSanction';
 import { PersonTeaches } from './PersonTeaches';
+import type { PasswordLinkSender } from './passwordLink';
 import { canBeSanctioned, longDay, personName } from './personText';
 import { useOpeningLoad } from './useOpeningLoad';
 import { usePeopleLoad } from './usePeopleLoad';
@@ -44,6 +46,7 @@ export function PersonCard({
   callerRole,
   isSelf,
   fileFirst = false,
+  sendPasswordLink,
   onChanged,
   onDeleted,
   onClose,
@@ -59,6 +62,8 @@ export function PersonCard({
   isSelf: boolean;
   /** Se llegó con Crear perfil, así que la ficha de instructor de un administrador empieza abierta */
   fileFirst?: boolean;
+  /** Se pasa en pruebas. Por omisión el botón manda el correo de Olvidé mi contraseña */
+  sendPasswordLink?: PasswordLinkSender;
   /** Cambió algo que la tabla o los conteos muestran */
   onChanged: () => void;
   /** La cuenta se eliminó. Trae el aviso para decirlo arriba de la tabla */
@@ -138,6 +143,14 @@ export function PersonCard({
           {text.card.close}
         </Button>
       </div>
+
+      {/* Reenviar el enlace para crear o cambiar la contraseña. Solo lo ve un administrador */}
+      <PersonPasswordLink
+        person={person}
+        callerRole={callerRole}
+        hasPassword={signInInfo ? signInInfo.hasPassword : null}
+        {...(sendPasswordLink ? { send: sendPasswordLink } : {})}
+      />
 
       {instructor ? <InstructorFilePanel api={files} person={person} onChanged={changed} /> : null}
       {staff ? (

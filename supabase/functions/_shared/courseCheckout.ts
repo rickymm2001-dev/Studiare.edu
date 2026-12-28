@@ -34,6 +34,7 @@ import {
   type Json,
 } from './http.ts';
 import { handleInstructionsEvent } from './courseInstructions.ts';
+import { noteSessionWallet } from './paymentWallet.ts';
 import {
   createStripeCustomer,
   idOf,
@@ -663,6 +664,8 @@ async function sessionEvent(
     if (status === 'amount_mismatch' || status === 'closed' || status === 'intent_conflict') {
       deps.log(`El pago de la orden ${orderId} quedó como incidente ${status}. Revísalo en Stripe`);
     }
+    // Con Apple Pay o Google Pay, Mis compras lo dice en lugar de Tarjeta. Es un extra que nunca lanza
+    if (status === 'paid' || status === 'already_paid') await noteSessionWallet(deps, object);
     return done(status);
   }
 

@@ -7,6 +7,28 @@
    van cada uno dentro de un borde, con las clases de LessonWorkspace */
 
 /*
+  Las pestañas del teléfono y la tableta vertical (Secciones de la clase). A 360 px no caben y se recorren de lado sin
+  barra. La pestaña elegida se recorre a la vista con un margen a cada lado (scroll-padding), así de la pestaña vecina
+  siempre asoma un pedazo y se lee que hay más. No se desvanece la orilla, porque la app no usa degradados fuera de la
+  portada y la carga de repaso (D-150, src/ui/design.test.ts). Tabs marca en data-overflow hacia qué lado quedan más,
+  por si se pinta otra pista. El recorrido es suave salvo con movimiento reducido, y un deslizamiento en la barra no se
+  pasa a la página
+*/
+@media (width < 64rem) {
+  .lesson-tabs {
+    --lesson-tabs-peek: 2.5rem;
+    scroll-padding-inline: var(--lesson-tabs-peek);
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .lesson-tabs {
+    scroll-behavior: smooth;
+  }
+}
+
+/*
   Las piezas del editor de apuntes (OutlineEditor) se acomodan desde aquí, ancladas en su barra de herramientas, que es
   lo único suyo con rol. Después de la barra vienen el recuadro, el aviso de tope, la leyenda de marcas y la ayuda de
   Esc. Si el editor cambia su marcado, la prueba «la maqueta de apuntes conoce las piezas del editor» de

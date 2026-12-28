@@ -871,6 +871,12 @@ describe('cursos que no se pueden cobrar', () => {
     const start = vi.fn(() => Promise.resolve({ ok: false as const, reason: 'failed' as const }));
     mount({ quote, start });
     expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
+    // Lo que ya tiene se abre en Mis cursos
+    expect(
+      within(screen.getByText(copy.screen.flags.already_owned)).getByRole('link', {
+        name: t.lanes.content.store.goToMyCourses,
+      }),
+    ).toHaveAttribute('href', '/mis-cursos');
     expect(screen.getByText(copy.screen.flagsSummary(1))).toBeVisible();
     // El servidor nunca dio su título porque lo rechazó, así que sale el nombre genérico
     expect(screen.getByText(copy.screen.unknownProduct)).toBeVisible();

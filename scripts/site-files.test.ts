@@ -364,17 +364,27 @@ describe('applySiteMetadata (marcadores de index.html)', () => {
   const html = readFileSync(resolve(import.meta.dirname, '..', 'index.html'), 'utf8');
 
   it('index.html trae los marcadores y no repite a mano el título ni la descripción', () => {
+    expect(html).toContain(HTML_MARKERS.name);
     expect(html).toContain(HTML_MARKERS.title);
     expect(html).toContain(HTML_MARKERS.description);
     expect(html).toContain(HTML_MARKERS.seo);
     expect(html).not.toContain(BRAND.description);
+    expect(html).not.toContain(BRAND.title);
+    // El título fijo de la pestaña y de la vista previa es el que vende. og:site_name es la marca sola
+    expect(html).toContain(`<title>${HTML_MARKERS.title}</title>`);
+    expect(html).toContain(`<meta property="og:title" content="${HTML_MARKERS.title}" />`);
+    expect(html).toContain(`<meta property="og:site_name" content="${HTML_MARKERS.name}" />`);
   });
 
   it('sin dirección toma título y descripción de la marca, quita la etiqueta seo y deja la imagen relativa', () => {
     const out = applySiteMetadata(html, { site: undefined, base: '/' });
-    expect(out).toContain(`<title>${BRAND.name}</title>`);
+    expect(out).toContain(`<title>${BRAND.title}</title>`);
     expect(out).toContain(`<meta name="description" content="${BRAND.description}" />`);
-    expect(out).toContain(`<meta property="og:title" content="${BRAND.name}" />`);
+    expect(out).toContain(`<meta property="og:title" content="${BRAND.title}" />`);
+    expect(out).toContain(`<meta property="og:site_name" content="${BRAND.name}" />`);
+    expect(out).toContain(`<meta property="og:image:alt" content="${BRAND.imageAlt}" />`);
+    expect(out).toContain(`<meta name="twitter:image:alt" content="${BRAND.imageAlt}" />`);
+    expect(out).toContain('<meta name="twitter:card" content="summary_large_image" />');
     expect(out).toContain(`<meta property="og:description" content="${BRAND.description}" />`);
     expect(out).not.toMatch(/%BRAND_|<!--seo-->/);
     expect(out).not.toContain('canonical');
@@ -390,7 +400,7 @@ describe('applySiteMetadata (marcadores de index.html)', () => {
     const out = applySiteMetadata(withBase, { site: SITE, base: '/' });
     expect(out).toContain('<link rel="canonical" href="https://tudominio.mx/" />');
     expect(out).toContain('<meta property="og:url" content="https://tudominio.mx/" />');
-    expect(out).toContain(`<meta name="twitter:title" content="${BRAND.name}" />`);
+    expect(out).toContain(`<meta name="twitter:title" content="${BRAND.title}" />`);
     expect(out).toContain(
       '<meta property="og:image" content="https://tudominio.mx/og-image.png" />',
     );
@@ -417,6 +427,26 @@ describe('applySiteMetadata (marcadores de index.html)', () => {
     expect(out).not.toContain('og:url');
     expect(out).not.toContain('twitter:title');
     expect(out).not.toMatch(/\n[ \t]*\n/);
+  });
+
+  it('el título fijo vende sin precio y cabe en lo que muestra un buscador', () => {
+    const out = applySiteMetadata(html, { site: undefined, base: '/' });
+    const title = /<title>([^<]*)<\/title>/.exec(out)?.[1] ?? '';
+    expect(title).toBe(BRAND.title);
+    expect(title.startsWith(`${BRAND.name} · `)).toBe(true);
+    expect(Array.from(title).length).toBeLessThanOrEqual(60);
+    // Ningún precio ni cifra, porque el buscador lo guarda y el precio cambia
+    expect(title).not.toMatch(/[$\d]|mxn|gratis/i);
+    expect(BRAND.description).not.toMatch(/[$\d]|mxn/i);
+    // Una sola etiqueta title y una sola de cada vista previa
+    for (const tag of [
+      '<title>',
+      'property="og:title"',
+      'property="og:description"',
+      'name="description"',
+    ]) {
+      expect(out.split(tag).length - 1, tag).toBe(1);
+    }
   });
 
   it('shareSiteOf. SITE_URL manda, producción sin ella usa la de siempre y lo demás queda relativo', () => {

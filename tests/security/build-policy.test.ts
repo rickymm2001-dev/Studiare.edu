@@ -25,6 +25,7 @@ import { readAudience } from '../../src/config/audience.ts';
 import { parseHeadersFile, startPagesServer } from '../../scripts/smoke/local-pages.ts';
 import { parseSmokeArgs, runSmoke } from '../../scripts/smoke/post-deploy.ts';
 import { DEFAULT_SHARE_SITE, sitemapLocations } from '../../scripts/site-files.ts';
+import { BRAND } from '../../src/config/brand.ts';
 import {
   APPLE_DOMAIN_FILE_PATH,
   BUNNY_PLAYER_ORIGIN,
@@ -133,6 +134,11 @@ const directive = (policy: string | undefined, name: string) =>
     .find((part) => part.startsWith(`${name} `))
     ?.slice(name.length + 1);
 
+// Lo que script-src y connect-src traen en todo build, sin ningún proveedor opcional. Ninguna analítica de terceros,
+// como promete el aviso de privacidad
+const SCRIPT_BASE = "'self' 'wasm-unsafe-eval'";
+const CONNECT_BASE = "'self'";
+
 describe('política de seguridad de contenido en el build', () => {
   it('index.html la trae antes que cualquier script y sin scripts en línea', () => {
     const html = read(withoutCloud, 'index.html');
@@ -140,7 +146,7 @@ describe('política de seguridad de contenido en el build', () => {
     expect(policy).toBeDefined();
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'));
     expect(html.indexOf('<meta charset')).toBeLessThan(html.indexOf('Content-Security-Policy'));
-    expect(directive(policy, 'script-src')).toBe("'self' 'wasm-unsafe-eval'");
+    expect(directive(policy, 'script-src')).toBe(SCRIPT_BASE);
     expect(directive(policy, 'object-src')).toBe("'none'");
     expect(policy).not.toContain("'unsafe-eval'");
     expect(policy).not.toContain('frame-ancestors');
@@ -154,13 +160,24 @@ describe('política de seguridad de contenido en el build', () => {
   });
 
   it('sin Supabase configurado solo permite conectarse al propio sitio', () => {
-    expect(directive(metaPolicy(read(withoutCloud, 'index.html')), 'connect-src')).toBe("'self'");
+    expect(directive(metaPolicy(read(withoutCloud, 'index.html')), 'connect-src')).toBe(
+      CONNECT_BASE,
+    );
+  });
+
+  it('ningún build deja pasar la analítica de terceros que el aviso de privacidad descarta', () => {
+    for (const dir of [withoutCloud, withCloud, withAi]) {
+      const header = /Content-Security-Policy: (.+)/.exec(read(dir, '_headers'))?.[1];
+      for (const policy of [metaPolicy(read(dir, 'index.html')), header]) {
+        expect(policy, dir).not.toContain('cloudflareinsights');
+      }
+    }
   });
 
   it('con Supabase configurado suma su origen exacto y, en pregrado, solo el de la subida de video', () => {
     const policy = metaPolicy(read(withCloud, 'index.html'));
     expect(directive(policy, 'connect-src')).toBe(
-      `'self' https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
+      `${CONNECT_BASE} https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
     );
     // El video (C1) solo abre marcos de sus dos reproductores, y sin servidor no abre ninguno
     expect(directive(policy, 'frame-src')).toBe(`${BUNNY_PLAYER_ORIGIN} ${YOUTUBE_PLAYER_ORIGIN}`);
@@ -168,7 +185,7 @@ describe('política de seguridad de contenido en el build', () => {
   });
 
   it('con el proxy de IA alojado suma su origen exacto, en el HTML y en _headers', () => {
-    const expected = `'self' https://abcd1234.supabase.co https://ia.studiare.mx ${BUNNY_UPLOAD_ORIGIN}`;
+    const expected = `${CONNECT_BASE} https://abcd1234.supabase.co https://ia.studiare.mx ${BUNNY_UPLOAD_ORIGIN}`;
     expect(directive(metaPolicy(read(withAi, 'index.html')), 'connect-src')).toBe(expected);
     const policy = /Content-Security-Policy: (.+)/.exec(read(withAi, '_headers'))?.[1];
     expect(directive(policy, 'connect-src')).toBe(expected);
@@ -191,13 +208,13 @@ describe('política de seguridad de contenido en el build', () => {
 });
 
 describe('PostHog y Sentry en la política (B15, 5.1)', () => {
-  const POLICY_CONNECT = `'self' https://abcd1234.supabase.co https://us.i.posthog.com https://o4500000000000000.ingest.sentry.io ${BUNNY_UPLOAD_ORIGIN}`;
+  const POLICY_CONNECT = `${CONNECT_BASE} https://abcd1234.supabase.co https://us.i.posthog.com https://o4500000000000000.ingest.sentry.io ${BUNNY_UPLOAD_ORIGIN}`;
 
   it('con las variables suma los dos orígenes exactos solo a connect-src, en el HTML y en _headers', () => {
     const header = /Content-Security-Policy: (.+)/.exec(read(withTelemetry, '_headers'))?.[1];
     for (const policy of [metaPolicy(read(withTelemetry, 'index.html')), header]) {
       expect(directive(policy, 'connect-src')).toBe(POLICY_CONNECT);
-      expect(directive(policy, 'script-src')).toBe("'self' 'wasm-unsafe-eval'");
+      expect(directive(policy, 'script-src')).toBe(SCRIPT_BASE);
       expect(directive(policy, 'default-src')).toBe("'self'");
       expect(policy?.match(/posthog|sentry/g)).toHaveLength(2);
     }
@@ -218,7 +235,7 @@ describe('PostHog y Sentry en la política (B15, 5.1)', () => {
     });
     try {
       expect(directive(metaPolicy(read(odd, 'index.html')), 'connect-src')).toBe(
-        `'self' https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
+        `${CONNECT_BASE} https://abcd1234.supabase.co ${BUNNY_UPLOAD_ORIGIN}`,
       );
     } finally {
       rmSync(odd, { recursive: true, force: true });
@@ -587,12 +604,12 @@ describe('Stripe en la política de seguridad (B17, 2.2)', () => {
     const base = headerPolicy(production);
     for (const policy of [metaPolicy(read(site, 'index.html')), headerPolicy(site)]) {
       expect(directive(policy, 'script-src')).toBe(
-        "'self' 'wasm-unsafe-eval' https://js.stripe.com https://*.js.stripe.com",
+        `${SCRIPT_BASE} https://js.stripe.com https://*.js.stripe.com`,
       );
       expect(directive(policy, 'frame-src')).toBe(
         'https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
       );
-      expect(directive(policy, 'connect-src')).toBe("'self' https://api.stripe.com");
+      expect(directive(policy, 'connect-src')).toBe(`${CONNECT_BASE} https://api.stripe.com`);
       // Todo lo demás es igual que en el build sin la llave
       for (const name of [
         'default-src',
@@ -716,7 +733,8 @@ describe('robots.txt, sitemap.xml y security.txt (B17, 2.5)', () => {
       expect(rules, dir).toBeGreaterThan(0);
       expect(worker.match(/cacheWillUpdate:/g)?.length, dir).toBe(rules);
     }
-  });
+    // Saca la huella de cada archivo precargado de todos los builds. Con la máquina cargada pasa de los 5 s de siempre
+  }, 60_000);
 
   // Los patrones que el worker no contesta con la aplicación, tal como quedaron en sw.js
   function deniedByWorker(dir: string): RegExp[] {
@@ -777,7 +795,8 @@ describe('etiquetas de index.html (B17, 2.6)', () => {
     for (const dir of allBuilds()) {
       const html = read(dir, 'index.html');
       expect(html, dir).not.toMatch(/%BRAND_|<!--seo-->|<!--csp-->/);
-      expect(html, dir).toContain('<title>Studiare</title>');
+      expect(html, dir).toContain(`<title>${BRAND.title}</title>`);
+      expect(html, dir).toContain(`<meta property="og:site_name" content="${BRAND.name}" />`);
       expect(html, dir).toContain('lang="es-MX"');
     }
   });
@@ -786,7 +805,7 @@ describe('etiquetas de index.html (B17, 2.6)', () => {
     const html = read(site, 'index.html');
     expect(html).toContain(`<link rel="canonical" href="${SITE_URL}/" />`);
     expect(html).toContain(`<meta property="og:url" content="${SITE_URL}/" />`);
-    expect(html).toContain('<meta name="twitter:title" content="Studiare" />');
+    expect(html).toContain(`<meta name="twitter:title" content="${BRAND.title}" />`);
     expect(html).toContain(`<meta property="og:image" content="${SITE_URL}/og-image.png" />`);
     expect(html).toContain(`<meta name="twitter:image" content="${SITE_URL}/og-image.png" />`);
   });
@@ -797,7 +816,7 @@ describe('etiquetas de index.html (B17, 2.6)', () => {
       expect(html, dir).not.toContain('rel="canonical"');
       expect(html, dir).not.toContain('og:url');
       expect(html, dir).not.toContain('twitter:title');
-      expect(html, dir).toContain('<meta property="og:title" content="Studiare" />');
+      expect(html, dir).toContain(`<meta property="og:title" content="${BRAND.title}" />`);
     }
     expect(read(withoutCloud, 'index.html')).toContain(
       '<meta property="og:image" content="/og-image.png" />',

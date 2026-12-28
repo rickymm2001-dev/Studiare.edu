@@ -152,10 +152,12 @@ export interface HomeCourse {
   title: string;
   /** Clases terminadas, de las que tiene */
   seen: number;
-  /** Clases que tiene del curso. Pueden ser menos que las publicadas, que son la base del porcentaje */
+  /** Clases que tiene del curso. Pueden ser menos que las publicadas. Son la base del porcentaje */
   total: number;
-  /** De 0 a 100. El mismo porcentaje de la tarjeta del curso en Mis cursos (courseProgress) */
+  /** De 0 a 100. El mismo porcentaje de la tarjeta del curso en Mis cursos (courseProgress), de lo que tiene */
   percent: number;
+  /** El catálogo dice que tiene solo una parte del curso, así que el avance es de lo que compró */
+  partial: boolean;
   /** El primer enlace útil: su clase pendiente o la primera */
   lessonId: string;
 }
@@ -164,8 +166,9 @@ const NO_TOTALS: ReadonlyMap<string, number> = new Map();
 
 /**
  * Los cursos del alumno con su avance, uno por curso igual que en Mis cursos, con el de la clase actual primero.
- * Un curso con varias unidades es un solo renglón. totals trae cuántas clases publicadas tiene cada curso
- * (catalogLessonTotals). Sin ese dato el porcentaje se reparte entre las clases que tiene, como en Mis cursos
+ * Un curso con varias unidades es un solo renglón. El porcentaje se reparte entre las clases que tiene, como en Mis
+ * cursos. totals trae cuántas clases publicadas tiene cada curso (catalogLessonTotals) y solo sirve para decir que el
+ * avance es de lo comprado cuando tiene una parte. Sin ese dato no se dice nada
  */
 export function homeCourses(
   subjects: readonly MySubject[],
@@ -182,7 +185,8 @@ export function homeCourses(
       title: subject.title,
       seen: lessons.filter(isSeen).length,
       total: lessons.length,
-      percent: courseProgress(subject, published),
+      percent: courseProgress(subject),
+      partial: published !== null && lessons.length < published,
       lessonId: continueLessonOf(subject)?.id ?? '',
     });
   }

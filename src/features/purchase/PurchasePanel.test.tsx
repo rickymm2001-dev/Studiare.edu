@@ -121,8 +121,14 @@ describe('PurchasePanel', () => {
     });
     await Promise.resolve();
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toBe('Ya tienes acceso a este curso.');
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Ya tienes acceso a este curso. Ir a Mis cursos',
+      );
     });
+    // Lo que ya tiene se abre en Mis cursos
+    expect(
+      within(screen.getByRole('alert')).getByRole('link', { name: 'Ir a Mis cursos' }),
+    ).toHaveAttribute('href', '/mis-cursos');
   });
 
   it('avisa si ya hay un pago en espera que cubre o está cubierto', async () => {
@@ -553,8 +559,11 @@ describe('PurchasePanel con Mercado Pago (bandera courseMercadoPago)', () => {
     const startCart = vi.fn(() => Promise.resolve({ ok: false as const, reason }));
     renderPanel({ startCart, mercadoPago: true });
     fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    // Lo que ya tiene lleva además a Mis cursos
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toBe(message);
+      expect(screen.getByRole('alert').textContent).toBe(
+        reason === 'already_owned' ? `${message} Ir a Mis cursos` : message,
+      );
     });
     expect(screen.getByRole('button', { name: 'Ir a pagar' })).toHaveProperty('disabled', false);
   });

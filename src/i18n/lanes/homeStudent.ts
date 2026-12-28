@@ -43,6 +43,15 @@ export const homeStudentLaneText = {
         ? `${minutes.toLocaleString('es-MX')} min`
         : `${Math.floor(minutes / 60).toLocaleString('es-MX')} h ${String(minutes % 60).padStart(2, '0')} min`,
     focusHint: 'Repasos y Pomodoro desde el lunes',
+    // Los minutos son de repasos y Pomodoro. Las clases y los cuestionarios de la semana se cuentan aparte, porque de
+    // ellos no se sabe cuántos minutos fueron (hallazgo B24). Sin ninguno de los dos va focusHint
+    focusHintWith: (lessons: number, quizzes: number) => {
+      const extras = [
+        lessons > 0 ? plural(lessons, 'clase', 'clases') : null,
+        quizzes > 0 ? plural(quizzes, 'cuestionario', 'cuestionarios') : null,
+      ].filter((part): part is string => part !== null);
+      return `Repasos y Pomodoro, más ${extras.join(' y ')}`;
+    },
     lessons: 'Clases vistas',
     lessonsValue: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`,
@@ -168,6 +177,11 @@ export const homeStudentLaneText = {
     progressLabel: (title: string, percent: number) => `${title}, ${percent} % visto`,
     lessons: (seen: number, total: number) =>
       `${seen.toLocaleString('es-MX')} de ${plural(total, 'clase', 'clases')}`,
+    // Con solo una parte del curso, el avance es de lo que compró y no del curso entero
+    lessonsOwned: (seen: number, total: number) =>
+      `${seen.toLocaleString('es-MX')} de ${plural(total, 'clase comprada', 'clases compradas')}`,
+    progressLabelOwned: (title: string, percent: number) =>
+      `${title}, ${percent} % visto de lo que compraste`,
     listLabel: 'Tus cursos con su avance',
     emptyTitle: 'Todavía no tienes cursos',
     emptyBody: 'Cuando compres una clase, una unidad o un curso, aparece aquí.',

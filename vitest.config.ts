@@ -20,6 +20,8 @@ export default defineConfig({
       'src/**/*.test.{ts,tsx}',
       'server/**/*.test.ts',
       'supabase/functions/**/*.test.ts',
+      // La Pages Function de Cloudflare (vista previa de cada curso al compartir)
+      'functions/**/*.test.ts',
       'scripts/**/*.test.ts',
       'tests/calibration/**/*.test.ts',
       'tests/security/**/*.test.ts',

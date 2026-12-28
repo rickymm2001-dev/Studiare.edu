@@ -70,6 +70,7 @@ describe('buildPurchases', () => {
       chargedMxn: 3,
       discountMxn: null,
       method: 'card',
+      wallet: null,
       status: 'paid',
       createdAt: '2027-01-12T12:00:00Z',
       paidAt: '2027-01-10T12:01:00Z',
@@ -117,6 +118,50 @@ describe('buildPurchases', () => {
     expect(methods([order(covered)])).toEqual(['credits']);
     expect(methods([], [cart({ chargedMxn: 0 })])).toEqual(['credits']);
     expect(methods([order({ ...covered, paidAt: null })])).toEqual(['card']);
+  });
+
+  it('lo pagado con Apple Pay o Google Pay lleva su billetera, suelto o en carrito', () => {
+    const wallets = new Map([
+      [U(1), 'google_pay' as const],
+      [U(7), 'apple_pay' as const],
+    ]);
+    const purchases = buildPurchases(
+      [order({ id: U(1) }), order({ id: U(2), createdAt: CART_AT })],
+      [cart({ itemCount: 1 })],
+      NOW,
+      wallets,
+    );
+    expect(purchases.map((purchase) => [purchase.id, purchase.method, purchase.wallet])).toEqual([
+      [U(7), 'card', 'apple_pay'],
+      [U(1), 'card', 'google_pay'],
+    ]);
+    // Un carrito sin su billetera toma la de sus órdenes
+    const fromChild = buildPurchases(
+      [order({ id: U(2), createdAt: CART_AT })],
+      [cart({ itemCount: 1 })],
+      NOW,
+      new Map([[U(2), 'apple_pay' as const]]),
+    );
+    expect(fromChild[0]?.wallet).toBe('apple_pay');
+  });
+
+  it('sin billetera, o con otra forma de pago, la billetera es null', () => {
+    const wallets = new Map([
+      [U(1), 'apple_pay' as const],
+      [U(2), 'apple_pay' as const],
+    ]);
+    const purchases = buildPurchases(
+      [
+        order({ id: U(1), method: 'oxxo' }),
+        order({ id: U(2), chargedMxn: 0, creditsAppliedMxn: 3 }),
+        order({ id: U(3) }),
+      ],
+      [],
+      NOW,
+      wallets,
+    );
+    expect(purchases.map((purchase) => purchase.wallet)).toEqual([null, null, null]);
+    expect(buildPurchases([order()], [], NOW)[0]?.wallet).toBeNull();
   });
 
   it('el instante se compara aunque el servidor lo escriba con otra forma', () => {

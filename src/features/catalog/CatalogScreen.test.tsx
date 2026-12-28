@@ -191,10 +191,17 @@ describe('Catálogo de cursos', () => {
       .getByRole('link', { name: 'Bloque uno' })
       .closest('article') as HTMLElement;
     expect(within(owned).getByText(t.lanes.catalog.card.owned)).toBeVisible();
+    // Lo que ya es suyo lleva a Mis cursos, donde se abre
+    expect(
+      within(owned).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
     const other = screen
       .getByRole('link', { name: 'Alfa del corazón' })
       .closest('article') as HTMLElement;
     expect(within(other).queryByText(t.lanes.catalog.card.owned)).toBeNull();
+    expect(
+      within(other).queryByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toBeNull();
     cleanup();
     open({ loadAccess: withAccess(accessEntry()) });
     await screen.findByRole('list', { name: text.regionLabel });
@@ -254,6 +261,9 @@ describe('Catálogo de cursos', () => {
       name: text.wholeSubject.regionLabel('Anatomía de prueba'),
     });
     expect(within(strip).getByText(text.wholeSubject.owned)).toBeVisible();
+    expect(
+      within(strip).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
     expect(within(strip).queryByRole('button')).toBeNull();
   });
 

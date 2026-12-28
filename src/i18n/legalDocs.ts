@@ -156,7 +156,7 @@ const privacy: LegalDoc = {
       bullets: [
         'Acceder. En Configuración, sección Privacidad, descargas tus datos de estudio. Para una copia de lo demás, como tus compras, tus accesos o tu avance en las clases, escribe {contactoPrivacidad}.',
         'Rectificar. Cambias tus datos de cuenta en Configuración. Para cambiar tu correo o los datos de una factura, escribe {contactoPrivacidad}.',
-        'Cancelar. En Configuración, sección Privacidad, borras tus datos de estudio. También puedes eliminar tu cuenta completa. Al eliminarla pierdes el acceso a lo que compraste, y las devoluciones se rigen por la política de devoluciones. Lo que la ley fiscal nos obliga a conservar, como los registros de tus pagos y las facturas emitidas, se queda el tiempo que ella exige.',
+        'Cancelar. En Configuración, sección Privacidad, borras tus datos de estudio. Si no has comprado cursos en esta plataforma, ahí también puedes eliminar tu cuenta completa. Al eliminarla pierdes el acceso que tengas a los cursos, aunque siga vigente. Si compraste un curso en esta plataforma, tu cuenta no se elimina desde la página, porque conservamos el registro de tus compras. En ese caso escribe {contactoPrivacidad} y te decimos qué pasa con tus datos. Lo que la ley fiscal nos obliga a conservar, como los registros de tus pagos y las facturas emitidas, se queda el tiempo que ella exige.',
         'Oponerte o retirar tu consentimiento. Escribe {contactoPrivacidad} y dinos qué quieres dejar de permitir. Algunos datos son necesarios para darte el servicio, y sin ellos no podemos mantener tu cuenta.',
         'Por escrito. Escribe {contactoPrivacidad} con tu nombre y lo que pides. Te respondemos a más tardar en 20 días hábiles y, si tu solicitud procede, la cumplimos dentro de los 15 días hábiles siguientes a la respuesta. La ley permite ampliar cada plazo una sola vez, por el mismo tiempo y con una razón que te explicamos. No tiene costo.',
       ],
@@ -370,7 +370,7 @@ const terms: LegalDoc = {
       id: 'cambios',
       title: 'Cambios a estos términos',
       paragraphs: [
-        'Si los cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos. Si sigues usando Studiare después de un cambio, aceptas la versión nueva. Si no estás de acuerdo, puedes eliminar tu cuenta.',
+        'Si los cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos. Si sigues usando Studiare después de un cambio, aceptas la versión nueva. Si no estás de acuerdo, puedes dejar de usarlo y, si no has comprado cursos en esta plataforma, eliminar tu cuenta. Si compraste un curso aquí, tu cuenta no se elimina desde la página, porque conservamos el registro de tus compras. En ese caso escribe {contactoPrivacidad} y te decimos qué pasa con tus datos.',
       ],
     },
     {

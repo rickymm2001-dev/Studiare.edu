@@ -194,17 +194,26 @@ describe('tablero del alumno, cuentas', () => {
       title: 'Materia de prueba',
       seen: 1,
       total: 3,
-      percent: courseProgress(subject, null),
+      percent: courseProgress(subject),
+      // Sin catálogo no se sabe si tiene una parte, y no se dice
+      partial: false,
       lessonId: IDS.lesson1,
     });
-    // Con el catálogo el avance se reparte entre todas las clases publicadas del curso, las tenga o no
+    // Con el catálogo el avance sigue siendo de las clases que tiene, y el renglón dice que es de lo comprado.
+    // 50, 0 y 100 entre tres. Antes se repartía entre las seis publicadas y daba 25
     const totals = new Map([[IDS.subject, 6]]);
     expect(homeCourses(base.subjects, null, totals)[0]).toMatchObject({
       seen: 1,
       total: 3,
-      percent: courseProgress(subject, 6),
+      percent: 50,
+      partial: true,
     });
-    expect(courseProgress(subject, 6)).toBe(25);
+    expect(courseProgress(subject)).toBe(50);
+    // Con todas las clases publicadas es el curso entero
+    expect(homeCourses(base.subjects, null, new Map([[IDS.subject, 3]]))[0]).toMatchObject({
+      percent: 50,
+      partial: false,
+    });
   });
 
   it('calcula el avance de cada curso y pone el actual primero', () => {

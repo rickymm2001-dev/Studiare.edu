@@ -44,6 +44,7 @@ import {
   type CourseWebhookDeps,
 } from './courseCheckout.ts';
 import { freeCartPreference, mercadoPagoCartTurn } from './courseCartMercadoPago.ts';
+import { noteSessionWallet } from './paymentWallet.ts';
 import {
   asNumber,
   asRecord,
@@ -1042,6 +1043,8 @@ async function sessionEvent(
       eventId,
       payload: storedEvent(event),
     });
+    // Con Apple Pay o Google Pay, Mis compras lo dice en lugar de Tarjeta. Es un extra que nunca lanza
+    if (status === 'paid' || status === 'already_paid') await noteSessionWallet(deps, object);
     return done(status);
   }
   // Completada sin pagar. La ficha de OXXO o los datos de SPEI ya salieron

@@ -2,7 +2,8 @@
 // para comprar el curso completo, y debajo cada unidad plegable con su enlace para agregarla y, dentro, sus clases con
 // la línea de puntos guía hasta su enlace. Todo va al carrito, que vive en este dispositivo, y funciona sin sesión.
 // Agregar el curso o una unidad saca del carrito lo que queda incluido, porque el servidor rechaza un carrito con dos
-// productos que se traslapan (cart_overlap). Las medidas en px son las de la lámina a 1280 px de ancho
+// productos que se traslapan (cart_overlap). Lo que ya es suyo dice Ya lo tienes y lleva a Mis cursos. Las medidas en
+// px son las de la lámina a 1280 px de ancho
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -11,7 +12,7 @@ import type { StoreBlock, StoreLesson, StoreSubject } from '@/data/catalog/store
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { courseDurations, saneLessonSeconds } from '@/engines/courseFacts';
 import { useCartIds } from '@/features/cart/useCart';
-import { lessonPath } from '@/features/store/paths';
+import { lessonPath, myCoursesPath } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -176,11 +177,21 @@ function RowAction({
           </Link>
         );
       }
+      // Ya lo tienes, y junto el enlace a Mis cursos, donde se abre. Va como En tu carrito y Quitar
       return (
-        <span data-owned="" className={cn(cell, 'text-heading')}>
-          {plus(false)}
-          {target === 'course' ? text.ownedCourse : text.ownedUnit}
-          <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
+        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
+          <span data-owned="" className={cn(cell, 'min-w-0 text-heading')}>
+            {plus(false)}
+            {target === 'course' ? text.ownedCourse : text.ownedUnit}
+            <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
+          </span>
+          <Link
+            to={myCoursesPath}
+            data-my-courses-link=""
+            className={cn(cell, 'min-w-0 ps-[0.8em] text-primary-ink')}
+          >
+            <span className={underline}>{contentLaneText.store.goToMyCourses}</span>
+          </Link>
         </span>
       );
     case 'sample':

@@ -132,7 +132,7 @@ En la medida que la ley lo permite, no respondemos por decisiones que tomes con 
 
 ## Cambios a estos términos
 
-Si los cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos. Si sigues usando Studiare después de un cambio, aceptas la versión nueva. Si no estás de acuerdo, puedes eliminar tu cuenta.
+Si los cambiamos, publicamos la versión nueva aquí con su fecha y te avisamos. Si sigues usando Studiare después de un cambio, aceptas la versión nueva. Si no estás de acuerdo, puedes dejar de usarlo y, si no has comprado cursos en esta plataforma, eliminar tu cuenta. Si compraste un curso aquí, tu cuenta no se elimina desde la página, porque conservamos el registro de tus compras. En ese caso escribe a [Pendiente de Ricardo. Correo de privacidad] y te decimos qué pasa con tus datos.
 
 ## Soporte y ley aplicable
 

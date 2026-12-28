@@ -20,9 +20,14 @@ const clean = (value: string | undefined): string => (value ?? '').trim();
 /** La forma del nombre corto de una organización o un proyecto de Sentry. Sin espacios ni diagonales */
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
-/** Los primeros 7 caracteres del commit, como VITE_BUILD_ID en vite.config.ts. local fuera del CI */
+/**
+ * Los primeros 7 caracteres del commit, como VITE_BUILD_ID en vite.config.ts. local fuera del CI. El commit sale de
+ * las mismas variables y en el mismo orden que version.json (vite.config.ts), porque la pestaña los compara para saber
+ * si hay versión nueva (src/app/serverVersion.ts). Cloudflare Pages pone CF_PAGES_COMMIT_SHA cuando construye desde
+ * Git, que es como se publica hoy, y GitHub Actions pone GITHUB_SHA
+ */
 export const buildIdOf = (env: Record<string, string | undefined>): string =>
-  clean(env.GITHUB_SHA).slice(0, 7) || 'local';
+  (clean(env.CF_PAGES_COMMIT_SHA) || clean(env.GITHUB_SHA)).slice(0, 7) || 'local';
 
 /**
  * Las opciones para subir mapas, o null si falta algo. El token no se valida más allá de que exista y no tenga

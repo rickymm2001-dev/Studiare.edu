@@ -870,6 +870,25 @@ describe('Página de clase, cuestionarios', () => {
     expect(screen.queryByText('Repaso de la clase')).toBeNull();
     fireEvent.click(tabNamed(lessonLaneText.tabs.quiz));
     expect(await screen.findByText('Repaso de la clase')).toBeVisible();
+    // En el teléfono el botón mide los 44 px de un dedo, y un nombre muy largo se parte en vez de salirse
+    expect(
+      screen.getByRole('link', { name: contentLaneText.quiz.startFor('Repaso de la clase') }),
+    ).toHaveClass('max-lg:min-h-11');
+    expect(screen.getByText('Repaso de la clase')).toHaveClass('wrap-anywhere');
+  });
+
+  it('a 360 px el título largo y el nombre de un material se parten, y Descargar mide 44 px', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    expect(screen.getByRole('heading', { level: 1, name: 'Clase dos' })).toHaveClass(
+      'wrap-anywhere',
+    );
+    fireEvent.click(tabNamed(lessonLaneText.tabs.materials));
+    const material = await screen.findByText('Guía de la clase');
+    expect(material.parentElement).toHaveClass('wrap-anywhere');
+    expect(screen.getByRole('button', { name: 'Descargar Guía de la clase' })).toHaveClass(
+      'max-lg:min-h-11',
+    );
   });
 });
 
@@ -897,6 +916,8 @@ describe('Pestañas de la clase', () => {
       expect(classes).toContain(`max-lg:${hide}`);
       expect(classes).not.toContain(hide);
     }
+    // A 360 px no caben. lesson.css deja un margen a cada lado donde asoma la pestaña vecina (lessonTabs.test.ts)
+    expect(classes).toContain('lesson-tabs');
     const first = tabNamed('Apuntes');
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(first).toHaveAttribute('tabindex', '0');

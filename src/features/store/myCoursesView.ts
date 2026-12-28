@@ -97,20 +97,32 @@ export const subjectLessons = (subject: MySubject): MyLesson[] =>
   subject.blocks.flatMap((block) => block.lessons);
 
 /**
- * Cuánto lleva del curso, de 0 a 100 (lámina 10). Suma lo visto de cada clase que tiene y lo reparte entre todas las
- * clases del curso. Una clase marcada a mano cuenta completa. total es el número de clases publicadas del curso. Si
- * no se sabe, o es menor a las que tiene, cuenta solo las que tiene
+ * Cuánto lleva de lo que tiene del curso, de 0 a 100 (lámina 10). Suma lo visto de cada clase que tiene y lo reparte
+ * entre esas mismas clases. Una clase marcada a mano cuenta completa. Antes se repartía entre todas las clases
+ * publicadas, y quien compraba una sola unidad nunca llegaba al 100 %. Si tiene el curso entero da lo mismo. Si
+ * tiene una parte, progressScope dice que el número es de lo comprado
  */
-export function courseProgress(subject: MySubject, total: number | null): number {
+export function courseProgress(subject: MySubject): number {
   const lessons = subjectLessons(subject);
-  const all = Math.max(total ?? 0, lessons.length);
-  if (all === 0) return 0;
-  return Math.round(lessons.reduce((sum, lesson) => sum + lessonProgressPercent(lesson), 0) / all);
+  if (lessons.length === 0) return 0;
+  return Math.round(
+    lessons.reduce((sum, lesson) => sum + lessonProgressPercent(lesson), 0) / lessons.length,
+  );
 }
 
 /**
- * Cuántas clases publicadas tiene cada curso según el catálogo, por id del curso. Es el total que usa courseProgress
- * en Mis cursos y en el Inicio. Sin catálogo queda vacío y cada curso cuenta solo las clases que el alumno tiene
+ * De qué es el avance de courseProgress. course si tiene todas las clases publicadas del curso. owned si tiene solo
+ * una parte, o si no se sabe cuántas tiene el curso (total null, sin catálogo), porque entonces lo único seguro es
+ * que el número cuenta lo que compró
+ */
+export function progressScope(subject: MySubject, total: number | null): 'course' | 'owned' {
+  return total !== null && subjectLessons(subject).length >= total ? 'course' : 'owned';
+}
+
+/**
+ * Cuántas clases publicadas tiene cada curso según el catálogo, por id del curso. Es el total que usa progressScope
+ * en Mis cursos y en el Inicio, y el de «Tienes acceso a 2 de 4 clases». Sin catálogo queda vacío y no se sabe si el
+ * alumno tiene el curso entero
  */
 export function catalogLessonTotals(catalog: StoreCatalog | null): Map<string, number> {
   return new Map(

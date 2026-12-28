@@ -195,7 +195,8 @@ export function LessonQuizList({
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3.5"
             >
               <div className="flex min-w-0 flex-col gap-1.5">
-                <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold text-fg">
+                {/* Un nombre con una palabra más ancha que el teléfono se parte en vez de salirse de la pantalla */}
+                <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold wrap-anywhere text-fg">
                   {item.title}
                   {item.status === 'draft' ? (
                     <Badge variant="warning">{text.draftBadge}</Badge>
@@ -207,7 +208,8 @@ export function LessonQuizList({
                 <Meta item={item} />
                 {last ? <LastScore score={last.score} /> : null}
               </div>
-              <Button asChild variant="secondary" size="sm">
+              {/* En el teléfono mide los 44 px de un dedo */}
+              <Button asChild variant="secondary" size="sm" className="max-lg:min-h-11">
                 <Link
                   to={quizPath(item.id, lessonId)}
                   {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}

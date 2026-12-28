@@ -60,6 +60,8 @@ export const contentLaneText = {
       `${blocks === 1 ? '1 unidad' : `${blocks} unidades`} y ${lessons === 1 ? '1 clase' : `${lessons} clases`}`,
     owned: 'Ya es tuya',
     ownedUntil: (date: string) => `Tu acceso vence el ${date}`,
+    /** El enlace que acompaña a todo aviso de que ya tienes acceso (Ya es tuyo, Ya lo tienes, Ya tienes acceso) */
+    goToMyCourses: 'Ir a Mis cursos',
     notForSale: 'Sin venta por ahora',
     seeDetails: 'Ver el curso',
     sample: 'Clase de muestra',
@@ -219,6 +221,11 @@ export const contentLaneText = {
     ringBottom: 'Del curso',
     ringPercent: (percent: number) => `${percent}%`,
     ringLabel: (course: string, percent: number) => `Completaste el ${percent} % de ${course}`,
+    // Con solo una parte del curso, o sin saber cuántas clases tiene, el anillo cuenta lo que compró y no el curso
+    // entero. Así quien compra una unidad también llega al 100 %
+    ringBottomOwned: 'De lo comprado',
+    ringLabelOwned: (course: string, percent: number) =>
+      `Completaste el ${percent} % de lo que compraste de ${course}`,
     lessonsLabel: (course: string) => `Clases de ${course}`,
     lessonDone: 'Vista',
     // El enlace a Mis calificaciones en la tarjeta del curso. Las calificaciones se guardan por unidad

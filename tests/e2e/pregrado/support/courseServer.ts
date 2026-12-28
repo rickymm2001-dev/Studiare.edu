@@ -1666,6 +1666,8 @@ export async function installCourseServer(
     quote_course_cart: student(quoteCourseCart),
     my_checkout_status: student(myCheckoutStatus),
     my_checkouts: student((caller) => myCheckouts(caller)),
+    // El servidor simulado cobra sin billetera. Mis compras dice entonces la forma de pago de la compra
+    my_purchase_wallets: student(() => []),
     my_credits: student(() =>
       creditsMxn === null
         ? { enabled: false }

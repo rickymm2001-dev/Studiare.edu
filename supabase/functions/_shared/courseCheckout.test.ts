@@ -559,6 +559,30 @@ describe('avisos de Stripe de un curso', () => {
     expect(JSON.stringify(args?.p_payload)).not.toContain('alumno@ejemplo.mx');
   });
 
+  it('pagada con Google Pay, anota la billetera después de liquidar para que Mis compras no diga Tarjeta', async () => {
+    const db = fakeRpc({
+      settle_course_order: okData({ status: 'paid' }),
+      record_payment_wallet: okData(1),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/payment_intents/pi_1': {
+        body: {
+          id: 'pi_1',
+          latest_charge: { payment_method_details: { card: { wallet: { type: 'google_pay' } } } },
+        },
+      },
+    });
+    const response = await handleCourseEvent(session(), { ...ctx(db.rpc), fetch: stripe.fetch });
+    expect(response?.status).toBe(200);
+    expect(db.calls.map((c) => c.name)).toEqual(['settle_course_order', 'record_payment_wallet']);
+    expect(db.calls[1]?.args).toEqual({ p_payment_intent: 'pi_1', p_wallet: 'google_pay' });
+    // Un aviso repetido que la base ya había aplicado no vuelve a buscarla
+    const again = fakeRpc({ settle_course_order: okData({ status: 'duplicate' }) });
+    const quiet = fakeStripe({});
+    await handleCourseEvent(session(), { ...ctx(again.rpc), fetch: quiet.fetch });
+    expect(quiet.calls).toHaveLength(0);
+  });
+
   it('completada sin pago (OXXO o SPEI) no da acceso y deja la sesión ligada', async () => {
     const db = fakeRpc({ attach_checkout_session: okData(true) });
     const event = session({

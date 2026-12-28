@@ -1,12 +1,14 @@
 // Comprar curso completo, a la mano bajo los precios de la ficha en el teléfono. En computadora la caja Tu carrito y el
 // enlace de Unidades y clases ya quedan a la vista, por eso la ficha solo lo monta en el teléfono, en lugar de ese enlace. Hace lo mismo que ese enlace, agrega el
-// curso al carrito y saca lo que el curso ya incluye. Con el curso en el carrito lo dice y deja quitarlo ahí mismo
+// curso al carrito y saca lo que el curso ya incluye. Con el curso en el carrito lo dice y deja quitarlo ahí mismo. Con
+// el curso ya suyo dice Ya lo tienes y lleva a Mis cursos
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreSubject } from '@/data/catalog/storeCatalog';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useCartIds } from '@/features/cart/useCart';
+import { MyCoursesLink } from '@/features/store/parts';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
@@ -38,12 +40,15 @@ export function BuyCourseButton({
       <p
         data-buy-course=""
         className={cn(
-          'm-0 inline-flex items-center gap-1.5 text-sm font-semibold text-heading',
+          'm-0 flex flex-wrap items-center gap-x-3 text-sm font-semibold text-heading',
           className,
         )}
       >
-        <Check aria-hidden strokeWidth={2} className="size-4 shrink-0" />
-        {text.ownedCourse}
+        <span className="inline-flex items-center gap-1.5">
+          <Check aria-hidden strokeWidth={2} className="size-4 shrink-0" />
+          {text.ownedCourse}
+        </span>
+        <MyCoursesLink className="inline-flex min-h-11 items-center" />
       </p>
     );
   }

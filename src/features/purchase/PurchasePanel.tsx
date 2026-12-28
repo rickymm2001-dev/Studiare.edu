@@ -26,6 +26,7 @@ import { PaymentTiles, type WalletBrand } from '@/features/cart/PaymentTiles';
 import { WaitingVoucherNotice } from '@/features/cart/WaitingVoucherNotice';
 import { startWithCloud } from './cloudLoaders';
 import { usePageRestored } from '@/features/shared/usePageRestored';
+import { MyCoursesLink } from '@/features/store/parts';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
@@ -345,6 +346,13 @@ export function PurchasePanel({
             >
               {text.seeMyPurchases}
             </Link>
+          </>
+        ) : null}
+        {/* Lo que ya tiene se abre en Mis cursos */}
+        {failure === text.failures.already_owned ? (
+          <>
+            {' '}
+            <MyCoursesLink className="text-inherit" />
           </>
         ) : null}
       </p>

@@ -204,6 +204,10 @@ describe('Ficha de curso', () => {
       'href',
       `/clase/${IDS.lesson1}`,
     );
+    // Ya es tuyo lleva también a Mis cursos
+    expect(
+      within(sidebar).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
     expect(
       screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
     ).toBeNull();
@@ -266,6 +270,31 @@ describe('Ficha de curso', () => {
     const bar = await screen.findByRole('region', { name: text.mobileBar.label });
     await user.click(within(bar).getByRole('button', { name: text.mobileBar.buy }));
     expect(scroll).toHaveBeenCalled();
+  });
+
+  it('suyo y sin clases publicadas, la barra de abajo lleva a Mis cursos', async () => {
+    const [first, ...rest] = TWO_SUBJECTS.subjects;
+    if (!first) throw new Error('falta la materia de prueba');
+    const empty = {
+      subjects: [
+        {
+          ...first,
+          blocks: first.blocks.map((block) =>
+            block.id === IDS.block1 ? { ...block, lessons: [] } : block,
+          ),
+        },
+        ...rest,
+      ],
+    };
+    open({
+      loadCatalog: () => Promise.resolve({ ok: true as const, catalog: empty }),
+      loadAccess: withAccess(accessEntry({ scope: 'block', blockId: IDS.block1 })),
+    });
+    const bar = await screen.findByRole('region', { name: text.mobileBar.label });
+    expect(within(bar).queryByRole('link', { name: text.mobileBar.goToCourse })).toBeNull();
+    expect(
+      within(bar).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
   });
 
   it('un curso que no se vende dice que no está a la venta y no ofrece compra', async () => {

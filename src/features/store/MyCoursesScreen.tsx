@@ -70,6 +70,7 @@ import {
   examUnitOf,
   expiredRows,
   type ExpiredRow,
+  progressScope,
   subjectFirstEnd,
   subjectLessons,
 } from './myCoursesView';
@@ -130,8 +131,19 @@ function Expiry({
   );
 }
 
-/** El anillo de avance del curso (lámina 10). El número va al centro y el lector de pantalla lo lee como una frase */
-function ProgressRing({ percent, label }: { percent: number; label: string }) {
+/**
+ * El anillo de avance del curso (lámina 10). El número va al centro y el lector de pantalla lo lee como una frase.
+ * bottom dice de qué es el número, del curso entero o de lo que compró
+ */
+function ProgressRing({
+  percent,
+  label,
+  bottom,
+}: {
+  percent: number;
+  label: string;
+  bottom: string;
+}) {
   const radius = 44;
   const length = 2 * Math.PI * radius;
   return (
@@ -160,7 +172,7 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
         <span className="text-[1.75rem] leading-none font-extrabold tracking-tight">
           {text.ringPercent(percent)}
         </span>
-        <span className="text-[0.6875rem] leading-tight">{text.ringBottom}</span>
+        <span className="text-[0.6875rem] leading-tight">{bottom}</span>
       </div>
     </div>
   );
@@ -217,7 +229,10 @@ function CourseCard({
   // después se rechaza
   const examBlock = examUnitOf(subject, catalog);
   const units = subject.blocks.filter((block) => block.lessons.length > 0);
-  const percent = courseProgress(subject, total);
+  // El avance es de las clases que tiene. Con una sola unidad también llega al 100 %, y el anillo dice que es de lo
+  // comprado cuando no tiene el curso entero
+  const percent = courseProgress(subject);
+  const whole = progressScope(subject, total) === 'course';
   const known = total !== null && total >= lessons.length;
   const date = longDate(end);
   const access = known
@@ -244,7 +259,11 @@ function CourseCard({
         {booking ? <BookingButton link={booking} /> : null}
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <ProgressRing percent={percent} label={text.ringLabel(subject.title, percent)} />
+        <ProgressRing
+          percent={percent}
+          label={(whole ? text.ringLabel : text.ringLabelOwned)(subject.title, percent)}
+          bottom={whole ? text.ringBottom : text.ringBottomOwned}
+        />
         <ul
           aria-label={text.lessonsLabel(subject.title)}
           tabIndex={0}

@@ -1,8 +1,13 @@
 // Pestañas accesibles (patrón de WAI-ARIA con activación automática). Roles tablist, tab y tabpanel, una sola pestaña
 // en el orden del tabulador y flechas, Inicio y Fin para moverse. Es genérico, así que agregar una pestaña es agregar
 // un elemento al arreglo, como la de Instructor cuando exista su lectura pública
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+//
+// Cuando las pestañas no caben, la barra se recorre de lado. La pestaña elegida se trae entera a la vista al cambiar,
+// respetando el margen que pida la barra (su scroll-padding, como la clase en el teléfono en lesson.css), y la barra
+// dice en data-overflow hacia qué lado quedan más ('start', 'end' o 'both'), por si quien la usa pinta una pista
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
+import { overflowOf, revealDelta } from './tabsScroll';
 
 export interface TabItem<Id extends string> {
   id: Id;
@@ -34,10 +39,59 @@ export function Tabs<Id extends string>({
   classNames?: TabsClassNames;
 }) {
   const refs = useRef(new Map<Id, HTMLButtonElement>());
+  const listRef = useRef<HTMLDivElement | null>(null);
   const activeIndex = Math.max(
     tabs.findIndex((tab) => tab.id === active),
     0,
   );
+  const shownId = tabs[activeIndex]?.id;
+  const lastIndex = tabs.length - 1;
+  // Cambia solo cuando entran o salen pestañas, como al girar la pantalla en la clase
+  const tabIds = tabs.map((tab) => tab.id).join(' ');
+
+  // La pestaña elegida queda entera a la vista, fuera del margen que pida la barra (su scroll-padding). La primera y
+  // la última llevan la barra hasta su orilla, con su relleno a la vista. Solo recorre la barra de lado, nunca la
+  // página. Si todas caben no hace nada
+  useEffect(() => {
+    const list = listRef.current;
+    const tab = shownId === undefined ? undefined : refs.current.get(shownId);
+    if (!list || !tab) return;
+    const max = list.scrollWidth - list.clientWidth;
+    if (max <= 0) return;
+    if (activeIndex === 0 || activeIndex === lastIndex) {
+      list.scrollLeft = activeIndex === 0 ? 0 : max;
+      return;
+    }
+    const style = getComputedStyle(list);
+    const delta = revealDelta(list.getBoundingClientRect(), tab.getBoundingClientRect(), {
+      start: parseFloat(style.scrollPaddingLeft) || 0,
+      end: parseFloat(style.scrollPaddingRight) || 0,
+    });
+    if (delta !== 0) list.scrollLeft += delta;
+  }, [shownId, activeIndex, lastIndex, tabIds]);
+
+  // Hacia qué lado quedan pestañas fuera de la vista. Se escribe en la barra sin pasar por el estado de React, al
+  // recorrerla y cuando cambia su ancho o el de una pestaña, por ejemplo al cargar la fuente
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const update = () => {
+      const overflow = overflowOf(list);
+      if (overflow) list.setAttribute('data-overflow', overflow);
+      else list.removeAttribute('data-overflow');
+    };
+    update();
+    list.addEventListener('scroll', update, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    if (observer) {
+      observer.observe(list);
+      for (const child of list.children) observer.observe(child);
+    }
+    return () => {
+      list.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, [tabIds]);
 
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;
@@ -66,6 +120,7 @@ export function Tabs<Id extends string>({
   return (
     <div className={cn('flex flex-col gap-6', classNames?.root)}>
       <div
+        ref={listRef}
         role="tablist"
         aria-label={label}
         className={cn(

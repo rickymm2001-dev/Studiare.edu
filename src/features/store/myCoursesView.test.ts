@@ -11,6 +11,7 @@ import {
   firstUnfinishedLesson,
   lessonIdsOf,
   ownsWholeUnit,
+  progressScope,
   subjectFirstEnd,
   subjectLastEnd,
   subjectLessons,
@@ -124,12 +125,25 @@ describe('avance del curso en la tarjeta de Mis cursos (lámina 10)', () => {
   const subject = myCourses().subjects[0];
   if (!subject) throw new Error('fixture sin materia');
 
-  it('reparte lo visto entre todas las clases del curso, o entre las que tiene si no se sabe el total', () => {
-    expect(courseProgress(subject, null)).toBe(25);
-    expect(courseProgress(subject, 4)).toBe(13);
-    // Un total menor a las clases que tiene no es de fiar
-    expect(courseProgress(subject, 1)).toBe(25);
-    expect(courseProgress({ ...subject, blocks: [] }, null)).toBe(0);
+  it('reparte lo visto entre las clases que tiene, así quien compra una unidad también llega al 100 %', () => {
+    // 50 de la primera y nada de la segunda, entre las dos que tiene
+    expect(courseProgress(subject)).toBe(25);
+    expect(courseProgress({ ...subject, blocks: [] })).toBe(0);
+    const done = myCourses().subjects[0];
+    if (!done) throw new Error('fixture sin materia');
+    for (const lesson of subjectLessons(done)) lesson.watchedPercent = 100;
+    expect(courseProgress(done)).toBe(100);
+  });
+
+  it('dice si el avance es del curso entero o de lo comprado', () => {
+    // Tiene dos clases. Con dos publicadas es el curso entero
+    expect(progressScope(subject, 2)).toBe('course');
+    // Con cuatro publicadas tiene una parte
+    expect(progressScope(subject, 4)).toBe('owned');
+    // Un total menor a las que tiene no es de fiar, y se toma como el curso entero
+    expect(progressScope(subject, 1)).toBe('course');
+    // Sin catálogo no se sabe, y lo seguro es que es de lo comprado
+    expect(progressScope(subject, null)).toBe('owned');
   });
 
   it('una clase marcada a mano cuenta completa en el anillo', () => {
@@ -138,7 +152,7 @@ describe('avance del curso en la tarjeta de Mis cursos (lámina 10)', () => {
     const second = subjectLessons(marked)[1];
     if (second) second.seenMarked = true;
     // 50 de la primera y 100 de la segunda por la marca, entre dos clases
-    expect(courseProgress(marked, null)).toBe(75);
+    expect(courseProgress(marked)).toBe(75);
   });
 
   it('continúa en la primera clase sin terminar y, si ya las vio todas, en la primera', () => {

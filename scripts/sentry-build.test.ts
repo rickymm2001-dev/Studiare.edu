@@ -24,6 +24,15 @@ describe('sentryUploadConfig', () => {
     expect(sentryUploadConfig(FULL)?.release).toBe('local');
     expect(buildIdOf({})).toBe('local');
     expect(buildIdOf({ GITHUB_SHA: '  ' })).toBe('local');
+    expect(buildIdOf({ CF_PAGES_COMMIT_SHA: ' ', GITHUB_SHA: '' })).toBe('local');
+  });
+
+  it('con la conexión de Git de Cloudflare Pages toma su commit, el mismo que escribe version.json', () => {
+    expect(buildIdOf({ CF_PAGES_COMMIT_SHA: '61a5d7b3c0ffee' })).toBe('61a5d7b');
+    // El mismo orden que version.json en vite.config.ts
+    expect(buildIdOf({ CF_PAGES_COMMIT_SHA: '61a5d7b3c0ffee', GITHUB_SHA: 'abcdef0123' })).toBe(
+      '61a5d7b',
+    );
   });
 
   it('si falta cualquiera de las tres, o está vacía, no sube nada', () => {

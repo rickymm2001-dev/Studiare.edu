@@ -6,7 +6,9 @@
 // servidor y nada se calcula aquí. Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de
 // Configuración, y la política de devoluciones. El detalle de una compra en espera con OXXO o SPEI trae el botón que
 // abre su ficha cuando el servidor guardó el enlace, y si no, dice dónde están los datos para pagar. En la lista, una
-// compra en espera lleva a ver cómo va ese pago y, si viene del carrito, a cancelarla (DiscardVoucherAction).
+// compra en espera lleva a ver cómo va ese pago y, si viene del carrito, a cancelarla (DiscardVoucherAction). Lo pagado
+// con Apple Pay o Google Pay lo dice en la forma de pago, con la billetera que guardó el aviso de Stripe
+// (my_purchase_wallets). Si esa lectura falla, dice Tarjeta como antes.
 //
 // Solo salen las compras que cuentan. Las pagadas, las devueltas, las que están en aclaración y las que de verdad esperan
 // un pago (una ficha de OXXO o una transferencia). Un intento que el alumno dejó a medias, canceló o dejó vencer no sale,
@@ -23,6 +25,7 @@ import {
   type PaymentInstructions,
 } from '@/data/catalog/paymentInstructions';
 import { buildPurchases, type Purchase, type PurchaseItem } from '@/data/commerce/myPurchases';
+import type { PaymentWallet } from '@/data/commerce/myPurchaseWallets';
 import { longDate } from '@/features/billing/planState';
 import { DiscardVoucherAction } from '@/features/cart/DiscardVoucherAction';
 import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
@@ -48,6 +51,7 @@ import {
 import { LoadFailed } from './parts';
 import { catalogPath } from './paths';
 import { useLoaded } from './useLoaded';
+import { defaultLoadPurchaseWallets, type LoadPurchaseWallets } from './walletsLoader';
 
 const text = commerceLaneText.myPurchases;
 const methods = commerceLaneText.purchase.methods;
@@ -73,12 +77,19 @@ type Refund = Extract<MyCourseRefundsResult, { ok: true }>['refunds'][number];
 
 const statusLabel = (status: string): string =>
   (text.status as Record<string, string>)[status] ?? status;
-const methodLabel = (method: string | null): string =>
-  method === 'card' || method === 'oxxo' || method === 'spei' || method === 'mercadopago'
-    ? methods[method].label
-    : method === 'credits'
-      ? text.creditsMethod
-      : text.noMethod;
+const WALLET_LABELS: Record<PaymentWallet, string> = {
+  apple_pay: methods.applePay.label,
+  google_pay: methods.googlePay.label,
+};
+/** La forma de pago. Apple Pay y Google Pay se cobran como tarjeta, y entonces se dice la billetera */
+const methodLabel = ({ method, wallet }: Pick<Purchase, 'method' | 'wallet'>): string =>
+  method === 'card' && wallet
+    ? WALLET_LABELS[wallet]
+    : method === 'card' || method === 'oxxo' || method === 'spei' || method === 'mercadopago'
+      ? methods[method].label
+      : method === 'credits'
+        ? text.creditsMethod
+        : text.noMethod;
 const statusVariant = (status: string) =>
   status === 'paid'
     ? ('success' as const)
@@ -168,7 +179,7 @@ function PurchaseRow({
         <dl className="m-0 grid gap-3 sm:grid-cols-4">
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
           <Detail label={text.amount} value={price(purchase.chargedMxn)} />
-          <Detail label={text.method} value={methodLabel(purchase.method)} />
+          <Detail label={text.method} value={methodLabel(purchase)} />
           <Detail
             label={purchase.paidAt ? text.paidLabel : text.expiresLabel}
             value={
@@ -265,7 +276,7 @@ function PurchaseDetail({
           <Detail label={copy.reference} value={referenceOf(purchase)} />
           <Detail label={text.boughtLabel} value={longDate(purchase.createdAt)} />
           <Detail label={copy.status} value={statusLabel(purchase.status)} />
-          <Detail label={text.method} value={methodLabel(purchase.method)} />
+          <Detail label={text.method} value={methodLabel(purchase)} />
           {paid && purchase.paidAt ? (
             <Detail label={text.paidLabel} value={longDate(purchase.paidAt)} />
           ) : purchase.due ? (
@@ -364,6 +375,8 @@ export interface MyPurchasesScreenProps {
   loadRefunds?: LoadRefunds;
   requestRefund?: RequestRefund;
   loadCheckouts?: LoadCheckouts;
+  /** Con qué billetera se pagó cada compra (Apple Pay o Google Pay). Un fallo deja Tarjeta */
+  loadPurchaseWallets?: LoadPurchaseWallets;
   /** Se pasa en pruebas. Por omisión lee la bandera courseCart */
   cartEnabled?: boolean;
   /** Se pasa en pruebas. Contra esta hora se sabe si una ficha ya venció */
@@ -375,6 +388,7 @@ export function MyPurchasesScreen({
   loadRefunds = defaultLoadRefunds,
   requestRefund = defaultRequestRefund,
   loadCheckouts = defaultLoadCheckouts,
+  loadPurchaseWallets = defaultLoadPurchaseWallets,
   loadPaymentInstructions = defaultLoadPaymentInstructions,
   cartEnabled = isFeatureEnabled('courseCart'),
   now = () => new Date(),
@@ -389,6 +403,7 @@ export function MyPurchasesScreen({
       [cartEnabled, loadCheckouts],
     ),
   );
+  const wallets = useLoaded(useCallback(() => loadPurchaseWallets(), [loadPurchaseWallets]));
 
   const refundByOrder = new Map(
     refunds.state.status === 'ready' && refunds.state.value.ok
@@ -407,9 +422,14 @@ export function MyPurchasesScreen({
     checkouts.state.status === 'ready' && checkouts.state.value?.ok
       ? checkouts.state.value.checkouts
       : [];
+  // La billetera también es un extra. Si falla, lo pagado con Apple Pay o Google Pay dice Tarjeta como antes
+  const walletById =
+    wallets.state.status === 'ready' && wallets.state.value.ok
+      ? wallets.state.value.wallets
+      : undefined;
   const purchases =
     orders.state.status === 'ready' && orders.state.value.ok
-      ? buildPurchases(orders.state.value.orders, carts, current)
+      ? buildPurchases(orders.state.value.orders, carts, current, walletById)
       : [];
   const detail = purchases.find((purchase) => purchase.id === detailId) ?? null;
   // La ficha es un extra. Si no hay pagos en espera no se pide, y si falla el detalle sale igual sin su botón
@@ -419,8 +439,12 @@ export function MyPurchasesScreen({
 
   let body;
   let empty = false;
-  // Se espera también a las compras con carrito para que la lista no cambie de forma al llegar
-  if (orders.state.status === 'loading' || checkouts.state.status === 'loading') {
+  // Se espera también a las compras con carrito y a la billetera para que la lista no cambie al llegar
+  if (
+    orders.state.status === 'loading' ||
+    checkouts.state.status === 'loading' ||
+    wallets.state.status === 'loading'
+  ) {
     body = <LoadingState label={text.loading} />;
   } else if (orders.state.status === 'error' || !orders.state.value.ok) {
     body = <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={orders.retry} />;

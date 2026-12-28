@@ -1,7 +1,8 @@
 // Sin contraseña todavía, en Personas. Las cuentas que llegaron del sitio anterior y que no han creado su contraseña, con
 // el conteo a la vista y la lista por páginas al abrirla (migración 20270122000005_opening_tools.sql). Solo se consulta.
-// No hay ningún botón que mande correos, porque mandar correos a alumnos pide el sí de Ricardo cada vez y se hace desde
-// su terminal. El correo se puede copiar. Mientras el servidor no tenga la función, dice que llega con la próxima
+// Esta lista no manda correos. El correo de bienvenida masivo pide el sí de Ricardo y sale de su terminal. Para reenviar a
+// una sola persona el enlace de crear contraseña, el administrador abre su ficha (PersonPasswordLink), que pide confirmar
+// y manda el mismo correo de recuperar contraseña que el alumno podría pedir solo. El correo se puede copiar. Mientras el servidor no tenga la función, dice que llega con la próxima
 // actualización
 import { useState } from 'react';
 import type {

@@ -282,8 +282,12 @@ export function shareSiteOf(
   return appEnv === 'production' ? DEFAULT_SHARE_SITE : undefined;
 }
 
-/** Marcadores de index.html que reemplaza applySiteMetadata (B17, 2.6) */
+/**
+ * Marcadores de index.html que reemplaza applySiteMetadata (B17, 2.6). name es la marca sola (og:site_name) y title el
+ * título fijo que vende (title y og:title), el que ven WhatsApp y los buscadores que no corren JavaScript
+ */
 export const HTML_MARKERS = {
+  name: '%BRAND_NAME%',
   title: '%BRAND_TITLE%',
   description: '%BRAND_DESCRIPTION%',
   imageAlt: '%BRAND_IMAGE_ALT%',
@@ -303,23 +307,25 @@ export interface SiteMetadataInput {
 }
 
 /**
- * Título y descripción desde la marca, y con dirección pública el canonical, og:url y twitter:title más la
+ * Marca, título y descripción desde la marca, y con dirección pública el canonical, og:url y twitter:title más la
  * imagen para compartir con dirección completa (WhatsApp, Facebook y X no siguen rutas relativas en og:image).
  * Sin dirección, la etiqueta seo desaparece. La imagen lleva entonces la dirección de share si la hay (producción) y
  * si no queda relativa
  */
 export function applySiteMetadata(html: string, { site, base, share }: SiteMetadataInput): string {
   const name = escapeHtmlAttribute(BRAND.name);
+  const title = escapeHtmlAttribute(BRAND.title);
   const seo =
     site === undefined
       ? ''
       : [
           `<link rel="canonical" href="${escapeHtmlAttribute(`${site}/`)}" />`,
           `<meta property="og:url" content="${escapeHtmlAttribute(`${site}/`)}" />`,
-          `<meta name="twitter:title" content="${name}" />`,
+          `<meta name="twitter:title" content="${title}" />`,
         ].join('\n    ');
   const withMarkers = html
-    .replaceAll(HTML_MARKERS.title, name)
+    .replaceAll(HTML_MARKERS.name, name)
+    .replaceAll(HTML_MARKERS.title, title)
     .replaceAll(HTML_MARKERS.description, escapeHtmlAttribute(BRAND.description))
     .replaceAll(HTML_MARKERS.imageAlt, escapeHtmlAttribute(BRAND.imageAlt))
     // Sin dirección se quita la línea entera del marcador, para no dejar un renglón vacío en el HTML

@@ -894,6 +894,58 @@ describe('handleCartEvent', () => {
     });
   });
 
+  it('pagada con Apple Pay, anota la billetera después de liquidar para que Mis compras no diga Tarjeta', async () => {
+    const db = fakeRpc({
+      settle_course_checkout: okData({ status: 'paid', orders: 2 }),
+      record_payment_wallet: okData(3),
+    });
+    const stripe = fakeStripe({
+      'GET /v1/payment_intents/pi_1': {
+        body: {
+          id: 'pi_1',
+          latest_charge: { payment_method_details: { card: { wallet: { type: 'apple_pay' } } } },
+        },
+      },
+    });
+    const response = await handleCartEvent(
+      event('checkout.session.completed', session()),
+      webhookDeps(db.rpc, stripe.fetch).deps,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe('paid');
+    expect(db.calls.map((c) => c.name)).toEqual([
+      'settle_course_checkout',
+      'record_payment_wallet',
+    ]);
+    expect(db.calls[1]?.args).toEqual({ p_payment_intent: 'pi_1', p_wallet: 'apple_pay' });
+  });
+
+  it('si no se puede anotar la billetera, el pago queda igual y Stripe no reintenta', async () => {
+    const db = fakeRpc({
+      settle_course_checkout: okData({ status: 'paid', orders: 2 }),
+      record_payment_wallet: missingFunction,
+    });
+    const stripe = fakeStripe({
+      'GET /v1/payment_intents/pi_1': {
+        body: {
+          latest_charge: { payment_method_details: { card: { wallet: { type: 'google_pay' } } } },
+        },
+      },
+    });
+    const { deps: d, logLines } = webhookDeps(db.rpc, stripe.fetch);
+    const response = await handleCartEvent(event('checkout.session.completed', session()), d);
+    expect(response?.status).toBe(200);
+    expect(logLines).toContain('record_payment_wallet no existe todavía en la base');
+    // Un pago que quedó como incidente no busca billetera
+    const incident = fakeRpc({ settle_course_checkout: okData({ status: 'amount_mismatch' }) });
+    const quiet = fakeStripe({});
+    await handleCartEvent(
+      event('checkout.session.completed', session()),
+      webhookDeps(incident.rpc, quiet.fetch).deps,
+    );
+    expect(quiet.calls).toHaveLength(0);
+  });
+
   it('un aviso de una orden suelta o sin relación no lo toca', async () => {
     const db = fakeRpc({});
     const { deps: d } = webhookDeps(db.rpc);

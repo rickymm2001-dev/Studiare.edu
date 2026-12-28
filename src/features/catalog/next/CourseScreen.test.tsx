@@ -476,6 +476,21 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(screen.queryByRole('button', { name: /Agregar|Comprar/ })).toBeNull();
     expect(screen.getByText(text.units.ownedCourse)).toBeVisible();
     expect(unit('unidad-a')).toHaveTextContent(text.units.ownedUnit);
+    // Ya lo tienes lleva a Mis cursos, donde se abre. El curso y cada unidad
+    const toMyCourses = screen.getAllByRole('link', {
+      name: t.lanes.content.store.goToMyCourses,
+    });
+    expect(toMyCourses.length).toBeGreaterThan(1);
+    for (const link of toMyCourses) expect(link).toHaveAttribute('href', '/mis-cursos');
+    expect(
+      within(unit('unidad-a')).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toBeVisible();
+    // En el teléfono, bajo los precios, Ya lo tienes también lleva a Mis cursos
+    const top = document.querySelector<HTMLElement>('[data-buy-course]');
+    expect(top).toHaveTextContent(text.units.ownedCourse);
+    expect(
+      within(top as HTMLElement).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
     expect(
       within(lessonRow(BIO.lesson2)).getByRole('link', {
         name: text.units.openLessonLabel('Clase dos'),
@@ -495,6 +510,13 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(buyCourse()).toBeVisible();
     expect(addUnit('La célula')).toBeVisible();
     expect(unit('unidad-b')).toHaveTextContent(text.units.ownedUnit);
+    expect(
+      within(unit('unidad-b')).getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
+    // Lo que no es suyo no lleva a Mis cursos
+    expect(
+      within(unit('unidad-a')).queryByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toBeNull();
     expect(within(lessonRow(BIO.lesson2)).getByRole('link')).toHaveAttribute(
       'href',
       `/clase/${BIO.lesson2}`,

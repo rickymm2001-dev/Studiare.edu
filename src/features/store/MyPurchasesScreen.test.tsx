@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
 import { readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import type { MyCheckout } from '@/data/commerce/myCheckouts';
+import type { PaymentWallet } from '@/data/commerce/myPurchaseWallets';
 import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -55,6 +56,9 @@ const cart = (patch: Partial<MyCheckout> = {}): MyCheckout => ({
 });
 const checkouts = (list: MyCheckout[]) => () =>
   Promise.resolve({ ok: true as const, checkouts: list });
+const noWallets = () => Promise.resolve({ ok: true as const, wallets: new Map() });
+const withWallets = (entries: [string, PaymentWallet][]) => () =>
+  Promise.resolve({ ok: true as const, wallets: new Map(entries) });
 
 const renderScreen = (props: MyPurchasesScreenProps = {}) =>
   render(
@@ -62,6 +66,7 @@ const renderScreen = (props: MyPurchasesScreenProps = {}) =>
       <MyPurchasesScreen
         loadOrders={orders([order()])}
         loadRefunds={noRefunds}
+        loadPurchaseWallets={noWallets}
         cartEnabled={false}
         now={() => NOW}
         {...props}
@@ -89,6 +94,55 @@ describe('Mis compras', () => {
     expect(await screen.findByText(text.status.paid)).toBeVisible();
     expect(screen.getByText(text.status.refunded)).toBeVisible();
     expect(screen.getByText('Transferencia SPEI')).toBeVisible();
+  });
+
+  it('lo pagado con Apple Pay o Google Pay lo dice en lugar de Tarjeta, en la lista y en el detalle', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid', method: 'card', paidAt: '2027-01-14T12:30:00Z' }),
+        order({
+          id: IDS.block1,
+          title: 'Bloque dos',
+          status: 'paid',
+          method: 'card',
+          paidAt: '2027-01-14T12:30:00Z',
+        }),
+        order({
+          id: IDS.block2,
+          title: 'Bloque tres',
+          status: 'paid',
+          method: 'card',
+          paidAt: '2027-01-14T12:30:00Z',
+        }),
+      ]),
+      loadPurchaseWallets: withWallets([
+        [IDS.order, 'apple_pay'],
+        [IDS.block1, 'google_pay'],
+      ]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    const card = (title: string) =>
+      within(list).getByRole('heading', { name: title }).closest('li') as HTMLElement;
+    const methods = commerceLaneText.purchase.methods;
+    expect(within(card('Bloque uno')).getByText(methods.applePay.label)).toBeVisible();
+    expect(within(card('Bloque dos')).getByText(methods.googlePay.label)).toBeVisible();
+    expect(within(card('Bloque tres')).getByText(methods.card.label)).toBeVisible();
+    expect(within(card('Bloque uno')).queryByText(methods.card.label)).toBeNull();
+    fireEvent.click(
+      within(card('Bloque uno')).getByRole('button', { name: text.seeDetailFor('Bloque uno') }),
+    );
+    expect(await screen.findByText(methods.applePay.label)).toBeVisible();
+  });
+
+  it('si no se puede leer la billetera, lo pagado con tarjeta dice Tarjeta y la lista sale igual', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid', method: 'card', paidAt: '2027-01-14T12:30:00Z' }),
+      ]),
+      loadPurchaseWallets: () => Promise.resolve({ ok: false as const, reason: 'failed' as const }),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    expect(within(list).getByText(commerceLaneText.purchase.methods.card.label)).toBeVisible();
   });
 
   it('una compra cubierta con créditos dice que se pagó con ellos y no con una tarjeta', async () => {

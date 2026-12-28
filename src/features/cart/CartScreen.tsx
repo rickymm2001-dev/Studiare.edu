@@ -33,6 +33,7 @@ import {
   type LoadAccess,
   type LoadCatalog,
 } from '@/features/store/loaders';
+import { MyCoursesLink } from '@/features/store/parts';
 import { useCartSupport } from '@/features/support/useCartSupport';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
@@ -626,6 +627,13 @@ function CartBody({
                       >
                         {t.lanes.commerce.purchase.seeMyPurchases}
                       </Link>
+                    </>
+                  ) : null}
+                  {/* Lo que ya tiene se abre en Mis cursos */}
+                  {failure === text.pay.failures.already_owned ? (
+                    <>
+                      {' '}
+                      <MyCoursesLink className="text-inherit" />
                     </>
                   ) : null}
                 </p>
