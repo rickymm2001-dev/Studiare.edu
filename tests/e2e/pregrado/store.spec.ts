@@ -145,7 +145,12 @@ test.describe('compra de pregrado', () => {
     courses.failNext('create-course-checkout', { status: 409, body: { error: 'already_owned' } });
     const panel = page.getByRole('region', { name: purchase.regionLabel });
     await panel.getByRole('button', { name: purchase.submit }).click();
-    await expect(panel.getByRole('alert')).toHaveText(purchase.failures.already_owned);
+    // El aviso de que ya lo tienes lleva a Mis cursos
+    const alert = panel.getByRole('alert');
+    await expect(alert).toContainText(purchase.failures.already_owned);
+    await expect(
+      alert.getByRole('link', { name: t.lanes.content.store.goToMyCourses }),
+    ).toHaveAttribute('href', '/mis-cursos');
     await expect(page).toHaveURL(/\/cursos\?materia=materia-uno$/);
   });
 

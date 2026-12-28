@@ -50,10 +50,11 @@ test.describe('Mis cursos', () => {
     );
     // Lámina 10. El curso dice cuántas clases tiene y hasta cuándo, con su anillo de avance y la lista de clases
     await expect(page.getByText(/Tienes acceso a 2 de 3 clases\. Vence el /)).toBeVisible();
-    // Media clase de tres es el 17 % del curso
+    // Tiene una unidad, así que el avance se mide sobre lo comprado. Media clase de las dos suyas es el 25 %
     await expect(
-      page.getByRole('img', { name: my.ringLabel('Materia de prueba Uno', 17) }),
+      page.getByRole('img', { name: my.ringLabelOwned('Materia de prueba Uno', 25) }),
     ).toBeVisible();
+    await expect(page.getByText(my.ringBottomOwned, { exact: true })).toBeVisible();
     const lessons = page.getByRole('list', { name: my.lessonsLabel('Materia de prueba Uno') });
     await expect(lessons.getByRole('link', { name: 'Clase principal de prueba' })).toBeVisible();
     await expect(
