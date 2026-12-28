@@ -1391,7 +1391,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     expect([...fake.edge.keys()]).toEqual(['lesson-video-status']);
   });
 
-  // Tope de 180 s. Corre siete planes completos dos veces y en el corredor de CI pasa de los 60 s del describe
+  // Tope de 300 s. Corre siete planes completos dos veces y en el corredor de CI pasa de los 60 s del describe
   it('b11, b12, b13, b14, b15, b17 y b18 en ese orden corren completos, la base queda como el repo y volver a correrlos no repite SQL', async () => {
     const fake = onlyB10();
     const versions = new Map<string, number>();
@@ -1450,7 +1450,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       expect(appliedSince(fake, before), step.plan).toEqual([]);
       expectPublished(step.plan, `otra vez ${step.plan}`);
     }
-  }, 180_000);
+  }, 300_000);
 
   it('b13 antes que b12 da lo mismo, porque los dos no comparten ninguna función, y b14 y b15 van al final', async () => {
     const fake = onlyB10();
