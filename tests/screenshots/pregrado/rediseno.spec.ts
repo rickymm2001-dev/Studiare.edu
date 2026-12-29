@@ -32,7 +32,7 @@ for (const [name, path] of [
   });
 }
 
-type View = { name: string; path: string; own?: boolean; tab?: number; cart?: boolean; profile?: boolean; dark?: boolean };
+type View = { name: string; path: string; own?: boolean; other?: boolean; tab?: number; cart?: boolean; profile?: boolean; dark?: boolean };
 const COURSE = '/cursos/materia-uno/bloque-a';
 const VIEWS: View[] = [
   { name: '04-tienda', path: '/cursos', dark: true },
@@ -45,9 +45,10 @@ const VIEWS: View[] = [
   { name: '09-inicio', path: '/', own: true, dark: true },
   { name: '09-inicio-vacio', path: '/' },
   { name: '10-mis-cursos', path: '/mis-cursos', own: true, dark: true },
+  { name: '10-mis-cursos-recomendados', path: '/mis-cursos', own: true, other: true, dark: true },
   { name: '11-mis-compras', path: '/cuenta/compras', own: true },
   { name: '12-clase', path: `/clase/${IDS.lessonMain}`, own: true, dark: true },
-  { name: '13-estudio', path: '/estudio', own: true },
+  { name: '13-estudio', path: '/repasar', own: true },
   { name: '14-progreso', path: '/progreso', own: true },
   { name: '15-calendario', path: '/calendario', own: true },
   { name: '16-blog', path: '/blog', own: true },
@@ -59,18 +60,22 @@ for (const view of VIEWS) {
     test(`${view.name} ${scheme}`, async ({ page, cloud, courses }, info) => {
       test.skip(view.profile === true && info.project.name === 'pregrado-mobile');
       test.setTimeout(75_000);
-      await page.emulateMedia({ colorScheme: scheme });
       await setFlags(page, cloud, { courseCart: true, instructorProfiles: true, blog: true });
       await installInstructorServer(page.context());
       await signIn(page, cloud, courses, STUDENT);
       if (view.own) {
         courses.grantAccess(STUDENT.email, {
           scope: 'block',
-          targetId: IDS.blockA,
+          targetId: view.other ? IDS.blockB : IDS.blockA,
           source: 'purchase',
           endsAt: new Date(Date.now() + 40 * 86_400_000).toISOString(),
         });
         courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
+      }
+      if (scheme === 'dark') {
+        await page.goto('/');
+        await page.getByRole('button', { name: /oscuro/i }).first().click();
+        await page.waitForTimeout(500);
       }
       if (view.cart) {
         await page.goto(COURSE);
