@@ -106,8 +106,9 @@ test.describe('tablero de administración', () => {
       window.scrollTo(0, document.documentElement.scrollHeight);
     });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-    // El navegador puede redondear la posición a fracciones de pixel al desplazarse
-    expect((await menu.boundingBox())?.y).toBeCloseTo(before?.y ?? -1, 0);
+    // El navegador puede redondear la posición a fracciones de pixel al desplazarse. Medio pixel no es moverse, un pixel sí
+    const after = await menu.boundingBox();
+    expect(Math.abs((after?.y ?? -1) - (before?.y ?? -100))).toBeLessThan(1);
   });
 
   test('en el teléfono el menú es un cajón que se cierra con Escape', async ({ page }) => {
