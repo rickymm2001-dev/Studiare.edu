@@ -193,4 +193,11 @@ describe('Tabs que caben', () => {
     expect(list().scrollLeft).toBe(0);
     expect(list()).not.toHaveAttribute('data-overflow');
   });
+
+  it('la barra solo recorre a los lados, sin barrita vertical por el borde de la pestaña elegida', () => {
+    render(<Host />);
+    const list = screen.getByRole('tablist', { name: 'Secciones' });
+    expect(list.className).toContain('overflow-x-auto');
+    expect(list.className).toContain('overflow-y-hidden');
+  });
 });
