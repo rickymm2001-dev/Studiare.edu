@@ -879,6 +879,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'alumni_reviews_noe',
         'alumni_research_form',
         'payment_wallet',
+        'audit_fixes',
       ],
       functions: [
         'lesson-playback',

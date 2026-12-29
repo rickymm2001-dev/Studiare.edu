@@ -276,6 +276,40 @@ describe('CourseAlertsAdminScreen', () => {
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
   });
 
+  it('varios avisos del mismo tipo se atienden de una vez, con confirmación', async () => {
+    const user = userEvent.setup();
+    const many = [1, 2, 3].map((id) => ALERT({ id, kind: 'price_changed' }));
+    const attendAlert = vi.fn((_id: number) => Promise.resolve(ok(true)));
+    const listAlerts = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ rows: many, total: 3 }))
+      .mockResolvedValue(ok({ rows: [], total: 0 }));
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={fakeApi({ listAlerts, attendAlert })} />
+      </MemoryRouter>,
+    );
+    const alertsText = text.alerts;
+    await user.click(await screen.findByRole('button', { name: alertsText.attendMany(3) }));
+    expect(attendAlert).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: alertsText.attendManyConfirm.confirm }));
+    expect(await screen.findByText(alertsText.attendedMany(3))).toBeVisible();
+    expect(attendAlert.mock.calls).toEqual([[1], [2], [3]]);
+  });
+
+  it('con tipos mezclados no ofrece atenderlos de una vez', async () => {
+    const rows = [ALERT({ id: 1, kind: 'price_changed' }), ALERT({ id: 2 })];
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen
+          api={fakeApi({ listAlerts: () => Promise.resolve(ok({ rows, total: 2 })) })}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findByText(text.alerts.kinds.price_changed ?? '');
+    expect(screen.queryByRole('button', { name: text.alerts.attendMany(2) })).toBeNull();
+  });
+
   it('atender pide confirmar diciendo cuál aviso, y cancelar no lo atiende', async () => {
     const api = fakeApi({
       listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 1 })),

@@ -477,6 +477,10 @@
     {
       "file": "supabase/migrations/20270213000001_payment_wallet.sql",
       "note": "La billetera de una compra de curso, para que lo pagado con Apple Pay o Google Pay no salga como Tarjeta en Mis compras. Agrega orders.wallet y course_checkouts.wallet (apple_pay o google_pay, null en todo lo demás y en lo de antes). method no cambia. Agrega record_payment_wallet (solo service_role, la llama payment-webhook-stripe después de liquidar la compra y solo llena lo vacío) y my_purchase_wallets (el alumno con sesión y dispositivo activo, como my_orders). No redefine ninguna función ni cambia lo que devuelven my_orders y my_checkouts. Solo agrega y es idempotente. Va con payment-webhook-stripe publicada desde la rama unida, en cualquier orden. El webhook sin la migración solo deja una línea en el registro, y la página sin ella dice Tarjeta como antes. Su archivo no lleva comprobación al final, lo que hace lo revisa payment_wallet_test.sql. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270214000001_audit_fixes.sql",
+      "note": "Arreglos de la auditoría del 28 de diciembre de 2026. Redefine quote_course_cart con la misma firma y los mismos permisos, para que los créditos apartados por una compra pendiente que se va a reemplazar cuenten como disponibles. Agrega dos topes a profiles (settings hasta 32 KB y time_zone hasta 64 letras), el disparador profile_alias_guard, que no deja que una cuenta que no es del equipo use un alias como soporte o administrador, y la regla courseDeletion en admin_panel_flags. No borra ni reescribe datos y es idempotente. Si se vuelve a correr 20270204000001, después va esta. La página se puede publicar antes o después. Su archivo no lleva comprobación al final, lo que hace lo revisa audit_fixes_test.sql"
     }
   ],
   "functions": [
