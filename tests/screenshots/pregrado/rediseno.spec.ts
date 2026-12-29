@@ -145,3 +145,21 @@ test('11 mis cursos', async ({ page, cloud, courses }, info) => {
   await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
   await snap(page, info, '11-mis-cursos');
 });
+test('20 clase por ancho', async ({ page, cloud, courses }, info) => {
+  test.skip(info.project.name === 'pregrado-mobile');
+  await setFlags(page, cloud, LIVE);
+  await servers(page);
+  await signIn(page, cloud, courses, STUDENT);
+  courses.grantAccess(STUDENT.email, {
+    scope: 'block',
+    targetId: IDS.blockA,
+    source: 'purchase',
+    endsAt: new Date(Date.now() + 40 * 86_400_000).toISOString(),
+  });
+  for (const width of [1024, 1180, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/clase/${IDS.lessonMain}`);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await snap(page, info, `20-clase-${String(width)}`);
+  }
+});

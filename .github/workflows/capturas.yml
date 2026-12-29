@@ -4,8 +4,32 @@ on:
   push:
     branches: ['claude/rediseno-capturas']
 permissions:
-  contents: read
+  contents: write
 jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/playwright.ts install --with-deps chromium
+      - run: npm run capturas:pregrado -- rediseno -g "20 clase|08 carrito" --retries=0 --workers=3 --fully-parallel
+      - name: Dejar las imágenes en esta rama
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f capturas-pregrado
+          git commit -m 'Capturas de los arreglos' || exit 0
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:claude/rediseno-capturas
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 45
