@@ -97,3 +97,39 @@ for (const view of VIEWS) {
     });
   }
 }
+
+for (const own of [false, true]) {
+  test(`06-resenas ${String(own)}`, async ({ page, cloud, courses }, info) => {
+    test.setTimeout(75_000);
+    await setFlags(page, cloud, { courseCart: true, instructorProfiles: true, courseReviews: true });
+    await installInstructorServer(page.context());
+    const row = (rating: number, name: string, body: string) => ({
+      rating,
+      body,
+      created_at: '2026-12-01T10:00:00+00:00',
+      updated_at: '2026-12-01T10:00:00+00:00',
+      display_name: name,
+      average_rating: 4.5,
+      review_count: 2,
+    });
+    const answer = (body: unknown) => ({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      body: JSON.stringify(body),
+    });
+    await page.context().route('**/rest/v1/rpc/public_reviews', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      return route.fulfill(answer([row(5, 'Persona A', 'Reseña de relleno, solo de prueba.'), row(4, 'Persona B', 'Otra reseña de relleno para ver el acomodo.')]));
+    });
+    await page.context().route('**/rest/v1/rpc/my_review', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      return route.fulfill(answer([{ can_review: own, rating: null, body: null }]));
+    });
+    await signIn(page, cloud, courses, STUDENT);
+    if (own) courses.grantAccess(STUDENT.email, { scope: 'block', targetId: IDS.blockA, source: 'purchase' });
+    await page.goto(COURSE);
+    await page.getByRole('tab', { name: 'Reseñas' }).click();
+    await snap(page, info, own ? '06-resenas-con-acceso' : '06-resenas');
+  });
+}
