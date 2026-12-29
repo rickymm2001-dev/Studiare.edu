@@ -4,8 +4,8 @@
 // por la vitrina y el descuento del registro anticipado llega del servidor
 export const courseCatalogLaneText = {
   title: 'Tienda',
-  /** De la lámina 4 del 28 de diciembre de 2026, tal cual la escribió Ricardo */
-  lead: 'Elige exactamente los cursos o clases que necesitas, paga de forma protegida y sin suscripciones, y desbloquea tu acceso al instante para ponerte a estudiar desde el primer minuto.',
+  /** De la lámina 4 del 28 de diciembre de 2026. Ricardo aprobó decir cuándo llega el acceso, que con OXXO o SPEI tarda */
+  lead: 'Elige exactamente los cursos o clases que necesitas, paga de forma protegida y sin suscripciones, y empieza a estudiar en cuanto se confirme tu pago.',
   /** Títulos de las dos zonas, solo para el lector de pantalla */
   treeTitle: 'Temario de los cursos',
   listTitle: 'Cursos disponibles',

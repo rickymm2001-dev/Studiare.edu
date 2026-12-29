@@ -128,7 +128,7 @@ test('08 carrito', async ({ page, cloud, courses }, info) => {
   await snap(page, info, '08-carrito');
   await page.getByLabel(t.lanes.cart.coupon.label).fill('PRUEBA10');
   await page.getByRole('button', { name: t.lanes.cart.coupon.apply }).click();
-  await expect(page.getByText(t.lanes.cart.coupon.applied('PRUEBA10'))).toBeVisible();
+  await expect(page.getByText(t.lanes.cart.coupon.applied('PRUEBA10')).last()).toBeVisible();
   await snap(page, info, '08-carrito-cupon');
 });
 test('11 mis cursos', async ({ page, cloud, courses }, info) => {

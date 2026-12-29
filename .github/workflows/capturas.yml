@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/playwright.ts install --with-deps chromium
-      - run: npm run capturas:pregrado -- rediseno --retries=0 --workers=3 --fully-parallel
+      - run: npm run capturas:pregrado -- rediseno -g "carrito|tienda" --retries=0 --workers=3 --fully-parallel
       - name: Dejar las imágenes en esta rama
         if: always()
         env:
