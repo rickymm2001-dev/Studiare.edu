@@ -2,7 +2,7 @@
 // Ficha nueva de un curso (la materia completa), con cargadores inyectados y sin red. El carrito es el de este
 // dispositivo, así que cada prueba lo deja vacío
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
@@ -10,6 +10,7 @@ import type { AccessEntry, MyAccessResult } from '@/data/catalog/myCourses';
 import type { PublicReviewsResult } from '@/data/catalog/reviews';
 import type { StoreCatalog, StoreLesson } from '@/data/catalog/storeCatalog';
 import { addToCart, CART_MAX_LINES, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { OPEN_UNIT_STATE } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
@@ -56,7 +57,10 @@ function Where() {
   return <span data-testid="where">{`${location.pathname}${location.search}`}</span>;
 }
 
-function open(props: Partial<CourseScreenProps> = {}, entry = '/cursos/biologia-de-prueba') {
+function open(
+  props: Partial<CourseScreenProps> = {},
+  entry: InitialEntry = '/cursos/biologia-de-prueba',
+) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
@@ -245,6 +249,20 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     open(props, entry);
     await screen.findByRole('button', { name: /^La célula/ });
     for (const name of UNITS) expect(unitToggle(name)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('un enlace que pide abrir su unidad la deja abierta, y solo esa', async () => {
+    open(
+      {},
+      {
+        pathname: '/cursos/biologia-de-prueba',
+        search: '?unidad=unidad-b',
+        state: OPEN_UNIT_STATE,
+      },
+    );
+    await ready();
+    expect(unitToggle('El núcleo')).toHaveAttribute('aria-expanded', 'true');
+    expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('al volver a la página las unidades están cerradas otra vez', async () => {

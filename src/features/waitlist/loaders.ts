@@ -1,6 +1,7 @@
 // Cargadores por omisión del registro anticipado. Cada pantalla los recibe por props para probarse sin red. El
 // cliente de la nube se baja con import dinámico, para que ni Supabase ni la capa de datos entren al JavaScript
-// inicial de la portada. Sin servidor configurado o con cualquier fallo, no hay cursos próximos y nadie ve un error
+// inicial de la portada. Sin servidor configurado no hay cursos próximos. Con un fallo tampoco, y nadie ve un error, salvo
+// en la página del registro, que lo dice y deja volver a intentar
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { JoinWaitlistResult, UpcomingCourse, WaitlistInput } from '@/data/waitlist/waitlist';
 
@@ -15,13 +16,24 @@ async function cloudWhenChecked(): Promise<SupabaseClient | null> {
   return getCloud() ?? (await loadCloud());
 }
 
+/** Los cursos próximos para la página del registro. Si no se pudieron leer lanza, para no decir que el curso no está */
+export const loadUpcomingOrThrow: LoadUpcoming = async () => {
+  const cloud = await cloudWhenChecked();
+  if (!cloud) {
+    const { cloudConfigured } = await import('@/data/cloud/client');
+    // Con la nube configurada, no tener cliente es que no se pudo bajar
+    if (cloudConfigured()) throw new Error('public_upcoming_courses');
+    return [];
+  }
+  const { loadUpcomingCourses } = await import('@/data/waitlist/waitlist');
+  const result = await loadUpcomingCourses(cloud);
+  if (!result.ok) throw new Error('public_upcoming_courses');
+  return result.courses;
+};
+
 export const defaultLoadUpcoming: LoadUpcoming = async () => {
   try {
-    const cloud = await cloudWhenChecked();
-    if (!cloud) return [];
-    const { loadUpcomingCourses } = await import('@/data/waitlist/waitlist');
-    const result = await loadUpcomingCourses(cloud);
-    return result.ok ? result.courses : [];
+    return await loadUpcomingOrThrow();
   } catch {
     return [];
   }

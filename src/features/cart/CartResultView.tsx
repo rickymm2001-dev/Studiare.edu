@@ -11,7 +11,7 @@
 // en PurchaseResultScreen. Con Mercado Pago también llega aquí, porque se cobra como un carrito de un solo curso
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { isAwaitingPayment, upcomingDue } from '@/data/catalog/myCourses';
+import { isAwaitingPayment, needsOpenedAt, upcomingDue } from '@/data/catalog/myCourses';
 import { hasHostedInstructions } from '@/data/catalog/paymentInstructions';
 import { removePurchasedFromCart } from '@/data/commerce/cartStore';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
@@ -26,7 +26,12 @@ import {
 } from '@/features/store/loaders';
 import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
 import { SignedOutAction } from '@/features/shared/RequireSession';
-import { loadCheckoutWithCloud, type LoadCheckoutFn } from './cartLoaders';
+import {
+  loadCheckoutWithCloud,
+  loadOpenedAtWithCloud,
+  type LoadCheckoutFn,
+  type LoadOpenedAtFn,
+} from './cartLoaders';
 import { DiscardVoucherAction } from './DiscardVoucherAction';
 import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
@@ -76,6 +81,8 @@ export interface CartResultViewProps {
   checkoutId: string | null;
   canceled?: boolean;
   load?: LoadCheckoutFn;
+  /** Cuándo se abrió la compra. Solo se pide si hace falta para saber si hay una ficha por vencer */
+  loadOpenedAt?: LoadOpenedAtFn;
   /** El enlace a la ficha de OXXO o a los datos de SPEI. Por omisión lo pide a la nube */
   loadInstructions?: LoadPaymentInstructions;
   intervalMs?: number;
@@ -105,6 +112,7 @@ export function CartResultView({
   checkoutId,
   canceled = false,
   load = loadCheckoutWithCloud,
+  loadOpenedAt = loadOpenedAtWithCloud,
   loadInstructions = defaultLoadPaymentInstructions,
   intervalMs = RESULT_POLL_MS,
   now = systemNow,
@@ -116,9 +124,11 @@ export function CartResultView({
   useEffect(() => {
     if (!valid) return;
     let cancelled = false;
+    const isCancelled = () => cancelled;
     let cancelPoll: (() => void) | undefined;
     let round = 0;
     let removedWhileWaiting = false;
+    let openedAt: string | null = null;
     const run = async () => {
       const result: CheckoutStatusResult = await load(checkoutId);
       if (cancelled) return;
@@ -136,17 +146,21 @@ export function CartResultView({
         return;
       }
       const { checkout } = result;
-      // my_checkout_status no dice cuándo se abrió la compra, así que el plazo de la ficha se mide desde ahora
+      // my_checkout_status no dice cuándo se abrió la compra, así que el plazo de la ficha se mide desde ahora. A una
+      // ficha con menos de dos horas de vida eso no le alcanza, y entonces se pide esa fecha
       const at = now();
-      const awaiting = isAwaitingPayment(
-        {
-          status: checkout.status,
-          method: checkout.method,
-          createdAt: null,
-          expiresAt: checkout.expiresAt,
-        },
-        at,
-      );
+      const wait = {
+        status: checkout.status,
+        method: checkout.method,
+        createdAt: openedAt,
+        expiresAt: checkout.expiresAt,
+      };
+      if (needsOpenedAt(wait, at)) {
+        openedAt = await loadOpenedAt(checkoutId);
+        if (isCancelled()) return;
+        wait.createdAt = openedAt;
+      }
+      const awaiting = isAwaitingPayment(wait, at);
       setView({
         kind: 'checkout',
         checkout,
@@ -174,7 +188,7 @@ export function CartResultView({
       cancelled = true;
       cancelPoll?.();
     };
-  }, [valid, checkoutId, load, intervalMs, attempt, canceled, now]);
+  }, [valid, checkoutId, load, loadOpenedAt, intervalMs, attempt, canceled, now]);
 
   const retry = () => {
     setView({ kind: 'loading' });

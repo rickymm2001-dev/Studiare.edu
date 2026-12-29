@@ -937,6 +937,69 @@ describe('cursos que no se pueden cobrar', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
   });
 
+  it('la caja Tu carrito solo trae lo que se cobra, así suma lo mismo que el total', async () => {
+    fill(A, B);
+    const offer = (productId: string, priceMxn: number) => ({
+      productId,
+      priceMxn,
+      accessMonths: 6,
+    });
+    const block = (id: string, productId: string, title: string, priceMxn: number) => ({
+      id,
+      subjectId: 's1',
+      slug: id,
+      title,
+      description: '',
+      position: 0,
+      offer: offer(productId, priceMxn),
+      lessons: [],
+    });
+    mount({
+      quote: (ids) =>
+        Promise.resolve(
+          ids.includes(A)
+            ? rejected('already_owned', { productId: A })
+            : accepted(ids.map((id) => line(id, 60))),
+        ),
+      loadCatalog: () =>
+        Promise.resolve({
+          ok: true as const,
+          catalog: {
+            subjects: [
+              {
+                id: 's1',
+                slug: 'materia',
+                title: 'Materia',
+                description: '',
+                position: 0,
+                offer: null,
+                blocks: [
+                  block('b1', A, 'Anatomía del tórax', 100),
+                  block('b2', B, 'Fisiología renal', 60),
+                ],
+              },
+            ],
+          },
+        }),
+    });
+    expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
+    const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
+    const row = await waitFor(() => {
+      const found = summary.querySelector('[data-cart-row="s1:unit"]');
+      if (!found) throw new Error('sin renglón');
+      return found;
+    });
+    expect(row).toHaveTextContent(price(60));
+    expect(within(summary).queryByText(price(160))).toBeNull();
+    expect(summary.querySelectorAll('[data-cart-row]')).toHaveLength(1);
+  });
+
+  it('junto al botón de pagar dice en qué cuenta queda el acceso', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(accepted([line(A, 60)])) });
+    expect(await screen.findByText(copy.pay.accountNote)).toBeVisible();
+  });
+
   it.each(['unavailable', 'no_price'] as const)(
     'uno que %s se señala con su texto',
     async (reason) => {

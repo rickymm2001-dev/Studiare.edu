@@ -894,7 +894,8 @@ describe('Página de clase, cuestionarios', () => {
 
 describe('Pestañas de la clase', () => {
   it('en el teléfono van Apuntes, Tarjetas, Mis dudas, Cuestionario, Materiales y Temario con las flechas del teclado', async () => {
-    renderLesson(IDS.lesson2, owned);
+    // Mientras los cuestionarios cargan su pestaña está. Sin cuestionarios se va, y aquí se cuentan todas
+    renderLesson(IDS.lesson2, { ...owned, loadQuizzes: () => new Promise(() => undefined) });
     await screen.findByTestId('player');
     const list = screen.getByRole('tablist', { name: lessonLaneText.sectionsLabel });
     const names = within(list)
@@ -910,7 +911,11 @@ describe('Pestañas de la clase', () => {
     ]);
     // Si no caben se recorren de lado sin pintar barra de desplazamiento, como las materias del catálogo. Solo en el
     // teléfono. En computadora la barra se queda, para que con el ratón se vea que hay más pestañas
-    const phoneOnly = ['[-ms-overflow-style:none]', '[scrollbar-width:none]', '[&::-webkit-scrollbar]:hidden'];
+    const phoneOnly = [
+      '[-ms-overflow-style:none]',
+      '[scrollbar-width:none]',
+      '[&::-webkit-scrollbar]:hidden',
+    ];
     const classes = list.className.split(/\s+/);
     for (const hide of phoneOnly) {
       expect(classes).toContain(`max-lg:${hide}`);
@@ -1293,6 +1298,24 @@ describe('Tarjetas de la clase', () => {
     const notes = await api.repos.notes.listAllByDeck(ids.lessonDeckId);
     expect(notes).toHaveLength(1);
     expect(notes[0]?.lessonAt).toBeUndefined();
+  });
+
+  it('la tarjeta a medias sigue ahí al cambiar de pestaña y regresar, y al guardarla se limpia', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta a medias');
+    await user.click(tabNamed(lessonLaneText.tabs.doubts));
+    await waitFor(() => {
+      expect(screen.queryByLabelText(frontLabel)).toBeNull();
+    });
+    await user.click(tabNamed(lessonLaneText.tabs.cards));
+    expect(await screen.findByLabelText(frontLabel)).toHaveTextContent('Pregunta a medias');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await screen.findByText(lessonLaneText.cards.saved)).toBeVisible();
+    await user.click(tabNamed(lessonLaneText.tabs.doubts));
+    await user.click(tabNamed(lessonLaneText.tabs.cards));
+    expect(await screen.findByLabelText(frontLabel)).not.toHaveTextContent('Pregunta a medias');
   });
 
   it('una tarjeta incompleta avisa y no guarda nada', async () => {

@@ -142,15 +142,15 @@ export function ForgotPasswordScreen() {
     : null;
   const repeatError = repeat === password ? null : text.password.mismatch;
 
-  const send = async (): Promise<boolean> => {
+  const send = async (): Promise<boolean | 'rate_limited'> => {
     const cloud = await loadCloud();
     if (!cloud) return false;
     const result = await requestPasswordReset(cloud, {
       email: cleanEmail(email),
       redirectTo: redirectUrl(),
     });
-    if (!result.ok && result.reason === 'rate_limited') setMessage(text.forgot.errors.rate_limited);
-    return result.ok;
+    if (result.ok) return true;
+    return result.reason === 'rate_limited' ? 'rate_limited' : false;
   };
 
   const sendFirst = async (event: SyntheticEvent) => {
@@ -160,8 +160,9 @@ export function ForgotPasswordScreen() {
     setBusy(true);
     setMessage(null);
     try {
-      if (await send()) setStep('code');
-      else setMessage((current) => current ?? text.forgot.errors.failed);
+      const sent = await send();
+      if (sent === true) setStep('code');
+      else setMessage(text.forgot.errors[sent === 'rate_limited' ? 'rate_limited' : 'failed']);
     } finally {
       setBusy(false);
     }

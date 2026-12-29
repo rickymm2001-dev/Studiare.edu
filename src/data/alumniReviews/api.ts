@@ -2,7 +2,7 @@
 // fuera de producción, por el prototipo que guarda en este navegador. El cliente de la nube y el prototipo se bajan con
 // import dinámico, para no pesar en las pantallas públicas
 import { readAppEnv } from '@/config/featureFlags';
-import { readCloudConfig } from '@/data/cloud/client';
+import { cloudConfigured, readCloudConfig } from '@/data/cloud/client';
 import {
   listAlumniReviews,
   loadAlumniOptions,
@@ -32,7 +32,10 @@ export const alumniReviewsApi: AlumniReviewsApi = {
   options: async () => {
     if (isAlumniDemo()) return (await demo()).options();
     const cloud = await cloudWhenChecked();
-    return cloud ? loadAlumniOptions(cloud) : null;
+    if (cloud) return loadAlumniOptions(cloud);
+    // Con la nube configurada, no tener cliente es que no se pudo bajar
+    if (cloudConfigured()) throw new Error('alumni_survey_options');
+    return null;
   },
   submit: async (input) => {
     if (isAlumniDemo()) return (await demo()).submit(input);

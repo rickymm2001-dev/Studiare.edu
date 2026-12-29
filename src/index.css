@@ -4,6 +4,10 @@
 /* El modo oscuro de las utilidades dark: sigue la clase que pone src/ui/theme.ts */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* La clase con su panel a un lado del video. La marca la pone LessonWorkspace según useDesktopLayout, que además del
+   ancho de la ventana mira si el menú lateral está abierto, así las clases y el JavaScript nunca se contradicen */
+@custom-variant lesson-wide (&:where([data-lesson-wide], [data-lesson-wide] *));
+
 @layer base {
   :root {
     --enarm-font-body: 'Inter Variable';

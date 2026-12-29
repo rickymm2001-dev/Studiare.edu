@@ -4,7 +4,7 @@
 // va en ?tab=. La compra es PurchasePanel sin cambios, y sin sesión lleva a crear la cuenta y regresa aquí
 import { Check } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { coveringAccess } from '@/data/catalog/coverage';
@@ -91,7 +91,7 @@ function scrollToPurchase() {
 
 /**
  * Con el carrito prendido (bandera courseCart) el curso es la materia completa y su ficha es la nueva, así que esta
- * dirección lleva allá con la unidad desplegada (?unidad=) y conserva la pestaña de Instructor o de Reseñas. Con la
+ * dirección lleva allá con esa unidad (?unidad=) y conserva lo que pidió el enlace y la pestaña de Instructor o de Reseñas. Con la
  * bandera apagada la ficha por bloque sigue como estaba
  */
 export function CourseDetailScreen({
@@ -100,6 +100,7 @@ export function CourseDetailScreen({
 }: CourseDetailScreenProps) {
   const params = useParams();
   const [searchParams] = useSearchParams();
+  const { state } = useLocation() as { state: unknown };
   if (cartEnabled) {
     const target = coursePath(
       props.subjectSlug ?? params.subjectSlug ?? '',
@@ -110,7 +111,7 @@ export function CourseDetailScreen({
       tab === 'instructor' || tab === 'reviews'
         ? `${target.includes('?') ? '&' : '?'}tab=${tab}`
         : '';
-    return <Navigate to={`${target}${keepTab}`} replace />;
+    return <Navigate to={`${target}${keepTab}`} state={state} replace />;
   }
   return <CourseDetailBody {...props} />;
 }

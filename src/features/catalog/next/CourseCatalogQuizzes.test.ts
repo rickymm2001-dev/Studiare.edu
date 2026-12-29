@@ -10,10 +10,11 @@ function fakeCloud(answer: { data: unknown; error: unknown } | Error) {
   const limit = vi.fn(() =>
     answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer),
   );
-  const eq = vi.fn(() => ({ limit }));
+  const gt = vi.fn(() => ({ limit }));
+  const eq = vi.fn(() => ({ gt }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ select }));
-  return { cloud: { from } as unknown as SupabaseClient, from, select, eq, limit };
+  return { cloud: { from } as unknown as SupabaseClient, from, select, eq, gt, limit };
 }
 
 const row = (patch: Record<string, string | null>) => ({
@@ -36,6 +37,8 @@ describe('loadPublishedQuizScopes', () => {
     expect(fake.from).toHaveBeenCalledWith('quizzes');
     expect(fake.select).toHaveBeenCalledWith('lesson_id, block_id, subject_id');
     expect(fake.eq).toHaveBeenCalledWith('status', 'published');
+    // Uno publicado sin preguntas no cuenta como evaluación
+    expect(fake.gt).toHaveBeenCalledWith('question_count', 0);
     expect(fake.limit).toHaveBeenCalledWith(QUIZ_SCOPE_LIMIT);
   });
 

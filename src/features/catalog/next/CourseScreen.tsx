@@ -6,7 +6,7 @@
 // Los precios salen todos del catálogo. Desde la lámina 4 del 28 de diciembre de 2026 los precios grandes ya no van en la
 // cabecera, cada uno va junto a su enlace para agregar, así que se ven antes de comprar
 import { useMemo } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
@@ -25,7 +25,7 @@ import {
   type LoadCatalog,
 } from '@/features/store/loaders';
 import { LoadFailed } from '@/features/store/parts';
-import { catalogPath } from '@/features/store/paths';
+import { asksOpenUnit, catalogPath } from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
 import { useStoreData } from '@/features/store/useStoreData';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
@@ -110,6 +110,7 @@ export function CourseScreen({
   const params = useParams();
   const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
   const [searchParams, setSearchParams] = useSearchParams();
+  const { state: routeState } = useLocation() as { state: unknown };
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
   const signedOut = useSignedOut();
   const desktop = useMediaQuery(DESKTOP_QUERY);
@@ -212,6 +213,7 @@ export function CourseScreen({
           now={now()}
           index={index}
           unitSlug={searchParams.get('unidad')}
+          openUnit={asksOpenUnit(routeState)}
           facts={facts}
           courseAction={desktop}
         />

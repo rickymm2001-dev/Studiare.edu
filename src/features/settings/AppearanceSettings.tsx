@@ -127,6 +127,13 @@ export function AppearanceSettings() {
   const setTheme = usePreferences((state) => state.setTheme);
   const [draft, setDraft] = useState<Appearance>(saved);
   const [theme, setThemeDraft] = useState<ThemePreference>(savedTheme);
+  // El modo oscuro del menú se guarda al momento. Si cambia con esta pantalla abierta, aquí también cambia, así los dos
+  // controles dicen lo mismo y no queda un cambio sin guardar que nadie hizo aquí
+  const [seenTheme, setSeenTheme] = useState<ThemePreference>(savedTheme);
+  if (seenTheme !== savedTheme) {
+    setSeenTheme(savedTheme);
+    setThemeDraft(savedTheme);
+  }
   const [status, setStatus] = useState('');
   const text = t.appearance;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || theme !== savedTheme;

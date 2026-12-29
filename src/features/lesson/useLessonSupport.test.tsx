@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testin
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { addDoubt, markDoubtsSent, readDoubts } from './doubts';
 import { LessonDoubtsPanel } from './LessonDoubtsPanel';
 import { useLessonSupport, type LessonSupportApi } from './useLessonSupport';
 
@@ -123,6 +124,22 @@ describe('Mis dudas, el WhatsApp del instructor', () => {
         {...props}
       />,
     );
+
+  it('una duda enviada tiene cómo regresar a pendiente', () => {
+    const target = { subjectSlug: SLUG, lessonId: 'clase-1', lessonTitle: 'Clase uno' };
+    addDoubt('alumno-1', target, 'Duda de prueba', null);
+    markDoubtsSent(
+      'alumno-1',
+      readDoubts('alumno-1').map((one) => one.id),
+    );
+    panel();
+    expect(screen.getByText(text.sent)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: text.markPendingLabel('Duda de prueba') }));
+    expect(screen.queryByText(text.sent)).toBeNull();
+    expect(screen.getByText('Duda de prueba')).toBeVisible();
+    expect(readDoubts('alumno-1')[0]?.sentAt).toBeNull();
+    localStorage.clear();
+  });
 
   it('mientras carga lo dice, sin afirmar que el curso no tiene WhatsApp', () => {
     panel({ supportStatus: 'loading' });

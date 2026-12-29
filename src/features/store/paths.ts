@@ -19,7 +19,16 @@ export const blockPath = (subjectSlug: string, blockSlug: string, tab?: string) 
 };
 export const lessonPath = (lessonId: string) =>
   paths.lesson.replace(':lessonId', encodeURIComponent(lessonId));
-/** La ficha nueva de un curso, que es la materia completa con sus unidades y clases. Con unitSlug abre esa unidad */
+/**
+ * Lo que un enlace deja en el estado de la navegación para que la ficha abra la unidad de ?unidad=. Sin él esa unidad se
+ * acerca a la vista cerrada, como las demás
+ */
+export const OPEN_UNIT_STATE = { openUnit: true } as const;
+export const asksOpenUnit = (state: unknown): boolean =>
+  typeof state === 'object' &&
+  state !== null &&
+  (state as { openUnit?: unknown }).openUnit === true;
+/** La ficha nueva de un curso, que es la materia completa con sus unidades y clases. Con unitSlug va a esa unidad */
 export const coursePath = (subjectSlug: string, unitSlug?: string) => {
   const base = paths.subject.replace(':subjectSlug', encodeURIComponent(subjectSlug));
   return unitSlug ? `${base}?unidad=${encodeURIComponent(unitSlug)}` : base;

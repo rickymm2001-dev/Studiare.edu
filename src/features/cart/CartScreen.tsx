@@ -209,8 +209,15 @@ function CartBody({
     };
   }, [hasItems, guestByCloud, supportEnabled, loadAccess]);
   const [now] = useState(() => new Date());
+  // La caja Tu carrito solo trae lo que se cobra. Lo que el servidor señaló se queda en la lista, con su aviso, y no
+  // entra en el total
+  const flagged = view?.status === 'ready' ? view.flagged : null;
+  const chargedIds = useMemo(
+    () => (flagged ? ids.filter((id) => !flagged.some((item) => item.productId === id)) : ids),
+    [ids, flagged],
+  );
   const notes = useCartSupport({
-    ids,
+    ids: chargedIds,
     index: products,
     access,
     now,
@@ -511,11 +518,13 @@ function CartBody({
             <>
               {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8). El nombre ya lo dice la vista */}
               <CartPanel headingId="carrito-resumen" titleHidden>
-                <CartTable
-                  headingId="carrito-resumen"
-                  rows={summarizeCart(ids, products).rows}
-                  notes={notes}
-                />
+                {chargedIds.length > 0 ? (
+                  <CartTable
+                    headingId="carrito-resumen"
+                    rows={summarizeCart(chargedIds, products).rows}
+                    notes={notes}
+                  />
+                ) : null}
                 <CartSupportMessages notes={notes} />
                 <div className="mt-[18px] flex flex-col gap-4">
                   <CouponBox
@@ -689,6 +698,11 @@ function CartBody({
                   )}
                   {quoted === null && blocking === null ? (
                     <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
+                  ) : null}
+                  {quoted ? (
+                    <p className="m-0 text-center text-xs leading-[0.9375rem] text-balance text-fg-muted">
+                      {text.pay.accountNote}
+                    </p>
                   ) : null}
                   <CartRefundNote />
                 </div>

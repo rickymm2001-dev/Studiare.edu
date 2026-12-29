@@ -44,6 +44,8 @@ export const alumniLaneText = {
     closedTitle: 'La encuesta está cerrada por ahora',
     closedBody: 'Intenta de nuevo más tarde. Mientras, puedes conocer la página nueva.',
     closedLink: 'Ir a Studiare',
+    failedTitle: 'No pudimos cargar la encuesta',
+    failedBody: 'Revisa tu conexión e intenta de nuevo.',
   },
   form: {
     title: 'Encuesta de exalumnos',

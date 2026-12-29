@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import type { AlumniOptions, AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import { ALUMNI_DEMO_OPTIONS, resetAlumniDemo } from '@/data/alumniReviews/demoStore';
+import { t } from '@/i18n/es-MX';
 import { alumniLaneText as text } from '@/i18n/lanes/alumniReviews';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { AlumniPrototypeScreen } from './AlumniPrototypeScreen';
@@ -192,6 +193,24 @@ describe('la encuesta', () => {
     await openSurvey(null);
     expect(screen.getByRole('heading', { level: 1, name: text.page.closedTitle })).toBeVisible();
     expect(screen.queryByRole('button', { name: form.submit })).toBeNull();
+  });
+
+  it('si no se pudo leer lo dice, sin afirmar que está cerrada, y deja volver a intentar', async () => {
+    const user = userEvent.setup();
+    const options = vi
+      .fn<() => Promise<AlumniOptions | null>>()
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockResolvedValue(ALUMNI_DEMO_OPTIONS);
+    render(
+      <MemoryRouter>
+        <AlumniSurveyScreen api={{ options, submit: vi.fn() }} demo={false} />
+      </MemoryRouter>,
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(text.page.failedTitle);
+    expect(screen.queryByText(text.page.closedTitle)).toBeNull();
+    await user.click(within(alert).getByRole('button', { name: t.states.error.retry }));
+    expect(await screen.findByRole('button', { name: form.submit })).toBeVisible();
   });
 
   it('si el registro de Investigación falló, da el enlace para hacerlo', async () => {

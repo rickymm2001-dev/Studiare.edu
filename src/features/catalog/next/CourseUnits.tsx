@@ -245,8 +245,10 @@ export interface CourseUnitsProps {
   access: readonly AccessEntry[];
   now: Date;
   index: ProductIndex;
-  /** El slug que llegó en ?unidad=. Esa unidad se acerca a la vista, cerrada como todas */
+  /** El slug que llegó en ?unidad=. Esa unidad se acerca a la vista, cerrada como todas si no viene openUnit */
   unitSlug?: string | null;
+  /** El enlace pidió ver abierta la unidad de ?unidad=, como el de Recomendados para ti */
+  openUnit?: boolean;
   /** Cuántas unidades y clases trae el curso y cuánto video suman. Va bajo el título de la lista */
   facts: string;
   /** El enlace Agregar curso completo junto al título. En el teléfono va arriba, bajo la descripción, y aquí no */
@@ -259,13 +261,17 @@ export function CourseUnits({
   now,
   index,
   unitSlug = null,
+  openUnit = false,
   facts: courseFacts,
   courseAction = true,
 }: CourseUnitsProps) {
   const cart = useCartIds();
   const context: RowContext = { access, now, cart };
-  // Todas las unidades nacen cerradas. Aquí solo están las que la persona abrió
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  // Todas las unidades nacen cerradas, salvo la que pidió abierta el enlace. Aquí están esa y las que la persona abrió
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => {
+    const first = openUnit ? subject.blocks.find((block) => block.slug === unitSlug) : undefined;
+    return new Set(first ? [first.id] : []);
+  });
   const [announce, setAnnounce] = useState('');
   const [failure, setFailure] = useState<{ productId: string; message: string } | null>(null);
   // Cuánto dura cada unidad. Una clase sin duración, o con una que no es creíble, no se muestra ni se suma

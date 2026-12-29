@@ -8,6 +8,7 @@ import {
   cleanDoubtText,
   DOUBT_MAX_LENGTH,
   groupDoubts,
+  markDoubtPending,
   markDoubtsSent,
   pendingDoubts,
   readDoubts,
@@ -65,6 +66,15 @@ describe('guardar dudas', () => {
         sentAt: null,
       },
     ]);
+  });
+
+  it('una duda enviada se puede regresar a pendiente, y las demás se quedan igual', () => {
+    add(ONE, 'Primera duda');
+    add(ONE, 'Segunda duda');
+    const [first, second] = readDoubts(USER);
+    markDoubtsSent(USER, [first?.id ?? '', second?.id ?? ''], 2000);
+    markDoubtPending(USER, first?.id ?? '');
+    expect(readDoubts(USER).map((one) => one.sentAt)).toEqual([null, 2000]);
   });
 
   it('una duda vacía no se guarda, y la misma duda pendiente de la misma clase tampoco', () => {

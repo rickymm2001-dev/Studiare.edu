@@ -1,6 +1,6 @@
 // La pestaña Mis dudas de la clase (lámina 11 del PPT de vistas). La carpeta con las dudas que el alumno guardó en este
 // curso, agrupadas por clase, con su minuto para volver al video, y el botón para mandarlas todas juntas a su instructor
-// por WhatsApp. Lo ya enviado se queda con su etiqueta hasta que el alumno lo quita
+// por WhatsApp. Lo ya enviado se queda con su etiqueta hasta que el alumno lo quita o lo regresa a pendiente
 import { Trash2 } from 'lucide-react';
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
@@ -8,7 +8,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { WhatsAppIcon } from '../support/WhatsAppIcon';
 import { useLessonClock } from '../video/useLessonClock';
-import { groupDoubts, pendingDoubts, removeDoubt, useDoubts } from './doubts';
+import { groupDoubts, markDoubtPending, pendingDoubts, removeDoubt, useDoubts } from './doubts';
 import { MomentButton } from './MomentButton';
 import { sendDoubts } from './sendDoubts';
 import type { LessonSupportStatus } from './useLessonSupport';
@@ -114,7 +114,21 @@ export function LessonDoubtsPanel({
                           }}
                         />
                       ) : null}
-                      {doubt.sentAt !== null ? <Badge variant="success">{text.sent}</Badge> : null}
+                      {doubt.sentAt !== null ? (
+                        <>
+                          <Badge variant="success">{text.sent}</Badge>
+                          <button
+                            type="button"
+                            aria-label={text.markPendingLabel(doubt.text)}
+                            className="inline-flex min-h-6 items-center rounded-sm text-xs text-primary-ink underline underline-offset-4 max-lg:min-h-11"
+                            onClick={() => {
+                              markDoubtPending(userId, doubt.id);
+                            }}
+                          >
+                            {text.markPending}
+                          </button>
+                        </>
+                      ) : null}
                     </div>
                   </div>
                   <button

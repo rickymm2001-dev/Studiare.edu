@@ -22,6 +22,8 @@ export const waitlistLaneText = {
     loading: 'Cargando',
     notFoundTitle: 'Este curso no está disponible',
     notFoundBody: 'No encontramos un registro anticipado abierto para este curso.',
+    failedTitle: 'No pudimos cargar este curso',
+    failedBody: 'Revisa tu conexión e intenta de nuevo.',
     backHome: 'Volver al inicio',
     badge: 'Próximamente',
     titleSuffix: 'Registro anticipado',

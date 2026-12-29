@@ -139,6 +139,14 @@ export function markDoubtsSent(
   );
 }
 
+/** Regresa a pendiente una duda que quedó como enviada al abrir WhatsApp y al final no se mandó */
+export function markDoubtPending(userId: string, id: string): void {
+  write(
+    userId,
+    readDoubts(userId).map((one) => (one.id === id ? { ...one, sentAt: null } : one)),
+  );
+}
+
 /** Las dudas de un curso que faltan por mandar */
 export const pendingDoubts = (doubts: readonly LessonDoubt[], subjectSlug: string): LessonDoubt[] =>
   doubts.filter((one) => one.subjectSlug === subjectSlug && one.sentAt === null);
