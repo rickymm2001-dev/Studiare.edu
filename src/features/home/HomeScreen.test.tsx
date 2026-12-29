@@ -33,29 +33,28 @@ afterEach(async () => {
 describe.runIf(isPregradoBuild())('Inicio del alumno de pregrado', () => {
   it('sin cuenta de la nube muestra el tablero en su orden, con un solo h1 y sin errores', async () => {
     app = await renderApp('/');
-    await screen.findByRole('heading', { level: 2, name: text.review.title });
+    await screen.findByRole('heading', { level: 2, name: text.study.title });
     await waitFor(() => {
-      expect(screen.getByText(text.continue.emptyTitle)).toBeVisible();
+      expect(screen.getByText(text.classes.emptyTitle)).toBeVisible();
     });
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    const titles = screen
-      .getAllByRole('heading', { level: 2 })
-      .map((heading) => heading.textContent);
-    expect(titles.slice(0, 5)).toEqual([
-      text.indicators.title,
-      text.continue.title,
-      text.review.title,
-      text.focus.title,
-      text.tools.title,
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      text.classes.title,
+      text.study.title,
+      text.dates.title,
+      text.constancy.title,
+      text.constancy.map,
     ]);
-    expect(screen.getByRole('button', { name: text.panels.courses.title })).toBeVisible();
-    // Sin sesión de la nube no hay catálogo que ofrecer ni error que mostrar
-    expect(screen.queryByRole('button', { name: text.recommended.title })).toBeNull();
+    // Sin sesión de la nube no hay error que mostrar
     expect(screen.queryByRole('alert')).toBeNull();
-    const review = screen.getByRole('region', { name: text.review.title });
-    expect(within(review).getByRole('link', { name: /repaso|tarjetas/i })).toHaveAttribute(
+    const study = within(screen.getByRole('region', { name: text.study.title }));
+    expect(study.getByRole('link', { name: text.study.review.start })).toHaveAttribute(
       'href',
       '/repasar',
     );
+    expect(study.getByRole('heading', { level: 3, name: text.focus.title })).toBeVisible();
+    expect(study.getByRole('button', { name: text.focus.start })).toBeVisible();
   }, 30_000);
 });

@@ -241,6 +241,14 @@ export const contentLaneText = {
     openLesson: 'Abrir la clase',
     blockHeading: (title: string) => `Unidad ${title}`,
     subjectsRegion: 'Tus cursos',
+    // Salieron de Inicio el 28 de diciembre de 2026
+    recommended: {
+      title: 'Recomendados para ti',
+      seeAll: 'Ver todos los cursos',
+      see: 'Ver curso',
+      line: (subject: string, lessons: number) =>
+        `${subject}, ${lessons === 1 ? '1 clase' : `${lessons.toLocaleString('es-MX')} clases`}`,
+    },
     // Lo que ya terminó, al final de Mis cursos (auditoría del 17 de diciembre de 2026)
     expiredTitle: 'Vencidos',
     expiredIntro: 'Accesos que ya terminaron.',

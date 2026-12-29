@@ -30,6 +30,7 @@ import {
 } from '@/data/catalog/myCourses';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { longDate } from '@/features/billing/planState';
+import type { Course } from '@/features/catalog/model';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
@@ -40,6 +41,7 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import {
+  defaultLoadAccess,
   defaultLoadBookingLinks,
   defaultLoadCatalog,
   defaultLoadCourseLessons,
@@ -47,6 +49,7 @@ import {
   defaultLoadOrders,
   defaultLoadPaymentInstructions,
   defaultLoadRemovedCourses,
+  type LoadAccess,
   type LoadBookingLinks,
   type LoadCatalog,
   type LoadCourseLessons,
@@ -62,6 +65,8 @@ import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
 import { quizGradesPath } from '@/features/quiz/paths';
 import { MyCoursesTabs } from './MyCoursesTabs';
+import { recommendedCourses } from './recommended';
+import { RecommendedCourses } from './RecommendedCourses';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import {
   catalogLessonTotals,
@@ -479,6 +484,8 @@ export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadOrders?: LoadOrders;
   /** El catálogo dice cuántas clases tiene cada curso. Si falla, la tarjeta solo cuenta las que tienes */
   loadCatalog?: LoadCatalog;
+  /** Lo que ya tiene, para no recomendárselo. Si falla, lo dicen sus clases */
+  loadAccess?: LoadAccess;
   /** Lo vencido y lo quitado, para la sección Vencidos. Si falla, la sección no sale */
   loadExpiredAccess?: LoadExpiredAccess;
   /** Por omisión manda la bandera courseBooking. Apagada no se pide nada */
@@ -500,6 +507,7 @@ export function MyCoursesScreen({
   loadCourseLessons = defaultLoadCourseLessons,
   loadOrders = defaultLoadOrders,
   loadCatalog = defaultLoadCatalog,
+  loadAccess = defaultLoadAccess,
   loadExpiredAccess = defaultLoadExpiredAccess,
   bookingEnabled = isFeatureEnabled('courseBooking'),
   loadBookingLinks = defaultLoadBookingLinks,
@@ -512,7 +520,7 @@ export function MyCoursesScreen({
   ...subscription
 }: MyCoursesScreenProps) {
   const load = useCallback(async () => {
-    const [courses, orders, booking, catalog, removed] = await Promise.all([
+    const [courses, orders, booking, catalog, removed, access] = await Promise.all([
       loadCourseLessons(),
       // Los pagos en espera son un extra. Si fallan, los cursos se ven igual
       loadOrders().catch(() => ({ ok: false as const })),
@@ -520,10 +528,12 @@ export function MyCoursesScreen({
       bookingEnabled
         ? loadBookingLinks().catch(() => ({ ok: false as const }))
         : Promise.resolve({ ok: false as const }),
-      // Y el catálogo, que solo da el total de clases de cada curso
+      // Y el catálogo, que da el total de clases de cada curso y los recomendados
       loadCatalog().catch(() => ({ ok: false as const })),
       // Y los cursos eliminados, que solo ponen una marca
       removedEnabled ? loadRemovedCourses().catch(() => NO_REMOVED) : NO_REMOVED,
+      // Y sus accesos, que solo quitan de los recomendados lo que ya tiene
+      loadAccess().catch(() => ({ ok: false as const })),
     ]);
     // La ficha solo se pide si hay un pago en espera con OXXO o SPEI. Si falla, el pago se ve igual sin su botón
     const waiting =
@@ -534,13 +544,14 @@ export function MyCoursesScreen({
     const slips = waiting
       ? await loadPaymentInstructions().catch(() => ({ ok: false as const }))
       : { ok: false as const };
-    return { courses, orders, booking, catalog, slips, removed };
+    return { courses, orders, booking, catalog, slips, removed, access };
   }, [
     loadCourseLessons,
     loadOrders,
     bookingEnabled,
     loadBookingLinks,
     loadCatalog,
+    loadAccess,
     loadPaymentInstructions,
     removedEnabled,
     loadRemovedCourses,
@@ -564,6 +575,7 @@ export function MyCoursesScreen({
 
   let body;
   let hasCourses = false;
+  let picks: Course[] = [];
   if (state.status === 'loading') {
     body = <LoadingState label={text.loading} />;
   } else if (state.status === 'error') {
@@ -582,6 +594,14 @@ export function MyCoursesScreen({
     const { removed } = state.value;
     const catalog = state.value.catalog.ok ? state.value.catalog.catalog : null;
     const totalBySubject = catalogLessonTotals(catalog);
+    if (catalog) {
+      picks = recommendedCourses(
+        catalog,
+        subjects,
+        state.value.access.ok ? state.value.access.access : [],
+        current,
+      );
+    }
     const slips = state.value.slips.ok ? state.value.slips.instructions : NO_SLIPS;
     body = (
       <>
@@ -652,26 +672,24 @@ export function MyCoursesScreen({
 
   return (
     <>
-      <ScreenHeader
-        title={text.title}
-        description={text.description}
-        actions={
-          hasCourses ? (
-            <Link
-              to={storePath}
-              className="inline-flex min-h-6 items-center text-xs text-primary-ink"
-            >
-              <span aria-hidden>+&nbsp;</span>
-              <span className="underline underline-offset-4">{text.moreCourses}</span>
-            </Link>
-          ) : null
-        }
-      />
+      <ScreenHeader title={text.title} />
       <MyCoursesTabs />
       {/* Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha. En
           el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar */}
       <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
         <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="screen-lead m-0">{text.description}</p>
+            {hasCourses ? (
+              <Link
+                to={storePath}
+                className="inline-flex min-h-6 items-center text-xs text-primary-ink"
+              >
+                <span aria-hidden>+&nbsp;</span>
+                <span className="underline underline-offset-4">{text.moreCourses}</span>
+              </Link>
+            ) : null}
+          </div>
           <MySubscriptionSection {...subscription} />
           {body}
         </div>
@@ -681,6 +699,7 @@ export function MyCoursesScreen({
           </div>
         ) : null}
       </div>
+      <RecommendedCourses courses={picks} />
     </>
   );
 }

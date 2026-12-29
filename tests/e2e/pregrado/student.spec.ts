@@ -141,13 +141,13 @@ test.describe('Inicio del alumno', () => {
   test('sin cursos invita al catálogo y deja el repaso a la mano', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.getByText(home.continue.emptyTitle)).toBeVisible();
-    await expect(page.getByRole('link', { name: home.review.startEmpty })).toBeVisible();
-    await page.getByRole('link', { name: home.continue.emptyCta }).first().click();
+    await expect(page.getByText(home.classes.emptyTitle)).toBeVisible();
+    await expect(page.getByRole('link', { name: home.study.review.start })).toBeVisible();
+    await page.getByRole('link', { name: home.classes.emptyCta }).first().click();
     await expect(page).toHaveURL(/\/cursos$/);
   });
 
-  test('con un bloque y medio video visto continúa en esa clase, con lo que sigue y su curso', async ({
+  test('con un bloque y medio video visto continúa en esa clase, con su vencimiento y su curso', async ({
     page,
     courses,
   }) => {
@@ -160,20 +160,15 @@ test.describe('Inicio del alumno', () => {
     courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    // Lo que sigue y Mis cursos son paneles que se abren en su lugar, como en Administración. El vencimiento se nota
-    // con el panel cerrado
-    const nextButton = page.getByRole('button', { name: home.panels.next.title });
-    await expect(nextButton).toContainText(/Tu acceso a .* vence en \d+ días?/);
-    await nextButton.click();
-    const next = page.locator('[data-panel="lo-que-sigue"]');
-    await expect(
-      next.getByRole('list').getByText(/Tu acceso a .* vence en \d+ días?/),
-    ).toBeVisible();
-    await page.getByRole('button', { name: home.panels.courses.title }).click();
-    const mine = page.locator('[data-panel="mis-cursos"]');
-    // Un renglón por curso, igual que en Mis cursos, y no uno por unidad
-    await expect(mine.getByText('Materia de prueba Uno').first()).toBeVisible();
-    await page.getByRole('link', { name: new RegExp(home.continue.cta) }).click();
+    // El vencimiento va en Tus fechas importantes, y al abrirlo dice cuánto falta
+    const dates = page.getByRole('region', { name: home.dates.title });
+    await dates.getByText(/Vence tu acceso a /).click();
+    await expect(dates.getByText(/Faltan \d+ días/)).toBeVisible();
+    // Una tarjeta por curso
+    const classes = page.getByRole('region', { name: home.classes.title });
+    await expect(classes.getByRole('article')).toHaveCount(1);
+    await expect(classes.getByText('Materia de prueba Uno')).toBeVisible();
+    await classes.getByRole('link', { name: new RegExp(home.classes.cta) }).click();
     await expect(page).toHaveURL(/\/clase\//);
   });
 });

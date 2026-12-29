@@ -503,8 +503,9 @@ export function MyPurchasesScreen({
 
   return (
     <div className="flex flex-col gap-6">
-      <ScreenHeader title={text.title} description={text.description} />
+      <ScreenHeader title={text.title} />
       <MyCoursesTabs />
+      <p className="screen-lead m-0">{text.description}</p>
       {/* Sin compras no hay de qué pedir factura, y la política ya va debajo del botón del aviso */}
       {empty ? null : (
         <nav
