@@ -36,7 +36,7 @@ test('en computadora no hay barra de arriba y el menú se queda fijo, y en el te
   await page.evaluate(() => {
     window.scrollTo(0, 0);
   });
-  await page.getByRole('button', { name: shellNavText.account.title, exact: true }).focus();
+  await page.getByRole('button', { name: /^Cuenta( de .+)?$/ }).focus();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   // Progreso va en el menú, y el título de la vista en su barra, junto al perfil
   await openFromMenu(page, t.navItems.progress);
@@ -45,7 +45,7 @@ test('en computadora no hay barra de arriba y el menú se queda fijo, y en el te
   await expect(bar.getByRole('heading', { level: 1, name: t.progress.title })).toBeVisible();
   // Sin pie. Los textos legales se abren desde el perfil
   await expect(page.getByRole('contentinfo')).toHaveCount(0);
-  await bar.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
+  await bar.getByRole('button', { name: /^Cuenta( de .+)?$/ }).click();
   await page
     .getByRole('navigation', { name: shellNavText.account.legal })
     .getByRole('link', { name: shellNavText.footer.terms })

@@ -38,6 +38,7 @@ import {
 } from '@/engines/keyIndicators';
 import { monthlyReviewLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
+import type { StudySignals } from '@/engines/streak';
 import { studyDayOf } from '@/engines/studyDay';
 import {
   PULSE_THRESHOLDS,
@@ -69,6 +70,7 @@ import { CalibratingState, LoadingState } from '@/ui/states/states';
 import { followedDeckIds } from '../decks/followed';
 import { LandingScreen } from '../landing/LandingScreen';
 import { PartyWidget } from '../party/PartyWidget';
+import { useStudyDays } from '../progress/studyMarks';
 import { useAnalysis } from '../progress/useAnalysis';
 import { settingsPath } from '../settings/sections';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
@@ -144,6 +146,8 @@ function Dashboard({ session }: { session: ReadySession }) {
   // El análisis del modelo del alumno, el mismo de los widgets, solo para la señal de fatiga
   const analysis = useAnalysis(session, events);
   const today = studyDayOf(new Date(), user.timeZone);
+  // Las clases vistas y los cuestionarios enviados, que en pregrado cuentan para la racha y para Tu constancia
+  const studyDays = useStudyDays(pregrado ? user.id : '', user.timeZone);
   // Las fechas que anotó en su Calendario, para Tus fechas importantes. Con la bandera apagada no se lee nada
   const datesOn = pregrado && isFeatureEnabled('studentDates');
   const dates = useStudentDates(user, datesOn);
@@ -214,6 +218,7 @@ function Dashboard({ session }: { session: ReadySession }) {
     settings,
     now: new Date(),
     activeCardIds: content.active,
+    studyDays,
   });
   // Las tarjetas que tocan hoy en pregrado. Repasos pendientes más nuevas de hoy, como en Repasar y Calendario
   const dueToday = cardsDueToday(forecast, snapshot.dueCards);
@@ -315,6 +320,7 @@ function Dashboard({ session }: { session: ReadySession }) {
               <HeatmapCard
                 snapshot={snapshot}
                 since={studyDayOf(new Date(user.createdAt), user.timeZone)}
+                studyDays={studyDays}
                 compact
               />
             }
@@ -1143,10 +1149,13 @@ function QuestionsCard({ week, className }: { week: WeekComparison; className?: 
 function HeatmapCard({
   snapshot,
   since,
+  studyDays,
   compact = false,
 }: {
   snapshot: Snapshot;
   since: string;
+  /** Clases y cuestionarios por día, que en pregrado también son actividad */
+  studyDays?: Readonly<Record<string, StudySignals>>;
   /** Media pantalla, como en Tu constancia. Va medio año, para que las celdas se lean, y el título lo pone el bloque */
   compact?: boolean;
 }) {
@@ -1159,6 +1168,7 @@ function HeatmapCard({
       <HeatmapWidget
         snapshot={snapshot}
         since={since}
+        {...(studyDays ? { studyDays } : {})}
         settings={{ range: compact ? 180 : 365, metric: 'cards' }}
         summaryAtEnd
         fluid

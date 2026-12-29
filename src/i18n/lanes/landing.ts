@@ -18,7 +18,7 @@ export const landingLaneText = {
     factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
-      catalog: 'Cursos',
+      catalog: 'Tienda',
       method: 'Nuestro método',
       plans: 'Planes',
       faq: 'Preguntas',
@@ -183,7 +183,7 @@ export const landingLaneText = {
       ],
       [
         'Contestas el cuestionario',
-        'Preguntas de esa misma clase. Al enviar ves qué acertaste y la explicación, y lo que fallas se vuelve tarjeta.',
+        'Preguntas de esa misma clase. Al enviar ves qué acertaste y cuál era la respuesta, y lo que fallas se vuelve tarjeta.',
       ],
       [
         'Repasas unos minutos al día',

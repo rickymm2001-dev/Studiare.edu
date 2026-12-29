@@ -41,7 +41,7 @@ export const tourTexts = {
       text: 'Tu perfil y tu plan, la apariencia y tu privacidad. Aquí vuelves a ver este recorrido.',
     },
   } satisfies Record<TourStep, { title: string; text: string }>,
-  /** El recorrido de pregrado, sobre su menú (Inicio, Cursos, Mis cursos, Estudio y el menú de cuenta) */
+  /** El recorrido de pregrado, sobre su menú (Inicio, Tienda, Mis cursos, Estudio y el menú de cuenta) */
   pregradoSteps: {
     welcome: {
       title: 'Te enseñamos Studiare en un minuto',
@@ -52,8 +52,8 @@ export const tourTexts = {
       text: 'Aquí sigues con tu última clase, ves el repaso de hoy y lo que viene en tus cursos.',
     },
     courses: {
-      title: 'Cursos',
-      text: 'El catálogo de cursos, con sus unidades y clases. Revisa cada curso y prueba las clases de muestra antes de elegir.',
+      title: 'Tienda',
+      text: 'Todos los cursos, con sus unidades y clases. Revisa cada curso y prueba las clases de muestra antes de elegir.',
     },
     myCourses: {
       title: 'Mis cursos',
@@ -65,7 +65,7 @@ export const tourTexts = {
     },
     account: {
       title: 'Tu cuenta',
-      text: 'En este menú están tu progreso, tu calendario, invitar amigos y la configuración. Aquí vuelves a ver este recorrido.',
+      text: 'En este menú están invitar amigos y la configuración. Aquí vuelves a ver este recorrido.',
     },
   } satisfies Record<PregradoTourStep, { title: string; text: string }>,
   /** El contador que va al principio del título, así el lector de pantalla lo dice (4.4) */

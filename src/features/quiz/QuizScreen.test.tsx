@@ -614,6 +614,36 @@ describe('Cuestionario con tiempo', () => {
     expect(screen.getByRole('heading', { name: text.resultTitle })).toBeVisible();
   });
 
+  it('sin conexión al acabarse el tiempo, reintenta con esperas cada vez más largas y sin decir que ya envió', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const submit = vi.fn<SubmitQuizFn>(() =>
+      Promise.resolve({ ok: false as const, reason: 'failed' as const }),
+    );
+    const open = vi.fn(opened({ timeLimitSeconds: 60, attemptId: ATTEMPT, secondsLeft: 1 }));
+    renderQuiz(open, submit, { loadOverview: timedOverview() });
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    await advance(0);
+    fireEvent.click(screen.getByRole('button', { name: text.intro.start }));
+    await advance(0);
+    await advance(1000);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(text.timeUpRetrying);
+    await advance(4000);
+    expect(submit).toHaveBeenCalledTimes(1);
+    await advance(1000);
+    expect(submit).toHaveBeenCalledTimes(2);
+    await advance(14_000);
+    expect(submit).toHaveBeenCalledTimes(2);
+    // Vuelve la conexión y llega el resultado
+    submit.mockResolvedValue({ ok: true, result: RESULT });
+    await advance(1000);
+    expect(submit).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('heading', { name: text.resultTitle })).toBeVisible();
+  });
+
   it('si el inicio ya no sirve, deja de guardar y vuelve al inicio sin abrir otro intento', async () => {
     const user = userEvent.setup();
     const submit = vi.fn<SubmitQuizFn>(() =>

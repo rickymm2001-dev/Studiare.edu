@@ -90,8 +90,10 @@ export const commerceLaneText = {
   result: {
     regionLabel: 'Resultado de tu compra',
     loading: 'Revisando tu pago',
-    canceledTitle: 'Cancelaste el pago',
-    canceledBody: 'No se hizo ningún cobro. Puedes volver a intentarlo cuando quieras.',
+    // También llega aquí quien vuelve de Mercado Pago con la tarjeta rechazada, así que no se dice que canceló
+    canceledTitle: 'No se completó tu pago',
+    canceledBody:
+      'No se hizo ningún cobro. Si tu tarjeta fue rechazada, prueba con otra o elige otra forma de pago.',
     notFoundTitle: 'No encontramos esa compra',
     notFoundBody: 'Revisa que hayas abierto el enlace completo.',
     deviceTitle: 'Revisa tu pago desde tu dispositivo activo',

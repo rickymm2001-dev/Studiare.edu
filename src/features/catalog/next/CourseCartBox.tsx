@@ -30,11 +30,14 @@ const price = (mxn: number): string => t.billing.price(mxn);
 export function CourseCartBox({
   index,
   notes = [],
+  quizzes = false,
   className,
 }: {
   index: ProductIndex;
   /** Lo que dice el seguimiento de cada curso del carrito. Sin seguimiento va vacío */
   notes?: readonly CartSupportNote[];
+  /** Si el curso de la ficha tiene cuestionarios publicados. Sin saberlo no se prometen */
+  quizzes?: boolean;
   className?: string;
 }) {
   const ids = useCartIds();
@@ -68,7 +71,7 @@ export function CourseCartBox({
 
         {empty ? null : <CartTotal amountMxn={summary.totalMxn} className="mt-[21.9px]" />}
 
-        <CartIncludes className="mt-[18px]" />
+        <CartIncludes quizzes={quizzes} className="mt-[18px]" />
 
         <div className="mt-5 flex flex-col">
           {empty ? (

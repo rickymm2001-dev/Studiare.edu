@@ -636,6 +636,8 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([...t.lanes.content.store.includes]);
+    // Sin cuestionarios conocidos no se prometen
+    expect(benefits).not.toHaveTextContent(t.lanes.content.store.includesQuizzes);
     expect(within(box).getByText(cartText.pay.refundNote, { exact: false })).toBeVisible();
     expect(within(box).getByRole('link', { name: cartText.pay.refundLink })).toHaveAttribute(
       'href',

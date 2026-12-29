@@ -431,6 +431,12 @@ export function LessonWorkspace({
     </WithSession>
   );
 
+  // Ya se sabe que esta clase no tiene cuestionarios. Mientras carga o si falla, la pestaña sigue para decirlo
+  const noQuiz =
+    quizzes.state.status === 'ready' &&
+    (quizzes.state.value.ok
+      ? quizzes.state.value.items.length === 0
+      : quizzes.state.value.reason !== 'failed');
   const quiz = (
     <LessonQuizList
       lessonId={page.id}
@@ -456,7 +462,8 @@ export function LessonWorkspace({
     ...(desktop
       ? []
       : [
-          { id: 'quiz' as const, label: lane.tabs.quiz, panel: quiz },
+          // Sin cuestionario la pestaña quedaba en blanco
+          ...(noQuiz ? [] : [{ id: 'quiz' as const, label: lane.tabs.quiz, panel: quiz }]),
           ...(files
             ? [{ id: 'materials' as const, label: lane.tabs.materials, panel: files }]
             : []),

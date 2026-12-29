@@ -38,6 +38,7 @@ const lazySettled = () =>
 afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   resetCartMemory();
 });
 
@@ -201,6 +202,54 @@ describe('cupones', () => {
     });
     expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
     expect(screen.queryByText(`−${price(12)}`)).toBeNull();
+  });
+
+  it('al volver de la página de pago sin pagar, el cupón aceptado sigue puesto', async () => {
+    fill(A);
+    const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+      Promise.resolve(accepted([line(A, 4000)], code ? { code } : {})),
+    );
+    mount({ quote });
+    await screen.findByLabelText(copy.coupon.label);
+    fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'uady50' } });
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+    expect((await screen.findAllByText(copy.coupon.applied('UADY50'))).length).toBeGreaterThan(0);
+    // La página de pago saca al alumno del sitio, y al volver el carrito se carga desde cero
+    cleanup();
+    quote.mockClear();
+    mount({ quote });
+    expect((await screen.findAllByText(copy.coupon.applied('UADY50'))).length).toBeGreaterThan(0);
+    expect(quote).toHaveBeenCalledWith([A], 'UADY50', null);
+    // Quitarlo también lo olvida
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
+    await screen.findByLabelText(copy.coupon.label);
+    cleanup();
+    mount({ quote });
+    expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
+  });
+
+  it('el mismo cupón se puede volver a intentar después de un rechazo', async () => {
+    fill(A);
+    const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+      Promise.resolve(
+        code ? rejected('coupon_invalid', { couponReason: 'expired' }) : accepted([line(A, 100)]),
+      ),
+    );
+    mount({ quote });
+    const apply = async () => {
+      fireEvent.change(await screen.findByLabelText(copy.coupon.label), {
+        target: { value: 'MALO1' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+      await screen.findByText(copy.coupon.reasons.expired);
+    };
+    await apply();
+    const asked = () => quote.mock.calls.filter(([, code]) => code === 'MALO1').length;
+    expect(asked()).toBe(1);
+    await apply();
+    await waitFor(() => {
+      expect(asked()).toBe(2);
+    });
   });
 
   it.each(Object.entries(copy.coupon.reasons))(

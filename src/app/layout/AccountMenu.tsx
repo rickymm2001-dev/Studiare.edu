@@ -118,7 +118,8 @@ export function AccountMenu({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={text.title}
+        // Con el nombre a la vista, el que se escucha lo incluye, para que el control por voz lo encuentre
+        aria-label={named ? text.titleOf(user.alias) : text.title}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-current={active ? 'true' : undefined}

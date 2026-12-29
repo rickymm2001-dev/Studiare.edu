@@ -205,8 +205,16 @@ export function CartTotal({ amountMxn, className }: { amountMxn: number; classNa
   );
 }
 
-/** Incluye, con la lista de beneficios */
-export function CartIncludes({ className }: { className?: string }) {
+/** Incluye, con la lista de beneficios. Los cuestionarios solo se dicen de un curso que sí los tiene */
+export function CartIncludes({
+  quizzes = false,
+  className,
+}: {
+  quizzes?: boolean;
+  className?: string;
+}) {
+  const { includes, includesQuizzes } = contentLaneText.store;
+  const benefits = quizzes ? [...includes, includesQuizzes] : includes;
   return (
     <div className={cn('flex flex-col gap-2.5', className)}>
       <p className="m-0 text-xs leading-[0.9375rem] text-heading">{text.includesTitle}</p>
@@ -214,7 +222,7 @@ export function CartIncludes({ className }: { className?: string }) {
         aria-label={text.benefitsLabel}
         className="m-0 flex list-none flex-col gap-[0.3rem] p-0 text-xs leading-[0.9375rem] text-fg"
       >
-        {contentLaneText.store.includes.map((benefit) => (
+        {benefits.map((benefit) => (
           <li key={benefit} className="flex items-start gap-[9px]">
             <span aria-hidden className="flex h-[0.9375rem] shrink-0 items-center text-primary-ink">
               <Check strokeWidth={1.78} className="size-[18px] translate-y-px" />

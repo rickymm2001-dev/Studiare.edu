@@ -359,6 +359,7 @@ export function CourseScreen({
       <CourseCartBox
         index={index}
         notes={supportNotes}
+        quizzes={quizzes !== null && quizzes > 0}
         className="lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.65rem)]"
       />
       <CourseCartBar index={index} aboveNav={!signedOut} />

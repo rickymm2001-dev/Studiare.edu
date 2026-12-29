@@ -307,7 +307,10 @@ export const featureText = {
       cell: (day: string, value: number, metric: string) => `${day}, ${value} ${metric}`,
       /** El detalle de un día que se toca (V4-B3) */
       detail: (day: string, cards: number, questions: number, minutes: number) =>
-        `${day}. ${cards.toLocaleString('es-MX')} tarjetas, ${questions.toLocaleString('es-MX')} preguntas y ${minutes.toLocaleString('es-MX')} minutos de estudio.`,
+        `${day}. ${plural(cards, 'tarjeta', 'tarjetas')}, ${plural(questions, 'pregunta', 'preguntas')} y ${plural(minutes, 'minuto', 'minutos')} de estudio.`,
+      /** Se agregan al detalle en pregrado, donde también cuentan para la racha */
+      lesson: 'Viste una clase.',
+      quiz: 'Contestaste un cuestionario.',
       /** Inicial de cada día, de lunes a domingo, a la izquierda de las filas */
       weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
       less: 'Menos',

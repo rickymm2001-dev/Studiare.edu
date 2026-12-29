@@ -19,6 +19,12 @@ import type { SubmitQuizFn } from './loaders';
 
 const text = contentLaneText.quiz;
 
+/**
+ * Cuánto se espera antes de volver a mandar solo un envío que falló al acabarse el tiempo. Crece en cada intento y el
+ * último valor se repite. Solo se reintenta la falla de conexión, porque las demás no cambian con esperar
+ */
+const AUTO_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
+
 function submitMessage(reason: SubmitFailure): string {
   switch (reason) {
     case 'rate_limited':
@@ -78,6 +84,10 @@ export function QuizPlayer({
   const [result, setResult] = useState<QuizResult | null>(null);
   const draftRef = useRef(draft);
   const sendingRef = useRef(false);
+  // El reloj envía solo una vez al llegar a cero, aunque el envío falle y la pantalla vuelva a contestar
+  const autoSentRef = useRef(false);
+  // Cuántas veces ha fallado el envío con el tiempo ya terminado, para espaciar los reintentos
+  const [autoFailures, setAutoFailures] = useState(0);
   // Deja de guardar cuando el intento ya se envió o ya no sirve, para no revivir sus respuestas en otro
   const persistRef = useRef(true);
   const timed = quiz.secondsLeft !== null;
@@ -113,6 +123,7 @@ export function QuizPlayer({
       if (accountId !== null) clearQuizDraft(accountId, quiz.id, storage);
     }
     setFailure(reply.reason);
+    if (auto) setAutoFailures((count) => count + 1);
     setPhase('answering');
   };
   const sendRef = useRef(send);
@@ -140,12 +151,11 @@ export function QuizPlayer({
 
   useEffect(() => {
     if (!timed || phase !== 'answering') return;
-    let fired = false;
     const id = window.setInterval(() => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setLeft(remaining);
-      if (remaining === 0 && !fired) {
-        fired = true;
+      if (remaining === 0 && !autoSentRef.current) {
+        autoSentRef.current = true;
         void sendRef.current(true);
       }
     }, 1000);
@@ -153,6 +163,19 @@ export function QuizPlayer({
       window.clearInterval(id);
     };
   }, [timed, phase, deadline]);
+
+  // Sin conexión al acabarse el tiempo, se vuelve a intentar con esperas cada vez más largas
+  const retrying = timedOut && phase === 'answering' && failure === 'failed';
+  useEffect(() => {
+    if (!retrying) return;
+    const wait = AUTO_RETRY_MS[Math.min(Math.max(autoFailures, 1), AUTO_RETRY_MS.length) - 1];
+    const id = window.setTimeout(() => {
+      void sendRef.current(true);
+    }, wait);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [retrying, autoFailures]);
 
   if (phase === 'done' && result) {
     return (
@@ -222,10 +245,9 @@ export function QuizPlayer({
         {answered < total ? (
           <p className="text-sm text-fg-muted">{text.unansweredNote(total - answered)}</p>
         ) : null}
-        {timedOut && failure ? <p className="text-sm text-fg-muted">{text.timeUp}</p> : null}
         {failure ? (
           <p role="alert" className="text-sm font-semibold text-danger">
-            {submitMessage(failure)}
+            {retrying ? text.timeUpRetrying : submitMessage(failure)}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">

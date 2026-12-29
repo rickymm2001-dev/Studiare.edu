@@ -4,6 +4,7 @@
 // (D-117), y en el teléfono, donde el año no cabe, se desplaza de lado. A la izquierda va la inicial
 // de cada día, de lunes a domingo. Las celdas usan la escala de cinco pasos de la paleta (D-128).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { StudySignals } from '@/engines/streak';
 import { addDays, daysBetween } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
@@ -43,10 +44,13 @@ const CELL_GAP = 3;
 const MONTH_MIN =
   'min-w-[calc(var(--weeks)*12px_+_(var(--weeks)_-_1)*3px)] lg:min-w-[calc(var(--weeks)*8px_+_(var(--weeks)_-_1)*3px)]';
 
+const NO_STUDY_DAYS: Readonly<Record<string, StudySignals>> = {};
+
 export function HeatmapWidget({
   snapshot,
   settings,
   since,
+  studyDays = NO_STUDY_DAYS,
   summaryAtEnd = false,
   fluid = false,
   detailLink,
@@ -56,6 +60,11 @@ export function HeatmapWidget({
   settings: HeatmapSettings;
   /** Día de estudio en que empezó el alumno, para el rango automático */
   since: string;
+  /**
+   * Clases vistas y cuestionarios enviados por día. En pregrado cuentan como actividad igual que en la racha. Sin ellos
+   * solo cuenta la métrica
+   */
+  studyDays?: Readonly<Record<string, StudySignals>>;
   /** El resumen en texto va abajo, junto a la escala, como en el diseño de Inicio (D-116) */
   summaryAtEnd?: boolean;
   /** Las celdas crecen hasta llenar el ancho, como en Inicio (D-117) */
@@ -88,8 +97,15 @@ export function HeatmapWidget({
   const days = Array.from({ length }, (_, index) => addDays(snapshot.today, index - length + 1));
   const values = days.map((day) => snapshot.activity[day]?.[settings.metric] ?? 0);
   const max = Math.max(1, ...values);
+  const studied = (day: string) => {
+    const signals = studyDays[day];
+    return signals !== undefined && (signals.lesson || signals.quiz);
+  };
   const metricName = t.widgets.heatmap.metrics[settings.metric].toLowerCase();
-  const active = values.filter((value) => value > 0).length;
+  const active = days.filter((day, index) => (values[index] ?? 0) > 0 || studied(day)).length;
+  // Los días de antes de que empezara no cuentan en su contra. El calendario sí los pinta, para llenar su ancho
+  const firstCounted = [firstActivity, ...Object.keys(studyDays), since].sort()[0] ?? since;
+  const counted = Math.min(length, Math.max(1, daysBetween(firstCounted, snapshot.today) + 1));
   const total = values.reduce((sum, value) => sum + value, 0);
   // Un bloque por mes. Cada bloque tiene columnas por semana que empiezan en lunes
   const months: { key: string; label: string; weeks: (string | null)[][] }[] = [];
@@ -109,7 +125,12 @@ export function HeatmapWidget({
     }
     week.push(day);
   }
-  const levelOf = (value: number) => (value === 0 ? 0 : Math.min(4, Math.ceil((value / max) * 4)));
+  // Un día con clase o cuestionario y sin la métrica lleva el primer paso, para que no se vea vacío
+  const levelOf = (day: string) => {
+    const value = snapshot.activity[day]?.[settings.metric] ?? 0;
+    if (value === 0) return studied(day) ? 1 : 0;
+    return Math.min(4, Math.ceil((value / max) * 4));
+  };
   const cell = fluid ? 'aspect-square w-full' : 'size-3';
   const square = (day: string | null, key: string) =>
     day === null ? (
@@ -131,7 +152,7 @@ export function HeatmapWidget({
         className={cn(
           cell,
           fluid ? 'rounded-[4px]' : 'rounded-[3px]',
-          HEATMAP_LEVELS[levelOf(snapshot.activity[day]?.[settings.metric] ?? 0)],
+          HEATMAP_LEVELS[levelOf(day)],
           day === snapshot.today && 'ring-1 ring-fg',
           day === selected && 'ring-2 ring-indicator',
           'cursor-pointer',
@@ -141,7 +162,7 @@ export function HeatmapWidget({
 
   const summary = (
     <p className="text-sm text-fg-muted">
-      {t.widgets.heatmap.summary(active, length, total, metricName)}
+      {t.widgets.heatmap.summary(active, counted, total, metricName)}
       {detailLink ? <> {detailLink}</> : null}
     </p>
   );
@@ -239,6 +260,8 @@ export function HeatmapWidget({
             snapshot.activity[selected]?.questions ?? 0,
             snapshot.activity[selected]?.focusMinutes ?? 0,
           )}
+          {studyDays[selected]?.lesson ? ` ${t.widgets.heatmap.lesson}` : null}
+          {studyDays[selected]?.quiz ? ` ${t.widgets.heatmap.quiz}` : null}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
