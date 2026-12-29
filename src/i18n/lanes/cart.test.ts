@@ -10,8 +10,8 @@ const CURSO = /\bcursos?\b/i;
 describe('textos del carrito sobre lo que lleva', () => {
   it('no llaman curso a un renglón que puede ser una clase o una unidad', () => {
     const { screen, pay, summary, credits, coupon, result } = cartLaneText;
+    // screen.intro queda fuera. Habla de la compra en general, con las palabras que escribió Ricardo en su lámina 8
     const texts: string[] = [
-      screen.intro,
       screen.linesLabel,
       screen.unknownProduct,
       ...Object.values(screen.flags),
