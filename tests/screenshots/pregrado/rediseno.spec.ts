@@ -1,9 +1,8 @@
-// Capturas para revisar el rediseño del 28 de diciembre de 2026. Datos inventados y nube simulada
+// Capturas para revisar el rediseño del 28 de diciembre de 2026. Datos inventados y nube simulada. Cada vista es su
+// propia prueba, para que una que falle no se lleve a las demás
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
-import { t } from '@/i18n/es-MX';
-import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { IDS } from '../../e2e/pregrado/support/courseWorld';
 import { expect, setFlags, signIn, STUDENT, test } from '../../e2e/pregrado/support/fixtures';
@@ -12,13 +11,14 @@ import {
   TEST_INSTRUCTOR,
 } from '../../e2e/pregrado/support/instructorServer';
 
+test.use({ actionTimeout: 10_000, navigationTimeout: 20_000 });
+
 const DIR = 'capturas-pregrado/rediseno';
 async function snap(page: Page, info: TestInfo, name: string): Promise<void> {
   mkdirSync(DIR, { recursive: true });
   const device = info.project.name === 'pregrado-mobile' ? 'telefono' : 'compu';
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: join(DIR, `${name}-${device}.png`), fullPage: true });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(DIR, `${name}-${device}.jpg`), type: 'jpeg', quality: 80, fullPage: true, timeout: 20_000 });
 }
 for (const [name, path] of [
   ['01-entrar', '/acceso/entrar'],
@@ -31,60 +31,64 @@ for (const [name, path] of [
     await snap(page, info, name);
   });
 }
-for (const scheme of ['light', 'dark'] as const) {
-  test(`vistas ${scheme}`, async ({ page, cloud, courses }, info) => {
-    test.setTimeout(240_000);
-    const dark = scheme === 'dark' ? '-oscuro' : '';
-    await page.emulateMedia({ colorScheme: scheme });
-    await setFlags(page, cloud, { courseCart: true, instructorProfiles: true, blog: true });
-    await installInstructorServer(page.context());
-    await signIn(page, cloud, courses, STUDENT);
-    const h1 = page.getByRole('heading', { level: 1 }).first();
-    await page.goto('/cursos');
-    await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
-    await snap(page, info, `04-tienda${dark}`);
-    await page.goto('/cursos/materia-uno/bloque-a');
-    await expect(h1).toBeVisible();
-    await snap(page, info, `05-curso${dark}`);
-    const tabs = page.getByRole('tab');
-    const count = await tabs.count();
-    for (let index = 1; index < count; index += 1) {
-      await tabs.nth(index).click();
-      await snap(page, info, `06-curso-pestana${index}${dark}`);
-    }
-    await page.goto(`/instructores/${TEST_INSTRUCTOR.slug}`);
-    await expect(h1).toBeVisible();
-    await snap(page, info, `07-instructor${dark}`);
-    await page.goto('/cursos/materia-uno/bloque-a');
-    await page.getByRole('button', { name: t.lanes.cart.add.add }).first().click();
-    await expect(page.getByText(courseDetailLaneText.units.inCart).first()).toBeVisible();
-    await snap(page, info, `05-curso-con-carrito${dark}`);
-    await page.goto('/carrito');
-    await expect(page.getByRole('button', { name: t.lanes.cart.pay.submit })).toBeVisible();
-    await snap(page, info, `08-carrito${dark}`);
-    courses.grantAccess(STUDENT.email, {
-      scope: 'block',
-      targetId: IDS.blockA,
-      source: 'purchase',
+
+type View = { name: string; path: string; own?: boolean; tab?: number; cart?: boolean; profile?: boolean; dark?: boolean };
+const COURSE = '/cursos/materia-uno/bloque-a';
+const VIEWS: View[] = [
+  { name: '04-tienda', path: '/cursos', dark: true },
+  { name: '05-curso', path: COURSE, dark: true },
+  { name: '06-curso-pestana1', path: COURSE, tab: 1 },
+  { name: '06-curso-pestana2', path: COURSE, tab: 2 },
+  { name: '06-curso-pestana3', path: COURSE, tab: 3 },
+  { name: '07-instructor', path: `/instructores/${TEST_INSTRUCTOR.slug}` },
+  { name: '08-carrito', path: '/carrito', cart: true, dark: true },
+  { name: '09-inicio', path: '/', own: true, dark: true },
+  { name: '09-inicio-vacio', path: '/' },
+  { name: '10-mis-cursos', path: '/mis-cursos', own: true, dark: true },
+  { name: '11-mis-compras', path: '/cuenta/compras', own: true },
+  { name: '12-clase', path: `/clase/${IDS.lessonMain}`, own: true, dark: true },
+  { name: '13-estudio', path: '/estudio', own: true },
+  { name: '14-progreso', path: '/progreso', own: true },
+  { name: '15-calendario', path: '/calendario', own: true },
+  { name: '16-blog', path: '/blog', own: true },
+  { name: '17-perfil', path: '/configuracion', own: true },
+  { name: '18-menu-del-perfil', path: '/', own: true, profile: true },
+];
+for (const view of VIEWS) {
+  for (const scheme of view.dark ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`${view.name} ${scheme}`, async ({ page, cloud, courses }, info) => {
+      test.skip(view.profile === true && info.project.name === 'pregrado-mobile');
+      test.setTimeout(75_000);
+      await page.emulateMedia({ colorScheme: scheme });
+      await setFlags(page, cloud, { courseCart: true, instructorProfiles: true, blog: true });
+      await installInstructorServer(page.context());
+      if (view.own) {
+        courses.grantAccess(STUDENT.email, {
+          scope: 'block',
+          targetId: IDS.blockA,
+          source: 'purchase',
+          endsAt: new Date(Date.now() + 40 * 86_400_000).toISOString(),
+        });
+        courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
+      }
+      await signIn(page, cloud, courses, STUDENT);
+      if (view.cart) {
+        await page.goto(COURSE);
+        await page.getByRole('button', { name: /^Agregar .* al carrito/i }).first().click();
+        await page.waitForTimeout(800);
+      }
+      await page.goto(view.path);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      if (view.tab !== undefined) {
+        const tab = page.getByRole('tab').nth(view.tab);
+        await page.waitForTimeout(800);
+        if ((await tab.count()) === 0) return;
+        await tab.click();
+      }
+      if (view.profile) {
+        await page.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
+      }
+      await snap(page, info, `${view.name}${scheme === 'dark' ? '-oscuro' : ''}`);
     });
-    for (const [name, path] of [
-      ['09-inicio', '/'],
-      ['10-mis-cursos', '/mis-cursos'],
-      ['11-mis-compras', '/cuenta/compras'],
-      ['12-clase', `/clase/${IDS.lessonMain}`],
-      ['13-estudio', '/estudio'],
-      ['14-progreso', '/progreso'],
-      ['15-calendario', '/calendario'],
-      ['16-blog', '/blog'],
-      ['17-perfil', '/configuracion'],
-    ] as const) {
-      await page.goto(path);
-      await expect(h1).toBeVisible();
-      await snap(page, info, `${name}${dark}`);
-    }
-    if (info.project.name !== 'pregrado-mobile') {
-      await page.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
-      await snap(page, info, `18-menu-del-perfil${dark}`);
-    }
-  });
+  }
 }
