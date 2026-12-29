@@ -62,6 +62,7 @@ for (const view of VIEWS) {
       await page.emulateMedia({ colorScheme: scheme });
       await setFlags(page, cloud, { courseCart: true, instructorProfiles: true, blog: true });
       await installInstructorServer(page.context());
+      await signIn(page, cloud, courses, STUDENT);
       if (view.own) {
         courses.grantAccess(STUDENT.email, {
           scope: 'block',
@@ -71,7 +72,6 @@ for (const view of VIEWS) {
         });
         courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
       }
-      await signIn(page, cloud, courses, STUDENT);
       if (view.cart) {
         await page.goto(COURSE);
         await page.getByRole('button', { name: /^Agregar .* al carrito/i }).first().click();
