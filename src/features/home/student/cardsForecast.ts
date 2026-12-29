@@ -1,4 +1,4 @@
-// El pronóstico de tarjetas para Lo que sigue en Inicio. Arma las tarjetas activas, sin las suspendidas, con su
+// El pronóstico de tarjetas de hoy en Inicio. Arma las tarjetas activas, sin las suspendidas, con su
 // estado de FSRS, y pide a forecastDue lo de hoy y lo de mañana, con la misma regla que el contador de Repasar.
 // De ahí sale también cuántas tarjetas tocan hoy en Tu repaso de hoy. Son los repasos pendientes más las nuevas
 // que entran hoy con el tope diario, lo mismo que cuentan Repasar y Calendario
@@ -17,7 +17,7 @@ interface ForecastCard {
   noteId: string;
 }
 
-/** El pronóstico de Lo que sigue, más las tarjetas nuevas que entran hoy */
+/** El pronóstico de los días que vienen, más las tarjetas nuevas que entran hoy */
 export interface HomeCardsForecast extends NextUpCards {
   /** Las nuevas que entrarían hoy según el tope diario y lo que ya introdujo */
   newToday: number;

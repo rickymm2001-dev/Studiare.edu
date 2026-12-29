@@ -330,9 +330,9 @@ test.describe('capturas de la alumna', () => {
     courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('link', { name: new RegExp(home.continue.cta) })).toBeVisible();
-    await expect(page.getByRole('button', { name: home.panels.next.title })).toBeVisible();
-    await expect(page.getByRole('button', { name: home.panels.courses.title })).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(home.classes.cta) })).toBeVisible();
+    await expect(page.getByRole('region', { name: home.dates.title })).toBeVisible();
+    await expect(page.getByRole('region', { name: home.constancy.title })).toBeVisible();
     await snap();
   });
 });

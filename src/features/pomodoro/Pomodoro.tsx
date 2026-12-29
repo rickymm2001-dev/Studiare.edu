@@ -5,12 +5,12 @@
 import { Maximize2, Pause, Play, RotateCcw, Settings2, SkipForward, Timer, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
-import { BoardCard } from '@/features/admin/board/BoardCard';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { CheckboxField, TextField } from '@/ui/components/field';
+import { PillCard } from '@/ui/components/pill-card';
 import { SaveBar } from '@/ui/components/save-bar';
 import type { ReadySession } from '../shared/RequireSession';
 import { formatClock, nextPhase, phaseMinutes } from './timer';
@@ -110,18 +110,22 @@ export function PomodoroCard({
 }
 
 /**
- * El Pomodoro compacto del Inicio de pregrado (16 de diciembre de 2026). Mismo reloj que el de Repasar, así lo que
- * arranca aquí sigue corriendo al abrir una clase o el repaso. Configurar lleva a sus ajustes en Ajustes del repaso
+ * El Pomodoro compacto del Inicio de pregrado, en un renglón (lámina 9 del 28 de diciembre de 2026). Mismo reloj que el
+ * de Repasar, así lo que arranca aquí sigue corriendo al abrir una clase o el repaso. Quieto dice cuánto dura, y al
+ * arrancar su línea es el reloj. Configurar lleva a sus ajustes en Ajustes del repaso
  */
 export function PomodoroFocusCard({
   session,
   title,
-  lead,
+  startLabel,
+  idleLine,
   settingsHref,
 }: {
   session: ReadySession;
   title: string;
-  lead: string;
+  startLabel: string;
+  /** Cuánto dura el enfoque y cuánto el descanso, en minutos */
+  idleLine: (focus: number, rest: number) => string;
   settingsHref: string;
 }) {
   const { state, config, left, start, pause, resume, stop } = usePomodoro(session);
@@ -133,32 +137,19 @@ export function PomodoroFocusCard({
   const minutes = phaseMinutes(state.phase, config);
   const following = phaseMinutes(nextPhase(state, config).phase, config);
   return (
-    <BoardCard
+    <PillCard
       id={id}
       title={title}
       icon={<Timer />}
-      line={lead}
-      className="h-full w-full"
-      actions={
-        <Link
-          to={settingsHref}
-          aria-label={t.pomodoro.settings}
-          className="grid size-10 shrink-0 place-items-center rounded-full text-fg-muted outline-none hover:bg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <Settings2 aria-hidden className="size-5" />
-        </Link>
-      }
-    >
-      <div className="mt-3 flex h-full flex-col gap-3">
-        <div className="flex min-w-0 flex-col">
-          <span
-            aria-hidden
-            className="font-display text-4xl leading-none font-extrabold tracking-tight text-fg tabular-nums"
-          >
-            {formatClock(left)}
-          </span>
-          <span className="sr-only">{t.pomodoro.remaining(formatClock(left), phaseName)}</span>
-          <span className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-fg-muted">
+      line={
+        idle ? (
+          isBreak ? (
+            `${phaseName}, ${t.pomodoro.ofBreak(minutes, following)}`
+          ) : (
+            idleLine(minutes, following)
+          )
+        ) : (
+          <span className="flex items-center gap-1.5">
             <span
               aria-hidden
               className={cn(
@@ -167,21 +158,27 @@ export function PomodoroFocusCard({
                 running && 'animate-pulse',
               )}
             />
-            {phaseName},{' '}
-            {isBreak
-              ? t.pomodoro.ofBreak(minutes, following)
-              : t.pomodoro.ofFocus(minutes, following)}
+            <span aria-hidden className="text-sm font-extrabold text-fg tabular-nums">
+              {formatClock(left)}
+            </span>
+            <span aria-hidden>{phaseName}</span>
+            <span className="sr-only">{t.pomodoro.remaining(formatClock(left), phaseName)}</span>
           </span>
-        </div>
-        <div className="mt-auto flex items-center gap-2">
-          <Button size="sm" onClick={idle ? start : running ? pause : resume}>
-            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {idle ? t.pomodoro.start : running ? t.pomodoro.pause : t.pomodoro.resume}
-          </Button>
+        )
+      }
+      actions={
+        <>
+          <Link
+            to={settingsHref}
+            aria-label={t.pomodoro.settings}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-fg-muted outline-none hover:bg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Settings2 aria-hidden className="size-5" />
+          </Link>
           {idle ? null : (
             <Button
               size="icon"
-              variant="secondary"
+              variant="ghost"
               aria-label={t.pomodoro.reset}
               onClick={() => {
                 stop(false);
@@ -190,9 +187,18 @@ export function PomodoroFocusCard({
               <RotateCcw aria-hidden />
             </Button>
           )}
-        </div>
-      </div>
-    </BoardCard>
+          <Button
+            size="sm"
+            variant="approve"
+            className="min-w-[6.65rem] px-4 text-xs max-lg:min-h-touch [&_svg]:size-4"
+            onClick={idle ? start : running ? pause : resume}
+          >
+            {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+            {idle ? startLabel : running ? t.pomodoro.pause : t.pomodoro.resume}
+          </Button>
+        </>
+      }
+    />
   );
 }
 

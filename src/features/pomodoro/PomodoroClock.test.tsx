@@ -118,7 +118,13 @@ describe('el dueño del reloj del Pomodoro', () => {
       <>
         <PomodoroClock session={session} />
         <PomodoroNotice session={session} />
-        <PomodoroFocusCard session={session} title="Pomodoro" lead="Enfoque" settingsHref="/x" />
+        <PomodoroFocusCard
+          session={session}
+          title="Pomodoro"
+          startLabel="Activar"
+          idleLine={() => 'Enfoque'}
+          settingsHref="/x"
+        />
       </>,
     );
     act(() => {
@@ -132,7 +138,13 @@ describe('el dueño del reloj del Pomodoro', () => {
   it('sin el dueño montado, los controles solos ya no cierran la fase', () => {
     runFocus();
     renderIn(
-      <PomodoroFocusCard session={session} title="Pomodoro" lead="Enfoque" settingsHref="/x" />,
+      <PomodoroFocusCard
+        session={session}
+        title="Pomodoro"
+        startLabel="Activar"
+        idleLine={() => 'Enfoque'}
+        settingsHref="/x"
+      />,
     );
     act(() => {
       vi.advanceTimersByTime(focusMs + 5000);

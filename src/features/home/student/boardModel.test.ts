@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
-import { TWO_SUBJECTS, OTHER } from '@/features/catalog/testCatalog';
-import { courseProgress } from '@/features/store/myCoursesView';
-import { accessEntry, IDS, myCourses, NOW } from '@/features/store/testFixtures';
+import type { StudentDate } from '@/data/catalog/studentDates';
+import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
   continueView,
-  expiriesOf,
-  soonestExpiry,
-  flattenLessons,
-  homeCourses,
+  countSubjects,
+  homeClasses,
+  homeDates,
   isSeen,
   latestWatchedLessonId,
-  recommendedCourses,
 } from './boardModel';
 
 const subjectsOf = (courses: MyCourses): MySubject[] => courses.subjects;
@@ -83,14 +80,12 @@ describe('tablero del alumno, cuentas', () => {
     expect(first && isSeen({ ...first, watchedPercent: null, seenMarked: true })).toBe(true);
   });
 
-  it('una clase marcada a mano cuenta completa en el avance del curso y ya no es la de Continuar', () => {
+  it('una clase marcada a mano ya no es la de Continuar', () => {
     const data = myCourses();
     const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
     if (lessons[0]) lessons[0].seenMarked = true;
     const view = continueView(data.subjects);
     expect(view.kind === 'lesson' ? view.lesson.id : view.kind).toBe(IDS.lesson2);
-    // La primera cuenta 100 por la marca aunque solo lleve 50 de video, y la segunda cero
-    expect(homeCourses(data.subjects, null)[0]).toMatchObject({ seen: 1, total: 2, percent: 50 });
   });
 
   describe('la última clase según el servidor', () => {
@@ -126,164 +121,94 @@ describe('tablero del alumno, cuentas', () => {
     });
   });
 
-  it('aplana las clases en orden con su marca de vista', () => {
-    expect(flattenLessons(subjectsOf(myCourses()))).toEqual([
-      { id: IDS.lesson1, title: 'Clase uno', blockId: IDS.block1, seen: false },
-      { id: IDS.lesson2, title: 'Clase dos', blockId: IDS.block1, seen: false },
-    ]);
-  });
+  describe('Tus clases', () => {
+    const second = (percent: number | null): MySubject => {
+      const [base] = subjectsOf(myCourses());
+      const block = base?.blocks[0];
+      const lesson = block?.lessons[0];
+      if (!base || !block || !lesson) throw new Error('fixture');
+      return {
+        ...base,
+        id: 'otra',
+        slug: 'otra',
+        title: 'Otra materia',
+        blocks: [
+          { ...block, id: 'b2', lessons: [{ ...lesson, id: 'l2', watchedPercent: percent }] },
+        ],
+      };
+    };
 
-  it('da el vencimiento más próximo de cada materia con clases', () => {
-    const rows = expiriesOf(subjectsOf(myCourses('2027-01-25T12:00:00Z')), NOW);
-    expect(rows).toEqual([{ title: 'Materia de prueba', days: 10 }]);
-    const hollow = myCourses();
-    if (hollow.subjects[0]?.blocks[0]) hollow.subjects[0].blocks[0].lessons = [];
-    expect(expiriesOf(hollow.subjects, NOW)).toEqual([]);
-  });
-
-  it('el aviso del Inicio toma el curso que vence primero, solo dentro del plazo', () => {
-    const soon = subjectsOf(myCourses('2027-01-25T12:00:00Z'));
-    expect(soonestExpiry(soon, NOW, 30)).toEqual({
-      title: 'Materia de prueba',
-      slug: 'materia-de-prueba',
-      days: 10,
-      others: 0,
+    it('es una por curso, primero la de Continuar, y dice cuál sigue en ese curso', () => {
+      const rows = homeClasses([...subjectsOf(myCourses()), second(null)]);
+      expect(rows.map((row) => [row.subject.title, row.lesson.id, row.after?.id])).toEqual([
+        ['Materia de prueba', IDS.lesson1, IDS.lesson2],
+        ['Otra materia', 'l2', undefined],
+      ]);
+      // La última que abrió manda, aunque sea del segundo curso
+      expect(homeClasses([...subjectsOf(myCourses()), second(null)], 'l2')[0]?.lesson.id).toBe(
+        'l2',
+      );
     });
-    // A 30 días exactos todavía avisa y a 31 ya no
-    expect(soonestExpiry(subjectsOf(myCourses('2027-02-14T12:00:00Z')), NOW, 30)?.days).toBe(30);
-    expect(soonestExpiry(subjectsOf(myCourses('2027-02-15T12:00:00Z')), NOW, 30)).toBeNull();
-    expect(soonestExpiry(subjectsOf(myCourses()), NOW, 30)).toBeNull();
-    expect(soonestExpiry([], NOW, 30)).toBeNull();
-  });
 
-  it('con varios cursos por vencer dice el primero y cuántos más hay, y un día pasado cuenta como hoy', () => {
-    const [first] = subjectsOf(myCourses('2027-01-20T12:00:00Z'));
-    const [second] = subjectsOf(myCourses('2027-01-15T06:00:00Z'));
-    const [far] = subjectsOf(myCourses());
-    if (!first || !second || !far) throw new Error('sin materias de prueba');
-    const subjects = [
-      first,
-      { ...second, id: 'otra', slug: 'otra-materia', title: 'Otra materia' },
-      { ...far, id: 'lejana', slug: 'lejana', title: 'Lejana' },
-    ];
-    expect(soonestExpiry(subjects, NOW, 30)).toEqual({
-      title: 'Otra materia',
-      slug: 'otra-materia',
-      days: 0,
-      others: 1,
+    it('no pasa del tope, y un curso terminado no sale', () => {
+      const third = { ...second(null), id: 'tercera' };
+      expect(homeClasses([...subjectsOf(myCourses()), second(null), third])).toHaveLength(2);
+      expect(
+        homeClasses([...subjectsOf(myCourses()), second(100)]).map((row) => row.subject.id),
+      ).toEqual([IDS.subject]);
+      expect(homeClasses([second(100)])).toEqual([]);
+      expect(homeClasses([])).toEqual([]);
     });
   });
 
-  it('un curso con varias unidades es un solo renglón, con el mismo avance que en Mis cursos', () => {
-    const base = myCourses();
-    const subject = base.subjects[0];
-    const third = subject?.blocks[0]?.lessons[1];
-    if (!subject || !third) throw new Error('fixture');
-    subject.blocks.push({
-      id: IDS.block2,
-      slug: 'bloque-dos',
-      title: 'Bloque dos',
-      position: 1,
-      lessons: [{ ...third, id: IDS.lesson3, watchedPercent: 100 }],
+  describe('Tus fechas importantes', () => {
+    const own = (patch: Partial<StudentDate>): StudentDate => ({
+      id: 'a',
+      kind: 'partial',
+      subjectId: IDS.subject,
+      subjectTitle: 'Bioquímica',
+      day: '2027-01-20',
+      note: '',
+      isPrivate: true,
+      ...patch,
     });
-    const rows = homeCourses(base.subjects, null);
-    // Antes salía un renglón por unidad. Ahora uno por curso, como la tarjeta de Mis cursos
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      id: IDS.subject,
-      title: 'Materia de prueba',
-      seen: 1,
-      total: 3,
-      percent: courseProgress(subject),
-      // Sin catálogo no se sabe si tiene una parte, y no se dice
-      partial: false,
-      lessonId: IDS.lesson1,
-    });
-    // Con el catálogo el avance sigue siendo de las clases que tiene, y el renglón dice que es de lo comprado.
-    // 50, 0 y 100 entre tres. Antes se repartía entre las seis publicadas y daba 25
-    const totals = new Map([[IDS.subject, 6]]);
-    expect(homeCourses(base.subjects, null, totals)[0]).toMatchObject({
-      seen: 1,
-      total: 3,
-      percent: 50,
-      partial: true,
-    });
-    expect(courseProgress(subject)).toBe(50);
-    // Con todas las clases publicadas es el curso entero
-    expect(homeCourses(base.subjects, null, new Map([[IDS.subject, 3]]))[0]).toMatchObject({
-      percent: 50,
-      partial: false,
-    });
-  });
+    const today = '2027-01-15';
 
-  it('calcula el avance de cada curso y pone el actual primero', () => {
-    const base = myCourses();
-    const subject = base.subjects[0];
-    if (!subject) throw new Error('fixture');
-    base.subjects.push({
-      id: 'otro',
-      slug: 'otro',
-      title: 'Otro',
-      position: 1,
-      blocks: [
-        {
-          id: 'unidad-otro',
-          slug: 'unidad-otro',
-          title: 'Unidad',
-          position: 0,
-          lessons: [
-            {
-              id: 'x',
-              title: 'X',
-              description: '',
-              position: 0,
-              durationSeconds: null,
-              endsAt: '2027-12-09T12:00:00Z',
-              watchedSeconds: 0,
-              watchedPercent: 100,
-            },
-          ],
-        },
-      ],
-    });
-    // Un curso sin clases no sale
-    base.subjects.push({ id: 'vacio', slug: 'vacio', title: 'Vacío', position: 2, blocks: [] });
-    subject.blocks.push({ id: 'vacia', slug: 'vacia', title: 'Vacía', position: 2, lessons: [] });
-    const rows = homeCourses(base.subjects, 'otro');
-    expect(rows.map((row) => row.id)).toEqual(['otro', IDS.subject]);
-    expect(rows[1]).toMatchObject({ seen: 0, total: 2, percent: 25, lessonId: IDS.lesson1 });
-    expect(rows[0]).toMatchObject({ seen: 1, total: 1, percent: 100 });
-  });
-
-  describe('recomendados', () => {
-    it('quita lo que ya tiene por clases o por acceso, y no ofrece lo que no se vende', () => {
-      const own = myCourses();
-      // Con la materia uno entera y su acceso, solo queda la otra materia
-      const rows = recommendedCourses(
-        TWO_SUBJECTS,
-        subjectsOf(own),
-        [accessEntry({ scope: 'subject' })],
+    it('junta lo que anotó el alumno con el vencimiento de cada curso, por día', () => {
+      const rows = homeDates(
+        [own({ id: 'b', day: '2027-02-03', note: 'Temas 1 a 4' }), own({})],
+        subjectsOf(myCourses('2027-01-25T18:00:00Z')),
+        today,
         NOW,
       );
-      expect(rows.map((course) => course.block.id)).toEqual([OTHER.block]);
+      expect(rows.map((row) => [row.kind, row.day, row.days, row.title, row.note])).toEqual([
+        ['own', '2027-01-20', 5, 'Parcial de Bioquímica', null],
+        ['expiry', '2027-01-25', 10, 'Materia de prueba', null],
+        ['own', '2027-02-03', 19, 'Parcial de Bioquímica', 'Temas 1 a 4'],
+      ]);
+      expect(rows[1]?.slug).toBe('materia-de-prueba');
     });
 
-    it('pone primero las materias que ya estudia y respeta el tope', () => {
-      const rows = recommendedCourses(TWO_SUBJECTS, [], [], NOW);
-      expect(rows.map((course) => course.block.id)).toEqual([IDS.block1, OTHER.block]);
-      const studying = myCourses();
-      const first = studying.subjects[0];
-      if (first) first.blocks = [];
-      // Estudia la materia uno, pero sin bloques propios: lo suyo va antes
-      expect(
-        recommendedCourses(
-          TWO_SUBJECTS,
-          [{ ...(first as MySubject), id: OTHER.subject }],
-          [],
-          NOW,
-        ).map((course) => course.block.id)[0],
-      ).toBe(OTHER.block);
-      expect(recommendedCourses(TWO_SUBJECTS, [], [], NOW, 1)).toHaveLength(1);
+    it('lo que ya pasó no sale, lo de hoy sí, y no pasa de cinco', () => {
+      const past = subjectsOf(myCourses('2027-01-10T12:00:00Z'));
+      expect(homeDates([own({ day: '2027-01-14' })], past, today, NOW)).toEqual([]);
+      expect(homeDates([own({ day: today })], [], today, NOW)[0]?.days).toBe(0);
+      const many = Array.from({ length: 8 }, (_, n) =>
+        own({ id: String(n), day: `2027-02-0${String(n + 1)}` }),
+      );
+      expect(homeDates(many, [], today, NOW)).toHaveLength(5);
     });
+  });
+
+  it('cuenta las asignaturas distintas de los apuntes, sin los que no tienen', () => {
+    expect(
+      countSubjects([
+        { subject: { kind: 'free', name: 'Anatomía' } },
+        { subject: { kind: 'free', name: 'anatomía ' } },
+        { subject: { kind: 'free', name: 'Bioquímica' } },
+        { subject: null },
+        {},
+      ]),
+    ).toBe(2);
   });
 });

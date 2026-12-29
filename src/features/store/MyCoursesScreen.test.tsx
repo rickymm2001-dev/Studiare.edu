@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { ExpiredAccess, MyOrder } from '@/data/catalog/myCourses';
 import { examLaneText } from '@/i18n/lanes/exam';
+import { TWO_SUBJECTS } from '@/features/catalog/testCatalog';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -47,6 +48,7 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
         loadCourseLessons={courses()}
         loadOrders={orders([])}
         loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
+        loadAccess={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
         loadExpiredAccess={() => Promise.resolve({ ok: true as const, expired: [] })}
         supportEnabled={false}
         removedEnabled={false}
@@ -335,6 +337,25 @@ describe('Mis cursos', () => {
     expect(empty).toHaveLength(2);
     for (const link of empty) expect(link).toHaveAttribute('href', '/cuenta/compras');
     expect(screen.getByRole('link', { name: text.missingHelp })).toHaveAttribute('href', '/ayuda');
+  });
+
+  it('Recomendados para ti va al final, solo con lo que no tiene, y si el catálogo falla no sale', async () => {
+    renderMine({ loadCatalog: () => Promise.resolve({ ok: true, catalog: TWO_SUBJECTS }) });
+    const recommended = await screen.findByRole('region', { name: text.recommended.title });
+    const cards = within(recommended).getAllByRole('article');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveAccessibleName('Alfa del corazón');
+    expect(
+      within(recommended).getByRole('link', { name: /Ver curso.*Alfa del corazón/ }),
+    ).toHaveAttribute('href', '/cursos/otra-materia/alfa');
+    expect(within(recommended).getByRole('link', { name: /Ver todos los cursos/ })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    cleanup();
+    renderMine();
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(screen.queryByRole('region', { name: text.recommended.title })).toBeNull();
   });
 
   it('en otro dispositivo manda a Configuración, Dispositivos', async () => {

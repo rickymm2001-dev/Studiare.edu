@@ -11,6 +11,7 @@ import { ChartColumn, ChevronRight, CreditCard, Layers, Plus } from 'lucide-reac
 import { useContext, useId, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useFocusMode } from '@/app/focusMode';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { screenPath } from '@/app/screens';
@@ -37,7 +38,7 @@ import {
 } from '@/engines/keyIndicators';
 import { monthlyReviewLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
-import { addDays, studyDayOf } from '@/engines/studyDay';
+import { studyDayOf } from '@/engines/studyDay';
 import {
   PULSE_THRESHOLDS,
   pulseInputFromEvents,
@@ -83,9 +84,9 @@ import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
 import { cardsDueToday, cardsForecast } from './student/cardsForecast';
 import { readLastLesson } from './student/lastLesson';
-import { StudentBoard, type StudyStats } from './student/StudentBoard';
-import { quizzesSentSince, weekMonday, weekStartsAt } from './student/weekStudy';
-import { quizScoreTimes } from '../quiz/localQuizScores';
+import { countSubjects } from './student/boardModel';
+import { StudentBoard } from './student/StudentBoard';
+import { useStudentDates } from '../calendar/useStudentDates';
 import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
 import { reviewSettingsPath } from '../review/settings/panelParam';
 import { homeStudentLaneText as homeStudentText } from '@/i18n/lanes/homeStudent';
@@ -119,15 +120,22 @@ function Dashboard({ session }: { session: ReadySession }) {
   // Las tarjetas que Repasar sí ofrece, para que las vencidas cuenten lo mismo, con sus mazos y las
   // notas de Mis errores para decir la rama de cada una en la dona
   const content = useLiveData(async () => {
-    const [decks, cards, errorNotes] = await Promise.all([
+    const [decks, cards, errorNotes, outlines] = await Promise.all([
       api.repos.decks.list(),
       api.repos.cards.list(),
       api.repos.notes.listAllByTagPrefix(TOPIC_TAG_PREFIX),
+      // Solo el tablero de pregrado dice cuántos apuntes tiene
+      pregrado ? api.repos.outlines.list() : [],
     ]);
     const followed = followedDeckIds(session, decks);
     return {
       decks,
       cards,
+      // Los mazos suyos que no cuelgan de otro, y sus apuntes. Para Tus mazos y Tus apuntes
+      ownDecks: decks.filter(
+        (deck) => followed.has(deck.id) && !(deck.parentId && followed.has(deck.parentId)),
+      ).length,
+      outlines: outlines.filter((outline) => outline.ownerId === session.user.id),
       active: new Set(cards.filter((card) => followed.has(card.deckId)).map((card) => card.id)),
       noteTags: new Map(errorNotes.filter(isLive).map((note) => [note.id, { tags: note.tags }])),
     };
@@ -136,6 +144,9 @@ function Dashboard({ session }: { session: ReadySession }) {
   // El análisis del modelo del alumno, el mismo de los widgets, solo para la señal de fatiga
   const analysis = useAnalysis(session, events);
   const today = studyDayOf(new Date(), user.timeZone);
+  // Las fechas que anotó en su Calendario, para Tus fechas importantes. Con la bandera apagada no se lee nada
+  const datesOn = pregrado && isFeatureEnabled('studentDates');
+  const dates = useStudentDates(user, datesOn);
   const load = useMemo(
     () =>
       events && content
@@ -159,7 +170,7 @@ function Dashboard({ session }: { session: ReadySession }) {
     () => (pregrado ? (readLastLesson(user.id)?.lessonId ?? null) : null),
     [user.id],
   );
-  // Lo que se suma mañana, para Lo que sigue. Solo lo usa el tablero de pregrado
+  // Las tarjetas que tocan hoy, con las nuevas del día. Solo lo usa el tablero de pregrado
   const forecast = useMemo(
     () =>
       pregrado && events && content
@@ -266,20 +277,37 @@ function Dashboard({ session }: { session: ReadySession }) {
         }
       />
       {pregrado ? (
-        // El tablero del alumno de pregrado (replanteo): Continuar, repaso de hoy, lo que sigue, mis cursos y
-        // recomendados. El repaso reutiliza las tarjetas de siempre en versión compacta
+        // El tablero del alumno de pregrado, de la lámina 9 del 28 de diciembre de 2026. Tus clases, Tu estudio, Tus
+        // fechas importantes y Tu constancia
         <>
           <PomodoroNotice session={session} />
           <StudentBoard
             dueCards={dueToday}
-            cards={forecast}
+            counts={{
+              cards: content.active.size,
+              decks: content.ownDecks,
+              outlines: content.outlines.length,
+              outlineSubjects: countSubjects(content.outlines),
+            }}
+            today={today}
+            ownDates={
+              datesOn
+                ? {
+                    dates: dates.dates,
+                    loading: dates.loading,
+                    // Sin las funciones en el servidor no hay fechas suyas que leer, y no es una falla que avisar
+                    failed: dates.failure === 'failed',
+                    retry: dates.reload,
+                  }
+                : null
+            }
             lastLessonId={lastLessonId}
-            stats={studyStats(snapshot, user)}
             focusTimer={
               <PomodoroFocusCard
                 session={session}
                 title={homeStudentText.focus.title}
-                lead={homeStudentText.focus.lead}
+                startLabel={homeStudentText.focus.start}
+                idleLine={homeStudentText.focus.line}
                 settingsHref={reviewSettingsPath('pomodoro')}
               />
             }
@@ -287,7 +315,7 @@ function Dashboard({ session }: { session: ReadySession }) {
               <HeatmapCard
                 snapshot={snapshot}
                 since={studyDayOf(new Date(user.createdAt), user.timeZone)}
-                inPanel
+                compact
               />
             }
           />
@@ -385,36 +413,6 @@ function figuresFrom(events: readonly AppEvent[], timeZone: string, today: strin
 }
 
 /** La fecha de hoy en píldora, con el número del día en un círculo crema */
-const studied = (day: Snapshot['activity'][string] | undefined): boolean =>
-  day !== undefined && day.cards + day.questions + day.focusMinutes > 0;
-
-/**
- * Las cifras de los indicadores del Inicio de pregrado. Los minutos cuentan desde el lunes del día de estudio. Los
- * cuestionarios de la semana salen de lo enviado en este dispositivo, y las clases las cuenta el tablero con sus cursos
- */
-function studyStats(snapshot: Snapshot, user: { id: string; timeZone: string }): StudyStats {
-  const monday = weekMonday(snapshot.today);
-  const weekStart = weekStartsAt(snapshot.today, user.timeZone);
-  let weekMinutes = 0;
-  let activeDays = 0;
-  for (let day = monday; day <= snapshot.today; day = addDays(day, 1)) {
-    const entry = snapshot.activity[day];
-    weekMinutes += entry?.focusMinutes ?? 0;
-    if (studied(entry)) activeDays += 1;
-  }
-  const { active, upToDate, due, forgotten } = snapshot.cardStatus;
-  return {
-    activeDays,
-    studiedToday: studied(snapshot.activity[snapshot.today]),
-    weekMinutes,
-    weekStartsAt: weekStart,
-    weekQuizzes: quizzesSentSince(quizScoreTimes(user.id), weekStart),
-    cardsActive: active,
-    cardsUpToDate: upToDate,
-    cardsDue: due + forgotten,
-  };
-}
-
 function DatePill({ today }: { today: string }) {
   const date = new Date(`${today}T12:00:00Z`);
   const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'long', timeZone: 'UTC' }).format(
@@ -1145,24 +1143,28 @@ function QuestionsCard({ week, className }: { week: WeekComparison; className?: 
 function HeatmapCard({
   snapshot,
   since,
-  inPanel = false,
+  compact = false,
 }: {
   snapshot: Snapshot;
   since: string;
-  inPanel?: boolean;
+  /** Media pantalla, como en Tu constancia. Va medio año, para que las celdas se lean, y el título lo pone el bloque */
+  compact?: boolean;
 }) {
   const id = useId();
   return (
-    <Card aria-labelledby={id} className="lg:col-span-12">
+    <Card
+      aria-labelledby={id}
+      className={compact ? 'rounded-[1.6rem] p-4 lg:p-5' : 'lg:col-span-12'}
+    >
       <HeatmapWidget
         snapshot={snapshot}
         since={since}
-        settings={{ range: 365, metric: 'cards' }}
+        settings={{ range: compact ? 180 : 365, metric: 'cards' }}
         summaryAtEnd
         fluid
         header={
-          <h2 id={id} className={inPanel ? 'sr-only' : 'group-title'}>
-            {text.yearTitle}
+          <h2 id={id} className={compact ? 'sr-only' : 'group-title'}>
+            {compact ? homeStudentText.constancy.map : text.yearTitle}
           </h2>
         }
         detailLink={
