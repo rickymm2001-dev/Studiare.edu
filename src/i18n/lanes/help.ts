@@ -27,7 +27,7 @@ const topics: readonly HelpTopic[] = [
     id: 'clase',
     question: '¿Cómo veo mi clase?',
     answer: [
-      'Entra a Mis cursos, abre tu curso y elige la clase. Ahí están el video, tus apuntes y su cuestionario.',
+      'Entra a Mis cursos, abre tu curso y elige la clase. Ahí están el video, tus apuntes y, si la clase lo tiene, su cuestionario.',
       'Tu acceso se activa solo en cuanto se confirma tu pago. Si pagaste en OXXO o por transferencia, la confirmación puede tardar, y mientras tanto tu compra sale como Pendiente en Mis compras.',
     ],
     links: [

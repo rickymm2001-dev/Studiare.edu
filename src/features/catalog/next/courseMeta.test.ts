@@ -30,12 +30,12 @@ describe('courseMetaDescription', () => {
     expect(
       courseMetaDescription({ title: 'Anatomía II', description: ' ', units: 2, lessons: 17 }),
     ).toBe(
-      'Anatomía II en Studiare. 2 unidades y 17 clases en video, con cuestionarios, apuntes y repaso espaciado.',
+      'Anatomía II en Studiare. 2 unidades y 17 clases en video, con apuntes y repaso espaciado.',
     );
     expect(
       courseMetaDescription({ title: 'Histología', description: '', units: 1, lessons: 1 }),
     ).toBe(
-      'Histología en Studiare. 1 unidad y 1 clase en video, con cuestionarios, apuntes y repaso espaciado.',
+      'Histología en Studiare. 1 unidad y 1 clase en video, con apuntes y repaso espaciado.',
     );
   });
 

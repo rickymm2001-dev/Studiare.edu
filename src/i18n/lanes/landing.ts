@@ -65,7 +65,8 @@ export const landingLaneText = {
     subjectSoon: '(próximamente)',
     catalog: {
       title: 'Estudia a tu ritmo, según tus necesidades.',
-      intro: 'Cada curso incluye clases en video y cuestionario para dominar el tema',
+      intro:
+        'Cada curso incluye clases en video, y varios traen cuestionarios para comprobar lo que aprendiste',
       // Igual que el catálogo de antes. Con OXXO o SPEI el acceso no es inmediato
       perks: '🔒 Pago seguro · ⚡ Acceso en cuanto se confirma tu pago',
       /** Renglón de la tarjeta. Las clases se cuentan del catálogo y los meses salen de la oferta de la base */
