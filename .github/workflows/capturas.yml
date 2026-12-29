@@ -1,14 +1,28 @@
-# Temporal. Toma las capturas del rediseño con la nube simulada y las deja como artefacto. No usa secretos
+# Temporal. Las mismas e2e del flujo check, repartidas para que tarden menos. No usa secretos
 name: capturas
 on:
   push:
     branches: ['claude/rediseno-capturas']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  capturas:
+  e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        parte:
+          - e2e -- --shard=1/6
+          - e2e -- --shard=2/6
+          - e2e -- --shard=3/6
+          - e2e -- --shard=4/6
+          - e2e -- --shard=5/6
+          - e2e -- --shard=6/6
+          - e2e:pregrado -- --shard=1/2
+          - e2e:pregrado -- --shard=2/2
+    env:
+      VITE_AUDIENCE: enarm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,14 +33,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/playwright.ts install --with-deps chromium
-      - run: npm run capturas:pregrado -- rediseno -g "carrito|tienda" --retries=0 --workers=3 --fully-parallel
-      - name: Dejar las imágenes en esta rama
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f capturas-pregrado
-          git commit -m 'Capturas del rediseño' || exit 0
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:claude/rediseno-capturas
+      - run: npm run ${{ matrix.parte }}
