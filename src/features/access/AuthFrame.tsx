@@ -2,7 +2,9 @@
 // superior. Arriba el isotipo, el título y una explicación. En crear cuenta y entrar (split) eso va a la izquierda
 // con las dos pestañas, una raya marino en medio y el formulario a la derecha. En recuperar y en los pasos del
 // código (single) todo va en una columna al centro. Abajo, Volver a la portada y el botón de modo oscuro con su
-// texto. En el teléfono todo baja a una columna. Solo es presentación, la compuerta de acceso no se toca
+// texto. En el teléfono todo baja a una columna. Solo es presentación, la compuerta de acceso no se toca.
+// Ricardo lo ajustó en las láminas 1 a 3 del 28 de diciembre de 2026. Las pestañas van en una sola píldora y el botón de
+// modo oscuro lleva su marco redondo con el icono a la izquierda
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ThemeToggle } from '@/app/layout/ThemeToggle';
@@ -94,7 +96,9 @@ export function AuthFrame({
             {frame.help}
           </Link>
         ) : null}
-        <ThemeToggle tone="light" caption={{ toDark: frame.darkOn, toLight: frame.darkOff }} />
+        <div className="ax__theme">
+          <ThemeToggle tone="light" caption={{ toDark: frame.darkOn, toLight: frame.darkOff }} />
+        </div>
       </footer>
     </div>
   );

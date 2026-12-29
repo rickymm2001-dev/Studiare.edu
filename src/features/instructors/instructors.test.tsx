@@ -47,7 +47,7 @@ describe('perfil público', () => {
       load: () => Promise.resolve({ ok: true, instructor: profile }),
     });
     expect(await screen.findByRole('heading', { name: 'Ana Pérez' })).toBeVisible();
-    expect(screen.getByText(instructorsLaneText.page.meet)).toBeVisible();
+    expect(screen.queryByText('Conoce a')).toBeNull();
     // La lámina 7 ya no lleva la línea bajo el nombre
     expect(screen.queryByText('Fisiología sin miedo')).toBeNull();
     expect(screen.getByText('Semblanza de prueba')).toBeVisible();

@@ -1,4 +1,4 @@
-/* El menú lateral de pregrado (SideNav.tsx). Sus dos anchos, lo que se esconde al abatirlo y su movimiento. Solo se mueven
+/* El menú lateral de pregrado (SideNav.tsx) y la barra del título (ViewBar.tsx). Sus dos anchos, lo que se esconde al abatirlo y su movimiento. Solo se mueven
    opacity, transform y el ancho del menú. Los colores salen de los tokens de siempre */
 
 /* Con el menú lateral no hay barra de arriba. Lo que se queda fijo al bajar se pega a la orilla de la ventana */
@@ -11,6 +11,11 @@ html:has([data-side-nav]) {
 }
 [data-side-nav][data-collapsed] {
   width: 4.5rem;
+}
+
+/* El nombre de la sección solo se ve si la pantalla no puso su título en la barra */
+[data-view-title]:not(:empty) + [data-view-fallback] {
+  display: none;
 }
 
 /* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún renglón cambia de alto al abatir */
@@ -68,20 +73,19 @@ html:has([data-side-nav]) {
   padding-block: 0.375rem;
 }
 
-/* El carrito y el Pomodoro caben en el menú abatido */
-[data-side-nav][data-collapsed] [data-cart-badge] {
-  gap: 0.125rem;
+/* Abatido, el buscador y el tema son un círculo con su icono */
+[data-side-nav][data-collapsed] [data-side-foot] {
+  align-items: center;
+}
+[data-side-nav][data-collapsed] [data-side-foot] :is(form, [data-theme-pill]) {
+  width: 2.5rem;
   padding-inline: 0;
 }
-[data-side-nav][data-collapsed] [data-pomodoro-pill] {
-  padding-inline: 0.375rem;
-  font-size: 0.6875rem;
+[data-side-nav][data-collapsed] [data-side-foot] form {
+  padding-left: 0.75rem;
 }
-[data-side-nav][data-collapsed] :is([data-pomodoro-pill] svg, [data-pomodoro-long]) {
-  display: none;
-}
-[data-side-nav][data-collapsed] [data-pomodoro-short] {
-  display: inline;
+[data-side-nav][data-collapsed] [data-theme-pill] {
+  padding-left: 0.1875rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

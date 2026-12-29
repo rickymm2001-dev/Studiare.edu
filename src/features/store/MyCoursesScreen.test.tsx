@@ -10,6 +10,7 @@ import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
 import { CATALOG, IDS, myCourses, NOW } from './testFixtures';
 
@@ -41,7 +42,7 @@ const order = (patch: Partial<MyOrder> = {}): MyOrder => ({
 
 const renderMine = (props: MyCoursesScreenProps = {}) =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[contentLaneText.paths.myCourses]}>
       <MyCoursesScreen
         loadCourseLessons={courses()}
         loadOrders={orders([])}
@@ -102,11 +103,21 @@ describe('Mis cursos', () => {
     expect(subject).toHaveTextContent('Tienes acceso a 2 clases. Vence el 9 de diciembre de 2027.');
     expect(screen.queryByText(text.soonBadge)).toBeNull();
     expect(screen.getByRole('link', { name: text.moreCourses })).toHaveAttribute('href', '/cursos');
-    // Las devoluciones ya no viven aquí. Queda el enlace a Mis compras
-    expect(screen.getByRole('link', { name: text.refundsLink })).toHaveAttribute(
-      'href',
-      '/cuenta/compras',
-    );
+    // Las compras son la otra pestaña de Mis cursos
+    const tabs = screen.getByRole('navigation', { name: shellNavText.myCoursesTabs.label });
+    expect(
+      within(tabs).getByRole('link', { name: shellNavText.myCoursesTabs.courses }),
+    ).toHaveAttribute('aria-current', 'page');
+    const purchases = within(tabs).getByRole('link', {
+      name: shellNavText.myCoursesTabs.purchases,
+    });
+    expect(purchases).toHaveAttribute('href', '/cuenta/compras');
+    expect(purchases).not.toHaveAttribute('aria-current');
+    // Las devoluciones no viven aquí. El texto que habla de ellas también lleva a Mis compras
+    for (const link of screen.getAllByRole('link', { name: text.refundsLink })) {
+      expect(link).toHaveAttribute('href', '/cuenta/compras');
+    }
+    expect(screen.getAllByRole('link', { name: text.refundsLink })).toHaveLength(2);
   });
 
   /** Un catálogo con el curso de prueba y estas clases publicadas en su única unidad */
@@ -320,10 +331,9 @@ describe('Mis cursos', () => {
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
     expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/cursos');
     // Quien ya pagó y no ve lo suyo tiene a dónde ir
-    expect(screen.getByRole('link', { name: text.missingPurchases })).toHaveAttribute(
-      'href',
-      '/cuenta/compras',
-    );
+    const empty = screen.getAllByRole('link', { name: text.missingPurchases });
+    expect(empty).toHaveLength(2);
+    for (const link of empty) expect(link).toHaveAttribute('href', '/cuenta/compras');
     expect(screen.getByRole('link', { name: text.missingHelp })).toHaveAttribute('href', '/ayuda');
   });
 

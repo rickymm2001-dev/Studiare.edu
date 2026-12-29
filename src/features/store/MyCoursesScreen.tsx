@@ -9,7 +9,8 @@
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
 import { CalendarClock, Check } from 'lucide-react';
 import { useCallback } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
+import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
@@ -56,11 +57,11 @@ import {
 } from './loaders';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import { MySupportSection } from '@/features/support/MySupportSection';
-import { tourScreenOfPath } from '@/features/tour/anchors';
 import { LoadFailed } from './parts';
 import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
 import { quizGradesPath } from '@/features/quiz/paths';
+import { MyCoursesTabs } from './MyCoursesTabs';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import {
   catalogLessonTotals,
@@ -510,9 +511,6 @@ export function MyCoursesScreen({
   now = () => new Date(),
   ...subscription
 }: MyCoursesScreenProps) {
-  // Esta pantalla pinta su propio encabezado y no el ScreenHeader común, así que pone ella el ancla que el recorrido
-  // guiado espera para saber que ya se pintó. Sin ella el paso de Mis cursos esperaba 3 segundos en blanco
-  const screenKey = tourScreenOfPath(useLocation().pathname);
   const load = useCallback(async () => {
     const [courses, orders, booking, catalog, removed] = await Promise.all([
       loadCourseLessons(),
@@ -653,21 +651,12 @@ export function MyCoursesScreen({
   }
 
   return (
-    // Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha.
-    // En el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar
-    <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
-      <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
-        <div
-          data-tour-screen={screenKey}
-          className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1"
-        >
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="m-0 text-[1.375rem] leading-tight font-extrabold tracking-tight text-heading">
-              {text.title}
-            </h1>
-            <p className="m-0 text-sm text-fg">{text.description}</p>
-          </div>
-          {hasCourses ? (
+    <>
+      <ScreenHeader
+        title={text.title}
+        description={text.description}
+        actions={
+          hasCourses ? (
             <Link
               to={storePath}
               className="inline-flex min-h-6 items-center text-xs text-primary-ink"
@@ -675,16 +664,23 @@ export function MyCoursesScreen({
               <span aria-hidden>+&nbsp;</span>
               <span className="underline underline-offset-4">{text.moreCourses}</span>
             </Link>
-          ) : null}
+          ) : null
+        }
+      />
+      <MyCoursesTabs />
+      {/* Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha. En
+          el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar */}
+      <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
+        <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
+          <MySubscriptionSection {...subscription} />
+          {body}
         </div>
-        <MySubscriptionSection {...subscription} />
-        {body}
+        {supportEnabled && hasCourses ? (
+          <div className="min-w-0 flex-1 empty:hidden">
+            <MySupportSection />
+          </div>
+        ) : null}
       </div>
-      {supportEnabled && hasCourses ? (
-        <div className="min-w-0 flex-1 empty:hidden">
-          <MySupportSection />
-        </div>
-      ) : null}
-    </div>
+    </>
   );
 }

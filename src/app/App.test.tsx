@@ -121,7 +121,7 @@ describe('rutas', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('el menú del alumno de pregrado trae Inicio, Cursos, Mis cursos y Estudio, sin lo del ENARM, y lo demás vive en Cuenta (replanteo)', async () => {
+  it('el menú del alumno de pregrado trae Inicio, Tienda, Mis cursos y Estudio, sin lo del ENARM. Progreso y Calendario van en el menú de computadora y en el teléfono viven en Cuenta', async () => {
     renderAt(SCREENS.review.path);
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.review.title }),
@@ -141,13 +141,12 @@ describe('rutas', () => {
         within(nav)
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(main);
+      ).toEqual(nav === dock ? main : [...main, t.navItems.progress, t.navItems.calendar]);
       for (const hidden of [
         t.navItems.simulate,
         t.navItems.tutor,
         t.navItems.party,
-        t.navItems.progress,
-        t.navItems.calendar,
+        ...(nav === dock ? [t.navItems.progress, t.navItems.calendar] : []),
       ]) {
         expect(nav).not.toHaveTextContent(hidden);
       }

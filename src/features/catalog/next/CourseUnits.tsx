@@ -1,5 +1,5 @@
 // Unidades y clases de la ficha nueva de un curso (lámina 20 del rediseño de Ricardo). Arriba el título con el enlace
-// para comprar el curso completo, y debajo cada unidad plegable con su enlace para agregarla y, dentro, sus clases con
+// para agregar el curso completo, lo que trae, y debajo cada unidad plegable con su precio y su enlace para agregarla y, dentro, sus clases con
 // la línea de puntos guía hasta su enlace. Todo va al carrito, que vive en este dispositivo, y funciona sin sesión.
 // Agregar el curso o una unidad saca del carrito lo que queda incluido, porque el servidor rechaza un carrito con dos
 // productos que se traslapan (cart_overlap). Lo que ya es suyo dice Ya lo tienes y lleva a Mis cursos. Las medidas en
@@ -53,7 +53,7 @@ interface RowActionProps {
   onAdd: () => boolean;
   /** Saca del carrito lo que este renglón agregó */
   onRemove: () => void;
-  /** El precio de la unidad o de la clase, a la vista antes de agregarla. El del curso ya va arriba de la ficha */
+  /** El precio del curso, de la unidad o de la clase, a la vista antes de agregarlo */
   priceMxn?: number | undefined;
   className?: string;
 }
@@ -247,7 +247,9 @@ export interface CourseUnitsProps {
   index: ProductIndex;
   /** El slug que llegó en ?unidad=. Esa unidad se acerca a la vista, cerrada como todas */
   unitSlug?: string | null;
-  /** El enlace Comprar curso completo junto al título. En el teléfono va arriba, bajo los precios, y aquí no */
+  /** Cuántas unidades y clases trae el curso y cuánto video suman. Va bajo el título de la lista */
+  facts: string;
+  /** El enlace Agregar curso completo junto al título. En el teléfono va arriba, bajo la descripción, y aquí no */
   courseAction?: boolean;
 }
 
@@ -257,6 +259,7 @@ export function CourseUnits({
   now,
   index,
   unitSlug = null,
+  facts: courseFacts,
   courseAction = true,
 }: CourseUnitsProps) {
   const cart = useCartIds();
@@ -374,10 +377,14 @@ export function CourseUnits({
             title={subject.title}
             onAdd={adder(wholeCourse, subject.title)}
             onRemove={remover(wholeCourse, subject.title)}
+            priceMxn={priceOf(wholeCourse)}
             className="py-[14.5px] lg:py-0 lg:pe-[3.6px]"
           />
         ) : null}
       </div>
+      <p data-course-facts="" className="m-0 text-[0.875rem] leading-5 text-fg-muted">
+        {courseFacts}
+      </p>
       {courseAction ? <Failure message={failureOf(wholeCourse)} /> : null}
       <p role="status" className="sr-only">
         {announce}
@@ -386,12 +393,6 @@ export function CourseUnits({
         <p className="m-0 mt-[13.7px] text-base text-fg-muted">{text.empty}</p>
       ) : (
         <>
-          <p
-            data-units-note=""
-            className="m-0 mt-1 text-[0.875rem] leading-5 text-fg-muted lg:mt-2"
-          >
-            {text.note}
-          </p>
           <ul className={cn('m-0 mt-1 list-none p-0 lg:mt-[13.7px]', listText)}>
             {subject.blocks.map((block) => {
               const open = opened.has(block.id);
@@ -426,19 +427,6 @@ export function CourseUnits({
                                 : duration(total.seconds)}
                             </span>
                           ) : null}
-                          {/* La pista de que se abre. Para el lector de pantalla basta aria-expanded */}
-                          <span
-                            aria-hidden
-                            data-unit-hint=""
-                            className="mt-0.5 block font-normal text-primary-ink underline decoration-1 underline-offset-2"
-                          >
-                            <span className="pointer-coarse:hidden">
-                              {open ? text.hideHint.click : text.showHint.click}
-                            </span>
-                            <span className="hidden pointer-coarse:inline">
-                              {open ? text.hideHint.touch : text.showHint.touch}
-                            </span>
-                          </span>
                         </span>
                       </button>
                     </h3>

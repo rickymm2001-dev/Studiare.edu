@@ -50,6 +50,9 @@
   --enarm-slate-accent: #f5ab7a;
   /* Barra superior de pregrado, clara con texto y enlaces en marino. En oscuro, azul muy claro */
   --enarm-topbar-fg: #01337a;
+  /* La franja que cierra cada vista y la pestaña abierta de un curso (láminas 4 a 6) */
+  --enarm-view-end: #9badc2;
+  --enarm-tab: #7030a0;
 
   /* Tintes de las tarjetas. Crema para repasos, panel para análisis, salvia para Party */
   --enarm-cream: #fbf7f2;
@@ -161,6 +164,8 @@
     --enarm-slate-muted: #c9d3d6;
     --enarm-slate-accent: #f5ab7a;
     --enarm-topbar-fg: #cfe6f7;
+    --enarm-view-end: #3a4a5a;
+    --enarm-tab: #cfa8ee;
     --enarm-cream: #1c232b;
     --enarm-panel: #1b2630;
     --enarm-sage: #19282a;
@@ -246,6 +251,8 @@
   --enarm-slate-muted: #c9d3d6;
   --enarm-slate-accent: #f5ab7a;
   --enarm-topbar-fg: #cfe6f7;
+  --enarm-view-end: #3a4a5a;
+  --enarm-tab: #cfa8ee;
   --enarm-cream: #1c232b;
   --enarm-panel: #1b2630;
   --enarm-sage: #19282a;
@@ -339,6 +346,8 @@
   --color-slate-muted: var(--enarm-slate-muted);
   --color-slate-accent: var(--enarm-slate-accent);
   --color-topbar-fg: var(--enarm-topbar-fg);
+  --color-view-end: var(--enarm-view-end);
+  --color-tab: var(--enarm-tab);
   --color-cream: var(--enarm-cream);
   --color-panel: var(--enarm-panel);
   --color-sage: var(--enarm-sage);
@@ -461,6 +470,8 @@
   /* Barra superior pizarra en computadora, con el logo, el buscador, el menú y el alumno (D-150) */
   --spacing-topbar: 4rem;
   --spacing-topbar-logo: 4rem;
+  /* La barra del título y el encabezado del menú lateral miden lo mismo, 86 px (láminas 4 a 8) */
+  --spacing-view-bar: 5.375rem;
   --container-reading: 44rem;
   /* Columna de una sesión de estudio (repaso, pregunta, examen) en computadora. Va centrada (V4-B1) */
   --container-session: 52rem;

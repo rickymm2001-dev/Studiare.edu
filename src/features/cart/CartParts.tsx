@@ -3,8 +3,6 @@
 // El ahorro, que es informativo, vive aparte en savings.ts y SavingsNote.tsx
 import { Trash2 } from 'lucide-react';
 import { useId, useState, type SyntheticEvent } from 'react';
-import { Link } from 'react-router';
-import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type {
   CartCouponReason,
   CartMethod,
@@ -16,8 +14,8 @@ import { MyCoursesLink } from '@/features/store/parts';
 import { t } from '@/i18n/es-MX';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { formatCredits } from '@/i18n/lanes/referrals';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
 import { PaymentTiles, type WalletBrand } from './PaymentTiles';
 import type { FlagReason } from './useCartQuote';
@@ -46,25 +44,22 @@ export function CartLineItem({
   // Con un cupón o con créditos el renglón cobra menos que su precio de lista
   const discounted = quoted !== null && quoted.chargedMxn < quoted.listMxn;
   return (
-    <li
-      data-cart-line={line.productId}
-      className="flex flex-col gap-2 rounded-[10px] border border-line bg-surface p-4 shadow-card"
-    >
-      <div className="flex items-start gap-3">
+    <li data-cart-line={line.productId} className="flex flex-col gap-2 py-3.5">
+      <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="m-0 font-bold break-words text-fg">{line.title}</p>
         </div>
         {flag === null && quoted ? (
-          <p className="m-0 flex shrink-0 flex-col items-end text-right">
+          <p className="m-0 flex shrink-0 flex-col items-end text-right sm:flex-row sm:items-baseline sm:gap-4">
             {discounted ? (
-              <span className="text-sm text-fg-muted line-through">{price(quoted.listMxn)}</span>
+              <span className="text-xs text-fg-muted line-through">{price(quoted.listMxn)}</span>
             ) : null}
-            <span className="font-display text-lg font-extrabold text-heading tabular-nums">
+            <span className="text-[0.875rem] font-extrabold text-heading tabular-nums">
               {price(quoted.chargedMxn)}
             </span>
           </p>
         ) : flag === null && line.listMxn != null ? (
-          <p className="m-0 shrink-0 font-display text-lg font-extrabold text-heading tabular-nums">
+          <p className="m-0 shrink-0 text-[0.875rem] font-extrabold text-heading tabular-nums">
             {price(line.listMxn)}
           </p>
         ) : null}
@@ -72,7 +67,7 @@ export function CartLineItem({
           type="button"
           variant="ghost"
           size="icon"
-          className="-mt-1 -mr-2 shrink-0"
+          className="-my-2 -mr-2 shrink-0"
           aria-label={text.screen.removeLabel(line.title)}
           onClick={() => {
             onRemove(line.productId, line.title);
@@ -112,39 +107,51 @@ export function CouponBox({
   onRemove: () => void;
 }) {
   const [value, setValue] = useState('');
+  const id = useId();
   const copy = text.coupon;
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const code = value.trim();
     if (code !== '' && !busy) onApply(code);
   };
+  // Una sola píldora con dos partes, el código y su botón (lámina 8 del 28 de diciembre de 2026)
+  const pill = 'flex min-h-touch items-stretch rounded-full bg-line';
+  const code = 'min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4 text-xs';
+  const action =
+    'shrink-0 cursor-pointer rounded-full px-3.5 text-xs font-semibold text-fg hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60';
   if (appliedCode !== null) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 font-semibold text-success">{copy.applied(appliedCode)}</p>
-        <Button
+      <div className={pill}>
+        <p
+          className={cn(code, 'm-0 flex items-center py-1 font-semibold break-words text-success')}
+        >
+          {copy.applied(appliedCode)}
+        </p>
+        <button
           type="button"
-          variant="ghost"
-          size="sm"
-          className="-me-3 min-h-touch text-xs"
+          className={action}
           onClick={() => {
             setValue('');
             onRemove();
           }}
         >
           {copy.remove}
-        </Button>
+        </button>
       </div>
     );
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2" noValidate>
-      <div className="flex items-end gap-2">
-        <TextField
-          className="min-w-0 flex-1"
-          label={copy.label}
-          hint={problem ? undefined : copy.hint}
-          error={problem ? copy.reasons[problem] : null}
+    <form onSubmit={submit} className="flex flex-col gap-1.5" noValidate>
+      <div className={pill}>
+        <label htmlFor={id} className="sr-only">
+          {copy.label}
+        </label>
+        <input
+          id={id}
+          className={cn(code, 'text-fg placeholder:text-fg-muted')}
+          placeholder={copy.placeholder}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-error` : undefined}
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
@@ -154,15 +161,15 @@ export function CouponBox({
           spellCheck={false}
           maxLength={40}
         />
-        <Button
-          type="submit"
-          variant="secondary"
-          className="mb-0.5"
-          disabled={busy || value.trim() === ''}
-        >
+        <button type="submit" className={action} disabled={busy || value.trim() === ''}>
           {busy ? copy.applying : copy.apply}
-        </Button>
+        </button>
       </div>
+      {problem ? (
+        <p id={`${id}-error`} role="alert" className="m-0 text-xs text-danger">
+          {copy.reasons[problem]}
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -221,10 +228,10 @@ export function CreditsBox({
         className="mt-0.5 size-5 shrink-0 accent-primary-ink"
       />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="font-semibold text-fg">
+        <label htmlFor={id} className="text-xs font-semibold text-fg">
           {copy.label}
         </label>
-        <p id={`${id}-nota`} className="m-0 text-sm text-fg-muted">
+        <p id={`${id}-nota`} className="m-0 text-xs text-fg-muted">
           {copy.balance(formatCredits(credits.availableMxn))} {hint}
         </p>
       </div>
@@ -246,14 +253,14 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
         </p>
       ) : null}
       <dl aria-labelledby={id} className="m-0 flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-3 text-sm">
+        <div className="flex items-baseline justify-between gap-2 text-xs">
           <dt className="text-fg-muted">
             {copy.subtotal}, {copy.courses(quote.lines.length)}
           </dt>
           <dd className="m-0 tabular-nums">{price(quote.listMxn)}</dd>
         </div>
         {quote.discountMxn > 0 ? (
-          <div className="flex items-baseline justify-between gap-3 text-sm">
+          <div className="flex items-baseline justify-between gap-2 text-xs">
             <dt className="text-success">{copy.discount(quote.couponCode)}</dt>
             <dd className="m-0 font-semibold text-success tabular-nums">
               −{price(quote.discountMxn)}
@@ -261,7 +268,7 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
           </div>
         ) : null}
         {quote.creditsMxn > 0 ? (
-          <div className="flex items-baseline justify-between gap-3 text-sm">
+          <div className="flex items-baseline justify-between gap-2 text-xs">
             <dt className="text-success">{copy.credits}</dt>
             <dd className="m-0 font-semibold text-success tabular-nums">
               −{price(quote.creditsMxn)}
@@ -349,16 +356,5 @@ export function MethodPicker({
         };
       })}
     />
-  );
-}
-
-export function RefundNote() {
-  return (
-    <p className="m-0 text-xs text-fg-muted">
-      {text.pay.accountNote} {text.pay.refundNote}{' '}
-      <Link to={LEGAL_REFUNDS_PATH} className="underline underline-offset-2">
-        {text.pay.refundLink}
-      </Link>
-    </p>
   );
 }

@@ -1,6 +1,6 @@
 // Un renglón del menú lateral. Lo usan las secciones del alumno y los apartados de los paneles, también dentro del cajón
-// del teléfono. Abatido se queda solo el icono, y el nombre pasa a aria-label y title. El estado activo es un tinte suave
-// con el texto marino en negritas y una barra a la izquierda (sideNav.css)
+// del teléfono. Abatido se queda solo el icono, y el nombre pasa a aria-label y title. El estado activo es una píldora
+// gris azulada con el texto y el icono en marino y en negritas (lámina 4 del rediseño del 28 de diciembre de 2026)
 import type { LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -47,10 +47,10 @@ export function SideNavItem({
       onClick={onChoose}
       style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
       className={cn(
-        'relative flex min-h-touch items-center gap-3 overflow-hidden rounded-md py-2 pr-3 pl-3.5 text-sm leading-snug',
+        'relative flex min-h-touch items-center gap-3 overflow-hidden rounded-full py-2 pr-3 pl-3.5 text-[0.8125rem] leading-snug',
         active
-          ? 'bg-primary-soft font-bold text-topbar-fg before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-topbar-fg'
-          : 'font-semibold text-fg hover:bg-muted',
+          ? 'bg-line font-bold text-topbar-fg'
+          : 'font-semibold text-fg-muted hover:bg-muted hover:text-fg',
       )}
     >
       <span className="relative shrink-0">

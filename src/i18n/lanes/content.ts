@@ -44,10 +44,11 @@ export const contentLaneText = {
     /** Lo que trae cualquier compra, junto al panel de compra de la materia y del bloque */
     includesTitle: 'Con tu compra',
     includes: [
-      'Clases en video que ves en tu teléfono o tu computadora',
-      'Cuestionarios por clase, con la explicación de cada respuesta',
-      'Acceso por 12 meses desde el día de tu compra',
-      'Apuntes y repaso espaciado mientras tu acceso esté activo',
+      'Acceso en tus dispositivos',
+      'Cuestionarios por clase',
+      'Acceso por 12 meses',
+      'Sistema integrado de apuntes',
+      'Repetición espaciada',
     ],
     regionLabel: 'Cursos disponibles',
     loading: 'Cargando los cursos',

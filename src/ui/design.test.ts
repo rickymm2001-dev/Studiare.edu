@@ -187,6 +187,10 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-topbar-fg', '--enarm-muted'],
       // Dock claro de pregrado en el teléfono. Texto e íconos marino sobre el cristal y sobre el hover
       ['--enarm-topbar-fg', '--enarm-canvas'],
+      // La sección abierta del menú lateral y la pestaña abierta de un curso (rediseño del 28 de diciembre de 2026)
+      ['--enarm-topbar-fg', '--enarm-line'],
+      ['--enarm-tab', '--enarm-surface'],
+      ['--enarm-tab', '--enarm-canvas'],
       ['--enarm-fg', '--enarm-cream'],
       ['--enarm-fg', '--enarm-panel'],
       ['--enarm-fg', '--enarm-sage'],

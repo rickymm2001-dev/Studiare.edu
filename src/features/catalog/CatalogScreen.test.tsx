@@ -310,8 +310,10 @@ describe('Catálogo de cursos, desvío al catálogo nuevo con el carrito', () =>
         .map((link) => link.querySelector('span')?.textContent),
     ).toEqual(['Materia de prueba', 'Anatomía de prueba']);
     expect(screen.queryByRole('navigation', { name: text.subjectsLabel })).toBeNull();
-    expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
-    expect(document.querySelector('[data-course-catalog]')).not.toBeNull();
+    // El precio va junto a cada botón de agregar
+    expect(document.querySelector('[data-course-catalog]')).toHaveTextContent(
+      t.billing.price(TEST_PRICES.subject),
+    );
   });
 
   it('en producción y sin copia de banderas, como un buscador o quien llega por primera vez, sale la tienda nueva', async () => {

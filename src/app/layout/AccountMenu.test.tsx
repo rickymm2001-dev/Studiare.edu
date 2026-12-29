@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe('barra superior de pregrado', () => {
-  it('trae Inicio, Cursos, Mis cursos y Estudio, sin botón Más, y Cursos activo en /cursos', () => {
+  it('trae Inicio, Tienda, Mis cursos, Estudio, Progreso y Calendario, sin botón Más, y Tienda activa en /cursos', () => {
     renderIn(<TopNav nav={nav('student')} />, '/cursos/anatomia');
     const bar = screen.getByRole('navigation', { name: t.nav.label });
     expect([...bar.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
@@ -56,6 +56,8 @@ describe('barra superior de pregrado', () => {
       shellNavText.nav.catalog,
       'Mis cursos',
       shellNavText.nav.study,
+      t.navItems.progress,
+      t.navItems.calendar,
     ]);
     expect(within(bar).queryByRole('button')).toBeNull();
     expect(within(bar).getByRole('link', { name: shellNavText.nav.catalog })).toHaveAttribute(
@@ -68,7 +70,7 @@ describe('barra superior de pregrado', () => {
   });
 });
 
-describe('menú de Cuenta en computadora', () => {
+describe('menú de Cuenta desde la barra', () => {
   it('abre con el nombre, Progreso, Calendario, Invitar, Configuración, Ayuda y Cerrar sesión', async () => {
     const person = userEvent.setup();
     renderIn(<AccountMenu nav={nav('student')} user={user} />);
@@ -84,7 +86,6 @@ describe('menú de Cuenta en computadora', () => {
     expect(items).toEqual([
       t.navItems.progress,
       t.navItems.calendar,
-      shellNavText.nav.purchases,
       referralsLaneText.nav.invite,
       t.navItems.settings,
       shellNavText.nav.help,

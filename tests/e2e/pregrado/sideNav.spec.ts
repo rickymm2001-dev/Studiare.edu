@@ -1,5 +1,5 @@
-// Pregrado, el menú lateral. En computadora toma el lugar de la barra de arriba en todos los perfiles con sesión, se abate
-// y lo recuerda, y los paneles ponen ahí sus apartados. En el teléfono siguen la barra compacta y el dock
+// Pregrado, el menú lateral y la barra del título. En computadora toman el lugar de la barra de arriba en todos los
+// perfiles con sesión. El menú se abate y lo recuerda, y los paneles ponen ahí sus apartados. En el teléfono siguen la barra compacta y el dock
 import type { Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { t } from '@/i18n/es-MX';
@@ -38,9 +38,19 @@ test('en computadora no hay barra de arriba y el menú se queda fijo, y en el te
   });
   await page.getByRole('button', { name: shellNavText.account.title, exact: true }).focus();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  // Lo de Cuenta se abre desde abajo del menú
+  // Progreso va en el menú, y el título de la vista en su barra, junto al perfil
   await openFromMenu(page, t.navItems.progress);
   await expect(page).toHaveURL(new RegExp(`${SCREENS.progress.path}$`));
+  const bar = page.locator('[data-view-bar]');
+  await expect(bar.getByRole('heading', { level: 1, name: t.progress.title })).toBeVisible();
+  // Sin pie. Los textos legales se abren desde el perfil
+  await expect(page.getByRole('contentinfo')).toHaveCount(0);
+  await bar.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
+  await page
+    .getByRole('navigation', { name: shellNavText.account.legal })
+    .getByRole('link', { name: shellNavText.footer.terms })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`${SCREENS.terms.path}$`));
 });
 
 test('se abate a iconos, lo recuerda al recargar y el buscador sigue a la mano', async ({

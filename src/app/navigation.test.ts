@@ -291,25 +291,23 @@ describe('menú de pregrado, replanteo', () => {
   const nav = contentLaneText.nav;
   const catalog = shellNavText.nav.catalog;
 
-  it('el menú principal es Inicio, Cursos, Mis cursos y Estudio, y las cuatro van en la barra del teléfono', () => {
+  it('el menú principal es Inicio, Tienda, Mis cursos, Estudio, Progreso y Calendario, y las cuatro primeras van en la barra del teléfono', () => {
     const student = navFor('student', 'pregrado');
     const expected = [t.navItems.home, catalog, nav.myCourses, shellNavText.nav.study];
-    expect(labels(student.main)).toEqual(expected);
+    expect(labels(student.main)).toEqual([...expected, t.navItems.progress, t.navItems.calendar]);
     expect(labels(phoneBarItems(student))).toEqual(expected);
     expect(student.accountMenu).toBe(true);
   });
 
-  it('Progreso, Calendario, Invitar, Configuración y Ayuda van en el menú de Cuenta, y Tienda ya no está', () => {
+  it('Invitar, Configuración y Ayuda van en Cuenta. En el teléfono van antes Progreso y Calendario, que no caben en la barra', () => {
     const student = navFor('student', 'pregrado');
+    const pinned = [referralsLaneText.nav.invite, t.navItems.settings, shellNavText.nav.help];
+    expect(accountSections(student, true).map((section) => labels(section.items))).toEqual([
+      pinned,
+    ]);
     expect(accountSections(student).map((section) => labels(section.items))).toEqual([
-      [
-        t.navItems.progress,
-        t.navItems.calendar,
-        shellNavText.nav.purchases,
-        referralsLaneText.nav.invite,
-        t.navItems.settings,
-        shellNavText.nav.help,
-      ],
+      [t.navItems.progress, t.navItems.calendar],
+      pinned,
     ]);
     // Ayuda lleva a su página y deja Cuenta marcada cuando está abierta
     const help = student.pinned.at(-1);
@@ -318,12 +316,16 @@ describe('menú de pregrado, replanteo', () => {
     // En el ENARM la página de Ayuda no existe y el menú no la ofrece
     expect(labels(allItems(navFor('student', 'enarm')))).not.toContain(shellNavText.nav.help);
     const everything = allItems(student);
-    expect(labels(everything)).not.toContain(nav.store);
+    // La tienda de antes ya no existe. Tienda es ahora el nombre de /cursos
     expect(everything.map((entry) => entry.path)).not.toContain('/tienda');
+    // Las compras son una pestaña de Mis cursos y no otra entrada
+    expect(everything.map((entry) => entry.path)).not.toContain(shellNavText.paths.purchases);
+    const mine = student.main.find((entry) => entry.label === nav.myCourses);
+    expect(mine && isNavItemActive(mine, shellNavText.paths.purchases)).toBe(true);
   });
 
   it('el Panel del instructor vive en Cuenta, en una sola entrada y sin decir dos veces su nombre', () => {
-    const sections = accountSections(navFor('instructor', 'pregrado'));
+    const sections = accountSections(navFor('instructor', 'pregrado'), true);
     expect(sections).toHaveLength(2);
     expect(sections[1]?.label).toBeUndefined();
     expect(sections[1]?.items.map(({ label, path }) => [label, path])).toEqual([
@@ -334,7 +336,7 @@ describe('menú de pregrado, replanteo', () => {
   it.each(['admin', 'owner'] as const)(
     '%s. En Cuenta van Administración y el Panel del instructor, cada uno en una sola entrada',
     (role) => {
-      const sections = accountSections(published(role));
+      const sections = accountSections(published(role), true);
       expect(sections.slice(1).map((section) => section.label)).toEqual([undefined, undefined]);
       expect(
         sections.slice(1).map((section) => section.items.map(({ label, path }) => [label, path])),
@@ -347,7 +349,7 @@ describe('menú de pregrado, replanteo', () => {
   );
 
   it('con Datos de demostración, que no existe en producción, el grupo sí lleva su nombre', () => {
-    const [, admin] = accountSections(navFor('admin', 'pregrado'));
+    const [, admin] = accountSections(navFor('admin', 'pregrado'), true);
     expect(admin?.label).toBe(t.navItems.admin);
     expect(labels(admin?.items ?? [])).toEqual([panelsNav.admin.nav, t.screens.demoData.title]);
   });
@@ -369,7 +371,7 @@ describe('menú de pregrado, replanteo', () => {
     expect(isAccountActive(admin, screenPath('demoData'))).toBe(false);
   });
 
-  it('Cursos apunta a /cursos y Estudio a Repasar, activa también en mazos, buscar y apuntes', () => {
+  it('Tienda apunta a /cursos y Estudio a Repasar, activa también en mazos, buscar y apuntes', () => {
     const student = navFor('student', 'pregrado');
     const cursos = student.main.find((entry) => entry.label === catalog);
     const study = student.main.find((entry) => entry.label === shellNavText.nav.study);
@@ -385,6 +387,8 @@ describe('menú de pregrado, replanteo', () => {
   it('Cuenta se marca en sus pantallas', () => {
     const student = navFor('student', 'pregrado');
     expect(isAccountActive(student, screenPath('progress'))).toBe(true);
+    // Con el menú lateral Progreso ya se marca ahí
+    expect(isAccountActive(student, screenPath('progress'), true)).toBe(false);
     expect(isAccountActive(student, screenPath('settings'))).toBe(true);
     expect(isAccountActive(student, screenPath('review'))).toBe(false);
   });

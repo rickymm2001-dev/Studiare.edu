@@ -24,8 +24,8 @@ export const instructorsLaneText = {
     discipline: 'Disciplina',
     license: 'Cédula profesional',
     university: 'Universidad',
-    /** Lámina 7 del 16 de diciembre de 2026 */
-    meet: 'Conoce a',
+    /** El nombre de la vista en la barra de computadora (lámina 7 del 28 de diciembre de 2026) */
+    barTitle: '¿Quiénes somos?',
     factLabel: (label: string) => `${label}.`,
     /** Los seis datos opcionales, con los nombres de la lámina 7 */
     extras: {

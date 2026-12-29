@@ -77,8 +77,8 @@ export interface RoleNav {
   /** Fijo abajo a la izquierda del riel y al final de Más. Solo Configuración (comentario 3) */
   pinned: readonly NavItem[];
   /**
-   * En pregrado el quinto lugar es Cuenta y no Más. Su menú junta lo fijo, con Progreso, Calendario,
-   * Invitar y Configuración, y los grupos de rol. Lo prende navForRole según la bandera courseArea
+   * En pregrado el quinto lugar es Cuenta y no Más. Su menú junta lo fijo, con Invitar, Configuración y
+   * Ayuda, y los grupos de rol. Lo prende navForRole según la bandera courseArea
    */
   accountMenu?: boolean;
 }
@@ -96,24 +96,11 @@ const settings: NavItem = {
 };
 
 /**
- * Lo que pasa al menú de Cuenta en pregrado, antes de Configuración. Progreso, Calendario e Invitar ya no
- * van en el menú principal (replanteo). En la construcción del ENARM las banderas los esconden
+ * Lo que pasa al menú de Cuenta en pregrado, antes de Configuración. Progreso y Calendario regresaron al menú principal y
+ * las compras son una pestaña de Mis cursos (rediseño de Ricardo del 28 de diciembre de 2026, lámina 4). En la
+ * construcción del ENARM la bandera lo esconde
  */
 const accountItems: readonly NavItem[] = [
-  { path: screenPath('progress'), label: t.navItems.progress, icon: ChartLine, flag: 'courseArea' },
-  {
-    path: screenPath('calendar'),
-    label: t.navItems.calendar,
-    icon: CalendarDays,
-    flag: 'courseArea',
-  },
-  // Historial de compras. Solo en pregrado, donde hay compras de cursos
-  {
-    path: shellNavText.paths.purchases,
-    label: shellNavText.nav.purchases,
-    icon: Receipt,
-    flag: 'courseArea',
-  },
   {
     path: referralsLaneText.paths.invite,
     label: referralsLaneText.nav.invite,
@@ -163,7 +150,7 @@ export function isCatalogPath(pathname: string): boolean {
 
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
-  // Cursos, el catálogo público, y Mis cursos. Solo en pregrado, en la barra del teléfono (replanteo)
+  // Tienda, el catálogo público, y Mis cursos. Solo en pregrado, en la barra del teléfono (replanteo)
   {
     path: catalogPath,
     label: shellNavText.nav.catalog,
@@ -176,6 +163,8 @@ const studentMain: readonly MainNavItem[] = [
     label: courseNav.myCourses,
     icon: GraduationCap,
     bar: true,
+    // El historial de compras es la segunda pestaña de Mis cursos
+    alsoActive: [shellNavText.paths.purchases],
     flag: 'courseArea',
   },
   // Repasar y Mazos son una sola sección con pestañas (D-087). Apuntes ya tiene su lugar en el menú
@@ -203,14 +192,6 @@ const studentMain: readonly MainNavItem[] = [
     ],
     flag: 'courseArea',
   },
-  // Blog, la lista y sus entradas. Solo con la bandera blog (el acuerdo del replanteo, Inicio, Cursos, Mis cursos, Estudio y Blog)
-  {
-    path: shellNavText.paths.blog,
-    label: shellNavText.nav.blog,
-    icon: Newspaper,
-    // En el teléfono va dentro de Cuenta. La barra de abajo se queda en cinco lugares
-    flag: 'blog',
-  },
   {
     path: screenPath('outlines'),
     label: t.navItems.outlines,
@@ -231,11 +212,25 @@ const studentMain: readonly MainNavItem[] = [
     bar: true,
     hiddenBy: 'courseArea',
   },
+  // En pregrado Progreso y Calendario van después de Estudio. En el teléfono se abren desde Cuenta, porque la barra de
+  // abajo se queda en cinco lugares
+  {
+    path: screenPath('progress'),
+    label: t.navItems.progress,
+    icon: ChartLine,
+    flag: 'courseArea',
+  },
   {
     path: screenPath('calendar'),
     label: t.navItems.calendar,
     icon: CalendarDays,
-    hiddenBy: 'courseArea',
+  },
+  // Blog, la lista y sus entradas. Solo con la bandera blog. En el teléfono también se abre desde Cuenta
+  {
+    path: shellNavText.paths.blog,
+    label: shellNavText.nav.blog,
+    icon: Newspaper,
+    flag: 'blog',
   },
   {
     path: screenPath('tutor'),
@@ -458,20 +453,24 @@ export function moreSections(nav: RoleNav): MoreSection[] {
 }
 
 /**
- * Lo que abre Cuenta en pregrado. Lo fijo, con Progreso, Calendario, Invitar y Configuración, y luego cada
- * grupo de rol, Instructor y Administración, con su nombre. Sin bloques vacíos
+ * Lo que abre Cuenta en pregrado. Lo fijo, con Invitar, Configuración y Ayuda, y luego cada grupo de rol, Instructor y
+ * Administración, con su nombre. Sin el menú lateral, como en el teléfono, trae primero las secciones que no caben en la
+ * barra de abajo, Progreso y Calendario. Sin bloques vacíos
  */
-export function accountSections(nav: RoleNav): MoreSection[] {
+export function accountSections(nav: RoleNav, sideMenu = false): MoreSection[] {
   // Un grupo con una sola entrada que se llama igual va sin su nombre, para no decir dos veces Administración
   const groups = nav.groups.map(({ label, items }): MoreSection =>
     items.length === 1 && items[0]?.label === label ? { items } : { label, items },
   );
-  return [{ items: nav.pinned }, ...groups].filter((section) => section.items.length > 0);
+  const rest = sideMenu ? [] : nav.main.filter((item) => item.bar !== true);
+  return [{ items: rest }, { items: nav.pinned }, ...groups].filter(
+    (section) => section.items.length > 0,
+  );
 }
 
 /** Cuenta queda activa cuando la pantalla abierta es una de las suyas */
-export function isAccountActive(nav: RoleNav, pathname: string): boolean {
-  return accountSections(nav).some((section) =>
+export function isAccountActive(nav: RoleNav, pathname: string, sideMenu = false): boolean {
+  return accountSections(nav, sideMenu).some((section) =>
     section.items.some((item) => isNavItemActive(item, pathname)),
   );
 }

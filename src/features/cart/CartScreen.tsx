@@ -47,11 +47,16 @@ import {
   CouponBox,
   CreditsBox,
   MethodPicker,
-  RefundNote,
   SummaryBlock,
   type LineView,
 } from './CartParts';
-import { CartIncludes, CartPanel, CartSupportMessages, CartTable } from './CartPanel';
+import {
+  CartIncludes,
+  CartPanel,
+  CartRefundNote,
+  CartSupportMessages,
+  CartTable,
+} from './CartPanel';
 import type { WalletBrand } from './PaymentTiles';
 import { cartSavings, indexCatalog, type CatalogEntry } from './savings';
 import { SavingsNote } from './SavingsNote';
@@ -93,9 +98,8 @@ export interface CartScreenProps {
   supportApi?: Pick<CourseSupportApi, 'loadPublic'>;
 }
 
-/** Cada tarjeta de la columna derecha del carrito */
-const summaryCard =
-  'flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-5 shadow-card';
+/** La tarjeta de quien no ha entrado y la que aparta el lugar mientras se calcula el total */
+const summaryCard = 'flex flex-col gap-4 rounded-[1.2rem] border border-line bg-surface p-5';
 
 export function CartScreen({
   enabled = () => isFeatureEnabled('courseCart'),
@@ -387,7 +391,7 @@ function CartBody({
     }
   };
 
-  const header = <ScreenHeader title={text.screen.title} description={text.screen.description} />;
+  const header = <ScreenHeader title={text.screen.title} />;
 
   if (ids.length === 0) {
     return (
@@ -430,9 +434,16 @@ function CartBody({
       <p role="status" className="sr-only">
         {spoken}
       </p>
-      {/* Las dos columnas de la ficha del curso, para que la caja Tu carrito mida lo mismo en las dos (lámina 8) */}
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,744.6fr)_minmax(0,449.2fr)] lg:items-start lg:gap-x-[21.5px]">
+      {/* Lámina 8 del 28 de diciembre de 2026. A la izquierda lo que lleva, entre rayas marinas, y a la derecha una sola
+          tarjeta con la cuenta, el cupón, lo que incluye, la forma de pago y el botón */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_16.8rem] lg:items-start lg:gap-x-[2.1rem]">
         <section aria-label={text.screen.linesLabel} className="flex min-w-0 flex-col gap-3">
+          <div className="mb-1 flex flex-col gap-3">
+            <h2 className="m-0 text-[1rem] leading-5 font-bold text-heading">
+              {text.screen.introTitle}
+            </h2>
+            <p className="m-0 text-sm text-fg">{text.screen.intro}</p>
+          </div>
           {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
           {view?.status === 'error' ? (
             view.reason === 'device' ? (
@@ -454,7 +465,10 @@ function CartBody({
             </p>
           ) : null}
           {guest || view?.status === 'ready' || view?.status === 'error' ? (
-            <ul aria-busy={q.refreshing} className="m-0 flex list-none flex-col gap-3 p-0">
+            <ul
+              aria-busy={q.refreshing}
+              className="m-0 flex list-none flex-col divide-y divide-primary border-y border-primary p-0 dark:divide-line-strong dark:border-line-strong"
+            >
               {lines.map((line) => (
                 <CartLineItem key={line.productId} line={line} onRemove={remove} />
               ))}
@@ -462,11 +476,9 @@ function CartBody({
           ) : null}
         </section>
 
-        {/* Dos tarjetas, como en la lámina 27 del rediseño. Arriba el cupón, el total y la forma de pago, y abajo el
-            botón de pagar con la nota de devolución */}
         <aside
           aria-label={text.screen.summaryLabel}
-          className="flex flex-col gap-4 lg:sticky lg:top-24"
+          className="flex flex-col gap-4 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.5rem)]"
         >
           {guest ? (
             <>
@@ -488,8 +500,8 @@ function CartBody({
             </>
           ) : ready ? (
             <>
-              {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8) */}
-              <CartPanel headingId="carrito-resumen">
+              {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8). El nombre ya lo dice la vista */}
+              <CartPanel headingId="carrito-resumen" titleHidden>
                 <CartTable
                   headingId="carrito-resumen"
                   rows={summarizeCart(ids, products).rows}
@@ -564,110 +576,110 @@ function CartBody({
                     />
                   ) : null}
                 </div>
-              </CartPanel>
-              <div className={summaryCard}>
-                {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
-                {directKey &&
-                effectiveMethod === 'card' &&
-                !walletAsked &&
-                quoted &&
-                !free &&
-                blocking === null ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="self-start"
-                    onClick={() => {
-                      setWalletAsked(true);
-                    }}
+                <div className="mt-5 flex flex-col gap-4">
+                  {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
+                  {directKey &&
+                  effectiveMethod === 'card' &&
+                  !walletAsked &&
+                  quoted &&
+                  !free &&
+                  blocking === null ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="self-start"
+                      onClick={() => {
+                        setWalletAsked(true);
+                      }}
+                    >
+                      {t.lanes.commerce.purchase.showWallets}
+                    </Button>
+                  ) : null}
+                  {walletShown && blocking === null && !q.refreshing ? (
+                    <Suspense fallback={null}>
+                      <CourseWalletPay
+                        publishableKey={directKey}
+                        request={{
+                          productIds: quoted.lines.map((line) => line.productId),
+                          couponCode: quoted.couponCode,
+                          expectedTotalCents: quoted.amountCents,
+                          ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
+                          ...(discarded ? { discardCheckoutId: discarded.id } : {}),
+                        }}
+                        hosted={withHosted}
+                        start={start}
+                        onPaid={(checkoutId) => {
+                          void navigate(`${resultPath}?carrito=${checkoutId}`);
+                        }}
+                        onPending={(checkoutId, voucher) => {
+                          showPending(checkoutId, voucher, discarded);
+                        }}
+                        onFailure={(result) => {
+                          setFailure(null);
+                          showFailure(result, discarded);
+                        }}
+                      />
+                    </Suspense>
+                  ) : null}
+                  <p
+                    role="alert"
+                    aria-live="assertive"
+                    className="m-0 text-sm text-danger empty:hidden"
                   >
-                    {t.lanes.commerce.purchase.showWallets}
-                  </Button>
-                ) : null}
-                {walletShown && blocking === null && !q.refreshing ? (
-                  <Suspense fallback={null}>
-                    <CourseWalletPay
-                      publishableKey={directKey}
-                      request={{
-                        productIds: quoted.lines.map((line) => line.productId),
-                        couponCode: quoted.couponCode,
-                        expectedTotalCents: quoted.amountCents,
-                        ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
-                        ...(discarded ? { discardCheckoutId: discarded.id } : {}),
-                      }}
-                      hosted={withHosted}
-                      start={start}
-                      onPaid={(checkoutId) => {
-                        void navigate(`${resultPath}?carrito=${checkoutId}`);
-                      }}
-                      onPending={(checkoutId, voucher) => {
-                        showPending(checkoutId, voucher, discarded);
-                      }}
-                      onFailure={(result) => {
-                        setFailure(null);
-                        showFailure(result, discarded);
+                    {failure}
+                    {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
+                    {failure === text.pay.failures.pending_overlap ? (
+                      <>
+                        {' '}
+                        <Link
+                          to={shellNavText.paths.purchases}
+                          className="font-semibold underline underline-offset-4"
+                        >
+                          {t.lanes.commerce.purchase.seeMyPurchases}
+                        </Link>
+                      </>
+                    ) : null}
+                    {/* Lo que ya tiene se abre en Mis cursos */}
+                    {failure === text.pay.failures.already_owned ? (
+                      <>
+                        {' '}
+                        <MyCoursesLink className="text-inherit" />
+                      </>
+                    ) : null}
+                  </p>
+                  {waiting && quoted ? (
+                    <WaitingVoucherNotice
+                      voucher={waiting}
+                      busy={busy || q.refreshing}
+                      failed={waiting.failed === true}
+                      onDiscard={() => {
+                        discardWaiting(waiting);
                       }}
                     />
-                  </Suspense>
-                ) : null}
-                <p
-                  role="alert"
-                  aria-live="assertive"
-                  className="m-0 text-sm text-danger empty:hidden"
-                >
-                  {failure}
-                  {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
-                  {failure === text.pay.failures.pending_overlap ? (
-                    <>
-                      {' '}
-                      <Link
-                        to={shellNavText.paths.purchases}
-                        className="font-semibold underline underline-offset-4"
-                      >
-                        {t.lanes.commerce.purchase.seeMyPurchases}
-                      </Link>
-                    </>
                   ) : null}
-                  {/* Lo que ya tiene se abre en Mis cursos */}
-                  {failure === text.pay.failures.already_owned ? (
-                    <>
-                      {' '}
-                      <MyCoursesLink className="text-inherit" />
-                    </>
+                  {canCharge || free ? null : (
+                    <p role="status" className="m-0 text-sm text-fg-muted">
+                      {text.pay.failures.not_configured}
+                    </p>
+                  )}
+                  {byButtons && !free ? null : (
+                    <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
+                      {free
+                        ? busy
+                          ? text.pay.confirming
+                          : text.pay.confirm
+                        : busy
+                          ? text.pay.submitting
+                          : text.pay.submit}
+                    </Button>
+                  )}
+                  {quoted === null && blocking === null ? (
+                    <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
                   ) : null}
-                </p>
-                {waiting && quoted ? (
-                  <WaitingVoucherNotice
-                    voucher={waiting}
-                    busy={busy || q.refreshing}
-                    failed={waiting.failed === true}
-                    onDiscard={() => {
-                      discardWaiting(waiting);
-                    }}
-                  />
-                ) : null}
-                {canCharge || free ? null : (
-                  <p role="status" className="m-0 text-sm text-fg-muted">
-                    {text.pay.failures.not_configured}
-                  </p>
-                )}
-                {byButtons && !free ? null : (
-                  <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
-                    {free
-                      ? busy
-                        ? text.pay.confirming
-                        : text.pay.confirm
-                      : busy
-                        ? text.pay.submitting
-                        : text.pay.submit}
-                  </Button>
-                )}
-                {quoted === null && blocking === null ? (
-                  <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
-                ) : null}
-                <RefundNote />
-              </div>
+                  <CartRefundNote />
+                </div>
+              </CartPanel>
             </>
           ) : view?.status === 'error' && !q.refreshing ? null : (
             // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar. Con un error ya no se

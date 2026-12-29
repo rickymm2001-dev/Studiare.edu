@@ -495,8 +495,16 @@ describe('menú', () => {
     expect(item?.path).toBe('/blog');
   });
 
-  it('con la bandera el menú del alumno es Inicio, Cursos, Mis cursos, Estudio y Blog', () => {
+  it('con la bandera Blog va al final del menú del alumno', () => {
     const labels = navForRole('student', only('blog')).main.map((item) => item.label);
-    expect(labels).toEqual(['Inicio', 'Cursos', 'Mis cursos', 'Estudio', 'Blog']);
+    expect(labels).toEqual([
+      'Inicio',
+      'Tienda',
+      'Mis cursos',
+      'Estudio',
+      'Progreso',
+      'Calendario',
+      'Blog',
+    ]);
   });
 });

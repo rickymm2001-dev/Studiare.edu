@@ -6,6 +6,7 @@ import { Star } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { ViewBarLabel } from '@/app/layout/ViewBar';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { EXTRA_KEYS } from '@/data/instructor/extras';
 import { LoadFailed } from '@/features/store/parts';
@@ -61,6 +62,7 @@ export function InstructorProfileScreen({
   if (state.status === 'loading') {
     return (
       <div role="status" aria-live="polite" className="flex flex-col gap-6">
+        <ViewBarLabel>{text.barTitle}</ViewBarLabel>
         <span className="sr-only">{text.loading}</span>
         <Skeleton className="size-28 rounded-full" />
         <Skeleton className="h-8 w-1/2" />
@@ -128,11 +130,13 @@ export function InstructorProfileScreen({
   const subjectSlugs = [...new Set(instructor.courses.map((course) => course.subjectSlug))];
 
   return (
-    // Lámina 7 del PPT de vistas editado el 16 de diciembre de 2026. Foto grande a la izquierda y, a la derecha,
-    // Conoce a, el nombre con sus estrellas, la semblanza y su formación. Debajo, una raya, Sus reseñas y Sus cursos
+    // Lámina 7 del PPT de vistas, editada el 16 y el 28 de diciembre de 2026. En la barra ¿Quiénes somos?, y abajo la
+    // foto grande a la izquierda y, a la derecha, el nombre con sus estrellas, la semblanza y su formación. Debajo, una
+    // raya, Sus reseñas y Sus cursos
     <>
+      <ViewBarLabel>{text.barTitle}</ViewBarLabel>
       <title>{t.app.documentTitle(text.documentTitle(instructor.displayName))}</title>
-      <div className="flex min-w-0 flex-col gap-6 sm:flex-row sm:items-start lg:gap-8 lg:pt-6">
+      <div className="flex min-w-0 flex-col gap-6 sm:flex-row sm:items-start lg:gap-8 lg:pt-4">
         <Avatar
           name={instructor.displayName}
           src={instructor.photoUrl}
@@ -140,7 +144,6 @@ export function InstructorProfileScreen({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-3 lg:pt-1">
           <div className="flex min-w-0 flex-col">
-            <p className="m-0 text-xs tracking-[0.08em] text-primary-ink">{text.meet}</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h1
                 tabIndex={-1}
@@ -167,9 +170,9 @@ export function InstructorProfileScreen({
         </div>
       </div>
 
-      <hr className="my-6 border-0 border-t border-line" />
+      <hr className="my-0 border-0 border-t border-line" />
 
-      <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,845fr)_minmax(0,352fr)] lg:items-start lg:gap-x-[2.6rem]">
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,658fr)_minmax(0,274fr)] lg:items-start lg:gap-x-[2.6rem]">
         {reviewsEnabled ? (
           <section aria-labelledby="resenas-instructor" className="flex min-w-0 flex-col gap-3">
             <h2 id="resenas-instructor" className="m-0 text-base font-extrabold text-heading">

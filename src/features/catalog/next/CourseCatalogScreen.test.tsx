@@ -2,7 +2,6 @@
 // La tienda de cursos con la ficha del curso elegido en la misma pantalla (17 de diciembre de 2026), con cargadores
 // inyectados y sin red. Un curso es la materia completa. Los precios son valores de prueba que entran por los datos
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -73,7 +72,6 @@ function open(props: CourseCatalogScreenProps = {}, entry = '/cursos') {
 
 /** El curso que se ve a la derecha, por su título */
 const course = (title: string) => screen.findByRole('heading', { level: 2, name: title });
-const count = () => document.querySelector('[data-catalog-toolbar] [role="status"]') as HTMLElement;
 const shownCourse = () => document.querySelector('[data-course-screen] h2')?.textContent ?? null;
 const tree = () => screen.getByRole('navigation', { name: text.treeTitle });
 
@@ -88,28 +86,19 @@ const itemOf = (title: string) =>
     .find((link) => link.querySelector('span')?.textContent === title) as HTMLElement;
 
 describe('Tienda de cursos, encabezado', () => {
-  it('lleva el título, el texto y Pago seguro con el acceso al confirmarse el pago, con iconos y sin emojis', async () => {
+  it('lleva el título Tienda y su explicación, sin buscador, conteo, orden ni iconos', async () => {
     open();
     expect(await screen.findByRole('heading', { level: 1, name: text.title })).toBeVisible();
-    expect(screen.getByText(text.lead)).toBeVisible();
-    const secure = screen.getByText(text.perkSecure);
-    const instant = screen.getByText(text.perkInstant);
-    expect(secure.querySelector('svg')).not.toBeNull();
-    expect(instant.querySelector('svg')).not.toBeNull();
-    expect(document.body.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
-    // Con OXXO o SPEI el acceso espera al pago, así que el catálogo no promete acceso inmediato
-    expect(document.body.textContent).not.toMatch(/inmediato/i);
-  });
-
-  it('el título, el texto y luego el buscador, el conteo y el orden, antes de la lista y de la ficha', async () => {
-    open();
+    expect(text.title).toBe('Tienda');
+    const lead = screen.getByText(text.lead);
+    expect(lead).toBeVisible();
     await course('Materia de prueba');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+    // La explicación va antes de la lista, y la lista antes de la ficha
     const order = [
-      screen.getByRole('heading', { level: 1, name: text.title }),
-      screen.getByText(text.lead),
-      screen.getByRole('searchbox', { name: shared.searchLabel }),
-      count(),
-      screen.getByRole('combobox', { name: shared.sortLabel }),
+      lead,
       tree(),
       screen.getByRole('heading', { level: 2, name: 'Materia de prueba' }),
     ];
@@ -124,26 +113,25 @@ describe('Tienda de cursos, encabezado', () => {
 });
 
 describe('Tienda de cursos, lista de la izquierda y ficha', () => {
-  it('en /cursos se ve la ficha del primer curso, sin Volver a la tienda, con lo incluido a la vista', async () => {
+  it('en /cursos se ve la ficha del primer curso, sin Volver a la tienda, con el precio del curso junto a su enlace', async () => {
     open();
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(shared.loading);
     expect(await course('Materia de prueba')).toBeVisible();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'Volver a la tienda' })).toBeNull();
-    expect(screen.getByText(text.card.included)).toBeVisible();
-    expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
-    expect(count()).toHaveTextContent(shared.resultCount(2));
+    expect(document.querySelector('[data-buy-course] [data-row-price]')).toHaveTextContent(
+      t.billing.price(TEST_PRICES.subject),
+    );
   });
 
-  it('cada curso lleva su título con sus unidades y clases, y el elegido va marcado', async () => {
+  it('cada curso lleva solo su título, y el elegido va marcado', async () => {
     open({ subjectSlug: 'otra-materia' }, '/cursos/otra-materia');
     await course('Anatomía de prueba');
     expect(listTitles()).toEqual(['Materia de prueba', 'Anatomía de prueba']);
-    expect(itemOf('Materia de prueba')).toHaveTextContent('2 unidades · 3 clases');
+    expect(itemOf('Materia de prueba')).toHaveTextContent(/^Materia de prueba$/);
     expect(itemOf('Materia de prueba')).toHaveAttribute('href', '/cursos/materia-de-prueba');
     expect(itemOf('Anatomía de prueba')).toHaveAttribute('aria-current', 'page');
     expect(itemOf('Materia de prueba')).not.toHaveAttribute('aria-current');
-    expect(screen.queryByText(text.tree.hint)).toBeNull();
   });
 
   it('con la dirección del curso se ve ese curso, y un curso que no existe lo dice', async () => {
@@ -156,19 +144,11 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
-  it('al cambiar de curso se conservan la búsqueda y el orden, no la pestaña', async () => {
-    open({}, '/cursos?orden=name&tab=instructor');
-    await course('Anatomía de prueba');
-    expect(itemOf('Materia de prueba')).toHaveAttribute(
-      'href',
-      '/cursos/materia-de-prueba?orden=name',
-    );
-  });
-
-  it('las evaluaciones solo se dicen si el servidor las contó', async () => {
+  it('las evaluaciones solo se dicen en la ficha si el servidor las contó', async () => {
+    const facts = () => document.querySelector('[data-course-facts]');
     open();
     await course('Materia de prueba');
-    expect(itemOf('Materia de prueba').textContent).not.toMatch(/evaluaci/);
+    expect(facts()?.textContent).not.toMatch(/evaluaci/);
     cleanup();
     open({
       loadQuizScopes: quizScopes([
@@ -178,11 +158,8 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     });
     await course('Materia de prueba');
     await waitFor(() => {
-      expect(itemOf('Materia de prueba')).toHaveTextContent(
-        '2 unidades · 3 clases · 2 evaluaciones',
-      );
+      expect(facts()).toHaveTextContent('2 unidades · 3 clases · 2 evaluaciones');
     });
-    expect(itemOf('Anatomía de prueba').textContent).not.toMatch(/evaluaci/);
   });
 
   it('con acceso a la materia completa la ficha lo dice', async () => {
@@ -273,7 +250,6 @@ describe('Tienda de cursos, curso próximo', () => {
     const item = itemOf('Curso próximo de prueba');
     expect(item).toHaveAttribute('href', '/proximamente/curso-proximo');
     expect(item).toHaveTextContent(text.tree.soon);
-    expect(count()).toHaveTextContent(shared.resultCount(3));
   });
 
   it('sin materias pero con un curso próximo no dice que está vacío', async () => {
@@ -285,68 +261,11 @@ describe('Tienda de cursos, curso próximo', () => {
   });
 });
 
-describe('Tienda de cursos, búsqueda, orden y estados', () => {
-  it('busca por título de materia, de unidad o de clase, y la lista sigue a la búsqueda', async () => {
-    const user = userEvent.setup();
-    open({ loadUpcoming: upcomingOf(UPCOMING) });
+describe('Tienda de cursos, estados', () => {
+  it('un enlace guardado con una búsqueda o un orden de antes abre la tienda completa', async () => {
+    open({}, '/cursos?q=zzz&orden=name');
     await course('Materia de prueba');
-    const search = screen.getByRole('searchbox', { name: shared.searchLabel });
-    await user.type(search, 'CORAZON');
-    await waitFor(() => {
-      expect(listTitles()).toEqual(['Anatomía de prueba']);
-    });
-    expect(count()).toHaveTextContent(shared.resultCount(1));
-    expect(screen.getByTestId('where')).toHaveTextContent('/cursos?q=CORAZON');
-    // En /cursos la ficha sigue al primero de la lista
-    expect(await course('Anatomía de prueba')).toBeVisible();
-    await user.clear(search);
-    await user.type(search, 'clase tres');
-    await waitFor(() => {
-      expect(listTitles()).toEqual(['Materia de prueba']);
-    });
-    await user.clear(search);
-    await user.type(search, 'proximo');
-    await waitFor(() => {
-      expect(listTitles()).toEqual(['Curso próximo de prueba']);
-    });
-  });
-
-  it('avisa cuando nada coincide y deja borrar la búsqueda', async () => {
-    const user = userEvent.setup();
-    open({}, '/cursos?q=zzz');
-    expect(await screen.findByText(shared.noResultsTitle)).toBeVisible();
-    expect(screen.getByText(text.noResultsBody)).toBeVisible();
-    expect(count()).toHaveTextContent(shared.resultCount(0));
-    await user.click(screen.getByRole('button', { name: text.clearSearch }));
-    expect(await course('Materia de prueba')).toBeVisible();
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/cursos$/);
-  });
-
-  it('con la dirección de un curso y una búsqueda que no lo incluye, la ficha sigue a la vista', async () => {
-    open({ subjectSlug: 'materia-de-prueba' }, '/cursos/materia-de-prueba?q=CORAZON');
-    expect(await course('Materia de prueba')).toBeVisible();
-    expect(listTitles()).toEqual(['Anatomía de prueba']);
-  });
-
-  it('ordena la lista por precio y por nombre, y lo deja en la dirección', async () => {
-    const user = userEvent.setup();
-    open({ loadUpcoming: upcomingOf(UPCOMING) });
-    await course('Materia de prueba');
-    const select = screen.getByRole('combobox', { name: shared.sortLabel });
-    await user.selectOptions(select, 'priceAsc');
-    await waitFor(() => {
-      expect(listTitles()).toEqual([
-        'Anatomía de prueba',
-        'Materia de prueba',
-        'Curso próximo de prueba',
-      ]);
-    });
-    expect(screen.getByTestId('where')).toHaveTextContent('orden=priceAsc');
-    await user.selectOptions(select, 'recommended');
-    await waitFor(() => {
-      expect(listTitles().slice(0, 2)).toEqual(['Materia de prueba', 'Anatomía de prueba']);
-    });
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/cursos$/);
+    expect(listTitles()).toEqual(['Materia de prueba', 'Anatomía de prueba']);
   });
 
   it('?materia= ya no filtra, lleva a la ficha de ese curso', async () => {
@@ -377,6 +296,8 @@ describe('Tienda de cursos, búsqueda, orden y estados', () => {
   it('si falla el acceso se ve igual, con precios', async () => {
     open({ loadAccess: () => Promise.resolve({ ok: false, reason: 'unauthorized' }) });
     await course('Materia de prueba');
-    expect(screen.getByText(t.billing.price(TEST_PRICES.subject))).toBeVisible();
+    expect(document.querySelector('[data-buy-course] [data-row-price]')).toHaveTextContent(
+      t.billing.price(TEST_PRICES.subject),
+    );
   });
 });

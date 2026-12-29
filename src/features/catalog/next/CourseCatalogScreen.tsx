@@ -1,17 +1,14 @@
 // La tienda de cursos (/cursos y /cursos/:materia). Desde el 17 de diciembre de 2026 la tienda y la ficha del curso son
-// una sola pantalla, con el borrador que aprobó Ricardo. Arriba el título, y a su derecha, a la altura del texto, el
-// buscador, el conteo y el orden. Abajo, a la izquierda la lista de cursos y a la derecha la ficha del curso elegido con
-// su temario y la caja Tu carrito. En /cursos se ve el primer curso de la lista. Cada curso conserva su dirección, para
-// que los enlaces compartidos sigan llegando. El estado de la lista vive en la dirección (?q= y ?orden=). El filtro
-// ?materia= de antes lleva a la ficha de ese curso. En el teléfono va en una columna, con la lista en una fila que se
+// una sola pantalla, con el borrador que aprobó Ricardo. Arriba el título y su explicación. Abajo, a la izquierda la lista
+// de cursos y a la derecha la ficha del curso elegido con su temario y la caja Tu carrito. Ricardo quitó el buscador, el
+// conteo y el orden en la lámina 4 del 28 de diciembre de 2026. En /cursos se ve el primer curso de la lista. Cada curso
+// conserva su dirección, para que los enlaces compartidos sigan llegando. El filtro ?materia= de antes lleva a la ficha de ese curso. En el teléfono va en una columna, con la lista en una fila que se
 // desliza. Los precios salen de la vitrina, nunca del código
-import { ChevronDown, Lock, Search, Zap } from 'lucide-react';
 import { useCallback, useId, useMemo } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { findSubject } from '@/data/catalog/storeCatalog';
 import { useDocumentHead } from '@/features/blog/useDocumentHead';
-import { COURSE_SORTS, parseSort } from '@/features/catalog/model';
 import {
   defaultLoadAccess,
   defaultLoadCatalog,
@@ -26,23 +23,15 @@ import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/load
 import { useUpcomingCourses } from '@/features/waitlist/useUpcomingCourses';
 import { t } from '@/i18n/es-MX';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
-import { cn } from '@/ui/cn';
-import { Button } from '@/ui/components/button';
-import { SelectField, TextField } from '@/ui/components/field';
 import { Skeleton } from '@/ui/components/skeleton';
 import { EmptyState } from '@/ui/states/states';
-import {
-  filterCatalogCourses,
-  filterUpcoming,
-  listCatalogCourses,
-  sortCatalogCourses,
-} from './CourseCatalogModel';
+import { listCatalogCourses } from './CourseCatalogModel';
 import { defaultLoadQuizScopes, type LoadQuizScopes } from './CourseCatalogQuizzes';
 import { CourseCatalogTree } from './CourseCatalogTree';
 import { CourseScreen, type CourseScreenProps } from './CourseScreen';
 import { catalogHead, courseHead } from './courseSeo';
 
-/** Los textos de buscador, orden y estados son los del catálogo de hoy. Lo nuevo vive en su carril */
+/** Los textos de los estados son los del catálogo de hoy. Lo nuevo vive en su carril */
 const shared = t.lanes.catalog.catalog;
 const text = courseCatalogLaneText;
 
@@ -64,9 +53,6 @@ export interface CourseCatalogScreenProps {
   detail?: CourseCatalogDetailProps;
 }
 
-/** El renglón de 18 px bajo el título, con el interlineado de la lámina */
-const lead = 'm-0 text-[1.125rem] leading-[2.025rem] text-fg-muted';
-
 export function CourseCatalogScreen({
   loadCatalog = defaultLoadCatalog,
   loadAccess = defaultLoadAccess,
@@ -76,13 +62,11 @@ export function CourseCatalogScreen({
   subjectSlug,
   detail,
 }: CourseCatalogScreenProps) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const { state, retry } = useStoreData(loadCatalog, loadAccess);
-  const upcomingAll = useUpcomingCourses(loadUpcoming);
+  const upcoming = useUpcomingCourses(loadUpcoming);
   const quizzes = useLoaded(loadQuizScopes).state;
   const listId = useId();
-  const query = params.get('q') ?? '';
-  const sort = parseSort(params.get('orden'));
   const legacySubject = params.get('materia');
 
   const catalog = state.status === 'ready' ? state.value.catalog : null;
@@ -92,11 +76,6 @@ export function CourseCatalogScreen({
     () => (catalog ? listCatalogCourses(catalog, quizScopes) : []),
     [catalog, quizScopes],
   );
-  const shown = useMemo(
-    () => sortCatalogCourses(filterCatalogCourses(courses, query), sort),
-    [courses, query, sort],
-  );
-  const upcoming = useMemo(() => filterUpcoming(upcomingAll, query), [upcomingAll, query]);
 
   // La ficha usa la vitrina ya cargada, sin pedirla otra vez al servidor
   const loadedCatalog = useCallback<LoadCatalog>(
@@ -125,105 +104,17 @@ export function CourseCatalogScreen({
     return <Navigate replace to={coursePath(legacySubject)} />;
   }
 
-  const update = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === null || value === '') next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true });
-  };
-
-  const total = courses.length + upcomingAll.length;
-  const found = shown.length + upcoming.length;
-  const selected = subjectSlug ?? shown[0]?.subject.slug ?? courses[0]?.subject.slug ?? null;
-
-  const toolbar = (
-    <div
-      data-catalog-toolbar
-      className="flex min-w-0 flex-wrap items-center gap-x-[1.03rem] gap-y-3 lg:flex-nowrap"
-    >
-      <div className="relative min-w-0 basis-full lg:flex-1 lg:basis-0">
-        <TextField
-          type="search"
-          label={shared.searchLabel}
-          labelHidden
-          placeholder={shared.searchPlaceholder}
-          value={query}
-          autoComplete="off"
-          onChange={(event) => {
-            update({ q: event.target.value });
-          }}
-          className="w-full min-w-0 [&_input]:min-h-[2.9375rem] [&_input]:border [&_input]:pr-4 [&_input]:pl-[2.78rem]"
-        />
-        <Search
-          aria-hidden
-          strokeWidth={2.4}
-          className="pointer-events-none absolute top-1/2 left-[1.075rem] size-[1.045rem] -translate-y-1/2 text-fg-muted"
-        />
-      </div>
-      <p
-        role={state.status === 'loading' ? undefined : 'status'}
-        className="m-0 min-h-[0.9375rem] text-[0.75rem] leading-[0.9375rem] font-semibold whitespace-nowrap text-fg"
-      >
-        {catalog === null ? '' : shared.resultCount(found)}
-      </p>
-      <div className="relative ml-auto w-[11.9375rem] max-w-full min-w-0 flex-none lg:ml-0">
-        <SelectField
-          label={shared.sortLabel}
-          labelHidden
-          value={sort}
-          onChange={(event) => {
-            update({
-              orden: event.target.value === 'recommended' ? null : event.target.value,
-            });
-          }}
-          options={COURSE_SORTS.map((value) => ({ value, label: shared.sort[value] }))}
-          className="min-w-0 [&_select]:min-h-[2.6875rem] [&_select]:appearance-none [&_select]:border [&_select]:pr-8 [&_select]:pl-[1.03rem] [&_select]:text-[0.75rem]"
-        />
-        <ChevronDown
-          aria-hidden
-          strokeWidth={1.9}
-          className="pointer-events-none absolute top-1/2 right-1 size-[1.1875rem] -translate-y-1/2 text-fg"
-        />
-      </div>
-    </div>
-  );
+  const total = courses.length + upcoming.length;
+  const selected = subjectSlug ?? courses[0]?.subject.slug ?? null;
 
   return (
     <div data-course-catalog className="flex min-w-0 flex-col">
-      {/* Arriba, el título. A la derecha, a la altura del texto, el buscador, el conteo y el orden (17 de diciembre) */}
-      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] lg:gap-x-8">
+      <div className="flex min-w-0 flex-col gap-2 lg:gap-0">
         <ScreenHeader
           title={text.title}
+          description={text.lead}
           {...(named ? { documentTitle: named.title } : {})}
-          className="lg:col-span-2"
         />
-        <div className="min-w-0">
-          <p className={cn(lead, 'mt-[0.6875rem] max-lg:leading-7')}>{text.lead}</p>
-          <p
-            className={cn(
-              lead,
-              'flex flex-wrap items-center gap-x-[0.45rem] max-lg:mt-1 max-lg:leading-7',
-            )}
-          >
-            <span className="inline-flex items-center gap-[0.55rem]">
-              <Lock
-                aria-hidden
-                className="size-[1.125rem] flex-none text-[#fdb94e] [&_rect]:fill-current"
-              />
-              {text.perkSecure}
-            </span>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-center gap-[0.5rem]">
-              <Zap aria-hidden className="size-[1.125rem] flex-none fill-current text-[#fa8a48]" />
-              {text.perkInstant}
-            </span>
-          </p>
-        </div>
-        {state.status === 'error' ? null : (
-          <div className="mt-5 min-w-0 lg:mt-[0.6875rem]">{toolbar}</div>
-        )}
       </div>
       {state.status === 'error' ? (
         <div className="mt-6">
@@ -232,11 +123,11 @@ export function CourseCatalogScreen({
       ) : (
         <div
           data-catalog-layout
-          className="mt-[1.5625rem] grid min-w-0 grid-cols-1 gap-y-5 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-x-[1.5625rem]"
+          className="mt-6 grid min-w-0 grid-cols-1 gap-y-5 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-x-4 xl:grid-cols-[13.5rem_minmax(0,1fr)] xl:gap-x-[1.5625rem]"
         >
           <nav
             aria-labelledby={`${listId}-titulo`}
-            className="min-w-0 lg:min-h-[33rem] lg:border-r lg:border-primary lg:pr-4"
+            className="min-w-0 lg:min-h-[33rem] lg:border-r lg:border-line lg:pr-4"
           >
             <h2 id={`${listId}-titulo`} className="sr-only">
               {text.treeTitle}
@@ -247,8 +138,8 @@ export function CourseCatalogScreen({
                   <Skeleton key={n} className="h-[2.25rem] w-4/5" />
                 ))}
               </div>
-            ) : found > 0 ? (
-              <CourseCatalogTree courses={shown} upcoming={upcoming} selectedSlug={selected} />
+            ) : total > 0 ? (
+              <CourseCatalogTree courses={courses} upcoming={upcoming} selectedSlug={selected} />
             ) : null}
           </nav>
           <section aria-label={text.listTitle} className="min-w-0">
@@ -263,29 +154,16 @@ export function CourseCatalogScreen({
             {catalog !== null && total === 0 ? (
               <EmptyState title={shared.emptyTitle} description={shared.emptyBody} />
             ) : null}
-            {catalog !== null && total > 0 && found === 0 && subjectSlug === undefined ? (
-              <EmptyState
-                title={shared.noResultsTitle}
-                description={text.noResultsBody}
-                action={
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      update({ q: null });
-                    }}
-                  >
-                    {text.clearSearch}
-                  </Button>
-                }
-              />
-            ) : null}
-            {catalog !== null && selected !== null && (found > 0 || subjectSlug !== undefined) ? (
+            {catalog !== null && selected !== null ? (
               <CourseScreen
                 embedded
                 subjectSlug={selected}
                 loadCatalog={loadedCatalog}
                 loadAccess={loadedAccess}
                 now={now}
+                quizzes={
+                  courses.find((course) => course.subject.slug === selected)?.quizzes ?? null
+                }
                 {...detail}
               />
             ) : null}

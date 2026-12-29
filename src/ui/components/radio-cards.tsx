@@ -20,8 +20,8 @@ interface RadioCardsProps<T extends string> {
   onValueChange: (value: T) => void;
   className?: string;
   /**
-   * row pone las opciones lado a lado, compactas, para pocas opciones sin descripción. tiles son botones iguales con su
-   * marca y su nombre, de una a tres opciones, en fila y apilados en el teléfono
+   * row pone las opciones lado a lado, compactas, para pocas opciones sin descripción. tiles son óvalos iguales con su
+   * marca adentro y su nombre debajo, de una a tres opciones en fila (lámina 8 del 28 de diciembre de 2026)
    */
   layout?: 'stack' | 'row' | 'tiles';
 }
@@ -40,7 +40,10 @@ export function RadioCards<T extends string>({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       <div>
-        <p id={legendId} className="eyebrow text-fg-muted">
+        <p
+          id={legendId}
+          className={layout === 'tiles' ? 'm-0 text-xs text-heading' : 'eyebrow text-fg-muted'}
+        >
           {legend}
         </p>
         {description ? (
@@ -60,7 +63,7 @@ export function RadioCards<T extends string>({
         className={cn(
           'grid gap-2',
           layout === 'row' && 'grid-cols-3',
-          layout === 'tiles' && 'sm:auto-cols-fr sm:grid-flow-col',
+          layout === 'tiles' && 'grid-cols-3',
         )}
       >
         {options.map((option) => (
@@ -70,14 +73,11 @@ export function RadioCards<T extends string>({
             disabled={option.disabled === true}
             className={cn(
               // Tarjetas con esquinas grandes y borde de 2 px, en marino cuando están elegidas (D-150)
-              'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg border-2 border-line bg-surface px-4 py-3 text-left text-fg',
+              layout === 'tiles'
+                ? 'group flex min-w-0 flex-col items-center gap-1.5 rounded-[1.5rem] text-center text-fg'
+                : 'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg border-2 border-line bg-surface px-4 py-3 text-left text-fg data-[state=checked]:border-primary data-[disabled]:bg-muted',
               layout === 'row' && 'flex-col justify-center gap-1 px-2 text-center',
-              layout === 'tiles' &&
-                'justify-center sm:flex-col sm:justify-start sm:gap-1.5 sm:px-2 sm:text-center',
-              // En oscuro el borde marino casi no se separa del fondo, así que el elegido lleva además fondo y borde claro
-              layout === 'tiles' &&
-                'data-[state=checked]:bg-primary-soft dark:data-[state=checked]:border-primary-ink',
-              'data-[state=checked]:border-primary data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted',
+              'data-[disabled]:cursor-not-allowed',
             )}
           >
             <span
@@ -94,14 +94,22 @@ export function RadioCards<T extends string>({
                 aria-hidden
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 text-fg-muted [&_svg:not([data-mark])]:size-5',
-                  layout === 'tiles' && 'h-6',
+                  // El elegido va en marino con su marca en blanco. En oscuro lleva además una orilla clara
+                  layout === 'tiles' &&
+                    'h-[2.875rem] w-full justify-center rounded-full border-2 border-transparent bg-line transition-colors group-hover:border-line-strong group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary dark:group-data-[state=checked]:border-primary-ink [&_svg]:text-fg group-data-[state=checked]:[&_svg]:text-primary-fg',
                 )}
               >
                 {option.icon}
               </span>
             ) : null}
             <span className="flex flex-col">
-              <span className={cn('font-medium', layout !== 'stack' && 'text-sm leading-tight')}>
+              <span
+                className={cn(
+                  'font-medium',
+                  layout === 'row' && 'text-sm leading-tight',
+                  layout === 'tiles' && 'text-[0.6875rem] leading-tight',
+                )}
+              >
                 {option.label}
               </span>
               {option.description ? (

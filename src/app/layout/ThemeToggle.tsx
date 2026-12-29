@@ -29,7 +29,8 @@ function useSystemPrefersDark(): boolean {
 
 /**
  * slate es la barra pizarra del ENARM y light la barra clara de pregrado. Con caption el botón lleva su texto a la
- * vista debajo del icono, como en las pantallas de entrada, y ese texto es su nombre
+ * vista a un lado del icono, dentro de un marco redondo, como en el menú lateral y en las pantallas de entrada, y ese
+ * texto es su nombre
  */
 export function ThemeToggle({
   tone = 'slate',
@@ -60,10 +61,16 @@ export function ThemeToggle({
         onClick={() => {
           setTheme(next);
         }}
-        className="group flex flex-col items-center gap-[0.8625rem] rounded-lg text-[0.8125rem] leading-[1.4] text-fg"
+        title={next === 'dark' ? caption.toDark : caption.toLight}
+        data-theme-pill
+        className="group flex h-10 w-full items-center gap-3 overflow-hidden rounded-full border border-line bg-surface pr-4 pl-1 text-left text-[0.8125rem] font-bold text-topbar-fg hover:bg-muted"
       >
-        <span className={`${dot} group-hover:bg-line`}>{icon}</span>
-        {next === 'dark' ? caption.toDark : caption.toLight}
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-line text-topbar-fg [&_svg]:size-[1.125rem]">
+          {icon}
+        </span>
+        <span data-side-text className="whitespace-nowrap">
+          {next === 'dark' ? caption.toDark : caption.toLight}
+        </span>
       </button>
     );
   }

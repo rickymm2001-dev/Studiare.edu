@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// El menú lateral de pregrado en computadora. Toma el lugar de la barra de arriba, junta todo lo que ella tenía, se abate
-// y lo recuerda, y dentro de un panel lleva también sus apartados. jsdom no aplica los estilos, así que lo que se esconde
+// El menú lateral de pregrado en computadora y, junto a él, la barra del título con el perfil. Toman el lugar de la barra
+// de arriba. El menú se abate y lo recuerda, y dentro de un panel lleva también sus apartados. jsdom no aplica los estilos, así que lo que se esconde
 // al abatir se revisa por su marca y por sus nombres
 import 'fake-indexeddb/auto';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
@@ -23,11 +23,14 @@ import { t } from '@/i18n/es-MX';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { legalText } from '@/i18n/legal';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { navForRole } from '../navigation';
 import { PREFERENCES_STORAGE_KEY, readStoredPreferences, usePreferences } from '../preferences';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
+import { ViewBar } from './ViewBar';
+import { ViewBarSlotContext } from './viewBarSlot';
 import { NAV_ID } from './BottomNav';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -50,20 +53,24 @@ const GROUPS: readonly PanelGroup[] = [
 
 function Shell({ role, panel }: { role: Role; panel: boolean }) {
   const [node, setNode] = useState<HTMLElement | null>(null);
+  const [barNode, setBarNode] = useState<HTMLElement | null>(null);
   const collapsed = usePreferences((state) => state.navCollapsed);
   return (
     <>
-      <SideNav nav={navOf(role)} home="/" user={user} slotRef={setNode} />
+      <SideNav nav={navOf(role)} home="/" slotRef={setNode} />
       <main>
+        <ViewBar nav={navOf(role)} user={user} slotRef={setBarNode} />
         <SideNavSlotContext value={{ node, collapsed }}>
-          {panel ? (
-            <PanelFrame
-              base="/panel"
-              label="Menú del panel"
-              groups={GROUPS}
-              pending={{ ventas: 3 }}
-            />
-          ) : null}
+          <ViewBarSlotContext value={{ node: barNode }}>
+            {panel ? (
+              <PanelFrame
+                base="/panel"
+                label="Menú del panel"
+                groups={GROUPS}
+                pending={{ ventas: 3 }}
+              />
+            ) : null}
+          </ViewBarSlotContext>
         </SideNavSlotContext>
       </main>
     </>
@@ -103,7 +110,7 @@ afterEach(() => {
 });
 
 describe('SideNav', () => {
-  it('lleva el logotipo, el buscador, las secciones, el tema y Cuenta, y marca la abierta', () => {
+  it('lleva el logotipo, las secciones con Progreso y Calendario, el buscador y el tema, y marca la abierta', () => {
     show('/cursos/anatomia');
     // Una imagen por tema. jsdom no esconde la otra
     expect(side().querySelector('[data-side-mark] img')).toHaveAttribute('alt', t.app.logoAlt);
@@ -114,11 +121,18 @@ describe('SideNav', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent.trim()),
-    ).toEqual([t.navItems.home, shellNavText.nav.catalog, 'Mis cursos', shellNavText.nav.study]);
+    ).toEqual([
+      t.navItems.home,
+      shellNavText.nav.catalog,
+      'Mis cursos',
+      shellNavText.nav.study,
+      t.navItems.progress,
+      t.navItems.calendar,
+    ]);
     const here = within(nav).getByRole('link', { name: shellNavText.nav.catalog });
     expect(here).toHaveAttribute('aria-current', 'page');
-    // Tinte suave con texto marino, no la píldora marino de antes
-    expect(here).toHaveClass('bg-primary-soft', 'text-topbar-fg');
+    // Una píldora gris azulada con texto marino (lámina 4)
+    expect(here).toHaveClass('bg-line', 'rounded-full', 'text-topbar-fg');
     expect(here).not.toHaveClass('bg-primary');
     expect(within(nav).getByRole('link', { name: t.navItems.home })).not.toHaveAttribute(
       'aria-current',
@@ -127,8 +141,11 @@ describe('SideNav', () => {
       'data-tour',
       'nav-home',
     );
-    expect(screen.getByRole('button', { name: t.theme.toDark })).toBeVisible();
-    expect(screen.getByRole('button', { name: shellNavText.account.title })).toBeVisible();
+    expect(within(side()).getByRole('button', { name: shellNavText.side.toDark })).toBeVisible();
+    // Cuenta ya no va en el menú, va en la barra del título con el nombre a la vista
+    const account = screen.getByRole('button', { name: shellNavText.account.title });
+    expect(side()).not.toContainElement(account);
+    expect(account).toHaveTextContent('Mariana Lopez');
   });
 
   it('se abate a solo iconos con su nombre, lo guarda y se vuelve a abrir', async () => {
@@ -170,20 +187,33 @@ describe('SideNav', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('Cuenta abre hacia arriba con las secciones del rol', async () => {
+  it('Cuenta abre desde la barra con las secciones del rol y los textos legales, sin repetir el menú', async () => {
     const person = userEvent.setup();
     show('/', { role: 'admin' });
     await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
     const menu = screen.getByRole('navigation', { name: shellNavText.account.title });
     for (const [name, path] of [
-      [t.navItems.progress, SCREENS.progress.path],
       [t.navItems.settings, SCREENS.settings.path],
       [panelsNav.admin.nav, panelsNav.paths.admin],
       [panelsNav.instructor.nav, panelsNav.paths.instructor],
     ] as const) {
       expect(within(menu).getByRole('link', { name })).toHaveAttribute('href', path);
     }
-    expect(menu.closest('[data-account-panel]')).toHaveClass('bottom-full');
+    for (const name of [t.navItems.progress, t.navItems.calendar, 'Mis compras']) {
+      expect(within(menu).queryByRole('link', { name })).toBeNull();
+    }
+    const legal = screen.getByRole('navigation', { name: shellNavText.account.legal });
+    expect(
+      within(legal)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      [legalText.links.privacy, SCREENS.privacyNotice.path],
+      [legalText.links.terms, SCREENS.terms.path],
+      [shellNavText.footer.refunds, '/devoluciones'],
+      [shellNavText.footer.contact, '/ayuda#contacto'],
+    ]);
+    expect(menu.closest('[data-account-panel]')).toHaveClass('top-full');
     expect(screen.getByRole('button', { name: t.accounts.access.signOut })).toBeVisible();
   });
 
@@ -216,14 +246,26 @@ describe.runIf(isPregradoBuild())('AppShell con menú lateral', () => {
     app = undefined;
   });
 
-  it('en computadora, con sesión, no hay barra de arriba ni dock', async () => {
+  it('en computadora, con sesión, el título va en su barra junto al perfil, y no hay barra de arriba, dock ni pie', async () => {
     app = await renderApp(SCREENS.progress.path);
-    expect(await screen.findByRole('heading', { level: 1, name: t.progress.title })).toBeVisible();
+    const title = await screen.findByRole('heading', { level: 1, name: t.progress.title });
+    expect(title).toBeVisible();
+    expect(title.closest('[data-view-title]')).not.toBeNull();
+    expect(title.closest('main')).toHaveAttribute('id', 'contenido');
+    expect(title.closest('[data-tour-screen]')).toHaveAttribute('data-tour-screen', 'progress');
+    // La explicación se queda en el contenido
+    expect(document.querySelector('[data-view-bar] .screen-lead')).toBeNull();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: shellNavText.account.title })).toBeVisible();
     });
     expect(screen.getAllByRole('navigation', { name: t.nav.label })).toHaveLength(1);
     expect(screen.getAllByRole('searchbox', { name: t.nav.search })).toHaveLength(1);
+    expect(
+      document
+        .querySelector('[data-view-bar]')
+        ?.contains(screen.getByRole('button', { name: shellNavText.account.title })),
+    ).toBe(true);
+    expect(screen.queryByRole('contentinfo')).toBeNull();
     expect(document.getElementById(NAV_ID)).toBeNull();
     expect(document.querySelector('.glass.sticky.top-0')).toBeNull();
     expect(side()).toBeVisible();

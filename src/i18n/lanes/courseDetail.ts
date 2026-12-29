@@ -7,15 +7,7 @@ export const courseDetailLaneText = {
   /** El enlace de arriba de la ficha, en lugar de las migas */
   backToStore: 'Volver a la tienda',
   loading: 'Cargando el curso',
-  prices: {
-    label: 'Precios del curso',
-    perLesson: 'Por clase',
-    perLessonFrom: 'Por clase, desde',
-    perUnit: 'Por unidad',
-    perUnitFrom: 'Por unidad, desde',
-    perCourse: 'Por curso',
-  },
-  /** El renglón bajo el título. Cuántas unidades y clases trae el curso y cuánto video suman */
+  /** El renglón bajo Unidades y clases. Cuántas unidades y clases trae el curso y cuánto video suman */
   facts: {
     video: (duration: string) => `${duration} de video`,
     /** Cuando a alguna clase le falta su duración, el total solo suma las demás y lo dice */
@@ -46,13 +38,8 @@ export const courseDetailLaneText = {
     title: 'Unidades y clases',
     empty: 'Este curso todavía no tiene unidades publicadas.',
     unitEmpty: 'Esta unidad todavía no tiene clases publicadas.',
-    /** La línea sobre la lista. Las unidades nacen cerradas */
-    note: 'Abre cada unidad para ver las clases que incluye.',
-    /** La pista de cada unidad, según se use ratón o pantalla táctil */
-    showHint: { click: 'Haz clic para ver las clases', touch: 'Toca para ver las clases' },
-    hideHint: { click: 'Haz clic para ocultar las clases', touch: 'Toca para ocultar las clases' },
-    buyCourse: 'Comprar curso completo',
-    buyCourseLabel: (course: string) => `Comprar curso completo, ${course}, agregar al carrito`,
+    buyCourse: 'Agregar curso completo',
+    buyCourseLabel: (course: string) => `Agregar curso completo, ${course}, al carrito`,
     addUnit: 'Agregar unidad',
     addUnitLabel: (unit: string) => `Agregar unidad ${unit} al carrito`,
     addLesson: 'Agregar clase',
@@ -60,7 +47,7 @@ export const courseDetailLaneText = {
     inCart: 'En tu carrito',
     /** Quitar va junto al aviso, para no tener que ir al carrito. El nombre accesible sale de cart.removeLabel */
     remove: 'Quitar',
-    /** En el teléfono Comprar curso completo va también bajo los precios. Esto dice cuando ya está en el carrito */
+    /** En el teléfono Agregar curso completo va también bajo la descripción. Esto dice cuando ya está en el carrito */
     courseInCart: 'El curso completo ya está en tu carrito',
     openLesson: 'Abrir clase',
     openLessonLabel: (lesson: string) => `Abrir clase ${lesson}`,
@@ -80,7 +67,6 @@ export const courseDetailLaneText = {
         : `Agregaste ${title} a tu carrito. Quitamos ${String(removed)} productos que ya incluye.`,
   },
   cart: {
-    banner: '¡Impulsa tu aprendizaje!',
     title: 'Tu carrito',
     columns: { item: 'En tu carrito', quantity: 'Cant.', amount: 'Importe' },
     kinds: { lesson: 'clases', unit: 'unidades', course: 'curso' },
@@ -92,7 +78,7 @@ export const courseDetailLaneText = {
     unknownAmount: 'Se calcula al pagar',
     total: 'Total',
     taxes: 'Impuestos incluidos',
-    empty: 'Tu carrito está vacío. Agrega una clase, una unidad o el curso completo.',
+    empty: 'Tu carrito está vacío.',
     benefitsLabel: 'Con tu compra',
     /** El título de los beneficios, como en la lámina 3 del 16 de diciembre de 2026 */
     includesTitle: 'Incluye:',

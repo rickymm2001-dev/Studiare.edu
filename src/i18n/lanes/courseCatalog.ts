@@ -3,20 +3,13 @@
 // Español de México con trato de tú. Ningún precio ni porcentaje va escrito aquí. Los precios salen de product_prices
 // por la vitrina y el descuento del registro anticipado llega del servidor
 export const courseCatalogLaneText = {
-  title: 'Cursos',
-  lead: 'Cada curso incluye clases en video y cuestionario para dominar el tema',
-  /**
-   * Renglón bajo el texto. Cada uno lleva su icono, el candado y el rayo. No dice inmediato, porque con OXXO o SPEI el
-   * acceso llega hasta que el pago se confirma (pendiente del sí de Ricardo a esta frase)
-   */
-  perkSecure: 'Pago seguro',
-  perkInstant: 'Acceso en cuanto se confirma tu pago',
+  title: 'Tienda',
+  /** De la lámina 4 del 28 de diciembre de 2026, tal cual la escribió Ricardo */
+  lead: 'Elige exactamente los cursos o clases que necesitas, paga de forma protegida y sin suscripciones, y desbloquea tu acceso al instante para ponerte a estudiar desde el primer minuto.',
   /** Títulos de las dos zonas, solo para el lector de pantalla */
   treeTitle: 'Temario de los cursos',
   listTitle: 'Cursos disponibles',
   tree: {
-    /** La nota bajo la lista de cursos (lámina 2 del 16 de diciembre de 2026) */
-    hint: 'Da clic en el curso para conocer sus unidades y clases.',
     seeUnits: 'Ver todas las unidades',
     unitCount: (n: number) => `(${String(n)})`,
     lessonCount: (n: number) => (n === 1 ? '(1 clase)' : `(${String(n)} clases)`),
@@ -35,8 +28,6 @@ export const courseCatalogLaneText = {
     units: (n: number) => (n === 1 ? '1 unidad' : `${String(n)} unidades`),
     lessons: (n: number) => (n === 1 ? '1 clase' : `${String(n)} clases`),
     quizzes: (n: number) => (n === 1 ? '1 evaluación' : `${String(n)} evaluaciones`),
-    included:
-      'Incluido por tiempo limitado: elige cualquier clase o curso y estudia con apuntes integrados y repetición espaciada sin costo adicional.',
     perLesson: 'Por clase',
     perLessonFrom: 'Por clase, desde',
     perUnitFrom: 'Por unidad, desde',
@@ -60,6 +51,4 @@ export const courseCatalogLaneText = {
     description:
       'Cursos de ciencias básicas de medicina en Studiare. Ve el temario y el precio de cada clase, unidad y curso completo, sin crear cuenta.',
   },
-  noResultsBody: 'Prueba con otra palabra o borra la búsqueda para ver todos los cursos.',
-  clearSearch: 'Borrar la búsqueda',
 } as const;

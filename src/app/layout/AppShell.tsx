@@ -50,6 +50,8 @@ import { HeaderStats } from './HeaderStats';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
+import { ViewBar } from './ViewBar';
+import { ViewBarSlotContext } from './viewBarSlot';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
 // no llega, como sin red antes de que el service worker lo guarde, no se ve, pero la pantalla sigue
@@ -133,7 +135,8 @@ export function AppShell() {
   const opening = session.status === 'loading' && sessionUserId !== null;
   const guestCatalog =
     light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready' && !opening;
-  // En pregrado y en computadora, con sesión, no hay barra de arriba. Todo va en el menú lateral, el mismo para cada rol.
+  // En pregrado y en computadora, con sesión, no hay barra de arriba de lado a lado. Van el menú lateral, el mismo para
+  // cada rol, y junto a él la barra del título de la vista (ViewBar).
   // El teléfono, las pantallas de entrada, la portada y quien no ha entrado siguen con su barra, y el ENARM con la suya
   const wide = useMediaQuery(DESKTOP_QUERY);
   const signedIn = session.status === 'ready' || session.status === 'demo-empty' || opening;
@@ -144,10 +147,13 @@ export function AppShell() {
     () => (side ? { node: slotNode, collapsed: navCollapsed } : null),
     [side, slotNode, navCollapsed],
   );
+  const [barNode, setBarNode] = useState<HTMLElement | null>(null);
+  const viewBar = useMemo(() => (side ? { node: barNode } : null), [side, barNode]);
   // El pie con la Ayuda y los textos legales. Solo en pregrado y solo donde hay barra de la app, también la del visitante
   // en el catálogo, el carrito, el blog y el perfil del instructor. La portada trae su propio pie y las pantallas de
-  // entrada y las que van sin navegación no llevan ninguno
-  const footer = light && (!bare || guestCatalog) && !landing && !entry;
+  // entrada y las que van sin navegación no llevan ninguno. Junto al menú lateral tampoco va, porque esos enlaces se abren
+  // desde el perfil (lámina 4)
+  const footer = light && (!bare || guestCatalog) && !landing && !entry && !side;
   // Cuando la primera copia de banderas del servidor llega a este navegador, la pantalla abierta se vuelve a montar con
   // ellas, sin aviso ni recarga. Leerla aquí también vuelve a pintar el marco, que lee sus propias banderas
   const screensRevision = useConfigUpdate((store) => store.screensRevision);
@@ -175,21 +181,7 @@ export function AppShell() {
         {t.app.skipToContent}
       </a>
 
-      {side ? (
-        <SideNav
-          nav={nav}
-          home={HOME_BY_ROLE[role]}
-          user={session.status === 'ready' ? session.user : null}
-          slotRef={setSlotNode}
-          extra={
-            session.status === 'ready' ? (
-              <Suspense fallback={null}>
-                <PomodoroPill userId={session.user.id} light />
-              </Suspense>
-            ) : null
-          }
-        />
-      ) : null}
+      {side ? <SideNav nav={nav} home={HOME_BY_ROLE[role]} slotRef={setSlotNode} /> : null}
 
       {/* La barra pizarra de la portada, por dentro (D-150). El logo blanco, el buscador que lleva a
           Buscar tarjetas, las secciones en línea con Más, la racha y el chip del alumno. En el
@@ -310,7 +302,7 @@ export function AppShell() {
       )}
 
       {/* Junto al menú lateral, lo demás es una columna. Sin él esta caja no existe para el diseño */}
-      <div className={side ? 'min-w-0 flex-1' : 'contents'}>
+      <div className={side ? 'flex min-w-0 flex-1 flex-col' : 'contents'}>
         {/* Un solo aviso global en una línea delgada (4.1 del plan, D-121). Con el banco de
           demostración dice Versión de demostración y se va con el banco real. Con la base de
           demostración dice además Datos simulados para toda la pantalla (D-078), en la misma línea
@@ -405,6 +397,7 @@ export function AppShell() {
         <div
           className={cn(
             'group/page',
+            side && 'flex flex-1 flex-col',
             footer &&
               !guestCatalog &&
               'pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0',
@@ -414,27 +407,57 @@ export function AppShell() {
             id="contenido"
             tabIndex={-1}
             className={
-              landing || entry
-                ? 'flex w-full flex-col outline-none'
+              landing || entry || side
+                ? // Junto al menú lateral los márgenes los pone la caja de abajo, para que la barra del título llegue de lado
+                  // a lado
+                  cn('flex w-full flex-col outline-none', side && 'flex-1')
                 : guestCatalog
                   ? 'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-10 outline-none lg:px-8 lg:pt-8'
                   : bare
                     ? `mx-auto flex ${pathname === screenPath('onboarding') ? 'max-w-content' : 'max-w-5xl'} flex-col gap-4 px-4 pt-6 pb-10 outline-none`
                     : footer
-                      ? // Los paneles de administración y del instructor llevan su menú pegado a la orilla izquierda, así que
-                        // ocupan todo el ancho y ponen sus propios márgenes (PanelFrame)
+                      ? // Los paneles ocupan todo el ancho y ponen sus propios márgenes (PanelFrame)
                         'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-6 outline-none has-data-panel-frame:max-w-none has-data-panel-frame:p-0 lg:px-8 lg:pt-8 lg:pb-10'
                       : // Los márgenes de la portada, 1280 px de ancho con 32 px a los lados (D-150)
                         'mx-auto flex w-full max-w-content flex-col gap-6 px-5 pt-6 pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1.5rem)] outline-none lg:px-8 lg:pt-8 lg:pb-10'
             }
           >
             {/* Segundo factor del equipo y registro de Google por completar (B9) */}
+            {side ? (
+              <ViewBar
+                nav={nav}
+                user={session.status === 'ready' ? session.user : null}
+                slotRef={setBarNode}
+                extra={
+                  session.status === 'ready' ? (
+                    <Suspense fallback={null}>
+                      <PomodoroPill userId={session.user.id} light />
+                    </Suspense>
+                  ) : null
+                }
+              />
+            ) : null}
+            {/* La caja está siempre, aunque sin menú lateral no exista para el diseño. Así, al cambiar el ancho de la
+                ventana la pantalla no se vuelve a montar ni pierde lo que se estaba escribiendo */}
             <SideNavSlotContext value={slot}>
-              <AccessGate>
-                <Outlet key={outletRevision} />
-              </AccessGate>
+              <ViewBarSlotContext value={viewBar}>
+                <div
+                  className={
+                    side
+                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame)
+                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0'
+                      : 'contents'
+                  }
+                >
+                  <AccessGate>
+                    <Outlet key={outletRevision} />
+                  </AccessGate>
+                </div>
+              </ViewBarSlotContext>
             </SideNavSlotContext>
           </main>
+          {/* La franja que cierra la vista abajo, a la altura de la marino del menú */}
+          {side ? <div aria-hidden className="h-2 shrink-0 bg-view-end print:hidden" /> : null}
           {footer ? (
             // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
             <div className="group-has-data-panel-frame/page:hidden">

@@ -381,7 +381,7 @@ test.describe('carrito de pregrado', () => {
     await page.goto('/carrito');
     const panel = page.getByRole('heading', { name: detail.cart.title, level: 2 });
     await expect(panel).toBeVisible();
-    await expect(page.getByText(detail.cart.banner)).toBeVisible();
+    await expect(page.getByText(cart.pay.refundNote)).toBeVisible();
     await expect(page.getByRole('region', { name: cart.savings.label })).toHaveCount(0);
     await page.getByLabel(cart.coupon.label).fill('PRUEBA10');
     await page.getByRole('button', { name: cart.coupon.apply }).click();

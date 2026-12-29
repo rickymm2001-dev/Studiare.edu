@@ -8,10 +8,11 @@
 // inventado (4.3). En modo enfoque (respuesta 82, B7) no van las misiones de hoy ni el reto de
 // Party, como pide 4.12, y la columna lateral se queda solo con el plan.
 import { ChartColumn, ChevronRight, CreditCard, Layers, Plus } from 'lucide-react';
-import { useId, useMemo, type ReactNode } from 'react';
+import { useContext, useId, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useFocusMode } from '@/app/focusMode';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
+import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { screenPath } from '@/app/screens';
 import { useSession } from '@/app/session';
 import { useDataApi } from '@/data/context';
@@ -108,6 +109,7 @@ export function HomeScreen() {
 }
 
 function Dashboard({ session }: { session: ReadySession }) {
+  const inViewBar = useContext(ViewBarSlotContext) !== null;
   const api = useDataApi();
   const { user, settings } = session;
   const events = useUserEvents(user.id);
@@ -233,17 +235,22 @@ function Dashboard({ session }: { session: ReadySession }) {
       <ScreenHeader
         title={text.welcome(user.alias, account?.sex ?? null)}
         documentTitle={t.screens.home.title}
+        // En la barra del título, en computadora, van solo el saludo y Personalizar (lámina 10 del 28 de diciembre)
         description={
-          pregrado
-            ? landingLaneText.home.lead(dueToday)
-            : text.lead(snapshot.dueCards, questionsTarget)
+          inViewBar
+            ? undefined
+            : pregrado
+              ? landingLaneText.home.lead(dueToday)
+              : text.lead(snapshot.dueCards, questionsTarget)
         }
         actions={
           <>
             {/* En el teléfono la fecha y Personalizar no caben arriba del tablero y se quedan en la computadora */}
-            <span className={pregrado ? 'hidden sm:contents' : 'contents'}>
-              <DatePill today={snapshot.today} />
-            </span>
+            {inViewBar ? null : (
+              <span className={pregrado ? 'hidden sm:contents' : 'contents'}>
+                <DatePill today={snapshot.today} />
+              </span>
+            )}
             {pregrado ? null : (
               <Button asChild>
                 <Link to={screenPath('review')}>{text.startReviews}</Link>

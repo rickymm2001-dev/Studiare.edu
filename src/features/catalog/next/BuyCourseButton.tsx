@@ -1,4 +1,4 @@
-// Comprar curso completo, a la mano bajo los precios de la ficha en el teléfono. En computadora la caja Tu carrito y el
+// Agregar curso completo con su precio, a la mano bajo la descripción de la ficha en el teléfono. En computadora la caja Tu carrito y el
 // enlace de Unidades y clases ya quedan a la vista, por eso la ficha solo lo monta en el teléfono, en lugar de ese enlace. Hace lo mismo que ese enlace, agrega el
 // curso al carrito y saca lo que el curso ya incluye. Con el curso en el carrito lo dice y deja quitarlo ahí mismo. Con
 // el curso ya suyo dice Ya lo tienes y lleva a Mis cursos
@@ -9,6 +9,7 @@ import type { StoreSubject } from '@/data/catalog/storeCatalog';
 import { CART_MAX_LINES, removeFromCart } from '@/data/commerce/cartStore';
 import { useCartIds } from '@/features/cart/useCart';
 import { MyCoursesLink } from '@/features/store/parts';
+import { t } from '@/i18n/es-MX';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
@@ -53,6 +54,7 @@ export function BuyCourseButton({
     );
   }
   if (state.kind !== 'add' && state.kind !== 'inCart') return null;
+  const price = index.get(state.productId.toLowerCase())?.priceMxn;
 
   return (
     <div data-buy-course="" className={cn('flex flex-col gap-1', className)}>
@@ -80,6 +82,7 @@ export function BuyCourseButton({
           }}
         >
           {text.buyCourse}
+          {price === undefined ? null : <span data-row-price="">· {t.billing.price(price)}</span>}
         </Button>
       ) : (
         <p className="m-0 flex min-h-11 flex-wrap items-center gap-x-3 text-sm font-semibold text-heading">

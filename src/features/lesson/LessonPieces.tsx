@@ -3,8 +3,10 @@
 // tres píldoras sueltas (Enfoque, clase anterior y clase siguiente), y lo que se ve sin acceso. El mensaje centrado,
 // la compra de la clase sola, el aviso de otro dispositivo y los dos botones para volver a la materia y al bloque
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
+import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { longDate } from '@/features/billing/planState';
 import { PurchasePanel } from '@/features/purchase/PurchasePanel';
@@ -75,45 +77,68 @@ export function LessonHeader({
   const position = page.syllabus.findIndex((entry) => entry.current) + 1;
   const screenKey = tourScreenOfPath(useLocation().pathname);
   const signedOut = useSignedOut();
+  const bar = useContext(ViewBarSlotContext);
+  const heading = (
+    <>
+      {page.isFreeSample ? (
+        <Badge variant="info" className="mb-0.5 self-start">
+          {store.sample}
+        </Badge>
+      ) : null}
+      {/* Con acceso el encabezado va limpio (lámina 11). Sin acceso dice en qué clase del curso estás */}
+      {!page.canWatch && position > 0 && page.syllabus.length > 1 ? (
+        <p className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
+          {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
+        </p>
+      ) : null}
+      {/* Un nombre con una palabra más ancha que el teléfono, como uno que viene de un archivo con guiones bajos,
+          se parte en vez de salirse de la pantalla */}
+      <h1 tabIndex={-1} className="screen-title wrap-anywhere outline-none">
+        {page.title}
+      </h1>
+    </>
+  );
+  const details = (
+    <>
+      {facts ? <p className="text-sm leading-tight text-fg-muted">{facts}</p> : null}
+      {/* Una clase de muestra se ve sin comprarla, y aquí se dice. Sin sesión dice también que hace falta la cuenta */}
+      {page.canWatch && !page.hasAccess ? (
+        <p className="text-sm leading-tight text-fg-muted">
+          {signedOut ? text.sampleNoticeSignedOut : text.sampleNotice}
+        </p>
+      ) : null}
+    </>
+  );
+  // Con la barra de la vista el título va en ella, y la duración y los controles se quedan en su renglón
+  const Row = bar ? 'div' : 'header';
   return (
-    <header
-      data-tour-screen={screenKey}
-      className={cn(
-        'animate-rise flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6',
-        className,
-      )}
-    >
-      <title>{t.app.documentTitle(page.title)}</title>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {page.isFreeSample ? (
-          <Badge variant="info" className="mb-0.5 self-start">
-            {store.sample}
-          </Badge>
-        ) : null}
-        {/* Con acceso el encabezado va limpio (lámina 11). Sin acceso dice en qué clase del curso estás */}
-        {!page.canWatch && position > 0 && page.syllabus.length > 1 ? (
-          <p className="text-xs font-semibold tracking-wide text-primary-ink uppercase">
-            {lessonLaneText.eyebrow(position, page.syllabus.length, page.blockTitle)}
-          </p>
-        ) : null}
-        {/* Un nombre con una palabra más ancha que el teléfono, como uno que viene de un archivo con guiones bajos,
-            se parte en vez de salirse de la pantalla */}
-        <h1 tabIndex={-1} className="screen-title wrap-anywhere outline-none">
-          {page.title}
-        </h1>
-        {facts ? <p className="text-sm leading-tight text-fg-muted">{facts}</p> : null}
-        {/* Una clase de muestra se ve sin comprarla, y aquí se dice. Sin sesión dice también que hace falta la cuenta */}
-        {page.canWatch && !page.hasAccess ? (
-          <p className="text-sm leading-tight text-fg-muted">
-            {signedOut ? text.sampleNoticeSignedOut : text.sampleNotice}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
-        {tools}
-        <LessonNav page={page} />
-      </div>
-    </header>
+    <>
+      {bar?.node
+        ? createPortal(
+            <header data-tour-screen={screenKey} className="animate-rise flex flex-col gap-1">
+              {heading}
+            </header>,
+            bar.node,
+          )
+        : null}
+      <Row
+        data-tour-screen={bar ? undefined : screenKey}
+        className={cn(
+          'animate-rise flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6',
+          className,
+        )}
+      >
+        <title>{t.app.documentTitle(page.title)}</title>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {bar ? null : heading}
+          {details}
+        </div>
+        <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
+          {tools}
+          <LessonNav page={page} />
+        </div>
+      </Row>
+    </>
   );
 }
 

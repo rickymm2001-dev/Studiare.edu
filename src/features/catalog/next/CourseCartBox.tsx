@@ -1,15 +1,15 @@
 // La caja Tu carrito de la ficha nueva de un curso (láminas 3 a 6 del PPT de vistas editado por Ricardo el 16 de
-// diciembre de 2026) y su barra fija del teléfono. Banda marino con el lema, la raya del cielo, la tabla de lo que hay en
+// diciembre de 2026 y otra vez el 28) y su barra fija del teléfono. Una tarjeta con la tabla de lo que hay en
 // el carrito agrupado por curso y tipo con los renglones Gratis del seguimiento, el mensaje del seguimiento, el total,
 // Incluye con los beneficios, el botón Ir a pagar y la nota de devolución. Vacía no lleva total. El carrito guarda ids
 // en este dispositivo y los importes se calculan con los precios del catálogo ya cargado. Son informativos, el total
 // definitivo, con cupón y lo que el servidor rechace, sale en /carrito. Aquí no se cobra ni se elige la forma de pago
 import { Link } from 'react-router';
-import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { CART_MAX_LINES } from '@/data/commerce/cartStore';
 import {
   CartIncludes,
   CartPanel,
+  CartRefundNote,
   CartSupportMessages,
   CartTable,
   CartTotal,
@@ -46,7 +46,7 @@ export function CourseCartBox({
     <aside aria-labelledby="tu-carrito" data-course-cart="" className={cn('min-w-0', className)}>
       <CartPanel headingId="tu-carrito">
         {empty ? (
-          <p data-cart-empty="" className={cn('m-0 mt-[18.4px] text-fg', cartTableText)}>
+          <p data-cart-empty="" className={cn('m-0 mt-4 text-fg', cartTableText)}>
             {text.empty}
           </p>
         ) : (
@@ -70,7 +70,7 @@ export function CourseCartBox({
 
         <CartIncludes className="mt-[18px]" />
 
-        <div className="mt-[27.6px] flex flex-col">
+        <div className="mt-5 flex flex-col">
           {empty ? (
             <Button type="button" disabled>
               {text.pay}
@@ -82,12 +82,7 @@ export function CourseCartBox({
           )}
         </div>
 
-        <p className="m-0 mx-auto mt-[14px] max-w-[280.1px] text-center text-xs leading-[0.9375rem] text-fg-muted">
-          {cartLaneText.pay.refundNote}{' '}
-          <Link to={LEGAL_REFUNDS_PATH} className="rounded-sm underline underline-offset-2">
-            {cartLaneText.pay.refundLink}
-          </Link>
-        </p>
+        <CartRefundNote className="mt-4" />
       </CartPanel>
     </aside>
   );

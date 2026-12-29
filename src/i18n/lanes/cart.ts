@@ -22,7 +22,10 @@ export const cartLaneText = {
   },
   screen: {
     title: 'Tu carrito',
-    description: 'Revisa lo que llevas, aplica un cupón y paga todo en una sola compra.',
+    /** De la lámina 8 del 28 de diciembre de 2026, tal cual lo escribió Ricardo */
+    introTitle: 'Estás a un paso de empezar a estudiar',
+    intro:
+      'Tu compra es un pago único, 100 % seguro y sin suscripciones ni cargos ocultos. En cuanto confirmes tu pedido, tus cursos se activarán al instante en tu cuenta.',
     linesLabel: 'Productos en tu carrito',
     summaryLabel: 'Resumen de tu compra',
     loading: 'Calculando tu total',
@@ -68,7 +71,7 @@ export const cartLaneText = {
   },
   coupon: {
     label: 'Cupón de descuento',
-    hint: 'Si tienes un código, escríbelo aquí.',
+    placeholder: 'Agregar cupón',
     apply: 'Aplicar',
     applying: 'Revisando el cupón',
     remove: 'Quitar cupón',
@@ -124,7 +127,7 @@ export const cartLaneText = {
       `Calculado con el precio normal de las clases que llevas, ${amount} en promedio.`,
   },
   pay: {
-    methodsLabel: 'Cómo quieres pagar',
+    methodsLabel: 'Elige tu método de pago',
     oxxoOver: (max: string) => `OXXO acepta hasta ${max} por compra y tu total lo pasa.`,
     submit: 'Ir a pagar',
     submitting: 'Preparando tu pago',
@@ -137,8 +140,6 @@ export const cartLaneText = {
     refundNote:
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',
-    accountNote:
-      'El acceso queda en la cuenta con la que pagas. Si la compra es para otra persona, entra con la suya.',
     totalChanged: (total: string, button: string) =>
       `El total cambió a ${total}. Revísalo y vuelve a pulsar ${button}.`,
     failures: {

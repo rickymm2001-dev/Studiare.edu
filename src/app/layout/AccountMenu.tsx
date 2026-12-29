@@ -1,9 +1,9 @@
 // Menú de Cuenta de pregrado (replanteo). En computadora es un botón con la foto o las iniciales a la
-// derecha de la barra que abre un panel de navegación propio (sin librería, para cuidar el peso del arranque), con el nombre y el correo, Progreso, Calendario,
-// Invitar, Configuración, las secciones de rol y Cerrar sesión. En el teléfono el mismo contenido va en la
+// derecha de la barra que abre un panel de navegación propio (sin librería, para cuidar el peso del arranque), con el nombre y el correo,
+// Invitar, Configuración, Ayuda, las secciones de rol, los textos legales y Cerrar sesión. En el teléfono el mismo contenido va en la
 // hoja de abajo (MoreSheet) con el resumen y el cierre de sesión de aquí. Es ligero. Cerrar sesión usa la
 // acción de las preferencias, que baja la nube con un import dinámico.
-import { ChevronDown, ChevronUp, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { User } from '@/data/schemas/people';
@@ -14,6 +14,8 @@ import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Avatar } from '@/ui/components/avatar';
 import { cn } from '@/ui/cn';
 import { accountSections, isAccountActive, isNavItemActive, type RoleNav } from '../navigation';
+import { LEGAL_REFUNDS_PATH } from '../routes/legal';
+import { screenPath } from '../screens';
 import { useSignOut } from '../signOut';
 
 /** El nombre y, si hay uno distinto, el correo del alumno */
@@ -54,24 +56,32 @@ export function AccountSignOutButton({ className }: { className?: string }) {
 const itemClass =
   'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-sm font-medium text-fg hover:bg-muted';
 
+// Los textos legales. En computadora ya no van al pie de cada vista, se abren desde el perfil (nota de Ricardo en la
+// lámina 4). El teléfono y quien no ha entrado conservan el pie (AppFooter)
+const LEGAL_LINKS: readonly { to: string; label: string }[] = [
+  { to: screenPath('privacyNotice'), label: shellNavText.footer.privacy },
+  { to: screenPath('terms'), label: shellNavText.footer.terms },
+  { to: LEGAL_REFUNDS_PATH, label: shellNavText.footer.refunds },
+  { to: shellNavText.paths.helpContact, label: shellNavText.footer.contact },
+];
+
 /**
- * bar es la barra de arriba, donde el panel cuelga del botón. side es el pie del menú lateral, con el nombre a la vista y
- * el panel hacia arriba, encima del contenido si el menú está abatido
+ * Con named va en la barra del título de computadora, junto al menú lateral. Lleva el nombre a la vista y los textos
+ * legales, y no repite lo que ya está en el menú. Sin él va en la barra de arriba del teléfono y la tableta
  */
 export function AccountMenu({
   nav,
   user,
-  placement = 'bar',
+  named = false,
 }: {
   nav: RoleNav;
   user: User;
-  placement?: 'bar' | 'side';
+  named?: boolean;
 }) {
-  const side = placement === 'side';
   const { pathname } = useLocation();
   const signOut = useSignOut();
-  const sections = accountSections(nav);
-  const active = isAccountActive(nav, pathname);
+  const sections = accountSections(nav, named);
+  const active = isAccountActive(nav, pathname, named);
   const text = shellNavText.account;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,7 +114,7 @@ export function AccountMenu({
   };
 
   return (
-    <div ref={rootRef} className={cn('relative shrink-0', side && 'w-full')}>
+    <div ref={rootRef} className="relative shrink-0">
       <button
         ref={buttonRef}
         type="button"
@@ -116,35 +126,23 @@ export function AccountMenu({
         onClick={() => {
           setOpen((value) => !value);
         }}
-        title={side ? text.title : undefined}
         className={cn(
-          'flex shrink-0 items-center text-topbar-fg hover:bg-muted',
-          side
-            ? 'min-h-touch w-full gap-2.5 overflow-hidden rounded-md px-[0.46rem]'
-            : 'min-h-10 gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2 pl-0.5',
-          active && (side ? 'bg-primary-soft' : 'border-topbar-fg'),
+          'flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2 pl-0.5 text-topbar-fg hover:bg-muted',
+          named && 'gap-2.5 pr-3 pl-1',
+          active && 'border-topbar-fg',
         )}
       >
         <AccountAvatar user={user} />
-        {side ? (
-          <span data-side-text className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-left text-sm font-semibold">
-              {user.alias}
-            </span>
-            <ChevronUp aria-hidden className="size-4 shrink-0" />
-          </span>
-        ) : (
-          <ChevronDown aria-hidden className="size-4 shrink-0" />
-        )}
+        {named ? (
+          <span className="max-w-40 truncate text-[0.8125rem] font-bold">{user.alias}</span>
+        ) : null}
+        <ChevronDown aria-hidden className={cn('size-4 shrink-0', open && 'rotate-180')} />
       </button>
       {open ? (
         <div
           id={panelId}
           data-account-panel
-          className={cn(
-            'animate-rise absolute z-50 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-raised',
-            side ? 'bottom-full left-0 mb-2' : 'top-full right-0 mt-2',
-          )}
+          className="animate-rise absolute top-full right-0 z-50 mt-2 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-raised"
         >
           <div className="px-3 py-2">
             <span className="sr-only">{text.signedInAs}. </span>
@@ -174,6 +172,21 @@ export function AccountMenu({
               </div>
             ))}
           </nav>
+          {named ? (
+            <nav aria-label={text.legal} className="flex flex-col">
+              <div aria-hidden className="my-1 h-px bg-line" />
+              {LEGAL_LINKS.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  onClick={close}
+                  className="flex min-h-9 items-center rounded-md px-3 text-[0.8125rem] text-fg-muted hover:bg-muted hover:text-fg"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           <div aria-hidden className="my-1 h-px bg-line" />
           <button
             type="button"

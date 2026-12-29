@@ -1,10 +1,10 @@
 // Ficha nueva de un curso (/cursos/:materia), rediseño de Ricardo del 14 de diciembre de 2026, láminas 20 y 23. Un curso
-// es la materia completa. Migas, título con su descripción y sus dos precios, las pestañas Temario e Instructor (y
+// es la materia completa. Título con su descripción, las pestañas Temario e Instructor (y
 // Reseñas, cada una con su bandera) y a la derecha la caja Tu carrito. Ya no hay compra directa con forma de pago,
 // todo pasa por el carrito y se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con
 // la caja debajo del temario y una barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute).
-// Las medidas en px son las de la lámina a 1280 px de ancho, y los precios salen todos del catálogo
-import { Sparkles } from 'lucide-react';
+// Los precios salen todos del catálogo. Desde la lámina 4 del 28 de diciembre de 2026 los precios grandes ya no van en la
+// cabecera, cada uno va junto a su enlace para agregar, así que se ven antes de comprar
 import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -61,9 +61,9 @@ const text = courseDetailLaneText;
 const NO_ACCESS: readonly AccessEntry[] = [];
 const catalogText = t.lanes.catalog;
 
-/** Dos columnas con las proporciones de la lámina, 744.6 px y 449.2 px separadas por 21.5 px */
+/** Dos columnas. La caja Tu carrito mide 268 px, como en la lámina 4, y se angosta en una ventana chica */
 const columns =
-  'grid min-w-0 gap-y-8 lg:grid-cols-[minmax(0,744.6fr)_minmax(0,449.2fr)] lg:items-start lg:gap-x-[21.5px]';
+  'grid min-w-0 gap-y-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start lg:gap-x-4 xl:grid-cols-[minmax(0,1fr)_16.8rem] xl:gap-x-[21.5px]';
 
 export interface CourseScreenProps {
   loadCatalog?: LoadCatalog;
@@ -84,15 +84,11 @@ export interface CourseScreenProps {
   supportApi?: Pick<CourseSupportApi, 'loadPublic'>;
   /**
    * Dentro de la tienda (/cursos), a la derecha de la lista de cursos (17 de diciembre de 2026). Sin Volver a la tienda,
-   * con el título del curso como h2 bajo el h1 Cursos y con lo incluido por tiempo limitado bajo los precios
+   * y con el título del curso como h2 bajo el h1 Tienda
    */
   embedded?: boolean;
-}
-
-interface PriceTag {
-  key: string;
-  priceMxn: number;
-  label: string;
+  /** Cuántas evaluaciones trae el curso. null o sin él si no se sabe, y entonces no se dice */
+  quizzes?: number | null;
 }
 
 export function CourseScreen({
@@ -109,6 +105,7 @@ export function CourseScreen({
   supportEnabled = isFeatureEnabled('courseSupport'),
   supportApi,
   embedded = false,
+  quizzes = null,
 }: CourseScreenProps) {
   const params = useParams();
   const subjectKey = subjectSlug ?? params.subjectSlug ?? '';
@@ -147,7 +144,7 @@ export function CourseScreen({
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>
-        <Skeleton className="h-96 w-full rounded-b-[45px]" />
+        <Skeleton className="h-96 w-full rounded-[1.2rem]" />
       </div>
     );
   }
@@ -181,29 +178,20 @@ export function CourseScreen({
   }
 
   const prices = subjectPrices(subject);
-  // Como en la lámina, por clase y por curso. Si las clases no se venden sueltas va el precio por unidad
-  const priceTags: PriceTag[] = [
-    ...(prices.lesson
+  // Lo que trae el curso. Las clases sin duración, o con una que no es creíble, no entran a la suma y el total lo dice
+  const video = durations?.course ?? null;
+  const facts = [
+    courseCatalogLaneText.card.units(subject.blocks.length),
+    courseCatalogLaneText.card.lessons(prices.lessons),
+    ...(quizzes !== null && quizzes > 0 ? [courseCatalogLaneText.card.quizzes(quizzes)] : []),
+    ...(video && video.counted > 0
       ? [
-          {
-            key: 'lesson',
-            priceMxn: prices.lesson.priceMxn,
-            label: prices.lesson.from ? text.prices.perLessonFrom : text.prices.perLesson,
-          },
+          (video.missing > 0 ? text.facts.videoAtLeast : text.facts.video)(
+            contentLaneText.store.duration(video.seconds),
+          ),
         ]
-      : prices.block
-        ? [
-            {
-              key: 'unit',
-              priceMxn: prices.block.priceMxn,
-              label: prices.block.from ? text.prices.perUnitFrom : text.prices.perUnit,
-            },
-          ]
-        : []),
-    ...(prices.full
-      ? [{ key: 'course', priceMxn: prices.full.priceMxn, label: text.prices.perCourse }]
       : []),
-  ];
+  ].join(' · ');
 
   const available: CourseScreenTab[] = [
     'syllabus',
@@ -224,6 +212,7 @@ export function CourseScreen({
           now={now()}
           index={index}
           unitSlug={searchParams.get('unidad')}
+          facts={facts}
           courseAction={desktop}
         />
       ),
@@ -268,19 +257,6 @@ export function CourseScreen({
   ];
 
   const description = subject.description.trim();
-  // Lo que trae el curso. Las clases sin duración, o con una que no es creíble, no entran a la suma y el total lo dice
-  const video = durations?.course ?? null;
-  const facts = [
-    courseCatalogLaneText.card.units(subject.blocks.length),
-    courseCatalogLaneText.card.lessons(prices.lessons),
-    ...(video && video.counted > 0
-      ? [
-          (video.missing > 0 ? text.facts.videoAtLeast : text.facts.video)(
-            contentLaneText.store.duration(video.seconds),
-          ),
-        ]
-      : []),
-  ];
   // El ahorro del curso completo sale de los precios del catálogo. A quien ya lo tiene no se le dice
   const owned =
     courseState(subject, { access: state.value.access, now: now(), cart: cartIds }).kind ===
@@ -310,10 +286,7 @@ export function CourseScreen({
         )}
 
         <div
-          className={cn(
-            'flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8',
-            embedded ? 'mt-0' : 'mt-2 lg:mt-[25.3px]',
-          )}
+          className={cn('flex flex-col gap-4 lg:gap-8', embedded ? 'mt-0' : 'mt-2 lg:mt-[25.3px]')}
         >
           <div className="flex min-w-0 flex-col gap-[6.7px]">
             <Title
@@ -323,52 +296,23 @@ export function CourseScreen({
               {subject.title}
             </Title>
             {description ? (
-              <p className="m-0 max-w-prose text-base whitespace-pre-line text-fg">{description}</p>
+              <p className="m-0 max-w-prose text-sm whitespace-pre-line text-fg lg:text-[0.8125rem] lg:leading-5">
+                {description}
+              </p>
             ) : null}
-            <p data-course-facts="" className="m-0 text-[0.875rem] leading-5 text-fg-muted">
-              {facts.join(' · ')}
-            </p>
           </div>
-          {priceTags.length > 0 ? (
-            <ul
-              aria-label={text.prices.label}
-              className="m-0 flex shrink-0 list-none gap-8 p-0 lg:gap-[45.1px] lg:pt-[3.2px] lg:text-right"
-            >
-              {priceTags.map((tag) => (
-                <li key={tag.key} data-price={tag.key} className="flex flex-col lg:min-w-[103.4px]">
-                  <span className="text-[1.25rem] leading-6 font-extrabold tracking-[-0.49px] whitespace-nowrap text-heading">
-                    {t.billing.price(tag.priceMxn)}
-                  </span>
-                  <span className="text-lg leading-[1.0625rem] tracking-[-0.49px] text-heading">
-                    {tag.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </div>
 
         {saving ? (
           <p
             data-course-saving={saving.basis}
-            className="m-0 mt-3 text-[0.9375rem] leading-snug font-semibold text-heading"
+            className="m-0 mt-3 text-[0.8125rem] leading-snug font-semibold text-heading"
           >
             {text.saving[saving.basis](t.billing.price(saving.savedMxn), saving.percent)}
           </p>
         ) : null}
 
-        {/* En la tienda, lo incluido por tiempo limitado va bajo los precios, a la vista (Ricardo, 17 de diciembre) */}
-        {embedded ? (
-          <p
-            data-course-included=""
-            className="m-0 mt-4 flex items-start gap-2 border-l-[3px] border-primary py-1 pl-3 text-[0.875rem] leading-snug font-semibold text-heading lg:text-[0.9375rem]"
-          >
-            <Sparkles aria-hidden className="mt-[0.15rem] size-4 flex-none text-primary-ink" />
-            {courseCatalogLaneText.card.included}
-          </p>
-        ) : null}
-
-        {/* En el teléfono, comprar el curso completo queda bajo los precios y no hasta el temario */}
+        {/* En el teléfono, agregar el curso completo queda bajo la descripción y no hasta el temario */}
         {desktop ? null : (
           <BuyCourseButton
             subject={subject}
@@ -405,7 +349,8 @@ export function CourseScreen({
             }}
             classNames={{
               root: 'gap-[24.5px]',
-              list: '[&>button]:min-w-[97.9px] [&>button]:justify-center',
+              // La pestaña abierta va en morado, como en las láminas 4 a 6
+              list: '[&>button]:min-w-[97.9px] [&>button]:justify-center [&>button]:text-[0.8125rem] [&>button]:font-normal [&>button[aria-selected=true]]:border-tab [&>button[aria-selected=true]]:font-bold [&>button[aria-selected=true]]:text-tab',
             }}
           />
         </div>

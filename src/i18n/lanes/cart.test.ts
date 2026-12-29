@@ -11,7 +11,7 @@ describe('textos del carrito sobre lo que lleva', () => {
   it('no llaman curso a un renglón que puede ser una clase o una unidad', () => {
     const { screen, pay, summary, credits, coupon, result } = cartLaneText;
     const texts: string[] = [
-      screen.description,
+      screen.intro,
       screen.linesLabel,
       screen.unknownProduct,
       ...Object.values(screen.flags),
@@ -26,7 +26,6 @@ describe('textos del carrito sobre lo que lleva', () => {
       credits.before.usable('tus créditos', 50),
       summary.noDiscountChange,
       pay.blocked,
-      pay.accountNote,
       ...Object.values(pay.failures),
       result.itemsLabel,
       result.paidBody,

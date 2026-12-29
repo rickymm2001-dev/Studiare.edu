@@ -1,12 +1,15 @@
 // Las piezas de la caja Tu carrito, compartidas por la ficha de un curso y por /carrito (láminas 3 a 6 y 8 del PPT de
-// vistas que Ricardo editó el 16 de diciembre de 2026). La banda marino con el lema y la raya del cielo, el título con
-// el carrito, la tabla de lo que lleva con los renglones Gratis del seguimiento, el mensaje del seguimiento, el total
+// vistas que Ricardo editó el 16 de diciembre de 2026). El 28 de diciembre la dejó en una sola tarjeta de orillas
+// redondas, sin la banda marino. El título con el carrito, la tabla de lo que lleva con los renglones Gratis del seguimiento, el mensaje del seguimiento, el total
 // con puntos guía y la lista Incluye. Solo presentación. Los importes de la tabla son los del catálogo, informativos, y
 // el total que se cobra lo da el servidor en /carrito
 import { Check, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type { CartSupportNote } from '@/features/support/cartNote';
 import { t } from '@/i18n/es-MX';
+import { cartLaneText } from '@/i18n/lanes/cart';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
@@ -28,37 +31,44 @@ const rowLabel = (row: CartSummaryRow): string => {
     : text.row(row.courseTitle, text.kinds[row.kind]);
 };
 
-/** La caja con su banda, su raya y su título. El contenido va dentro */
+/** La tarjeta con su título. El contenido va dentro */
 export function CartPanel({
   headingId,
+  titleHidden = false,
   className,
   children,
 }: {
   headingId: string;
+  /** El título solo para el lector de pantalla, donde la vista ya se llama Tu carrito */
+  titleHidden?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col', className)}>
-      {/* El marino de la marca con texto blanco pasa de 4.5 a 1 de sobra. Debajo va la raya del cielo */}
-      <p className="m-0 flex min-h-[41.8px] items-center justify-center bg-primary px-4 py-2 text-center text-[0.9167rem] leading-tight font-bold text-primary-fg">
-        {text.banner}
-      </p>
-      <div aria-hidden className="h-[6px] bg-[#0c69a6]" />
-      <div className="flex flex-col rounded-b-[45px] border border-t-0 border-line bg-surface px-5 pt-[36.8px] pb-[20.3px] shadow-card lg:ps-[36.3px] lg:pe-[29.9px]">
-        <h2
-          id={headingId}
-          className="m-0 flex items-center gap-[5.1px] text-[1rem] leading-[1.0625rem] font-extrabold tracking-[-0.44px] text-heading lg:-ms-[2.9px]"
-        >
+    <div
+      className={cn(
+        'flex min-w-0 flex-col rounded-[1.2rem] border border-line bg-surface px-[1.275rem] pt-6 pb-6',
+        className,
+      )}
+    >
+      <h2
+        id={headingId}
+        className={
+          titleHidden
+            ? 'sr-only'
+            : 'm-0 flex items-center gap-2.5 text-[1rem] leading-[1.0625rem] font-extrabold tracking-[-0.44px] text-heading'
+        }
+      >
+        {titleHidden ? null : (
           <ShoppingCart
             aria-hidden
             strokeWidth={1.82}
             className="size-[22px] shrink-0 text-primary-ink"
           />
-          {text.title}
-        </h2>
-        {children}
-      </div>
+        )}
+        {text.title}
+      </h2>
+      {children}
     </div>
   );
 }
@@ -86,22 +96,22 @@ export function CartTable({
   return (
     <table
       aria-labelledby={headingId}
-      className={cn('mt-[18.4px] w-full border-collapse text-fg', cartTableText)}
+      className={cn('mt-3 w-full border-collapse text-fg', cartTableText)}
     >
       <colgroup>
+        <col className="w-[2.4rem]" />
         <col />
-        <col className="w-[64.3px]" />
-        <col className="w-[71.7px]" />
+        <col className="w-[4.75rem]" />
       </colgroup>
       <thead>
         <tr>
-          <th scope="col" className="py-[4.5px] ps-[9.6px] text-left font-normal">
-            {text.columns.item}
-          </th>
-          <th scope="col" className="py-[4.5px] text-center font-normal">
+          <th scope="col" className="py-[4.5px] text-left font-bold">
             {text.columns.quantity}
           </th>
-          <th scope="col" className="py-[4.5px] text-right font-normal">
+          <th scope="col" className="py-[4.5px] ps-1 text-left font-bold">
+            {text.columns.item}
+          </th>
+          <th scope="col" className="py-[4.5px] text-right font-bold">
             {text.columns.amount}
           </th>
         </tr>
@@ -109,13 +119,10 @@ export function CartTable({
       <tbody>
         {rows.map((row) => (
           <tr key={row.key} data-cart-row={row.key}>
-            <th
-              scope="row"
-              className="py-[4.75px] ps-[9.6px] pe-2 text-left font-normal break-words"
-            >
+            <td className="py-[4.75px] pe-2 text-center align-top">{row.quantity}</td>
+            <th scope="row" className="py-[4.75px] ps-1 pe-2 text-left font-normal break-words">
               {rowLabel(row)}
             </th>
-            <td className="py-[4.75px] text-center align-top">{row.quantity}</td>
             <td className="py-[4.75px] text-right align-top whitespace-nowrap">
               {row.amountMxn !== null ? (
                 price(row.amountMxn)
@@ -130,13 +137,10 @@ export function CartTable({
         ))}
         {perks.map((perk) => (
           <tr key={perk.key} data-cart-perk={perk.key}>
-            <th
-              scope="row"
-              className="py-[4.75px] ps-[9.6px] pe-2 text-left font-normal break-words"
-            >
+            <td className="py-[4.75px] pe-2 text-center align-top">{text.perks.quantity}</td>
+            <th scope="row" className="py-[4.75px] ps-1 pe-2 text-left font-normal break-words">
               {perk.label}
             </th>
-            <td className="py-[4.75px] text-center align-top">{text.perks.quantity}</td>
             <td className="py-[4.75px] text-right align-top whitespace-nowrap">
               {text.perks.free}
             </td>
@@ -204,16 +208,14 @@ export function CartTotal({ amountMxn, className }: { amountMxn: number; classNa
 /** Incluye, con la lista de beneficios */
 export function CartIncludes({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-col gap-[9px]', className)}>
-      <p className="m-0 text-xs leading-[0.9375rem] text-heading lg:-ms-[2.8px]">
-        {text.includesTitle}
-      </p>
+    <div className={cn('flex flex-col gap-2.5', className)}>
+      <p className="m-0 text-xs leading-[0.9375rem] text-heading">{text.includesTitle}</p>
       <ul
         aria-label={text.benefitsLabel}
-        className="m-0 flex list-none flex-col gap-[2.1px] p-0 text-sm leading-[0.9375rem] text-fg"
+        className="m-0 flex list-none flex-col gap-[0.3rem] p-0 text-xs leading-[0.9375rem] text-fg"
       >
         {contentLaneText.store.includes.map((benefit) => (
-          <li key={benefit} className="flex items-start gap-[9px] lg:-ms-[2.8px]">
+          <li key={benefit} className="flex items-start gap-[9px]">
             <span aria-hidden className="flex h-[0.9375rem] shrink-0 items-center text-primary-ink">
               <Check strokeWidth={1.78} className="size-[18px] translate-y-px" />
             </span>
@@ -221,6 +223,27 @@ export function CartIncludes({ className }: { className?: string }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** La nota de devolución con el enlace a la política en su propio renglón (láminas 4 y 8) */
+export function CartRefundNote({ className }: { className?: string }) {
+  const { refundNote, refundLink } = cartLaneText.pay;
+  return (
+    <div
+      className={cn(
+        'flex flex-col items-center gap-3 text-center text-xs leading-[0.9375rem] text-fg-muted',
+        className,
+      )}
+    >
+      <p className="m-0 text-balance">{refundNote}</p>
+      <Link
+        to={LEGAL_REFUNDS_PATH}
+        className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-2"
+      >
+        {refundLink}
+      </Link>
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { CourseScreen, type CourseScreenProps } from './CourseScreen';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { BIO, CHEM, COURSES, KIT_PRICES, UNKNOWN_PRODUCT } from './CourseScreenTestKit';
 
 beforeEach(() => {
@@ -100,60 +101,36 @@ const buyCourse = () =>
   screen.getByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') });
 
 describe('Ficha nueva de un curso, cabecera y pestañas', () => {
-  it('muestra Volver a la tienda, el título, la descripción y los dos precios del catálogo', async () => {
+  it('muestra Volver a la tienda, el título y la descripción, sin los precios grandes en la cabecera', async () => {
     open();
     expect(await ready()).toBeVisible();
     expect(screen.getByRole('link', { name: text.backToStore })).toHaveAttribute('href', '/cursos');
     expect(screen.queryByRole('navigation', { name: text.breadcrumbLabel })).toBeNull();
     expect(screen.getByText('Descripción del curso de prueba.')).toBeVisible();
-    const prices = screen.getByRole('list', { name: text.prices.label });
-    expect(
-      within(prices)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([
-      `${price(KIT_PRICES.lesson)}${text.prices.perLesson}`,
-      `${price(KIT_PRICES.course)}${text.prices.perCourse}`,
-    ]);
     expect(document.title).toContain('Biología de prueba');
+    // El precio del curso va junto a su enlace para agregarlo
+    expect(document.querySelector('[data-buy-course] [data-row-price]')).toHaveTextContent(
+      price(KIT_PRICES.course),
+    );
   });
 
-  it('con clases de distinto precio dice desde, y sin precio por clase muestra el de la unidad', async () => {
-    open({}, '/cursos/quimica-de-prueba');
-    await screen.findByRole('heading', { level: 1, name: 'Química de prueba' });
-    const chem = screen.getByRole('list', { name: text.prices.label });
-    expect(
-      within(chem)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([
-      `${price(KIT_PRICES.chemLesson)}${text.prices.perLesson}`,
-      `${price(KIT_PRICES.chemCourse)}${text.prices.perCourse}`,
-    ]);
-    cleanup();
+  it('en computadora el precio del curso va junto a Agregar curso completo', async () => {
+    stubViewport('wide');
+    open();
+    await ready();
+    expect(document.querySelector('[data-buy-course]')).toBeNull();
+    expect(buyCourse().parentElement?.querySelector('[data-row-price]')).toHaveTextContent(
+      price(KIT_PRICES.course),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('sin producto del curso no hay enlace para agregarlo completo', async () => {
     const bio = COURSES.subjects[0];
     if (!bio) throw new Error('sin curso de prueba');
-    const onlyUnits = {
-      subjects: [
-        {
-          ...bio,
-          offer: null,
-          blocks: bio.blocks.map((block) => ({
-            ...block,
-            lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
-          })),
-        },
-      ],
-    };
+    const onlyUnits = { subjects: [{ ...bio, offer: null }] };
     open({ loadCatalog: () => Promise.resolve({ ok: true as const, catalog: onlyUnits }) });
     await ready();
-    const prices = screen.getByRole('list', { name: text.prices.label });
-    expect(
-      within(prices)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([`${price(KIT_PRICES.unitA)}${text.prices.perUnitFrom}`]);
-    // Sin producto del curso no hay enlace para comprarlo completo
     expect(
       screen.queryByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') }),
     ).toBeNull();
@@ -238,17 +215,16 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
 });
 
 describe('Ficha nueva de un curso, unidades y clases', () => {
-  it('lista las unidades con su título real, todas plegadas, con la línea que lo explica', async () => {
+  it('lista las unidades con su título real, todas plegadas, bajo lo que trae el curso', async () => {
     open();
     await ready();
     expect(screen.getByRole('heading', { level: 2, name: text.units.title })).toBeVisible();
-    expect(screen.getByText(text.units.note)).toBeVisible();
+    expect(document.querySelector('[data-course-facts]')).toBeVisible();
     // Cada unidad dice cuánto suman sus clases. La que no tiene clases no dice nada
-    const hint = `${text.units.showHint.click}${text.units.showHint.touch}`;
     expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
-      `La célula · ${minutes(2400)}${hint}`,
-      `El núcleo · ${minutes(600)}${hint}`,
-      `El tejido${hint}`,
+      `La célula · ${minutes(2400)}`,
+      `El núcleo · ${minutes(600)}`,
+      'El tejido',
     ]);
     for (const name of UNITS) {
       expect(unitToggle(name)).toHaveAttribute('aria-expanded', 'false');
@@ -309,15 +285,11 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(lessonRow(BIO.lesson3).querySelector('[data-lesson-description]')).toBeNull();
   });
 
-  it('cada unidad se abre y se cierra con su botón, cambia la pista y no cierra las demás', async () => {
+  it('cada unidad se abre y se cierra con su botón y no cierra las demás', async () => {
     open();
     await ready();
-    const hintOf = (name: string) => unitToggle(name).querySelector('[data-unit-hint]');
-    expect(hintOf('La célula')).toHaveTextContent(text.units.showHint.click);
-    expect(hintOf('La célula')).toHaveTextContent(text.units.showHint.touch);
     openUnits('La célula');
     expect(unitToggle('La célula')).toHaveAttribute('aria-expanded', 'true');
-    expect(hintOf('La célula')).toHaveTextContent(text.units.hideHint.click);
     expect(panelOf('La célula')).toBeVisible();
     expect(
       within(panelOf('La célula'))
@@ -386,12 +358,12 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(priceOf(lessonRow(BIO.lesson2))).toBeNull();
   });
 
-  it('en el teléfono Comprar curso completo va bajo los precios, y con el curso en el carrito deja quitarlo', async () => {
+  it('en el teléfono Agregar curso completo va bajo la descripción, y con el curso en el carrito deja quitarlo', async () => {
     open();
     await ready();
     const top = document.querySelector<HTMLElement>('[data-buy-course]');
     expect(top).not.toBeNull();
-    fireEvent.click(within(top as HTMLElement).getByRole('button', { name: /Comprar/ }));
+    fireEvent.click(within(top as HTMLElement).getByRole('button', { name: /Agregar curso/ }));
     expect(readCart()).toEqual([BIO.courseProduct]);
     expect(top).toHaveTextContent(text.units.courseInCart);
     fireEvent.click(
@@ -473,7 +445,7 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     open({ loadAccess: withAccess(grant({})) });
     await ready();
     openUnits('La célula');
-    expect(screen.queryByRole('button', { name: /Agregar|Comprar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Agregar/ })).toBeNull();
     expect(screen.getByText(text.units.ownedCourse)).toBeVisible();
     expect(unit('unidad-a')).toHaveTextContent(text.units.ownedUnit);
     // Ya lo tienes lleva a Mis cursos, donde se abre. El curso y cada unidad
@@ -559,7 +531,6 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
     open();
     await ready();
     const box = cartBox();
-    expect(within(box).getByText(text.cart.banner)).toBeVisible();
     expect(within(box).getByRole('heading', { level: 2, name: text.cart.title })).toBeVisible();
     expect(within(box).getByText(text.cart.empty)).toBeVisible();
     expect(within(box).queryByRole('table')).toBeNull();
@@ -580,7 +551,7 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((node) => node.textContent),
-    ).toEqual([text.cart.columns.item, text.cart.columns.quantity, text.cart.columns.amount]);
+    ).toEqual([text.cart.columns.quantity, text.cart.columns.item, text.cart.columns.amount]);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(
       rows.map((row) =>
@@ -655,7 +626,7 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
     );
   });
 
-  it('trae los cuatro beneficios y la nota de devolución con el enlace a la política', async () => {
+  it('trae los beneficios y la nota de devolución con el enlace a la política', async () => {
     open();
     await ready();
     const box = cartBox();

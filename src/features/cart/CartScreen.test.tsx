@@ -1051,7 +1051,8 @@ describe('cuánto se ahorra', () => {
     const summary = await screen.findByRole('complementary', { name: copy.screen.summaryLabel });
     expect(await within(summary).findByText(copy.coupon.applied('PRUEBA'))).toBeVisible();
     expect(within(summary).getByText(t.lanes.cart.pay.submit)).toBeVisible();
-    expect(within(summary).getByText(detail.banner)).toBeVisible();
+    // Todo va en una sola tarjeta, con el nombre de la forma de pago de la lámina 8
+    expect(within(summary).getByText(t.lanes.cart.pay.refundNote)).toBeVisible();
     expect(within(summary).getByRole('heading', { name: detail.title })).toBeVisible();
     expect(within(summary).getByText(detail.includesTitle)).toBeVisible();
     expect(within(summary).getByText(detail.taxes)).toBeVisible();

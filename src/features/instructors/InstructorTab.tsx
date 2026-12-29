@@ -38,7 +38,10 @@ export function InstructorTab({
   if (!instructor) return <p className="m-0 text-sm text-fg-muted">{text.empty}</p>;
   return (
     <section aria-labelledby="instructor-del-curso" className="flex flex-col gap-4">
-      <h2 id="instructor-del-curso" className="m-0 text-xl font-extrabold text-heading">
+      <h2
+        id="instructor-del-curso"
+        className="m-0 text-base font-extrabold tracking-[-0.32px] text-heading"
+      >
         {text.title}
       </h2>
       <div className="flex min-w-0 items-center gap-4">
@@ -48,9 +51,9 @@ export function InstructorTab({
           className="size-20 shrink-0 text-2xl"
         />
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="m-0 text-lg font-bold text-heading">{instructor.displayName}</p>
+          <p className="m-0 text-[0.875rem] font-bold text-heading">{instructor.displayName}</p>
           {instructor.tagline ? (
-            <p className="m-0 text-sm text-fg-muted">{instructor.tagline}</p>
+            <p className="m-0 text-xs text-fg-muted">{instructor.tagline}</p>
           ) : null}
         </div>
       </div>

@@ -29,7 +29,7 @@ import type { PanelStatus } from './panelStatus';
 
 const text = panelFrameText;
 /** Cuántas secciones del alumno entran antes que los apartados, para seguir su cuenta en la entrada del menú */
-const STUDENT_ROWS = 4;
+const STUDENT_ROWS = 6;
 // El pie va dentro del contenido y no debajo de todo, para que al llegar al final no empuje el menú
 const AppFooter = lazy(async () => ({
   default: (await import('@/app/layout/AppFooter')).AppFooter,
@@ -108,11 +108,14 @@ export function PanelFrame({
       ) : null}
       <div className="flex min-w-0 flex-col gap-6">
         {slot || wide ? null : <MenuDrawer menu={menu} title={active?.title ?? label} />}
-        <div className="mx-auto flex w-full max-w-content flex-col gap-6 px-5 pb-6 lg:px-6 lg:pt-8 lg:pb-10">
+        <div className="mx-auto flex w-full max-w-content flex-col gap-6 px-5 pb-6 lg:px-8 lg:pt-6 lg:pb-10">
           {current ? <ScreenHeader title={current.heading ?? current.title} /> : null}
           {current && (line ?? current.hint) ? (
             <p
-              className={cn('-mt-4', line?.alert ? 'font-semibold text-warning' : 'text-fg-muted')}
+              className={cn(
+                !slot && '-mt-4',
+                line?.alert ? 'font-semibold text-warning' : 'text-fg-muted',
+              )}
             >
               {line?.status ?? current.hint}
             </p>
@@ -128,9 +131,12 @@ export function PanelFrame({
           {/* Lo que no es un apartado, como la página de un curso */}
           <Outlet />
         </div>
-        <Suspense fallback={null}>
-          <AppFooter />
-        </Suspense>
+        {/* Con el menú lateral no hay pie. Sus enlaces se abren desde el perfil */}
+        {slot ? null : (
+          <Suspense fallback={null}>
+            <AppFooter />
+          </Suspense>
+        )}
       </div>
     </div>
   );
