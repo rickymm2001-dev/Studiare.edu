@@ -180,7 +180,7 @@ export function HeatmapWidget({
                   key={index}
                   className="flex h-0 items-center justify-end self-center text-xs leading-none font-semibold text-fg-muted"
                 >
-                  {letter}
+                  <span>{letter}</span>
                 </span>
               ))}
             </div>
