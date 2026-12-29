@@ -672,26 +672,24 @@ export function MyCoursesScreen({
 
   return (
     <>
-      <ScreenHeader
-        title={text.title}
-        description={text.description}
-        actions={
-          hasCourses ? (
-            <Link
-              to={storePath}
-              className="inline-flex min-h-6 items-center text-xs text-primary-ink"
-            >
-              <span aria-hidden>+&nbsp;</span>
-              <span className="underline underline-offset-4">{text.moreCourses}</span>
-            </Link>
-          ) : null
-        }
-      />
+      <ScreenHeader title={text.title} />
       <MyCoursesTabs />
       {/* Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha. En
           el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar */}
       <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
         <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="screen-lead m-0">{text.description}</p>
+            {hasCourses ? (
+              <Link
+                to={storePath}
+                className="inline-flex min-h-6 items-center text-xs text-primary-ink"
+              >
+                <span aria-hidden>+&nbsp;</span>
+                <span className="underline underline-offset-4">{text.moreCourses}</span>
+              </Link>
+            ) : null}
+          </div>
           <MySubscriptionSection {...subscription} />
           {body}
         </div>

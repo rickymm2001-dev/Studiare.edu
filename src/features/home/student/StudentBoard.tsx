@@ -67,7 +67,9 @@ export interface StudentBoardProps {
 }
 
 /** Lo que dice la carga de los cursos del alumno, ya sin las ramas de error de la nube */
-type CoursesView = { status: 'loading' | 'error' | 'device' | 'signedOut' | 'ok' };
+interface CoursesView {
+  status: 'loading' | 'error' | 'device' | 'signedOut' | 'ok';
+}
 
 export function StudentBoard({
   dueCards,

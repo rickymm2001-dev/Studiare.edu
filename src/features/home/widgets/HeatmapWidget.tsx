@@ -166,7 +166,8 @@ export function HeatmapWidget({
       <div ref={scroller} className="overflow-x-auto" aria-hidden>
         <div className={cn('flex gap-2', fluid && 'w-full')}>
           {/* Inicial de cada día. Se estira a la altura de los meses y reparte siete filas iguales,
-              así cada letra queda frente a su fila aunque las celdas cambien de tamaño. Se queda
+              así cada letra queda frente a su fila aunque las celdas cambien de tamaño. Las letras no
+              cuentan para la altura, porque con celdas chicas la estiraban y se corrían. Se queda
               pegada a la izquierda cuando el calendario se desplaza en el teléfono */}
           <div className="sticky left-0 z-10 flex shrink-0 flex-col gap-1 bg-surface pr-0.5">
             <span className="h-3" />
@@ -177,7 +178,7 @@ export function HeatmapWidget({
               {t.widgets.heatmap.weekdays.map((letter, index) => (
                 <span
                   key={index}
-                  className="flex items-center justify-end text-xs leading-none font-semibold text-fg-muted"
+                  className="flex h-0 items-center justify-end self-center text-xs leading-none font-semibold text-fg-muted"
                 >
                   {letter}
                 </span>
