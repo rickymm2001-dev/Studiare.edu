@@ -298,6 +298,19 @@ describe('código de recuperación', () => {
     expect(await screen.findByText(text.code.resent)).toBeVisible();
   });
 
+  it('pedir otro código demasiado pronto dice que hay que esperar, no un error cualquiera', async () => {
+    const cloud = stubCloud(null);
+    render(<App start={text.paths.forgot} />);
+    const user = await askForCode();
+    const resend = await screen.findByRole('button', { name: text.code.resend });
+    cloud.auth.resetPasswordForEmail.mockResolvedValue({
+      error: { status: 429, code: 'over_email_send_rate_limit' },
+    });
+    await user.click(resend);
+    expect(await screen.findByText(text.code.errors.rate_limited)).toBeVisible();
+    expect(screen.queryByText(text.code.errors.failed)).toBeNull();
+  });
+
   it('si la contraseña repetida no coincide, no guarda y lo dice', async () => {
     const cloud = stubCloud(null);
     cloud.auth.verifyOtp.mockResolvedValue({ data: { session: {} }, error: null });

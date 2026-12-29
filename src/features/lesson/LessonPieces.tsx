@@ -124,7 +124,7 @@ export function LessonHeader({
       <Row
         data-tour-screen={bar ? undefined : screenKey}
         className={cn(
-          'animate-rise flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6',
+          'animate-rise flex flex-col gap-3 lesson-wide:flex-row lesson-wide:items-center lesson-wide:justify-between lesson-wide:gap-6',
           className,
         )}
       >
@@ -133,7 +133,7 @@ export function LessonHeader({
           {bar ? null : heading}
           {details}
         </div>
-        <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-col gap-2 lesson-wide:shrink-0 lesson-wide:flex-row lesson-wide:items-center">
           {tools}
           <LessonNav page={page} />
         </div>
@@ -144,10 +144,10 @@ export function LessonHeader({
 
 // Con el borde, cada píldora mide los 44 px de un botón
 const NAV_PILL =
-  'flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-full border-[1.5px] border-indicator bg-surface py-1 text-primary-ink transition-colors hover:bg-primary-soft lg:max-w-[20rem] lg:min-w-[15.6875rem] lg:flex-none';
+  'flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-full border-[1.5px] border-indicator bg-surface py-1 text-primary-ink transition-colors hover:bg-primary-soft lesson-wide:max-w-[20rem] lesson-wide:min-w-[15.6875rem] lesson-wide:flex-none';
 const NAV_LABEL = 'text-xs leading-[1.2] font-normal text-fg-muted';
 const NAV_TITLE =
-  'line-clamp-2 text-[0.9375rem] leading-[1.25] font-medium break-words lg:line-clamp-1';
+  'line-clamp-2 text-[0.9375rem] leading-[1.25] font-medium break-words lesson-wide:line-clamp-1';
 
 /**
  * Clase anterior y siguiente, cada una en su píldora (lámina 11). Si falta una, la otra queda sola. Sin ninguna de
@@ -157,7 +157,10 @@ export function LessonNav({ page }: { page: LessonPage }) {
   const { previous, next } = page;
   if (!previous && !next) return null;
   return (
-    <nav aria-label={text.navLabel} className="flex w-full min-w-0 gap-2 lg:w-auto lg:shrink-0">
+    <nav
+      aria-label={text.navLabel}
+      className="flex w-full min-w-0 gap-2 lesson-wide:w-auto lesson-wide:shrink-0"
+    >
       {previous ? (
         <Link to={lessonPath(previous.id)} rel="prev" className={cn(NAV_PILL, 'pr-5 pl-4')}>
           <ArrowLeft aria-hidden className="size-4 shrink-0" />

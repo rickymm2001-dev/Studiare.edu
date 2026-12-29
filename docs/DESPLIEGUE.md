@@ -656,6 +656,10 @@ Pruebas que lo cuidan (scripts/deploy)
       (select count(*) from public.orders
         where status in ('paid', 'disputed', 'refunded') and instructor_id_at_sale is null) as ventas_sin_instructor;
     ```
+- **20270214000001_audit_fixes.sql.** Aprobada por Ricardo el 2026-12-28, junto con los arreglos de la auditoría. No borra ni reescribe datos
+  - Qué cambia. quote_course_cart cuenta como disponibles los créditos apartados por una compra pendiente que se va a reemplazar, dos topes de tamaño en profiles, el disparador profile_alias_guard con los alias reservados del equipo y courseDeletion en admin_panel_flags
+  - Orden. Va al final, después de 20270213000001. Si se vuelve a correr 20270204000001, después va esta. La página se puede publicar antes o después
+  - Sus pruebas son supabase/tests/audit_fixes_test.sql y el caso T11 de coupon_with_credits_test.sql
 - **20270213000001_payment_wallet.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Lo pagado con Apple Pay o Google Pay salía como Tarjeta en Mis compras, porque Stripe lo cobra como tarjeta y nada guardaba la billetera
   - Qué agrega. orders.wallet y course_checkouts.wallet (apple_pay o google_pay), record_payment_wallet, que solo ejecuta service_role y solo llena lo vacío, y my_purchase_wallets, que lee el alumno con sesión y dispositivo activo. method no cambia y no redefine ninguna función
   - Quién la escribe. payment-webhook-stripe, después de liquidar una compra con tarjeta, lee el cargo del cobro (GET /v1/payment_intents con expand latest_charge, payment_method_details.card.wallet.type) y la anota (supabase/functions/_shared/paymentWallet.ts). Es un extra que nunca lanza ni cambia la respuesta a Stripe
@@ -737,6 +741,7 @@ Escrito el 21 de diciembre de 2026. Las catorce primeras se escribieron para apl
 | 22 | 20270211000001_alumni_reviews_noe | Nada. Trae todos sus permisos escritos |
 | 23 | 20270212000001_alumni_research_form | El paso 22. Trae todos sus permisos escritos |
 | 24 | 20270213000001_payment_wallet | Nada. Trae todos sus permisos escritos. Va con payment-webhook-stripe publicada, en cualquier orden |
+| 25 | 20270214000001_audit_fixes | El paso 10. Trae todos sus permisos escritos |
 
 **Regla.** Todas van por su número. La única excepción es 20270203000005_default_privileges, que se aplica después de 20270206000001. Desde que esa se aplica, cada tabla, vista o función nueva tiene que traer sus permisos escritos.
 

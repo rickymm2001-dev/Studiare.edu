@@ -340,6 +340,26 @@ describe('compra con carrito en espera', () => {
     expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
   });
 
+  it('una ficha de Mercado Pago a la que le quedan menos de dos horas sigue siendo una ficha', async () => {
+    const slip = checkout({
+      status: 'pending',
+      method: 'mercadopago',
+      paidAt: null,
+      expiresAt: '2027-01-30T11:30:00Z',
+      items: [item(A, 'Anatomía del tórax', false, 'pending')],
+    });
+    const { load, answer } = stepped();
+    // La compra se abrió tres días antes de que venza su ficha
+    const loadOpenedAt = vi.fn(() => Promise.resolve('2027-01-27T11:30:00Z'));
+    view({ load, loadOpenedAt });
+    for (const round of [0, 1, 2, 3, 4]) await answer(round, { ok: true, checkout: slip });
+    expect(screen.getByText(result.pendingMercadoPago)).toBeVisible();
+    expect(screen.queryByText(copy.unfinished)).toBeNull();
+    expect(readCart()).toEqual([B]);
+    // La fecha se pide una vez, no en cada vuelta
+    expect(loadOpenedAt).toHaveBeenCalledTimes(1);
+  });
+
   it('con Mercado Pago dice que el pago está pendiente allá y que la ficha o los datos llegan por correo', async () => {
     view({
       load: loader({

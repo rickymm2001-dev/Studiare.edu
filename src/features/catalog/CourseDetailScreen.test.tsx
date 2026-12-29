@@ -2,11 +2,12 @@
 // Ficha de curso, con cargadores inyectados y sin red
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
 import type { PublicReviewsResult } from '@/data/catalog/reviews';
+import { asksOpenUnit, OPEN_UNIT_STATE } from '@/features/store/paths';
 import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixtures';
 import { t } from '@/i18n/es-MX';
 import { CourseDetailScreen, type CourseDetailScreenProps } from './CourseDetailScreen';
@@ -27,12 +28,17 @@ const withAccess =
 
 function Where() {
   const location = useLocation();
-  return <span data-testid="where">{`${location.pathname}${location.search}`}</span>;
+  return (
+    <>
+      <span data-testid="where">{`${location.pathname}${location.search}`}</span>
+      <span data-testid="estado">{JSON.stringify(location.state)}</span>
+    </>
+  );
 }
 
 function open(
   props: Partial<CourseDetailScreenProps> = {},
-  entry = '/cursos/materia-de-prueba/bloque-uno',
+  entry: InitialEntry = '/cursos/materia-de-prueba/bloque-uno',
 ) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
@@ -341,6 +347,14 @@ describe('Ficha de curso', () => {
       '/cursos/materia-de-prueba?unidad=bloque-uno',
     );
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('con el carrito prendido no pierde lo que el enlace pidió, como abrir la unidad', () => {
+    open(
+      { cartEnabled: true },
+      { pathname: '/cursos/materia-de-prueba/bloque-uno', state: OPEN_UNIT_STATE },
+    );
+    expect(asksOpenUnit(JSON.parse(screen.getByTestId('estado').textContent))).toBe(true);
   });
 
   it('con el carrito prendido conserva la pestaña de Instructor o de Reseñas y suelta las que ya no existen', () => {

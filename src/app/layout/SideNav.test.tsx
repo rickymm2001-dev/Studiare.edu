@@ -143,7 +143,9 @@ describe('SideNav', () => {
     );
     expect(within(side()).getByRole('button', { name: shellNavText.side.toDark })).toBeVisible();
     // Cuenta ya no va en el menú, va en la barra del título con el nombre a la vista
-    const account = screen.getByRole('button', { name: shellNavText.account.title });
+    const account = screen.getByRole('button', {
+      name: shellNavText.account.titleOf(user.alias),
+    });
     expect(side()).not.toContainElement(account);
     expect(account).toHaveTextContent('Mariana Lopez');
   });
@@ -190,7 +192,11 @@ describe('SideNav', () => {
   it('Cuenta abre desde la barra con las secciones del rol y los textos legales, sin repetir el menú', async () => {
     const person = userEvent.setup();
     show('/', { role: 'admin' });
-    await person.click(screen.getByRole('button', { name: shellNavText.account.title }));
+    await person.click(
+      screen.getByRole('button', {
+        name: shellNavText.account.titleOf(user.alias),
+      }),
+    );
     const menu = screen.getByRole('navigation', { name: shellNavText.account.title });
     for (const [name, path] of [
       [t.navItems.settings, SCREENS.settings.path],
@@ -256,14 +262,20 @@ describe.runIf(isPregradoBuild())('AppShell con menú lateral', () => {
     // La explicación se queda en el contenido
     expect(document.querySelector('[data-view-bar] .screen-lead')).toBeNull();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: shellNavText.account.title })).toBeVisible();
+      expect(
+        screen.getByRole('button', {
+          name: /^Cuenta de /,
+        }),
+      ).toBeVisible();
     });
     expect(screen.getAllByRole('navigation', { name: t.nav.label })).toHaveLength(1);
     expect(screen.getAllByRole('searchbox', { name: t.nav.search })).toHaveLength(1);
     expect(
-      document
-        .querySelector('[data-view-bar]')
-        ?.contains(screen.getByRole('button', { name: shellNavText.account.title })),
+      document.querySelector('[data-view-bar]')?.contains(
+        screen.getByRole('button', {
+          name: /^Cuenta de /,
+        }),
+      ),
     ).toBe(true);
     expect(screen.queryByRole('contentinfo')).toBeNull();
     expect(document.getElementById(NAV_ID)).toBeNull();

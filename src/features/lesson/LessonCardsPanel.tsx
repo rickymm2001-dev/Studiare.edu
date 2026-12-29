@@ -22,6 +22,7 @@ import { emptyDraft } from '../decks/noteDraft';
 import { NoteDraftFields } from '../decks/NoteDraftFields';
 import { reviewPresetState } from '../review/reviewPreset';
 import { useLessonClock } from '../video/useLessonClock';
+import type { CardDraftMemory } from './cardDraftMemory';
 import { useLessonStudyActions } from './lessonStudyActions';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
@@ -43,10 +44,13 @@ function previewOf(note: Note): string {
 export const LessonCardsPanel = memo(function LessonCardsPanel({
   session,
   context,
+  memory,
 }: {
   session: ReadySession;
   /** Debe ser estable entre pinturas */
   context: LessonContext;
+  /** Donde se queda la tarjeta a medias al cambiar de pestaña. Debe ser estable entre pinturas */
+  memory?: CardDraftMemory;
 }) {
   const { repos } = useDataApi();
   const navigate = useNavigate();
@@ -70,7 +74,11 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
     return { deck, notes };
   }, [api, repos, userId, context]);
 
-  const [draft, setDraft] = useState<NoteDraft>(() => emptyDraft('basic'));
+  const [draft, setDraft] = useState<NoteDraft>(() => memory?.read() ?? emptyDraft('basic'));
+  const changeDraft = (next: NoteDraft) => {
+    memory?.write(next);
+    setDraft(next);
+  };
   const [withMoment, setWithMoment] = useState(true);
   const [error, setError] = useState<DraftError | 'save' | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -96,7 +104,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
       setError(null);
       setSavedAt(at ? text.savedAt(momentClock(at)) : text.saved);
       // Se queda en el mismo tipo para escribir la siguiente tarjeta seguida
-      setDraft(emptyDraft(draft.kind));
+      changeDraft(emptyDraft(draft.kind));
     } catch {
       setError('save');
     } finally {
@@ -106,7 +114,9 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
 
   const errorText =
     error === null ? null : error === 'save' ? text.saveFailed : t.decks.editor.errors[error];
-  const notes = [...(lessonDeck?.notes ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const notes = [...(lessonDeck?.notes ?? [])].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
   const deck = lessonDeck?.deck ?? null;
 
   return (
@@ -127,7 +137,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
         </div>
         <NoteDraftFields
           draft={draft}
-          onChange={setDraft}
+          onChange={changeDraft}
           kinds={QUICK_KINDS}
           onKindChange={() => {
             setError(null);

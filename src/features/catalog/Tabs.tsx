@@ -124,7 +124,7 @@ export function Tabs<Id extends string>({
         role="tablist"
         aria-label={label}
         className={cn(
-          '-mx-5 flex gap-1 overflow-x-auto border-b border-line px-5 lg:mx-0 lg:px-0',
+          '-mx-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-5 lg:mx-0 lg:px-0',
           classNames?.list,
         )}
       >

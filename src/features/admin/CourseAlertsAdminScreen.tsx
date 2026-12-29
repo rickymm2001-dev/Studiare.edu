@@ -98,6 +98,9 @@ export function CourseAlertsAdminScreen({
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   // El grupo que se quiere ver. null son todos
   const [group, setGroup] = useState<AlertGroup | null>(null);
+  // Se pidió atender todos los que se ven y espera el sí
+  const [confirmingMany, setConfirmingMany] = useState(false);
+  const [busyMany, setBusyMany] = useState(false);
   const { note, setNote } = useActionNote();
   const recount = useRecount();
 
@@ -113,6 +116,32 @@ export function CourseAlertsAdminScreen({
     setNote({ kind: 'ok', text: result.value ? copy.attended : copy.alreadyAttended });
     alerts.reload();
     recount();
+  };
+
+  // Uno por uno, con la misma función de siempre, para que cada aviso guarde quién lo atendió. Si uno falla se detiene
+  const attendMany = async (ids: readonly number[]) => {
+    setBusyMany(true);
+    let done = 0;
+    let failed: string | null = null;
+    for (const id of ids) {
+      const result = await api.attendAlert(id);
+      if (!result.ok) {
+        failed = failureText(failureOf(result));
+        break;
+      }
+      done += 1;
+    }
+    setBusyMany(false);
+    setConfirmingMany(false);
+    setNote(
+      failed === null
+        ? { kind: 'ok', text: copy.attendedMany(done) }
+        : { kind: 'error', text: done > 0 ? `${copy.attendedMany(done)} ${failed}` : failed },
+    );
+    if (done > 0) {
+      alerts.reload();
+      recount();
+    }
   };
 
   const retry = async (id: number, orderId: string) => {
@@ -139,6 +168,11 @@ export function CourseAlertsAdminScreen({
   const active = filterable && group !== null && counts.has(group) ? group : null;
   const rows =
     active === null ? pageRows : pageRows.filter((alert) => groupOf(alert.kind) === active);
+  // Los abiertos que se ven, si son de un solo tipo, se pueden atender de una vez. Con tipos mezclados no, para no
+  // esconder uno importante entre muchos iguales
+  const open = rows.filter((alert) => alert.resolvedAt === null);
+  const sameKind = new Set(open.map((alert) => alert.kind)).size === 1;
+  const many = limit === undefined && sameKind && open.length > 1 ? open.map(({ id }) => id) : [];
   // Los títulos de los cursos, solo si algún aviso de la lista habla de un curso. Si la lectura falla, el aviso dice un curso
   const needsSubjects = rows.some((alert) => alert.kind === PLAYBACK_BINGE_KIND);
   const subjects = useCourseAdminLoad(
@@ -194,6 +228,32 @@ export function CourseAlertsAdminScreen({
         </div>
       ) : null}
       <ActionNote note={note} />
+      {many.length > 0 && !confirmingMany ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            setNote(null);
+            setConfirmingMany(true);
+          }}
+        >
+          {copy.attendMany(many.length)}
+        </Button>
+      ) : null}
+      {many.length > 0 && confirmingMany ? (
+        <ConfirmPanel
+          tone="primary"
+          title={copy.attendManyConfirm.title(many.length)}
+          body={copy.attendManyConfirm.body}
+          confirmLabel={copy.attendManyConfirm.confirm}
+          busy={busyMany}
+          onConfirm={() => void attendMany(many)}
+          onCancel={() => {
+            setConfirmingMany(false);
+          }}
+        />
+      ) : null}
       {alerts.state.status === 'loading' ? <LoadingState /> : null}
       {alerts.state.status === 'failed' ? (
         <FailureNotice failure={alerts.state.failure} onRetry={alerts.reload} />

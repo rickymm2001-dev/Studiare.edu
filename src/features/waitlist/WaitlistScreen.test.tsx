@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // La página pública del registro anticipado. Las condiciones salen de los números del servidor
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
+import { t } from '@/i18n/es-MX';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { WaitlistScreen } from './WaitlistScreen';
 
@@ -21,18 +22,18 @@ const course = (patch: Partial<UpcomingCourse> = {}): UpcomingCourse => ({
   ...patch,
 });
 
-const renderAt = (path: string, courses: UpcomingCourse[], supportEmail: string | null = null) =>
+const renderAt = (
+  path: string,
+  courses: UpcomingCourse[],
+  supportEmail: string | null = null,
+  loadUpcoming: () => Promise<UpcomingCourse[]> = () => Promise.resolve(courses),
+) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/proximamente/:slug"
-          element={
-            <WaitlistScreen
-              loadUpcoming={() => Promise.resolve(courses)}
-              supportEmail={supportEmail}
-            />
-          }
+          element={<WaitlistScreen loadUpcoming={loadUpcoming} supportEmail={supportEmail} />}
         />
       </Routes>
     </MemoryRouter>,
@@ -85,6 +86,19 @@ describe('WaitlistScreen', () => {
     renderAt('/proximamente/investigacion', [course()], null);
     expect(await screen.findByText(text.page.removal)).toBeVisible();
     expect(screen.queryByRole('link', { name: /@/ })).toBeNull();
+  });
+
+  it('si no se pudo leer lo dice, sin afirmar que no está disponible, y deja volver a intentar', async () => {
+    const load = vi
+      .fn<() => Promise<UpcomingCourse[]>>()
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockResolvedValue([course()]);
+    renderAt('/proximamente/investigacion', [], null, load);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(text.page.failedTitle);
+    expect(screen.queryByText(text.page.notFoundTitle)).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: t.states.error.retry }));
+    expect(await screen.findByRole('form', { name: text.form.title })).toBeVisible();
   });
 
   it.each([

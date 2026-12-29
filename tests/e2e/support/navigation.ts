@@ -24,7 +24,7 @@ export async function openFromMenu(page: Page, label: string): Promise<void> {
     await direct.click();
     return;
   }
-  const account = page.getByRole('button', { name: shellNavText.account.title, exact: true });
+  const account = page.getByRole('button', { name: /^Cuenta( de .+)?$/ });
   if (await account.isVisible()) {
     await account.click();
     if (isPhone(page)) {

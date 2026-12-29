@@ -12,6 +12,7 @@
 --   T9  un crédito no se gasta mientras la compra que lo generó se puede devolver (20270204000002)
 --   T10 lo que no puede llegar a 0. Créditos en espera, cupón vencido o agotado y cuenta suspendida. Si algo falla
 --       a la mitad no queda nada
+--   T11 cambiar el carrito con créditos apartados. Cuentan los de la compra que se va a reemplazar (20270214000001)
 \set ON_ERROR_STOP on
 \set split_cases `cat :'fixtures'/credit-split-cases.json`
 select set_config('t7c.cases', :'split_cases', false) is not null as casos_leidos;
@@ -155,6 +156,39 @@ begin
   end loop;
   perform pg_temp.expect(n >= 18, 'T1. No se leyó la tabla de casos');
 end $$;
+
+-- ===================================================================== T11. Cambiar el carrito con créditos apartados
+-- Las pruebas de antes vuelven a correr 20270204000001, que regresa la cotización a su versión anterior
+\ir ../migrations/20270214000001_audit_fixes.sql
+begin;
+do $$
+declare
+  q jsonb;
+  c uuid;
+begin
+  perform pg_temp.setup(100, 10);
+  perform pg_temp.buy('f1', array['A'], 10, 'pi_7c_t11');
+  perform pg_temp.expect(pg_temp.avail('ana') = 100, 'T11. Ana debía tener 100 y tiene ' || pg_temp.avail('ana'));
+  q := pg_temp.open('ana', array['A'], true);
+  c := (q ->> 'checkout_id')::uuid;
+  perform pg_temp.expect(pg_temp.avail('ana') = 0, 'T11. Los 100 debían quedar apartados ' || q::text);
+  -- Agrega otro curso. Lo apartado regresa al abrir esta, así que ya se ve y se puede usar
+  q := pg_temp.quote('ana', array['A', 'B'], null);
+  perform pg_temp.expect((q -> 'credits' ->> 'available_mxn')::numeric = 100
+      and (q -> 'credits' ->> 'usable_mxn')::numeric = 100 and coalesce((q ->> 'credits_total_mxn')::numeric, 0) = 0,
+    'T11. Debía ofrecer los 100 sin usarlos solos ' || q::text);
+  q := pg_temp.quote('ana', array['A', 'B'], true);
+  perform pg_temp.expect((q ->> 'credits_total_mxn')::numeric = 100, 'T11. Debía descontar los 100 ' || q::text);
+  -- Un carrito que no se traslapa no cierra la otra compra, así que sus créditos siguen apartados
+  perform pg_temp.expect((pg_temp.quote('ana', array['Z'], true) -> 'credits' ->> 'available_mxn')::numeric = 0,
+    'T11. Lo apartado por otro curso no se ofrece');
+  -- Lo que se cotizó es lo que se abre, y la compra de antes queda cerrada
+  q := pg_temp.open('ana', array['A', 'B'], true);
+  perform pg_temp.expect((q ->> 'ok')::boolean and (q ->> 'credits_total_mxn')::numeric = 100
+      and (select status = 'canceled' from public.course_checkouts where id = c) and pg_temp.avail('ana') = 0,
+    'T11. Debía abrir con el mismo total ' || q::text);
+end $$;
+rollback;
 
 -- ===================================================================== T2. Cotizar
 begin;

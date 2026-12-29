@@ -113,7 +113,7 @@ describe('validateAlumni', () => {
 });
 
 describe('las llamadas a la base', () => {
-  it('lee las opciones, y cerrada, con error o rota contesta null', async () => {
+  it('lee las opciones, y cerrada, sin la función en la base o rota contesta null', async () => {
     // Una base sin la migración de Noé no manda el tutor, y se lee como sin tutor
     const options = { subjects: [{ id: SUBJECT, title: 'Bioquímica' }], researchOpen: true };
     const open = cloudWith({ data: { open: true, ...options, researchDiscountPct: 15 } });
@@ -135,6 +135,11 @@ describe('las llamadas a la base', () => {
     ]) {
       expect(await loadAlumniOptions(cloudWith(reply).cloud)).toBeNull();
     }
+  });
+
+  it('si no se pudo leer lanza, para no decir que la encuesta está cerrada', async () => {
+    const offline = cloudWith({ data: null, error: { code: '', message: 'Failed to fetch' } });
+    await expect(loadAlumniOptions(offline.cloud)).rejects.toThrow();
   });
 
   it('lee el tutor de cada materia, y uno que no conoce cuenta como sin tutor', async () => {

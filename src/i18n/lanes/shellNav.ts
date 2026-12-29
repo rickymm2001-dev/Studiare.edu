@@ -33,6 +33,8 @@ export const shellNavText = {
   account: {
     /** Nombre del botón y título del menú de cuenta */
     title: 'Cuenta',
+    /** El botón que lleva el nombre a la vista */
+    titleOf: (alias: string) => `Cuenta de ${alias}`,
     /** Lo que lee el lector de pantalla en el botón de computadora */
     open: 'Abrir tu menú de cuenta',
     /** Etiqueta del bloque con el nombre del alumno */

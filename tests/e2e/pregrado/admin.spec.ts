@@ -313,7 +313,7 @@ test.describe('tablero de administración', () => {
   }) => {
     await installContentServer(context, courses);
     await page.goto(paths.admin);
-    await page.getByRole('button', { name: shellNavText.account.title, exact: true }).click();
+    await page.getByRole('button', { name: /^Cuenta( de .+)?$/ }).click();
     await page.getByRole('link', { name: panelsNav.instructor.nav }).click();
     await expect(page).toHaveURL(/\/instructor$/);
     await expect(

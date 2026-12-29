@@ -327,6 +327,8 @@ psql_run -f "$here/instructor_panel_closing_test.sql"
 # tope y su anulación, lo que ve el instructor y que el libro solo se agregue. Va antes de access_devices_test.sql.
 # Prefijo f8 y se deshace entera
 psql_run -f "$here/instructor_payouts_test.sql"
+# Arreglos de la auditoría del 28 de diciembre de 2026, topes de profiles y nombres reservados. Prefijo af, se deshace entera
+psql_run -f "$here/audit_fixes_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

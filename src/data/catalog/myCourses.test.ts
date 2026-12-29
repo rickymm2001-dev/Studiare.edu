@@ -9,6 +9,7 @@ import {
   loadMyExpiredAccess,
   loadMyOrders,
   type MyOrder,
+  needsOpenedAt,
   pendingOrders,
 } from './myCourses';
 
@@ -566,6 +567,20 @@ describe('isAwaitingPayment y hasPaymentSlip', () => {
       hasPaymentSlip(wait({ method: 'mercadopago', expiresAt: '2027-02-01T12:00:00Z' }), now),
     ).toBe(false);
     expect(hasPaymentSlip(wait({ method: 'mercadopago', expiresAt: null }), now)).toBe(false);
+  });
+
+  it('sin esa fecha, solo hace falta pedirla con una de Mercado Pago pendiente a menos de dos horas', () => {
+    const soon = wait({
+      method: 'mercadopago',
+      createdAt: null,
+      expiresAt: '2027-02-01T11:00:00Z',
+    });
+    expect(needsOpenedAt(soon, now)).toBe(true);
+    expect(needsOpenedAt({ ...soon, createdAt: '2027-01-29T10:00:00Z' }, now)).toBe(false);
+    expect(needsOpenedAt({ ...soon, status: 'paid' }, now)).toBe(false);
+    expect(needsOpenedAt({ ...soon, method: 'oxxo' }, now)).toBe(false);
+    expect(needsOpenedAt({ ...soon, expiresAt: '2027-02-04T10:00:00Z' }, now)).toBe(false);
+    expect(needsOpenedAt({ ...soon, expiresAt: '2027-02-01T09:00:00Z' }, now)).toBe(false);
   });
 
   it('sin la fecha en que se abrió mide el plazo desde ahora', () => {

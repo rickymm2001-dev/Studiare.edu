@@ -41,7 +41,7 @@ export const instructorsLaneText = {
     reviewsError: 'No pudimos cargar sus reseñas. Inténtalo de nuevo más tarde.',
     reviewOf: (course: string) => `En ${course}`,
     ratingLabel: (average: number, count: number) =>
-      `${average.toFixed(1).replace('.', ',')} de 5, ${count === 1 ? '1 reseña' : `${String(count)} reseñas`}`,
+      `${average.toFixed(1)} de 5, ${count === 1 ? '1 reseña' : `${String(count)} reseñas`}`,
     starsLabel: (rating: number) => `${String(rating)} de 5`,
     coursesTitle: 'Sus cursos',
     coursesEmpty: 'Todavía no tiene cursos publicados.',

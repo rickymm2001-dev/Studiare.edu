@@ -1,6 +1,6 @@
 // /resena. La encuesta que Paco manda a los exalumnos. Pública, sin cuenta y pensada para el teléfono. Arriba avisa de la
 // página nueva, luego van las preguntas y al enviar da las gracias. La abre el servidor (bandera alumniReviews), y si
-// está cerrada lo dice. Fuera de producción y sin nube es un prototipo que no envía nada, con su etiqueta. /resena/noe es
+// está cerrada lo dice. Si no se pudo leer, por la conexión, también lo dice y deja volver a intentar. Fuera de producción y sin nube es un prototipo que no envía nada, con su etiqueta. /resena/noe es
 // la misma encuesta solo para quien tomó clase con Noé, con sus cursos y sin preguntar quién dio la clase. La general ya no
 // ofrece los cursos de un tutor con encuesta propia
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +20,7 @@ import { alumniLaneText, surveyWording, type SurveyWording } from '@/i18n/lanes/
 import { alumniPaths } from '@/i18n/lanes/publicPaths';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { LoadingState } from '@/ui/states/states';
+import { ErrorState, LoadingState } from '@/ui/states/states';
 import { AlumniSurveyForm } from './AlumniSurveyForm';
 
 const text = alumniLaneText;
@@ -109,7 +109,7 @@ export function AlumniSurveyScreen({
   teacher?: SurveyTeacher | undefined;
 }) {
   const load = useCallback(() => api.options(), [api]);
-  const { state } = useLoaded(load);
+  const { state, retry } = useLoaded(load);
   const [done, setDone] = useState<{ name: string; research: ResearchOutcome } | null>(null);
   const options =
     state.status === 'ready' && state.value ? surveySubjects(state.value, teacher) : null;
@@ -125,6 +125,12 @@ export function AlumniSurveyScreen({
           offer={(options?.researchDiscountPct ?? 0) > 0}
           demo={demo}
           words={words}
+        />
+      ) : state.status === 'error' ? (
+        <ErrorState
+          title={text.page.failedTitle}
+          description={text.page.failedBody}
+          onRetry={retry}
         />
       ) : !options || options.subjects.length === 0 ? (
         <div className="flex flex-col items-start gap-4">

@@ -140,6 +140,7 @@ export function StudentBoard({
           rows={dates}
           loading={view.status === 'loading' || (ownDates?.loading ?? false)}
           own={ownDates}
+          coursesFailed={view.status === 'error'}
         />
       </Block>
       <Block title={text.constancy.title}>{heatmap}</Block>
@@ -382,10 +383,13 @@ function Dates({
   rows,
   loading,
   own,
+  coursesFailed,
 }: {
   rows: readonly HomeDate[];
   loading: boolean;
   own: OwnDates | null;
+  /** Sin los cursos no se sabe cuándo vencen. Reintentar está en Mis cursos, en esta misma pantalla */
+  coursesFailed: boolean;
 }) {
   const copy = text.dates;
   return (
@@ -405,7 +409,7 @@ function Dates({
         </div>
       ) : own?.failed ? null : (
         <p className="m-0 max-w-prose text-sm text-fg-muted">
-          {own ? copy.empty : copy.emptyExpiry}
+          {coursesFailed ? copy.coursesFailed : own ? copy.empty : copy.emptyExpiry}
         </p>
       )}
       {own?.failed ? (

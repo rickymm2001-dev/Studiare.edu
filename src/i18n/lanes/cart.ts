@@ -137,6 +137,8 @@ export const cartLaneText = {
     freeNote:
       'No tienes que pagar nada. Al confirmar se usan tus créditos y tu acceso se activa enseguida. Si pides una devolución, regresan tus créditos y no dinero.',
     blocked: 'Quita los productos señalados o resuelve el aviso para poder pagar.',
+    // Junto al botón de pagar. Lo mismo dice la Ayuda
+    accountNote: 'El acceso queda en la cuenta con la que pagas.',
     refundNote:
       'Puedes pedir tu devolución en los primeros 7 días si viste menos del 10 % de lo que compraste.',
     refundLink: 'Ver política de devoluciones',

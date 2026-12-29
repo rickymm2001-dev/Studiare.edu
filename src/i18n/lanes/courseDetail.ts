@@ -27,7 +27,7 @@ export const courseDetailLaneText = {
   /** Lo que lee un buscador cuando el curso no trae descripción propia */
   seo: {
     description: (course: string, units: string, lessons: string) =>
-      `${course} en Studiare. ${units} y ${lessons} en video, con cuestionarios, apuntes y repaso espaciado.`,
+      `${course} en Studiare. ${units} y ${lessons} en video, con apuntes y repaso espaciado.`,
   },
   tabsLabel: 'Secciones del curso',
   tabs: {

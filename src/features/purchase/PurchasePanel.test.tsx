@@ -732,7 +732,7 @@ describe('PurchaseResultView', () => {
         <PurchaseResultView orderId={ORDER} canceled load={load} intervalMs={100000} />
       </MemoryRouter>,
     );
-    expect(await screen.findByText('Cancelaste el pago')).toBeTruthy();
+    expect(await screen.findByText('No se completó tu pago')).toBeTruthy();
   });
 });
 

@@ -69,6 +69,33 @@ describe('heatmap de estudio', () => {
   });
 });
 
+describe('clases y cuestionarios en pregrado', () => {
+  const today = { ...snapshot, today: '2026-10-14', activity: {} };
+
+  it('un día con clase o cuestionario cuenta como actividad y se pinta', () => {
+    const { container } = render(
+      <HeatmapWidget
+        snapshot={today}
+        settings={{ range: 180, metric: 'cards' }}
+        since="2026-10-05"
+        studyDays={{
+          '2026-10-13': { lesson: true, quiz: false },
+          '2026-10-14': { lesson: false, quiz: true },
+        }}
+      />,
+    );
+    // Diez días desde que abrió su cuenta, no los 180 del calendario
+    expect(screen.getByText(t.widgets.heatmap.summary(2, 10, 0, metric))).toBeInTheDocument();
+    const cell = container.querySelector(
+      `[title="${t.widgets.heatmap.cell('2026-10-13', 0, metric)}"]`,
+    ) as HTMLElement;
+    expect(cell).toHaveClass('bg-heatmap-1');
+    fireEvent.click(cell);
+    expect(screen.getByRole('status')).toHaveTextContent(t.widgets.heatmap.lesson);
+    expect(screen.getByRole('status')).not.toHaveTextContent(t.widgets.heatmap.quiz);
+  });
+});
+
 describe('detalle de un día', () => {
   it('tocar un día dice sus cifras debajo y tocarlo otra vez lo quita', () => {
     const { container } = render(

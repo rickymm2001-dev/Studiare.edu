@@ -76,6 +76,7 @@ export const homeStudentLaneText = {
     /** Mientras el alumno no puede anotar fechas */
     emptyExpiry: 'Aquí verás el día en que vence cada uno de tus cursos.',
     failed: 'No pudimos cargar las fechas de tu calendario.',
+    coursesFailed: 'No pudimos cargar tus cursos, así que aquí faltan sus fechas de vencimiento.',
   },
   constancy: {
     title: 'Tu constancia',

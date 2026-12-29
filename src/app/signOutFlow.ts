@@ -3,40 +3,14 @@
 import type { DataApi } from '@/data/context';
 import { hasPendingLocal, type FreshSync } from '@/data/sync/pendingLocal';
 import { clearExamState, loadExamState } from '@/features/exam/examStorage';
-import { LAST_LESSON_KEY_PREFIX } from '@/features/home/student/lastLesson';
 import { DOUBTS_KEY_PREFIX, readDoubts } from '@/features/lesson/doubts';
-import { EXAM_DRAFT_PREFIX } from '@/features/partialExam/examDraft';
-import { QUIZ_DRAFT_PREFIX } from '@/features/quiz/quizDraftStore';
+import { DRAFT_PREFIXES, removeLocalDrafts, storedKeys } from './localDrafts';
 import { usePreferences } from './preferences';
 import { leaveKeepingData, useSignOutPhase } from './signOut';
 import { pauseSync, resumeSync, useSyncStatus } from './syncState';
 
 /** Cuánto se espera a la sincronización. Con la red caída nadie debe quedarse esperando para salir */
 export const SIGN_OUT_SYNC_TIMEOUT_MS = 8_000;
-
-/**
- * Lo que un alumno dejó a medias y solo vive en el navegador. Las marcas de la racha, lo visto de cada clase y el
- * último resultado se quedan, porque solo llevan ids y fechas y la racha no tiene otra copia
- */
-const DRAFT_PREFIXES = [EXAM_DRAFT_PREFIX, QUIZ_DRAFT_PREFIX] as const;
-
-function storedKeys(prefix: string): string[] {
-  try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(prefix));
-  } catch {
-    return [];
-  }
-}
-
-function removeStored(prefix: string): void {
-  for (const key of storedKeys(prefix)) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // Almacenamiento bloqueado. No hay nada que quitar
-    }
-  }
-}
 
 /** Sincroniza ya. Devuelve desde cuándo se sabe que todo subió, o null si no se pudo */
 async function syncOnce(timeoutMs: number): Promise<FreshSync | null> {
@@ -117,9 +91,7 @@ export async function wipeDevice(api: DataApi, check: CloudCheck | null): Promis
     resumeSync();
     return 'failed';
   }
-  for (const prefix of [...DRAFT_PREFIXES, DOUBTS_KEY_PREFIX, LAST_LESSON_KEY_PREFIX]) {
-    removeStored(prefix);
-  }
+  removeLocalDrafts();
   return 'done';
 }
 

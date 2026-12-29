@@ -180,6 +180,9 @@ export const lessonLaneText = {
       'No pudimos comprobar si este curso tiene WhatsApp con el instructor. Tus dudas se quedan guardadas aquí.',
     supportRetry: 'Reintentar',
     sent: 'Enviada',
+    // Abrir WhatsApp ya la marca como enviada, aunque el mensaje no se haya mandado
+    markPending: 'Marcar como pendiente',
+    markPendingLabel: (text: string) => `Marcar como pendiente la duda ${text}`,
     remove: 'Quitar',
     removeLabel: (text: string) => `Quitar la duda ${text}`,
     minute: (clock: string) => `Minuto ${clock}`,

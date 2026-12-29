@@ -8,7 +8,7 @@ import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
 import { PillCard } from '@/ui/components/pill-card';
-import { blockPath, catalogPath } from './paths';
+import { blockPath, catalogPath, OPEN_UNIT_STATE } from './paths';
 
 const text = contentLaneText.myCourses.recommended;
 
@@ -67,7 +67,8 @@ function RecommendedCard({ course }: { course: Course }) {
           variant="approve"
           className="px-5 text-xs max-lg:min-h-touch lg:min-w-[7.8rem]"
         >
-          <Link to={blockPath(subject.slug, block.slug)}>
+          {/* La unidad recomendada se ve abierta en la ficha, para no tener que buscarla */}
+          <Link to={blockPath(subject.slug, block.slug)} state={OPEN_UNIT_STATE}>
             {text.see}
             <span className="sr-only"> {block.title}</span>
           </Link>

@@ -41,6 +41,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
+import { readCartCoupon, saveCartCoupon } from './cartCoupon';
 import { quoteWithCloud, startWithCloud, type QuoteCartFn, type StartCartFn } from './cartLoaders';
 import {
   CartLineItem,
@@ -143,7 +144,8 @@ function CartBody({
   const [walletAsked, setWalletAsked] = useState(false);
   // Cuál de los dos botones se ve elegido. Para el servidor los dos son card
   const [brand, setBrand] = useState<WalletBrand>('applePay');
-  const [requested, setRequested] = useState<string | null>(null);
+  // Al volver de la página de pago sin pagar, el cupón aceptado sigue puesto
+  const [requested, setRequested] = useState<string | null>(readCartCoupon);
   // null es que no ha dicho nada. Los créditos nunca se usan sin que el alumno lo pida
   const [useCredits, setUseCredits] = useState<boolean | null>(null);
   const [method, setMethod] = useState<CartMethod>(withMercadoPago ? 'mercadopago' : 'card');
@@ -207,8 +209,15 @@ function CartBody({
     };
   }, [hasItems, guestByCloud, supportEnabled, loadAccess]);
   const [now] = useState(() => new Date());
+  // La caja Tu carrito solo trae lo que se cobra. Lo que el servidor señaló se queda en la lista, con su aviso, y no
+  // entra en el total
+  const flagged = view?.status === 'ready' ? view.flagged : null;
+  const chargedIds = useMemo(
+    () => (flagged ? ids.filter((id) => !flagged.some((item) => item.productId === id)) : ids),
+    [ids, flagged],
+  );
   const notes = useCartSupport({
-    ids,
+    ids: chargedIds,
     index: products,
     access,
     now,
@@ -221,6 +230,13 @@ function CartBody({
   // Un cupón también puede dejar el total debajo del mínimo. Entonces no hay cotización, pero el cupón se puede quitar
   const short = ready?.blocking?.kind === 'min_charge' ? ready.blocking : null;
   const couponCode = quoted?.couponCode ?? short?.couponCode ?? null;
+  // Se recuerda el cupón solo cuando el servidor lo aceptó, y se olvida cuando lo rechaza o el carrito queda vacío
+  const couponRejected = ready !== null && ready.couponProblem !== null;
+  const cartEmpty = ids.length === 0;
+  useEffect(() => {
+    if (cartEmpty || couponRejected) saveCartCoupon(null);
+    else if (couponCode !== null) saveCartCoupon(couponCode);
+  }, [cartEmpty, couponRejected, couponCode]);
   // El cupón y los créditos cubrieron todo. No hay nada que cobrar, así que no se elige forma de pago y no se abre ninguna
   // pasarela. El servidor vuelve a hacer la cuenta y da el acceso al confirmar
   const free = quoted?.amountCents === 0;
@@ -502,11 +518,13 @@ function CartBody({
             <>
               {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8). El nombre ya lo dice la vista */}
               <CartPanel headingId="carrito-resumen" titleHidden>
-                <CartTable
-                  headingId="carrito-resumen"
-                  rows={summarizeCart(ids, products).rows}
-                  notes={notes}
-                />
+                {chargedIds.length > 0 ? (
+                  <CartTable
+                    headingId="carrito-resumen"
+                    rows={summarizeCart(chargedIds, products).rows}
+                    notes={notes}
+                  />
+                ) : null}
                 <CartSupportMessages notes={notes} />
                 <div className="mt-[18px] flex flex-col gap-4">
                   <CouponBox
@@ -514,12 +532,16 @@ function CartBody({
                     problem={ready.couponProblem}
                     busy={q.refreshing}
                     onApply={(code) => {
-                      setRequested(code.toUpperCase());
+                      const next = code.toUpperCase();
+                      // El mismo código después de un error se vuelve a preguntar
+                      if (next === requested) q.reload();
+                      setRequested(next);
                       setAnnounce('');
                       setFailure(null);
                     }}
                     onRemove={() => {
                       setRequested(null);
+                      saveCartCoupon(null);
                       setAnnounce(text.coupon.removed);
                     }}
                   />
@@ -676,6 +698,11 @@ function CartBody({
                   )}
                   {quoted === null && blocking === null ? (
                     <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
+                  ) : null}
+                  {quoted ? (
+                    <p className="m-0 text-center text-xs leading-[0.9375rem] text-balance text-fg-muted">
+                      {text.pay.accountNote}
+                    </p>
                   ) : null}
                   <CartRefundNote />
                 </div>

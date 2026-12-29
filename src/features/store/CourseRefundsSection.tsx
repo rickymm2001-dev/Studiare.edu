@@ -139,7 +139,9 @@ function RefundRow({
         {refund.canRequest && !sent ? (
           <>
             {refund.deadlineOn ? (
-              <p className="text-sm text-fg-muted">{text.deadline(longDate(refund.deadlineOn))}</p>
+              <p className="text-sm text-fg-muted">
+                {text.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
+              </p>
             ) : null}
             <Link
               to={LEGAL_REFUNDS_PATH}

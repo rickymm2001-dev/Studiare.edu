@@ -1,9 +1,11 @@
 // Reseñas de exalumnos (migración 20270113000001_alumni_reviews.sql, docs/RESENAS_EXALUMNOS.md). La encuesta pública
 // /resena las recoge sin cuenta, el admin las aprueba y salen en cada curso que la persona marcó. Habla con la base solo
 // por sus funciones, nunca con las tablas. El correo es opcional, solo lo ve el admin y no sale en ninguna lectura
-// pública. El porcentaje del descuento de Investigación llega del servidor. Nada lanza
+// pública. El porcentaje del descuento de Investigación llega del servidor. Nada lanza, salvo
+// las opciones de la encuesta, que así distinguen un fallo de una encuesta cerrada
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { isMissingFunction } from '@/data/catalog/rpcError';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
 import type { WaitlistInterest, WaitlistStage } from '@/data/waitlist/waitlist';
 
@@ -119,7 +121,7 @@ export type AlumniAdminResult<T> =
   { ok: true; value: T } | { ok: false; reason: AlumniAdminFailure };
 
 export interface AlumniReviewsApi {
-  /** null si la encuesta no está abierta o no se pudo leer */
+  /** null si la encuesta no está abierta. Si no se pudo leer, por la conexión o el servidor, lanza */
   options: () => Promise<AlumniOptions | null>;
   submit: (input: AlumniReviewInput) => Promise<SubmitAlumniResult>;
   /** Las publicadas de un curso. null si no se pudieron leer */
@@ -145,27 +147,28 @@ const OptionsSchema = z.object({
   researchQuestions: z.boolean().optional(),
 });
 
+/** Las opciones, o null si la encuesta está cerrada. No poder leerlas no es lo mismo que cerrada, y entonces lanza */
 export async function loadAlumniOptions(cloud: Rpc): Promise<AlumniOptions | null> {
-  try {
-    const reply = await cloud.rpc('alumni_survey_options');
-    if (reply.error) return null;
-    const parsed = OptionsSchema.safeParse(reply.data);
-    if (!parsed.success || !parsed.data.open) return null;
-    const { subjects, researchOpen, researchDiscountPct, researchQuestions } = parsed.data;
-    return {
-      // Un tutor que esta versión de la página no conoce cuenta como sin tutor, en vez de cerrar la encuesta
-      subjects: subjects.map(({ id, title, teacher }) => ({
-        id,
-        title,
-        teacher: ALUMNI_TEACHERS.find((known) => known === teacher) ?? null,
-      })),
-      researchOpen,
-      researchDiscountPct,
-      researchQuestions: researchQuestions === true,
-    };
-  } catch {
-    return null;
+  const reply = await cloud.rpc('alumni_survey_options');
+  if (reply.error) {
+    // Una base que todavía no tiene la función no tiene encuesta que abrir
+    if (isMissingFunction(reply.error)) return null;
+    throw new Error('alumni_survey_options');
   }
+  const parsed = OptionsSchema.safeParse(reply.data);
+  if (!parsed.success || !parsed.data.open) return null;
+  const { subjects, researchOpen, researchDiscountPct, researchQuestions } = parsed.data;
+  return {
+    // Un tutor que esta versión de la página no conoce cuenta como sin tutor, en vez de cerrar la encuesta
+    subjects: subjects.map(({ id, title, teacher }) => ({
+      id,
+      title,
+      teacher: ALUMNI_TEACHERS.find((known) => known === teacher) ?? null,
+    })),
+    researchOpen,
+    researchDiscountPct,
+    researchQuestions: researchQuestions === true,
+  };
 }
 
 /** Qué dijo la base. 54000 son demasiados intentos, P0002 que la encuesta está cerrada, 22023 un dato inválido */

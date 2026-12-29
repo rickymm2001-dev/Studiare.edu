@@ -1,6 +1,7 @@
 // /proximamente/:slug. La página pública del registro anticipado de un curso próximo. Sin cuenta y sin pago. Muestra
 // el curso, las condiciones tal como las fijó el servidor (el texto terms y el porcentaje) y el formulario. Si el servidor no devuelve el
-// curso (bandera apagada, curso no listado, sin servidor) dice que no está disponible. Con sesión, nombre y correo ya
+// curso (bandera apagada, curso no listado, sin servidor) dice que no está disponible. Si no se pudo leer, por la
+// conexión, lo dice y deja volver a intentar. Con sesión, nombre y correo ya
 // van llenos
 import { Link, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -11,10 +12,10 @@ import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { useLoaded } from '@/features/store/useLoaded';
 import { Badge } from '@/ui/components/badge';
-import { EmptyState, LoadingState } from '@/ui/states/states';
+import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
 import {
   defaultJoinWaitlist,
-  defaultLoadUpcoming,
+  loadUpcomingOrThrow,
   readArrivalCode,
   type JoinWaitlist,
   type LoadUpcoming,
@@ -82,21 +83,31 @@ export function WaitlistConditions({
 }
 
 export function WaitlistScreen({
-  loadUpcoming = defaultLoadUpcoming,
+  loadUpcoming = loadUpcomingOrThrow,
   join = defaultJoinWaitlist,
   readCode = readArrivalCode,
   supportEmail = readSupportEmail(),
 }: WaitlistScreenProps) {
   const { slug = '' } = useParams();
-  const { state } = useLoaded(loadUpcoming);
+  const { state, retry } = useLoaded(loadUpcoming);
   const identity = useCloud((store) =>
     store.state.status === 'linked' ? store.state.identity : null,
   );
   const prefill = { name: identity?.alias ?? '', email: identity?.email ?? '' };
 
   if (state.status === 'loading') return <LoadingState label={text.page.loading} />;
-  const course =
-    state.status === 'ready' ? state.value.find((item) => item.slug === slug) : undefined;
+  if (state.status === 'error') {
+    return (
+      <div className="mx-auto flex w-full max-w-reading flex-col gap-4 px-5 py-8">
+        <ErrorState
+          title={text.page.failedTitle}
+          description={text.page.failedBody}
+          onRetry={retry}
+        />
+      </div>
+    );
+  }
+  const course = state.value.find((item) => item.slug === slug);
   if (!course) {
     return (
       <div className="mx-auto flex w-full max-w-reading flex-col gap-4 px-5 py-8">

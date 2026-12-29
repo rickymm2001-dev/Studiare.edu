@@ -842,6 +842,15 @@ export const panelsLaneText = {
           `${label}. Sale de los avisos abiertos y queda como atendido. No se puede volver a abrir.`,
         confirm: 'Sí, marcar como atendido',
       },
+      /** Atender de una vez los que se ven. Sale con un grupo elegido o cuando todos son del mismo tipo */
+      attendMany: (n: number) => `Marcar estos ${String(n)} como atendidos`,
+      attendManyConfirm: {
+        title: (n: number) => `¿Marcar estos ${String(n)} avisos como atendidos?`,
+        body: 'Salen de los avisos abiertos y no se pueden volver a abrir. Solo cuentan los que ves en esta página.',
+        confirm: 'Sí, marcarlos como atendidos',
+      },
+      attendedMany: (n: number) =>
+        n === 1 ? 'Un aviso quedó atendido.' : `${String(n)} avisos quedaron atendidos.`,
       attendedOn: (date: string) => `Atendido el ${date}`,
       alreadyAttended: 'Ese aviso ya estaba atendido.',
       unknownKind: 'Aviso sin descripción',

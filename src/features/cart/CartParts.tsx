@@ -116,14 +116,18 @@ export function CouponBox({
   };
   // Una sola píldora con dos partes, el código y su botón (lámina 8 del 28 de diciembre de 2026)
   const pill = 'flex min-h-touch items-stretch rounded-full bg-line';
-  const code = 'min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4 text-xs';
+  const code = 'min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4';
   const action =
     'shrink-0 cursor-pointer rounded-full px-3.5 text-xs font-semibold text-fg hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60';
   if (appliedCode !== null) {
     return (
       <div className={pill}>
         <p
-          className={cn(code, 'm-0 flex items-center py-1 font-semibold break-words text-success')}
+          className={cn(
+            code,
+            // Un código largo baja de renglón en vez de encimarse con Quitar cupón
+            'm-0 flex items-center rounded-3xl py-1 text-xs font-semibold wrap-anywhere text-success',
+          )}
         >
           {copy.applied(appliedCode)}
         </p>
@@ -148,7 +152,8 @@ export function CouponBox({
         </label>
         <input
           id={id}
-          className={cn(code, 'text-fg placeholder:text-fg-muted')}
+          // Con menos de 16 px, Safari en iPhone acerca la página al tocar el campo
+          className={cn(code, 'text-base text-fg placeholder:text-fg-muted lg:text-xs')}
           placeholder={copy.placeholder}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}

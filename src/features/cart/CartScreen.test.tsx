@@ -38,6 +38,7 @@ const lazySettled = () =>
 afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   resetCartMemory();
 });
 
@@ -201,6 +202,54 @@ describe('cupones', () => {
     });
     expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
     expect(screen.queryByText(`−${price(12)}`)).toBeNull();
+  });
+
+  it('al volver de la página de pago sin pagar, el cupón aceptado sigue puesto', async () => {
+    fill(A);
+    const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+      Promise.resolve(accepted([line(A, 4000)], code ? { code } : {})),
+    );
+    mount({ quote });
+    await screen.findByLabelText(copy.coupon.label);
+    fireEvent.change(screen.getByLabelText(copy.coupon.label), { target: { value: 'uady50' } });
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+    expect((await screen.findAllByText(copy.coupon.applied('UADY50'))).length).toBeGreaterThan(0);
+    // La página de pago saca al alumno del sitio, y al volver el carrito se carga desde cero
+    cleanup();
+    quote.mockClear();
+    mount({ quote });
+    expect((await screen.findAllByText(copy.coupon.applied('UADY50'))).length).toBeGreaterThan(0);
+    expect(quote).toHaveBeenCalledWith([A], 'UADY50', null);
+    // Quitarlo también lo olvida
+    fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
+    await screen.findByLabelText(copy.coupon.label);
+    cleanup();
+    mount({ quote });
+    expect(await screen.findByLabelText(copy.coupon.label)).toBeVisible();
+  });
+
+  it('el mismo cupón se puede volver a intentar después de un rechazo', async () => {
+    fill(A);
+    const quote = vi.fn((_ids: readonly string[], code: string | null) =>
+      Promise.resolve(
+        code ? rejected('coupon_invalid', { couponReason: 'expired' }) : accepted([line(A, 100)]),
+      ),
+    );
+    mount({ quote });
+    const apply = async () => {
+      fireEvent.change(await screen.findByLabelText(copy.coupon.label), {
+        target: { value: 'MALO1' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: copy.coupon.apply }));
+      await screen.findByText(copy.coupon.reasons.expired);
+    };
+    await apply();
+    const asked = () => quote.mock.calls.filter(([, code]) => code === 'MALO1').length;
+    expect(asked()).toBe(1);
+    await apply();
+    await waitFor(() => {
+      expect(asked()).toBe(2);
+    });
   });
 
   it.each(Object.entries(copy.coupon.reasons))(
@@ -886,6 +935,69 @@ describe('cursos que no se pueden cobrar', () => {
       expect(start).toHaveBeenCalled();
     });
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
+  });
+
+  it('la caja Tu carrito solo trae lo que se cobra, así suma lo mismo que el total', async () => {
+    fill(A, B);
+    const offer = (productId: string, priceMxn: number) => ({
+      productId,
+      priceMxn,
+      accessMonths: 6,
+    });
+    const block = (id: string, productId: string, title: string, priceMxn: number) => ({
+      id,
+      subjectId: 's1',
+      slug: id,
+      title,
+      description: '',
+      position: 0,
+      offer: offer(productId, priceMxn),
+      lessons: [],
+    });
+    mount({
+      quote: (ids) =>
+        Promise.resolve(
+          ids.includes(A)
+            ? rejected('already_owned', { productId: A })
+            : accepted(ids.map((id) => line(id, 60))),
+        ),
+      loadCatalog: () =>
+        Promise.resolve({
+          ok: true as const,
+          catalog: {
+            subjects: [
+              {
+                id: 's1',
+                slug: 'materia',
+                title: 'Materia',
+                description: '',
+                position: 0,
+                offer: null,
+                blocks: [
+                  block('b1', A, 'Anatomía del tórax', 100),
+                  block('b2', B, 'Fisiología renal', 60),
+                ],
+              },
+            ],
+          },
+        }),
+    });
+    expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
+    const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
+    const row = await waitFor(() => {
+      const found = summary.querySelector('[data-cart-row="s1:unit"]');
+      if (!found) throw new Error('sin renglón');
+      return found;
+    });
+    expect(row).toHaveTextContent(price(60));
+    expect(within(summary).queryByText(price(160))).toBeNull();
+    expect(summary.querySelectorAll('[data-cart-row]')).toHaveLength(1);
+  });
+
+  it('junto al botón de pagar dice en qué cuenta queda el acceso', async () => {
+    fill(A);
+    mount({ quote: () => Promise.resolve(accepted([line(A, 60)])) });
+    expect(await screen.findByText(copy.pay.accountNote)).toBeVisible();
   });
 
   it.each(['unavailable', 'no_price'] as const)(

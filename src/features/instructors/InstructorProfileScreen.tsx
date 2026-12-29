@@ -273,7 +273,7 @@ function InstructorRating({ reviews }: { reviews: ReviewsState }) {
             key={star}
             aria-hidden
             strokeWidth={1.5}
-            className={cn('size-7', star <= filled ? 'fill-[#ffc000] text-[#ffc000]' : 'text-line')}
+            className={cn('size-7', star <= filled ? 'fill-star text-warning' : 'text-fg-muted')}
           />
         ))}
       </span>
@@ -299,7 +299,7 @@ function InstructorReviewList({ reviews }: { reviews: ReviewsState }) {
           className="flex flex-col gap-1 px-4 py-3"
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span role="img" aria-label={text.starsLabel(review.rating)} className="text-[#d49b00]">
+            <span role="img" aria-label={text.starsLabel(review.rating)} className="text-warning">
               {'★'.repeat(review.rating)}
               <span className="text-fg-muted">{'☆'.repeat(5 - review.rating)}</span>
             </span>

@@ -22,12 +22,14 @@ export const waitlistLaneText = {
     loading: 'Cargando',
     notFoundTitle: 'Este curso no está disponible',
     notFoundBody: 'No encontramos un registro anticipado abierto para este curso.',
+    failedTitle: 'No pudimos cargar este curso',
+    failedBody: 'Revisa tu conexión e intenta de nuevo.',
     backHome: 'Volver al inicio',
     badge: 'Próximamente',
     titleSuffix: 'Registro anticipado',
     // El correo de apertura lo manda el admin al abrir el curso, con Avisar que ya abrió (docs/REGISTRO_ANTICIPADO.md)
     intro:
-      'Déjanos tu nombre y tu correo para apartar tu lugar. No necesitas cuenta y no pagas nada. Cuando el curso abra te avisamos por correo y lo vas a encontrar en Cursos.',
+      'Déjanos tu nombre y tu correo para apartar tu lugar. No necesitas cuenta y no pagas nada. Cuando el curso abra te avisamos por correo y lo vas a encontrar en la Tienda.',
     conditionsTitle: 'Condiciones del registro',
     /** Va junto al texto de condiciones del servidor, con el porcentaje del servidor */
     offerLine: (pct: number) => `Descuento de registro anticipado, ${percent(pct)}`,
@@ -79,7 +81,7 @@ export const waitlistLaneText = {
   done: {
     title: 'Quedaste registrado',
     // El aviso de apertura sale cuando el admin lo manda desde Encuestas, con Avisar que ya abrió
-    body: 'Guardamos tu registro. Cuando el curso abra te avisamos por correo y lo vas a encontrar en Cursos.',
+    body: 'Guardamos tu registro. Cuando el curso abra te avisamos por correo y lo vas a encontrar en la Tienda.',
     seeCourses: 'Ver los cursos',
     /** Solo cuando el curso todavía anuncia descuento. No dice si a esta persona le tocó, porque el alta contesta igual */
     codeNote:

@@ -386,6 +386,20 @@ export function upcomingDue(expiresAt: string | null, now: Date): string | null 
   return expiresAt !== null && Date.parse(expiresAt) > now.getTime() ? expiresAt : null;
 }
 
+/**
+ * Si sin la fecha en que se abrió no se sabe si hay ficha. Una de Mercado Pago a la que le quedan menos de dos horas se ve
+ * igual que una página de pago que nadie terminó
+ */
+export function needsOpenedAt(order: PaymentWait, now: Date): boolean {
+  return (
+    order.createdAt === null &&
+    order.status === 'pending' &&
+    order.method === 'mercadopago' &&
+    upcomingDue(order.expiresAt, now) !== null &&
+    !hasPaymentSlip(order, now)
+  );
+}
+
 /** Las compras que siguen en espera de pago, con la regla de isAwaitingPayment */
 export function pendingOrders(orders: readonly MyOrder[], now: Date): MyOrder[] {
   return orders.filter((order) => isAwaitingPayment(order, now));

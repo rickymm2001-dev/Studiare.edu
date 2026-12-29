@@ -45,11 +45,12 @@ export const contentLaneText = {
     includesTitle: 'Con tu compra',
     includes: [
       'Acceso en tus dispositivos',
-      'Cuestionarios por clase',
       'Acceso por 12 meses',
       'Sistema integrado de apuntes',
       'Repetición espaciada',
     ],
+    /** Solo en un curso que sí tiene cuestionarios publicados */
+    includesQuizzes: 'Cuestionarios por clase',
     regionLabel: 'Cursos disponibles',
     loading: 'Cargando los cursos',
     errorTitle: 'No pudimos cargar la tienda',
@@ -532,7 +533,9 @@ export const contentLaneText = {
     submit: 'Enviar respuestas',
     submitting: 'Enviando',
     timeLeft: 'Tiempo restante',
-    timeUp: 'Se acabó el tiempo. Enviamos tus respuestas.',
+    /** Solo mientras el envío automático falla por la conexión. Al llegar, la pantalla cambia al resultado */
+    timeUpRetrying:
+      'Se acabó el tiempo y no pudimos enviar tus respuestas. Siguen aquí y lo volvemos a intentar solos. Revisa tu conexión.',
     submitErrorFailed: 'No pudimos enviar tus respuestas. Revisa tu conexión e intenta de nuevo.',
     submitErrorRate: 'Enviaste muchos intentos seguidos. Espera unos minutos.',
     submitErrorStart: 'Tu intento ya no está vigente. Vuelve a empezar.',

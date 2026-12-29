@@ -6,6 +6,7 @@
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useCloud } from '@/app/cloudState';
+import { removeLocalDrafts } from '@/app/localDrafts';
 import { usePreferences } from '@/app/preferences';
 import { forgetStudentDates } from '@/data/catalog/studentDatesLocal';
 import {
@@ -79,6 +80,7 @@ export function DataSection({ session }: { session: ReadySession }) {
     for (const { id } of users) clearExamState(id);
     forgetSurveyLocal();
     forgetStudentDates();
+    removeLocalDrafts();
   };
   const download = async () => {
     if (exportState === 'busy') return;

@@ -246,6 +246,47 @@ export function PomodoroNotice({ session }: { session: ReadySession }) {
   );
 }
 
+/**
+ * Un número entero de los ajustes. Se escribe con libertad, también se puede dejar vacío un momento, y se corrige al
+ * salir del campo o al guardar con Enter. Vacío regresa al último número válido
+ */
+function NumberSetting({
+  label,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  max: number;
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  // Lo que se está escribiendo. null es que no se está escribiendo nada, y se ve el número que vale
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <TextField
+      label={label}
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={max}
+      value={typed ?? String(value)}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setTyped(raw);
+        const next = Math.trunc(Number(raw));
+        if (raw !== '' && Number.isFinite(next)) onChange(Math.min(max, Math.max(1, next)));
+      }}
+      onBlur={() => {
+        setTyped(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') setTyped(null);
+      }}
+    />
+  );
+}
+
 export function PomodoroSettingsForm({
   value,
   onSave,
@@ -270,15 +311,12 @@ export function PomodoroSettingsForm({
     label: string,
     max: number,
   ) => (
-    <TextField
+    <NumberSetting
       label={label}
-      type="number"
-      inputMode="numeric"
-      min={1}
       max={max}
-      value={String(draft[key])}
-      onChange={(event) => {
-        setDraft({ ...draft, [key]: Math.min(max, Math.max(1, Number(event.target.value) || 1)) });
+      value={draft[key]}
+      onChange={(next) => {
+        setDraft({ ...draft, [key]: next });
         setStatus('');
       }}
     />
