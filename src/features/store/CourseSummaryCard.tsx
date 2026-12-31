@@ -2,46 +2,33 @@
 // de vez en cuando, como Mis calificaciones, la página del curso y Simular un parcial, va en Más opciones. Las clases
 // viven aparte, en la tabla Tus clases. El aviso de vencimiento no ofrece renovar, porque el servidor no deja comprar
 // un curso con acceso vigente
-import {
-  BookOpen,
-  CalendarClock,
-  Dna,
-  Ellipsis,
-  FlaskConical,
-  GraduationCap,
-  HeartPulse,
-  ListChecks,
-  Microscope,
-  PersonStanding,
-  Play,
-  Timer,
-  type LucideIcon,
-} from 'lucide-react';
+import { CalendarClock, Ellipsis, GraduationCap, ListChecks, Play, Timer } from 'lucide-react';
 import { Link } from 'react-router';
 import type { MySubject } from '@/data/catalog/myCourses';
 import type { BookingLink } from '@/data/catalog/reviews';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { longDate } from '@/features/billing/planState';
+import { subjectLook } from '@/features/catalog/next/subjectLook';
 import { examBlockPath } from '@/features/partialExam/paths';
 import { quizGradesPath } from '@/features/quiz/paths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { examLaneText } from '@/i18n/lanes/exam';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Menu, MenuItem } from '@/ui/components/menu';
 import { ProgressRing } from '@/ui/components/progress-ring';
 import { SubjectTile } from '@/ui/components/subject-tile';
-import { subjectTone } from '@/ui/tones';
 import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
 import {
   continueLessonOf,
   courseProgress,
   endsVary,
   examUnitOf,
-  lessonMinutes,
   lessonStage,
+  shownPercent,
   progressScope,
   subjectFirstEnd,
   subjectLessons,
@@ -49,17 +36,7 @@ import {
 import { coursePath, lessonPath } from './paths';
 
 const text = contentLaneText.myCourses;
-
-/** El icono por cómo empieza el slug. Una materia que no conocemos lleva un libro */
-const ICONS: readonly (readonly [string, LucideIcon])[] = [
-  ['anatomia', PersonStanding],
-  ['bioquimica', FlaskConical],
-  ['biologia', Dna],
-  ['fisiologia', HeartPulse],
-  ['investigacion', Microscope],
-];
-const iconOf = (slug: string): LucideIcon =>
-  ICONS.find(([prefix]) => slug.startsWith(prefix))?.[1] ?? BookOpen;
+const card = myCoursesText.card;
 
 /**
  * El aviso cuando faltan 30 días o menos. Dice que se puede comprar otra vez al vencer y lleva a la página de ese
@@ -144,7 +121,6 @@ export function CourseSummaryCard({
   const varies = endsVary(subject);
   const next = continueLessonOf(subject);
   const stage = next ? lessonStage(next) : 'done';
-  const minutes = next ? lessonMinutes(next) : null;
   // El servidor solo arma el simulador con la unidad completa. Sin ella la opción no sale
   const examBlock = examEnabled ? examUnitOf(subject, catalog) : null;
   const units = subject.blocks.filter((block) => block.lessons.length > 0);
@@ -159,7 +135,8 @@ export function CourseSummaryCard({
   return (
     <Card aria-labelledby={`mi-materia-${subject.id}`} className="flex h-full flex-col gap-4">
       <div className="flex items-start gap-3">
-        <SubjectTile tone={subjectTone(subject.slug)} icon={iconOf(subject.slug)} />
+        {/* En el teléfono el lugar es para el nombre y la fecha */}
+        <SubjectTile {...subjectLook(subject.slug)} className="max-sm:hidden" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2
             id={`mi-materia-${subject.id}`}
@@ -189,15 +166,13 @@ export function CourseSummaryCard({
       {next ? (
         <p className="m-0 text-base text-fg-muted">
           {stage === 'done' ? (
-            text.allSeen
+            card.allSeen
           ) : (
             <>
-              {stage === 'started' ? text.goingOn : text.upNext}{' '}
+              {stage === 'started' ? card.goingOn : card.upNext}{' '}
               <strong className="font-semibold text-heading">{next.title}</strong>
-              {minutes ? (
-                <span className="tabular-nums">
-                  , {text.minuteOf(minutes.minute, minutes.total)}
-                </span>
+              {stage === 'started' ? (
+                <span className="tabular-nums">, {card.seen(shownPercent(next))}</span>
               ) : null}
             </>
           )}
@@ -209,7 +184,7 @@ export function CourseSummaryCard({
             <Button asChild variant={primary ? 'primary' : 'secondary'}>
               <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
                 <Play aria-hidden className="fill-current" />
-                {text.continueShort}
+                {card.continueShort}
               </Link>
             </Button>
           ) : null}
@@ -221,7 +196,7 @@ export function CourseSummaryCard({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={text.moreOptionsFor(subject.title)}
+              aria-label={card.moreOptionsFor(subject.title)}
             >
               <Ellipsis aria-hidden />
             </Button>

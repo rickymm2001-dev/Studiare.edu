@@ -16,13 +16,14 @@ import {
 } from '@/engines/courseSupport';
 import { coursePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
-import { contentLaneText } from '@/i18n/lanes/content';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { supportLaneText } from '@/i18n/lanes/support';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { defaultCourseSupportApi } from './api';
 import { groupErrorText } from './groupErrors';
 import { LiveSessionCard } from './LiveSessionCard';
@@ -30,6 +31,8 @@ import { groupInvitePath } from './paths';
 
 const text = supportLaneText.mine;
 const errors = text.errors;
+/** El ancho desde el que esta columna sube junto a los resúmenes. Ahí el grupo de estudio cabe abierto */
+const SIDE_QUERY = '(min-width: 90rem)';
 
 export interface MySupportSectionProps {
   api?: CourseSupportApi;
@@ -45,12 +48,20 @@ export function MySupportSection({
 }: MySupportSectionProps) {
   const load = useCallback(() => api.loadMine(), [api]);
   const { state, retry } = useLoaded(load);
+  const wide = useMediaQuery(SIDE_QUERY);
+  // Crear, entrar o salir vuelve a cargar la columna. El grupo que se acaba de mover queda abierto, con su resultado
+  const [touched, setTouched] = useState<string | null>(null);
   if (state.status === 'loading') return null;
   if (state.status === 'error' || !state.value.ok) {
     // Sin sesión o en otro dispositivo, Mis cursos ya lo dice. Aquí solo se avisa un fallo común
     if (state.status === 'ready' && !state.value.ok && state.value.reason !== 'failed') return null;
     return (
-      <p role="alert" className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
+      <p
+        role="alert"
+        // Con la marca el aviso conserva su columna, junto a los cursos y no debajo de toda la tabla
+        data-my-support=""
+        className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted"
+      >
         {errors.failed}
         <Button type="button" variant="ghost" size="sm" onClick={retry}>
           {errors.retry}
@@ -60,6 +71,10 @@ export function MySupportSection({
   }
   const subjects = state.value.subjects;
   if (subjects.length === 0) return null;
+  const changed = (subjectId: string) => () => {
+    setTouched(subjectId);
+    retry();
+  };
   return (
     <section aria-labelledby="tu-instructor" data-my-support="" className="flex flex-col gap-4">
       <Card className="flex flex-col gap-4">
@@ -85,13 +100,18 @@ export function MySupportSection({
               title={text.group.title}
               // Con varios cursos cada grupo dice de cuál es
               summary={subjects.length > 1 ? subject.subjectTitle : undefined}
-              defaultOpen
+              defaultOpen={wide || touched === subject.subjectId}
               bodyClassName="p-4"
             >
               {subject.group ? (
-                <MyGroup support={subject} api={api} origin={origin} onChanged={retry} />
+                <MyGroup
+                  support={subject}
+                  api={api}
+                  origin={origin}
+                  onChanged={changed(subject.subjectId)}
+                />
               ) : (
-                <NoGroup support={subject} api={api} onChanged={retry} />
+                <NoGroup support={subject} api={api} onChanged={changed(subject.subjectId)} />
               )}
             </Disclosure>
           </Fragment>
@@ -117,7 +137,7 @@ function InstructorContact({ support }: { support: MySubjectSupport }) {
         <div className="flex min-w-0 flex-col">
           <h3 className="m-0 text-base font-bold text-fg">{support.instructorName}</h3>
           <p className="m-0 text-sm text-fg-muted">
-            {contentLaneText.myCourses.instructorDoubts(support.subjectTitle)}
+            {myCoursesText.instructorDoubts(support.subjectTitle)}
           </p>
           <p className="m-0 text-sm text-fg-muted">
             {text.reply(support.replyHoursMin, support.replyHoursMax)}

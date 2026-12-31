@@ -162,7 +162,6 @@ export const contentLaneText = {
   },
   myCourses: {
     title: 'Mis cursos',
-    description: 'Tus clases, lo que llevas visto y hasta cuándo las tienes.',
     loading: 'Cargando tus cursos',
     errorTitle: 'No pudimos cargar tus cursos',
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
@@ -207,7 +206,6 @@ export const contentLaneText = {
     // No se ofrece renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
     buyAgainWhenExpired: 'Cuando venza puedes comprarlo otra vez.',
     // Lámina 10 del PPT de vistas editado el 16 de diciembre de 2026
-    continueShort: 'Continuar',
     continueFor: (course: string) => `Continuar en ${course}`,
     moreCourses: 'Ver más cursos',
     accessOf: (mine: number, total: number, date: string) =>
@@ -231,45 +229,8 @@ export const contentLaneText = {
     // El enlace a Mis calificaciones en la tarjeta del curso. Las calificaciones se guardan por unidad
     grades: 'Mis calificaciones',
     gradesOfUnit: (unit: string) => `Calificaciones de ${unit}`,
-    gradesFor: (title: string) => `Mis calificaciones de ${title}`,
     // Lleva a Mis compras, que es donde se pide
     refundsLink: 'Pedir una devolución',
-    // La tarjeta de resumen de cada curso
-    goingOn: 'Vas en',
-    upNext: 'Sigue',
-    allSeen: 'Ya viste todas tus clases de este curso.',
-    minuteOf: (minute: number, total: number) => `min ${minute} de ${total}`,
-    moreOptionsFor: (course: string) => `Más opciones de ${course}`,
-    // La tabla Tus clases
-    lessons: {
-      title: 'Tus clases',
-      count: (count: number) =>
-        count === 1 ? '1 clase' : `${count} clases, primero las que llevas a medias`,
-      filterLabel: 'Filtrar por materia',
-      all: 'Todas',
-      lesson: 'Clase',
-      unit: 'Unidad',
-      progress: 'Avance',
-      quiz: 'Cuestionario',
-      empty: 'No hay clases en esta materia.',
-      notStarted: 'Sin empezar',
-      showAll: (count: number) => `Ver las ${count} clases`,
-      showLess: 'Ver menos',
-      quizLoading: 'Cargando',
-      quizNone: 'Sin cuestionario',
-      quizUnknown: 'No disponible',
-      quizBest: (score: number) => `Mejor ${score} %`,
-      quizBestFor: (score: number, lesson: string) =>
-        `Mejor ${score} %, mis calificaciones de ${lesson}`,
-      quizNoScore: 'Sin calificación',
-      quizNoScoreFor: (lesson: string) => `Sin calificación, mis calificaciones de ${lesson}`,
-      quizSeveral: (count: number) => `Ver ${count} calificaciones`,
-      quizSeveralFor: (count: number, lesson: string) => `Ver ${count} calificaciones de ${lesson}`,
-      quizAnswer: 'Contestar',
-      quizAnswerFor: (title: string) => `Contestar ${title}`,
-    },
-    // Junto al nombre del instructor. De qué curso resuelve dudas
-    instructorDoubts: (course: string) => `Dudas de ${course}`,
     soonBadge: 'Por vencer',
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -680,11 +641,6 @@ export const contentLaneText = {
       notTaken: 'Sin contestar',
       bestLabel: 'Mejor',
       lastLabel: 'Último',
-      attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
-      lastDate: (date: string) => `Último intento el ${date}`,
-      /** Sigue a Ver intentos para el lector de pantalla */
-      attemptsOf: (title: string) => `de ${title}`,
-      seeAttempts: 'Ver intentos',
       noLongerOpen: 'Ya no puedes abrir este cuestionario. Tus calificaciones se conservan.',
       unavailableTitle: 'Tus calificaciones por unidad todavía no están disponibles',
       unavailableBody: 'Mientras tanto, cada cuestionario te muestra tus intentos al abrirlo.',

@@ -11,9 +11,9 @@ import {
   expiredRows,
   firstUnfinishedLesson,
   lessonIdsOf,
-  lessonMinutes,
   lessonQuizCell,
   lessonRows,
+  shownPercent,
   ownsWholeUnit,
   progressScope,
   subjectFirstEnd,
@@ -345,14 +345,9 @@ describe('la tabla Tus clases', () => {
     ]);
   });
 
-  it('el minuto sale de la duración y nunca se pasa ni dice cero', () => {
-    const at = (durationSeconds: number | null, percent: number | null) =>
-      lessonMinutes({ ...lesson('a', END, percent), durationSeconds });
-    expect(at(1440, 50)).toEqual({ minute: 12, total: 24 });
-    expect(at(1440, 1)).toEqual({ minute: 1, total: 24 });
-    expect(at(20, 80)).toEqual({ minute: 1, total: 1 });
-    expect(at(null, 50)).toBeNull();
-    expect(at(1440, 0)).toBeNull();
+  it('el porcentaje visto de una clase empezada nunca dice cero', () => {
+    const at = (percent: number) => shownPercent(lesson('a', END, percent));
+    expect([at(0.3), at(49.6), at(80)]).toEqual([1, 50, 80]);
   });
 
   it('solo pide las unidades donde tiene clases', () => {

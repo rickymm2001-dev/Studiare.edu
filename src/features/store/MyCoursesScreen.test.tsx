@@ -12,6 +12,7 @@ import { recordLocalWatch } from '@/features/video/localWatch';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import type { LoadUnitGrades } from './loaders';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
@@ -62,12 +63,14 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
   );
 
 /** La tabla Tus clases. En jsdom no hay matchMedia, así que sale como en el teléfono */
-const lessons = () => within(screen.getByRole('region', { name: text.lessons.title }));
+const lessons = () => within(screen.getByRole('region', { name: myCoursesText.lessons.title }));
 
 /** Abre Más opciones de un curso y devuelve su menú */
 const openMore = async (course = 'Materia de prueba') => {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: text.moreOptionsFor(course) }));
+  await user.click(
+    await screen.findByRole('button', { name: myCoursesText.card.moreOptionsFor(course) }),
+  );
   return within(await screen.findByRole('menu'));
 };
 
@@ -117,7 +120,6 @@ describe('Mis cursos', () => {
     expect(within(subject).getByText(text.ringBottomOwned)).toBeInTheDocument();
     expect(subject).toHaveTextContent('Tienes acceso a 2 clases. Vence el 9 de diciembre de 2027.');
     expect(screen.queryByText(text.soonBadge)).toBeNull();
-    expect(screen.getByRole('link', { name: text.moreCourses })).toHaveAttribute('href', '/cursos');
     // Las compras son la otra pestaña de Mis cursos
     const tabs = screen.getByRole('navigation', { name: shellNavText.myCoursesTabs.label });
     expect(
@@ -128,8 +130,19 @@ describe('Mis cursos', () => {
     });
     expect(purchases).toHaveAttribute('href', '/cuenta/compras');
     expect(purchases).not.toHaveAttribute('aria-current');
-    // Las devoluciones se piden en Mis compras. Un solo enlace lo dice
-    expect(screen.getByRole('link', { name: text.refundsLink })).toHaveAttribute(
+  });
+
+  it('Más opciones, junto a las pestañas, lleva a la tienda y a pedir una devolución', async () => {
+    const user = userEvent.setup();
+    renderMine();
+    await user.click(await screen.findByRole('button', { name: myCoursesText.moreOptions }));
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByRole('menuitem', { name: text.moreCourses })).toHaveAttribute(
+      'href',
+      '/cursos',
+    );
+    // Las devoluciones se piden en Mis compras
+    expect(menu.getByRole('menuitem', { name: text.refundsLink })).toHaveAttribute(
       'href',
       '/cuenta/compras',
     );
@@ -634,30 +647,30 @@ describe('Mis cursos, clases y cuestionarios', () => {
     );
     renderMine({ loadUnitGrades });
     expect(
-      await screen.findByRole('link', { name: text.lessons.quizBestFor(75, 'Clase uno') }),
+      await screen.findByRole('link', { name: myCoursesText.lessons.quizBestFor(75, 'Clase uno') }),
     ).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
-    expect(lessons().getByText(text.lessons.quizNone)).toBeVisible();
+    expect(lessons().getByText(myCoursesText.lessons.quizNone)).toBeVisible();
     expect(loadUnitGrades.mock.calls).toEqual([[IDS.block1]]);
   });
 
   it('los cuestionarios no detienen la lista, y si fallan la columna no sale', async () => {
     renderMine({ loadUnitGrades: () => new Promise(() => undefined) });
     await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(lessons().getAllByText(text.lessons.quizLoading)).toHaveLength(2);
+    expect(lessons().getAllByText(myCoursesText.lessons.quizLoading)).toHaveLength(1);
     cleanup();
     renderMine({ loadUnitGrades: () => Promise.reject(new Error('sin red')) });
     await screen.findByRole('region', { name: 'Materia de prueba' });
     await waitFor(() => {
-      expect(lessons().queryByText(text.lessons.quizLoading)).toBeNull();
+      expect(lessons().queryByText(myCoursesText.lessons.quizLoading)).toBeNull();
     });
-    expect(lessons().queryByText(text.lessons.quizNone)).toBeNull();
+    expect(lessons().queryByText(myCoursesText.lessons.quizNone)).toBeNull();
     expect(lessons().getByRole('link', { name: 'Clase uno' })).toBeVisible();
   });
 
-  it('la tarjeta dice en qué clase va y en qué minuto', async () => {
+  it('la tarjeta dice en qué clase va y cuánto lleva visto', async () => {
     renderMine();
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(subject).toHaveTextContent('Vas en Clase uno, min 5 de 10');
+    expect(subject).toHaveTextContent('Vas en Clase uno, visto 50 %');
   });
 });
 

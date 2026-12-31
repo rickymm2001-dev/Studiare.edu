@@ -227,14 +227,12 @@ export function expiredRows(expired: readonly ExpiredAccess[]): ExpiredRow[] {
     .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
 }
 
-/** En qué minuto va una clase y cuántos dura. Null si no se sabe cuánto dura o si no la ha empezado */
-export function lessonMinutes(lesson: MyLesson): { minute: number; total: number } | null {
-  const percent = lessonProgressPercent(lesson);
-  if (lesson.durationSeconds === null || lesson.durationSeconds <= 0 || percent <= 0) return null;
-  const total = Math.max(1, Math.round(lesson.durationSeconds / 60));
-  const minute = Math.floor((lesson.durationSeconds * percent) / 100 / 60);
-  return { minute: Math.min(Math.max(minute, 1), total), total };
-}
+/**
+ * El porcentaje visto que se dice de una clase empezada. Una apenas abierta lleva menos de 1 %, y no se dice 0 a quien
+ * ya empezó. No se dice en qué minuto va, porque el servidor cuenta cuánto se vio y no en dónde se quedó
+ */
+export const shownPercent = (lesson: MyLesson): number =>
+  Math.max(1, Math.round(lessonProgressPercent(lesson)));
 
 /** Cómo va una clase. A medias, sin empezar o terminada */
 export type LessonStage = 'started' | 'new' | 'done';

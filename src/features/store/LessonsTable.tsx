@@ -1,14 +1,15 @@
 // Tus clases, la tabla de Mis cursos. Todas las clases de todos los cursos en una sola lista, primero las que lleva a
-// medias. Cada renglón dice de qué unidad es, cuánto lleva y cómo va en su cuestionario. En el teléfono cada clase es
-// un renglón con su avance y su cuestionario debajo. Los cuestionarios llegan después y nunca detienen la lista
+// medias. Cada renglón dice de qué unidad es, cuánto lleva y cómo va en su cuestionario. En el teléfono cada clase son
+// dos líneas, su nombre con el avance y debajo la unidad con el cuestionario. Los cuestionarios llegan después y nunca
+// detienen la lista. En la tabla ancha tocar cualquier parte del renglón abre la clase
 import { Check } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import type { MySubject } from '@/data/catalog/myCourses';
-import { lessonProgressPercent } from '@/engines/lessonCompletion';
 import { lessonContextState } from '@/features/quiz/lessonContext';
 import { quizGradesPath, quizPath } from '@/features/quiz/paths';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
@@ -18,25 +19,28 @@ import { TABLE_QUERY } from '@/ui/components/result-table';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { SUBJECT_TONE_CLASSES, subjectTone } from '@/ui/tones';
 import {
-  lessonMinutes,
   lessonQuizCell,
   lessonRows,
+  shownPercent,
   type LessonRow,
   type UnitQuizzes,
 } from './myCoursesView';
 import { lessonPath } from './paths';
 
 const my = contentLaneText.myCourses;
-const text = my.lessons;
+const text = myCoursesText.lessons;
 
-/** Cuántas clases se ven sin pedir la lista completa */
+/** Cuántas clases se ven sin pedir la lista completa. En el teléfono menos, para llegar pronto al instructor */
 export const VISIBLE_LESSONS = 10;
+export const VISIBLE_LESSONS_PHONE = 6;
 
-const quietLink = 'font-semibold text-primary-ink underline underline-offset-4';
+// El toque mide 44 px también en tableta. En la tabla el margen negativo evita que el renglón crezca
+const quietLink =
+  'inline-flex min-h-touch items-center font-semibold whitespace-nowrap text-primary-ink underline underline-offset-4 sm:-my-1';
 
 function LessonName({ row }: { row: LessonRow }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span
         aria-hidden
         className={cn(
@@ -46,7 +50,7 @@ function LessonName({ row }: { row: LessonRow }) {
       />
       <Link
         to={lessonPath(row.lesson.id)}
-        className="min-w-0 font-semibold text-fg underline-offset-4 hover:underline max-sm:flex max-sm:min-h-touch max-sm:items-center"
+        className="flex min-h-touch min-w-0 flex-1 items-center font-semibold text-fg underline-offset-4 hover:underline sm:-my-1.5 sm:min-h-12"
       >
         {row.lesson.title}
       </Link>
@@ -64,9 +68,7 @@ function ProgressCell({ row }: { row: LessonRow }) {
     );
   }
   if (row.stage === 'new') return <span className="text-fg-muted">{text.notStarted}</span>;
-  // Una clase apenas abierta lleva menos de 1 %. No se dice 0 a quien ya empezó
-  const percent = Math.max(1, Math.round(lessonProgressPercent(row.lesson)));
-  const minutes = lessonMinutes(row.lesson);
+  const percent = shownPercent(row.lesson);
   return (
     <span className="inline-flex items-center gap-2.5 whitespace-nowrap tabular-nums">
       <ProgressBar
@@ -75,7 +77,7 @@ function ProgressCell({ row }: { row: LessonRow }) {
         label={my.watchedLabel(row.lesson.title, percent)}
         className="h-1.5 w-11 shrink-0"
       />
-      {minutes ? my.minuteOf(minutes.minute, minutes.total) : my.watched(percent)}
+      {my.watched(percent)}
     </span>
   );
 }
@@ -83,7 +85,10 @@ function ProgressCell({ row }: { row: LessonRow }) {
 function QuizCell({ row, quizzes }: { row: LessonRow; quizzes: UnitQuizzes | null }) {
   const { lesson, block, subject } = row;
   const cell = lessonQuizCell(quizzes, block.id, lesson.id);
-  if (cell.kind === 'loading') return <span className="text-fg-muted">{text.quizLoading}</span>;
+  // Un marcador del ancho de la respuesta más común. Que está cargando se dice una sola vez, en el encabezado
+  if (cell.kind === 'loading') {
+    return <span aria-hidden className="inline-block h-2.5 w-20 rounded-full bg-muted" />;
+  }
   if (cell.kind === 'unknown') return <span className="text-fg-muted">{text.quizUnknown}</span>;
   if (cell.kind === 'none') return <span className="text-fg-muted">{text.quizNone}</span>;
   if (cell.kind === 'pending') {
@@ -98,6 +103,7 @@ function QuizCell({ row, quizzes }: { row: LessonRow; quizzes: UnitQuizzes | nul
           lessonTitle: lesson.title,
           subjectName: subject.title,
         })}
+        data-quiz-link=""
         aria-label={text.quizAnswerFor(cell.title)}
         className={quietLink}
       >
@@ -114,8 +120,9 @@ function QuizCell({ row, quizzes }: { row: LessonRow; quizzes: UnitQuizzes | nul
   return (
     <Link
       to={quizGradesPath(block.id)}
+      data-quiz-link=""
       aria-label={label}
-      className={cn(quietLink, 'whitespace-nowrap tabular-nums')}
+      className={cn(quietLink, 'tabular-nums')}
     >
       {shown}
     </Link>
@@ -132,12 +139,14 @@ export function LessonsTable({
 }) {
   const titleId = useId();
   const wide = useMediaQuery(TABLE_QUERY);
+  const navigate = useNavigate();
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const several = subjects.length > 1;
   const chosen = subjects.find((subject) => subject.id === picked) ?? null;
   const rows = lessonRows(chosen ? [chosen] : subjects);
-  const shown = all ? rows : rows.slice(0, VISIBLE_LESSONS);
+  const limit = wide ? VISIBLE_LESSONS : VISIBLE_LESSONS_PHONE;
+  const shown = all ? rows : rows.slice(0, limit);
   const showQuiz = quizzes === null || [...quizzes.values()].some((list) => list !== null);
 
   const heading = (
@@ -147,6 +156,7 @@ export function LessonsTable({
       </h2>
       <p className="m-0 text-sm text-fg-muted" aria-live="polite">
         {text.count(rows.length)}
+        {quizzes === null ? <span className="sr-only"> {text.quizLoading}</span> : null}
       </p>
     </div>
   );
@@ -174,11 +184,12 @@ export function LessonsTable({
     </div>
   ) : null;
   const more =
-    rows.length > VISIBLE_LESSONS ? (
+    rows.length > limit ? (
       <Button
         type="button"
         variant="ghost"
         size="sm"
+        className="max-lg:min-h-touch"
         aria-expanded={all}
         onClick={() => {
           setAll((now) => !now);
@@ -196,21 +207,29 @@ export function LessonsTable({
       >
         {heading}
         {filters}
-        <ul aria-labelledby={titleId} className="m-0 flex list-none flex-col p-0">
+        <ul className="m-0 flex list-none flex-col p-0">
           {shown.map((row) => (
             <li
               key={row.lesson.id}
-              className="flex flex-col gap-1 border-t border-line py-2 text-sm"
+              className="flex flex-col border-t border-line pt-1 pb-2.5 text-sm text-fg-muted has-data-quiz-link:pb-0.5"
             >
-              <LessonName row={row} />
-              <span className="pl-5 text-fg-muted">
-                {several && chosen === null
-                  ? `${row.block.title}, ${row.subject.title}`
-                  : row.block.title}
+              <span className="flex items-center justify-between gap-3">
+                <LessonName row={row} />
+                <span className="shrink-0">
+                  <ProgressCell row={row} />
+                </span>
               </span>
-              <span className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1 pl-5 text-fg-muted">
-                <ProgressCell row={row} />
-                {showQuiz ? <QuizCell row={row} quizzes={quizzes} /> : null}
+              <span className="flex items-center justify-between gap-3 pl-5">
+                <span className="min-w-0 break-words">
+                  {several && chosen === null
+                    ? `${row.block.title}, ${row.subject.title}`
+                    : row.block.title}
+                </span>
+                {showQuiz ? (
+                  <span className="shrink-0">
+                    <QuizCell row={row} quizzes={quizzes} />
+                  </span>
+                ) : null}
               </span>
             </li>
           ))}
@@ -221,7 +240,8 @@ export function LessonsTable({
   }
 
   const columns: DataColumn<LessonRow>[] = [
-    { id: 'lesson', header: text.lesson, title: true, cell: (row) => <LessonName row={row} /> },
+    // Sin title, para que DataTable no meta el enlace dentro de un botón. El teclado usa el enlace
+    { id: 'lesson', header: text.lesson, cell: (row) => <LessonName row={row} /> },
     {
       id: 'unit',
       header: text.unit,
@@ -250,6 +270,9 @@ export function LessonsTable({
         rows={shown}
         rowKey={(row) => row.lesson.id}
         columns={columns}
+        onOpen={(row) => {
+          void navigate(lessonPath(row.lesson.id));
+        }}
         toolbar={
           <>
             {heading}

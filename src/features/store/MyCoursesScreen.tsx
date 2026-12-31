@@ -6,6 +6,7 @@
 // Los cuestionarios se piden aparte, una vez por unidad, y si fallan la tabla sale sin esa columna.
 // Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
+import { Ellipsis, ReceiptText, Store } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -27,12 +28,14 @@ import { longDate } from '@/features/billing/planState';
 import type { Course } from '@/features/catalog/model';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import {
   defaultLoadAccess,
@@ -77,8 +80,6 @@ import { useResolvedSubjects } from './useResolvedSubjects';
 const text = contentLaneText.myCourses;
 const NO_SUBJECTS: readonly MySubject[] = [];
 const NO_REMOVED: ReadonlySet<string> = new Set();
-const quietLink =
-  'inline-flex min-h-touch items-center font-semibold text-primary-ink underline underline-offset-4 sm:min-h-9';
 const NO_SLIPS: readonly PaymentInstructions[] = [];
 
 function PendingOrders({
@@ -458,17 +459,35 @@ export function MyCoursesScreen({
   return (
     <>
       <ScreenHeader title={text.title} />
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="flex items-center justify-between gap-3">
         <MyCoursesTabs />
         {hasCourses ? (
-          <div className="flex flex-wrap items-center gap-x-5 text-sm">
-            <Link to={storePath} className={quietLink}>
-              {text.moreCourses}
-            </Link>
-            <Link to={shellNavText.paths.purchases} className={quietLink}>
-              {text.refundsLink}
-            </Link>
-          </div>
+          <Menu
+            trigger={
+              <Button
+                type="button"
+                variant="light"
+                size="icon"
+                className="shrink-0"
+                aria-label={myCoursesText.moreOptions}
+              >
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <MenuItem asChild>
+              <Link to={storePath}>
+                <Store aria-hidden />
+                {text.moreCourses}
+              </Link>
+            </MenuItem>
+            <MenuItem asChild>
+              <Link to={shellNavText.paths.purchases}>
+                <ReceiptText aria-hidden />
+                {text.refundsLink}
+              </Link>
+            </MenuItem>
+          </Menu>
         ) : null}
       </div>
       <MySubscriptionSection {...subscription} />

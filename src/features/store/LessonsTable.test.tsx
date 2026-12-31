@@ -2,12 +2,13 @@
 // La tabla Tus clases. En computadora con sus columnas y en el teléfono un renglón por clase, con el filtro por materia
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { LessonsTable, VISIBLE_LESSONS } from './LessonsTable';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
+import { LessonsTable, VISIBLE_LESSONS, VISIBLE_LESSONS_PHONE } from './LessonsTable';
 import type { UnitQuizzes } from './myCoursesView';
 
 afterEach(() => {
@@ -16,7 +17,7 @@ afterEach(() => {
 });
 
 const my = contentLaneText.myCourses;
-const text = my.lessons;
+const text = myCoursesText.lessons;
 
 const lesson = (id: string, patch: Partial<MyLesson> = {}): MyLesson => ({
   id,
@@ -67,10 +68,14 @@ const wideScreen = () => {
     removeEventListener: () => undefined,
   }));
 };
+function Where() {
+  return <output>{useLocation().pathname}</output>;
+}
 const show = (subjects: MySubject[], quizzes: UnitQuizzes | null = NONE) =>
   render(
     <MemoryRouter>
       <LessonsTable subjects={subjects} quizzes={quizzes} />
+      <Where />
     </MemoryRouter>,
   );
 
@@ -91,7 +96,7 @@ describe('Tus clases', () => {
         .map((head) => head.textContent),
     ).toEqual([text.lesson, text.unit, text.progress, text.quiz]);
     const [, first, second, third] = within(table).getAllByRole('row');
-    expect(first).toHaveTextContent(my.minuteOf(12, 24));
+    expect(first).toHaveTextContent(my.watched(50));
     expect(first).toHaveTextContent('Unidad de Biología');
     expect(within(first as HTMLElement).getByRole('link', { name: 'Clase a' })).toHaveAttribute(
       'href',
@@ -113,7 +118,7 @@ describe('Tus clases', () => {
   it('en el teléfono el cuestionario de cada clase también se ve', () => {
     show([BIO], new Map([['u-bio', [quiz({})]]]));
     expect(screen.queryByRole('table')).toBeNull();
-    const [first] = within(screen.getByRole('list', { name: text.title })).getAllByRole('listitem');
+    const [first] = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(
       within(first as HTMLElement).getByRole('link', {
         name: text.quizAnswerFor('Cuestionario uno'),
@@ -139,16 +144,59 @@ describe('Tus clases', () => {
   it('con muchas clases enseña las primeras y un botón para verlas todas', async () => {
     const user = userEvent.setup();
     const total = VISIBLE_LESSONS + 3;
-    show([
-      course(
-        'bio',
-        'Biología',
-        Array.from({ length: total }, (_, index) => lesson(String(index))),
-      ),
-    ]);
-    expect(screen.getAllByRole('listitem')).toHaveLength(VISIBLE_LESSONS);
-    await user.click(screen.getByRole('button', { name: text.showAll(total) }));
+    const many = course(
+      'bio',
+      'Biología',
+      Array.from({ length: total }, (_, index) => lesson(String(index))),
+    );
+    show([many]);
+    expect(screen.getAllByRole('listitem')).toHaveLength(VISIBLE_LESSONS_PHONE);
+    const more = screen.getByRole('button', { name: text.showAll(total) });
+    expect(more).toHaveClass('max-lg:min-h-touch');
+    await user.click(more);
     expect(screen.getAllByRole('listitem')).toHaveLength(total);
+    cleanup();
+    wideScreen();
+    show([many]);
+    // Un renglón más, el del encabezado
+    expect(screen.getAllByRole('row')).toHaveLength(VISIBLE_LESSONS + 1);
+  });
+
+  it('la clase y su cuestionario se tocan en 44 px, en teléfono y en tableta', () => {
+    const quizzes: UnitQuizzes = new Map([
+      ['u-bio', [quiz({ attemptCount: 1, bestScore: 75 }), quiz({ id: 'q2', lessonId: 'b' })]],
+    ]);
+    const check = () => {
+      for (const name of [
+        'Clase a',
+        text.quizBestFor(75, 'Clase a'),
+        text.quizAnswerFor('Cuestionario uno'),
+      ]) {
+        expect(screen.getByRole('link', { name })).toHaveClass('min-h-touch', 'items-center');
+      }
+    };
+    show([BIO], quizzes);
+    check();
+    cleanup();
+    wideScreen();
+    show([BIO], quizzes);
+    check();
+  });
+
+  it('en la tabla ancha tocar el renglón abre la clase, y el cuestionario sigue siendo suyo', async () => {
+    const user = userEvent.setup();
+    wideScreen();
+    show([BIO], new Map([['u-bio', [quiz({ attemptCount: 1, bestScore: 75 })]]]));
+    await user.click(screen.getByRole('link', { name: text.quizBestFor(75, 'Clase a') }));
+    expect(screen.getByRole('status')).toHaveTextContent('/calificaciones/u-bio');
+    await user.click(screen.getByRole('cell', { name: text.notStarted }));
+    expect(screen.getByRole('status')).toHaveTextContent('/clase/b');
+  });
+
+  it('mientras cargan los cuestionarios lo dice una sola vez y no en cada renglón', () => {
+    show([BIO], null);
+    expect(screen.getAllByText(text.quizLoading)).toHaveLength(1);
+    expect(screen.queryByText(text.quizNone)).toBeNull();
   });
 
   it('una clase sin duración dice el porcentaje visto', () => {

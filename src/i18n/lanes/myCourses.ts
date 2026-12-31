@@ -1,0 +1,58 @@
+// Textos de Mis cursos y de Mis calificaciones que solo usan esas pantallas. Viven aparte de content.ts porque ese archivo
+// entra en el JavaScript inicial, y estos componentes cargan por demanda. No se importa desde es-MX.ts
+export const myCoursesText = {
+  /** El menú junto a las pestañas */
+  moreOptions: 'Más opciones de Mis cursos',
+  card: {
+    goingOn: 'Vas en',
+    upNext: 'Sigue',
+    allSeen: 'Ya viste todas tus clases de este curso.',
+    /** Sigue al nombre de la clase en que va, después de una coma */
+    seen: (percent: number) => `visto ${percent} %`,
+    continueShort: 'Continuar',
+    moreOptionsFor: (course: string) => `Más opciones de ${course}`,
+  },
+  /** Junto al nombre del instructor. De qué curso resuelve dudas */
+  instructorDoubts: (course: string) => `Dudas de ${course}`,
+  /** La tabla Tus clases */
+  lessons: {
+    title: 'Tus clases',
+    count: (count: number) =>
+      count === 1 ? '1 clase' : `${count} clases, primero las que llevas a medias`,
+    filterLabel: 'Filtrar por materia',
+    all: 'Todas',
+    lesson: 'Clase',
+    unit: 'Unidad',
+    progress: 'Avance',
+    quiz: 'Cuestionario',
+    empty: 'No hay clases en esta materia.',
+    notStarted: 'Sin empezar',
+    showAll: (count: number) => `Ver las ${count} clases`,
+    showLess: 'Ver menos',
+    /** Una sola vez para el lector de pantalla. A la vista cada renglón lleva un marcador gris */
+    quizLoading: 'Cargando cuestionarios…',
+    quizNone: 'Sin cuestionario',
+    quizUnknown: 'No disponible',
+    quizBest: (score: number) => `Mejor ${score} %`,
+    quizBestFor: (score: number, lesson: string) =>
+      `Mejor ${score} %, mis calificaciones de ${lesson}`,
+    quizNoScore: 'Sin calificación',
+    quizNoScoreFor: (lesson: string) => `Sin calificación, mis calificaciones de ${lesson}`,
+    quizSeveral: (count: number) => `Ver ${count} calificaciones`,
+    quizSeveralFor: (count: number, lesson: string) => `Ver ${count} calificaciones de ${lesson}`,
+    quizAnswer: 'Contestar',
+    quizAnswerFor: (title: string) => `Contestar ${title}`,
+  },
+} as const;
+
+export const quizGradesText = {
+  columns: { quiz: 'Cuestionario', questions: 'Preguntas', attempts: 'Intentos' },
+  ofLesson: (lesson: string) => `De la clase ${lesson}`,
+  /** Sigue a cuántas preguntas tiene, después de una coma */
+  minutes: (minutes: number) => `${minutes} min`,
+  seeAttempts: (count: number) => (count === 1 ? 'Ver 1 intento' : `Ver ${count} intentos`),
+  seeAttemptsFor: (count: number, title: string) =>
+    `${count === 1 ? 'Ver 1 intento' : `Ver ${count} intentos`} de ${title}`,
+  again: 'Contestar de nuevo',
+  againFor: (title: string) => `Contestar de nuevo ${title}`,
+} as const;
