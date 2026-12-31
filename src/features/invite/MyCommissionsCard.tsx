@@ -15,6 +15,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { ResultTable } from '@/ui/components/result-table';
+import { cn } from '@/ui/cn';
 import { ErrorState } from '@/ui/states/states';
 
 const text = referralsLaneText.commissions;
@@ -63,23 +64,44 @@ type Loaded =
   | { status: 'failed' }
   | { status: 'ready'; data: Promoter };
 
-export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommissions }) {
-  const [state, setState] = useState<Loaded>({ status: 'loading' });
+const stateOf = (result: MyCommissions | null): Loaded => {
+  if (result === null) return { status: 'failed' };
+  return result.promoter ? { status: 'ready', data: result } : { status: 'hidden' };
+};
+
+export function MyCommissionsCard({
+  load = defaultLoad,
+  first,
+  onLoaded,
+  className,
+}: {
+  load?: LoadMyCommissions;
+  /** Lo que la pantalla ya leyó, para no pedirlo otra vez. null es que esa lectura falló */
+  first?: MyCommissions | null;
+  /** Lo que se leyó al reintentar */
+  onLoaded?: (result: MyCommissions) => void;
+  className?: string;
+}) {
+  const [state, setState] = useState<Loaded>(
+    first === undefined ? { status: 'loading' } : stateOf(first),
+  );
   const [tick, setTick] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
 
+  const given = first !== undefined && tick === 0;
   useEffect(() => {
+    if (given) return;
     let stopped = false;
     void load(MY_COMMISSIONS_PAGE).then((result) => {
       if (stopped) return;
-      if (result === null) setState({ status: 'failed' });
-      else setState(result.promoter ? { status: 'ready', data: result } : { status: 'hidden' });
+      setState(stateOf(result));
+      if (result) onLoaded?.(result);
     });
     return () => {
       stopped = true;
     };
-  }, [load, tick]);
+  }, [load, tick, given, onLoaded]);
 
   const data = state.status === 'ready' ? state.data : null;
   const more = useCallback(async () => {
@@ -97,30 +119,34 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
 
   if (state.status === 'failed') {
     return (
-      <ErrorState
-        title={text.loadFailedTitle}
-        description={text.loadFailedBody}
-        onRetry={() => {
-          setState({ status: 'loading' });
-          setTick((value) => value + 1);
-        }}
-      />
+      <Card className={cn(className)}>
+        <ErrorState
+          title={text.loadFailedTitle}
+          description={text.loadFailedBody}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setTick((value) => value + 1);
+          }}
+        />
+      </Card>
     );
   }
   if (!data) return null;
   return (
-    <Card aria-labelledby="mis-comisiones">
+    <Card aria-labelledby="mis-comisiones" className={cn(className)}>
       <CardHeader>
-        <CardTitle as="h2" id="mis-comisiones">
+        <CardTitle as="h2" id="mis-comisiones" className="text-xl">
           {text.title}
         </CardTitle>
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
       {data.active ? null : <p className="mb-3 text-sm text-fg-muted">{text.inactive}</p>}
       <h3 className="sr-only">{text.summaryTitle}</h3>
-      <p className="text-2xl font-bold text-fg">{text.toCollect(price(data.balanceMxn))}</p>
+      <p className="text-5xl font-bold tracking-tight text-fg">
+        {text.toCollect(price(data.balanceMxn))}
+      </p>
       <p className="mt-1 text-sm text-fg-muted">{text.balanceHint}</p>
-      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+      <dl className="mt-4 grid grid-cols-3 divide-x divide-line text-sm [&>*+*]:pl-4">
         {(
           [
             [text.available, data.availableMxn],
@@ -128,9 +154,9 @@ export function MyCommissionsCard({ load = defaultLoad }: { load?: LoadMyCommiss
             [text.paid, data.paidMxn],
           ] as const
         ).map(([label, value]) => (
-          <div key={label} className="flex flex-col gap-0.5 rounded-md border border-line p-2">
-            <dt className="text-xs text-fg-muted">{label}</dt>
-            <dd className="font-semibold">{price(value)}</dd>
+          <div key={label} className="flex min-w-0 flex-col gap-0.5 pr-3">
+            <dt className="text-sm text-fg-muted">{label}</dt>
+            <dd className="m-0 text-xl font-semibold break-words">{price(value)}</dd>
           </div>
         ))}
       </dl>
