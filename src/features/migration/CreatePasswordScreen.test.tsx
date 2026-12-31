@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccess } from '@/app/accessState';
 import { isPasswordRecoveryActive } from '@/data/cloud/recovery';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { accessStepsText } from '@/i18n/lanes/accessSteps';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { CreatePasswordScreen } from './CreatePasswordScreen';
@@ -142,10 +143,13 @@ describe('CreatePasswordScreen', () => {
     });
     const user = userEvent.setup();
     open(`?token_hash=${HASH}`);
+    expect(screen.queryByRole('list', { name: accessStepsText.label })).toBeNull();
     await fill(user);
     await user.click(screen.getByRole('button', { name: text.createPassword.submit }));
     expect(await screen.findByLabelText(text.expired.email)).toBeVisible();
     expect(screen.getByRole('heading', { name: text.expired.title })).toBeVisible();
+    // Desde aquí son tres pasos. Con el enlace bueno era uno solo y no se contaban
+    expect(screen.getByRole('list', { name: accessStepsText.label })).toBeVisible();
     expect(cloud.auth.updateUser).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });

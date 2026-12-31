@@ -3,7 +3,8 @@
 // del otro (20261231000001), y por eso la pantalla lo dice antes de entrar. Mientras pide el código la sesión de contraseña no se queda abierta en este equipo.
 // Debajo del formulario, Continuar con Google o con Apple si su bandera está prendida (ProviderButtons).
 // El diseño es el de la lámina 33 (AuthFrame). La lámina no dibuja el botón Entrar ni Olvidé mi contraseña, y aquí
-// se conservan porque sin ellos no se puede entrar ni llegar a recuperar la contraseña.
+// se conservan porque sin ellos no se puede entrar ni llegar a recuperar la contraseña. Olvidé mi contraseña va en el
+// renglón de la etiqueta, a la derecha.
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAccess } from '@/app/accessState';
@@ -144,6 +145,7 @@ export function SignInScreen() {
         documentTitle={text.signIn.documentTitle}
         lead={text.newDevice.body(cleanEmail(email))}
       >
+        <p className="ax-tip">{text.newDevice.closesOther}</p>
         <p role="status" className="ax-status">
           {message}
         </p>
@@ -218,20 +220,23 @@ export function SignInScreen() {
               setEmail(event.target.value);
             }}
           />
-          <PasswordField
-            className="ax-field"
-            label={text.password.label}
-            autoComplete="current-password"
-            value={password}
-            error={submitted ? passwordError : null}
-            onChange={(event) => {
-              setPassword(event.target.value);
-            }}
-          />
+          {/* El enlace se ve en el renglón de la etiqueta y con el teclado sigue después del campo */}
+          <div className="ax-password">
+            <PasswordField
+              className="ax-field"
+              label={text.password.label}
+              autoComplete="current-password"
+              value={password}
+              error={submitted ? passwordError : null}
+              onChange={(event) => {
+                setPassword(event.target.value);
+              }}
+            />
+            <Link to={text.paths.forgot} className="ax-link ax-forgot">
+              {text.signIn.forgot}
+            </Link>
+          </div>
         </div>
-        <p className="ax-under">
-          <Link to={text.paths.forgot}>{text.signIn.forgot}</Link>
-        </p>
         <p role="status" className="ax-status">
           {message}
         </p>

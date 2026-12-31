@@ -1,13 +1,20 @@
 /* Pantallas de entrada (rediseño de Ricardo del 14 de diciembre de 2026, láminas 32 a 36 de
    docs/rediseno/Studiare-pantallas.pptx). Las medidas salen de las láminas, a 1280 px de ancho y 844 de alto.
-   Los colores son los de la app (marino, azul cielo, tinta azul y gris), así el modo oscuro sigue funcionando */
+   Los colores son los de la app (marino, azul cielo, tinta azul y gris), así el modo oscuro sigue funcionando.
+   El 31 de diciembre de 2026 se apretó el aire para que Entrar quepa sin desplazarse en una computadora chica */
+
+/* Estas pantallas van sobre blanco, no sobre el lienzo gris de la app por dentro. En oscuro se queda el lienzo */
+html:not(.dark):has(.ax) {
+  background-color: var(--color-surface);
+}
+
 .ax {
   display: flex;
   width: 100%;
   min-height: 100dvh;
   flex-direction: column;
   align-items: center;
-  padding: clamp(1.5rem, 6dvh, 3rem) 1.25rem 1rem;
+  padding: clamp(1.25rem, 5dvh, 2.5rem) 1.25rem 1.25rem;
 }
 
 .ax__stage {
@@ -15,7 +22,7 @@
   width: 100%;
   max-width: 80rem;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2.25rem;
+  gap: 1.5rem;
 }
 
 .ax__brand {
@@ -52,7 +59,7 @@
 }
 
 .ax__title {
-  margin: 2.9875rem 0 0;
+  margin: 1.5rem 0 0;
   font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 800;
@@ -65,62 +72,93 @@
 
 .ax__lead {
   display: flex;
-  min-height: 2.1375rem;
   align-items: center;
   justify-content: center;
-  margin: 0.475rem 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-wrap: pretty;
   color: var(--color-fg);
 }
 
-/* Dos pestañas en una sola píldora, la activa en marino. Son enlaces, cada una lleva a su pantalla */
+/* Dos pestañas en una sola píldora gris, la activa en blanco. El color y la forma salen de segmented-classes, aquí solo
+   el ancho. Son enlaces, cada una lleva a su pantalla */
 .ax__tabs {
   display: grid;
   width: 100%;
-  max-width: 26.13rem;
+  max-width: 25rem;
   grid-template-columns: 1fr 1fr;
-  margin-top: 2.2rem;
-  overflow: hidden;
-  border: 1px solid var(--color-primary);
-  border-radius: 9999px;
+  margin-top: 1.5rem;
 }
 
 .ax__tab {
-  display: grid;
-  /* Con el borde del grupo suma los 47 px de la lámina */
-  min-height: 2.805rem;
-  place-items: center;
-  font-size: 1rem;
-  border-radius: 9999px;
-  color: #6b7480;
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
   text-decoration: none;
-  transition:
-    background-color 150ms,
-    color 150ms;
 }
 
-.ax__tab:hover {
+/* Los tres pasos de la contraseña, en un renglón unidos por una raya */
+.ax-steps {
+  display: grid;
+  width: 100%;
+  max-width: 25rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ax-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  color: var(--color-fg-muted);
+}
+
+.ax-step:not(:first-child)::before {
+  position: absolute;
+  top: 0.8125rem;
+  right: calc(50% + 1.25rem);
+  left: calc(-50% + 1.25rem);
+  height: 1px;
+  background-color: var(--color-line-strong);
+  content: '';
+}
+
+.ax-step__dot {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ax-step[data-done] .ax-step__dot {
+  border-color: transparent;
+  background-color: var(--color-primary-soft);
   color: var(--color-heading);
 }
 
-.ax__tab[aria-current='page'] {
-  background-color: var(--color-primary);
-  color: var(--color-primary-fg);
+.ax-step[aria-current] {
+  font-weight: 700;
+  color: var(--color-heading);
 }
 
-.ax__tab:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -3px;
-}
-
-:where(.dark) .ax__tab:not([aria-current='page']) {
-  color: var(--color-fg-muted);
+.ax-step[aria-current] .ax-step__dot {
+  border-color: var(--color-indicator);
+  background-color: var(--color-primary-soft);
 }
 
 .ax__note {
   max-width: 30.275rem;
-  margin: 2.58rem 0 0;
+  margin: 1.25rem 0 0;
   font-size: 0.75rem;
   line-height: 1.467;
   color: var(--color-fg-muted);
@@ -143,19 +181,24 @@
 }
 
 .ax[data-layout='single'] .ax__stage {
-  gap: 1.8375rem;
+  gap: 1.5rem;
 }
 
+/* Los dos enlaces y el modo oscuro en un renglón. En el teléfono el botón baja al siguiente */
 .ax__foot {
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
   align-items: center;
-  gap: 1.92rem;
-  margin-top: 1.92rem;
+  justify-content: center;
+  gap: 0.5rem 1.75rem;
+  margin-top: 1.5rem;
 }
 
 .ax__home {
-  font-size: 1rem;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.25;
   color: var(--color-heading);
@@ -169,12 +212,12 @@
 
 /* El botón de modo oscuro, una píldora de 245 por 46 px con el icono a la izquierda */
 .ax__theme {
-  width: 15.33rem;
+  width: 14rem;
 }
 
 .ax__theme > button {
-  height: 2.87rem;
-  font-size: 1rem;
+  height: 2.75rem;
+  font-size: 0.9375rem;
   font-weight: 400;
   color: var(--color-fg);
 }
@@ -183,11 +226,11 @@
 .ax-fields {
   display: flex;
   flex-direction: column;
-  gap: 0.894rem;
+  gap: 0.875rem;
 }
 
 .ax[data-layout='single'] .ax-fields {
-  gap: 1.994rem;
+  gap: 1.125rem;
 }
 
 .ax-field {
@@ -196,8 +239,8 @@
 }
 
 .ax-field label {
-  margin-bottom: 0.675rem;
-  font-size: 1rem;
+  margin-bottom: 0.4375rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.25rem;
 }
@@ -227,18 +270,36 @@
   text-align: right;
 }
 
-.ax-under {
-  margin: 0.375rem 0 0;
-  font-size: 0.75rem;
-  line-height: 0.9375rem;
-  text-align: right;
+/* Olvidé mi contraseña, a la derecha de la etiqueta. Si no caben juntas, con letra muy grande, baja bajo el campo */
+.ax-password {
+  position: relative;
 }
 
-.ax-under a {
-  font-weight: 600;
-  color: var(--color-primary-ink);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.ax-forgot {
+  display: inline-block;
+  margin-top: 0.5rem;
+}
+
+@media (width >= 22.5rem) {
+  .ax-forgot {
+    position: absolute;
+    top: -0.375rem;
+    right: 0;
+    margin: 0;
+    padding-block: 0.375rem;
+    line-height: 1.25rem;
+  }
+}
+
+/* Lo que conviene saber antes de seguir. Pastel plano, sin borde */
+.ax-tip {
+  margin: 0 0 1.125rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background-color: var(--color-primary-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-fg);
 }
 
 .ax-check {
@@ -282,11 +343,11 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem 2rem;
-  margin-top: 3.0875rem;
+  margin-top: 1.5rem;
 }
 
 .ax-actions[data-tight] {
-  margin-top: 1.894rem;
+  margin-top: 1.25rem;
 }
 
 .ax-actions > button[type='submit'] {
@@ -294,14 +355,19 @@
 }
 
 .ax-link {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-primary-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
+.ax-actions > a.ax-link {
+  padding-block: 0.75rem;
+}
+
 button.ax-link {
+  min-height: 2.75rem;
   cursor: pointer;
 }
 
@@ -312,34 +378,44 @@ button.ax-link {
 .ax-below {
   display: flex;
   justify-content: center;
-  margin-top: 1rem;
+  margin-top: 0.5rem;
 }
 
-/* Continuar con Google o con Apple, lado a lado bajo la letra o, sin rayas */
+/* Continuar con Google o con Apple, bajo la letra o con su raya a cada lado. Uno solo ocupa todo el ancho */
 .ax-or {
-  margin: 0.894rem 0 0;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.875rem 0 0;
   font-size: 0.75rem;
   line-height: 0.9375rem;
   color: var(--color-fg-muted);
 }
 
+.ax-or::before,
+.ax-or::after {
+  height: 1px;
+  flex: 1;
+  background-color: var(--color-line);
+  content: '';
+}
+
 .ax-providers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem 1.525rem;
-  margin-top: 0.8563rem;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
 }
 
 .ax-providers > button {
   width: 100%;
-  min-height: 3.1875rem;
+  min-height: 2.93rem;
   border-color: var(--color-indicator);
   font-size: 0.875rem;
 }
 
 .ax-legal {
-  margin: 1.569rem 0 0;
+  margin: 1rem 0 0;
   font-size: 0.75rem;
   line-height: 0.9375rem;
   color: var(--color-fg-muted);
@@ -353,11 +429,11 @@ button.ax-link {
 
 @media (width >= 64rem) {
   .ax {
-    padding: clamp(1.5rem, 13.42dvh, 7.08rem) 0 1rem;
+    padding: clamp(1.25rem, 8dvh, 5.5rem) 0 1.25rem;
   }
 
   .ax__stage {
-    min-height: 35.08rem;
+    min-height: 31rem;
   }
 
   .ax[data-layout='split'] .ax__stage {
@@ -378,7 +454,6 @@ button.ax-link {
 
   .ax[data-layout='split'] .ax__lead {
     align-items: flex-start;
-    padding-top: 0.225rem;
   }
 
   .ax[data-layout='split'] .ax__rule {
@@ -389,7 +464,7 @@ button.ax-link {
 
   .ax[data-layout='single'] .ax__stage {
     align-content: start;
-    padding-top: 3.9625rem;
+    padding-top: 1.5rem;
   }
 }
 
@@ -499,8 +574,125 @@ button.ax-link {
 }
 
 .ax[data-compact] .ax__foot {
-  flex-flow: row wrap;
-  justify-content: center;
-  gap: 0.75rem;
   margin-top: 1rem;
+}
+
+/* El marco ancho de Completa tu registro en pregrado. El título arriba a la izquierda y el formulario en dos columnas desde
+   1024 px */
+.ax[data-layout='wide'] {
+  padding-inline: 1.25rem;
+}
+
+.ax[data-layout='wide'] .ax__stage {
+  max-width: 67.5rem;
+}
+
+.ax[data-layout='wide'] .ax__brand {
+  max-width: none;
+  align-items: flex-start;
+  margin-inline: 0;
+  text-align: left;
+}
+
+.ax[data-layout='wide'] .ax__title {
+  font-size: 1.625rem;
+}
+
+.ax[data-layout='wide'] .ax__form {
+  max-width: none;
+}
+
+.ax-signup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.ax-signup__required {
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.5rem;
+}
+
+.ax-signup__optional {
+  align-self: start;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background-color: var(--color-muted);
+}
+
+.ax-signup__optional .ax-group {
+  margin: 0;
+}
+
+.ax-signup__optional .ax-group legend {
+  font-size: 1.0625rem;
+}
+
+.ax-signup__optional .ax-group > p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.ax-permit {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.75rem;
+}
+
+.ax-signup__optional .ax-summary {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.ax-signup__optional .ax-summary summary {
+  padding-block: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--color-fg);
+}
+
+.ax-signup__optional .ax-summary p {
+  margin-top: 0;
+}
+
+.ax-signup__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.ax-signup__actions .ax-status:not(:empty) {
+  margin: 0 0 0.75rem;
+}
+
+@media (width >= 64rem) {
+  .ax[data-layout='wide'] {
+    padding: clamp(1.25rem, 6dvh, 3.5rem) 2rem 1.25rem;
+  }
+
+  .ax-signup {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 3rem;
+  }
+
+  .ax-signup > * {
+    grid-column: 1;
+  }
+
+  .ax-signup__optional {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  .ax-signup__actions {
+    grid-row: 3;
+    align-self: start;
+  }
 }

@@ -144,7 +144,9 @@ export const accessLaneText = {
   newDevice: {
     title: 'Es un equipo nuevo',
     body: (email: string) =>
-      `Por seguridad confirmamos tu correo la primera vez que entras desde un equipo nuevo. Te mandamos un código a ${email}. Al entrar aquí, se cierra la sesión que tengas abierta en tu otro equipo.`,
+      `Por seguridad confirmamos tu correo la primera vez que entras desde un equipo nuevo. Te mandamos un código a ${email}.`,
+    /** Va aparte, resaltado, porque es lo que sorprende a quien tiene la cuenta abierta en otro lado */
+    closesOther: 'Al entrar aquí, se cierra la sesión que tengas abierta en tu otro equipo.',
     sending: 'Mandando el código',
     sendFailed: 'No pudimos mandar el código. Intenta de nuevo en un momento.',
     sendLimited: emailLimit,

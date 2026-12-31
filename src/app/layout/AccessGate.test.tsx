@@ -16,7 +16,7 @@ import { makeFakeCloud, type FakeCloud } from '@/data/testing/fakeCloud';
 import { EMPTY_DETAILS, findAccountByEmail, registerAccount } from '@/data/usecases/account';
 import { PLACEHOLDER_ALIAS } from '@/data/usecases/cloudLink';
 import { acceptedNoticeVersion, currentConsents } from '@/data/usecases/profile';
-import { isEnarmBuild } from '@/config/audience';
+import { isEnarmBuild, isPregradoBuild } from '@/config/audience';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -242,13 +242,11 @@ describe('completa tu registro', () => {
       const permissions = within(
         screen.getByRole('group', { name: t.accounts.signup.consentsTitle }),
       );
-      expect(
-        permissions
-          .getAllByRole<HTMLInputElement>('checkbox')
-          .map((box) => box.labels?.[0]?.textContent),
-      ).toEqual([
-        consentTexts.purposes.anonymized_improvement[0],
-        consentTexts.purposes.product_analytics[0],
+      expect(permissions.getAllByRole('switch')).toEqual([
+        permissions.getByRole('switch', {
+          name: consentTexts.purposes.anonymized_improvement[0],
+        }),
+        permissions.getByRole('switch', { name: consentTexts.purposes.product_analytics[0] }),
       ]);
       expect(permissions.getByText(consentTexts.short.product_analytics)).toBeVisible();
       expect(document.body.textContent).not.toMatch(
@@ -336,7 +334,11 @@ describe('completa tu registro', () => {
 
     const all = await screen.findByRole('button', { name: t.accounts.completeSignup.acceptAll });
     expect(all).toHaveAttribute('type', 'button');
-    const boxes = screen.getAllByRole('checkbox');
+    // En pregrado los permisos son interruptores, aparte de las dos casillas obligatorias. En el ENARM todo son casillas
+    const required = screen.getAllByRole('checkbox');
+    const switches = screen.queryAllByRole('switch');
+    expect(switches).toHaveLength(isPregradoBuild() ? CONSENT_PURPOSES.length : 0);
+    const boxes = [...required, ...switches];
     for (const box of boxes) expect(box).not.toBeChecked();
     await typing.click(all);
     // Edad, aviso y los permisos que esta construcción pregunta
@@ -349,6 +351,40 @@ describe('completa tu registro', () => {
     expect(fake.acceptances).toEqual([]);
     const account = await findAccountByEmail(api, 'ricky@example.com');
     expect(account?.adultConfirmedAt).toBeUndefined();
+  });
+
+  it('sin la edad y el aviso no guarda, dice qué falta y los permisos siguen apagados', async () => {
+    const typing = userEvent.setup();
+    const fake = makeFakeCloud();
+    linkedAs(fake, 'student');
+    mount();
+    await waitFor(() => {
+      expect(captured.api).toBeDefined();
+    });
+    const api = captured.api as DataApi;
+    const created = await registerAccount(api, {
+      alias: 'Sin marcar',
+      email: 'sinmarcar@example.com',
+      dailyGoal: { metric: 'cards', value: 20 },
+      details: EMPTY_DETAILS,
+      noticeSeen: false,
+    });
+    if (!created.ok) throw new Error('no se creó');
+    useAccess.setState({ signup: { status: 'required', userId: created.user.id } });
+
+    const save = await screen.findByRole('button', { name: t.accounts.completeSignup.save });
+    // Con el teclado los permisos se recorren antes que Aceptar todo, para que nadie los acepte sin verlos
+    const permit = screen.getByLabelText(consentTexts.purposes.product_analytics[0]);
+    if (isPregradoBuild()) {
+      const all = screen.getByRole('button', { name: t.accounts.completeSignup.acceptAll });
+      expect(permit.compareDocumentPosition(all)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    await typing.click(save);
+    expect(screen.getByText(t.accounts.signup.adultError(18))).toBeVisible();
+    expect(screen.getByText(t.onboarding.privacyError)).toBeVisible();
+    expect(permit).not.toBeChecked();
+    expect(useAccess.getState().signup.status).toBe('required');
+    expect(fake.acceptances).toEqual([]);
   });
 
   it('mientras revisa con la nube tapa la app y deja cerrar sesión', async () => {

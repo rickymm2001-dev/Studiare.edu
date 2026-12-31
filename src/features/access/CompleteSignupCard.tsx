@@ -12,6 +12,7 @@ import { usePreferences } from '@/app/preferences';
 import { useSignOut } from '@/app/signOut';
 import { screenPath } from '@/app/screens';
 import { takeSessionTicket } from '@/app/sessionEpoch';
+import { isPregradoBuild } from '@/config/audience';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { MINIMUM_AGE } from '@/config/signup';
 import { signupMethodOf } from '@/data/analytics/catalog';
@@ -29,6 +30,7 @@ import { t } from '@/i18n/es-MX';
 import { legalText } from '@/i18n/legal';
 import { Button } from '@/ui/components/button';
 import { CheckboxField, TextField } from '@/ui/components/field';
+import { SwitchField } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { HeardFromFields, TargetSpecialtyField } from '../shared/SignupFields';
 import {
@@ -141,89 +143,177 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
     }));
   };
 
+  const nameField = (
+    <TextField
+      className="ax-field"
+      label={t.accounts.identity.fullName}
+      hint={text.fullNameHint}
+      value={identity.fullName ?? ''}
+      maxLength={ACCOUNT_TEXT_MAX}
+      autoComplete="name"
+      onChange={(event) => {
+        setIdentity({ ...identity, fullName: event.target.value });
+      }}
+    />
+  );
+  const universityField = (
+    <TextField
+      className="ax-field"
+      label={t.accounts.identity.university}
+      hint={text.universityHint}
+      value={identity.university ?? ''}
+      maxLength={ACCOUNT_TEXT_MAX}
+      autoComplete="organization"
+      onChange={(event) => {
+        setIdentity({ ...identity, university: event.target.value });
+      }}
+    />
+  );
+  const heardFromField = (
+    <HeardFromFields
+      hideCode
+      className="ax-field"
+      hint={text.heardHint}
+      value={heardFrom}
+      onChange={setHeardFrom}
+      showErrors={submitted}
+    />
+  );
+  const acceptAllButton = (className: string) => (
+    <Button type="button" variant="secondary" className={className} onClick={acceptAll}>
+      {text.acceptAll}
+    </Button>
+  );
+  // La edad y el aviso, lo único obligatorio, con sus errores y los dos documentos completos
+  const required = (
+    <>
+      <CheckboxField
+        className="ax-check"
+        label={t.accounts.signup.adultAccept(MINIMUM_AGE)}
+        checked={adult}
+        required
+        onChange={(event) => {
+          setAdult(event.target.checked);
+        }}
+      />
+      {submitted && !adult ? (
+        <p className="ax-status" role="alert">
+          {t.accounts.signup.adultError(MINIMUM_AGE)}
+        </p>
+      ) : null}
+      <CheckboxField
+        className="ax-check"
+        label={t.onboarding.privacyAccept}
+        checked={privacy}
+        required
+        onChange={(event) => {
+          setPrivacy(event.target.checked);
+        }}
+      />
+      {submitted && !privacy ? (
+        <p className="ax-status" role="alert">
+          {t.onboarding.privacyError}
+        </p>
+      ) : null}
+      <p className="ax-links">
+        <Link to={screenPath('privacyNotice')} target="_blank" rel="noopener" className="ax-link">
+          {legalText.onboarding.read}
+          <span className="sr-only"> ({legalText.onboarding.newTab})</span>
+        </Link>
+        <Link to={screenPath('terms')} target="_blank" rel="noopener" className="ax-link">
+          {legalText.onboarding.readTerms}
+          <span className="sr-only"> ({legalText.onboarding.newTab})</span>
+        </Link>
+      </p>
+    </>
+  );
+  const summary = (
+    <details className="ax-summary">
+      <summary>{text.noticeSummary}</summary>
+      <p>{t.onboarding.privacyBody}</p>
+    </details>
+  );
+  const failure = (
+    <p role="alert" className="ax-status">
+      {status === 'failed' ? text.failed : null}
+    </p>
+  );
+  const saveButton = (className: string) => (
+    <Button type="submit" className={className} disabled={status === 'saving'}>
+      {status === 'saving' ? text.saving : text.save}
+    </Button>
+  );
+  const leave = (
+    <button type="button" className="ax-link" onClick={signOut}>
+      {text.signOut}
+    </button>
+  );
+
+  // Pregrado, en dos columnas. A la izquierda los datos y lo obligatorio, a la derecha los permisos opcionales. En el
+  // teléfono los permisos van antes de los botones, para que nadie toque Aceptar todo sin haberlos visto
+  if (isPregradoBuild()) {
+    return (
+      <AuthFrame layout="wide" title={text.title} lead={text.description} compact homeLink={false}>
+        <form
+          noValidate
+          aria-label={text.title}
+          className="ax-signup"
+          onSubmit={(event) => void onSubmit(event)}
+        >
+          <div className="ax-fields">
+            {nameField}
+            <div className="ax-row">
+              {universityField}
+              {heardFromField}
+            </div>
+          </div>
+          <div className="ax-signup__required">{required}</div>
+          <div className="ax-signup__optional">
+            <fieldset className="ax-group">
+              <legend>{t.accounts.signup.consentsTitle}</legend>
+              <p>{text.consentsNote}</p>
+              {CONSENT_PURPOSES.map((purpose) => (
+                <div key={purpose} className="ax-permit">
+                  <SwitchField
+                    label={consentTexts.purposes[purpose][0]}
+                    hint={consentTexts.short[purpose]}
+                    checked={consents[purpose]}
+                    onChange={(checked) => {
+                      setConsents({ ...consents, [purpose]: checked });
+                    }}
+                  />
+                </div>
+              ))}
+            </fieldset>
+            {summary}
+          </div>
+          <div className="ax-signup__actions">
+            {failure}
+            <div className="ax-signup__buttons">
+              {saveButton('')}
+              {acceptAllButton('')}
+              {leave}
+            </div>
+          </div>
+        </form>
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame layout="single" title={text.title} lead={text.description} compact homeLink={false}>
       <form noValidate aria-label={text.title} onSubmit={(event) => void onSubmit(event)}>
         <div className="ax-fields">
           <div className="ax-row">
-            <TextField
-              className="ax-field"
-              label={t.accounts.identity.fullName}
-              hint={text.fullNameHint}
-              value={identity.fullName ?? ''}
-              maxLength={ACCOUNT_TEXT_MAX}
-              autoComplete="name"
-              onChange={(event) => {
-                setIdentity({ ...identity, fullName: event.target.value });
-              }}
-            />
-            <TextField
-              className="ax-field"
-              label={t.accounts.identity.university}
-              hint={text.universityHint}
-              value={identity.university ?? ''}
-              maxLength={ACCOUNT_TEXT_MAX}
-              autoComplete="organization"
-              onChange={(event) => {
-                setIdentity({ ...identity, university: event.target.value });
-              }}
-            />
+            {nameField}
+            {universityField}
           </div>
           <TargetSpecialtyField className="ax-field" value={specialty} onChange={setSpecialty} />
-          <HeardFromFields
-            hideCode
-            className="ax-field"
-            hint={text.heardHint}
-            value={heardFrom}
-            onChange={setHeardFrom}
-            showErrors={submitted}
-          />
+          {heardFromField}
         </div>
-        <Button type="button" variant="secondary" className="ax-all" onClick={acceptAll}>
-          {text.acceptAll}
-        </Button>
-        <CheckboxField
-          className="ax-check"
-          label={t.accounts.signup.adultAccept(MINIMUM_AGE)}
-          checked={adult}
-          required
-          onChange={(event) => {
-            setAdult(event.target.checked);
-          }}
-        />
-        {submitted && !adult ? (
-          <p className="ax-status" role="alert">
-            {t.accounts.signup.adultError(MINIMUM_AGE)}
-          </p>
-        ) : null}
-        <CheckboxField
-          className="ax-check"
-          label={t.onboarding.privacyAccept}
-          checked={privacy}
-          required
-          onChange={(event) => {
-            setPrivacy(event.target.checked);
-          }}
-        />
-        {submitted && !privacy ? (
-          <p className="ax-status" role="alert">
-            {t.onboarding.privacyError}
-          </p>
-        ) : null}
-        <p className="ax-links">
-          <Link to={screenPath('privacyNotice')} target="_blank" rel="noopener" className="ax-link">
-            {legalText.onboarding.read}
-            <span className="sr-only"> ({legalText.onboarding.newTab})</span>
-          </Link>
-          <Link to={screenPath('terms')} target="_blank" rel="noopener" className="ax-link">
-            {legalText.onboarding.readTerms}
-            <span className="sr-only"> ({legalText.onboarding.newTab})</span>
-          </Link>
-        </p>
-        <details className="ax-summary">
-          <summary>{text.noticeSummary}</summary>
-          <p>{t.onboarding.privacyBody}</p>
-        </details>
+        {acceptAllButton('ax-all')}
+        {required}
+        {summary}
         <fieldset className="ax-group">
           <legend>{t.accounts.signup.consentsTitle}</legend>
           <p>{text.consentsNote}</p>
@@ -240,18 +330,10 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
             />
           ))}
         </fieldset>
-        <p role="alert" className="ax-status">
-          {status === 'failed' ? text.failed : null}
-        </p>
-        <Button type="submit" className="ax-submit" disabled={status === 'saving'}>
-          {status === 'saving' ? text.saving : text.save}
-        </Button>
+        {failure}
+        {saveButton('ax-submit')}
       </form>
-      <div className="ax-below">
-        <button type="button" className="ax-link" onClick={signOut}>
-          {text.signOut}
-        </button>
-      </div>
+      <div className="ax-below">{leave}</div>
     </AuthFrame>
   );
 }
