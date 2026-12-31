@@ -21,7 +21,7 @@ const text = contentLaneText.quiz;
 const STATUS = {
   correct: { label: text.statusCorrect, variant: 'success', icon: Check },
   incorrect: { label: text.statusIncorrect, variant: 'danger', icon: X },
-  unanswered: { label: text.statusUnanswered, variant: 'warning', icon: Minus },
+  unanswered: { label: assessmentText.review.unanswered, variant: 'warning', icon: Minus },
   open: { label: text.statusOpen, variant: 'info', icon: CircleHelp },
 } as const;
 
@@ -69,12 +69,12 @@ function ReviewItem({
   const missed = missedOf(question, result, answer);
   return (
     <li className="border-t border-line">
-      {/* Lo que falló o quedó en blanco llega abierto. Lo que salió bien se abre si lo quiere leer */}
+      {/* Solo lo que salió bien llega cerrado. En una abierta la explicación es lo único que recibe */}
       <Disclosure
         // El estado no se encoge cuando el enunciado es largo
         className="rounded-none border-0 [&_summary_.truncate]:shrink-0"
         bodyClassName="border-t-0 px-3 pt-0 pb-5 sm:pl-[3.25rem]"
-        defaultOpen={result.status === 'incorrect' || result.status === 'unanswered'}
+        defaultOpen={result.status !== 'correct'}
         title={
           <span className="flex items-start gap-3 py-1.5 text-lg">
             <span className="w-7 shrink-0 text-right font-bold text-fg-muted tabular-nums">

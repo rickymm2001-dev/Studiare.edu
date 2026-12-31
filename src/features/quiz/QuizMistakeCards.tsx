@@ -4,7 +4,7 @@
 // errorsToReview y exige las herramientas abiertas. Sin eso no crea nada ni avisa. Avisa con role="status" y
 // deja deshacer, que borra con marca y conserva el historial de repaso
 import { Layers } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { useSession, type SessionState } from '@/app/session';
@@ -52,6 +52,7 @@ function Queued({
   session,
 }: QuizMistakeCardsProps & { session: Ready }) {
   const api = useDataApi();
+  const titleId = useId();
   const access = useToolsAccess(session.user.id, toolsOptions);
   const [created, setCreated] = useState<string[]>([]);
   // El enunciado de la primera falla, para mostrar cómo quedó. Solo si todas las fallas crearon su tarjeta, porque si
@@ -105,12 +106,17 @@ function Queued({
   return (
     <div role="status">
       {enabled && created.length > 0 ? (
-        <Card className="flex flex-col gap-4">
+        <Card
+          className="flex flex-col gap-4"
+          {...(undo === 'done' ? {} : { 'aria-labelledby': titleId })}
+        >
           {undo === 'done' ? (
             <p className="m-0 text-base font-semibold text-fg">{text.undone}</p>
           ) : (
             <>
-              <p className="m-0 text-lg font-bold text-heading">{text.notice(created.length)}</p>
+              <h2 id={titleId} className="m-0 text-lg font-bold text-heading">
+                {text.notice(created.length)}
+              </h2>
               {preview !== null ? (
                 // Así se ve una de las tarjetas por delante. Con más de una asoma otra por debajo
                 <div>

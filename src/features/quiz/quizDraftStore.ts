@@ -156,13 +156,17 @@ export interface QuizPlace {
 
 /**
  * Dónde iba el alumno, con la misma regla que las respuestas. Solo del mismo inicio, solo marcas de preguntas que siguen
- * existiendo y solo una página que todavía existe. Si no, empieza en la primera
+ * existiendo y solo una página que todavía existe. Si no, empieza en la primera. Sin tiempo pide además que haya
+ * respuestas que recuperar, porque sin ellas el inicio ofrece Empezar y ese intento es nuevo
  */
 export function restoreQuizPlace(
   stored: StoredQuizDraft | null,
   quiz: Pick<OpenedQuiz, 'attemptId' | 'questions'>,
 ): QuizPlace {
   if (stored?.attemptId !== quiz.attemptId) return { flags: [], page: 0 };
+  if (quiz.attemptId === null && Object.keys(restoreQuizDraft(stored, quiz)).length === 0) {
+    return { flags: [], page: 0 };
+  }
   const flagged = new Set(stored.flags ?? []);
   const page = stored.page ?? 0;
   return {

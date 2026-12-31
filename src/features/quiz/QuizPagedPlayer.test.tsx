@@ -123,15 +123,21 @@ describe('QuizPagedPlayer, marcas y lugar', () => {
     const user = userEvent.setup();
     mount();
     await user.click(button(text.question.flag));
+    // Una marca sola no se guarda. Sin respuestas el inicio ofrece empezar y ese intento es nuevo
+    expect(readQuizDraft(ACCOUNT, quiz.id)).toBeNull();
     expect(
       navigation().getByRole('button', { name: 'Pregunta 1, sin responder, marcada' }),
     ).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: /Alfa/ }));
     await user.click(button(text.navigation.next));
-    expect(readQuizDraft(ACCOUNT, quiz.id)).toMatchObject({ flags: ['q1'], page: 1, answers: {} });
+    expect(readQuizDraft(ACCOUNT, quiz.id)).toMatchObject({
+      flags: ['q1'],
+      page: 1,
+      answers: { q1: 'a' },
+    });
     await user.click(button(text.navigation.previous));
     await user.click(button(text.question.unflag));
-    // Sin marcas y sin respuestas no queda nada que guardar
-    expect(readQuizDraft(ACCOUNT, quiz.id)).toBeNull();
+    expect(readQuizDraft(ACCOUNT, quiz.id)?.flags).toBeUndefined();
   });
 
   it('retoma en la página y con las marcas de antes', () => {
@@ -188,6 +194,50 @@ describe('QuizPagedPlayer, terminar', () => {
     });
     expect(submit).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('QuizPagedPlayer, con tiempo', () => {
+  const timedQuiz = { ...quiz, timeLimitSeconds: 600, attemptId: 'inicio', secondsLeft: 500 };
+
+  it('en computadora el reloj vive en el panel de la navegación, que se queda a la vista', () => {
+    mount({ quiz: timedQuiz });
+    const panel = screen.getByRole('complementary');
+    expect(panel).toHaveClass('sticky');
+    expect(within(panel).getByRole('timer', { name: text.timer.label })).toBeVisible();
+    expect(screen.getAllByRole('timer')).toHaveLength(1);
+  });
+
+  it('en el teléfono el botón y el reloj usan su versión corta, con el nombre completo', () => {
+    stubViewport('narrow');
+    mount({ quiz: timedQuiz, initialDraft: { q1: 'a' } });
+    const opener = button(`${text.navigation.openHint}. ${text.navigation.open(1, 3)}`);
+    // jsdom no aplica los anchos, así que se fija qué texto se ve en cada uno
+    expect(within(opener).getByText(text.navigation.openShort(1, 3))).toHaveClass('sm:hidden');
+    expect(within(opener).getByText(text.navigation.open(1, 3))).toHaveClass('max-sm:hidden');
+    expect(screen.getByRole('timer', { name: text.timer.label })).toBeVisible();
+    expect(screen.getByText(text.timer.label)).toHaveClass('max-sm:hidden');
+  });
+
+  it('al acabarse el tiempo en una pregunta dice que está enviando y ya no cambia de página', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const submit = mount({
+      quiz: { ...timedQuiz, secondsLeft: 5 },
+      initialPlace: { flags: [], page: 1 },
+    });
+    expect(screen.queryByText(text.timer.sending)).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(text.timer.sending).closest('[role="status"]')).not.toBeNull();
+    for (const name of [text.navigation.next, text.navigation.previous]) {
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+      await user.click(button(name));
+      expect(heading(2)).toBeVisible();
+    }
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 });
 

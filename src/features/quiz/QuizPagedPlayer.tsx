@@ -17,6 +17,7 @@ import { TimerPill } from '@/features/assessment/TimerPill';
 import { assessmentText } from '@/i18n/lanes/assessment';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { recordStudyMark } from '../progress/studyMarks';
@@ -159,12 +160,12 @@ export function QuizPagedPlayer({
     sendRef.current = send;
   });
 
-  // Guarda el intento en este dispositivo. Sin tiempo y sin nada contestado ni marcado no hay qué guardar. Con tiempo se guarda
+  // Guarda el intento en este dispositivo. Sin tiempo y sin nada contestado no hay qué retomar. Con tiempo se guarda
   // siempre, con el inicio al que pertenece y cuándo se acaba
   const { id: quizId, attemptId, questions } = quiz;
   useEffect(() => {
     if (accountId === null || !persistRef.current) return;
-    if (!timed && countAnswered(questions, draft) === 0 && flags.length === 0) {
+    if (!timed && countAnswered(questions, draft) === 0) {
       clearQuizDraft(accountId, quizId, storage);
       return;
     }
@@ -274,7 +275,12 @@ export function QuizPagedPlayer({
     ) : null;
   const timer =
     left !== null ? (
-      <TimerPill secondsLeft={left} totalSeconds={quiz.timeLimitSeconds ?? quiz.secondsLeft ?? 0} />
+      <TimerPill
+        secondsLeft={left}
+        totalSeconds={quiz.timeLimitSeconds ?? quiz.secondsLeft ?? 0}
+        compact={!wide}
+        {...(wide ? { className: 'mb-5 w-full justify-center' } : {})}
+      />
     ) : null;
   const navigator = (inDrawer: boolean) => (
     <QuestionNavigator
@@ -293,7 +299,7 @@ export function QuizPagedPlayer({
 
   return (
     <>
-      <ScreenHeader title={quiz.title} actions={wide ? timer : null} />
+      <ScreenHeader title={quiz.title} />
       {wide ? null : (
         // En el teléfono el reloj y la navegación se quedan a la vista, pegados bajo la barra de la app
         <div className="sticky top-14 z-10 -mx-5 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2">
@@ -301,6 +307,7 @@ export function QuizPagedPlayer({
             ref={navButtonRef}
             type="button"
             variant="tint"
+            className="min-w-0 max-sm:px-4"
             aria-haspopup="dialog"
             aria-label={`${nav.openHint}. ${nav.open(answered, total)}`}
             onClick={() => {
@@ -309,12 +316,20 @@ export function QuizPagedPlayer({
             }}
           >
             <ListOrdered aria-hidden />
-            {nav.open(answered, total)}
+            {/* Con reloj no caben los dos textos completos en un teléfono */}
+            {timed ? (
+              <>
+                <span className="sm:hidden">{nav.openShort(answered, total)}</span>
+                <span className="max-sm:hidden">{nav.open(answered, total)}</span>
+              </>
+            ) : (
+              nav.open(answered, total)
+            )}
           </Button>
           {timer}
         </div>
       )}
-      <div className="mx-auto grid w-full max-w-[71.25rem] gap-10 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
+      <div className="mx-auto grid w-full max-w-[71.25rem] gap-10 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
         <div className="flex min-w-0 flex-col gap-5">
           {/* Solo en la página donde retoma. En las demás ya no es noticia */}
           {restored > 0 && !reviewing && page === (initialPlace?.page ?? 0) ? (
@@ -343,6 +358,7 @@ export function QuizPagedPlayer({
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                if (sending) return;
                 if (last) finish();
                 else goTo(page + 1);
               }}
@@ -384,26 +400,51 @@ export function QuizPagedPlayer({
                 </div>
               </div>
               {notice}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {page > 0 ? (
+              <div>
+                {/* Fuera del resumen solo se envía cuando se acaba el tiempo. La región existe antes que el aviso */}
+                <div role="status">
+                  {sending ? (
+                    <p className="m-0 mb-3 text-base font-semibold text-fg">
+                      {assessmentText.timer.sending}
+                    </p>
+                  ) : null}
+                </div>
+                {/* Mientras envía no se apagan con disabled, para que el foco no se pierda si el envío falla */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {page > 0 ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-disabled={sending}
+                      className="aria-disabled:opacity-50"
+                      onClick={() => {
+                        if (!sending) goTo(page - 1);
+                      }}
+                    >
+                      {nav.previous}
+                    </Button>
+                  ) : null}
                   <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      goTo(page - 1);
-                    }}
+                    type="submit"
+                    aria-disabled={sending}
+                    className="ml-auto aria-disabled:opacity-50"
                   >
-                    {nav.previous}
+                    {last ? nav.finish : nav.next}
                   </Button>
-                ) : null}
-                <Button type="submit" className="ml-auto">
-                  {last ? nav.finish : nav.next}
-                </Button>
+                </div>
               </div>
             </form>
           )}
         </div>
-        {wide ? <aside className="sticky top-6 self-start">{navigator(false)}</aside> : null}
+        {wide ? (
+          // El reloj va aquí y no en la barra del título, que se va al bajar en una pregunta larga
+          <aside className="sticky top-6 self-start">
+            <Card>
+              {timer}
+              {navigator(false)}
+            </Card>
+          </aside>
+        ) : null}
       </div>
       {wide ? null : (
         <SideDrawer

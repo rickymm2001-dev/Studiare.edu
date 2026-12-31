@@ -260,6 +260,19 @@ describe('las marcas y la página', () => {
     expect(restoreQuizPlace(draft({ page: 4 }), untimed)).toEqual({ flags: [], page: 0 });
   });
 
+  it('sin tiempo y sin respuestas que recuperar no vuelven, porque ese intento es nuevo', () => {
+    const place = { flags: ['q1'], page: 2 };
+    const none = { flags: [], page: 0 };
+    expect(restoreQuizPlace(draft({ answers: {}, ...place }), untimed)).toEqual(none);
+    expect(restoreQuizPlace(draft({ answers: { q1: 'borrada' }, ...place }), untimed)).toEqual(
+      none,
+    );
+    // Con tiempo el intento es el mismo aunque no haya respondido nada
+    expect(restoreQuizPlace(draft({ attemptId: ATTEMPT, answers: {}, ...place }), timed)).toEqual(
+      place,
+    );
+  });
+
   it('no pasan a otro inicio', () => {
     const stored = draft({ attemptId: 'inicio-viejo', flags: ['q1'], page: 2 });
     expect(restoreQuizPlace(stored, timed)).toEqual({ flags: [], page: 0 });

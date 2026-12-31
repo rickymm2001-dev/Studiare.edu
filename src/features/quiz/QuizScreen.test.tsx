@@ -145,7 +145,7 @@ const RESULT: QuizResult = {
     { questionId: Q.multiple, status: 'incorrect', correct: ['a', 'c'], explanation: '' },
     { questionId: Q.tf, status: 'correct', correct: ['true'], explanation: '' },
     { questionId: Q.fill, status: 'unanswered', correct: ['Núcleo'], explanation: 'Es el núcleo' },
-    { questionId: Q.open, status: 'open', correct: null, explanation: '' },
+    { questionId: Q.open, status: 'open', correct: null, explanation: 'Se comenta en clase' },
   ],
 };
 
@@ -417,6 +417,8 @@ describe('Cuestionario, contestar y enviar', () => {
     expect(screen.getByText('Núcleo')).toBeVisible();
     expect(screen.getAllByText(text.statusCorrect).length).toBe(2);
     expect(screen.getByText(text.statusOpen)).toBeVisible();
+    // Una abierta no se califica. Llega a la vista con lo que explica
+    expect(screen.getByText('Se comenta en clase')).toBeVisible();
     // El intento ya quedó anotado en Mis calificaciones
     expect(screen.getByRole('link', { name: text.history.gradesLink })).toHaveAttribute(
       'href',

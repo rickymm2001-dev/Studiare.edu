@@ -161,8 +161,9 @@ describe('QuizMistakeCards', () => {
         toolsOptions={toolsOptions(granted)}
       />,
     );
-    const notice = await screen.findByText(text.notice(3));
+    const notice = await screen.findByRole('heading', { name: text.notice(3) });
     expect(notice).toBeVisible();
+    expect(screen.getByRole('region', { name: text.notice(3) })).toContainElement(notice);
     expect(screen.getByRole('status')).toContainElement(notice);
     expect(screen.getByRole('link', { name: text.review })).toBeVisible();
     // Enseña cómo quedó una, con la clase y el enunciado de la primera falla

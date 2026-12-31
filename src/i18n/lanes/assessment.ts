@@ -26,6 +26,8 @@ export const assessmentText = {
     flaggedCount: (count: number) => `${n(count)} ${plural(count, 'marcada', 'marcadas')}`,
     /** El botón que abre la navegación en el teléfono */
     open: (answered: number, total: number) => `${n(answered)} de ${n(total)} respondidas`,
+    /** Lo mismo cuando comparte la barra del teléfono con el reloj. El nombre accesible sí va completo */
+    openShort: (answered: number, total: number) => `${n(answered)} de ${n(total)}`,
     openHint: 'Ver las preguntas',
     close: 'Cerrar la navegación',
     previous: 'Página anterior',
@@ -59,8 +61,11 @@ export const assessmentText = {
   timer: {
     label: 'Tiempo restante',
     low: 'Queda poco tiempo',
+    /** Al llegar a cero, mientras sale el envío automático */
+    sending: 'Se acabó el tiempo. Estamos enviando tus respuestas.',
   },
   review: {
+    unanswered: 'Sin responder',
     /** Lo correcto que no se eligió en una pregunta de varias */
     missed: (count: number) => plural(count, 'Te faltó', 'Te faltaron'),
   },

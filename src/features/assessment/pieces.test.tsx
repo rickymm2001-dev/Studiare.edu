@@ -134,5 +134,10 @@ describe('TimerPill', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     view.rerender(<TimerPill secondsLeft={60} totalSeconds={600} />);
     expect(screen.getByRole('status')).toHaveTextContent(text.timer.low);
+    expect(screen.getByText(text.timer.low, { selector: '[aria-hidden]' })).toBeVisible();
+    // La compacta esconde el rótulo en el teléfono y conserva el nombre del reloj
+    view.rerender(<TimerPill secondsLeft={300} totalSeconds={600} compact />);
+    expect(screen.getByText(text.timer.label)).toHaveClass('max-sm:hidden');
+    expect(screen.getByRole('timer', { name: text.timer.label })).toBeVisible();
   });
 });

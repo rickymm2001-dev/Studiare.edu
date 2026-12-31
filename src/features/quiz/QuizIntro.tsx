@@ -143,8 +143,9 @@ export function QuizIntro({
   const canRestart =
     !expired && (resume.kind === 'answers' || (resume.kind === 'running' && resume.savedCount > 0));
   return (
-    <div className="flex flex-col gap-6">
-      <Card lift={false} className="flex flex-col gap-5">
+    // En computadora los datos y tus intentos van lado a lado, con el mismo ancho del intento
+    <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <Card lift={false} className="flex min-w-0 flex-col gap-5">
         {facts.length > 0 ? (
           <p className="text-lg font-semibold text-fg">{facts.join('. ')}</p>
         ) : null}
@@ -211,7 +212,11 @@ export function QuizIntro({
           </Button>
         </div>
       </Card>
-      <section aria-labelledby="cuestionario-intentos" className="flex flex-col gap-3">
+      <Card
+        lift={false}
+        aria-labelledby="cuestionario-intentos"
+        className="flex min-w-0 flex-col gap-3"
+      >
         <h2 id="cuestionario-intentos" className="text-xl font-bold text-heading">
           {text.history.title}
         </h2>
@@ -230,7 +235,7 @@ export function QuizIntro({
             {text.history.gradesLink}
           </Link>
         ) : null}
-      </section>
+      </Card>
     </div>
   );
 }
