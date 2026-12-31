@@ -158,10 +158,13 @@ export function buildTimeline(input: {
     todayIndex,
     bars: dates
       .filter((date) => indexOf(date.day) < TIMELINE_DAYS)
-      .map((date) => ({ id: date.id, index: indexOf(date.day), date })),
+      // El vencimiento va en la hora de este equipo, que puede ir un día atrás. Una barra no termina antes de hoy
+      .map((date) => ({ id: date.id, index: Math.max(indexOf(date.day), todayIndex), date })),
     later: dates.filter((date) => indexOf(date.day) >= TIMELINE_DAYS),
     sessions: sessions.map((session) => {
-      const first = indexOf(session.day);
+      // El día va en hora de México. En una zona adelantada puede caer antes del lunes en que empieza la línea
+      let first = indexOf(session.day);
+      while (first < 0) first += WEEK;
       const indices: number[] = [];
       for (let index = first; index < TIMELINE_DAYS; index += WEEK) indices.push(index);
       return { session, indices };

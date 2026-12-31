@@ -253,6 +253,40 @@ describe('Inicio del alumno, tablero', () => {
     expect(screen.getByText('Faltan 5 días para tu parcial de Bioquímica')).toBeVisible();
   });
 
+  it('la línea lleva una barra por fecha con cuánto falta y su nota, y lo demás va en Más adelante', async () => {
+    const far = { ...ownDate, id: 'fecha-2', day: '2027-03-12', note: 'Todo el curso' };
+    board({
+      ownDates: { dates: [ownDate, far], loading: false, failed: false, retry: vi.fn() },
+      loadCourseLessons: ok('2027-06-25T18:00:00Z'),
+      loadSupport: () => Promise.resolve({ ok: true, subjects: [support] }),
+      scheduled: { '2027-01-19': 8 },
+    });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    const line = document.querySelector<HTMLElement>('[data-timeline]');
+    if (!line) throw new Error('sin línea');
+    expect(line.querySelectorAll('[data-bar]')).toHaveLength(1);
+    expect(within(line).getByText('miércoles 20, faltan 5 días')).toBeInTheDocument();
+    expect(within(line).getByText('Temas 1 a 4')).toBeInTheDocument();
+    // Lunes 18 y 25 de enero y 1 de febrero. El del 11 ya pasó
+    expect(within(line).getAllByTitle('Sesión en vivo de Materia de prueba')).toHaveLength(3);
+    expect(within(line).getByText(text.dates.later)).toBeInTheDocument();
+    const later = [...line.querySelectorAll('[data-later]')].map((row) => row.textContent);
+    expect(later).toEqual([
+      'Parcial de Bioquímica, 12 de marzo, faltan 56 díasTodo el curso',
+      'Fin de acceso a Materia de prueba, 25 de junio, faltan 161 días',
+    ]);
+  });
+
+  it('una palabra larga del título y una cifra grande se parten en vez de ensanchar la página', async () => {
+    board({ totals: { streakDays: 4, cards: 12_345, minutes: 95 } });
+    // jsdom no mide, así que se fija la clase
+    expect(await screen.findByRole('heading', { level: 3, name: 'Clase uno' })).toHaveClass(
+      'break-words',
+      'max-sm:hyphens-auto',
+    );
+    expect(screen.getByText('12,345')).toHaveClass('min-w-0', 'break-words');
+  });
+
   it('sin sesión en vivo, el siguiente evento es la próxima fecha del alumno', async () => {
     board({ ownDates: { dates: [ownDate], loading: false, failed: false, retry: vi.fn() } });
     const event = within(await screen.findByRole('region', { name: 'Parcial de Bioquímica' }));

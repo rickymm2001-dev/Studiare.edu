@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
 import type { StudentDate } from '@/data/catalog/studentDates';
+import { NEUTRAL_TONE, subjectTone } from '@/ui/tones';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
   continueView,
@@ -187,6 +188,43 @@ describe('tablero del alumno, cuentas', () => {
         ['own', '2027-02-03', 19, 'Parcial de Bioquímica', 'Temas 1 a 4'],
       ]);
       expect(rows[1]?.slug).toBe('materia-de-prueba');
+    });
+
+    it('solo los exámenes cuentan como examen, y ni otra fecha ni un vencimiento lo son', () => {
+      const kinds = ['partial', 'ordinary', 'extraordinary', 'other'] as const;
+      const rows = homeDates(
+        kinds.map((kind, n) => own({ id: kind, kind, day: `2027-01-2${String(n)}` })),
+        subjectsOf(myCourses('2027-01-25T18:00:00Z')),
+        today,
+        NOW,
+      );
+      expect(rows.map((row) => [row.id, row.exam])).toEqual([
+        ['partial', true],
+        ['ordinary', true],
+        ['extraordinary', true],
+        ['other', false],
+        [`vence-${IDS.subject}`, false],
+      ]);
+    });
+
+    it('el tono es el de su curso, el de su id si no lo tiene, y grafito sin materia', () => {
+      const rows = homeDates(
+        [
+          own({ id: 'suya' }),
+          own({ id: 'ajena', subjectId: 'materia-ajena', day: '2027-01-21' }),
+          own({ id: 'ninguna', subjectId: null, day: '2027-01-22' }),
+        ],
+        subjectsOf(myCourses('2027-01-25T18:00:00Z')),
+        today,
+        NOW,
+      );
+      const course = subjectTone('materia-de-prueba');
+      expect(rows.map((row) => row.tone)).toEqual([
+        course,
+        subjectTone('materia-ajena'),
+        NEUTRAL_TONE,
+        course,
+      ]);
     });
 
     it('lo que ya pasó no sale, lo de hoy sí, y no pasa de cinco', () => {

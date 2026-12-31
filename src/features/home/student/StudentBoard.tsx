@@ -260,7 +260,7 @@ function DayRow({
             >
               <Icon aria-hidden className="hidden size-5 shrink-0 text-primary-ink lg:block" />
               <span className="flex min-w-0 flex-col lg:max-w-32">
-                <span className="text-3xl leading-tight font-extrabold text-fg tabular-nums">
+                <span className="min-w-0 text-3xl leading-tight font-extrabold break-words text-fg tabular-nums">
                   {value.toLocaleString('es-MX')}
                 </span>{' '}
                 <span className="text-xs text-fg-muted">{label}</span>
@@ -336,16 +336,16 @@ function ContinueCard({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={id} className="m-0 text-base font-semibold text-fg-muted">
+            <h2 id={id} className="m-0 text-lg font-bold text-fg">
               {copy.title}
             </h2>
             <h3
               id={titleId}
-              className="m-0 text-3xl leading-tight font-extrabold tracking-tight text-balance text-fg sm:text-4xl"
+              className="m-0 text-3xl leading-tight font-extrabold tracking-tight text-balance break-words text-fg max-sm:hyphens-auto sm:text-4xl"
             >
               {lesson.title}
             </h3>
-            <p className="m-0 text-base text-fg-muted">
+            <p className="m-0 text-base break-words text-fg-muted max-sm:hyphens-auto">
               <span className="font-semibold text-fg">{subject.title}</span>
               {', '}
               <span>{block.title}</span>

@@ -120,6 +120,12 @@ const InviteNudge = lazy<ComponentType>(() =>
 );
 /** Con el menú lateral y menos de 1331 px, Personalizar es solo su icono y su nombre lo oye el lector de pantalla */
 const CUSTOMIZE_FIT = 'max-sm:hidden lg:max-[83.2rem]:w-11 lg:max-[83.2rem]:px-0';
+/**
+ * En una computadora angosta el saludo cede el lugar y Personalizar se queda completo a su lado. Un alias largo llega a dos
+ * renglones y ahí se corta a la vista. El lector de pantalla lo oye entero
+ */
+const GREETING_FIT =
+  'flex-nowrap [&>div:last-child]:shrink-0 [&_h1]:line-clamp-2 [&_h1]:break-words';
 const NO_REVIEWS: Readonly<Record<string, number>> = {};
 /** Tres temas y no cinco, para que la columna de Tus simuladores no deje huecos en la de Tus repasos (V4-B1). Ver todos los temas lleva al resto */
 const HOME_WEAK_TOPICS = { count: 3 };
@@ -275,8 +281,7 @@ function Dashboard({ session }: { session: ReadySession }) {
         description={
           inViewBar || pregrado ? undefined : text.lead(snapshot.dueCards, questionsTarget)
         }
-        // En una computadora angosta el saludo se parte en dos renglones y Personalizar se queda a su lado
-        className={pregrado && inViewBar ? 'flex-nowrap' : undefined}
+        className={pregrado && inViewBar ? GREETING_FIT : undefined}
         actions={
           <>
             {inViewBar || pregrado ? null : <DatePill today={snapshot.today} />}

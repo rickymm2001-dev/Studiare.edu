@@ -117,6 +117,9 @@ export const homeStudentLaneText = {
     expiryBar: (day: string) => `Vence ${day}`,
     expiryOn: (day: string) => `el ${day}.`,
     days: (n: number) => (n === 0 ? 'Es hoy' : n === 1 ? 'Falta 1 día' : `Faltan ${n} días`),
+    /** Dentro de la línea, después del día. Viernes 22, faltan 9 días */
+    dayAndLeft: (day: string, n: number) =>
+      `${day}, ${n === 0 ? 'es hoy' : n === 1 ? 'falta 1 día' : `faltan ${n} días`}`,
     // No se promete renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
     buyAgain: 'Cuando venza puedes comprarlo otra vez.',
     seeCourse: 'Ver el curso',

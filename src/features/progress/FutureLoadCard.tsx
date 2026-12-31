@@ -136,11 +136,16 @@ export function FutureLoadCard({
 
         {chart === 'lines' ? <LoadLines load={load} /> : <LoadBarsFigure load={load} />}
         {/* Las cuatro cifras en un solo panel, sin cajas dentro de la tarjeta (H06 de la revisión
-            de B2). Desde lg la tarjeta ocupa media columna, así que vuelven a ir dos por dos */}
+            de B2). Las barras van desde lg en media columna, así que ahí vuelven a ir dos por dos. Las líneas
+            ocupan la columna ancha y solo lo hacen entre lg y xl, donde cada cifra tendría unos 90 px */}
         <StatPanel
           label={text.horizon(load.horizon)}
           quad
-          className="lg:grid-flow-row lg:grid-cols-2 lg:[&>*:nth-child(3)]:border-l-0 lg:[&>*:nth-child(n+3)]:border-t"
+          className={
+            chart === 'lines'
+              ? 'lg:max-xl:grid-flow-row lg:max-xl:grid-cols-2 lg:max-xl:[&>*:nth-child(3)]:border-l-0 lg:max-xl:[&>*:nth-child(n+3)]:border-t'
+              : 'lg:grid-flow-row lg:grid-cols-2 lg:[&>*:nth-child(3)]:border-l-0 lg:[&>*:nth-child(n+3)]:border-t'
+          }
         >
           <StatCell icon={<Gauge />} label={text.average} value={average.toLocaleString('es-MX')} />
           <StatCell icon={<TrendingUp />} label={text.peak} value={peakText} />

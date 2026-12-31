@@ -83,7 +83,13 @@ export function UpcomingTimeline({
             </ul>
           ) : null}
           {expiring.length > 0 ? (
-            <div className="flex flex-col gap-2 border-t border-line pt-3">
+            // En el teléfono no hay línea arriba, así que sin lista la raya quedaría suelta bajo el título
+            <div
+              className={cn(
+                'flex flex-col gap-2 border-line lg:border-t lg:pt-3',
+                listed.length > 0 && 'border-t pt-3',
+              )}
+            >
               {expiring.map((date) => (
                 <ExpiryNotice key={date.id} date={date} />
               ))}
@@ -102,7 +108,7 @@ export function UpcomingTimeline({
           <p role="alert" className="m-0 text-sm text-danger">
             {text.failed}
           </p>
-          <Button variant="ghost" size="sm" onClick={onRetryDates}>
+          <Button variant="ghost" size="sm" className="max-lg:min-h-touch" onClick={onRetryDates}>
             {homeStudentLaneText.retry}
           </Button>
         </div>
@@ -170,13 +176,32 @@ function ExpiryNotice({ date }: { date: HomeDate }) {
 // ---------------------------------------------------------------------------------------------------
 
 const COLUMNS = 'grid grid-cols-[repeat(28,minmax(0,1fr))]';
-/** Con menos días que estos el texto no cabe dentro de la barra y va a su derecha */
-const ROOM_INSIDE = 6;
+/** Con menos días que estos el texto no cabe dentro de la barra y va a su derecha, donde sobra lugar */
+const ROOM_INSIDE = 12;
 
-function Row({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
+function Row({
+  label,
+  icon,
+  tall = false,
+  children,
+}: {
+  label: string;
+  icon: ReactNode;
+  /** Trae un renglón más abajo, así que el nombre se alinea con el primero */
+  tall?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-center gap-3">
-      <span title={label} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg">
+    <div
+      className={cn(
+        'grid grid-cols-[11rem_minmax(0,1fr)] gap-3',
+        tall ? 'items-start' : 'items-center',
+      )}
+    >
+      <span
+        title={label}
+        className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-semibold text-fg"
+      >
         {icon}
         <span className="truncate">{label}</span>
       </span>
@@ -277,17 +302,22 @@ function Chart({ timeline }: { timeline: Timeline }) {
         </Row>
       ) : null}
       {later.length > 0 ? (
-        <p className="m-0 text-sm text-fg-muted">
-          <span className="font-semibold text-fg">{text.later}</span>{' '}
-          {later
-            .map((date) =>
-              text.laterRow(
-                dayAndMonth(date.day),
-                date.kind === 'expiry' ? text.expiryShort(date.title) : date.title,
-              ),
-            )
-            .join('. ')}
-        </p>
+        <div className="grid grid-cols-[11rem_minmax(0,1fr)] gap-3 text-sm text-fg-muted">
+          <span className="font-semibold text-fg">{text.later}</span>
+          <ul className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-1 p-0">
+            {later.map((date) => (
+              <li key={date.id} data-later className="flex min-w-0 flex-col break-words">
+                <span>
+                  {text.laterRow(
+                    text.dayAndLeft(dayAndMonth(date.day), date.days),
+                    date.kind === 'expiry' ? text.expiryShort(date.title) : date.title,
+                  )}
+                </span>
+                {date.note ? <span className="line-clamp-2 text-xs">{date.note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
@@ -298,18 +328,26 @@ function DateBar({ date, from, to }: { date: HomeDate; from: number; to: number 
   const expiry = date.kind === 'expiry';
   const Icon = expiry ? CalendarClock : Flag;
   const day = weekdayAndNumber(date.day);
-  const label = <span className="truncate">{expiry ? text.expiryBar(day) : day}</span>;
+  // Cuánto falta para un vencimiento lo dice su aviso de abajo
+  const label = (
+    <span className="truncate">
+      {expiry ? text.expiryBar(day) : text.dayAndLeft(day, date.days)}
+    </span>
+  );
   const inside = to - from >= ROOM_INSIDE;
   return (
     <Row
       label={expiry ? text.expiryShort(date.title) : date.title}
       icon={<span className={cn('size-2.5 shrink-0 rounded-full', tone.solid)} />}
+      tall={date.note !== null}
     >
       <span
-        title={date.note ?? undefined}
+        data-bar
         style={{ gridColumn: `${String(from + 1)} / ${String(to + 2)}` }}
         className={cn(
-          'row-start-1 flex h-6 min-w-0 items-center justify-end gap-1.5 rounded-full pr-1 pl-2 text-xs font-semibold',
+          // El ancho mínimo sostiene el icono cuando la fecha es de hoy o de mañana
+          'row-start-1 flex h-6 min-w-7 items-center justify-end gap-1.5 rounded-full pr-1 text-xs font-semibold',
+          inside && 'pl-2',
           tone.tile,
         )}
       >
@@ -319,11 +357,19 @@ function DateBar({ date, from, to }: { date: HomeDate; from: number; to: number 
       {inside ? null : (
         <span
           style={{ gridColumn: `${String(to + 2)} / -1` }}
-          className="row-start-1 flex min-w-0 pl-2 text-xs font-semibold text-fg"
+          className="row-start-1 flex min-w-0 pl-4 text-xs font-semibold text-fg"
         >
           {label}
         </span>
       )}
+      {date.note ? (
+        <span
+          style={{ gridColumn: `${String(from + 1)} / -1` }}
+          className="row-start-2 line-clamp-2 min-w-0 pt-0.5 pl-2 text-xs break-words text-fg-muted"
+        >
+          {date.note}
+        </span>
+      ) : null}
     </Row>
   );
 }

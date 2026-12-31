@@ -114,6 +114,19 @@ describe('línea de lo que sigue', () => {
     expect(line.entries.map((entry) => entry.kind)).toEqual(['session']);
   });
 
+  it('si la sesión o el vencimiento caen antes del lunes o de hoy por la zona horaria, nada se sale de la línea', () => {
+    const [session] = timelineSessions([support()], TODAY, NOW);
+    if (!session) throw new Error('fixture');
+    const line = buildTimeline({
+      today: '2027-01-11',
+      dates: [date('2027-01-10', { kind: 'expiry' })],
+      sessions: [{ ...session, day: '2027-01-10' }],
+      reviews: {},
+    });
+    expect(line.sessions[0]?.indices).toEqual([6, 13, 20, 27]);
+    expect(line.bars[0]?.index).toBe(line.todayIndex);
+  });
+
   it('el día más cargado es el primero con más repasos, y los días que ya pasaron no cuentan', () => {
     const line = buildTimeline({
       today: TODAY,

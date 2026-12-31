@@ -8,7 +8,7 @@ import { addDays } from '@/engines/studyDay';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
 
 const text = landingLaneText.progress.streak;
@@ -43,9 +43,7 @@ export function StudyStreakCard({
           <Flame />
         </span>
         <div className="flex min-w-0 flex-col">
-          <h2 id="progreso-racha" className="text-base font-bold text-fg">
-            {text.title}
-          </h2>
+          <CardTitle id="progreso-racha">{text.title}</CardTitle>
           <p className="text-3xl leading-none font-extrabold tracking-tight text-fg tabular-nums">
             {text.days(streak.current)}
           </p>

@@ -271,9 +271,9 @@ function Progress({ session }: { session: ReadySession }) {
               summaryAtEnd
               fluid
               header={
-                <h2 id="progreso-actividad" className="m-0 text-base font-bold text-fg">
+                <CardTitle id="progreso-actividad" className="m-0">
                   {progressStudentText.activity.title}
-                </h2>
+                </CardTitle>
               }
               detailLink={
                 <Link

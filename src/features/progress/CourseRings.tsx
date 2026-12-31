@@ -5,12 +5,13 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { defaultLoadCourseLessons, type LoadCourseLessons } from '@/features/store/loaders';
 import { courseProgress } from '@/features/store/myCoursesView';
-import { catalogPath, coursePath, myCoursesPath } from '@/features/store/paths';
+import { catalogPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
 import { ProgressRing } from '@/ui/components/progress-ring';
 import { SkeletonRows } from '@/ui/components/skeleton';
 
@@ -29,16 +30,16 @@ export function CourseRings({
     [state],
   );
   const subjects = useResolvedSubjects(server);
-  // Sin sesión de la nube no hay cursos que contar, y no es una falla
-  const failed =
-    state.status === 'error' ||
-    (state.status === 'ready' && !state.value.ok && state.value.reason !== 'unauthorized');
+  const reason = state.status === 'ready' && !state.value.ok ? state.value.reason : null;
+  // Volver a cargar no pasa la cuenta a este dispositivo. Sin sesión de la nube no hay cursos que contar, y no es una falla
+  const elsewhere = reason === 'device';
+  const failed = state.status === 'error' || (reason !== null && reason !== 'unauthorized');
   return (
     <Card aria-labelledby="progreso-cursos" className={className}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4">
-        <h2 id="progreso-cursos" className="m-0 text-base font-bold text-fg">
+        <CardTitle id="progreso-cursos" className="m-0">
           {text.title}
-        </h2>
+        </CardTitle>
         {subjects.length > 0 ? (
           <Link
             to={myCoursesPath}
@@ -51,19 +52,26 @@ export function CourseRings({
       </div>
       {state.status === 'loading' ? (
         <SkeletonRows label={text.loading} rows={2} rowClassName="h-14" />
+      ) : elsewhere ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="m-0 text-sm text-fg-muted">{text.device}</p>
+          <Button asChild variant="secondary" size="sm" className="max-lg:min-h-touch">
+            <Link to={accessLaneText.paths.devices}>{text.deviceCta}</Link>
+          </Button>
+        </div>
       ) : failed ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="m-0 text-sm text-danger">
             {text.failed}
           </p>
-          <Button variant="ghost" size="sm" onClick={retry}>
+          <Button variant="ghost" size="sm" className="max-lg:min-h-touch" onClick={retry}>
             {text.retry}
           </Button>
         </div>
       ) : subjects.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
           <p className="m-0 text-sm text-fg-muted">{text.empty}</p>
-          <Button asChild variant="secondary" size="sm">
+          <Button asChild variant="secondary" size="sm" className="max-lg:min-h-touch">
             <Link to={catalogPath}>{text.emptyCta}</Link>
           </Button>
         </div>
@@ -79,7 +87,7 @@ export function CourseRings({
                   size={64}
                 />
                 <Link
-                  to={coursePath(subject.slug)}
+                  to={myCoursesPath}
                   className="inline-flex min-h-touch min-w-0 items-center text-base font-semibold text-fg hover:underline"
                 >
                   {subject.title}

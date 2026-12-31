@@ -18,6 +18,9 @@ export const progressStudentText = {
     loading: 'Cargando tus cursos',
     failed: 'No pudimos cargar tus cursos.',
     retry: 'Volver a cargar',
+    device:
+      'Tu cuenta está activa en otro dispositivo. Para ver tu avance aquí, cámbiala a este dispositivo.',
+    deviceCta: 'Ir a Dispositivos',
     empty: 'Cuando tengas un curso, aquí verás cuánto llevas visto.',
     emptyCta: 'Ver cursos',
   },

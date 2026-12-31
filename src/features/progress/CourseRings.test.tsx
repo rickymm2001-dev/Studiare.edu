@@ -33,7 +33,7 @@ describe('CourseRings', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(courses.subjects.length);
     expect(screen.getByRole('link', { name: subject.title })).toHaveAttribute(
       'href',
-      `/cursos/${subject.slug}`,
+      '/mis-cursos',
     );
     expect(screen.getByRole('link', { name: text.seeAll })).toHaveAttribute('href', '/mis-cursos');
   });
@@ -48,6 +48,17 @@ describe('CourseRings', () => {
       '/cursos',
     );
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('con la cuenta en otro dispositivo manda a Dispositivos, sin alerta ni reintento', async () => {
+    show(() => Promise.resolve({ ok: false, reason: 'device' }));
+    expect(await screen.findByText(text.device)).toBeVisible();
+    expect(screen.getByRole('link', { name: text.deviceCta })).toHaveAttribute(
+      'href',
+      '/acceso/dispositivos',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('un fallo avisa y se reintenta', async () => {
