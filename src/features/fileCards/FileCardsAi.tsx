@@ -90,12 +90,11 @@ export function FileCardsAi(props: Props) {
 function AiLocked() {
   const copy = text.locked;
   return (
-    <section
-      aria-labelledby={copy.id}
-      className="flex flex-col gap-3 rounded-lg border border-line p-3"
-    >
-      <h3 id={copy.id} className="flex items-center gap-2 font-semibold">
-        <Lock aria-hidden className="size-4 shrink-0 text-fg-muted" />
+    <section aria-labelledby={copy.id} className="flex flex-col gap-3 border-t border-line pt-4">
+      <h3 id={copy.id} className="flex items-center gap-3 font-bold">
+        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-heading">
+          <Lock aria-hidden className="size-5" />
+        </span>
         {copy.title}
       </h3>
       <p className="text-sm text-fg-muted">{copy.intro}</p>
@@ -364,7 +363,7 @@ function Review({
           </Button>
         </div>
       ) : null}
-      <ol className="m-0 flex list-none flex-col gap-3 p-0">
+      <ol className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0">
         {step.items.map((item, index) => {
           const { proposal } = item;
           const issues = checkCard(
@@ -378,10 +377,7 @@ function Review({
           );
           const open = item.state === 'pending';
           return (
-            <li
-              key={proposal.id}
-              className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 shadow-card"
-            >
+            <li key={proposal.id} className="flex flex-col gap-2 py-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="warning">{copy.label}</Badge>
                 <Badge variant="info">{copy.kinds[proposal.kind]}</Badge>
@@ -392,7 +388,7 @@ function Review({
               </div>
               <p className="font-medium">{proposal.front}</p>
               {proposal.back !== '' ? <p>{proposal.back}</p> : null}
-              <blockquote className="border-l-2 border-line-strong pl-3 text-sm text-fg-muted">
+              <blockquote className="m-0 text-sm text-fg-muted">
                 <span className="block text-xs font-semibold">{copy.quote}</span>
                 {proposal.quote}
               </blockquote>
@@ -432,6 +428,7 @@ function Review({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
+                      variant="tint"
                       aria-label={copy.approveNumber(index + 1)}
                       onClick={() => {
                         onApprove([item]);

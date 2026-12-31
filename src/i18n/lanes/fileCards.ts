@@ -18,6 +18,7 @@ export const fileCardsLaneText = {
     title: 'Tu material',
     fileLabel: 'Archivo',
     fileHint: 'PDF, Word (.docx), PowerPoint (.pptx), texto (.txt) o Markdown (.md). Hasta 25 MB.',
+    dropText: 'Suelta aquí tu archivo',
     chooseFile: 'Elegir archivo',
     noFileChosen: 'Ningún archivo elegido',
     pasteLabel: 'O pega un texto',

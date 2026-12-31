@@ -203,6 +203,15 @@ describe('camino sin IA', () => {
     expect(router.state.location.pathname).toBe(PATH);
   });
 
+  it('soltar un archivo en la zona lo lee igual que elegirlo', async () => {
+    await open();
+    const zone = await screen.findByText(text.source.dropText, undefined, WAIT);
+    const file = new File([MATERIAL], 'Farmacología.txt', { type: 'text/plain' });
+    fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [file] } });
+    await screen.findByRole('heading', { name: text.passages.title }, WAIT);
+    expect(screen.getByLabelText(text.deck.label)).toHaveValue('Farmacología');
+  });
+
   it('una presentación se lee en el navegador con el número de cada diapositiva', async () => {
     const typing = userEvent.setup();
     await open();

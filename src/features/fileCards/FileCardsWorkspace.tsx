@@ -2,6 +2,7 @@
 // en el navegador. Luego se ven los pasajes con su origen. De cada pasaje sale una tarjeta a mano con la frase que el
 // alumno seleccionó como cita literal, para todos. Y los pasajes marcados van a la IA, solo con el alcance ai
 // (FileCardsAi). Todas las tarjetas caen en un mazo propio con el nombre del archivo, que se puede cambiar
+import { FileText as FileIcon, Lock, TriangleAlert, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useDataApi } from '@/data/context';
 import {
@@ -27,6 +28,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
+import { SkeletonRows } from '@/ui/components/skeleton';
 import type { ReadySession } from '../shared/RequireSession';
 import type { LoadToolsAccess } from '../shared/useToolsAccess';
 import { FileCardsAi } from './FileCardsAi';
@@ -47,8 +49,7 @@ export interface Material {
   truncated: boolean;
 }
 
-const originOf = (passage: Passage) =>
-  text.passages.origin[passage.kind](passage.from, passage.to);
+const originOf = (passage: Passage) => text.passages.origin[passage.kind](passage.from, passage.to);
 
 function materialOf(read: FileText, title: string, sourceTitle: string): Material {
   const built = buildPassages(read.units);
@@ -98,18 +99,37 @@ export function FileCardsWorkspace({
     });
   };
 
+  // En pantalla ancha, el material y su mazo van a un lado y se quedan a la vista. En teléfono van primero
   return (
-    <div className="flex flex-col gap-5">
-      <Card aria-labelledby="archivo-cargado" className="flex flex-col gap-3">
-        <CardHeader>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <Card
+        aria-labelledby="archivo-cargado"
+        className="flex flex-col gap-3 lg:sticky lg:top-4 lg:order-2"
+      >
+        <CardHeader className="mb-0">
           <CardTitle id="archivo-cargado">{text.source.title}</CardTitle>
-          <CardDescription>
+        </CardHeader>
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-heading">
+            <FileIcon aria-hidden className="size-5" />
+          </span>
+          <CardDescription className="min-w-0 font-semibold break-words text-fg">
             {text.source.loaded(material.sourceTitle, material.passages.length)}
           </CardDescription>
-        </CardHeader>
+        </div>
         {material.truncated ? (
           <p className="text-sm text-warning">{text.source.truncated}</p>
         ) : null}
+        <Button
+          variant="link"
+          size="sm"
+          className="self-start px-0"
+          onClick={() => {
+            setMaterial(null);
+          }}
+        >
+          {text.source.another}
+        </Button>
         <TextField
           label={text.deck.label}
           hint={text.deck.hint}
@@ -120,44 +140,45 @@ export function FileCardsWorkspace({
           }}
         />
         {savedCount > 0 ? (
-          <p className="text-sm text-fg-muted">{text.manual.savedCount(savedCount)}</p>
+          <p className="text-sm font-semibold text-fg">{text.manual.savedCount(savedCount)}</p>
         ) : null}
-        <p className="text-sm text-fg-muted">{text.source.privacy}</p>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            setMaterial(null);
-          }}
-        >
-          {text.source.another}
-        </Button>
+        <PrivacyNote />
       </Card>
 
-      <PassageList
-        session={session}
-        material={material}
-        deckName={deckName}
-        chosen={chosen}
-        onToggle={toggle}
-        onAll={(all) => {
-          setChosen(all ? new Set(material.passages.map((passage) => passage.id)) : new Set());
-        }}
-        onSaved={() => {
-          setSavedCount((count) => count + 1);
-        }}
-      />
+      <div className="flex min-w-0 flex-col gap-5 lg:order-1">
+        <PassageList
+          session={session}
+          material={material}
+          deckName={deckName}
+          chosen={chosen}
+          onToggle={toggle}
+          onAll={(all) => {
+            setChosen(all ? new Set(material.passages.map((passage) => passage.id)) : new Set());
+          }}
+          onSaved={() => {
+            setSavedCount((count) => count + 1);
+          }}
+        />
 
-      <FileCardsAi
-        session={session}
-        passages={material.passages}
-        chosen={chosen}
-        deckName={deckName}
-        sourceTitle={material.sourceTitle}
-        {...(loadAccess ? { loadAccess } : {})}
-      />
+        <FileCardsAi
+          session={session}
+          passages={material.passages}
+          chosen={chosen}
+          deckName={deckName}
+          sourceTitle={material.sourceTitle}
+          {...(loadAccess ? { loadAccess } : {})}
+        />
+      </div>
     </div>
+  );
+}
+
+function PrivacyNote() {
+  return (
+    <p className="flex items-start gap-2 text-sm text-fg-muted">
+      <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{text.source.privacy}</span>
+    </p>
   );
 }
 
@@ -212,61 +233,72 @@ function SourcePicker({
   };
 
   return (
-    <Card aria-labelledby="tu-material" className="flex flex-col gap-4">
-      <CardHeader>
-        <CardTitle id="tu-material">{text.source.title}</CardTitle>
-        <CardDescription>{text.source.privacy}</CardDescription>
-      </CardHeader>
-      <div className="flex flex-col gap-1">
-        <label id={`${fileId}-etiqueta`} htmlFor={fileId} className="font-medium">
-          {text.source.fileLabel}
-        </label>
-        <FileChooser
-          id={fileId}
-          labelledBy={`${fileId}-etiqueta`}
-          describedBy={`${fileId}-ayuda`}
-          accept={FILE_ACCEPT}
-          disabled={reading}
-          fileName={fileName}
-          chooseText={text.source.chooseFile}
-          emptyText={text.source.noFileChosen}
-          onChoose={loadFile}
-        />
-        <p id={`${fileId}-ayuda`} className="text-sm text-fg-muted">
-          {text.source.fileHint}
-        </p>
-        {reading ? (
-          <p role="status" className="text-sm font-medium">
-            {text.source.reading}
-          </p>
-        ) : null}
-      </div>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          takePasted();
-        }}
-      >
-        <TextAreaField
-          label={text.source.pasteLabel}
-          hint={text.source.pasteHint}
-          value={pasted}
-          rows={6}
-          onChange={(event) => {
-            setPasted(event.target.value);
-          }}
-        />
-        <Button type="submit" variant="secondary" className="self-start" disabled={reading}>
-          {text.source.usePasted}
-        </Button>
-      </form>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
       {problem ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          {problem}
-        </p>
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md bg-danger-soft p-3 text-sm font-semibold text-danger"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{problem}</span>
+        </div>
       ) : null}
-    </Card>
+      <Card aria-labelledby="tu-material" className="flex flex-col gap-4">
+        <CardHeader className="mb-0">
+          <CardTitle id="tu-material">{text.source.title}</CardTitle>
+        </CardHeader>
+        <div className="flex flex-col gap-2">
+          <label id={`${fileId}-etiqueta`} htmlFor={fileId} className="sr-only">
+            {text.source.fileLabel}
+          </label>
+          <FileChooser
+            id={fileId}
+            labelledBy={`${fileId}-etiqueta`}
+            describedBy={`${fileId}-ayuda`}
+            accept={FILE_ACCEPT}
+            disabled={reading}
+            fileName={fileName}
+            chooseText={text.source.chooseFile}
+            emptyText={text.source.noFileChosen}
+            icon={<Upload aria-hidden />}
+            dropText={text.source.dropText}
+            onChoose={loadFile}
+          />
+          <p id={`${fileId}-ayuda`} className="text-center text-sm text-fg-muted">
+            {text.source.fileHint}
+          </p>
+          {reading ? (
+            <div className="flex flex-col gap-2">
+              <p aria-hidden className="text-sm font-semibold">
+                {text.source.reading}
+              </p>
+              <SkeletonRows label={text.source.reading} />
+            </div>
+          ) : null}
+        </div>
+        <form
+          className="flex flex-col gap-2 border-t border-line pt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            takePasted();
+          }}
+        >
+          <TextAreaField
+            label={text.source.pasteLabel}
+            hint={text.source.pasteHint}
+            value={pasted}
+            rows={4}
+            onChange={(event) => {
+              setPasted(event.target.value);
+            }}
+          />
+          <Button type="submit" variant="secondary" className="self-end" disabled={reading}>
+            {text.source.usePasted}
+          </Button>
+        </form>
+      </Card>
+      <PrivacyNote />
+    </div>
   );
 }
 
@@ -297,14 +329,15 @@ function PassageList({
   };
 
   return (
-    <section aria-labelledby="pasajes-titulo" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 id="pasajes-titulo" className="text-lg font-semibold">
-          {text.passages.title}
-        </h2>
-        <p className="text-sm text-fg-muted">{text.passages.intro}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+    <Card aria-labelledby="pasajes-titulo" className="flex flex-col gap-3">
+      <CardHeader className="mb-0">
+        <CardTitle id="pasajes-titulo">{text.passages.title}</CardTitle>
+        <CardDescription>{text.passages.intro}</CardDescription>
+      </CardHeader>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        <span className="mr-auto text-sm font-semibold text-fg-muted">
+          {text.passages.chosen(chosen.size)}
+        </span>
         <Button
           size="sm"
           variant="ghost"
@@ -323,34 +356,35 @@ function PassageList({
         >
           {text.passages.chooseNone}
         </Button>
-        <span className="text-sm text-fg-muted">{text.passages.chosen(chosen.size)}</span>
       </div>
       {notice ? (
-        <p role="status" className="text-sm font-medium">
+        <p
+          role="status"
+          className="rounded-md bg-success-soft p-3 text-sm font-semibold text-success"
+        >
           {notice}
         </p>
       ) : null}
-      <ol className="m-0 flex list-none flex-col gap-3 p-0">
+      <ol className="m-0 flex list-none flex-col divide-y divide-line border-t border-line p-0">
         {material.passages.map((passage) => {
           const origin = originOf(passage);
           return (
-            <li
-              key={passage.id}
-              className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 shadow-card"
-            >
-              <div className="flex flex-wrap items-center gap-2">
+            <li key={passage.id} className="flex flex-col gap-2 py-3 last:pb-0">
+              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3">
+                <span className="text-sm font-bold text-fg">{origin}</span>
                 <input
                   type="checkbox"
-                  className="size-5 accent-[var(--color-primary)]"
+                  className="size-5 shrink-0 accent-[var(--color-primary)]"
                   aria-label={text.passages.choose(origin)}
                   checked={chosen.has(passage.id)}
                   onChange={() => {
                     onToggle(passage.id);
                   }}
                 />
-                <span className="text-sm font-semibold text-fg-muted">{origin}</span>
-              </div>
-              <p className="whitespace-pre-line">{passage.text}</p>
+              </label>
+              <p className="text-sm leading-relaxed whitespace-pre-line text-fg-muted">
+                {passage.text}
+              </p>
               {making?.passageId === passage.id ? (
                 <ManualCardForm
                   session={session}
@@ -370,7 +404,7 @@ function PassageList({
               ) : (
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="tint"
                   className="self-start"
                   aria-label={text.passages.makeCardFor(origin)}
                   onPointerDown={takeSelection}
@@ -390,7 +424,7 @@ function PassageList({
           );
         })}
       </ol>
-    </section>
+    </Card>
   );
 }
 
@@ -456,7 +490,7 @@ function ManualCardForm({
   return (
     <form
       aria-label={text.manual.title}
-      className="flex flex-col gap-2 rounded-lg border border-line p-3"
+      className="mt-1 flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
