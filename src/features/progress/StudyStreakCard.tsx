@@ -1,23 +1,32 @@
 // La racha de pregrado en Progreso. Dice cuántos días llevas, tu mejor racha y, sobre todo, qué cuenta. Un día
 // cuenta con repasar tarjetas, ver una clase o enviar un cuestionario, y aquí se ve cuál de las tres ya hiciste hoy
 import { Check, Circle, Flame } from 'lucide-react';
+import { Link } from 'react-router';
+import { screenPath } from '@/app/screens';
 import type { DayReasons, StreakState } from '@/engines/streak';
+import { addDays } from '@/engines/studyDay';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { progressStudentText } from '@/i18n/lanes/progressStudent';
+import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
 
 const text = landingLaneText.progress.streak;
 
+const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'narrow', timeZone: 'UTC' });
 const ITEMS = ['cards', 'lesson', 'quiz'] as const;
 
 export function StudyStreakCard({
   streak,
   today,
+  day,
   className,
 }: {
   streak: StreakState;
   /** Lo que ya hizo hoy el alumno */
   today: DayReasons;
+  /** El día de estudio de hoy, AAAA-MM-DD. Con él salen los últimos siete días en puntos y el atajo a repasar */
+  day?: string;
   className?: string;
 }) {
   return (
@@ -43,6 +52,7 @@ export function StudyStreakCard({
         </div>
         <p className="text-sm text-fg-muted sm:ml-auto">{text.best(streak.best)}</p>
       </div>
+      {day ? <LastDays streak={streak} day={day} /> : null}
       <p className="text-sm text-fg">{text.rule}</p>
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-bold text-fg">{text.todayTitle}</h3>
@@ -69,7 +79,41 @@ export function StudyStreakCard({
           {streak.todayMet ? text.todayDone : text.todayPending}
         </p>
       </div>
+      {day ? (
+        <Button asChild variant="tint" className="self-start">
+          <Link to={screenPath('review')}>{progressStudentText.week.review}</Link>
+        </Button>
+      ) : null}
       <p className="text-xs text-fg-muted">{text.deviceNote}</p>
     </Card>
+  );
+}
+
+/** Los últimos siete días. Lleno es que ese día contó, y hoy lleva su borde aunque todavía no cuente */
+function LastDays({ streak, day }: { streak: StreakState; day: string }) {
+  const met = new Set(streak.closedDays.filter((row) => row.goalMet).map((row) => row.day));
+  if (streak.todayMet) met.add(day);
+  const days = Array.from({ length: 7 }, (_, index) => addDays(day, index - 6));
+  return (
+    <div
+      role="img"
+      aria-label={progressStudentText.week.label(days.filter((item) => met.has(item)).length)}
+      className="grid max-w-80 grid-cols-7 gap-1"
+    >
+      {days.map((item) => (
+        <span key={item} className="flex flex-col items-center gap-1 text-xs text-fg-muted">
+          {weekday.format(new Date(`${item}T12:00:00Z`))}
+          <span
+            className={cn(
+              'grid size-7 place-items-center rounded-full [&_svg]:size-4',
+              met.has(item) ? 'bg-accent-soft text-accent' : 'bg-muted',
+              item === day && 'ring-2 ring-accent',
+            )}
+          >
+            {met.has(item) ? <Check /> : null}
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }

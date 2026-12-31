@@ -9,6 +9,8 @@ import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { makeUser } from '@/data/testing/fixtures';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { t } from '@/i18n/es-MX';
+import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import { recordStudyMark } from './studyMarks';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -36,6 +38,17 @@ describe.runIf(isPregradoBuild())('Progreso de pregrado, racha', () => {
         .getAllByRole('listitem')
         .map((item) => item.dataset.done),
     ).toEqual(['false', 'false', 'false']);
+  });
+
+  it('trae los anillos por curso, la carga que viene y el mapa de actividad', async () => {
+    app = await renderApp(SCREENS.progress.path);
+    await card();
+    for (const name of [progressStudentText.courses.title, t.progress.futureLoad.title]) {
+      expect(await screen.findByRole('region', { name }, WAIT)).toBeVisible();
+    }
+    expect(
+      await screen.findByRole('heading', { name: progressStudentText.activity.title }, WAIT),
+    ).toBeVisible();
   });
 
   it('una clase vista hoy en este dispositivo ya cuenta, sin repasar tarjetas', async () => {

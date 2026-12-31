@@ -10,8 +10,9 @@ import {
   subjectLessons,
 } from '@/features/store/myCoursesView';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { subjectTone, type SubjectTone } from '@/ui/tones';
 
-/** Cuántas clases salen en Tus clases y cuántas fechas en Tus fechas importantes (lámina 9 del 28 de diciembre) */
+/** Cuántos cursos salen en Inicio y cuántas fechas en Lo que sigue. Los demás están en Mis cursos y en el Calendario */
 export const HOME_CLASSES_LIMIT = 2;
 export const HOME_DATES_LIMIT = 5;
 
@@ -139,6 +140,10 @@ export interface HomeDate {
   note: string | null;
   /** La dirección del curso que vence, o null */
   slug: string | null;
+  /** El tono de su materia, el mismo de sus demás tarjetas. Grafito si no es de ninguna */
+  tone: SubjectTone;
+  /** Es un parcial, un ordinario o un extraordinario, para poder contar los días que faltan */
+  exam: boolean;
 }
 
 /** El día del vencimiento en la hora de este equipo, la misma con la que Mis cursos escribe la fecha */
@@ -159,6 +164,7 @@ export function homeDates(
   now: Date,
   limit = HOME_DATES_LIMIT,
 ): HomeDate[] {
+  const slugOf = new Map(subjects.map((subject) => [subject.id, subject.slug]));
   const rows: Omit<HomeDate, 'days'>[] = own
     .filter((date) => date.day >= today)
     .map((date) => ({
@@ -168,6 +174,11 @@ export function homeDates(
       title: studentDatesText.dateTitle(date.kind, date.subjectTitle),
       note: date.note === '' ? null : date.note,
       slug: null,
+      // De una materia que no tiene, el tono sale de su id, y sigue siendo siempre el mismo
+      tone: subjectTone(
+        date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
+      ),
+      exam: date.kind !== 'other',
     }));
   for (const subject of subjects) {
     if (subjectLessons(subject).length === 0) continue;
@@ -180,6 +191,8 @@ export function homeDates(
       title: subject.title,
       note: null,
       slug: subject.slug,
+      tone: subjectTone(subject.slug),
+      exam: false,
     });
   }
   return rows

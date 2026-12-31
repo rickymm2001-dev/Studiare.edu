@@ -8,7 +8,15 @@
 // inventado (4.3). En modo enfoque (respuesta 82, B7) no van las misiones de hoy ni el reto de
 // Party, como pide 4.12, y la columna lateral se queda solo con el plan.
 import { ChartColumn, ChevronRight, CreditCard, Layers, Plus } from 'lucide-react';
-import { useContext, useId, useMemo, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useId,
+  useMemo,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router';
 import { useFocusMode } from '@/app/focusMode';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -21,6 +29,8 @@ import { useLiveData } from '@/data/hooks';
 import { isLive } from '@/data/schemas/decks';
 import type { AppEvent } from '@/data/schemas/events';
 import { TOPIC_TAG_PREFIX } from '@/data/usecases/errorCards';
+import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
+import { estimateCardTimes } from '@/engines/dailyLoad';
 import { dailyPlan, newCardsStudiedToday, type PlanKey, type PlanRow } from '@/engines/dailyPlan';
 import type { Insight } from '@/engines/insights';
 import {
@@ -38,7 +48,6 @@ import {
 } from '@/engines/keyIndicators';
 import { monthlyReviewLoad } from '@/engines/monthlyLoad';
 import { questionsByWeekday, type WeekComparison } from '@/engines/questionsByDay';
-import type { StudySignals } from '@/engines/streak';
 import { studyDayOf } from '@/engines/studyDay';
 import {
   PULSE_THRESHOLDS,
@@ -61,7 +70,6 @@ import { Sparkline } from '@/ui/charts/sparkline';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { isPregradoBuild } from '@/config/audience';
-import { landingLaneText } from '@/i18n/lanes/landing';
 import { Card } from '@/ui/components/card';
 import { IndicatorCard, type IndicatorTone } from '@/ui/components/indicator-card';
 import { SkeletonRows } from '@/ui/components/skeleton';
@@ -84,12 +92,14 @@ import { cardsByBranch, type CardGroups } from './cardsByBranch';
 import { MissionList } from './missions/MissionList';
 import { useMissions } from './missions/useMissions';
 import { ReviewLoadCard } from './sections/ReviewLoadCard';
-import { cardsDueToday, cardsForecast } from './student/cardsForecast';
+import { cardsDueToday, cardsForecast, type HomeCardsForecast } from './student/cardsForecast';
 import { readLastLesson } from './student/lastLesson';
 import { countSubjects } from './student/boardModel';
 import { StudentBoard } from './student/StudentBoard';
 import { useStudentDates } from '../calendar/useStudentDates';
 import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
+import { usePomodoroTimer } from '../pomodoro/timer';
+import { timeSamplesOf } from '../review/dailyLoadData';
 import { reviewSettingsPath } from '../review/settings/panelParam';
 import { homeStudentLaneText as homeStudentText } from '@/i18n/lanes/homeStudent';
 import { buildSnapshot, type Snapshot } from './snapshot';
@@ -101,6 +111,16 @@ const text = t.home;
 /** La construcción de pregrado esconde lo del ENARM en Inicio (G1, D-152) */
 const pregrado = isPregradoBuild();
 const NO_SETTINGS = {} as const;
+// La invitación se baja aparte. Si su archivo no llega, Inicio queda igual
+const InviteNudge = lazy<ComponentType>(() =>
+  import('../invite/InviteNudge').then(
+    (module) => ({ default: () => <module.InviteNudge /> }),
+    () => ({ default: () => null }),
+  ),
+);
+/** Con el menú lateral y menos de 1331 px, Personalizar es solo su icono y su nombre lo oye el lector de pantalla */
+const CUSTOMIZE_FIT = 'max-sm:hidden lg:max-[83.2rem]:w-11 lg:max-[83.2rem]:px-0';
+const NO_REVIEWS: Readonly<Record<string, number>> = {};
 /** Tres temas y no cinco, para que la columna de Tus simuladores no deje huecos en la de Tus repasos (V4-B1). Ver todos los temas lleva al resto */
 const HOME_WEAK_TOPICS = { count: 3 };
 
@@ -251,43 +271,58 @@ function Dashboard({ session }: { session: ReadySession }) {
       <ScreenHeader
         title={text.welcome(user.alias, account?.sex ?? null)}
         documentTitle={t.screens.home.title}
-        // En la barra del título, en computadora, van solo el saludo y Personalizar (lámina 10 del 28 de diciembre)
+        // En pregrado el día, lo que toca y lo que lleva van en el tablero, así que arriba solo está el saludo
         description={
-          inViewBar
-            ? undefined
-            : pregrado
-              ? landingLaneText.home.lead(dueToday)
-              : text.lead(snapshot.dueCards, questionsTarget)
+          inViewBar || pregrado ? undefined : text.lead(snapshot.dueCards, questionsTarget)
         }
+        // En una computadora angosta el saludo se parte en dos renglones y Personalizar se queda a su lado
+        className={pregrado && inViewBar ? 'flex-nowrap' : undefined}
         actions={
           <>
-            {/* En el teléfono la fecha y Personalizar no caben arriba del tablero y se quedan en la computadora */}
-            {inViewBar ? null : (
-              <span className={pregrado ? 'hidden sm:contents' : 'contents'}>
-                <DatePill today={snapshot.today} />
-              </span>
-            )}
+            {inViewBar || pregrado ? null : <DatePill today={snapshot.today} />}
             {pregrado ? null : (
               <Button asChild>
                 <Link to={screenPath('review')}>{text.startReviews}</Link>
               </Button>
             )}
-            <Button asChild variant="secondary" className={pregrado ? 'max-sm:hidden' : undefined}>
-              <Link to={settingsPath('apariencia')}>
+            <Button asChild variant="secondary" className={pregrado ? CUSTOMIZE_FIT : undefined}>
+              <Link to={settingsPath('apariencia')} title={pregrado ? text.customize : undefined}>
                 <Plus aria-hidden />
-                {text.customize}
+                <span className={pregrado ? 'lg:max-[83.2rem]:sr-only' : undefined}>
+                  {text.customize}
+                </span>
               </Link>
             </Button>
           </>
         }
       />
       {pregrado ? (
-        // El tablero del alumno de pregrado, de la lámina 9 del 28 de diciembre de 2026. Tus clases, Tu estudio, Tus
-        // fechas importantes y Tu constancia
+        // El tablero del alumno de pregrado, de la maqueta de interiores aprobada en enero de 2027
         <>
           <PomodoroNotice session={session} />
           <StudentBoard
-            dueCards={dueToday}
+            review={{
+              due: dueToday,
+              mix: forecast
+                ? {
+                    new: forecast.newToday,
+                    learning: forecast.learningToday,
+                    review: forecast.dueToday - forecast.learningToday,
+                  }
+                : null,
+              time: forecast ? reviewTime(events, forecast) : null,
+            }}
+            totals={{
+              streakDays: snapshot.streak.current,
+              ...Object.values(snapshot.activity).reduce(
+                (sum, day) => ({
+                  cards: sum.cards + day.cards,
+                  minutes: sum.minutes + day.focusMinutes,
+                }),
+                { cards: 0, minutes: 0 },
+              ),
+            }}
+            scheduled={forecast?.byDay ?? NO_REVIEWS}
             counts={{
               cards: content.active.size,
               decks: content.ownDecks,
@@ -307,22 +342,11 @@ function Dashboard({ session }: { session: ReadySession }) {
                 : null
             }
             lastLessonId={lastLessonId}
-            focusTimer={
-              <PomodoroFocusCard
-                session={session}
-                title={homeStudentText.focus.title}
-                startLabel={homeStudentText.focus.start}
-                idleLine={homeStudentText.focus.line}
-                settingsHref={reviewSettingsPath('pomodoro')}
-              />
-            }
-            heatmap={
-              <HeatmapCard
-                snapshot={snapshot}
-                since={studyDayOf(new Date(user.createdAt), user.timeZone)}
-                studyDays={studyDays}
-                compact
-              />
+            focusTimer={<ActiveFocus session={session} />}
+            invite={
+              <Suspense fallback={null}>
+                <InviteNudge />
+              </Suspense>
             }
           />
         </>
@@ -396,6 +420,43 @@ function Dashboard({ session }: { session: ReadySession }) {
       )}
     </>
   );
+}
+
+/** Cuánto tomaría lo de hoy, con el mismo cálculo de Repasar. Sin ritmo propio usa los tiempos de referencia */
+function reviewTime(
+  events: readonly AppEvent[],
+  due: Pick<HomeCardsForecast, 'dueToday' | 'newToday'>,
+): { minutes: number; measured: boolean } {
+  const rules = DEFAULT_THRESHOLDS.daily;
+  const times = estimateCardTimes(timeSamplesOf(events), {
+    minReviewsToMeasure: rules.minReviewsToMeasure,
+    referenceSecondsPerReview: rules.referenceSecondsPerReview,
+    referenceSecondsPerNew: rules.referenceSecondsPerNew,
+    capSeconds: rules.cardTimeCapSeconds,
+  });
+  return {
+    minutes: (due.dueToday * times.secondsPerReview + due.newToday * times.secondsPerNew) / 60,
+    measured: times.measured,
+  };
+}
+
+/**
+ * Los controles del Pomodoro en Inicio, solo mientras hay uno andando o en pausa. El reloj de la barra trae aquí. Se arranca
+ * en Repasar o en la clase
+ */
+function ActiveFocus({ session }: { session: ReadySession }) {
+  const active = usePomodoroTimer(
+    (timer) => timer.status !== 'idle' && timer.userId === session.user.id,
+  );
+  return active ? (
+    <PomodoroFocusCard
+      session={session}
+      title={homeStudentText.focus.title}
+      startLabel={homeStudentText.focus.start}
+      idleLine={homeStudentText.focus.line}
+      settingsHref={reviewSettingsPath('pomodoro')}
+    />
+  ) : null;
 }
 
 /** Las cifras de Inicio que salen de la bitácora con los motores puros */
@@ -1145,36 +1206,19 @@ function QuestionsCard({ week, className }: { week: WeekComparison; className?: 
 }
 
 /** El heatmap del año con su título y la escala de Menos a Más en la misma fila */
-/** inPanel va dentro del panel Tu año de estudio, que ya lleva el título a la vista. Ahí el título solo lo lee el lector de pantalla */
-function HeatmapCard({
-  snapshot,
-  since,
-  studyDays,
-  compact = false,
-}: {
-  snapshot: Snapshot;
-  since: string;
-  /** Clases y cuestionarios por día, que en pregrado también son actividad */
-  studyDays?: Readonly<Record<string, StudySignals>>;
-  /** Media pantalla, como en Tu constancia. Va medio año, para que las celdas se lean, y el título lo pone el bloque */
-  compact?: boolean;
-}) {
+function HeatmapCard({ snapshot, since }: { snapshot: Snapshot; since: string }) {
   const id = useId();
   return (
-    <Card
-      aria-labelledby={id}
-      className={compact ? 'rounded-[1.6rem] p-4 lg:p-5' : 'lg:col-span-12'}
-    >
+    <Card aria-labelledby={id} className="lg:col-span-12">
       <HeatmapWidget
         snapshot={snapshot}
         since={since}
-        {...(studyDays ? { studyDays } : {})}
-        settings={{ range: compact ? 180 : 365, metric: 'cards' }}
+        settings={{ range: 365, metric: 'cards' }}
         summaryAtEnd
         fluid
         header={
-          <h2 id={id} className={compact ? 'sr-only' : 'group-title'}>
-            {compact ? homeStudentText.constancy.map : text.yearTitle}
+          <h2 id={id} className="group-title">
+            {text.yearTitle}
           </h2>
         }
         detailLink={

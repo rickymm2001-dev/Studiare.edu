@@ -7,14 +7,37 @@ import { CalendarCheck, Gauge, Sparkles, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { t } from '@/i18n/es-MX';
+import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { StatCell, StatPanel } from '@/ui/components/stat-panel';
+import { SeriesLines } from '@/ui/charts/series-lines';
 import { LOAD_HORIZONS, type FutureLoad, type LoadHorizon } from './futureLoad';
 import { formatDay, loadSummary } from './loadFormat';
+
+/** Lo mismo en dos líneas, para Cómo vas de pregrado. Trae su leyenda, su detalle por día y su tabla */
+function LoadLines({ load }: { load: FutureLoad }) {
+  const text = t.progress.futureLoad;
+  return (
+    <SeriesLines
+      points={load.days.map((day) => ({
+        label: formatDay(day.day),
+        fullLabel: formatDay(day.day),
+        values: [day.reviews, day.newCards],
+      }))}
+      names={[text.reviews, text.fresh]}
+      caption={loadSummary(load).chartLabel}
+      value={progressStudentText.load.value}
+      tick={(count) => count.toLocaleString('es-MX')}
+      whole
+      empty={progressStudentText.load.empty}
+      className="h-64"
+    />
+  );
+}
 
 /** Barras de repasos y de tarjetas nuevas de cada día, con su resumen para el lector de pantalla */
 export function LoadBars({ load, className }: { load: FutureLoad; className?: string }) {
@@ -42,15 +65,42 @@ export function LoadBars({ load, className }: { load: FutureLoad; className?: st
   );
 }
 
+/** Las barras del ENARM con sus fechas y su leyenda */
+function LoadBarsFigure({ load }: { load: FutureLoad }) {
+  const text = t.progress.futureLoad;
+  return (
+    <>
+      <LoadBars load={load} className="h-28" />
+      <div aria-hidden className="flex justify-between text-xs text-fg-muted">
+        <span>{formatDay(load.days[0]?.day ?? '')}</span>
+        <span>{formatDay(load.days.at(-1)?.day ?? '')}</span>
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden className="size-3 rounded-sm bg-indicator" />
+          {text.reviews}
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden className="size-3 rounded-sm bg-chart-done" />
+          {text.fresh}
+        </li>
+      </ul>
+    </>
+  );
+}
+
 export function FutureLoadCard({
   load,
   horizon,
   onHorizon,
+  chart = 'bars',
 }: {
   /** null si no sigue ningún mazo */
   load: FutureLoad | null;
   horizon: LoadHorizon;
   onHorizon: (horizon: LoadHorizon) => void;
+  /** El ENARM conserva las barras y pregrado lleva líneas */
+  chart?: 'bars' | 'lines';
 }) {
   const text = t.progress.futureLoad;
   const header = (
@@ -84,22 +134,7 @@ export function FutureLoadCard({
           onChange={onHorizon}
         />
 
-        <LoadBars load={load} className="h-28" />
-        <div aria-hidden className="flex justify-between text-xs text-fg-muted">
-          <span>{formatDay(load.days[0]?.day ?? '')}</span>
-          <span>{formatDay(load.days.at(-1)?.day ?? '')}</span>
-        </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden className="size-3 rounded-sm bg-indicator" />
-            {text.reviews}
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden className="size-3 rounded-sm bg-chart-done" />
-            {text.fresh}
-          </li>
-        </ul>
-
+        {chart === 'lines' ? <LoadLines load={load} /> : <LoadBarsFigure load={load} />}
         {/* Las cuatro cifras en un solo panel, sin cajas dentro de la tarjeta (H06 de la revisión
             de B2). Desde lg la tarjeta ocupa media columna, así que vuelven a ir dos por dos */}
         <StatPanel
