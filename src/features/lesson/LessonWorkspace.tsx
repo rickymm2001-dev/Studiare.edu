@@ -122,13 +122,14 @@ type StudyTab = 'notes' | 'cards' | 'doubts' | 'transcript' | 'quiz' | 'material
  * (src/ui/components/tabs.tsx). El color y la forma de cada pestaña están en lesson-tabs (lesson.css). Se conserva la
  * pieza del catálogo porque en el teléfono trae la pestaña elegida a la vista con un margen a cada lado donde asoma la
  * vecina, así se lee que hay más. Ahí la barra se recorre con el dedo y no pinta barra de desplazamiento. En computadora
- * sí se pinta si algún día no caben, porque con el ratón sería la única pista de la última
+ * sí se pinta si algún día no caben, porque con el ratón sería la única pista de la última. El margen de abajo del
+ * desplazamiento (scroll-pb) es el alto del pie fijo de Tarjetas, así lo que recibe el foco no queda tapado por él
  */
 const PANEL_TABS = {
   root: 'gap-4 lesson-wide:h-full lesson-wide:min-h-0 lesson-wide:gap-0',
   list: 'lesson-tabs mx-0 gap-0.5 rounded-full border-b-0 bg-muted p-1 lg:p-1 max-lg:[-ms-overflow-style:none] max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden lesson-wide:mx-3 lesson-wide:mt-3 lesson-wide:shrink-0',
   panel:
-    'lesson-wide:min-h-0 lesson-wide:flex-1 lesson-wide:overflow-y-auto lesson-wide:px-4 lesson-wide:pt-4 lesson-wide:pb-3 lesson-wide:-outline-offset-2',
+    'lesson-wide:min-h-0 lesson-wide:flex-1 lesson-wide:overflow-y-auto lesson-wide:px-4 lesson-wide:pt-4 lesson-wide:pb-3 lesson-wide:scroll-pb-20 lesson-wide:-outline-offset-2',
 };
 
 /** Las proporciones de la maqueta. El panel de estudio nunca baja de 24 rem, donde los apuntes todavía se escriben bien */
@@ -563,20 +564,26 @@ export function LessonWorkspace({
             </div>
           </aside>
           {desktop ? (
-            <div
-              className={cn(
-                'col-start-1 row-start-2 grid min-w-0 items-start gap-4',
-                // Sin cuestionario ni materiales el temario ocupa todo el ancho
-                noQuiz && !files ? null : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]',
-              )}
-            >
-              {noQuiz && !files ? null : (
-                <div className="flex min-w-0 flex-col gap-4">
-                  {quiz}
-                  {files}
-                </div>
-              )}
-              {courseAside}
+            // Las dos columnas dependen de lo que mide el video y no la ventana, porque el menú lateral le quita ancho.
+            // Con menos de 42 rem los nombres de los archivos se partían en tres renglones, así que van una sobre otra
+            <div className="@container col-start-1 row-start-2 min-w-0">
+              <div
+                className={cn(
+                  'grid grid-cols-1 items-start gap-4',
+                  // Sin cuestionario ni materiales el temario ocupa todo el ancho
+                  noQuiz && !files
+                    ? null
+                    : '@min-[42rem]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]',
+                )}
+              >
+                {noQuiz && !files ? null : (
+                  <div className="flex min-w-0 flex-col gap-4">
+                    {quiz}
+                    {files}
+                  </div>
+                )}
+                {courseAside}
+              </div>
             </div>
           ) : null}
         </div>

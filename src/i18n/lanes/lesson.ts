@@ -214,10 +214,9 @@ export const lessonLaneText = {
   },
   cards: {
     quickTitle: 'Tarjeta rápida',
-    quickHint: 'Se guarda en el mazo de esta clase y aparece en Repasar.',
     save: 'Guardar tarjeta',
     saving: 'Guardando',
-    withMoment: 'Guardar con el minuto actual',
+    withMoment: 'Con el minuto actual',
     withMomentUnavailable:
       'Este video no avisa en qué minuto va, así que la tarjeta se guarda sin minuto.',
     saved: 'Tarjeta guardada',
@@ -227,7 +226,8 @@ export const lessonLaneText = {
       count === 1
         ? '1 tarjeta de esta clase'
         : `${count.toLocaleString('es-MX')} tarjetas de esta clase`,
-    empty: 'Todavía no tienes tarjetas de esta clase. Crea la primera arriba.',
+    empty:
+      'Todavía no tienes tarjetas de esta clase. La primera que guardes queda en su mazo y aparece en Repasar.',
     loading: 'Cargando tus tarjetas',
     goToMoment: (clock: string, preview: string) => `Ir al minuto ${clock}, ${preview}`,
     review: 'Repasar las de esta clase',

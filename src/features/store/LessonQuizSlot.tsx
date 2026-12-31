@@ -206,7 +206,7 @@ export function LessonQuizList({
               </span>
               <div className="flex min-w-0 flex-col items-start gap-1">
                 {/* Un nombre con una palabra más ancha que el teléfono se parte en vez de salirse de la pantalla */}
-                <span className="flex flex-wrap items-center gap-2 text-base leading-snug font-semibold wrap-anywhere text-fg">
+                <span className="flex flex-wrap items-center gap-2 text-base leading-snug font-bold wrap-anywhere text-heading">
                   {item.title}
                   {item.status === 'draft' ? (
                     <Badge variant="warning">{text.draftBadge}</Badge>

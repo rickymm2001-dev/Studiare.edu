@@ -1,7 +1,6 @@
 // El temario de la unidad en su tarjeta, para la clase con acceso. Arriba cuánto llevas visto de la unidad, luego sus
 // clases y al pie Repasar tarjetas, que lleva a Repasar con todos los mazos. El repaso de solo las de esta clase está en
-// su pestaña. En computadora va debajo del video, a la derecha del cuestionario, y en el teléfono es la pestaña Temario
-import { Layers } from 'lucide-react';
+// su pestaña, con su botón. Aquí va como enlace de texto para que no compitan. En computadora va debajo del video, a la derecha del cuestionario, y en el teléfono es la pestaña Temario
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isLessonDone } from '@/engines/lessonCompletion';
@@ -59,11 +58,8 @@ export function LessonCourseAside({
         scroll
         nextUnit={nextUnit}
       />
-      <Button asChild variant="tint" size="sm" className="min-h-touch w-full">
-        <Link to={screenPath('review')}>
-          <Layers aria-hidden />
-          {text.reviewCards}
-        </Link>
+      <Button asChild variant="link" size="sm" className="min-h-touch self-start px-2.5">
+        <Link to={screenPath('review')}>{text.reviewCards}</Link>
       </Button>
     </aside>
   );

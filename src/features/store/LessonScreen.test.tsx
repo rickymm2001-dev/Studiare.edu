@@ -266,6 +266,10 @@ describe('Página de clase con acceso', () => {
     const next = within(nav).getByRole('link', { name: /Clase siguiente/ });
     expect(next).toHaveAttribute('href', `/clase/${IDS.lesson3}`);
     expect(next).toHaveAccessibleName('Clase siguiente Clase tres');
+    // La ayuda es igual al nombre, así el lector de pantalla no lo dice dos veces
+    for (const link of [previous, next]) {
+      expect(link).toHaveAttribute('title', link.getAttribute('aria-label'));
+    }
     expect(
       screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
     ).toBeNull();
@@ -658,8 +662,14 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     expect(panel).toHaveClass('lesson-wide:row-span-2');
     // Debajo del video van el cuestionario con los materiales y, a su derecha, el temario
     expect(below).toContainElement(quiz);
-    expect(below?.lastElementChild).toBe(syllabus);
-    expect(below).toHaveClass('grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]');
+    const columns = below?.firstElementChild;
+    expect(columns?.lastElementChild).toBe(syllabus);
+    // Las dos columnas salen solo cuando el video mide 42 rem. Con menos van una sobre otra
+    expect(below).toHaveClass('@container');
+    expect(columns).toHaveClass(
+      'grid-cols-1',
+      '@min-[42rem]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]',
+    );
   });
 
   it('sin cuestionario ni materiales el temario ocupa todo el ancho', async () => {
@@ -1249,6 +1259,11 @@ describe('Apuntes de la clase', () => {
     expect(root.parentElement).toHaveClass('lesson-notes__editor');
     expect(root.parentElement?.parentElement).toHaveClass('lesson-notes--rail');
     expect(root.closest('.lesson-notes')).not.toBeNull();
+    // Los apuntes llenan el panel, que es una columna, así los botones y la ayuda de las marcas quedan al pie
+    const notes = root.closest('.lesson-notes');
+    expect(notes).toHaveClass('flex-1');
+    expect(notes?.parentElement).toBe(screen.getByRole('tabpanel', { name: 'Apuntes' }));
+    expect(notes?.lastElementChild).toHaveClass('lesson-notes__help');
     // En computadora Tarjeta no va en la barra. El editor la pinta junto a Guardar duda, como Crear tarjeta
     expect(Array.from(toolbar.children).map((child) => child.getAttribute('aria-label'))).toEqual([
       editor.indent,
@@ -1340,6 +1355,37 @@ describe('Tarjetas de la clase', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
     expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
+  });
+
+  it('el formulario va compacto y lo que no se ve sigue para el lector de pantalla', async () => {
+    await openCards();
+    const form = screen.getByRole('form', { name: lessonLaneText.cards.quickTitle });
+    // Las clases cuentan con que los campos sean hijos directos y la ayuda del tipo siga a su grupo. Si NoteDraftFields
+    // cambia, esta prueba avisa para ajustar QUICK_FORM en LessonCardsPanel
+    expect(form).toHaveClass('[&>fieldset+p]:sr-only', '[&_legend]:sr-only');
+    const group = within(form).getByRole('group', { name: t.decks.editor.kind });
+    expect(group.parentElement).toBe(form);
+    expect(group.nextElementSibling).toHaveTextContent(t.decks.editor.kindHelp.basic);
+    expect(group).toHaveAccessibleDescription(t.decks.editor.kindHelp.basic);
+    for (const label of [frontLabel, backLabel]) {
+      expect(screen.getByLabelText(label).parentElement?.parentElement).toBe(form);
+    }
+    // El renglón del aviso está apartado antes de guardar, así la lista no brinca
+    expect(within(form).getByRole('status')).toHaveClass('min-h-5');
+  });
+
+  it('en computadora Repasar las de esta clase va fijo al pie, con su línea y sin tapar el foco', async () => {
+    setDesktop(true);
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    const review = await screen.findByRole('button', { name: lessonLaneText.cards.review });
+    expect(review.parentElement).toHaveClass('lesson-wide:sticky', 'lesson-wide:border-t');
+    expect(screen.getByRole('tabpanel', { name: 'Tarjetas' })).toHaveClass(
+      'lesson-wide:scroll-pb-20',
+    );
   });
 
   it('la lista enseña la pregunta con su respuesta, y a una de hueco no le descubre la suya', async () => {

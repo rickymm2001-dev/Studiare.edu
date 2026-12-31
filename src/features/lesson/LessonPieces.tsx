@@ -155,18 +155,17 @@ export function LessonNav({ page }: { page: LessonPage }) {
     rel: 'prev' | 'next',
     label: string,
     icon: ReactNode,
-  ) => (
-    <Button asChild variant="light" size="icon">
-      <Link
-        to={lessonPath(lesson.id)}
-        rel={rel}
-        aria-label={`${label} ${lesson.title}`}
-        title={`${label}, ${lesson.title}`}
-      >
-        {icon}
-      </Link>
-    </Button>
-  );
+  ) => {
+    // La ayuda es idéntica al nombre. Si difieren en algo, el lector de pantalla lee las dos
+    const name = `${label} ${lesson.title}`;
+    return (
+      <Button asChild variant="light" size="icon">
+        <Link to={lessonPath(lesson.id)} rel={rel} aria-label={name} title={name}>
+          {icon}
+        </Link>
+      </Button>
+    );
+  };
   return (
     <nav aria-label={text.navLabel} className="flex shrink-0 gap-2">
       {previous ? arrow(previous, 'prev', text.previous, <ChevronLeft aria-hidden />) : null}

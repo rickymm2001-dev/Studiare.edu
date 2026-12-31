@@ -337,7 +337,8 @@ function NotesBody({
     </button>
   ) : null;
   return (
-    <div className="lesson-notes flex flex-col gap-2">
+    // En computadora los apuntes llenan el panel, y los botones con la ayuda quedan al pie (lesson.css)
+    <div className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : null)}>
       {rail ? null : (
         <div
           className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-surface"

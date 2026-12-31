@@ -19,6 +19,7 @@ import type { LessonMoment, MomentMap } from '@/engines/lessonMoments';
 import { validateDraft, type DraftError, type NoteDraft } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { emptyDraft } from '../decks/noteDraft';
@@ -39,6 +40,20 @@ const text = lessonLaneText.cards;
 const QUICK_KINDS = ['basic', 'cloze'] as const;
 
 const oneLine = (html: string) => htmlToText(html).replace(/\s+/g, ' ').trim();
+
+/**
+ * El formulario va compacto para que las tarjetas de la clase queden a la vista. Los campos son los del editor de mazos
+ * (NoteDraftFields) y se acomodan desde aquí. El título y los dos tipos comparten renglón, y donde no caben (el panel en
+ * su ancho mínimo y el teléfono) el título queda solo para el lector de pantalla, igual que la leyenda y la ayuda del
+ * tipo. Cada campo empieza en un renglón y crece con lo que escribes. El de hueco conserva a la vista cómo marcar el
+ * hueco. relative sostiene lo que no se ve
+ */
+const QUICK_FORM = cn(
+  'relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2',
+  '[&>*]:w-full [&>h2]:w-auto [&>fieldset]:w-auto',
+  '[&_legend]:sr-only [&>fieldset+p]:sr-only',
+  '[&_label]:text-sm [&>div_textarea]:max-h-40 [&>div_textarea]:min-h-12 [&_textarea]:[field-sizing:content]',
+);
 
 /**
  * Lo que se lee de una tarjeta en la lista. Una de hueco enseña su texto con el hueco cerrado y, abajo, lo que escribió
@@ -148,22 +163,21 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
   const deck = lessonDeck?.deck ?? null;
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="@container flex flex-1 flex-col gap-2">
       <form
-        // Los campos son los del editor de mazos, aquí más bajos para que la lista asome sin desplazarse
-        className="flex flex-col gap-2.5 [&_textarea]:min-h-16"
+        className={QUICK_FORM}
         aria-labelledby="clase-tarjeta-rapida"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <div>
-          <h2 id="clase-tarjeta-rapida" className="text-base font-bold text-heading">
-            {text.quickTitle}
-          </h2>
-          <p className="text-sm text-fg-muted">{text.quickHint}</p>
-        </div>
+        <h2
+          id="clase-tarjeta-rapida"
+          className="text-base font-bold text-heading @max-[24rem]:sr-only"
+        >
+          {text.quickTitle}
+        </h2>
         <NoteDraftFields
           draft={draft}
           onChange={changeDraft}
@@ -200,7 +214,8 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
             {errorText}
           </p>
         ) : null}
-        <p role="status" className="text-sm font-medium text-success empty:-mt-2.5">
+        {/* Su renglón está siempre apartado, así la lista no brinca al guardar */}
+        <p role="status" className="min-h-5 text-sm font-medium text-success">
           {savedAt && error === null ? savedAt : ''}
         </p>
       </form>
@@ -256,7 +271,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
         ) : null}
         {deck && cards.length > 0 ? (
           // En computadora queda al pie del panel aunque la lista sea larga. En el teléfono va al final de la lista
-          <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:bg-surface lesson-wide:bottom-0 lesson-wide:-mb-3 lesson-wide:pb-3">
+          <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:border-t lesson-wide:border-line lesson-wide:bg-surface lesson-wide:bottom-0 lesson-wide:-mb-3 lesson-wide:pb-3">
             <Button
               variant="tint"
               className="w-full"
