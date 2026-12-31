@@ -15,8 +15,10 @@ const buttonVariants = cva(
         primary: 'bg-primary text-primary-fg hover:bg-primary-hover active:bg-primary-active',
         secondary:
           'border-[1.5px] border-indicator bg-surface text-primary-ink hover:bg-primary-soft',
+        // Va sobre superficie blanca o sobre el lienzo. Dentro de una tarjeta soft desaparece, porque es el mismo pastel. Ahí va light
         tint: 'bg-primary-soft text-heading hover:bg-primary-soft-hover',
-        light: 'bg-surface text-heading hover:bg-muted',
+        // Para encima de una tarjeta en pastel. El borde fino lo sostiene también sobre el lienzo, que es casi blanco
+        light: 'border border-line bg-surface text-heading hover:bg-muted',
         // Los dos llenos de la ficha del instructor, azul para dar por bueno y pizarra para guardar de la vista. El texto va
         // del color de la superficie, porque en oscuro los dos fondos son claros
         approve: 'bg-primary-ink text-surface hover:bg-primary',

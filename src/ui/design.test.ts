@@ -251,14 +251,29 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-streak', '--enarm-surface'],
       ['--enarm-line-strong', '--enarm-canvas'],
       ['--enarm-indicator', '--enarm-canvas'],
+      // El borde de lo elegido sobre su pastel y el arco de ProgressRing sobre su riel
+      ['--enarm-indicator', '--enarm-primary-soft'],
+      ['--enarm-indicator', '--enarm-muted'],
       ['--enarm-focus', '--enarm-canvas'],
-      // El anillo del teclado sobre todo lo que lleva controles encima, claro u oscuro
+      // El anillo del teclado sobre todo lo que lleva controles encima
       ['--enarm-focus', '--enarm-surface'],
       ['--enarm-focus', '--enarm-primary-soft'],
       ['--enarm-focus', '--enarm-muted'],
-      ['--enarm-focus', '--enarm-menu'],
-      ['--enarm-focus', '--enarm-menu-hover'],
-      ['--enarm-focus', '--enarm-slate'],
+      ...[
+        'primary-soft-hover',
+        'danger-soft',
+        'success-soft',
+        'warning-soft',
+        'accent-soft',
+        'cream',
+        'panel',
+        'sage',
+        ...tones.map((n) => `tone-${n}-soft`),
+        ...branches.map((b) => `${b}-soft`),
+      ].map((soft): [string, string] => ['--enarm-focus', `--enarm-${soft}`]),
+      // Sobre lo oscuro el anillo es otro. En el menú azul va en su celeste (sideNav.css) y en la pizarra en el suyo
+      ['--enarm-menu-badge', '--enarm-menu-hover'],
+      ['--enarm-focus-slate', '--enarm-slate'],
       // Un campo o un interruptor apagado dentro de una tarjeta suave
       ['--enarm-line-strong', '--enarm-primary-soft'],
       // La sección abierta del menú se distingue por su relleno
@@ -271,6 +286,21 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ...['1', '2', '3'].map((n): [string, string] => [`--enarm-series-${n}`, '--enarm-surface']),
       ...branches.map((b): [string, string] => [`--enarm-${b}`, '--enarm-surface']),
     ];
+
+    // El renglón abierto del menú lleva el anillo blanco y por fuera (SideNavItem.tsx), así que se apoya en el azul del menú.
+    // En oscuro toca además el relleno del renglón, que en claro es blanco y queda separado por la franja del menú
+    for (const { name, tokens } of blocks) {
+      const against = ['--enarm-menu', ...(name === 'claro' ? [] : ['--enarm-menu-active'])];
+      for (const token of against) {
+        const color = tokens.get(token);
+        expect(color, `Token ${token} faltante en ${name}`).toBeDefined();
+        if (!color) continue;
+        expect(
+          contrastRatio('#ffffff', color),
+          `Anillo blanco sobre ${token} en ${name}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
 
     for (const { name, tokens } of blocks) {
       for (const [fg, bg] of textPairs) {

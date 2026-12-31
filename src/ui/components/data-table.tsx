@@ -1,10 +1,14 @@
 // La tabla de los paneles. Encabezado gris, líneas finas y renglones compactos en computadora, y en el teléfono una tarjeta
 // por renglón, la misma de ResultTable. Las columnas se describen una sola vez. Puede ordenarse por columna y abrir un
-// renglón. El orden y la apertura los decide quien la usa, aquí no se guarda nada
+// renglón. En el teléfono, donde no hay encabezados, el orden se elige en Ordenar por, con las mismas columnas. El orden y
+// la apertura los decide quien la usa, aquí no se guarda nada
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
+import { uiTableText } from '@/i18n/lanes/uiTable';
 import { cn } from '@/ui/cn';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
+import { Button } from './button';
+import { fieldControl } from './field';
 import { ResultCards, TABLE_QUERY, type ResultColumn } from './result-table';
 
 export interface DataColumn<T> extends ResultColumn<T> {
@@ -71,6 +75,8 @@ export function DataTable<T>({
           : column,
       )
     : columns;
+
+  const sortable = onSort ? columns.filter((column) => column.sortable) : [];
 
   const openFrom = (event: MouseEvent, row: T) => {
     // Lo que ya se toca dentro del renglón hace lo suyo
@@ -159,13 +165,18 @@ export function DataTable<T>({
           </table>
         </div>
       ) : (
-        <ResultCards
-          caption={caption}
-          rows={rows}
-          rowKey={rowKey}
-          columns={shown}
-          selected={selected}
-        />
+        <>
+          {onSort && sortable.length > 0 ? (
+            <CardSort columns={sortable} sort={sort ?? null} onSort={onSort} />
+          ) : null}
+          <ResultCards
+            caption={caption}
+            rows={rows}
+            rowKey={rowKey}
+            columns={shown}
+            selected={selected}
+          />
+        </>
       )}
       {footer ? (
         <div
@@ -176,6 +187,63 @@ export function DataTable<T>({
         >
           {footer}
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** El orden en la vista de tarjetas. Elegir columna empieza de menor a mayor y la flecha le da la vuelta, como en la tabla */
+function CardSort<T>({
+  columns,
+  sort,
+  onSort,
+}: {
+  columns: readonly DataColumn<T>[];
+  sort: DataSort | null;
+  onSort: (sort: DataSort) => void;
+}) {
+  const id = useId();
+  const current = columns.some((column) => column.id === sort?.column) ? sort : null;
+  const flip = current?.direction === 'asc' ? 'desc' : 'asc';
+  const flipLabel = flip === 'asc' ? uiTableText.toAscending : uiTableText.toDescending;
+  const Icon = current?.direction === 'desc' ? ArrowDown : ArrowUp;
+  return (
+    <div className="flex items-center gap-2 pb-3">
+      <label htmlFor={id} className="shrink-0 text-sm font-semibold text-fg-muted">
+        {uiTableText.sortBy}
+      </label>
+      <select
+        id={id}
+        value={current?.column ?? ''}
+        onChange={(event) => {
+          onSort({ column: event.target.value, direction: 'asc' });
+        }}
+        className={cn(fieldControl, 'min-h-touch w-auto min-w-0 flex-1 px-3')}
+      >
+        {current ? null : (
+          <option value="" disabled>
+            {uiTableText.choose}
+          </option>
+        )}
+        {columns.map((column) => (
+          <option key={column.id} value={column.id}>
+            {column.header}
+          </option>
+        ))}
+      </select>
+      {current ? (
+        <Button
+          variant="light"
+          size="icon"
+          aria-label={flipLabel}
+          title={flipLabel}
+          className="shrink-0"
+          onClick={() => {
+            onSort({ column: current.column, direction: flip });
+          }}
+        >
+          <Icon aria-hidden />
+        </Button>
       ) : null}
     </div>
   );

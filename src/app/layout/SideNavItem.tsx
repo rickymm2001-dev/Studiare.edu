@@ -53,7 +53,9 @@ export function SideNavItem({
       className={cn(
         'relative flex min-h-touch items-center gap-3 overflow-hidden rounded-full py-2 pr-3 pl-3.5 text-[0.8125rem] leading-snug',
         active
-          ? 'bg-menu-active font-bold text-menu-active-fg'
+          ? // Su anillo va blanco y por fuera. El celeste del menú no se distingue del relleno del renglón abierto. Lleva !
+            // porque sideNav.css, que pinta el celeste, va fuera de capas
+            'bg-menu-active font-bold text-menu-active-fg outline-offset-2 focus-visible:outline-white!'
           : 'font-semibold text-menu-fg hover:bg-menu-hover hover:text-menu-active dark:hover:text-menu-active-fg',
         highlight &&
           !active &&

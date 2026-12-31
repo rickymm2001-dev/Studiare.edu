@@ -8,11 +8,12 @@ import { cn } from '@/ui/cn';
 
 const surface =
   'animate-menu z-50 border border-line bg-surface text-fg shadow-raised outline-none';
-// La opción donde va el teclado lleva fondo y además el anillo de foco por dentro, porque el pastel solo casi no se
-// distingue del blanco
+// La opción resaltada lleva una sola marca. Con el puntero es el fondo pastel. Con el teclado es el anillo de foco por
+// dentro y sin fondo, porque el pastel da 1.1 a 1 sobre el blanco y solo no se distingue
 const itemClass =
   'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0';
-const highlight = 'data-highlighted:bg-primary-soft data-highlighted:text-heading';
+const highlight =
+  'data-highlighted:text-heading data-highlighted:not-focus-visible:bg-primary-soft';
 
 type Side = 'top' | 'right' | 'bottom' | 'left';
 type Align = 'start' | 'center' | 'end';
@@ -67,7 +68,7 @@ export function MenuItem({
       className={cn(
         itemClass,
         danger
-          ? 'text-danger data-highlighted:bg-danger-soft'
+          ? 'text-danger data-highlighted:not-focus-visible:bg-danger-soft'
           : [highlight, '[&_svg]:text-fg-muted'],
         className,
       )}

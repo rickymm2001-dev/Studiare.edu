@@ -162,6 +162,26 @@ describe('Menu', () => {
     });
   });
 
+  it('la opción resaltada lleva una sola marca, anillo con el teclado y pastel con el puntero', async () => {
+    const user = userEvent.setup();
+    render(
+      <Menu trigger={<button type="button">Más acciones</button>}>
+        <MenuItem>Editar</MenuItem>
+        <MenuItem danger>Eliminar</MenuItem>
+      </Menu>,
+    );
+    screen.getByRole('button', { name: 'Más acciones' }).focus();
+    await user.keyboard('{Enter}');
+    for (const [name, fill] of [
+      ['Editar', 'bg-primary-soft'],
+      ['Eliminar', 'bg-danger-soft'],
+    ] as const) {
+      const item = screen.getByRole('menuitem', { name });
+      expect(item).toHaveClass(`data-highlighted:not-focus-visible:${fill}`, '-outline-offset-2');
+      expect(item).not.toHaveClass(`data-highlighted:${fill}`);
+    }
+  });
+
   it('una opción prendida lo dice con aria-checked', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

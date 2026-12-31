@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Los componentes compartidos del rediseño de interiores que no flotan
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Atom, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { SUBJECT_TONE_CLASSES, subjectTone } from '@/ui/tones';
+import { Button } from './button';
 import { Card } from './card';
 import { DataTable, type DataColumn, type DataSort } from './data-table';
 import { matchesAccept } from './fileAccept';
@@ -170,6 +171,53 @@ describe('DataTable', () => {
     expect(screen.getByRole('row', { name: /Beto/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('en el teléfono se ordena desde Ordenar por, con las mismas columnas que en la tabla', async () => {
+    stubViewport('narrow');
+    const user = userEvent.setup();
+    const onSort = vi.fn<(sort: DataSort) => void>();
+    const { rerender } = render(<DataTable {...base} sort={null} onSort={onSort} />);
+    const select = screen.getByRole('combobox', { name: 'Ordenar por' });
+    // Sin orden todavía no hay nada a lo que darle la vuelta
+    expect(select).toHaveDisplayValue('Elige una columna');
+    expect(screen.queryByRole('button', { name: /^Cambiar a orden/ })).toBeNull();
+    await user.selectOptions(select, 'Clases');
+    expect(onSort).toHaveBeenLastCalledWith({ column: 'total', direction: 'asc' });
+
+    rerender(<DataTable {...base} sort={{ column: 'total', direction: 'asc' }} onSort={onSort} />);
+    expect(select).toHaveDisplayValue('Clases');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Nombre', 'Clases']);
+    await user.click(screen.getByRole('button', { name: 'Cambiar a orden descendente' }));
+    expect(onSort).toHaveBeenLastCalledWith({ column: 'total', direction: 'desc' });
+    rerender(<DataTable {...base} sort={{ column: 'total', direction: 'desc' }} onSort={onSort} />);
+    await user.click(screen.getByRole('button', { name: 'Cambiar a orden ascendente' }));
+    expect(onSort).toHaveBeenLastCalledWith({ column: 'total', direction: 'asc' });
+  });
+
+  it('Ordenar por no sale en computadora, ni si la tabla no se ordena, ni sin renglones', () => {
+    const query = () => screen.queryByRole('combobox', { name: 'Ordenar por' });
+    stubViewport('narrow');
+    const { rerender, unmount } = render(<DataTable {...base} />);
+    expect(query()).toBeNull();
+    rerender(
+      <DataTable
+        {...base}
+        columns={columns.map((column) => ({ ...column, sortable: false }))}
+        onSort={vi.fn()}
+      />,
+    );
+    expect(query()).toBeNull();
+    rerender(<DataTable {...base} rows={[]} onSort={vi.fn()} />);
+    expect(query()).toBeNull();
+    unmount();
+    stubViewport('wide');
+    render(<DataTable {...base} onSort={vi.fn()} />);
+    expect(query()).toBeNull();
+  });
+
   it('en el teléfono van tarjetas, y sin renglones lo dice', () => {
     stubViewport('narrow');
     const { rerender } = render(<DataTable {...base} onOpen={vi.fn()} selected="b" />);
@@ -226,6 +274,17 @@ describe('materia, insignia y aro', () => {
       </ProgressRing>,
     );
     expect(screen.getByTestId('centro')).toBeInTheDocument();
+  });
+});
+
+describe('Button', () => {
+  it('el claro lleva un borde fino, para que no se pierda sobre el lienzo', () => {
+    render(<Button variant="light">Ver clase</Button>);
+    expect(screen.getByRole('button', { name: 'Ver clase' })).toHaveClass(
+      'border',
+      'border-line',
+      'bg-surface',
+    );
   });
 });
 

@@ -10,10 +10,12 @@ import { useState } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import type * as CloudClientModule from '@/data/cloud/client';
 import { DataProvider } from '@/data/DataProvider';
 import type { Role } from '@/data/schemas/common';
 import { makeUser } from '@/data/testing/fixtures';
@@ -35,6 +37,13 @@ import { ViewBarSlotContext } from './viewBarSlot';
 import { NAV_ID } from './BottomNav';
 
 vi.setConfig({ testTimeout: 30_000 });
+
+/** Lo que contesta my_commissions. Sin cliente, como en las demás pruebas, el menú no pregunta nada */
+const cloud = vi.hoisted(() => ({ client: null as { rpc: unknown } | null }));
+vi.mock('@/data/cloud/client', async (original) => {
+  const real = await original<typeof CloudClientModule>();
+  return { ...real, getCloud: () => cloud.client ?? real.getCloud() };
+});
 
 const navOf = (role: Role) =>
   navForRole(role, (flag) =>
@@ -108,6 +117,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   usePreferences.getState().setNavCollapsed(false);
+  cloud.client = null;
+  useCloud.setState({ state: { status: 'off' } });
 });
 
 describe('SideNav', () => {
@@ -135,6 +146,11 @@ describe('SideNav', () => {
     expect(here).toHaveAttribute('aria-current', 'page');
     // Una píldora blanca con texto marino sobre el azul del menú
     expect(here).toHaveClass('bg-menu-active', 'rounded-full', 'text-menu-active-fg');
+    // Con el teclado su anillo va blanco y por fuera, porque el celeste de los demás no se distingue de su relleno
+    expect(here).toHaveClass('outline-offset-2', 'focus-visible:outline-white!');
+    expect(within(nav).getByRole('link', { name: t.navItems.home })).not.toHaveClass(
+      'focus-visible:outline-white!',
+    );
     expect(within(nav).getByRole('link', { name: t.navItems.home })).not.toHaveAttribute(
       'aria-current',
     );
@@ -203,6 +219,81 @@ describe('SideNav', () => {
     expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
     await person.click(collapse());
     expect(screen.getByRole('link', { name })).toHaveAttribute('title', name);
+  });
+
+  it('la entrada para invitar es del alumno, administración e instructor no la ven en el menú', () => {
+    for (const role of ['admin', 'owner', 'instructor'] as const) {
+      show('/', { role });
+      expect(side().querySelector('[data-side-foot]')).toBeNull();
+      expect(
+        within(side())
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('href')),
+      ).not.toContain(referralsLaneText.paths.invite);
+      cleanup();
+    }
+    show('/');
+    expect(side().querySelector('[data-side-foot] a')).toHaveAttribute(
+      'href',
+      referralsLaneText.paths.invite,
+    );
+  });
+
+  // El promotor vigente gana comisión y no créditos, así que no se le ofrecen
+  describe('según my_commissions', () => {
+    const summary = { available_mxn: 0, pending_mxn: 0, paid_mxn: 0, balance_mxn: 0 };
+    const promoter = (active: boolean) => ({ promoter: true, active, summary, total: 0, rows: [] });
+    const link = (authId: string, data: unknown, error: unknown = null) => {
+      const rpc = vi.fn(() => Promise.resolve({ data, error }));
+      cloud.client = { rpc };
+      useCloud.setState({
+        state: {
+          status: 'linked',
+          identity: { authId, email: 'a@b.test', role: 'student', alias: null },
+        },
+      });
+      return rpc;
+    };
+    const foot = () => side().querySelector('[data-side-foot]')?.textContent.trim();
+
+    it('el promotor vigente lee Invitar, y al volver a montar el menú no se pregunta otra vez', async () => {
+      const rpc = link('promotor', promoter(true));
+      show('/');
+      await waitFor(() => {
+        expect(foot()).toBe(shellNavText.side.invite);
+      });
+      cleanup();
+      show('/');
+      expect(foot()).toBe(shellNavText.side.invite);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      // Con otra cuenta no se queda lo de la anterior
+      act(() => {
+        link('otra', { promoter: false });
+      });
+      expect(foot()).toBe(shellNavText.side.inviteRewards);
+    });
+
+    it.each([
+      ['el que ya no es promotor vigente', promoter(false), null],
+      ['quien no es promotor', { promoter: false }, null],
+      ['una lectura que falla', null, { message: 'sin red' }],
+    ])('%s deja la entrada con créditos', async (name, data, error) => {
+      const rpc = link(name, data, error);
+      show('/');
+      await waitFor(() => {
+        expect(rpc).toHaveBeenCalledWith('my_commissions', expect.anything());
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(foot()).toBe(shellNavText.side.inviteRewards);
+    });
+
+    it('a quien no ve la entrada no se le pregunta nada', () => {
+      const rpc = link('admin', promoter(true));
+      show('/', { role: 'admin' });
+      expect(rpc).not.toHaveBeenCalled();
+    });
   });
 
   it('Cuenta abre desde la barra con las secciones del rol y los textos legales, sin repetir el menú', async () => {
