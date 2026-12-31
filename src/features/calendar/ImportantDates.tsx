@@ -2,7 +2,14 @@
 // extraordinarios y otras fechas. Todo se guarda en el servidor, y sin conexión solo se ve lo último conocido. En el
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type SyntheticEvent,
+} from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import {
@@ -33,7 +40,7 @@ import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
-import type { StudentDatesState } from './useStudentDates';
+import { canSaveDates, type StudentDatesState } from './useStudentDates';
 
 const text = studentDatesText.calendar;
 const formText = text.form;
@@ -142,11 +149,29 @@ function NoticeNeeded({
   );
 }
 
+/** Lo que Mi día le puede pedir a esta sección */
+export interface ImportantDatesHandle {
+  /** Abre el formulario con ese día puesto */
+  openNew: (day: string) => void;
+}
+
+const newDate = (day: string): Draft => ({
+  id: null,
+  kind: 'partial',
+  subjectId: null,
+  day,
+  note: '',
+  // Sin opción puesta. El alumno elige quién la ve
+  isPrivate: null,
+});
+
 export function ImportantDates({
+  ref,
   state,
   selected,
   today,
 }: {
+  ref?: Ref<ImportantDatesHandle>;
   state: StudentDatesState;
   /** El día elegido en la rejilla. Es el que trae puesto una fecha nueva, si no ha pasado */
   selected: string;
@@ -160,9 +185,7 @@ export function ImportantDates({
   const [note, setNote] = useState<Note>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
-  // Sin las funciones en el servidor, sin sesión o en otro equipo no hay cómo guardar
-  const blocked = failure !== null && failure !== 'failed';
-  const canSave = online && !blocked && !loading;
+  const canSave = canSaveDates(state);
   const upcoming = dates.filter((date) => date.day >= today);
   const past = dates.filter((date) => date.day < today).reverse();
 
@@ -171,6 +194,19 @@ export function ImportantDates({
     setAsking(null);
     setDraft(next);
   };
+  useImperativeHandle(
+    ref,
+    () => ({
+      openNew: (day) => {
+        setNote(null);
+        setAsking(null);
+        setDraft(newDate(day));
+        // Si ya estaba abierto con ese mismo día no se vuelve a montar, así que el foco se manda a mano
+        document.getElementById('fecha-formulario')?.focus();
+      },
+    }),
+    [],
+  );
   const close = () => {
     setDraft(null);
     // El formulario se va, y el foco regresa a un lugar conocido. El botón está fuera de él y sigue montado
@@ -261,15 +297,7 @@ export function ImportantDates({
           disabled={!canSave}
           onClick={() => {
             if (busy) return;
-            open({
-              id: null,
-              kind: 'partial',
-              subjectId: null,
-              day: selected >= today ? selected : today,
-              note: '',
-              // Sin opción puesta. El alumno elige quién la ve
-              isPrivate: null,
-            });
+            open(newDate(selected >= today ? selected : today));
           }}
         >
           <Plus aria-hidden />
@@ -302,7 +330,7 @@ export function ImportantDates({
 
       {draft ? (
         <DateForm
-          key={draft.id ?? 'nueva'}
+          key={draft.id ?? `nueva-${draft.day}`}
           initial={draft}
           // El título de la materia de una fecha de un curso que ya no está en el catálogo
           current={dates.find((date) => date.id === draft.id) ?? null}

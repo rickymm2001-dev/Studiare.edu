@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 // Tus fechas importantes. El formulario con su línea fija de quién ve la fecha, guardar, editar, borrar, sin conexión y la
 // nota como texto. La nube es de mentira
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import type * as CloudClient from '@/data/cloud/client';
 import { loadCloud } from '@/data/cloud/client';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
-import { ImportantDates } from './ImportantDates';
+import { ImportantDates, type ImportantDatesHandle } from './ImportantDates';
 import type { StudentDatesState } from './useStudentDates';
 
 vi.mock('@/data/cloud/client', async (original) => ({
@@ -44,6 +45,7 @@ const rpc = vi.fn();
 const reload = vi.fn();
 const acceptNotice = vi.fn();
 
+const handle = createRef<ImportantDatesHandle>();
 const show = (patch: Partial<StudentDatesState> = {}, selected = TODAY) => {
   const state: StudentDatesState = {
     dates: [],
@@ -56,7 +58,7 @@ const show = (patch: Partial<StudentDatesState> = {}, selected = TODAY) => {
     reload,
     ...patch,
   };
-  return render(<ImportantDates state={state} selected={selected} today={TODAY} />, {
+  return render(<ImportantDates ref={handle} state={state} selected={selected} today={TODAY} />, {
     wrapper: MemoryRouter,
   });
 };
@@ -103,6 +105,15 @@ describe('Tus fechas importantes', () => {
     });
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByLabelText(text.form.day)).toBeNull();
+  });
+
+  it('Mi día abre el formulario con otro día, y el foco llega a él', () => {
+    show();
+    for (const day of ['2027-02-03', '2027-02-04', '2027-02-04']) {
+      act(() => handle.current?.openNew(day));
+      expect(screen.getByLabelText(text.form.day)).toHaveValue(day);
+      expect(screen.getByRole('heading', { name: text.form.newTitle })).toHaveFocus();
+    }
   });
 
   it('ninguna de las dos opciones viene puesta, y sin elegir no se guarda', async () => {
