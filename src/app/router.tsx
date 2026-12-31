@@ -21,7 +21,7 @@ const BUILT_SCREENS: Partial<Record<ScreenKey, () => Promise<ComponentType>>> = 
   onboarding: () =>
     import('@/features/onboarding/OnboardingScreen').then((module) => module.OnboardingScreen),
   home: () => import('@/features/home/HomeScreen').then((module) => module.HomeScreen),
-  review: () => import('@/features/review/ReviewScreen').then((module) => module.ReviewScreen),
+  review: () => import('@/features/review/ReviewRoute').then((module) => module.ReviewRoute),
   question: () =>
     import('@/features/simulator/QuestionScreen').then((module) => module.QuestionScreen),
   feedback: () =>

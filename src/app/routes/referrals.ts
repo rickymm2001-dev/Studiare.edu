@@ -3,9 +3,9 @@
 // nueva lleva su prueba
 import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
-import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
-const { paths } = referralsLaneText;
+const { paths } = shellNavText;
 
 /** El prefijo del enlace que se comparte. Es público: se abre sin cuenta (PUBLIC_LANE_PREFIXES en screens.ts) */
 export const INVITE_LANDING_PREFIX = '/i/';

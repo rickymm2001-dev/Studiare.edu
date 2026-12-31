@@ -66,12 +66,55 @@ test('se abate a iconos, lo recuerda al recargar y el buscador sigue a la mano',
   await page.reload();
   await expect(side(page)).toBeVisible();
   expect((await side(page).boundingBox())?.width).toBe(72);
-  await side(page).getByRole('button', { name: t.nav.search }).click();
-  await expect(page).toHaveURL(new RegExp(`${SCREENS.explore.path}$`));
   await page.getByRole('button', { name: expand }).click();
-  await side(page).getByRole('searchbox', { name: t.nav.search }).fill('sepsis');
+  await expect.poll(async () => (await side(page).boundingBox())?.width).toBe(240);
+  // El buscador se abre con la diagonal desde cualquier pantalla y lleva a una página o a sus tarjetas
+  await page.locator('body').press('/');
+  const search = page.getByRole('combobox', { name: shellNavText.search.title });
+  await expect(search).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
+  await search.fill('calendario');
   await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`${SCREENS.calendar.path}$`));
+  await page.getByRole('button', { name: shellNavText.search.title }).click();
+  await search.fill('sepsis');
+  await page.getByRole('option', { name: shellNavText.search.cards('sepsis') }).click();
   await expect(page).toHaveURL(new RegExp(`${SCREENS.explore.path}\\?q=sepsis$`));
+});
+
+test('la entrada para invitar está a la vista en el menú, y en el teléfono en Cuenta', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  await signIn(page, cloud, courses, STUDENT);
+  if (isPhone(page)) {
+    await openFromMenu(page, shellNavText.account.inviteRewards);
+  } else {
+    const entry = side(page).getByRole('link', { name: shellNavText.side.inviteRewards });
+    await expect(entry).toBeInViewport();
+    await entry.click();
+  }
+  await expect(page).toHaveURL(new RegExp(`${shellNavText.paths.invite}$`));
+});
+
+test('la sesión de repaso va sin menú y con una salida a Estudio', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  await signIn(page, cloud, courses, STUDENT);
+  await page.goto(shellNavText.paths.reviewSession);
+  const exit = page.getByRole('link', {
+    name: shellNavText.focus.backTo(shellNavText.nav.study),
+  });
+  await expect(exit).toBeVisible();
+  await expect(side(page)).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: t.nav.label })).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+  await exit.click();
+  await expect(page).toHaveURL(new RegExp(`${SCREENS.review.path}$`));
+  await expect(mainNav(page)).toBeVisible();
 });
 
 test('el panel de Administración pone sus apartados en el mismo menú', async ({

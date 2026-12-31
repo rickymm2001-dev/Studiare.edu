@@ -102,7 +102,7 @@ export function PanelFrame({
         ) : null
       ) : wide ? (
         // Sin él, el panel lleva el suyo. La barra de arriba mide lo de topbar más su línea
-        <aside className="sticky top-[calc(var(--spacing-topbar)+1px)] h-[calc(100dvh-var(--spacing-topbar)-1px)] self-start overflow-y-auto overscroll-contain border-r border-line bg-surface px-3 py-5">
+        <aside className="sticky top-[calc(var(--spacing-topbar)+1px)] h-[calc(100dvh-var(--spacing-topbar)-1px)] self-start overflow-y-auto overscroll-contain bg-menu px-3 py-5 text-menu-fg">
           <PanelMenu {...menu} />
         </aside>
       ) : null}
@@ -214,15 +214,11 @@ function PanelMenu({
       ref={root}
       aria-label={label}
       data-panel-menu
-      className={cn('flex flex-col', divided ? 'gap-3 border-t border-line pt-3' : 'gap-5')}
+      className={cn('flex flex-col', divided ? 'gap-3 border-t border-menu-line pt-3' : 'gap-5')}
     >
       {divided && name ? (
         // Abatido no cabe. La línea de arriba ya separa los apartados del panel
-        <p
-          aria-hidden
-          data-side-title
-          className="m-0 truncate px-3 text-xs font-bold text-topbar-fg"
-        >
+        <p aria-hidden data-side-title className="m-0 truncate px-3 text-xs font-bold text-menu-fg">
           {name}
         </p>
       ) : null}
@@ -253,12 +249,12 @@ function PanelMenu({
         ) : (
           <div key={group.title} className="flex flex-col gap-1">
             {/* El nombre del grupo ya lo lleva la lista. No es un encabezado, para no ir antes del título de la página */}
-            <p aria-hidden className="relative m-0 px-3 text-xs font-bold text-fg-muted">
+            <p aria-hidden className="relative m-0 px-3 text-xs font-bold text-menu-label">
               <span data-side-title className="block truncate">
                 {group.title}
               </span>
               {/* Abatido, el nombre deja su lugar a una línea */}
-              <span data-side-rule className="absolute inset-x-1 top-1/2 h-px bg-line" />
+              <span data-side-rule className="absolute inset-x-1 top-1/2 h-px bg-menu-line" />
             </p>
             {list}
           </div>
@@ -308,8 +304,12 @@ function MenuDrawer({ menu, title }: { menu: MenuProps; title: string }) {
           (chose.current && heading ? heading : button.current)?.focus();
         }}
       >
-        {/* La misma entrada escalonada del menú de computadora */}
-        <div data-entering>
+        {/* La misma entrada escalonada del menú de computadora y su mismo azul, de orilla a orilla del cajón */}
+        <div
+          data-entering
+          data-menu-drawer
+          className="-mx-5 -my-5 min-h-[calc(100%+2.5rem)] bg-menu px-3 py-5 text-menu-fg"
+        >
           <PanelMenu
             {...menu}
             onChoose={() => {

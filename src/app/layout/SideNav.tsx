@@ -1,22 +1,20 @@
 // El menú lateral de pregrado en computadora, uno solo para todos los perfiles con sesión. Toma el lugar de la barra de
-// arriba junto con la barra del título (ViewBar.tsx), que lleva el carrito, el Pomodoro y el perfil. De arriba abajo van
-// el logotipo, las secciones del rol, los apartados del panel abierto (sideNavSlot.ts) y, fijos abajo, el buscador y el
-// tema (lámina 4 del rediseño de Ricardo del 28 de diciembre de 2026). Se abate a solo iconos y la preferencia se guarda en el dispositivo. El movimiento y las medidas viven en sideNav.css
-import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+// arriba junto con la barra del título (ViewBar.tsx), que lleva el buscador, el tema, el carrito, el Pomodoro y el perfil.
+// Va en azul para los tres roles. De arriba abajo van el logotipo, las secciones del rol, los apartados del panel abierto
+// (sideNavSlot.ts) y, fija abajo, la entrada para invitar. Se abate a solo iconos y la preferencia se guarda en el
+// dispositivo. El movimiento y las medidas viven en sideNav.css
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
-import markDarkUrl from '@/assets/brand/studiare-isotipo-dark.png?no-inline';
-import markUrl from '@/assets/brand/studiare-isotipo.png?no-inline';
-import lettersDarkUrl from '@/assets/brand/studiare-letras-dark.png?no-inline';
-import lettersUrl from '@/assets/brand/studiare-letras.png?no-inline';
+import { Link, useLocation } from 'react-router';
+import markUrl from '@/assets/brand/studiare-isotipo-dark.png?no-inline';
+import lettersUrl from '@/assets/brand/studiare-letras-dark.png?no-inline';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { navAnchorOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isNavItemActive, type RoleNav } from '../navigation';
 import { usePreferences } from '../preferences';
-import { screenPath } from '../screens';
 import { SideNavItem } from './SideNavItem';
-import { ThemeToggle } from './ThemeToggle';
 import './sideNav.css';
 
 export const SIDE_NAV_ID = 'menu-lateral';
@@ -52,30 +50,26 @@ export function SideNav({
   }, []);
   const text = shellNavText.side;
   const toggleLabel = collapsed ? text.expand : text.collapse;
+  // Solo sale con la bandera de Invitar, que ya filtró lo fijo del menú
+  const invite = nav.pinned.find((item) => item.path === shellNavText.paths.invite);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <header
       data-side-nav
       data-collapsed={collapsed || undefined}
       data-entering={entering || undefined}
-      className="sticky top-0 z-30 flex h-dvh shrink-0 flex-col self-start border-r border-line-strong bg-surface text-topbar-fg print:hidden"
+      className="sticky top-0 z-30 flex h-dvh shrink-0 flex-col self-start bg-menu text-menu-fg print:hidden"
     >
-      <div className="flex h-view-bar shrink-0 items-center overflow-hidden border-b border-line pr-5 pl-[1.39rem]">
+      <div className="flex h-view-bar shrink-0 items-center overflow-hidden pr-5 pl-[1.39rem]">
         <Link to={home} className="flex shrink-0 rounded-sm">
           <span data-side-mark className="shrink-0">
+            {/* Sobre el azul va siempre la versión de letras blancas, en claro y en oscuro */}
             <img
               src={markUrl}
               alt={t.app.logoAlt}
               width={63}
               height={64}
-              className="h-7 w-auto max-w-none dark:hidden"
-            />
-            <img
-              src={markDarkUrl}
-              alt={t.app.logoAlt}
-              width={63}
-              height={64}
-              className="hidden h-7 w-auto max-w-none dark:block"
+              className="h-7 w-auto max-w-none"
             />
           </span>
           <span data-side-letters className="shrink-0">
@@ -84,14 +78,7 @@ export function SideNav({
               alt=""
               width={234}
               height={64}
-              className="h-7 w-auto max-w-none dark:hidden"
-            />
-            <img
-              src={lettersDarkUrl}
-              alt=""
-              width={234}
-              height={64}
-              className="hidden h-7 w-auto max-w-none dark:block"
+              className="h-7 w-auto max-w-none"
             />
           </span>
         </Link>
@@ -134,52 +121,19 @@ export function SideNav({
         </nav>
         <div ref={slotRef} data-side-slot className="empty:hidden" />
       </div>
-      <div data-side-foot className="flex shrink-0 flex-col gap-3 border-t border-line p-3">
-        <SideSearch collapsed={collapsed} />
-        <ThemeToggle tone="light" caption={text} />
-      </div>
-      {/* La franja marino cierra el menú abajo, y la vista sigue con la suya en gris azulado (AppShell) */}
-      <div aria-hidden className="h-2 shrink-0 bg-primary" />
-    </header>
-  );
-}
-
-/** El buscador de siempre, que lleva a Buscar tarjetas. Abatido es un botón con la lupa que abre esa pantalla */
-function SideSearch({ collapsed }: { collapsed: boolean }) {
-  const navigate = useNavigate();
-  return (
-    <form
-      role="search"
-      className="relative flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-full bg-muted pr-3 pl-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const query = new FormData(event.currentTarget).get('q');
-        const q = typeof query === 'string' ? query.trim() : '';
-        void navigate(
-          q ? `${screenPath('explore')}?q=${encodeURIComponent(q)}` : screenPath('explore'),
-        );
-      }}
-    >
-      <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      {/* Abatido no se puede escribir en él y tampoco cuenta lo que haya quedado escrito */}
-      <input
-        type="search"
-        name="q"
-        disabled={collapsed}
-        aria-hidden={collapsed || undefined}
-        aria-label={t.nav.search}
-        placeholder={t.nav.searchPlaceholder}
-        data-side-text
-        className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted"
-      />
-      {collapsed ? (
-        <button
-          type="submit"
-          aria-label={t.nav.search}
-          title={t.nav.search}
-          className="absolute inset-0 rounded-full -outline-offset-2 hover:bg-fg/5"
-        />
+      {invite ? (
+        <div data-side-foot className="shrink-0 border-t border-menu-line p-3">
+          <SideNavItem
+            to={invite.path}
+            label={isFeatureEnabled('referralRewards') ? text.inviteRewards : text.invite}
+            icon={invite.icon}
+            active={isNavItemActive(invite, pathname)}
+            compact={collapsed}
+            index={nav.main.length}
+            highlight
+          />
+        </div>
       ) : null}
-    </form>
+    </header>
   );
 }

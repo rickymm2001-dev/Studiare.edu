@@ -5,6 +5,7 @@
 // Más, que abre una hoja con las demás (4.28). En computadora no se ve, ahí el menú va en línea en la
 // barra superior (TopNav.tsx).
 import { CircleUserRound, Ellipsis, type LucideIcon } from 'lucide-react';
+import { Dialog } from 'radix-ui';
 import { Link, useLocation } from 'react-router';
 import { navAnchorOfPath } from '@/features/tour/anchors';
 import type { User } from '@/data/schemas/people';
@@ -21,7 +22,7 @@ import {
   type NavItem,
   type RoleNav,
 } from '../navigation';
-import { AccountSignOutButton, AccountSummary } from './AccountMenu';
+import { AccountSignOutButton, AccountSummary, AccountTourButton } from './AccountMenu';
 import { MoreSheet } from './MoreSheet';
 
 /** Para que el marco diga qué controla la navegación */
@@ -107,7 +108,17 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
               header={
                 account && user ? <AccountSummary user={user} className="px-3 pb-1" /> : undefined
               }
-              footer={account ? <AccountSignOutButton /> : undefined}
+              footer={
+                account ? (
+                  <>
+                    {/* Cierra la hoja antes de empezar el recorrido */}
+                    <Dialog.Close asChild>
+                      <AccountTourButton />
+                    </Dialog.Close>
+                    <AccountSignOutButton />
+                  </>
+                ) : undefined
+              }
               triggerClassName={cn(itemClass(moreActive, account), 'w-full')}
               trigger={
                 <>

@@ -13,6 +13,15 @@ export const shellNavText = {
     purchases: '/cuenta/compras',
     /** El blog público y sus entradas (/blog/:slug). Lo registra el carril del blog, solo con la bandera blog */
     blog: '/blog',
+    /**
+     * Invitar y el enlace que se comparte. El token es aleatorio y no es dato personal. Viven aquí y no en referrals.ts
+     * porque el menú y las rutas van en el JavaScript inicial, y los textos de invitar no
+     */
+    invite: '/invitar',
+    inviteLanding: '/i/:token',
+    /** La sesión de repaso y el editor de tarjeta, en el marco de enfoque. Los registra el carril de contenido */
+    reviewSession: '/repasar/sesion',
+    cardEditor: '/repasar/tarjeta',
     /** La página de Ayuda, con las preguntas frecuentes y el contacto. La registra el carril Legal (legal.ts) */
     help: '/ayuda',
     /** La tarjeta de contacto de la página de Ayuda, que sabe si hay correo o WhatsApp configurados */
@@ -39,6 +48,10 @@ export const shellNavText = {
     open: 'Abrir tu menú de cuenta',
     /** Etiqueta del bloque con el nombre del alumno */
     signedInAs: 'Sesión abierta',
+    /** El renglón de Invitar cuando da créditos (referralRewards) */
+    inviteRewards: 'Invitar y ganar créditos',
+    /** Vuelve a mostrar el recorrido guiado */
+    tour: 'Ver el recorrido',
     /** Los textos legales, que en computadora se abren desde el perfil y ya no van al pie */
     legal: 'Textos legales',
   },
@@ -46,9 +59,31 @@ export const shellNavText = {
   side: {
     collapse: 'Abatir el menú',
     expand: 'Abrir el menú',
-    /** El botón de tema del menú. Dice a qué modo cambia */
-    toDark: 'Modo oscuro',
-    toLight: 'Modo claro',
+    /** La entrada para invitar, al pie. La primera va solo si invitar da créditos (referralRewards) */
+    inviteRewards: 'Invita y gana créditos',
+    invite: 'Invitar',
+  },
+  // El marco de enfoque, sin menú, con una flecha para salir
+  focus: {
+    backTo: (place: string) => `Volver a ${place}`,
+    exam: 'Simulador',
+  },
+  // El buscador de la barra del título
+  search: {
+    open: 'Buscar',
+    title: 'Buscar en Studiare',
+    placeholder: 'Escribe a dónde quieres ir',
+    /** Atajo de teclado que lo abre */
+    key: '/',
+    close: 'Cerrar el buscador',
+    cards: (query: string) => `Buscar «${query}» en tus tarjetas`,
+    cart: 'Tu carrito',
+    decks: 'Tus mazos',
+    cardSearch: 'Buscar tarjetas',
+    purchases: 'Mis compras',
+    outlines: 'Tus apuntes',
+    exam: 'Simulador de parcial',
+    count: (count: number) => (count === 1 ? '1 resultado' : `${String(count)} resultados`),
   },
   // El contador del carrito en la barra superior. Solo lo que necesita el marco, el resto vive en lanes/cart.ts. Cuenta
   // productos, porque en el carrito hay cursos completos, unidades y clases sueltas

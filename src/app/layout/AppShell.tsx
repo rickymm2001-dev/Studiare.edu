@@ -1,6 +1,6 @@
 // Marco de la app. Salto al contenido, encabezado, aviso sin conexión, contenido y navegación.
 import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
@@ -14,11 +14,12 @@ import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { useApplyAppearance } from '@/ui/appearance';
 import { useApplyTheme } from '@/ui/theme';
+import { useToasts } from '@/ui/components/toastStore';
 import { ThemeToggle } from './ThemeToggle';
 import { useBankNotice } from '@/features/shared/bankNotice';
 import { useQuestionSourceKind } from '@/features/shared/questionSourceKind';
 import { TourLauncher } from '@/features/tour/TourLauncher';
-import { HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
+import { focusExitOf, HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
 import { isPublicScreenPath, screenPath } from '../screens';
 import { useSession } from '../session';
 import { usePreferences } from '../preferences';
@@ -50,7 +51,7 @@ import { HeaderStats } from './HeaderStats';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
-import { ViewBar } from './ViewBar';
+import { FocusBack, ViewBar } from './ViewBar';
 import { ViewBarSlotContext } from './viewBarSlot';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
@@ -71,6 +72,13 @@ const PomodoroClock = lazy(() =>
 );
 // El pie de pregrado, con la Ayuda y los textos legales. Va al final de la pantalla, así que se baja aparte
 const AppFooter = lazy(async () => ({ default: (await import('./AppFooter')).AppFooter }));
+// Los avisos breves de showToast. Baja con el primero, y si su archivo no llega la pantalla sigue
+const Toaster = lazy<ComponentType>(() =>
+  import('@/ui/components/toast').then(
+    (module) => ({ default: module.Toaster }),
+    () => ({ default: () => null }),
+  ),
+);
 const BankNoticeBanner = lazy(() =>
   import('@/features/shared/BankNoticeBanner').then(
     (module) => ({ default: module.BankNoticeBanner }),
@@ -141,11 +149,16 @@ export function AppShell() {
   const wide = useMediaQuery(DESKTOP_QUERY);
   const signedIn = session.status === 'ready' || session.status === 'demo-empty' || opening;
   const side = isFeatureEnabled('courseArea') && wide && signedIn && !bare && !entry;
+  // La clase, el cuestionario, el examen, la sesión de repaso y el editor de tarjeta van en el marco de enfoque, sin menú
+  // lateral ni dock y con una flecha para salir
+  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname) : null;
   const navCollapsed = usePreferences((state) => state.navCollapsed);
+  const focused = focusExit !== null;
   const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
   const slot = useMemo(
-    () => (side ? { node: slotNode, collapsed: navCollapsed } : null),
-    [side, slotNode, navCollapsed],
+    // En el marco de enfoque no hay menú que ocupe lugar, así que la clase cabe como con el menú abatido
+    () => (side ? { node: slotNode, collapsed: navCollapsed || focused } : null),
+    [side, slotNode, navCollapsed, focused],
   );
   const [barNode, setBarNode] = useState<HTMLElement | null>(null);
   const viewBar = useMemo(() => (side ? { node: barNode } : null), [side, barNode]);
@@ -153,7 +166,7 @@ export function AppShell() {
   // en el catálogo, el carrito, el blog y el perfil del instructor. La portada trae su propio pie y las pantallas de
   // entrada y las que van sin navegación no llevan ninguno. Junto al menú lateral tampoco va, porque esos enlaces se abren
   // desde el perfil (lámina 4)
-  const footer = light && (!bare || guestCatalog) && !landing && !entry && !side;
+  const footer = light && (!bare || guestCatalog) && !landing && !entry && !side && !focused;
   // Cuando la primera copia de banderas del servidor llega a este navegador, la pantalla abierta se vuelve a montar con
   // ellas, sin aviso ni recarga. Leerla aquí también vuelve a pintar el marco, que lee sus propias banderas
   const screensRevision = useConfigUpdate((store) => store.screensRevision);
@@ -171,9 +184,16 @@ export function AppShell() {
   const sourceKind = useQuestionSourceKind();
   const demoBank = isFeatureEnabled('demoBank') && sourceKind === 'local' && !guestCatalog;
   const bankNotice = useBankNotice((state) => state.notice !== null);
+  // Una vez que baja se queda montado, para que la región donde se leen los avisos ya exista con el que sigue
+  const hasToasts = useToasts((state) => state.toasts.length > 0);
+  const [toasterOn, setToasterOn] = useState(false);
+  if (hasToasts && !toasterOn) setToasterOn(true);
 
   return (
-    <div className={cn('min-h-dvh text-fg', side && 'flex')}>
+    <div
+      data-focus-frame={focused || undefined}
+      className={cn('min-h-dvh text-fg', side && 'flex')}
+    >
       <a
         href="#contenido"
         className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -181,7 +201,9 @@ export function AppShell() {
         {t.app.skipToContent}
       </a>
 
-      {side ? <SideNav nav={nav} home={HOME_BY_ROLE[role]} slotRef={setSlotNode} /> : null}
+      {side && !focused ? (
+        <SideNav nav={nav} home={HOME_BY_ROLE[role]} slotRef={setSlotNode} />
+      ) : null}
 
       {/* La barra pizarra de la portada, por dentro (D-150). El logo blanco, el buscador que lleva a
           Buscar tarjetas, las secciones en línea con Más, la racha y el chip del alumno. En el
@@ -203,6 +225,7 @@ export function AppShell() {
               !bare && 'lg:min-h-topbar',
             )}
           >
+            {focusExit ? <FocusBack exit={focusExit} className="-ml-2" /> : null}
             <Link to={HOME_BY_ROLE[role]} className="shrink-0 rounded-sm">
               {/* Sobre la pizarra va siempre la versión con letras blancas. En la barra clara de pregrado
                   va la de letras marino y, en tema oscuro, la blanca */}
@@ -238,7 +261,7 @@ export function AppShell() {
             </Link>
             {guestCatalog ? (
               <GuestNav lost={notFound} />
-            ) : bare ? (
+            ) : bare || focused ? (
               <div className="ml-auto flex shrink-0 items-center">
                 {/* La barra clara lleva su propio botón de tema */}
                 <ThemeToggle tone={light ? 'light' : 'slate'} />
@@ -428,6 +451,7 @@ export function AppShell() {
                 nav={nav}
                 user={session.status === 'ready' ? session.user : null}
                 slotRef={setBarNode}
+                exit={focusExit}
                 extra={
                   session.status === 'ready' ? (
                     <Suspense fallback={null}>
@@ -456,8 +480,6 @@ export function AppShell() {
               </ViewBarSlotContext>
             </SideNavSlotContext>
           </main>
-          {/* La franja que cierra la vista abajo, a la altura de la marino del menú */}
-          {side ? <div aria-hidden className="h-2 shrink-0 bg-view-end print:hidden" /> : null}
           {footer ? (
             // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
             <div className="group-has-data-panel-frame/page:hidden">
@@ -469,12 +491,17 @@ export function AppShell() {
         </div>
       </div>
 
-      {bare || guestCatalog || side ? null : (
+      {bare || guestCatalog || side || focused ? null : (
         <BottomNav nav={nav} user={session.status === 'ready' ? session.user : null} />
       )}
       {/* Que la app ya abre sin conexión solo se le dice a quien ya está dentro. A quien visita la portada o la tienda
           sin cuenta no le sirve */}
       <PwaUpdatePrompt offlineReadyNotice={session.status === 'ready'} />
+      {toasterOn ? (
+        <Suspense fallback={null}>
+          <Toaster />
+        </Suspense>
+      ) : null}
       <SyncVersionNotice />
       <SignOutLauncher />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}

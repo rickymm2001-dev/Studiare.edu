@@ -3,18 +3,21 @@
 // Invitar, Configuración, Ayuda, las secciones de rol, los textos legales y Cerrar sesión. En el teléfono el mismo contenido va en la
 // hoja de abajo (MoreSheet) con el resumen y el cierre de sesión de aquí. Es ligero. Cerrar sesión usa la
 // acción de las preferencias, que baja la nube con un import dinámico.
-import { ChevronDown, LogOut } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, Compass, LogOut } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { User } from '@/data/schemas/people';
 import { useAccount } from '@/features/shared/useAccount';
 import { NAV_TOP_MORE_ANCHOR } from '@/features/tour/anchors';
+import { requestTour } from '@/features/tour/tourRequest';
+import { tourAvailable } from '@/features/tour/tourState';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Avatar } from '@/ui/components/avatar';
 import { cn } from '@/ui/cn';
 import { accountSections, isAccountActive, isNavItemActive, type RoleNav } from '../navigation';
 import { LEGAL_REFUNDS_PATH } from '../routes/legal';
+import { usePreferences } from '../preferences';
 import { screenPath } from '../screens';
 import { useSignOut } from '../signOut';
 
@@ -49,6 +52,29 @@ export function AccountSignOutButton({ className }: { className?: string }) {
     >
       <LogOut aria-hidden strokeWidth={2} className="size-5 shrink-0" />
       {t.accounts.access.signOut}
+    </button>
+  );
+}
+
+/** Vuelve a mostrar el recorrido guiado, desde cualquier pantalla. Solo a quien lo tiene, los alumnos y los instructores */
+export function AccountTourButton({ className, onClick, ...props }: ComponentProps<'button'>) {
+  const available = tourAvailable(usePreferences((state) => state.role));
+  if (!available) return null;
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left font-medium text-fg hover:bg-muted',
+        className,
+      )}
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        requestTour();
+      }}
+    >
+      <Compass aria-hidden strokeWidth={2} className="size-5 shrink-0" />
+      {shellNavText.account.tour}
     </button>
   );
 }
@@ -189,6 +215,7 @@ export function AccountMenu({
             </nav>
           ) : null}
           <div aria-hidden className="my-1 h-px bg-line" />
+          <AccountTourButton onClick={close} className={itemClass} />
           <button
             type="button"
             className={cn(itemClass, 'w-full text-left')}

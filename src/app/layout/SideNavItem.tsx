@@ -1,6 +1,6 @@
 // Un renglón del menú lateral. Lo usan las secciones del alumno y los apartados de los paneles, también dentro del cajón
-// del teléfono. Abatido se queda solo el icono, y el nombre pasa a aria-label y title. El estado activo es una píldora
-// gris azulada con el texto y el icono en marino y en negritas (lámina 4 del rediseño del 28 de diciembre de 2026)
+// del teléfono. Abatido se queda solo el icono, y el nombre pasa a aria-label y title. Siempre va sobre el azul del menú, el
+// mismo para los tres roles. El abierto es una píldora blanca con el texto y el icono en marino y en negritas
 import type { LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -19,6 +19,7 @@ export function SideNavItem({
   compact = false,
   index = 0,
   anchor,
+  highlight = false,
   onChoose,
 }: {
   to: string;
@@ -33,6 +34,8 @@ export function SideNavItem({
   index?: number;
   /** El ancla del recorrido guiado */
   anchor?: string | undefined;
+  /** Resalta con un fondo propio y el icono en celeste, como la entrada para invitar */
+  highlight?: boolean;
   onChoose?: (() => void) | undefined;
 }) {
   const name = count > 0 ? `${label} ${panelFrameText.pending(count)}` : label;
@@ -49,22 +52,19 @@ export function SideNavItem({
       className={cn(
         'relative flex min-h-touch items-center gap-3 overflow-hidden rounded-full py-2 pr-3 pl-3.5 text-[0.8125rem] leading-snug',
         active
-          ? 'bg-line font-bold text-topbar-fg'
-          : 'font-semibold text-fg-muted hover:bg-muted hover:text-fg',
+          ? 'bg-menu-active font-bold text-menu-active-fg'
+          : 'font-semibold text-menu-fg hover:bg-menu-hover hover:text-white',
+        highlight && !active && 'bg-menu-hover text-white [&_svg]:text-menu-badge',
       )}
     >
       <span className="relative shrink-0">
-        <Icon
-          aria-hidden
-          strokeWidth={2}
-          className={cn('size-5', active ? 'text-topbar-fg' : 'text-fg-muted')}
-        />
+        <Icon aria-hidden strokeWidth={2} className="size-5" />
         {count > 0 ? <span aria-hidden data-side-dot /> : null}
       </span>
       <span data-side-text className="flex min-w-0 flex-1 items-center gap-2">
         <span className="min-w-0 flex-1">{label}</span>{' '}
         {count > 0 ? (
-          <span className="grid min-h-6 min-w-6 shrink-0 place-items-center rounded-full bg-warning-soft px-1.5 text-xs font-bold text-warning tabular-nums">
+          <span className="grid min-h-6 min-w-6 shrink-0 place-items-center rounded-full bg-menu-badge px-1.5 text-xs font-bold text-menu-badge-fg tabular-nums">
             <span aria-hidden>{count}</span>
             <span className="sr-only">{panelFrameText.pending(count)}</span>
           </span>

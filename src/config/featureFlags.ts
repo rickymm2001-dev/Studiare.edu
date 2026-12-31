@@ -361,6 +361,25 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
+  // Repasar y Mazos en una sola pantalla (rediseño de interiores). Apagada, Repasar muestra la pantalla de siempre
+  // (ReviewRoute.tsx). Es solo de la app, el servidor no la lee
+  studyHub: {
+    description: 'Repasar y Mazos en una sola pantalla',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // La versión que sigue de los eventos de repaso, con deshacer la última calificación. Pide su migración antes de prenderse
+  reviewEventsV2: {
+    description: 'Eventos de repaso con deshacer',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
+  // Las etiquetas de sesgo del resultado del simulador de parcial
+  examBiasTags: {
+    description: 'Etiquetas de sesgo en el resultado del simulador',
+    defaults: { development: false, demo: false, production: false },
+    audience: 'pregrado',
+  },
   // Fechas importantes del alumno en el Calendario, que su instructor ve con su nombre completo salvo las privadas
   // (docs/cierre/partes/calendario.md). Solo pregrado. Apagada en los tres entornos. Es solo de la app, el servidor no
   // la lee. Se prende después de aplicar 20270205000001_student_dates.sql y de publicar el aviso de privacidad nuevo

@@ -36,7 +36,6 @@ import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
-import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { screenPath } from './screens';
@@ -55,6 +54,8 @@ export interface NavItem {
   flag?: FeatureFlag;
   /** Se esconde cuando esta bandera está prendida. Repasar y Apuntes dan su lugar a Estudio en pregrado */
   hiddenBy?: FeatureFlag;
+  /** Con esa bandera prendida lleva este otro nombre */
+  labelWith?: { flag: FeatureFlag; label: string };
 }
 
 /** Sección de arriba del riel. Solo estas pueden ir en la barra del teléfono */
@@ -102,10 +103,12 @@ const settings: NavItem = {
  */
 const accountItems: readonly NavItem[] = [
   {
-    path: referralsLaneText.paths.invite,
-    label: referralsLaneText.nav.invite,
+    path: shellNavText.paths.invite,
+    label: shellNavText.side.invite,
     icon: UserPlus,
     flag: 'inviteArea',
+    // Si invitar da créditos, el renglón lo dice
+    labelWith: { flag: 'referralRewards', label: shellNavText.account.inviteRewards },
   },
 ];
 
@@ -148,6 +151,37 @@ export function isCatalogPath(pathname: string): boolean {
   );
 }
 
+/** A dónde se sale de una pantalla en el marco de enfoque */
+export interface FocusExit {
+  to: string;
+  /** El nombre del lugar, para el texto de la flecha */
+  place: string;
+}
+
+const toMyCourses: FocusExit = { to: contentLaneText.paths.myCourses, place: courseNav.myCourses };
+const toStudy: FocusExit = { to: screenPath('review'), place: shellNavText.nav.study };
+const FOCUS_EXITS: readonly (readonly [prefix: string, exit: FocusExit])[] = [
+  [contentLaneText.paths.lesson, toMyCourses],
+  [contentLaneText.paths.quiz, toMyCourses],
+  [examPaths.block, { to: examPaths.index, place: shellNavText.focus.exam }],
+  [shellNavText.paths.reviewSession, toStudy],
+  [shellNavText.paths.cardEditor, toStudy],
+];
+
+/**
+ * Las pantallas donde se estudia sin distracciones, la clase, el cuestionario, el examen, la sesión de repaso y el editor
+ * de tarjeta. Van sin menú lateral ni dock, con una flecha para salir. Null en las demás. Solo en pregrado
+ */
+export function focusExitOf(pathname: string): FocusExit | null {
+  const match = FOCUS_EXITS.find(([pattern]) => {
+    const start = pattern.split(':')[0] ?? pattern;
+    return pattern.includes(':')
+      ? pathname.startsWith(start) && pathname.length > start.length
+      : pathname === pattern;
+  });
+  return match?.[1] ?? null;
+}
+
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
   // Tienda, el catálogo público, y Mis cursos. Solo en pregrado, en la barra del teléfono (replanteo)
@@ -156,6 +190,8 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.catalog,
     icon: LibraryBig,
     bar: true,
+    // El carrito y el perfil de un instructor son parte de la compra
+    alsoActive: [shellNavText.paths.cart, shellNavText.paths.instructors],
     flag: 'courseArea',
   },
   {
@@ -501,11 +537,17 @@ export function navForRole(
   enabled: (flag: FeatureFlag) => boolean = (flag) => isFeatureEnabled(flag),
 ): RoleNav {
   const visible = <T extends NavItem>(items: readonly T[]) =>
-    items.filter(
-      (item) =>
-        (item.flag === undefined || enabled(item.flag)) &&
-        (item.hiddenBy === undefined || !enabled(item.hiddenBy)),
-    );
+    items
+      .filter(
+        (item) =>
+          (item.flag === undefined || enabled(item.flag)) &&
+          (item.hiddenBy === undefined || !enabled(item.hiddenBy)),
+      )
+      .map((item) =>
+        item.labelWith && enabled(item.labelWith.flag)
+          ? { ...item, label: item.labelWith.label }
+          : item,
+      );
   const nav = NAV_BY_ROLE[role];
   return {
     main: visible(nav.main),

@@ -10,6 +10,7 @@ import { t } from '@/i18n/es-MX';
 import {
   accountSections,
   isAccountActive,
+  focusExitOf,
   navForRole,
   HOME_BY_ROLE,
   NAV_BY_ROLE,
@@ -272,7 +273,10 @@ describe('banderas en el menú (5.4)', () => {
     for (const role of RoleSchema.options) {
       const nav = navForRole(role, () => true);
       const shown = (items: readonly NavItem[]) =>
-        items.filter((item) => item.hiddenBy === undefined);
+        items
+          .filter((item) => item.hiddenBy === undefined)
+          // El nombre que va con su bandera, como Invitar cuando da créditos
+          .map((item) => ({ ...item, label: item.labelWith?.label ?? item.label }));
       expect(nav.main).toEqual(shown(NAV_BY_ROLE[role].main));
       expect(nav.pinned).toEqual(shown(NAV_BY_ROLE[role].pinned));
     }
@@ -301,7 +305,7 @@ describe('menú de pregrado, replanteo', () => {
 
   it('Invitar, Configuración y Ayuda van en Cuenta. En el teléfono van antes Progreso y Calendario, que no caben en la barra', () => {
     const student = navFor('student', 'pregrado');
-    const pinned = [referralsLaneText.nav.invite, t.navItems.settings, shellNavText.nav.help];
+    const pinned = [shellNavText.account.inviteRewards, t.navItems.settings, shellNavText.nav.help];
     expect(accountSections(student, true).map((section) => labels(section.items))).toEqual([
       pinned,
     ]);
@@ -322,6 +326,35 @@ describe('menú de pregrado, replanteo', () => {
     expect(everything.map((entry) => entry.path)).not.toContain(shellNavText.paths.purchases);
     const mine = student.main.find((entry) => entry.label === nav.myCourses);
     expect(mine && isNavItemActive(mine, shellNavText.paths.purchases)).toBe(true);
+  });
+
+  it('sin los créditos prendidos, Invitar no promete créditos', () => {
+    const nav = navForRole('student', (flag) => flag !== 'referralRewards');
+    expect(nav.pinned.map((entry) => entry.label)).toContain(referralsLaneText.nav.invite);
+    expect(nav.pinned.map((entry) => entry.label)).not.toContain(
+      shellNavText.account.inviteRewards,
+    );
+  });
+
+  it.each(ROLES)('%s. El blog no sale en el menú mientras su bandera esté apagada', (role) => {
+    expect(labels(allItems(published(role)))).not.toContain(shellNavText.nav.blog);
+  });
+
+  it('las pantallas de una sola tarea tienen una salida fija, y las demás conservan el menú', () => {
+    const at = (path: string) => focusExitOf(path)?.to ?? null;
+    expect(at('/repasar/sesion')).toBe(screenPath('review'));
+    expect(at('/repasar/tarjeta')).toBe(screenPath('review'));
+    expect(at('/simulador/bloque-1')).toBe('/simulador');
+    for (const path of [
+      '/',
+      '/simulador',
+      '/repasar',
+      '/mis-cursos',
+      '/cursos',
+      '/administracion',
+    ]) {
+      expect(at(path), path).toBeNull();
+    }
   });
 
   it('el Panel del instructor vive en Cuenta, en una sola entrada y sin decir dos veces su nombre', () => {

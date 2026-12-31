@@ -59,10 +59,13 @@ export const PANEL_FLAGS: readonly PanelFlag[] = PANEL_FLAG_GROUPS.flatMap((entr
 ]);
 
 /**
- * Las que no salen en el panel y por qué. owner solo la cambia el dueño, demo abre la demostración y enarm es de la
- * construcción del ENARM. El tipo obliga a clasificar cada bandera que no esté en el panel
+ * Las que no salen en el panel y por qué. owner solo la cambia el dueño, demo abre la demostración, enarm es de la
+ * construcción del ENARM y building esconde algo que todavía se está construyendo. El tipo obliga a clasificar cada bandera que no esté en el panel
  */
-export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'demo' | 'enarm'> = {
+export const HIDDEN_FLAGS: Record<
+  Exclude<FeatureFlag, PanelFlag>,
+  'owner' | 'demo' | 'enarm' | 'building'
+> = {
   requireMfa: 'owner',
   // Cambiar el correo de la cuenta. Queda fuera del panel mientras el servidor no lo soporte completo (el cliente de
   // Stripe, las invitaciones y la atribución siguen al correo viejo). La prende Ricardo cuando eso esté resuelto
@@ -70,6 +73,10 @@ export const HIDDEN_FLAGS: Record<Exclude<FeatureFlag, PanelFlag>, 'owner' | 'de
   // La página de Stripe con tarjeta, OXXO y SPEI. Ricardo decidió cobrar con Stripe solo por Apple Pay y Google Pay. Fuera
   // del panel para que no se prenda por error, y además necesita COURSE_STRIPE_HOSTED en el servidor
   courseStripeHosted: 'owner',
+  // Rediseño de interiores. Pasan al panel cuando su pantalla esté completa y admin_panel_flags las conozca
+  studyHub: 'building',
+  reviewEventsV2: 'building',
+  examBiasTags: 'building',
   demoTools: 'demo',
   demoBank: 'enarm',
   enarmArea: 'enarm',

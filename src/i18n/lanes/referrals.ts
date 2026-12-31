@@ -1,6 +1,7 @@
 // Textos del carril Referidos. Enlaces, comisiones y créditos (bloques E). Registrado en es-MX.ts bajo t.lanes.referrals,
 // para que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú.
 // Las cifras de los créditos (porcentaje, días, meses y tope) las manda el servidor, aquí no van escritas
+import { shellNavText } from './shellNav';
 
 const creditNumber = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 
@@ -10,12 +11,12 @@ export const formatCredits = (amount: number): string =>
 
 export const referralsLaneText = {
   paths: {
-    // E1. La pantalla Invitar del alumno y el enlace que se comparte. El token es aleatorio y no es dato personal
-    invite: '/invitar',
-    inviteLanding: '/i/:token',
+    // E1. La pantalla Invitar del alumno y el enlace que se comparte. Se escriben en shellNav.ts
+    invite: shellNavText.paths.invite,
+    inviteLanding: shellNavText.paths.inviteLanding,
   },
   nav: {
-    invite: 'Invitar',
+    invite: shellNavText.side.invite,
   },
   // E1. Pantalla Invitar
   invite: {
@@ -124,6 +125,27 @@ export const referralsLaneText = {
     moreFailed: 'No pudimos cargar más movimientos. Intenta de nuevo.',
     loadFailedTitle: 'No pudimos cargar tus créditos',
     loadFailedBody: 'Revisa tu conexión e inténtalo de nuevo.',
+  },
+  // El aviso para invitar que ponen varias pantallas (InviteNudge.tsx). Las cifras llegan de useReferralSummary
+  nudge: {
+    // El espacio antes de % es duro, para que la cifra no quede sola al final del renglón
+    label: 'Invita y gana créditos',
+    title: 'Invita y gana créditos para más cursos',
+    body: (percent: number) =>
+      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)}\u00a0% de lo que pague. Úsalos para pagar tu siguiente curso.`,
+    rules: (days: number, months: number, share: number) =>
+      `1 crédito vale 1 peso. Llegan ${days === 1 ? '1 día' : `${String(days)} días`} después de la compra, duran ${months === 1 ? '1 mes' : `${String(months)} meses`} y ${share >= 100 ? 'pueden cubrir toda tu compra' : `cubren hasta el ${String(share)}\u00a0% de tu compra`}.`,
+    balance: (amount: string) => `Tienes ${amount} para tu siguiente curso`,
+    line: (percent: number) =>
+      `Invita y gana créditos para más cursos. Recibes el ${String(percent)}\u00a0% de lo que pague cada persona que compre con tu enlace.`,
+    copy: 'Copiar enlace',
+    copying: 'Copiando enlace',
+    how: 'Cómo funciona',
+    store: 'Ver la tienda',
+    dismiss: 'Ahora no',
+    failed: 'No pudimos obtener tu enlace. Intenta de nuevo.',
+    /** El navegador no dejó copiarlo solo */
+    manual: 'Selecciona tu enlace y cópialo a mano.',
   },
   // E1. Quien abre el enlace de un compañero
   landing: {

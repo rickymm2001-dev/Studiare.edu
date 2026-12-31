@@ -6,6 +6,7 @@ import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { supportLaneText } from '@/i18n/lanes/support';
 
 const { paths } = contentLaneText;
@@ -96,9 +97,26 @@ export const fileCardsRoutes: RouteObject[] = [
   },
 ];
 
+// La sesión de repaso y el editor de tarjeta en su propia dirección, dentro del marco de enfoque (AppShell). Por ahora cada
+// una muestra la pantalla de hoy y nada lleva a ellas
+export const studyRoutes: RouteObject[] = [
+  {
+    path: shellNavText.paths.reviewSession,
+    lazy: async () => ({
+      Component: (await import('@/features/review/session/ReviewSessionRoute')).ReviewSessionRoute,
+    }),
+  },
+  {
+    path: shellNavText.paths.cardEditor,
+    lazy: async () => ({
+      Component: (await import('@/features/decks/CardEditorRoute')).CardEditorRoute,
+    }),
+  },
+];
+
 export const contentRoutes: RouteObject[] = [
   ...(isPregradoBuild()
-    ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes, ...fileCardsRoutes]
+    ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes, ...fileCardsRoutes, ...studyRoutes]
     : []),
   // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
   // clase de verdad es de C2
