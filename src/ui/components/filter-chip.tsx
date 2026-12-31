@@ -13,12 +13,12 @@ type FilterChipProps = Omit<ComponentProps<'button'>, 'onClick' | 'type'> & {
   count?: ReactNode;
 };
 
-// Píldoras como en la portada (D-150). Prendido va en marino con texto blanco
+// Píldoras como en la portada (D-150). Prendido va en pastel con su borde cielo
 function chipClasses(active: boolean, className?: string) {
   return cn(
-    'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors',
+    'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold press',
     active
-      ? 'border-primary bg-primary text-primary-fg'
+      ? 'border-indicator bg-primary-soft text-heading'
       : 'border-line bg-surface text-fg hover:border-indicator',
     className,
   );
@@ -26,7 +26,7 @@ function chipClasses(active: boolean, className?: string) {
 
 function ChipCount({ active, count }: { active: boolean; count: ReactNode }) {
   return (
-    <span className={cn('font-normal tabular-nums', active ? 'text-primary-fg' : 'text-fg-muted')}>
+    <span className={cn('font-normal tabular-nums', active ? 'text-heading' : 'text-fg-muted')}>
       {count}
     </span>
   );

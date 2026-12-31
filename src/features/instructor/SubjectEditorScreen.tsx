@@ -827,7 +827,7 @@ function BlockItem({
   };
 
   return (
-    <li className="relative flex flex-col gap-3 rounded-b-[1.3rem] border border-line bg-surface px-4 pt-6 pb-4 before:absolute before:-inset-x-px before:-top-px before:h-1.5 before:bg-primary before:content-[''] sm:px-5">
+    <li className="relative flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
           id={`unidad-${block.id}`}

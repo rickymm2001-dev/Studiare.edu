@@ -3,9 +3,13 @@
 // La etiqueta con forma de botón lo abre y el foco del input se dibuja en ella. El nombre accesible
 // es la etiqueta visible del campo seguida del texto del botón, así incluye lo que se ve (WCAG
 // 2.5.3) y getByLabel con la etiqueta del campo sigue funcionando, igual que setInputFiles.
+// Con dropText también recibe archivos soltados encima. El botón sigue siendo el camino con teclado.
 import { FolderOpen } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
+import { uiText } from '@/i18n/lanes/ui';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { matchesAccept } from './fileAccept';
 
 export function FileChooser({
   id,
@@ -19,6 +23,7 @@ export function FileChooser({
   icon = <FolderOpen aria-hidden />,
   onChoose,
   onChooseMany,
+  dropText,
 }: {
   id: string;
   /** Id de la etiqueta visible del campo, que va primero en su nombre */
@@ -35,11 +40,61 @@ export function FileChooser({
   onChoose?: (file: File | undefined) => void | Promise<void>;
   /** Con esta se pueden elegir varios a la vez, y se usa en lugar de onChoose */
   onChooseMany?: (files: File[]) => void | Promise<void>;
+  /** Con este texto se vuelve una zona donde se sueltan archivos, por ejemplo Arrastra aquí tu PDF */
+  dropText?: string;
 }) {
   const nameId = `${id}-elegido`;
   const chooseId = `${id}-boton`;
+  const [over, setOver] = useState(false);
+  const [rejected, setRejected] = useState(false);
+  const zone = dropText !== undefined;
+
+  const allow = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    // Aunque esté deshabilitado se detiene, porque si no el navegador abre el archivo y se pierde la página
+    event.preventDefault();
+    event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+    if (!disabled) setOver(true);
+  };
+  const drop = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    setOver(false);
+    if (disabled) return;
+    const files = [...event.dataTransfer.files];
+    const good = files.filter((file) => matchesAccept(file, accept));
+    setRejected(good.length < files.length || (!onChooseMany && good.length > 1));
+    if (good.length === 0) return;
+    void (onChooseMany ? onChooseMany(good) : onChoose?.(good[0]));
+  };
+
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-1',
+        zone &&
+          'flex-col justify-center gap-y-2 rounded-lg border-[1.5px] border-dashed border-line-strong px-4 py-6 text-center transition-colors duration-(--enarm-t-fast)',
+        zone && over && 'border-indicator bg-primary-soft',
+        zone && disabled && 'opacity-60',
+      )}
+      {...(zone
+        ? {
+            onDragEnter: allow,
+            onDragOver: allow,
+            onDragLeave: (event: DragEvent) => {
+              // Pasar sobre el botón de adentro no es salir de la zona
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              ) {
+                return;
+              }
+              setOver(false);
+            },
+            onDrop: drop,
+          }
+        : {})}
+    >
       <input
         id={id}
         type="file"
@@ -51,6 +106,7 @@ export function FileChooser({
         className="peer sr-only"
         onChange={(event) => {
           const input = event.target;
+          setRejected(false);
           const done = onChooseMany
             ? onChooseMany([...(input.files ?? [])])
             : onChoose?.(input.files?.[0]);
@@ -60,6 +116,7 @@ export function FileChooser({
           });
         }}
       />
+      {zone ? <span className="text-base font-medium text-fg">{dropText}</span> : null}
       {/* La etiqueta con forma de botón queda fuera del árbol de accesibilidad para no leerse dos
           veces. Su texto entra al nombre del input por aria-labelledby */}
       <Button
@@ -76,6 +133,11 @@ export function FileChooser({
       <span id={nameId} className="min-w-0 text-sm break-all text-fg-muted">
         {fileName ?? emptyText}
       </span>
+      {zone ? (
+        <span role="status" className="text-sm font-semibold text-danger empty:hidden">
+          {rejected ? (onChooseMany ? uiText.drop.someSkipped : uiText.drop.onlyOne) : ''}
+        </span>
+      ) : null}
     </div>
   );
 }

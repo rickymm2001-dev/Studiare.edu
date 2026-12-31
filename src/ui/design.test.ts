@@ -110,6 +110,15 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
     expect(read('ui/appearance.ts')).not.toContain('FONT_FAMILIES.serif,');
   });
 
+  it('los tiempos de movimiento van de 90 a 280 ms y todos salen de los tokens', () => {
+    const times = [...read('ui/tokens.css').matchAll(/--enarm-t-[a-z]+:\s*(\d+)ms/g)].map((match) =>
+      Number(match[1]),
+    );
+    expect(times).toEqual([90, 140, 160, 180, 220, 280]);
+    // Lo que reduce el movimiento lo apaga también en la app, con el interruptor de Apariencia
+    expect(read('index.css')).toContain("html[data-motion='off']");
+  });
+
   it('contraste accesible de texto (>= 4.5 a 1) y elementos gráficos (>= 3 a 1) en claro y oscuro (D-128)', () => {
     function luminance(hex: string): number {
       const parts = hex.replace('#', '').match(/.{2}/g) ?? [];
@@ -152,6 +161,8 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
     // Los dos bloques oscuros, por preferencia del sistema y por clase, son el mismo tema
     expect(blocks[1]?.tokens).toEqual(blocks[2]?.tokens);
 
+    // Los nuevos de interiores (31 de diciembre de 2026). El menú azul, los seis tonos de materia y las series
+    const tones = ['1', '2', '3', '4', '5', '6'];
     const branches = ['mi', 'ped', 'gyo', 'cir', 'fam', 'urg'];
 
     const textPairs: [string, string][] = [
@@ -198,6 +209,22 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-fg-muted', '--enarm-panel'],
       ['--enarm-fg-muted', '--enarm-sage'],
       ['--enarm-primary-ink', '--enarm-cream'],
+      // El lienzo dejó de ser blanco, así que lo que se escribe directo sobre él se revisa aparte
+      ['--enarm-primary-ink', '--enarm-canvas'],
+      ['--enarm-fg-muted', '--enarm-canvas'],
+      ['--enarm-fg', '--enarm-primary-soft'],
+      ['--enarm-fg-muted', '--enarm-primary-soft'],
+      ['--enarm-heading', '--enarm-primary-soft-hover'],
+      ['--enarm-heading', '--enarm-muted'],
+      ['--enarm-menu-fg', '--enarm-menu'],
+      ['--enarm-menu-label', '--enarm-menu'],
+      ['--enarm-menu-fg', '--enarm-menu-hover'],
+      ['--enarm-menu-active-fg', '--enarm-menu-active'],
+      ['--enarm-menu-badge-fg', '--enarm-menu-badge'],
+      ...tones.flatMap((n): [string, string][] => [
+        [`--enarm-tone-${n}-ink`, `--enarm-tone-${n}-soft`],
+        [`--enarm-tone-${n}-ink`, '--enarm-surface'],
+      ]),
       ...branches.flatMap((b): [string, string][] => [
         [`--enarm-${b}-ink`, `--enarm-${b}-soft`],
         [`--enarm-${b}-ink`, '--enarm-surface'],
@@ -220,6 +247,12 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-accent', '--enarm-muted'],
       ['--enarm-accent', '--enarm-accent-soft'],
       ['--enarm-streak', '--enarm-surface'],
+      ['--enarm-line-strong', '--enarm-canvas'],
+      ['--enarm-indicator', '--enarm-canvas'],
+      ['--enarm-focus', '--enarm-canvas'],
+      ['--enarm-menu-badge', '--enarm-menu'],
+      ...tones.map((n): [string, string] => [`--enarm-tone-${n}`, '--enarm-surface']),
+      ...['1', '2', '3'].map((n): [string, string] => [`--enarm-series-${n}`, '--enarm-surface']),
       ...branches.map((b): [string, string] => [`--enarm-${b}`, '--enarm-surface']),
     ];
 

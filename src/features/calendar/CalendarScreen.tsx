@@ -630,20 +630,34 @@ function Calendar({ session }: { session: ReadySession }) {
           className="flex w-full min-w-0 flex-col gap-4 lg:w-[calc(25%-0.9375rem)]"
         >
           <Card
-            tone="navy"
+            tone={pregrado ? 'soft' : 'navy'}
             aria-live="polite"
             aria-labelledby="calendario-dia"
             className="flex flex-col gap-3.5"
           >
-            {/* El kicker en claro sobre marino, no en cielo tinta como el eyebrow, por el contraste */}
-            <span className="text-xs font-bold tracking-[0.12em] text-primary-fg/80 uppercase first-letter:uppercase">
+            {/* En pregrado el día elegido va en pastel. La rama del ENARM sigue en marino con su texto claro */}
+            <span
+              className={
+                pregrado
+                  ? 'inline-block text-sm font-semibold text-fg-muted first-letter:uppercase'
+                  : 'text-xs font-bold tracking-[0.12em] text-primary-fg/80 uppercase first-letter:uppercase'
+              }
+            >
               {selected === today ? text.detail.today : longDay(selected)}
             </span>
-            <h2 id="calendario-dia" className="text-xl font-extrabold tracking-tight">
+            <h2
+              id="calendario-dia"
+              className={cn('text-xl font-extrabold tracking-tight', pregrado && 'text-heading')}
+            >
               <span className="sr-only">{text.detailTitle(longDay(selected))}. </span>
               {selectedItems[0]?.title ?? text.detail.emptyTitle}
             </h2>
-            <ul className="flex flex-col gap-1.5 text-sm text-primary-fg/85">
+            <ul
+              className={cn(
+                'flex flex-col gap-1.5 text-sm',
+                pregrado ? 'text-fg' : 'text-primary-fg/85',
+              )}
+            >
               {detail.map((line, index) => (
                 <li key={`${String(index)}-${line}`} className="break-words">
                   {line}
@@ -653,7 +667,10 @@ function Calendar({ session }: { session: ReadySession }) {
             {start ? (
               <Button
                 asChild
-                className="bg-surface text-heading hover:bg-surface hover:text-heading active:bg-surface"
+                className={cn(
+                  !pregrado &&
+                    'bg-surface text-heading hover:bg-surface hover:text-heading active:bg-surface',
+                )}
               >
                 <Link to={screenPath(start)}>
                   {text.detail.start}

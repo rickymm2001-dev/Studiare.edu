@@ -5,6 +5,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../cn';
+import { useReturnFocus } from '../hooks/use-return-focus';
 
 export function SideDrawer({
   open,
@@ -32,6 +33,7 @@ export function SideDrawer({
   onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
+  const returnFocus = useReturnFocus();
   return (
     <Dialog.Root
       open={open}
@@ -40,10 +42,14 @@ export function SideDrawer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Overlay className="animate-veil fixed inset-0 z-40 bg-black/50" />
         <Dialog.Content
           {...(hint ? {} : { 'aria-describedby': undefined })}
-          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
+          onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+          onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) onCloseAutoFocus(event);
+            else returnFocus.onCloseAutoFocus(event);
+          }}
           className={cn(
             'fixed inset-y-0 z-50 flex flex-col border-line bg-surface shadow-raised outline-none',
             side === 'right'
@@ -54,7 +60,7 @@ export function SideDrawer({
           <div className="flex items-center gap-4 border-b border-line px-5 py-4">
             <span
               aria-hidden
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-fg"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-heading"
             >
               <Icon strokeWidth={2} className="size-5" />
             </span>

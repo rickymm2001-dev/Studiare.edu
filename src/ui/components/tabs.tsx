@@ -1,0 +1,123 @@
+// Pestañas en píldora con una marca que se desliza hasta la elegida, como en la maqueta de interiores. Son de Radix, con
+// flechas, Inicio y Fin, y una sola parada del tabulador. El contenido de una pestaña se monta al abrirla, así lo pesado no
+// se pide antes. En el teléfono la barra se recorre de lado si no caben. Quien la usa guarda cuál está abierta, por
+// ejemplo en la dirección
+import { Tabs as RadixTabs } from 'radix-ui';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { cn } from '@/ui/cn';
+
+export interface TabOption<Id extends string> {
+  id: Id;
+  label: string;
+  icon?: ReactNode;
+  /** Cuántos hay adentro. Se lee junto con el nombre */
+  count?: number;
+  panel: ReactNode;
+}
+
+export function Tabs<Id extends string>({
+  label,
+  tabs,
+  value,
+  onChange,
+  manual = false,
+  className,
+  listClassName,
+  panelClassName,
+}: {
+  /** El nombre del grupo para el lector de pantalla */
+  label: string;
+  tabs: readonly TabOption<Id>[];
+  value: Id;
+  onChange: (id: Id) => void;
+  /** Las flechas solo mueven el foco y se abre con Enter o Espacio. Para pestañas que tardan en cargar */
+  manual?: boolean;
+  className?: string;
+  listClassName?: string;
+  panelClassName?: string;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  // Vuelve a medir cuando entran o salen pestañas o cambia un conteo
+  const shape = tabs.map((tab) => `${tab.id}:${tab.label}:${String(tab.count ?? '')}`).join('|');
+
+  // La marca se mueve en el DOM y no por el estado, para no pintar dos veces en cada cambio de pestaña
+  useLayoutEffect(() => {
+    const bar = list.current;
+    const pill = mark.current;
+    if (!bar || !pill) return;
+    const place = () => {
+      const tab = bar.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+      if (!tab || tab.offsetWidth === 0) return;
+      pill.style.width = `${String(tab.offsetWidth)}px`;
+      pill.style.transform = `translateX(${String(tab.offsetLeft)}px)`;
+      // La elegida queda entera a la vista. Solo recorre la barra, nunca la página
+      const end = tab.offsetLeft + tab.offsetWidth;
+      if (tab.offsetLeft < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - 4;
+      else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth + 4;
+      // La primera vez aparece en su lugar. Desde la segunda se desliza
+      requestAnimationFrame(() => {
+        pill.dataset.ready = 'true';
+      });
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    for (const tab of bar.querySelectorAll('[role="tab"]')) observer.observe(tab);
+    return () => {
+      observer.disconnect();
+    };
+  }, [value, shape]);
+
+  return (
+    <RadixTabs.Root
+      value={value}
+      onValueChange={(next) => {
+        const tab = tabs.find((item) => item.id === next);
+        if (tab) onChange(tab.id);
+      }}
+      activationMode={manual ? 'manual' : 'automatic'}
+      className={cn('flex min-w-0 flex-col gap-4', className)}
+    >
+      <RadixTabs.List
+        ref={list}
+        aria-label={label}
+        className={cn(
+          'relative inline-flex max-w-full items-center gap-0.5 self-start overflow-x-auto overflow-y-hidden rounded-full bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          listClassName,
+        )}
+      >
+        <span
+          ref={mark}
+          aria-hidden
+          className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line-strong bg-surface data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
+        />
+        {tabs.map((tab) => (
+          <RadixTabs.Trigger
+            key={tab.id}
+            value={tab.id}
+            className="press relative inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-fg-muted -outline-offset-2 hover:text-fg data-[state=active]:text-heading [&_svg]:size-4"
+          >
+            {tab.icon}
+            {tab.label}
+            {/* El espacio es para que el nombre y el conteo no se lean pegados */}
+            {tab.count === undefined ? null : ' '}
+            {tab.count === undefined ? null : (
+              <span className="font-normal text-fg-muted">{tab.count.toLocaleString('es-MX')}</span>
+            )}
+          </RadixTabs.Trigger>
+        ))}
+      </RadixTabs.List>
+      {tabs.map((tab) => (
+        <RadixTabs.Content
+          key={tab.id}
+          value={tab.id}
+          className={cn('min-w-0 outline-offset-4', panelClassName)}
+        >
+          {tab.panel}
+        </RadixTabs.Content>
+      ))}
+    </RadixTabs.Root>
+  );
+}

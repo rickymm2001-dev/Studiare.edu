@@ -27,7 +27,7 @@ interface ResultTableProps<T> {
   columns: readonly ResultColumn<T>[];
   /** Lo que se abre debajo de un renglón, como su formulario de edición. null si ese renglón no tiene nada abierto */
   detail?: (row: T) => ReactNode;
-  /** Una línea marina bajo el encabezado y al final, como en las láminas con pocos renglones altos */
+  /** Una línea más marcada bajo el encabezado y al final, para tablas con pocos renglones altos */
   framed?: boolean;
 }
 
@@ -53,7 +53,7 @@ export function ResultTable<T>({
   }
   return (
     <div className="overflow-x-auto">
-      <table className={cn('w-full text-sm', framed && 'border-b border-primary')}>
+      <table className={cn('w-full text-sm', framed && 'border-b border-line-strong')}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-left text-fg-muted">
@@ -76,7 +76,7 @@ export function ResultTable<T>({
                 <tr
                   className={cn(
                     'border-t border-line align-top',
-                    framed && index === 0 && 'border-primary',
+                    framed && index === 0 && 'border-line-strong',
                   )}
                 >
                   {columns.map((column) => (
@@ -109,7 +109,8 @@ export function ResultTable<T>({
   );
 }
 
-function ResultCards<T>({ caption, rows, rowKey, columns, detail }: ResultTableProps<T>) {
+/** Los mismos renglones en tarjetas, para el teléfono. También los usa DataTable */
+export function ResultCards<T>({ caption, rows, rowKey, columns, detail }: ResultTableProps<T>) {
   const title = columns.find((column) => column.title);
   const actions = columns.filter((column) => column.actions);
   const pairs = columns.filter((column) => column !== title && !column.actions);
@@ -118,7 +119,7 @@ function ResultCards<T>({ caption, rows, rowKey, columns, detail }: ResultTableP
       {rows.map((row, index) => (
         <li
           key={rowKey(row, index)}
-          className="flex flex-col gap-2 rounded-lg border border-line p-3 text-sm"
+          className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 text-sm"
         >
           {title ? <div className="font-semibold text-fg">{title.cell(row)}</div> : null}
           <dl className="m-0 flex flex-col gap-1">

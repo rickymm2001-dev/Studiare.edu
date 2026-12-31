@@ -148,10 +148,10 @@ export function CourseList({
                   onPick(status.subjectId);
                 }}
                 className={cn(
-                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-r-[1.1rem] border bg-surface py-3 pr-4 text-left hover:bg-muted',
+                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-5 py-3 text-left',
                   selected
-                    ? 'border-line-strong pl-5 shadow-[inset_7px_0_0_var(--color-primary)]'
-                    : 'border-line-strong pl-5',
+                    ? 'border-indicator bg-primary-soft'
+                    : 'border-line bg-surface hover:bg-muted',
                 )}
               >
                 <span

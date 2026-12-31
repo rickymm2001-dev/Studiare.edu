@@ -205,8 +205,10 @@ function SupportCourseList({
                   onPick(row.id);
                 }}
                 className={cn(
-                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-r-[1.1rem] border border-line-strong bg-surface py-3 pr-4 pl-5 text-left hover:bg-muted',
-                  selected && 'shadow-[inset_7px_0_0_var(--color-primary)]',
+                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-5 py-3 text-left',
+                  selected
+                    ? 'border-indicator bg-primary-soft'
+                    : 'border-line bg-surface hover:bg-muted',
                 )}
               >
                 <span

@@ -28,15 +28,15 @@ const RESEARCH_SLUG = 'investigacion';
 
 function MovedNotice({ words }: { words: SurveyWording }) {
   return (
-    <p className="m-0 flex flex-col gap-0.5 rounded-lg bg-primary px-5 py-4 text-primary-fg">
-      <strong className="text-xl">{words.noticeTitle}</strong>
+    <p className="m-0 flex flex-col gap-0.5 rounded-lg bg-primary-soft px-5 py-4 text-fg">
+      <strong className="text-xl text-heading">{words.noticeTitle}</strong>
       <span>
         {words.noticeBody}{' '}
         <a
           href={text.page.movedUrl}
           target="_blank"
           rel="noreferrer"
-          className="font-semibold text-primary-fg underline underline-offset-4"
+          className="font-semibold text-primary-ink underline underline-offset-4"
         >
           {text.page.movedLink}
         </a>
