@@ -168,10 +168,11 @@ select pg_temp.push('ana',
 select pg_temp.expect(:subidos = 8, 'E1. Un evento de deshacer mal formado tiró la subida');
 -- Otra cuenta que apunta a los repasos de Ana. El evento queda a nombre de quien lo sube
 select pg_temp.push('beto', pg_temp.undo('robo', 'a4', 4)) as listo \gset
+select pg_temp.push('caro', pg_temp.undo('robo-caro', 'a4', 4)) as listo \gset
 select pg_temp.push('ins', pg_temp.undo('robo-ins', 'a4', 4)) as listo \gset
 select pg_temp.push('adm', pg_temp.undo('robo-adm', 'a4', 4)) as listo \gset
-select pg_temp.expect((select count(*) = 3 and count(*) filter (where user_id = pg_temp.id('ana')) = 0 from public.events
-    where id in (pg_temp.eid('robo'), pg_temp.eid('robo-ins'), pg_temp.eid('robo-adm'))),
+select pg_temp.expect((select count(*) = 4 and count(*) filter (where user_id = pg_temp.id('ana')) = 0 from public.events
+    where id in (pg_temp.eid('robo'), pg_temp.eid('robo-caro'), pg_temp.eid('robo-ins'), pg_temp.eid('robo-adm'))),
   'E1. Un evento de otra cuenta quedó a nombre de Ana');
 
 -- Días 9 a 12, un repaso cada uno. El del 9 llega después de su deshacer, como pasa entre dos dispositivos. El del 10 se
@@ -186,6 +187,16 @@ select pg_temp.push('ana',
 select pg_temp.expect(:subidos = 7, 'E1. No se guardaron los eventos de los días 9 a 12');
 select pg_temp.expect((select u.seq < r.seq from public.events u, public.events r
     where u.id = pg_temp.eid('u9') and r.id = pg_temp.eid('a9')), 'E1. El deshacer del día 9 debía ir antes que su repaso');
+
+-- Los bordes del largo de undoes. El repaso del día 13 tiene un id de 64 letras, lo más que acepta la subida, y sí se
+-- deshace. El del 14 se apunta con su id y 64 letras de más, y no se quita
+select pg_temp.push('ana',
+  pg_temp.review('a13', 13) || jsonb_build_object('id', rpad(pg_temp.eid('a13'), 64, 'X')),
+  pg_temp.wire('u13', 'card_review_undone', 13, jsonb_build_object('undoes', rpad(pg_temp.eid('a13'), 64, 'X')), 2),
+  pg_temp.review('a14', 14),
+  pg_temp.wire('u14', 'card_review_undone', 14,
+    jsonb_build_object('undoes', pg_temp.eid('a14') || repeat('X', 64)), 2)) as subidos \gset
+select pg_temp.expect(:subidos = 4, 'E1. No se guardaron los eventos de los días 13 y 14');
 
 -- ===================================================================== E2. Solo se agrega
 select pg_temp.expect((select count(*) = 8 from d6_before)
@@ -252,6 +263,8 @@ select pg_temp.expect(pg_temp.day_of(:'act1', :'ana1', 9) is null, 'E5. Contó u
 select pg_temp.expect(pg_temp.day_of(:'act1', :'ana1', 10) = '[1, 0]', 'E5. Un id con otras mayúsculas quitó un repaso');
 select pg_temp.expect(pg_temp.day_of(:'act1', :'ana1', 11) is null and pg_temp.day_of(:'act1', :'ana1', 12) is null,
   'E5. Contó un repaso que se deshizo con fecha fuera de la ventana');
+select pg_temp.expect(pg_temp.day_of(:'act1', :'ana1', 13) is null, 'E5. No se deshizo un repaso con un id de 64 letras');
+select pg_temp.expect(pg_temp.day_of(:'act1', :'ana1', 14) = '[1, 0]', 'E5. Un undoes más largo que un id quitó un repaso');
 select pg_temp.expect(pg_temp.day_of(:'act1', :'beto1', 4) = '[1, 0]', 'E5. El repaso de Beto no salió');
 select pg_temp.expect(position(:'caro1' in :'act1') = 0 and position(:'ins1' in :'act1') = 0,
   'E5. Salió alguien sin permiso o del equipo');

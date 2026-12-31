@@ -89,19 +89,22 @@ begin
       and jsonb_typeof(u.payload -> 'undoes') = 'string'
       and char_length(u.payload ->> 'undoes') between 1 and 64
   ),
-  -- undone no repite filas, así que la unión no duplica. Los repasos que sí tienen pareja se quitan
+  -- El not exists va suelto en el where, con el tipo adentro, para que Postgres lo pueda resolver como anti join. Dentro de
+  -- un not (... and exists ...) sería una subconsulta por fila. Una respuesta nunca tiene pareja, así que siempre se queda
   daily as (
     select public.calibration_hash(v_run.salt, e.user_id::text) as person,
            v_run.study_day - public.calibration_study_day(e.at) as days,
            count(*) filter (where e.type = 'card_reviewed') as reviews,
            count(*) filter (where e.type = 'question_answered') as answers
     from public.events e
-    left join undone x on e.type = 'card_reviewed' and x.user_id = e.user_id and x.review_id = e.id
     where e.user_id in (select user_id from consenters)
       and e.type in ('card_reviewed', 'question_answered')
       and e.seq <= v_run.as_of_seq
       and e.at >= v_from and e.at < v_to
-      and x.user_id is null
+      and not exists (
+        select 1 from undone x
+        where e.type = 'card_reviewed' and x.user_id = e.user_id and x.review_id = e.id
+      )
     group by 1, 2
   ),
   fetched as materialized (

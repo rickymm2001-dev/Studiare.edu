@@ -58,7 +58,8 @@ end $requisitos$;
 -- ===================================================================== Ayuda interna
 -- El inicio de cada periodo de un rango que ya viene revisado por sales_window. No lee tablas ni la hora, así se puede
 -- probar con cualquier fecha. Las horas se cuentan en tiempo absoluto y los días y las semanas en la hora de esa zona, así
--- un cambio de horario no deja huecos ni periodos repetidos
+-- un cambio de horario no deja huecos ni periodos repetidos. El primer inicio es siempre p_from, el mismo instante
+-- desde donde se leen los cobros, así ninguno queda antes del primer punto
 create or replace function public.sales_detail_starts(
   p_range text, p_tz text, p_from timestamptz, p_until timestamptz
 ) returns table (bucket text, starts timestamptz[])
@@ -86,6 +87,9 @@ begin
     v_step := interval '1 month';
   end if;
   select array_agg(g at time zone p_tz order by g) into starts from generate_series(v_from, v_until, v_step) as g;
+  -- Pasar a la hora local y regresar puede dar otro instante si en esa zona la medianoche se repite por un cambio de
+  -- horario. En la Ciudad de México da el mismo
+  starts[1] := p_from;
   return next;
 end;
 $$;

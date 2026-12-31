@@ -5,9 +5,13 @@
 --   P1  permisos y forma de la función, los índices, y repetir la migración no los cambia
 --   W1  el camino feliz. Forma de la respuesta, semanas de lunes en la hora de México, alumnos distintos por semana y
 --       semanas vacías en 0
---   W2  las compras por semana. Lo devuelto, lo pendiente y lo pagado solo con créditos no cuentan
+--   W2  las órdenes por semana. Lo devuelto, lo que está en contracargo, lo pendiente y lo pagado solo con créditos no
+--       cuentan. Se cuentan órdenes, como instr_sales, y no carritos
 --   W3  cuántas semanas se piden y sus límites
 --   K1  calibrando con menos de 5 alumnos distintos. Repetir o ser del equipo no lo saca, el quinto alumno sí
+--   M1  quien solo ve la clase de muestra gratis no cuenta ni saca de calibrando. Con acceso al curso sí. Vale el acceso del
+--       momento, así que comprar después no mete lo de antes
+--   Q1  un cuestionario de la clase cuenta por sí solo, sin video ni archivo
 --   S1  con un curso pedido solo cuenta ese curso
 --   S2  la marca de clase vista no cuenta, y una clase eliminada conserva lo que ya pasó
 --   S3  si el curso cambia de instructor, el de antes deja de verlo y el nuevo lo ve
@@ -113,6 +117,15 @@ returns void language sql as $$
     values (pg_temp.id(q), pg_temp.id(u), p_staff, at_ts)
 $$;
 
+-- Un acceso dado a mano por el admin. Un alcance que no es de un curso, una unidad o una clase no lleva destino
+create or replace function pg_temp.give(u text, p_scope text, target text, from_ts timestamptz, to_ts timestamptz)
+returns void language sql as $$
+  insert into public.access_grants (user_id, scope, lesson_id, block_id, subject_id, starts_at, ends_at, source, granted_by)
+    values (pg_temp.id(u), p_scope, case when p_scope = 'lesson' then pg_temp.id(target) end,
+      case when p_scope = 'block' then pg_temp.id(target) end, case when p_scope = 'subject' then pg_temp.id(target) end,
+      from_ts, to_ts, 'manual', pg_temp.id('adm'))
+$$;
+
 -- Una orden suelta pagada. Devuelve la orden
 create or replace function pg_temp.pay(u text, p text, cents bigint, paid_ts timestamptz, tag text) returns uuid
 language plpgsql as $$
@@ -136,7 +149,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('in2'), 'wa-instructor2@x.mx', '{"alias":"WA Instructor 2"}');
 insert into auth.users (id, email, raw_user_meta_data)
   select pg_temp.id('u' || n), 'wa-alumno' || n || '@x.mx', jsonb_build_object('alias', 'WA Alumno ' || n)
-  from generate_series(1, 7) as n;
+  from generate_series(1, 9) as n;
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 
@@ -151,13 +164,15 @@ insert into public.blocks (id, subject_id, slug, title, status, position) values
   (pg_temp.id('B9'), pg_temp.id('S9'), 'wa-b9', 'WA Unidad nueve', 'published', 1);
 insert into public.lessons (id, block_id, title, status, position, is_free_sample) values
   (pg_temp.id('L1'), pg_temp.id('B1'), 'WA Clase uno', 'published', 1, false),
+  (pg_temp.id('LM'), pg_temp.id('B1'), 'WA Clase de muestra', 'published', 2, true),
   (pg_temp.id('L5'), pg_temp.id('B5'), 'WA Clase cinco', 'published', 1, false),
   (pg_temp.id('L9'), pg_temp.id('B9'), 'WA Clase nueve', 'published', 1, false);
--- Un cuestionario de la clase, uno de la unidad y uno de todo el curso
+-- Un cuestionario de la clase, uno de la unidad, uno de todo el curso y uno de la clase de muestra
 insert into public.quizzes (id, lesson_id, block_id, subject_id, title, status, time_limit_seconds, position) values
   (pg_temp.id('Q1'), pg_temp.id('L1'), null, null, 'WA Quiz de la clase', 'published', null, 1),
   (pg_temp.id('Q2'), null, pg_temp.id('B1'), null, 'WA Quiz de la unidad', 'published', null, 1),
-  (pg_temp.id('Q3'), null, null, pg_temp.id('S1'), 'WA Quiz del curso', 'published', null, 1);
+  (pg_temp.id('Q3'), null, null, pg_temp.id('S1'), 'WA Quiz del curso', 'published', null, 1),
+  (pg_temp.id('QM'), pg_temp.id('LM'), null, null, 'WA Quiz de la muestra', 'published', null, 1);
 insert into public.products (id, kind, lesson_id, block_id, subject_id, plan, access_months, visible) values
   (pg_temp.id('PL1'), 'lesson', pg_temp.id('L1'), null, null, null, 12, true),
   (pg_temp.id('PB1'), 'block', null, pg_temp.id('B1'), null, null, 12, true),
@@ -190,26 +205,43 @@ select pg_temp.play('u1', 'L1', pg_temp.ts(13));
 select pg_temp.play('u7', 'L1', pg_temp.ts(14, interval '6 days 23 hours 59 minutes 59 seconds'));
 
 -- Compras. u1 la clase esta semana. u2 la unidad el domingo pasado a las 23:30 y u3 el otro curso también la semana pasada.
--- u4 compró la clase hace 2 semanas y se le devolvió. u7 dejó una sin pagar. u5 le compró a in2 esta semana
+-- u4 compró la clase hace 2 semanas y se le devolvió. u5 compró la unidad hace 4 y acabó en contracargo. u7 dejó una sin
+-- pagar. u5 le compró a in2 esta semana. La actividad de u4 y u5 es de cuando su acceso seguía vigente, así que cuenta
 create temp table wa_t (k text primary key, o uuid) on commit drop;
 insert into wa_t select 'l1', pg_temp.pay('u1', 'PL1', 10000, pg_temp.ts(0), 'l1');
 insert into wa_t select 'b1', pg_temp.pay('u2', 'PB1', 20000, pg_temp.ts(1, interval '6 days 23 hours 30 minutes'), 'b1');
 insert into wa_t select 's5', pg_temp.pay('u3', 'PS5', 30000, pg_temp.ts(1, interval '3 days'), 's5');
 insert into wa_t select 'l1r', pg_temp.pay('u4', 'PL1', 10000, pg_temp.ts(2, interval '1 day'), 'l1r');
+insert into wa_t select 'b1c', pg_temp.pay('u5', 'PB1', 20000, pg_temp.ts(4, interval '1 day'), 'b1c');
 insert into wa_t select 'l9', pg_temp.pay('u5', 'PL9', 10000, pg_temp.ts(0), 'l9');
 select public.reverse_course_order((select o from wa_t where k = 'l1r'), 'refund', 'evt_wa_refund', '{"id":"evt_wa_refund"}');
+select public.reverse_course_order((select o from wa_t where k = 'b1c'), 'chargeback', 'evt_wa_cb', '{"id":"evt_wa_cb"}');
 select public.open_course_order(pg_temp.id('u7'), pg_temp.id('PL1'), 'card');
 select pg_temp.expect(
   (select o.status = 'refunded' from public.orders o join wa_t t on t.o = o.id where t.k = 'l1r')
+  and (select o.status = 'disputed' from public.orders o join wa_t t on t.o = o.id where t.k = 'b1c')
   and exists (select 1 from public.orders where user_id = pg_temp.id('u7') and status = 'pending'),
-  'Preparación. Debía haber una orden devuelta y una pendiente');
+  'Preparación. Debía haber una orden devuelta, una en contracargo y una pendiente');
+-- Los accesos que no salen de esas compras. El de u1 a la clase ya venció, u6 entra a todos los cursos y u7 al curso S1
+select pg_temp.give('u1', 'lesson', 'L1', pg_temp.ts(20), pg_temp.ts(12));
+select pg_temp.give('u6', 'all_courses', null, pg_temp.ts(20), now() + interval '90 days');
+select pg_temp.give('u7', 'subject', 'S1', pg_temp.ts(20), now() + interval '90 days');
 
 create temp table wa_before on commit drop as
   select (select count(*) from public.lesson_playback_log) as plays, (select count(*) from public.lesson_file_log) as files,
     (select count(*) from public.quiz_attempts) as attempts, (select count(*) from public.orders) as orders;
 
 -- ===================================================================== P1. Permisos, forma y repetir la migración
+create temp table wa_shape on commit drop as
+  select (select p.proacl::text from pg_proc p where p.oid = to_regprocedure('public.instr_weekly_activity(uuid, integer)')) as acl,
+    to_regclass('public.lesson_playback_log_lesson_time')::oid as plays_index,
+    to_regclass('public.lesson_file_log_lesson_time')::oid as files_index;
 \ir ../migrations/20270215000002_instructor_activity.sql
+select pg_temp.expect(
+  acl = (select p.proacl::text from pg_proc p where p.oid = to_regprocedure('public.instr_weekly_activity(uuid, integer)'))
+  and plays_index = to_regclass('public.lesson_playback_log_lesson_time')::oid
+  and files_index = to_regclass('public.lesson_file_log_lesson_time')::oid,
+  'P1. Repetir la migración cambió los permisos o los índices') from wa_shape;
 do $$
 declare
   f constant text := 'public.instr_weekly_activity(uuid, integer)';
@@ -261,11 +293,12 @@ select pg_temp.expect(pg_temp.serie(r, 'active') = '3,2,0,1,0,0,0,0,0,0,0,0,0,1'
 -- Ningún alumno ni nada con qué encontrarlo
 select pg_temp.expect(
   r::text !~ ('WA |@x|user|alias|email|name|mxn|' || (select string_agg(pg_temp.id('u' || n)::text, '|')
-    from generate_series(1, 7) n)),
+    from generate_series(1, 9) n)),
   'W1. La respuesta trae datos de un alumno o montos') from wa_r;
 
--- ===================================================================== W2. Compras por semana
--- Esta semana la clase. La pasada la unidad y el otro curso. La devuelta, la pendiente y la de in2 no salen
+-- ===================================================================== W2. Órdenes por semana
+-- Esta semana la clase. La pasada la unidad y el otro curso. La devuelta de hace 2, la del contracargo de hace 4, la
+-- pendiente y la de in2 no salen
 select pg_temp.expect(pg_temp.serie(r, 'orders') = '1,2,0,0,0,0,0,0,0,0,0,0,0,0',
   'W2. Las compras no son las esperadas, ' || pg_temp.serie(r, 'orders')) from wa_r;
 -- El mismo total que Mis ventas
@@ -273,6 +306,23 @@ select pg_temp.expect(
   (select sum((e ->> 'orders')::integer) from wa_r, jsonb_array_elements(r -> 'weeks') e)
     = (select count(*) from public.instr_sales()),
   'W2. El total de compras debía coincidir con instr_sales');
+rollback to savepoint s;
+-- Dos productos del mismo alumno y del mismo carrito son dos órdenes, como en instr_sales. Se escriben sin disparadores ni
+-- llaves porque son solo para esta lectura
+savepoint s;
+set local session_replication_role = replica;
+insert into public.orders (user_id, product_id, price_id, list_price_mxn, credits_applied_mxn, charged_mxn, status, paid_at,
+    checkout_id)
+  select pg_temp.id('u6'), pp.product_id, pp.id, pp.amount_mxn, 0, pp.amount_mxn, 'paid', pg_temp.ts(0), pg_temp.id('carrito')
+  from public.product_prices pp where pp.product_id in (pg_temp.id('PL1'), pg_temp.id('PS5'));
+set local session_replication_role = origin;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  (pg_temp.week(r, 0) ->> 'orders')::integer = 3
+  and (select sum((e ->> 'orders')::integer) from jsonb_array_elements(r -> 'weeks') e)
+    = (select count(*) from public.instr_sales()),
+  'W2. Un carrito con dos productos debía contar dos órdenes, igual que instr_sales, ' || r::text)
+  from (select public.instr_weekly_activity() as r) x;
 rollback to savepoint s;
 -- Una compra pagada solo con créditos, en 0, no cuenta. Se escribe sin disparadores ni llaves porque es solo para esta lectura
 savepoint s;
@@ -320,6 +370,7 @@ select pg_temp.expect(
 rollback to savepoint s;
 -- Cuatro alumnos, uno en muchas semanas, y el equipo. Sigue calibrando. Con el quinto deja de calibrar
 savepoint s;
+select pg_temp.give('u' || n, 'subject', 'S9', pg_temp.ts(3), now() + interval '90 days') from generate_series(1, 4) as n;
 select pg_temp.play('u6', 'L9', pg_temp.ts(w)) from generate_series(1, 8) as w;
 select pg_temp.play('u' || n, 'L9', pg_temp.ts(1)) from generate_series(1, 3) as n;
 select pg_temp.play('in2', 'L9', pg_temp.ts(1), true);
@@ -336,6 +387,47 @@ select pg_temp.expect(r -> 'calibrating' = 'false'::jsonb
   from (select public.instr_weekly_activity() as r) x;
 rollback to savepoint s;
 
+-- ===================================================================== M1. La clase de muestra
+-- u8 no tiene ningún acceso y u9 solo tiene herramientas. u3 es alumno del otro curso de in1. Ninguno es alumno de S1, así
+-- que ni su video, ni su archivo, ni su cuestionario de la muestra cuentan
+savepoint s;
+select pg_temp.give('u9', 'tools', null, pg_temp.ts(20), now() + interval '90 days');
+select pg_temp.play(u, 'LM', pg_temp.ts(2)) from unnest(array['u3', 'u8', 'u9']) as u;
+select pg_temp.file('u8', 'LM', pg_temp.ts(2));
+select pg_temp.attempt('u8', 'QM', pg_temp.ts(2));
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.serie(r, 'active') = '3,2,0,1,0,0,0,0,0,0,0,0,0,1',
+  'M1. Quien solo vio la clase de muestra contó como alumno activo, ' || r::text)
+  from (select public.instr_weekly_activity() as r) x;
+reset role;
+-- u7 tiene el curso y abre la muestra, y sí cuenta. u8 recibe el curso la semana pasada. Cuenta desde entonces y lo de antes
+-- sigue sin contar
+select pg_temp.play('u7', 'LM', pg_temp.ts(5));
+select pg_temp.give('u8', 'subject', 'S1', pg_temp.ts(1), now() + interval '90 days');
+select pg_temp.play('u8', 'LM', pg_temp.ts(1, interval '1 day'));
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.serie(r, 'active') = '3,3,0,1,0,1,0,0,0,0,0,0,0,1',
+  'M1. Con acceso al curso la muestra debía contar, y solo desde que lo tiene, ' || r::text)
+  from (select public.instr_weekly_activity() as r) x;
+rollback to savepoint s;
+-- Cuatro cuentas sin acceso al curso de in2, más su único alumno, son cinco personas y sigue calibrando
+savepoint s;
+select pg_temp.play('u' || n, 'L9', pg_temp.ts(1)) from generate_series(1, 4) as n;
+select pg_temp.as_user('in2');
+select pg_temp.expect(public.instr_weekly_activity() -> 'calibrating' = 'true'::jsonb,
+  'M1. Quien no tiene acceso al curso sacó la gráfica de calibrando');
+rollback to savepoint s;
+
+-- ===================================================================== Q1. El cuestionario de la clase solo
+-- u7 no abre video ni baja archivo hace 5 semanas. Lo único que hay es su cuestionario
+savepoint s;
+select pg_temp.attempt('u7', 'Q1', pg_temp.ts(5));
+select pg_temp.as_user('in1');
+select pg_temp.expect(pg_temp.serie(r, 'active') = '3,2,0,1,0,1,0,0,0,0,0,0,0,1',
+  'Q1. El cuestionario de la clase debía contar por sí solo, ' || r::text)
+  from (select public.instr_weekly_activity() as r) x;
+rollback to savepoint s;
+
 -- ===================================================================== S1. Un solo curso
 -- S1 tiene cuatro alumnos (u1, u2, u4 y u5), así que calibra, y dos compras. S5 no se le suma
 savepoint s;
@@ -344,7 +436,11 @@ select pg_temp.expect(
   r -> 'calibrating' = 'true'::jsonb and pg_temp.serie(r, 'orders') = '1,1,0,0,0,0,0,0,0,0,0,0,0,0',
   'S1. El curso pedido debía calibrar y dar solo sus compras, ' || r::text)
   from (select public.instr_weekly_activity(pg_temp.id('S1')) as r) x;
+-- El curso y el número de semanas se pueden pedir juntos
+select pg_temp.expect(pg_temp.serie(public.instr_weekly_activity(pg_temp.id('S1'), 2), 'orders') = '1,1',
+  'S1. Con curso y dos semanas debían salir las dos semanas de ese curso');
 reset role;
+select pg_temp.give('u3', 'subject', 'S1', pg_temp.ts(3), now() + interval '90 days');
 select pg_temp.play('u3', 'L1', pg_temp.ts(2));
 select pg_temp.as_user('in1');
 select pg_temp.expect(pg_temp.serie(r, 'active') = '2,2,1,0,0,0,0,0,0,0,0,0,0,1',
@@ -422,6 +518,11 @@ select pg_temp.expect(
   and pg_temp.serie(b, 'orders') = '1,1,0,0,0,0,0,0,0,0,0,0,0,0',
   'D1. El admin debía ver las de un curso cuando lo pide y ninguna a su nombre')
   from (select public.instr_weekly_activity() as a, public.instr_weekly_activity(pg_temp.id('S1')) as b) x;
+-- Un curso que no existe no le da error al admin, igual que en instr_quiz_results. Contesta en ceros y calibrando
+select pg_temp.expect(
+  r -> 'calibrating' = 'true'::jsonb and pg_temp.serie(r, 'orders') = '0,0,0,0,0,0,0,0,0,0,0,0,0,0',
+  'D1. Un curso que no existe debía salir en ceros y calibrando, ' || r::text)
+  from (select public.instr_weekly_activity(pg_temp.id('nada')) as r) x;
 rollback to savepoint s;
 
 -- ===================================================================== Z1. Nada se escribió

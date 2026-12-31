@@ -2,9 +2,10 @@
 -- que las demás, con usuarios y catálogo propios (prefijo c9) y dentro de una sola transacción que se deshace al final. Los
 -- montos son datos de prueba de esta transacción, no precios reales. Va antes de access_devices_test.sql. Prueba
 --   SD1  permisos por rol, la ayuda interna cerrada y rangos que no existen
---   SD2  en qué periodos se parte cada rango, con fechas fijas y con un cambio de horario
+--   SD2  en qué periodos se parte cada rango, con fechas fijas y con los dos cambios de horario
 --   SD3  la forma de la respuesta de cada rango, sin huecos y en la hora de la plataforma
---   SD4  ingresos, ventas y alumnos. Órdenes sueltas, carrito, planes, devolución, el borde de un periodo y el rango anterior
+--   SD4  ingresos, ventas y alumnos. Órdenes sueltas, carrito, planes, devolución, disputa, contracargo, lo cubierto entero
+--        con créditos, el borde de una hora, de un día y de una semana, y el rango anterior
 --   SD5  que el dinero sea el mismo que en admin_sales_series y que esa función siga igual para la página de antes
 --   SD6  que la migración se pueda repetir
 \set ON_ERROR_STOP on
@@ -16,6 +17,7 @@ declare
     "in2": "c9000000-0000-0000-0000-0000000000b2", "pro": "c9000000-0000-0000-0000-0000000000b3",
     "u1": "c9000000-0000-0000-0000-0000000000c1", "u2": "c9000000-0000-0000-0000-0000000000c2",
     "u3": "c9000000-0000-0000-0000-0000000000c3", "u4": "c9000000-0000-0000-0000-0000000000c4",
+    "u5": "c9000000-0000-0000-0000-0000000000c5", "u6": "c9000000-0000-0000-0000-0000000000c6",
     "S1": "c9100000-0000-0000-0000-000000000001", "S2": "c9100000-0000-0000-0000-000000000002",
     "S3": "c9100000-0000-0000-0000-000000000003",
     "B1": "c9200000-0000-0000-0000-000000000001", "B2": "c9200000-0000-0000-0000-000000000002",
@@ -131,7 +133,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.id('u1'), 'c9-alumno1@x.mx', '{"alias":"C9 Alumno 1"}'),
   (pg_temp.id('u2'), 'c9-alumno2@x.mx', '{"alias":"C9 Alumno 2"}'),
   (pg_temp.id('u3'), 'c9-alumno3@x.mx', '{"alias":"C9 Alumno 3"}'),
-  (pg_temp.id('u4'), 'c9-alumno4@x.mx', '{"alias":"C9 Alumno 4"}');
+  (pg_temp.id('u4'), 'c9-alumno4@x.mx', '{"alias":"C9 Alumno 4"}'),
+  (pg_temp.id('u5'), 'c9-alumno5@x.mx', '{"alias":"C9 Alumno 5"}'),
+  (pg_temp.id('u6'), 'c9-alumno6@x.mx', '{"alias":"C9 Alumno 6"}');
 update public.user_roles set role = 'admin' where user_id = pg_temp.id('adm');
 update public.user_roles set role = 'instructor' where user_id in (pg_temp.id('in1'), pg_temp.id('in2'));
 insert into public.promoters (user_id, direct_pct, second_pct) values (pg_temp.id('pro'), 20, 10);
@@ -243,7 +247,30 @@ begin
   -- El 30 de octubre de 2022 se atrasó el reloj, así que ese día tuvo 25 horas. Cuatro días, una hora de más y once horas
   select * into d from public.sales_detail_starts('5D', v_tz, '2022-10-28 00:00-05', '2022-11-01 10:30-06');
   perform pg_temp.expect(d.bucket = 'hour' and cardinality(d.starts) = 108
-    and (select count(distinct s) = 108 from unnest(d.starts) s), 'SD2. El cambio de horario dejó un hueco o una repetida');
+    and d.starts[1] = '2022-10-28 00:00-05'::timestamptz and d.starts[108] = '2022-11-01 10:00-06'::timestamptz,
+    'SD2. El rango del 30 de octubre no empieza o no termina donde debe');
+  perform pg_temp.expect((select bool_and(d.starts[i + 1] - d.starts[i] = interval '1 hour')
+    from generate_series(1, 107) i), 'SD2. Al atrasar el reloj quedó un hueco o una hora encimada');
+  -- La una de la mañana pasó dos veces y cada una es su propio punto
+  perform pg_temp.expect((select count(*) = 2 from unnest(d.starts) s where s at time zone v_tz = '2022-10-30 01:00'),
+    'SD2. La hora que se repitió debía tener dos puntos');
+  -- El 3 de abril de 2022 se adelantó, así que ese día tuvo 23 horas y no hubo dos de la mañana
+  select * into d from public.sales_detail_starts('5D', v_tz, '2022-04-01 00:00-06', '2022-04-05 10:30-05');
+  perform pg_temp.expect(d.bucket = 'hour' and cardinality(d.starts) = 106
+    and d.starts[1] = '2022-04-01 00:00-06'::timestamptz and d.starts[106] = '2022-04-05 10:00-05'::timestamptz
+    and (select bool_and(d.starts[i + 1] - d.starts[i] = interval '1 hour') from generate_series(1, 105) i)
+    and not exists (select 1 from unnest(d.starts) s where s at time zone v_tz = '2022-04-03 02:00'),
+    'SD2. Al adelantar el reloj quedó un hueco o una hora que no existió');
+  -- Por día, el del cambio dura 25 horas y el siguiente vuelve a empezar a medianoche
+  select * into d from public.sales_detail_starts('1M', v_tz, '2022-10-28 00:00-05', '2022-11-01 10:30-06');
+  perform pg_temp.expect(d.bucket = 'day' and d.starts = array['2022-10-28 00:00-05', '2022-10-29 00:00-05',
+    '2022-10-30 00:00-05', '2022-10-31 00:00-06', '2022-11-01 00:00-06']::timestamptz[],
+    'SD2. Los días alrededor del cambio de horario no empiezan a medianoche');
+  -- En La Habana el reloj se atrasa a la medianoche, así que el 1 de noviembre de 2026 tuvo dos. El primer punto tiene
+  -- que ser el inicio que se pidió y no la segunda, o los cobros de esa hora saldrían de la gráfica
+  select * into d from public.sales_detail_starts('1M', 'America/Havana', '2026-11-01 00:00-04', '2026-11-04 10:30-05');
+  perform pg_temp.expect(d.starts = array['2026-11-01 00:00-04', '2026-11-02 00:00-05', '2026-11-03 00:00-05',
+    '2026-11-04 00:00-05']::timestamptz[], 'SD2. El primer punto debía ser el inicio del rango');
 end $$;
 
 -- ===================================================================== SD3. La forma de cada rango
@@ -357,6 +384,91 @@ select pg_temp.expect(pg_temp.totals(pg_temp.detail('5D')) = '800 7 4 / 300 1 1'
   'SD4. La venta de hace siete días no cayó en su rango. ' || pg_temp.totals(pg_temp.detail('5D')) || ', '
     || pg_temp.totals(pg_temp.detail('1D')) || ', ' || pg_temp.totals(pg_temp.detail('1M')));
 
+-- Lo que se cubrió entero con créditos no es una venta y quien lo compró no cuenta como alumno. El lote de créditos se
+-- pone directo en el libro. Su orden no existe, y el libro no tiene llave foránea para que eso se pueda
+insert into public.platform_settings (key, value) values
+  ('feature_flags', '{"referralRewards": true}'),
+  ('credits', '{"percent": 10, "availableAfterDays": 7, "expiresMonths": 12, "maxSharePercent": 100}'),
+  ('course_cart', '{"maxItems": 10, "minChargeMxn": 10, "minLineMxn": 1}')
+  on conflict (key) do update set value = case when excluded.key = 'feature_flags'
+    then public.platform_settings.value || excluded.value else excluded.value end;
+insert into public.credit_ledger (kind, user_id, order_id, amount_mxn, pct, base_mxn, available_at, expires_at)
+  values ('earn', pg_temp.id('u5'), gen_random_uuid(), 100, 10, 1000, now() - interval '1 day', now() + interval '1 year');
+do $$
+declare
+  v_before jsonb := pg_temp.detail('1M');
+  c jsonb;
+  v_after jsonb;
+begin
+  c := public.open_course_checkout(pg_temp.id('u5'), array[pg_temp.id('PL1')], 'card', null, 0, true);
+  perform pg_temp.expect(c ->> 'status' = 'paid', 'SD4. La compra con créditos debía quedar pagada. ' || c::text);
+  -- Se paga con la hora de la transacción, que es donde termina el rango. Se pasa a un segundo antes para que quede
+  -- adentro, o no se estaría probando nada
+  perform set_config('session_replication_role', 'replica', true);
+  update public.orders set paid_at = now() - interval '1 second' where checkout_id = (c ->> 'checkout_id')::uuid;
+  perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.expect((select count(*) = 1 and bool_and(o.status = 'paid' and o.charged_mxn = 0
+      and o.credits_applied_mxn = 100 and o.paid_at = now() - interval '1 second')
+    from public.orders o where o.checkout_id = (c ->> 'checkout_id')::uuid),
+    'SD4. La orden con créditos debía quedar pagada en cero y dentro del rango');
+  v_after := pg_temp.detail('1M');
+  perform pg_temp.expect(v_after = v_before and pg_temp.totals(v_after) = '1100 8 4 / 0 0 0',
+    'SD4. Una compra cubierta entera con créditos no debía contar. ' || pg_temp.totals(v_after));
+end $$;
+
+-- Una disputa abierta no cambia nada. Perdida quita el ingreso, y la venta y el alumno siguen contando
+select public.record_course_dispute((select o from t where k = 's3'), 'dp_c9_1', 'opened', 'pi_c9_s3', '{"status":"needs_response"}');
+select pg_temp.expect((select status = 'disputed' from public.orders where id = (select o from t where k = 's3'))
+  and pg_temp.totals(s) = '1100 8 4 / 0 0 0', 'SD4. Una disputa abierta no es una pérdida. ' || pg_temp.totals(s))
+  from (select pg_temp.detail('1M') as s) x;
+select public.reverse_course_order((select o from t where k = 's3'), 'chargeback', 'evt_c9_lost', '{"id":"evt_c9_lost"}');
+select pg_temp.expect(pg_temp.totals(s) = '1050 8 4 / 0 0 0',
+  'SD4. Un contracargo debía restar el ingreso sin borrar la venta. ' || pg_temp.totals(s))
+  from (select pg_temp.detail('1M') as s) x;
+
+-- Quien compró cursos y además paga un plan es un solo alumno
+insert into public.course_subscriptions (user_id, product_id, plan, stripe_subscription_id, status)
+  select pg_temp.id('u1'), p.id, p.plan, 'sub_c9alumno1', 'active' from public.products p where p.kind = 'plan' limit 1;
+insert into public.course_subscription_invoices (invoice_id, stripe_subscription_id, amount_cents, currency, period_end, paid_at)
+  values ('in_c9dos', 'sub_c9alumno1', 20000, 'mxn', now() + interval '1 month', now() - interval '1 second');
+select pg_temp.expect(pg_temp.totals(s) = '1250 9 4 / 0 0 0',
+  'SD4. Un curso y un plan de la misma cuenta debían ser un alumno. ' || pg_temp.totals(s))
+  from (select pg_temp.detail('1M') as s) x;
+
+-- El borde de un día y el de una semana, en la hora de México. Lo pagado justo a la medianoche cae en el periodo que empieza
+-- y lo de un segundo antes en el que termina. Con la medianoche de otra zona las dos ventas caerían juntas. Las fechas
+-- quedan lejos de las otras ventas, que son de hoy, de hace tres días y de hace siete
+do $$
+declare
+  v_tz constant text := 'America/Mexico_City';
+  v_today timestamp := date_trunc('day', now() at time zone v_tz);
+  -- 5A empieza el primer día del mes de hace 59 meses y se parte cada siete días desde ahí
+  v_first timestamp := date_trunc('month', v_today) - interval '59 months';
+  v_day timestamptz := (v_today - interval '5 days') at time zone v_tz;
+  v_week timestamptz := (v_first + make_interval(days => 7 * ((v_today::date - v_first::date) / 7 - 3))) at time zone v_tz;
+  r text;
+  s jsonb;
+begin
+  insert into t values ('day', pg_temp.pay('u6', 'PB2', 30000, v_day, 'day')),
+    ('day_before', pg_temp.pay('u6', 'PS3', 5000, v_day - interval '1 second', 'day_before')),
+    ('week', pg_temp.pay('u5', 'PB2', 30000, v_week, 'week')),
+    ('week_before', pg_temp.pay('u5', 'PS3', 5000, v_week - interval '1 second', 'week_before'));
+  foreach r in array array['1M', '6M', '1A'] loop
+    s := pg_temp.detail(r);
+    perform pg_temp.expect(s ->> 'bucket' = 'day' and pg_temp.point(s, v_day) = '300 1 1'
+      and pg_temp.point(s, v_day - interval '1 second') = '50 1 1',
+      format('SD4. En %s una venta no cayó en su día. %s y %s', r, pg_temp.point(s, v_day),
+        pg_temp.point(s, v_day - interval '1 second')));
+  end loop;
+  s := pg_temp.detail('5A');
+  perform pg_temp.expect(s ->> 'bucket' = 'week' and pg_temp.point(s, v_week) = '300 1 1'
+    and pg_temp.point(s, v_week - interval '1 second') = '50 1 1',
+    format('SD4. Una venta no cayó en su semana. %s y %s', pg_temp.point(s, v_week),
+      pg_temp.point(s, v_week - interval '1 second')));
+  perform pg_temp.expect(pg_temp.totals(s) = '1950 13 6 / 0 0 0',
+    'SD4. Las cuatro ventas de los bordes debían sumar. ' || pg_temp.totals(s));
+end $$;
+
 -- ===================================================================== SD5. El mismo dinero que la gráfica de siempre
 do $$
 declare
@@ -384,7 +496,7 @@ end $$;
 -- Con historia de hace dos años MAX va por semana, y con siete por mes. El dinero sigue siendo el mismo
 savepoint history;
 insert into t select 'older', pg_temp.pay('u2', 'PS3', 5000, now() - interval '2 years', 'older');
-select pg_temp.expect(s ->> 'bucket' = 'week' and pg_temp.totals(s) = '1150 9 4 / nada'
+select pg_temp.expect(s ->> 'bucket' = 'week' and pg_temp.totals(s) = '2000 14 6 / nada'
   and pg_temp.point(s, now() - interval '2 years') = '50 1 1' and s -> 'total_mxn' = pg_temp.series('MAX') -> 'total_mxn',
   'SD5. Con dos años de historia MAX debía ir por semana. ' || pg_temp.totals(s)) from (select pg_temp.detail('MAX') as s) x;
 rollback to savepoint history;

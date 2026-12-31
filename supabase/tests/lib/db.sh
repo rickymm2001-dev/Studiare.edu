@@ -244,16 +244,16 @@ pg_migrate() {
   psql_run -f "$here/../manual/ejecutar-en-sql-editor.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
   psql_run -f "$here/../manual/ia-b12.sql"
-    # Las diecisiete del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y \
-    # Las migraciones del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y; do
+  # Las migraciones del cierre van al final de todo, en el orden en que se aplican en el proyecto real (deploy/a2.json y
   # docs/DESPLIEGUE.md). Van por su número, menos 20270203000005, que va después de 20270206000001. Van después de los
   # archivos manuales porque ejecutar-en-sql-editor.sql trae report_client_error en su versión anterior y la regresaría.
   # scripts/deploy/coverage.test.ts revisa que esta lista y la de a2 sean iguales
   # Tres de las 20270215 tienen que ir después de lo que ya se repitió arriba. 20270215000001_calendar_dates después de
-  # 20270205000001, que regresa my_student_dates, save_student_date y student_dates_shown a su versión anterior.
-  # 20270215000003_instructor_subject_video después de 20261224000001 y 20270118000003, que regresan instr_get_subject sin
-  # has_video. 20270215000006_review_events_v2 después de 20261028000002, que regresa calibration_activity a la versión que
-  # cuenta los repasos deshechos
+  # 20270205000001, que regresa my_student_dates, save_student_date, student_dates_shown y la política
+  # student_dates_select_own a su versión anterior. 20270215000003_instructor_subject_video después de 20261224000001 y
+  # 20270118000003, que regresan instr_get_subject sin has_video, video_pending ni file_count.
+  # 20270215000006_review_events_v2 después de 20261028000002, que regresa calibration_activity a la versión que cuenta
+  # los repasos deshechos
   for name in \
     20270201000001_replace_pending_checkout \
     20270202000001_video_swap_when_ready \

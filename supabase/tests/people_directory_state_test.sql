@@ -4,7 +4,7 @@
 -- Prueba
 --   E1  forma y permisos, y quién puede usarla
 --   E2  el estado. La suspensión vigente gana, sin contraseña sigue la regla de la migración y lo demás es activa
---   E3  los cursos por su nombre, los que imparte, todos los cursos y el tope de la lista
+--   E3  los cursos por su nombre, los que imparte, todos los cursos y el tope de las dos listas
 --   E4  los filtros de rol, estado y materia, solos y combinados, con la búsqueda, el total y las páginas
 --   E5  lo que comparte con admin_list_people sale igual, y sin contraseña es la misma lista de la apertura
 --   E6  los valores que no existen se rechazan
@@ -136,9 +136,13 @@ insert into public.subjects (id, slug, title, instructor_id, status, position) v
   (pg_temp.id('SR'), 'pe5-materia-r', 'PE5 Materia eliminada', pg_temp.id('in2'), 'hidden', 3);
 insert into public.course_removals (subject_id, subject_title, status_before, reason, removed_by) values
   (pg_temp.id('SR'), 'PE5 Materia eliminada', 'published', 'Prueba de curso eliminado', pg_temp.id('adm'));
--- Doce más, para pasar el tope de la lista
-insert into public.subjects (slug, title, status, position)
-  select 'pe5-extra-' || n, 'PE5 Extra ' || n, 'published', 900 + n from generate_series(1, 12) n;
+-- Doce más, para pasar el tope de course_list. La primera la imparte el admin
+insert into public.subjects (slug, title, instructor_id, status, position)
+  select 'pe5-extra-' || n, 'PE5 Extra ' || n, case when n = 1 then pg_temp.id('adm') end, 'published', 900 + n
+  from generate_series(1, 12) n;
+-- Trece en borrador de in2, para pasar el tope de teaches sin mover lo que ven los alumnos
+insert into public.subjects (slug, title, instructor_id, status, position)
+  select 'pe5-borrador-' || n, 'PE5 Borrador ' || n, pg_temp.id('in2'), 'draft', 950 + n from generate_series(1, 13) n;
 insert into public.blocks (id, subject_id, slug, title, status, position) values
   (pg_temp.id('BA'), pg_temp.id('SA'), 'pe5-bloque-a', 'PE5 Bloque A', 'published', 0),
   (pg_temp.id('BA2'), pg_temp.id('SA'), 'pe5-bloque-a2', 'PE5 Bloque A dos', 'published', 1),
@@ -164,7 +168,7 @@ insert into public.access_grants (user_id, scope, lesson_id, block_id, subject_i
   (pg_temp.id('s5'), 'subject', null, null, pg_temp.id('SB'), now() - interval '1 day', now() + interval '30 days', 'migration', null, null, null),
   (pg_temp.id('s6'), 'subject', null, null, pg_temp.id('SR'), now() - interval '1 day', now() + interval '30 days', 'manual', pg_temp.id('adm'), null, null),
   (pg_temp.id('s7'), 'subject', null, null, pg_temp.id('SB'), now() - interval '9 days', now() - interval '1 day', 'migration', null, null, null);
--- Solo s4 ya creó su contraseña. Los demás no tienen, como quien entra con Google
+-- Solo s4 ya creó su contraseña. s3 y s5 la tienen en cadena vacía y los demás en NULL, que también es no tener
 update auth.users set encrypted_password = '' where id in (pg_temp.id('s3'), pg_temp.id('s5'));
 update auth.users set encrypted_password = '$2a$10$hashdepruebape5' where id = pg_temp.id('s4');
 -- s5 está suspendida. A s6 ya se la levantaron
@@ -205,15 +209,21 @@ select pg_temp.as_user('adm');
 select pg_temp.expect(
   pg_temp.person('s3') ->> 'state' = 'no_password' and pg_temp.person('s4') ->> 'state' = 'active',
   'E2. Sin contraseña debía ser s3 y no s4, que ya la creó');
+-- La contraseña en NULL cuenta igual que la cadena vacía. s3 se queda así, y E4 y E5 lo vuelven a revisar
+reset role;
+update auth.users set encrypted_password = null where id = pg_temp.id('s3');
+select pg_temp.as_user('adm');
+select pg_temp.expect(pg_temp.person('s3') ->> 'state' = 'no_password',
+  'E2. Con la contraseña en NULL y acceso vigente de la migración debía salir sin contraseña');
 select pg_temp.expect(pg_temp.person('s5') ->> 'state' = 'suspended',
   'E2. La suspensión vigente debía ganar sobre la contraseña que falta');
 select pg_temp.expect(pg_temp.person('s6') ->> 'state' = 'active', 'E2. Una suspensión levantada no cuenta');
 select pg_temp.expect(pg_temp.person('s7') ->> 'state' = 'active' and pg_temp.person('s1') ->> 'state' = 'active',
-  'E2. Sin acceso vigente de la migración no es una contraseña que falte');
+  'E2. Sin acceso vigente de la migración, y con la contraseña en NULL, no es una contraseña que falte');
 select pg_temp.expect(
   (select array_agg(k order by k) from jsonb_object_keys(pg_temp.person('s4')) k) = array['alias', 'all_courses',
-    'course_list', 'courses', 'created_at', 'email', 'full_name', 'promoter', 'role', 'state', 'teaches', 'total',
-    'university', 'user_id']
+    'course_list', 'courses', 'created_at', 'email', 'full_name', 'promoter', 'role', 'state', 'teaches',
+    'teaches_total', 'total', 'university', 'user_id']
   and pg_temp.person('s4')::text not like '%hashdepruebape5%',
   'E2. El renglón trae una columna de más o algo de la contraseña');
 reset role;
@@ -226,7 +236,8 @@ select pg_temp.expect(
   and pg_temp.person('s1') -> 'course_list' -> 0
     = jsonb_build_object('id', pg_temp.id('SA'), 'slug', 'pe5-materia-a', 'title', 'PE5 Materia A')
   and pg_temp.person('s1') -> 'all_courses' = 'false'::jsonb
-  and pg_temp.person('s1') -> 'teaches' = '[]'::jsonb,
+  and pg_temp.person('s1') -> 'teaches' = '[]'::jsonb
+  and pg_temp.person('s1') -> 'teaches_total' = '0'::jsonb,
   'E3. s1 debía ver solo la materia A, una vez');
 select pg_temp.expect(
   pg_temp.person('s7') -> 'course_list' = '[]'::jsonb and (pg_temp.person('s7') ->> 'courses')::integer = 0,
@@ -251,15 +262,25 @@ select pg_temp.as_user('adm');
 select pg_temp.expect(
   pg_temp.titles(pg_temp.person('ins') -> 'teaches') = 'PE5 Materia A,PE5 Materia B,PE5 Materia en borrador'
   and pg_temp.person('ins') -> 'teaches' -> 2 ->> 'status' = 'draft'
+  and pg_temp.person('ins') -> 'teaches_total' = '3'::jsonb
   and (pg_temp.person('ins') ->> 'courses')::integer = 0
-  and pg_temp.person('in2') -> 'teaches' = '[]'::jsonb,
+  and pg_temp.titles(pg_temp.person('adm') -> 'teaches') = 'PE5 Extra 1'
+  and pg_temp.person('adm') -> 'teaches_total' = '1'::jsonb,
   'E3. Los cursos que imparte no son los esperados');
+-- La lista llega hasta 12 y teaches_total dice cuántos son. El eliminado iría primero y no sale ni cuenta
+select pg_temp.expect(
+  jsonb_array_length(pg_temp.person('in2') -> 'teaches') = 12
+  and pg_temp.person('in2') -> 'teaches' -> 0 ->> 'title' = 'PE5 Borrador 1'
+  and pg_temp.person('in2') -> 'teaches' -> 11 ->> 'title' = 'PE5 Borrador 12'
+  and pg_temp.person('in2') -> 'teaches_total' = '13'::jsonb,
+  'E3. Los cursos que imparte pasaron de 12, no se contaron o salió el eliminado');
 
 -- ===================================================================== E4. Los filtros
 select pg_temp.expect(pg_temp.found() = 'adm,in2,ins,s1,s2,s3,s4,s5,s6,s7|10', 'E4. Sin filtros, ' || pg_temp.found());
 select pg_temp.expect(
   pg_temp.found('student') = 's1,s2,s3,s4,s5,s6,s7|7'
-  and pg_temp.found('instructor') = 'in2,ins|2'
+  -- El admin sale también aquí porque imparte una materia
+  and pg_temp.found('instructor') = 'adm,in2,ins|3'
   and pg_temp.found('admin') = 'adm|1'
   -- El promotor dado de baja no cuenta
   and pg_temp.found('promoter') = 's1|1',
@@ -300,7 +321,7 @@ select pg_temp.expect(
 -- ===================================================================== E5. Igual que lo que ya hay
 select pg_temp.expect(
   (select jsonb_agg(to_jsonb(o)) from public.admin_list_people('pe5-', 'all', 100, 0) o)
-  = (select jsonb_agg(to_jsonb(n) - array['state', 'all_courses', 'course_list', 'teaches'])
+  = (select jsonb_agg(to_jsonb(n) - array['state', 'all_courses', 'course_list', 'teaches', 'teaches_total'])
      from public.admin_list_people_state('pe5-', 'all', 'all', null, 100, 0) n),
   'E5. Las columnas compartidas o el orden no son los de admin_list_people');
 -- Sin contraseña es la lista de la apertura, menos las suspendidas

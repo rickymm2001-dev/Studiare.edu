@@ -11,6 +11,10 @@
 --   4. El instructor solo ve exámenes (partial, ordinary y extraordinary). Lo cuida la base en dos lugares. Al guardar, todo
 --      lo que no es examen queda privado aunque el navegador pida otra cosa. Al leer, student_dates_shown solo entrega
 --      exámenes, así que una fecha de «otro» con materia que ya estaba visible deja de salirle
+--   5. La lectura directa de student_dates deja de dar los pendientes. Con la bandera apagada, el archivo de Mis datos de la
+--      página publicada lee la tabla sin pasar por my_student_dates, y con un pendiente fallaba toda su parte de fechas.
+--      Para que el alumno no pierda sus pendientes en ese archivo, my_calendar_dates_export los da con lo demás, y contesta
+--      también con la bandera apagada
 --
 -- Reglas
 --   - No se borra ni se cambia ninguna fecha guardada, ninguna aceptación ni su frase. Una de «otro» que estaba visible
@@ -27,7 +31,8 @@
 --     después de él, el mismo día
 --   - El color es una de seis claves, navy, blue, sky, aqua, lavender o graphite. null es el que le toque por su materia
 --   - Hasta 100 fechas por alumno, como antes, y aparte hasta 300 pendientes. Un pendiente no le quita lugar a un examen
---   - Los tres accesos nuevos piden sesión, dispositivo activo y la bandera studentDates, igual que los de antes
+--   - Los accesos nuevos piden sesión, dispositivo activo y la bandera studentDates, igual que los de antes. Solo
+--     my_calendar_dates_export no pide la bandera, porque lo guardado sigue siendo del alumno, como ya pasaba con la tabla
 --   - Al eliminar la cuenta y con Borrar mis datos se van también los pendientes, por la misma cascada y el mismo disparador
 --
 -- Fallas de save_calendar_date. Las de save_student_date y además invalid_title, title_required, invalid_time e
@@ -35,7 +40,8 @@
 -- not_found para lo ajeno y lo que no existe
 --
 -- Es idempotente. Se corre después de 20270205000001_student_dates.sql, y si esa se vuelve a correr, después va esta otra
--- vez, porque regresa my_student_dates, save_student_date y student_dates_shown a su versión anterior. La página se puede
+-- vez, porque regresa my_student_dates, save_student_date, student_dates_shown y la regla de lectura de la tabla a su
+-- versión anterior. La página se puede
 -- publicar antes o después, pero conviene hacerlo junto. La página anterior todavía deja elegir «visible» en una fecha de
 -- «otro» y pide la aceptación, y desde esta migración esa fecha queda privada sin que la página lo explique. Antes de
 -- aplicarla, esto cuenta las que dejan de salirle al instructor
@@ -46,8 +52,10 @@
 --   datos
 --     drop function public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean);
 --     drop function public.my_calendar_dates(); drop function public.set_calendar_date_done(uuid, boolean);
---   y se dejan como están my_student_dates, save_student_date y student_dates_shown. Volver a su texto de 20270205000001
---   deja otra vez que el instructor vea las de «otro», y si ya hay pendientes le rompe la lista a la página anterior. Las
+--     drop function public.my_calendar_dates_export();
+--   y se dejan como están my_student_dates, save_student_date, student_dates_shown y la regla de lectura. Volver a su texto
+--   de 20270205000001 deja otra vez que el instructor vea las de «otro», y si ya hay pendientes le rompe la lista y el
+--   archivo de Mis datos a la página anterior. Las
 --   columnas se quedan, porque quitarlas borra lo que escribió el alumno
 
 -- ===================================================================== 1. La tabla
@@ -89,6 +97,11 @@ begin
     create unique index student_dates_one_exam on public.student_dates (user_id, kind, subject_id, day)
       where kind not in ('other', 'pending');
   end if;
+  -- La de 20270205000001 más el tipo. Quien lee la tabla directo es la página anterior, que no conoce los pendientes. La
+  -- página nueva los lee con sus funciones
+  drop policy if exists student_dates_select_own on public.student_dates;
+  create policy student_dates_select_own on public.student_dates for select to authenticated
+    using (user_id = (select auth.uid()) and kind <> 'pending' and (select public.is_active_device()));
 end $$;
 
 -- ===================================================================== 2. Ayudas internas
@@ -303,8 +316,9 @@ end;
 $$;
 
 -- ===================================================================== 5. Las nuevas del alumno
--- Todas sus fechas y pendientes. Dentro del día, primero lo de todo el día y luego por hora
-create or replace function public.my_calendar_dates()
+-- Todas sus fechas y pendientes, para el archivo de Mis datos. No pide la bandera, porque lo guardado sigue siendo suyo.
+-- Dentro del día, primero lo de todo el día y luego por hora
+create or replace function public.my_calendar_dates_export()
 returns table (
   id uuid, kind text, subject_id uuid, subject_title text, day date, starts_at_time time, ends_at_time time,
   title text, note text, color text, is_private boolean, done_at timestamptz
@@ -314,15 +328,28 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := public.student_dates_gate();
 begin
-  if not public.student_dates_enabled() then
-    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
-  end if;
   return query
     select d.id, d.kind, d.subject_id, s.title, d.day, d.starts_at_time, d.ends_at_time, d.title, d.note, d.color,
       d.is_private or d.kind not in ('partial', 'ordinary', 'extraordinary'), d.done_at
     from public.student_dates d left join public.subjects s on s.id = d.subject_id
     where d.user_id = v_user
     order by d.day, d.starts_at_time nulls first, d.created_at, d.id;
+end;
+$$;
+
+-- Lo mismo y en el mismo orden, para el Calendario. Con la bandera apagada no contesta
+create or replace function public.my_calendar_dates()
+returns table (
+  id uuid, kind text, subject_id uuid, subject_title text, day date, starts_at_time time, ends_at_time time,
+  title text, note text, color text, is_private boolean, done_at timestamptz
+)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform public.student_dates_gate();
+  if not public.student_dates_enabled() then
+    raise exception 'Las fechas importantes están apagadas' using errcode = '0A000', hint = 'feature_off';
+  end if;
+  return query select e.* from public.my_calendar_dates_export() e;
 end;
 $$;
 
@@ -383,6 +410,8 @@ revoke all on function public.save_student_date(uuid, text, uuid, date, text, bo
 grant execute on function public.save_student_date(uuid, text, uuid, date, text, boolean, boolean) to authenticated;
 revoke all on function public.my_calendar_dates() from public, anon, authenticated, service_role;
 grant execute on function public.my_calendar_dates() to authenticated;
+revoke all on function public.my_calendar_dates_export() from public, anon, authenticated, service_role;
+grant execute on function public.my_calendar_dates_export() to authenticated;
 revoke all on function public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean)
   from public, anon, authenticated, service_role;
 grant execute on function public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean)
@@ -396,11 +425,13 @@ select
     where a.attrelid = 'public.student_dates'::regclass and not a.attisdropped
       and a.attname in ('title', 'starts_at_time', 'ends_at_time', 'color', 'done_at')) as calendario_columnas_nuevas,
   has_function_privilege('anon', 'public.my_calendar_dates()', 'execute')
+    or has_function_privilege('anon', 'public.my_calendar_dates_export()', 'execute')
     or has_function_privilege('anon', 'public.set_calendar_date_done(uuid, boolean)', 'execute')
     or has_function_privilege('anon',
       'public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean)', 'execute')
     as calendario_abierto_al_visitante,
   has_function_privilege('authenticated', 'public.my_calendar_dates()', 'execute')
+    and has_function_privilege('authenticated', 'public.my_calendar_dates_export()', 'execute')
     and has_function_privilege('authenticated', 'public.set_calendar_date_done(uuid, boolean)', 'execute')
     and has_function_privilege('authenticated',
       'public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean)', 'execute')

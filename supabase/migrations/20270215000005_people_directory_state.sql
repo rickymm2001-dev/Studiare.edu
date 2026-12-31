@@ -7,6 +7,7 @@
 --       all_courses  si tiene un acceso vigente a todos los cursos
 --       course_list  los cursos que puede ver hoy, hasta 12, con id, slug y title. courses sigue diciendo cuántos son en total
 --       teaches      los cursos que imparte, hasta 12, con id, slug, title y status
+--       teaches_total  cuántos cursos imparte en total, para decir cuántos más hay
 --   - Los filtros de rol, estado y materia se combinan entre sí y con la búsqueda, y total cuenta lo que pasa todos
 --
 -- Reglas
@@ -14,16 +15,18 @@
 --     admin_list_people). El alumno y el instructor reciben 42501 y sin sesión sale 28000. El visitante no la puede ejecutar
 --   - suspended es una suspensión sin levantar, la misma regla de account_is_suspended. Gana sobre no_password
 --   - no_password es la misma regla de admin_accounts_without_password (20270122000005_opening_tools.sql), una cuenta con
---     correo, sin contraseña y con un acceso de la migración vigente y sin quitar. Quien se registró con Google no tiene
---     contraseña y no por eso le falta, así que sale active. Una cuenta que está en aquella lista y además suspendida sale
---     aquí como suspended, por eso los dos totales pueden no ser iguales
+--     correo, sin contraseña y con un acceso de la migración vigente y sin quitar. Sin ese acceso nunca sale no_password,
+--     así que quien se registró por su cuenta con Google sale active aunque no tenga contraseña. Una cuenta migrada que
+--     entra solo con Google y no ha creado su contraseña sí sale no_password, igual que en aquella lista. Una cuenta que
+--     está en aquella lista y además suspendida sale aquí como suspended, por eso los dos totales pueden no ser iguales
 --   - active es todo lo demás. No dice que tenga cursos ni que haya entrado hace poco
 --   - De la contraseña solo se mira si está vacía. No sale en ninguna columna
 --   - Los cursos se cuentan igual que en admin_list_people. Un acceso vigente, aunque sea de una unidad o una clase, y solo
 --     lo publicado o escondido. En una cuenta suspendida son los que conserva, aunque hoy no los pueda abrir
 --   - p_role acepta all, student, instructor, admin y promoter, con el mismo sentido que p_filter en admin_list_people
 --   - p_subject trae a quien puede ver esa materia hoy, a quien la imparte y al admin y al dueño, que ven todas
---   - Un curso eliminado (course_is_removed) no sale en teaches. Quien ya lo tenía lo sigue viendo en course_list
+--   - Un curso eliminado (course_is_removed) no sale en teaches ni cuenta en teaches_total. Quien ya lo tenía lo
+--     sigue viendo en course_list
 --
 -- Fallas. 22023 con el hint invalid_filter, invalid_state o invalid_subject
 --
@@ -58,6 +61,7 @@ create or replace function public.admin_list_people_state(
   all_courses boolean,
   course_list jsonb,
   teaches jsonb,
+  teaches_total integer,
   total bigint
 )
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -166,7 +170,7 @@ begin
         select 1 from public.access_grants ag
         where ag.user_id = g.id and ag.scope = 'all_courses'
           and ag.revoked_at is null and ag.starts_at <= now() and ag.ends_at > now()),
-      seen.list, given.list, g.total
+      seen.list, given.list, given.n, g.total
     from page g
     -- Los cursos solo se calculan para la página que se pide. Un agregado sin renglones da una fila, así nadie se pierde
     cross join lateral (
@@ -196,9 +200,11 @@ begin
       ) v
     ) seen
     cross join lateral (
-      select coalesce(
-        jsonb_agg(jsonb_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status) order by v.rn)
-          filter (where v.rn <= 12), '[]'::jsonb) as list
+      select
+        count(*)::integer as n,
+        coalesce(
+          jsonb_agg(jsonb_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status) order by v.rn)
+            filter (where v.rn <= 12), '[]'::jsonb) as list
       from (
         select s.id, s.slug, s.title, s.status, row_number() over (order by s.position, s.title, s.id) as rn
         from public.subjects s
@@ -215,9 +221,11 @@ revoke all on function public.admin_list_people_state(text, text, text, uuid, in
   from public, anon, authenticated, service_role;
 grant execute on function public.admin_list_people_state(text, text, text, uuid, integer, integer) to authenticated;
 
--- Comprobación. Debe dar true, false y true
+-- Comprobación. Debe dar true, false y true. La primera también mira que la tabla traiga el total de cursos que imparte
 select
-  to_regprocedure('public.admin_list_people_state(text, text, text, uuid, integer, integer)') is not null
+  coalesce(pg_get_function_result(
+    to_regprocedure('public.admin_list_people_state(text, text, text, uuid, integer, integer)')
+  ) like '%teaches_total integer%', false)
     as tabla_con_estado_creada,
   has_function_privilege('anon', 'public.admin_list_people_state(text, text, text, uuid, integer, integer)', 'execute')
     as el_visitante_lee_personas,

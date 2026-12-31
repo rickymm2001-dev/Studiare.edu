@@ -658,23 +658,23 @@ Pruebas que lo cuidan (scripts/deploy)
     ```
 - **20270215000001_calendar_dates.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El Calendario con título, hora, color y pendientes, y la regla de que el instructor solo ve exámenes. En a2, con la comprobación del final de su archivo
   - Qué enciende. La hora, el título, el color, los pendientes con su marca de hecho y la casilla «Que mi instructor vea este examen». Todo sigue detrás de studentDates, que ya está encendida en producción
-  - Qué agrega. Las columnas title, starts_at_time, ends_at_time, color y done_at y el tipo pending en student_dates, y my_calendar_dates, save_calendar_date y set_calendar_date_done
-  - Qué redefine, con la misma firma. my_student_dates, que no devuelve pendientes, save_student_date, que no toca los campos nuevos, y student_dates_shown, que solo entrega exámenes. Si 20270205000001 se vuelve a correr, después va esta
+  - Qué agrega. Las columnas title, starts_at_time, ends_at_time, color y done_at y el tipo pending en student_dates, y my_calendar_dates, my_calendar_dates_export, save_calendar_date y set_calendar_date_done. La de export es la del archivo de Mis datos y contesta también con studentDates apagada
+  - Qué redefine, con la misma firma. my_student_dates, que no devuelve pendientes, save_student_date, que no toca los campos nuevos, y student_dates_shown, que solo entrega exámenes. También cambia la política student_dates_select_own, con el mismo nombre y los mismos candados, para que la lectura directa de la tabla no dé pendientes. Si 20270205000001 se vuelve a correr, después va esta, porque regresa las funciones y la política
   - Efecto al aplicarla. Una fecha de «otro» que estaba visible deja de salirle al instructor en ese momento. No cambia ni borra ninguna fecha guardada. El encabezado trae la consulta de solo lectura que las cuenta
-  - Orden. Va al final, después de 20270214000001. La página se puede publicar antes o después, pero conviene hacerlo junto. Con pendientes ya guardados, apagar studentDates deja el archivo de Mis datos de la página anterior sin la parte de fechas
+  - Orden. Va al final, después de 20270214000001. La página se puede publicar antes o después, pero conviene hacerlo junto. Con pendientes ya guardados, el archivo de Mis datos de la página anterior sale con sus fechas y sin los pendientes, también con studentDates apagada. La página nueva tiene que pedir my_calendar_dates_export para que el alumno los reciba
   - Su prueba es supabase/tests/calendar_dates_test.sql
 - **20270215000002_instructor_activity.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La actividad por semana de los cursos del instructor. En a2, con la comprobación del final de su archivo
-  - Qué enciende. La gráfica semanal del Resumen del instructor, con alumnos activos y compras
+  - Qué enciende. La gráfica semanal del Resumen del instructor, con alumnos activos y órdenes pagadas
   - Qué agrega. instr_weekly_activity, que solo da conteos, y dos índices por clase y fecha en lesson_playback_log y lesson_file_log. No redefine nada y ninguna regla de dinero cambia
-  - Qué cuenta. Quien abrió un video, bajó un archivo o envió un cuestionario cuenta una vez por semana, también quien solo abrió una clase de muestra. En un carrito cada producto cuenta como una compra, y una devolución posterior la resta
+  - Qué cuenta. Quien tenía acceso al curso y abrió un video, bajó un archivo o envió un cuestionario cuenta una vez por semana, venga su acceso de una compra, de la migración o de un acceso a mano. Quien solo vio la clase de muestra no cuenta. En un carrito cada producto cuenta como una orden, y una devolución posterior la resta de la semana en que se pagó
   - Estado calibrando. Con menos de 5 alumnos activos en todo el periodo pedido no enseña alumnos. El umbral es del periodo completo, así que una semana con un solo alumno sí se puede ver
   - Orden. No depende de las otras 20270215. Se aplica con poco tráfico, porque crear los índices frena un momento abrir un video o bajar un archivo
   - Su prueba es supabase/tests/instructor_activity_test.sql
 - **20270215000003_instructor_subject_video.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El editor de curso sabe qué clases no tienen video. En a2, con la comprobación del final de su archivo
-  - Qué enciende. El aviso de Falta video en el editor de curso del instructor
-  - Qué redefine, con la misma firma y los mismos permisos. instr_get_subject, que suma has_video en cada clase, siempre verdadero o falso. No sale ningún id de video ni ruta. Si 20261224000001 o 20270118000003 se vuelven a correr, después va esta
-  - Lo que hay que saber. Una primera subida que se procesa o espera confirmación sale como clase sin video hasta que queda lista
-  - Orden. La página se puede publicar antes o después. La anterior ignora el campo
+  - Qué enciende. El aviso de Falta video en el editor de curso del instructor, el de video en proceso o por confirmar y el icono de archivo de cada clase
+  - Qué redefine, con la misma firma y los mismos permisos. instr_get_subject, que suma tres campos en cada clase. has_video y video_pending, siempre verdadero o falso, y file_count, cuántos PDF e imágenes tiene. No sale ningún id de video ni ruta. Si 20261224000001 o 20270118000003 se vuelven a correr, después va esta
+  - Lo que hay que saber. Falta video es has_video falso y video_pending falso. Una primera subida que se procesa o espera confirmación sale con video_pending verdadero. La que se procesa deja de contar a los 7 días y la que espera confirmación no caduca
+  - Orden. Pide la tabla lesson_video_jobs de 20270202000001, y si falta se detiene sin cambiar nada. La página se puede publicar antes o después. La anterior ignora los campos
   - Su prueba es supabase/tests/instructor_subject_video_test.sql
 - **20270215000004_sales_series_detail.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. La gráfica de ventas del administrador con más puntos por rango y con el número de ventas. En a2, con la comprobación del final de su archivo
   - Qué enciende. Los puntos finos en 5D, 6M, YTD, 1A, 5A y MAX y la serie Número de ventas, con su comparación contra el periodo anterior
@@ -684,7 +684,7 @@ Pruebas que lo cuidan (scripts/deploy)
   - Su prueba es supabase/tests/sales_series_detail_test.sql
 - **20270215000005_people_directory_state.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. Personas de Administración con el estado de cada cuenta. En a2, con la comprobación del final de su archivo
   - Qué enciende. La columna Estado (Activa, Sin contraseña o Suspendida), los cursos por su nombre y los filtros de rol, estado y materia combinados
-  - Qué agrega. admin_list_people_state, de solo lectura y solo para el admin y el dueño. No redefine nada
+  - Qué agrega. admin_list_people_state, de solo lectura y solo para el admin y el dueño, con hasta 12 cursos en course_list y en teaches y con teaches_total, que dice cuántos imparte en total. No redefine nada
   - Lo que hay que saber. Activa quiere decir que no está suspendida ni le falta la contraseña, no que tenga cursos. Por eso su total no es el de alumnos activos de admin_people_counts
   - Orden. Va después de 20270208000001. La página se puede publicar antes o después
   - Su prueba es supabase/tests/people_directory_state_test.sql
@@ -697,7 +697,7 @@ Pruebas que lo cuidan (scripts/deploy)
   - Su prueba es supabase/tests/review_events_v2_test.sql
 - **20270215000007_support_reply_default.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El plazo de respuesta de 6 horas por omisión en el seguimiento de cada curso. En a2, sin exigir su comprobación, porque una de sus columnas cambia con el tiempo
   - Qué enciende. Un curso sin plazo guardado dice 6 horas en lugar de 4 a 6
-  - Qué redefine, con la misma firma. staff_subject_support y staff_set_subject_support de 20270116000001, que conservan el plazo guardado si no llega otro. Si esas dos definiciones se vuelven a correr, después va esta
+  - Qué redefine, con la misma firma. staff_subject_support y staff_set_subject_support de 20270116000001, que conservan el plazo guardado si no llega otro. Si llega uno solo y no cabe con el guardado, falla con 23514 y el hint invalid_reply_hours y no guarda nada. Si esas dos definiciones se vuelven a correr, después va esta
   - Paso posterior. No toca los cursos ya guardados. Hay que leer cursos_con_otro_plazo en su comprobación y escribir 6 y 6 en el seguimiento de cada curso que deba decir 6 horas
   - Orden. Va después de 20270122000006. La página se puede publicar antes o después
   - Su prueba es supabase/tests/support_reply_default_test.sql

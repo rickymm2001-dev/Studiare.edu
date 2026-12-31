@@ -484,7 +484,7 @@
     },
     {
       "file": "supabase/migrations/20270215000001_calendar_dates.sql",
-      "note": "El Calendario con título, hora, color y pendientes. Agrega a student_dates las columnas title, starts_at_time, ends_at_time, color y done_at y el tipo pending, y crea my_calendar_dates, save_calendar_date y set_calendar_date_done para el alumno. Redefine con la misma firma my_student_dates, que no devuelve pendientes, save_student_date, que no toca los campos nuevos, y student_dates_shown, que solo entrega exámenes. No cambia ni borra ninguna fecha guardada. Efecto al aplicarla. studentDates ya está encendida, así que una fecha de otro tipo que estaba visible deja de salirle al instructor en ese momento. El encabezado trae la consulta que las cuenta. Conviene aplicarla junto con la página nueva. Con pendientes ya guardados, si se apaga studentDates, el archivo de Mis datos de la página anterior sale sin la parte de fechas. Es idempotente. Si 20270205000001 se vuelve a correr, después va esta. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "note": "El Calendario con título, hora, color y pendientes. Agrega a student_dates las columnas title, starts_at_time, ends_at_time, color y done_at y el tipo pending, y crea my_calendar_dates, my_calendar_dates_export, save_calendar_date y set_calendar_date_done para el alumno. La de export es la del archivo de Mis datos y contesta también con studentDates apagada. Cambia la política student_dates_select_own, con el mismo nombre y los mismos candados, para que la lectura directa de la tabla no dé pendientes. Redefine con la misma firma my_student_dates, que no devuelve pendientes, save_student_date, que no toca los campos nuevos, y student_dates_shown, que solo entrega exámenes. No cambia ni borra ninguna fecha guardada. Efecto al aplicarla. studentDates ya está encendida, así que una fecha de otro tipo que estaba visible deja de salirle al instructor en ese momento. El encabezado trae la consulta que las cuenta. Conviene aplicarla junto con la página nueva. Con pendientes ya guardados, el archivo de Mis datos de la página anterior sale con sus fechas y sin los pendientes, también con studentDates apagada. Es idempotente. Si 20270205000001 se vuelve a correr, después va esta, porque regresa esas funciones y la política. Escrita y sin aplicar. Pide el sí de Ricardo",
       "check": {
         "calendario_columnas_nuevas": 5,
         "calendario_abierto_al_visitante": false,
@@ -495,7 +495,7 @@
     },
     {
       "file": "supabase/migrations/20270215000002_instructor_activity.sql",
-      "note": "La gráfica semanal del Resumen del instructor. Agrega instr_weekly_activity, que da cuántos alumnos distintos estudiaron y cuántas compras hubo por semana en los cursos de quien llama, sin ids, nombres ni montos, y dos índices por clase y fecha en lesson_playback_log y lesson_file_log. Con menos de 5 alumnos activos en todo el periodo pedido contesta calibrando. No redefine nada, no toca datos y ninguna regla de dinero cambia. Crear los índices frena un momento abrir un video o bajar un archivo, así que se aplica con poco tráfico. Es idempotente. La página se puede publicar antes o después. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "note": "La gráfica semanal del Resumen del instructor. Agrega instr_weekly_activity, que da cuántos alumnos distintos estudiaron y cuántas órdenes pagadas hubo por semana, una por producto, en los cursos de quien llama, sin ids, nombres ni montos, y dos índices por clase y fecha en lesson_playback_log y lesson_file_log. Solo cuenta como activo quien tenía un acceso vigente al curso en ese momento, así que quien solo vio la clase de muestra no cuenta. Con menos de 5 alumnos activos en todo el periodo pedido contesta calibrando. No redefine nada, no toca datos y ninguna regla de dinero cambia. Crear los índices frena un momento abrir un video o bajar un archivo, así que se aplica con poco tráfico. Es idempotente. La página se puede publicar antes o después. Escrita y sin aplicar. Pide el sí de Ricardo",
       "check": {
         "actividad_creada": true,
         "la_usa_quien_no_debe": false,
@@ -505,7 +505,7 @@
     },
     {
       "file": "supabase/migrations/20270215000003_instructor_subject_video.sql",
-      "note": "El aviso de clase sin video en el editor de curso. Redefine instr_get_subject con la misma firma y los mismos permisos y suma un solo campo por clase, has_video, siempre true o false. No sale ningún id de video ni ruta. Una subida que se procesa o espera confirmación todavía no cuenta como video. La página anterior ignora el campo. Sin tablas ni datos, y es idempotente. Si 20261224000001 o 20270118000003 se vuelven a correr, después va esta. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "note": "El aviso de clase sin video en el editor de curso. Redefine instr_get_subject con la misma firma y los mismos permisos y suma tres campos por clase, has_video y video_pending, siempre true o false, y file_count, cuántos PDF e imágenes tiene. No sale ningún id de video ni ruta. Una primera subida que se procesa o espera confirmación no cuenta como video y sale con video_pending en true. La que se procesa deja de contar a los 7 días. Pide la tabla lesson_video_jobs de 20270202000001. La página anterior ignora los campos. Sin tablas ni datos, y es idempotente. Si 20261224000001 o 20270118000003 se vuelven a correr, después va esta. Escrita y sin aplicar. Pide el sí de Ricardo",
       "check": {
         "versiones_de_la_funcion": 1,
         "dice_si_hay_video": true,
@@ -525,7 +525,7 @@
     },
     {
       "file": "supabase/migrations/20270215000005_people_directory_state.sql",
-      "note": "Personas de Administración con el estado de cada cuenta. Agrega admin_list_people_state, solo para el admin y el dueño, con las columnas de admin_list_people más state (active, no_password o suspended), all_courses, course_list y teaches, hasta 12 cursos en cada lista, y los filtros de rol, estado y materia combinados. No redefine nada, no crea tablas ni índices y de la contraseña solo mira si está vacía. Es idempotente. La página anterior sigue igual y la nueva, sin ella, usa admin_list_people. Escrita y sin aplicar. Pide el sí de Ricardo",
+      "note": "Personas de Administración con el estado de cada cuenta. Agrega admin_list_people_state, solo para el admin y el dueño, con las columnas de admin_list_people más state (active, no_password o suspended), all_courses, course_list y teaches, hasta 12 cursos en cada lista, teaches_total, que dice cuántos cursos imparte en total, y los filtros de rol, estado y materia combinados. No redefine nada, no crea tablas ni índices y de la contraseña solo mira si está vacía. Es idempotente. La página anterior sigue igual y la nueva, sin ella, usa admin_list_people. Escrita y sin aplicar. Pide el sí de Ricardo",
       "check": {
         "tabla_con_estado_creada": true,
         "el_visitante_lee_personas": false,
@@ -544,7 +544,7 @@
     },
     {
       "file": "supabase/migrations/20270215000007_support_reply_default.sql",
-      "note": "Plazo de respuesta de 6 horas por omisión en el seguimiento de cada curso. Cambia el valor por omisión de subject_support.reply_hours_min de 4 a 6 y redefine con la misma firma staff_subject_support y staff_set_subject_support de 20270116000001. No toca ningún renglón guardado, así que un curso con 4 y 6 sigue diciendo 4 a 6 horas hasta que alguien escriba 6 y 6 en su seguimiento. Después de aplicarla se lee la columna cursos_con_otro_plazo de su comprobación, que dice cuántos son. El plan no exige esa comprobación, porque esa cuenta cambia con el tiempo. Es idempotente. Si esas dos definiciones de 20270116000001 se vuelven a correr, después va esta. La página se puede publicar antes o después. Escrita y sin aplicar. Pide el sí de Ricardo"
+      "note": "Plazo de respuesta de 6 horas por omisión en el seguimiento de cada curso. Cambia el valor por omisión de subject_support.reply_hours_min de 4 a 6 y redefine con la misma firma staff_subject_support y staff_set_subject_support de 20270116000001. Si llega solo uno de los dos plazos, el otro se queda como estaba, y si no caben juntos falla con 23514 y el hint invalid_reply_hours sin guardar nada. No toca ningún renglón guardado, así que un curso con 4 y 6 sigue diciendo 4 a 6 horas hasta que alguien escriba 6 y 6 en su seguimiento. Después de aplicarla se lee la columna cursos_con_otro_plazo de su comprobación, que dice cuántos son. El plan no exige esa comprobación, porque esa cuenta cambia con el tiempo. Es idempotente. Si esas dos definiciones de 20270116000001 se vuelven a correr, después va esta. La página se puede publicar antes o después. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ],
   "functions": [

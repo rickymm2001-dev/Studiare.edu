@@ -11,7 +11,9 @@
 --     en vez de 4 y 6. Lo demás es igual
 --   - staff_set_subject_support (redefinida, misma firma). Si el plazo llega vacío usa el que el curso ya tenía y, si no
 --     tenía, 6 y 6. Antes un plazo vacío ponía 4 y 6 encima de lo guardado. Si solo llega uno de los dos, el otro se
---     acomoda para no quedar cruzado. La página siempre manda los dos, así que para ella nada cambia
+--     queda como estaba, y si así el mínimo pasa del máximo no se guarda nada y sale un error que lo explica (23514 con
+--     hint invalid_reply_hours). Nunca se mueve un plazo que nadie mandó. La página siempre manda los dos, así que para
+--     ella nada cambia
 --
 -- Reglas
 --   - Se respeta lo que ya está escrito. Esta migración no toca ningún renglón de subject_support. Un curso guardado con
@@ -22,7 +24,11 @@
 --   - public_course_support y my_course_support no se tocan. Leen el renglón guardado y siguen devolviendo lo mismo
 --
 -- Lo que hay que saber
---   - Va después de 20270116000001 y de 20270122000006. La página se puede publicar antes o después
+--   - Orden. Va después de 20270116000001 y de 20270122000006. Si las definiciones de staff_subject_support o de
+--     staff_set_subject_support de 20270116000001 se vuelven a correr, después va esta, porque aquellas regresan el plazo
+--     de 4 y 6. La página se puede publicar antes o después
+--   - Solo el plazo vacío conserva lo guardado. El porcentaje de la sesión y el tope del grupo vacíos siguen valiendo 50 y
+--     8, como antes
 --
 -- Cómo deshacerla. alter table public.subject_support alter column reply_hours_min set default 4, y volver a correr solo
 -- las definiciones de staff_subject_support y de staff_set_subject_support de 20270116000001_course_support.sql. Ese
@@ -93,9 +99,14 @@ begin
   -- El plazo que ya tenía el curso, solo para no pisarlo cuando llega vacío. Sin renglón quedan nulos y valen 6
   select ss.reply_hours_min, ss.reply_hours_max into v_saved_min, v_saved_max
     from public.subject_support ss where ss.subject_id = p_subject for update;
-  -- least y greatest ignoran los nulos, así que con los dos vacíos queda lo guardado o 6
-  v_min := coalesce(p_reply_min, least(coalesce(v_saved_min, 6), p_reply_max));
-  v_max := coalesce(p_reply_max, greatest(coalesce(v_saved_max, 6), p_reply_min));
+  v_min := coalesce(p_reply_min, v_saved_min, 6);
+  v_max := coalesce(p_reply_max, v_saved_max, 6);
+  -- Llegó solo uno y no cabe con el que se queda. Se avisa en vez de mover el que nadie mandó. Con los dos escritos, el
+  -- cruce y los topes los sigue rechazando la tabla con el mismo 23514
+  if (p_reply_min is null) <> (p_reply_max is null) and v_min > v_max then
+    raise exception 'El plazo mínimo (% horas) queda arriba del máximo (% horas). Escribe los dos plazos', v_min, v_max
+      using errcode = '23514', hint = 'invalid_reply_hours';
+  end if;
   insert into public.subject_support as ss (
     subject_id, active, whatsapp_e164, reply_hours_min, reply_hours_max, service_hours, live_threshold_pct,
     live_url, live_weekday, live_time, live_minutes, group_max, instructor_credential, updated_at, updated_by

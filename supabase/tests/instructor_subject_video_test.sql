@@ -1,14 +1,18 @@
 -- Pruebas del aviso de clase sin video en el editor de curso (migración 20270215000003_instructor_subject_video.sql). Usa
 -- usuarios y catálogo propios (prefijo hv, datos inventados) y todo va en una transacción que se deshace entera
 --   P1  permisos y forma de instr_get_subject. Una sola versión, solo con sesión, security definer, stable y con el
---       search_path fijo
+--       search_path exacto
 --   V1  has_video por clase. Con video de Bunny, de YouTube, en dos partes o junto a otros materiales es true. Con solo un
---       PDF o una imagen, o sin nada, es false. Siempre es un booleano
+--       PDF o una imagen, o sin nada, es false. Siempre es un booleano. file_count cuenta solo PDF e imágenes, y sin subidas
+--       video_pending es false en todas
 --   V2  lo demás del árbol sigue igual. El orden, las cuentas, la duración, la unidad vacía, el curso vacío y la clase
 --       archivada, que no sale aunque tenga video
 --   S1  la respuesta trae solo los campos esperados, y ningún id de video, ruta ni título de un material
---   J1  una subida que se procesa o espera confirmación no cuenta. Cuenta cuando queda lista. Una clase con video sigue en
---       true mientras se le sube otro, y al quitar su único video pasa a false aunque conserve un PDF
+--   J1  una subida que se procesa o espera confirmación no cuenta como video y sale en video_pending. Cuenta cuando queda
+--       lista. Una clase con video sigue en true mientras se le sube otro y al regresar al anterior, y al quitar su único
+--       video pasa a false aunque conserve un PDF
+--   J2  una primera subida que falla, se cancela o lleva más de 7 días en proceso deja de salir en video_pending. La que
+--       espera confirmación no caduca. Mientras hay una en camino tampoco sale su id, el del video ni su título
 --   A1  quién sí puede. El instructor dueño y el admin
 --   A2  quién no. El visitante, quien no tiene sesión, el alumno con acceso y el alumno ajeno, otro instructor, el dueño
 --       desde otro dispositivo y el dueño sin su segundo factor cuando se pide. Lo ajeno contesta igual que lo que no existe
@@ -86,13 +90,13 @@ create or replace function pg_temp.lesson(r jsonb, k text) returns jsonb languag
   select l from pg_temp.lessons(r) l where l ->> 'id' = pg_temp.id(k)::text
 $$;
 
--- has_video de una clase, leído como lo ve el instructor dueño. Regresa el rol al terminar
-create or replace function pg_temp.seen(k text) returns jsonb language plpgsql as $$
+-- Un campo de una clase, has_video si no se dice otro, leído como lo ve el instructor dueño. Regresa el rol al terminar
+create or replace function pg_temp.seen(k text, field text default 'has_video') returns jsonb language plpgsql as $$
 declare
   v jsonb;
 begin
   perform pg_temp.as_user('in1');
-  v := pg_temp.lesson(public.instr_get_subject(pg_temp.id('S1')), k) -> 'has_video';
+  v := pg_temp.lesson(public.instr_get_subject(pg_temp.id('S1')), k) -> field;
   execute 'reset role';
   return v;
 end $$;
@@ -167,7 +171,7 @@ begin
   end if;
   for r in
     select p.proacl, p.prosecdef, p.provolatile, p.prorettype,
-      exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') as pinned
+      p.proconfig is not distinct from array['search_path=public, pg_temp'] as pinned
     from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
     where ns.nspname = 'public' and p.proname = 'instr_get_subject'
   loop
@@ -197,6 +201,17 @@ select pg_temp.expect(
   (select bool_and(coalesce(jsonb_typeof(l -> 'has_video') = 'boolean', false))
    from pg_temp.lessons(current_setting('hv.tree')::jsonb) l),
   'V1. has_video debía ser siempre true o false');
+select pg_temp.expect(
+  (select bool_and(l -> 'video_pending' is not distinct from 'false'::jsonb)
+   from pg_temp.lessons(current_setting('hv.tree')::jsonb) l),
+  'V1. Sin ninguna subida, video_pending debía ser false en todas');
+select pg_temp.expect(
+  (select jsonb_object_agg(l ->> 'title', l -> 'file_count')
+   from pg_temp.lessons(current_setting('hv.tree')::jsonb) l) = '{
+     "HV De Bunny": 0, "HV De YouTube": 0, "HV Dos partes": 0, "HV Video, PDF e imagen": 2,
+     "HV Solo PDF": 1, "HV Solo imagen": 1, "HV Sin material": 0
+   }'::jsonb,
+  'V1. file_count no cuenta solo los PDF y las imágenes');
 
 -- ===================================================================== V2. Lo demás del árbol sigue igual
 select pg_temp.expect(
@@ -229,8 +244,8 @@ select pg_temp.expect(
   pg_temp.keys(current_setting('hv.tree')::jsonb) = array['blocks', 'description', 'id', 'status', 'title']
   and (select bool_and(pg_temp.keys(b) = array['description', 'id', 'lessons', 'position', 'status', 'title'])
     from jsonb_array_elements(current_setting('hv.tree')::jsonb -> 'blocks') b)
-  and (select bool_and(pg_temp.keys(l) = array['asset_count', 'duration_seconds', 'has_video', 'id', 'position',
-      'quiz_count', 'status', 'title'])
+  and (select bool_and(pg_temp.keys(l) = array['asset_count', 'duration_seconds', 'file_count', 'has_video', 'id',
+      'position', 'quiz_count', 'status', 'title', 'video_pending'])
     from pg_temp.lessons(current_setting('hv.tree')::jsonb) l),
   'S1. La respuesta trae un campo que no se esperaba');
 select pg_temp.expect(
@@ -245,19 +260,38 @@ select pg_temp.expect(pg_temp.seen('Lpdf') = 'false'::jsonb, 'J1. Preparación. 
 select set_config('hv.job', public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('Lpdf'), 1,
   'facade01-5ec2-4e70-8a11-0000000000b1', 'HV Subida')::text, true);
 select pg_temp.expect(pg_temp.seen('Lpdf') = 'false'::jsonb, 'J1. Una subida que se procesa contó como video');
+select pg_temp.expect(pg_temp.seen('Lpdf', 'video_pending') = 'true'::jsonb,
+  'J1. La primera subida que se procesa no salió en video_pending');
 -- Sin duración medida se queda esperando a una persona, y tampoco cuenta
 select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'ready', null), true);
 select pg_temp.expect(
   current_setting('hv.r') = 'review' and pg_temp.seen('Lpdf') = 'false'::jsonb,
   'J1. Una subida que espera confirmación contó como video');
+select pg_temp.expect(pg_temp.seen('Lpdf', 'video_pending') = 'true'::jsonb,
+  'J1. La primera subida que espera confirmación no salió en video_pending');
 select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'ready', 700), true);
 select pg_temp.expect(
   current_setting('hv.r') = 'live' and pg_temp.seen('Lpdf') = 'true'::jsonb,
   'J1. El video que quedó listo no contó');
+select pg_temp.expect(
+  pg_temp.seen('Lpdf', 'video_pending') = 'false'::jsonb and pg_temp.seen('Lpdf', 'file_count') = '1'::jsonb,
+  'J1. Con el video listo, video_pending debía ser false y file_count seguir en 1');
 -- Cambiar el video de una clase que ya tiene uno no la deja sin video
 select set_config('hv.job', public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('Lbun'), 1,
   'facade01-5ec2-4e70-8a11-0000000000b2', 'HV Cambio')::text, true);
 select pg_temp.expect(pg_temp.seen('Lbun') = 'true'::jsonb, 'J1. La clase salió sin video mientras se le sube otro');
+select pg_temp.expect(pg_temp.seen('Lbun', 'video_pending') = 'false'::jsonb,
+  'J1. video_pending es solo de la primera subida, no de un cambio de video');
+-- Regresar al video anterior tampoco la deja sin video
+select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'ready', 600), true);
+select pg_temp.expect(current_setting('hv.r') = 'live' and pg_temp.seen('Lbun') = 'true'::jsonb,
+  'J1. El cambio de video no quedó listo');
+select set_config('hv.r', public.restore_lesson_video(pg_temp.id('in1'), pg_temp.id('Lbun'), 1,
+  'facade01-5ec2-4e70-8a11-0000000000a1'), true);
+select pg_temp.expect(
+  current_setting('hv.r') = 'reverted' and pg_temp.seen('Lbun') = 'true'::jsonb
+  and pg_temp.seen('Lbun', 'video_pending') = 'false'::jsonb,
+  'J1. La clase salió sin video al regresar al anterior');
 -- Con dos partes, quitar una no la deja sin video. Quitar la última sí
 delete from public.lesson_assets where lesson_id = pg_temp.id('Ldos') and kind = 'video' and part = 1;
 select pg_temp.expect(pg_temp.seen('Ldos') = 'true'::jsonb, 'J1. Con la parte 2 todavía tiene video');
@@ -266,6 +300,50 @@ select pg_temp.expect(pg_temp.seen('Ldos') = 'false'::jsonb, 'J1. Sin ninguna pa
 -- La que conserva su PDF y su imagen también avisa
 delete from public.lesson_assets where lesson_id = pg_temp.id('Lmix') and kind = 'video';
 select pg_temp.expect(pg_temp.seen('Lmix') = 'false'::jsonb, 'J1. Con solo PDF e imagen no tiene video');
+rollback to savepoint s;
+
+-- ===================================================================== J2. La primera subida que no llega a verse
+savepoint s;
+-- Mientras va en camino no sale el id del video, el de la subida ni su título
+select set_config('hv.job', public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('Lnada'), 1,
+  'facade01-5ec2-4e70-8a11-0000000000b3', 'HV-TITULO-SECRETO')::text, true);
+select pg_temp.expect(pg_temp.seen('Lnada', 'video_pending') = 'true'::jsonb,
+  'J2. Preparación. La primera subida no salió en video_pending');
+select pg_temp.as_user('in1');
+select set_config('hv.tree', public.instr_get_subject(pg_temp.id('S1'))::text, true);
+reset role;
+select pg_temp.expect(
+  current_setting('hv.tree') !~* 'facade01|HV-TITULO-SECRETO'
+  and position(current_setting('hv.job') in current_setting('hv.tree')) = 0,
+  'J2. Salió el id del video, el de la subida o su título');
+-- Si falla, vuelve a faltar el video. Volver a subir la pone otra vez en camino
+select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'failed'), true);
+select pg_temp.expect(
+  current_setting('hv.r') = 'failed' and pg_temp.seen('Lnada') = 'false'::jsonb
+  and pg_temp.seen('Lnada', 'video_pending') = 'false'::jsonb,
+  'J2. Una subida que falló siguió contando');
+select set_config('hv.job', public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('Lnada'), 1,
+  'facade01-5ec2-4e70-8a11-0000000000b4', 'HV Otra vez')::text, true);
+select pg_temp.expect(pg_temp.seen('Lnada', 'video_pending') = 'true'::jsonb,
+  'J2. Volver a subir después de una falla no salió en video_pending');
+select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'canceled'), true);
+select pg_temp.expect(
+  current_setting('hv.r') = 'canceled' and pg_temp.seen('Lnada') = 'false'::jsonb
+  and pg_temp.seen('Lnada', 'video_pending') = 'false'::jsonb,
+  'J2. Una subida cancelada siguió contando');
+-- La que se quedó en proceso y ya nadie revisa caduca a los 7 días. La que espera a una persona, no
+select set_config('hv.job', public.register_lesson_video(pg_temp.id('in1'), pg_temp.id('Limg'), 1,
+  'facade01-5ec2-4e70-8a11-0000000000b5', 'HV Vieja')::text, true);
+update public.lesson_video_jobs set created_at = now() - interval '6 days' where id = current_setting('hv.job')::uuid;
+select pg_temp.expect(pg_temp.seen('Limg', 'video_pending') = 'true'::jsonb,
+  'J2. Una subida de 6 días en proceso debía seguir en video_pending');
+update public.lesson_video_jobs set created_at = now() - interval '8 days' where id = current_setting('hv.job')::uuid;
+select pg_temp.expect(pg_temp.seen('Limg', 'video_pending') = 'false'::jsonb,
+  'J2. Una subida de 8 días en proceso siguió en video_pending');
+select set_config('hv.r', public.settle_lesson_video(pg_temp.id('in1'), current_setting('hv.job')::uuid, 'ready', null), true);
+select pg_temp.expect(
+  current_setting('hv.r') = 'review' and pg_temp.seen('Limg', 'video_pending') = 'true'::jsonb,
+  'J2. La que espera confirmación debía seguir en video_pending aunque tenga 8 días');
 rollback to savepoint s;
 
 -- ===================================================================== A1. Quién sí puede

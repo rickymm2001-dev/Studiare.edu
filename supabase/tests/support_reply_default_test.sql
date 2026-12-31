@@ -5,10 +5,12 @@
 --   D2  un renglón nuevo de la tabla nace con 6 y 6
 --   G1  guardar sin plazo pone 6 y 6, y así lo ven el visitante y el alumno con acceso
 --   G2  lo que alguien escribe se conserva tal cual, también 4 y 6
---   G3  guardar sin plazo encima de uno escrito no lo pisa, y si llega solo uno de los dos el otro no queda cruzado
---   G4  los topes de la tabla siguen, y un plazo malo no cambia lo guardado
+--   G3  guardar sin plazo encima de uno escrito no lo pisa y sí guarda lo demás. Si llega solo uno de los dos, el otro no
+--       se mueve, y si quedan cruzados falla con su aviso y no guarda nada
+--   G4  los topes de la tabla siguen, también con un solo plazo, y un plazo malo no cambia lo guardado
 --   A1  el visitante, la sesión vacía, el alumno y otro instructor no leen ni guardan
---   R1  repetir la migración no toca ningún renglón guardado ni deja nada en la bitácora
+--   R1  repetir la migración no toca ningún renglón guardado ni deja nada en la bitácora, y vuelve a dejar el valor por
+--       omisión, la forma y los permisos
 -- Una consulta no ve lo que escribe una función volátil llamada en la misma sentencia, por eso cada llamada que escribe
 -- va en su propia sentencia y se lee después
 \set ON_ERROR_STOP on
@@ -52,6 +54,18 @@ exception when others then
   return sqlstate;
 end $$;
 
+-- Código y hint del error, como 23514/invalid_reply_hours
+create or replace function pg_temp.state_hint(stmt text) returns text language plpgsql as $$
+declare
+  v_hint text;
+begin
+  execute stmt;
+  return 'ok';
+exception when others then
+  get stacked diagnostics v_hint = pg_exception_hint;
+  return sqlstate || '/' || coalesce(v_hint, '');
+end $$;
+
 -- Guarda el seguimiento prendido con ese plazo y lo demás fijo. Corre con el rol de quien la llama
 create or replace function pg_temp.save(k text, p_min integer, p_max integer) returns void language plpgsql as $$
 begin
@@ -87,7 +101,8 @@ insert into public.lessons (id, block_id, title, status, position, duration_seco
 select public.grant_access(pg_temp.id('st'), 'subject', pg_temp.id('SA'), now() - interval '1 day', now() + interval '60 days', 'migration');
 
 -- ===================================================================== P1. Permisos y forma
-do $$
+-- En una función porque R1 lo vuelve a revisar después de repetir la migración
+create or replace function pg_temp.check_shape(tag text) returns void language plpgsql as $$
 declare
   r record;
   n integer := 0;
@@ -100,36 +115,37 @@ begin
   loop
     n := n + 1;
     if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0) then
-      raise exception 'FALLA P1. public puede ejecutar %', r.f;
+      raise exception 'FALLA %. public puede ejecutar %', tag, r.f;
     end if;
     if not r.prosecdef or not r.pinned then
-      raise exception 'FALLA P1. % no es security definer con search_path fijo', r.f;
+      raise exception 'FALLA %. % no es security definer con search_path fijo', tag, r.f;
     end if;
     if has_function_privilege('anon', r.oid, 'execute') or has_function_privilege('service_role', r.oid, 'execute')
        or not has_function_privilege('authenticated', r.oid, 'execute') then
-      raise exception 'FALLA P1. % es solo para quien tiene sesión', r.f;
+      raise exception 'FALLA %. % es solo para quien tiene sesión', tag, r.f;
     end if;
   end loop;
-  if n <> 2 then raise exception 'FALLA P1. Se esperaban 2 funciones y hay %', n; end if;
+  if n <> 2 then raise exception 'FALLA %. Se esperaban 2 funciones y hay %', tag, n; end if;
+  perform pg_temp.expect(
+    pg_get_function_result('public.staff_subject_support(uuid)'::regprocedure) =
+      'TABLE(active boolean, whatsapp_e164 text, reply_hours_min integer, reply_hours_max integer, service_hours text, '
+      || 'live_threshold_pct integer, live_url text, live_weekday integer, live_time text, live_minutes integer, '
+      || 'group_max integer, instructor_credential text, updated_at timestamp with time zone)',
+    tag || '. La lectura cambió de columnas y la página de hoy las lee así');
+  perform pg_temp.expect(
+    pg_get_function_arguments('public.staff_set_subject_support(uuid, boolean, text, integer, integer, text, integer, text, integer, text, integer, integer, text)'::regprocedure) =
+      'p_subject uuid, p_active boolean, p_whatsapp text, p_reply_min integer, p_reply_max integer, '
+      || 'p_service_hours text, p_live_threshold integer, p_live_url text, p_live_weekday integer, p_live_time text, '
+      || 'p_live_minutes integer, p_group_max integer, p_credential text',
+    tag || '. El guardado cambió de parámetros y la página de hoy los manda por nombre');
+  perform pg_temp.expect(
+    not has_table_privilege('anon', 'public.subject_support', 'select')
+    and not has_table_privilege('authenticated', 'public.subject_support', 'select')
+    and not has_table_privilege('authenticated', 'public.subject_support', 'insert')
+    and not has_table_privilege('authenticated', 'public.subject_support', 'update'),
+    tag || '. La tabla sigue cerrada');
 end $$;
-select pg_temp.expect(
-  pg_get_function_result('public.staff_subject_support(uuid)'::regprocedure) =
-    'TABLE(active boolean, whatsapp_e164 text, reply_hours_min integer, reply_hours_max integer, service_hours text, '
-    || 'live_threshold_pct integer, live_url text, live_weekday integer, live_time text, live_minutes integer, '
-    || 'group_max integer, instructor_credential text, updated_at timestamp with time zone)',
-  'P1. La lectura cambió de columnas y la página de hoy las lee así');
-select pg_temp.expect(
-  pg_get_function_arguments('public.staff_set_subject_support(uuid, boolean, text, integer, integer, text, integer, text, integer, text, integer, integer, text)'::regprocedure) =
-    'p_subject uuid, p_active boolean, p_whatsapp text, p_reply_min integer, p_reply_max integer, '
-    || 'p_service_hours text, p_live_threshold integer, p_live_url text, p_live_weekday integer, p_live_time text, '
-    || 'p_live_minutes integer, p_group_max integer, p_credential text',
-  'P1. El guardado cambió de parámetros y la página de hoy los manda por nombre');
-select pg_temp.expect(
-  not has_table_privilege('anon', 'public.subject_support', 'select')
-  and not has_table_privilege('authenticated', 'public.subject_support', 'select')
-  and not has_table_privilege('authenticated', 'public.subject_support', 'insert')
-  and not has_table_privilege('authenticated', 'public.subject_support', 'update'),
-  'P1. La tabla sigue cerrada');
+select pg_temp.check_shape('P1');
 
 -- ===================================================================== D1. Un curso que nadie ha guardado
 select pg_temp.as_user('ins');
@@ -195,17 +211,52 @@ select pg_temp.save('SA', null, null);
 select pg_temp.expect(pg_temp.seen('SA') = '2-12', 'G3. Guardar sin plazo conserva el que tenía');
 select pg_temp.save('SA', null, 8);
 select pg_temp.expect(pg_temp.seen('SA') = '2-8', 'G3. Solo el máximo conserva el mínimo');
-select pg_temp.save('SA', 10, null);
-select pg_temp.expect(pg_temp.seen('SA') = '10-10', 'G3. Un mínimo mayor sube el máximo que faltaba');
+select pg_temp.save('SA', 3, null);
+select pg_temp.expect(pg_temp.seen('SA') = '3-8', 'G3. Solo el mínimo conserva el máximo');
 select pg_temp.save('SA', null, 3);
-select pg_temp.expect(pg_temp.seen('SA') = '3-3', 'G3. Un máximo menor baja el mínimo que faltaba');
-select pg_temp.save('SB', null, 5);
-select pg_temp.expect(pg_temp.seen('SB') = '5-5', 'G3. En un curso nuevo tampoco queda cruzado');
+select pg_temp.expect(pg_temp.seen('SA') = '3-3', 'G3. Un máximo igual al mínimo guardado sí cabe');
+select pg_temp.expect(
+  pg_temp.state_hint('select pg_temp.save(''SA'', 10, null)') = '23514/invalid_reply_hours',
+  'G3. Un mínimo arriba del máximo guardado falla con su aviso');
+select pg_temp.expect(
+  pg_temp.state_hint('select pg_temp.save(''SA'', null, 2)') = '23514/invalid_reply_hours',
+  'G3. Un máximo abajo del mínimo guardado falla con su aviso');
+select pg_temp.expect(pg_temp.seen('SA') = '3-3', 'G3. El plazo que nadie mandó no se movió');
+-- SB no tiene renglón, así que el plazo que falta es 6
+select pg_temp.expect(
+  pg_temp.state_hint('select pg_temp.save(''SB'', null, 5)') = '23514/invalid_reply_hours',
+  'G3. En un curso nuevo, un máximo abajo de 6 sin mínimo falla');
+select pg_temp.expect(
+  pg_temp.state_hint('select pg_temp.save(''SB'', 7, null)') = '23514/invalid_reply_hours',
+  'G3. En un curso nuevo, un mínimo arriba de 6 sin máximo falla');
+reset role;
+select pg_temp.expect(
+  not exists (select 1 from public.subject_support where subject_id = pg_temp.id('SB'))
+  and not exists (select 1 from public.admin_course_actions
+    where action = 'support_set' and target_id = pg_temp.id('SB')::text),
+  'G3. Un guardado que falla no deja renglón ni bitácora');
+select pg_temp.as_user('adm');
+select pg_temp.save('SB', null, 9);
+select pg_temp.expect(pg_temp.seen('SB') = '6-9', 'G3. En un curso nuevo el plazo que falta es 6');
+reset role;
+-- El instructor dueño apaga su seguimiento, borra el WhatsApp y cambia el horario sin mandar plazo
+select pg_temp.as_user('ins');
+select public.staff_set_subject_support(pg_temp.id('SA'), false, null, null, null, 'de 9 a 18 h', 50, null, null, null,
+  null, 8, null);
+reset role;
+select pg_temp.expect(
+  (select reply_hours_min = 3 and reply_hours_max = 3 and not active and whatsapp_e164 is null
+     and service_hours = 'de 9 a 18 h' and updated_by = pg_temp.id('ins')
+   from public.subject_support where subject_id = pg_temp.id('SA')),
+  'G3. Sin plazo se conserva el escrito y lo demás sí se guarda');
 
 -- ===================================================================== G4. Los topes siguen
+select pg_temp.as_user('adm');
 select pg_temp.expect(pg_temp.state('select pg_temp.save(''SA'', 0, 6)') = '23514', 'G4. Cero horas no pasa');
 select pg_temp.expect(pg_temp.state('select pg_temp.save(''SA'', 6, 73)') = '23514', 'G4. Más de 72 horas no pasa');
 select pg_temp.expect(pg_temp.state('select pg_temp.save(''SA'', 8, 6)') = '23514', 'G4. El mínimo no pasa del máximo');
+select pg_temp.expect(pg_temp.state('select pg_temp.save(''SA'', null, 73)') = '23514', 'G4. Solo el máximo, fuera de tope');
+select pg_temp.expect(pg_temp.state('select pg_temp.save(''SA'', 0, null)') = '23514', 'G4. Solo el mínimo, fuera de tope');
 select pg_temp.expect(pg_temp.seen('SA') = '3-3', 'G4. Un plazo malo no cambia lo guardado');
 reset role;
 
@@ -238,6 +289,9 @@ select pg_temp.save('SB', 2, 12);
 reset role;
 create temp table sr_before as select to_jsonb(ss) as fila from public.subject_support ss;
 create temp table sr_log as select count(*) as n from public.admin_course_actions;
+-- Como si alguien hubiera regresado el valor por omisión de antes y abierto las funciones de más
+alter table public.subject_support alter column reply_hours_min set default 4;
+grant execute on function public.staff_subject_support(uuid) to anon, service_role;
 \ir ../migrations/20270215000007_support_reply_default.sql
 select pg_temp.expect(
   not exists (select fila from sr_before except select to_jsonb(ss) from public.subject_support ss)
@@ -248,5 +302,11 @@ select pg_temp.expect((select n from sr_log) = (select count(*) from public.admi
 select pg_temp.as_user('adm');
 select pg_temp.expect(pg_temp.seen('SA') = '4-6' and pg_temp.seen('SB') = '2-12', 'R1. El panel sigue leyendo lo escrito');
 reset role;
+select pg_temp.check_shape('R1');
+delete from public.subject_support where subject_id = pg_temp.id('SC');
+insert into public.subject_support (subject_id) values (pg_temp.id('SC'));
+select pg_temp.expect(
+  (select reply_hours_min = 6 and reply_hours_max = 6 from public.subject_support where subject_id = pg_temp.id('SC')),
+  'R1. Un renglón nuevo vuelve a nacer con 6 y 6');
 
 rollback;

@@ -8,16 +8,16 @@
 --   A1  el alumno guarda, cambia y lee título, hora, color y nota, y no ve ni toca las ajenas
 --   A2  las validaciones nuevas, con su hint, también en la tabla
 --   T1  los pendientes. Sin materia, marcar y desmarcar, qué pasa al corregirlos, y su propio tope
---   O1  la página anterior. No recibe los pendientes, no los toca y no borra los campos nuevos
+--   O1  la página anterior. No recibe los pendientes, tampoco si lee la tabla, no los toca y no borra los campos nuevos
 --   R1  solo un examen puede ser visible. Lo demás queda privado por las dos funciones y sin pedir ni registrar aceptación
 --   R2  una de «otro» que ya era visible deja de salirle al instructor, con su renglón y su aceptación intactos
 --   R3  el instructor ve el examen con la casilla marcada como hoy, sin título, hora ni color, y no ve los demás
 --   R4  el instructor no ve los exámenes de quien no tiene acceso, lo tiene vencido, por empezar, quitado o de todos los
 --       cursos, de una cuenta suspendida, de otra materia ni de hace más de 30 días. Sin el aviso vigente sale el alias, y si
 --       la materia cambia de instructor los ve el nuevo. student_dates_test.sql revisa lo mismo, pero en la versión anterior
---   C1  la casilla pide aviso y aceptación, y guarda la frase de siempre
+--   C1  la casilla pide aviso y aceptación, y guarda la frase de siempre. Al retirar la aceptación el nombre deja de salir
 --   I1  otro instructor, un alumno y el admin
---   F1  con la bandera apagada no se lee ni se guarda, y todavía se puede borrar
+--   F1  con la bandera apagada no se lee ni se guarda, y todavía se puede borrar y descargar lo guardado
 --   D1  con otro dispositivo activo no se lee ni se cambia nada
 --   B1  Borrar mis datos y eliminar la cuenta se llevan los pendientes
 -- Una consulta no ve lo que escribe una función volátil llamada en la misma sentencia, por eso cada llamada que escribe
@@ -149,6 +149,7 @@ alter table public.student_dates
 drop index if exists public.student_dates_one_exam;
 drop function if exists public.save_calendar_date(uuid, text, uuid, date, text, text, time, time, text, boolean, boolean);
 drop function if exists public.my_calendar_dates();
+drop function if exists public.my_calendar_dates_export();
 drop function if exists public.set_calendar_date_done(uuid, boolean);
 drop function if exists public.calendar_date_store(uuid, uuid, text, uuid, date, text, boolean, boolean, boolean, text, time, time, text);
 drop function if exists public.calendar_date_text(text, integer, text);
@@ -158,6 +159,8 @@ select pg_temp.expect(
     where a.attrelid = 'public.student_dates'::regclass and a.attnum > 0 and not a.attisdropped)
   and (select pg_get_expr(i.indpred, i.indrelid) not like '%pending%' from pg_index i
     where i.indexrelid = 'public.student_dates_one_exam'::regclass)
+  and (select qual not like '%pending%' from pg_policies
+    where schemaname = 'public' and tablename = 'student_dates' and policyname = 'student_dates_select_own')
   and not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '%calendar_date%'),
   'M1. La prueba no partió de la tabla y las funciones anteriores');
 -- Lo que u3 guardó con la versión anterior. Un examen visible, una de «otro» visible con materia y otra sin materia
@@ -179,7 +182,9 @@ create temp table d7eshape on commit drop as
   union all select c.conname::text, pg_get_constraintdef(c.oid) from pg_constraint c
     where c.conrelid = 'public.student_dates'::regclass
   union all select i.indexrelid::regclass::text, pg_get_indexdef(i.indexrelid) from pg_index i
-    where i.indrelid = 'public.student_dates'::regclass;
+    where i.indrelid = 'public.student_dates'::regclass
+  union all select policyname::text, concat_ws(' ', cmd, roles::text, qual, with_check) from pg_policies
+    where schemaname = 'public' and tablename = 'student_dates';
 \ir ../migrations/20270215000001_calendar_dates.sql
 \ir ../migrations/20270205000001_student_dates.sql
 \ir ../migrations/20270215000001_calendar_dates.sql
@@ -192,7 +197,9 @@ select pg_temp.expect(
         union all select c.conname::text, pg_get_constraintdef(c.oid) from pg_constraint c
           where c.conrelid = 'public.student_dates'::regclass
         union all select i.indexrelid::regclass::text, pg_get_indexdef(i.indexrelid) from pg_index i
-          where i.indrelid = 'public.student_dates'::regclass)))
+          where i.indrelid = 'public.student_dates'::regclass
+        union all select policyname::text, concat_ws(' ', cmd, roles::text, qual, with_check) from pg_policies
+          where schemaname = 'public' and tablename = 'student_dates')))
   and (select count(*) = 2 from pg_proc p where p.pronamespace = 'public'::regnamespace
     and p.proname in ('save_student_date', 'save_calendar_date')),
   'M1. Repetir la migración cambió funciones, permisos, reglas o índices');
@@ -217,7 +224,7 @@ declare
   r record;
   n integer := 0;
   v_session constant text[] := array['my_student_dates', 'save_student_date', 'my_calendar_dates', 'save_calendar_date',
-    'set_calendar_date_done'];
+    'set_calendar_date_done', 'my_calendar_dates_export'];
   v_internal constant text[] := array['calendar_date_text', 'calendar_date_store', 'student_dates_shown'];
 begin
   for r in
@@ -241,7 +248,7 @@ begin
       raise exception 'FALLA P1. % no es security definer', r.f;
     end if;
   end loop;
-  if n <> 8 then raise exception 'FALLA P1. Se esperaban 8 funciones y hay %', n; end if;
+  if n <> 9 then raise exception 'FALLA P1. Se esperaban 9 funciones y hay %', n; end if;
 end $$;
 select pg_temp.expect(
   (select pg_get_function_result('public.my_student_dates()'::regprocedure)
@@ -265,6 +272,7 @@ declare
   r text;
   v_calls constant text[] := array[
     'select * from public.my_calendar_dates()',
+    'select * from public.my_calendar_dates_export()',
     pg_temp.new_save('pending', null, (select hoy + 5 from d7e), 'x'),
     format('select public.set_calendar_date_done(%L, true)', pg_temp.id('x'))];
 begin
@@ -323,6 +331,7 @@ begin
   foreach k in array array['u2', 'in1', 'adm'] loop
     perform pg_temp.as_user(k);
     perform pg_temp.expect(not exists (select 1 from public.my_calendar_dates())
+      and not exists (select 1 from public.my_calendar_dates_export())
       and not exists (select 1 from public.student_dates), format('A1. %s lee fechas ajenas', k));
     perform pg_temp.expect(
       pg_temp.hint(pg_temp.new_save('other', null, (select hoy + 1 from d7e), 'ajena', i => v_id)) = 'not_found'
@@ -450,6 +459,9 @@ select pg_temp.expect(
   (select count(*) = 5 and bool_and(kind <> 'pending') from public.my_student_dates())
   and (select count(*) = 7 from public.my_calendar_dates()), 'O1. La página anterior recibe pendientes, o le faltan fechas');
 select pg_temp.expect(
+  (select count(*) = 5 and bool_and(kind <> 'pending') from public.student_dates),
+  'O1. Por la tabla la página anterior recibe pendientes, o le faltan fechas');
+select pg_temp.expect(
   pg_temp.hint(pg_temp.old_save('other', null, (select hoy + 2 from d7e), 'x', true, (select id from d7eids where k = 'bata'))) = 'not_found'
   and pg_temp.hint(pg_temp.old_save('pending', null, (select hoy + 2 from d7e), 'x', true)) = 'invalid_kind'
   and pg_temp.hint(pg_temp.old_save('partial', 'S1', (select hoy + 6 from d7e), 'x', null)) = 'invalid_private',
@@ -473,9 +485,12 @@ select pg_temp.expect(
   and pg_temp.hint(pg_temp.new_save('pending', 'S1', (select hoy + 7 from d7e), 'PENDIENTE', share => true, acc => true)) = 'ok'
   and pg_temp.hint(pg_temp.old_save('other', 'S1', (select hoy + 7 from d7e), 'OTRA ANTERIOR', false, null, true)) = 'ok',
   'R1. Una fecha que nadie va a ver pide aviso o aceptación');
-select pg_temp.expect((select count(*) = 3 and bool_and(is_private) from public.student_dates), 'R1. Algo que no es examen quedó visible');
 select pg_temp.expect(public.my_student_dates_consent() is null, 'R1. Una fecha que nadie ve registró una aceptación');
 reset role;
+-- Como dueño de la base, porque el alumno no ve sus pendientes en la tabla
+select pg_temp.expect(
+  (select count(*) = 3 and bool_and(is_private) from public.student_dates where user_id = pg_temp.id('u2')),
+  'R1. Algo que no es examen quedó visible');
 -- Un examen visible que pasa a ser otra cosa se esconde
 savepoint r1;
 select pg_temp.as_user('u1');
@@ -587,6 +602,8 @@ rollback to savepoint r4;
 
 -- ===================================================================== C1. El aviso y la aceptación
 savepoint c1;
+-- Con nombre completo, para distinguirlo del alias cuando retire la aceptación
+update public.private_accounts set full_name = '7E Beto Completo' where user_id = pg_temp.id('u2');
 select pg_temp.as_user('u2');
 select pg_temp.expect(
   pg_temp.hint(pg_temp.new_save('partial', 'S1', (select hoy + 30 from d7e), share => true, acc => true)) = 'notice_required',
@@ -615,6 +632,13 @@ select pg_temp.expect(
 insert into d7eids select 'beto', public.save_calendar_date(null, 'partial', pg_temp.id('S1'), (select hoy + 30 from d7e),
   p_note => 'beto', p_share => true, p_accept_name => true);
 select pg_temp.expect(public.my_student_dates_consent() = now(), 'C1. La aceptación no quedó guardada');
+reset role;
+select pg_temp.as_user('in1');
+select pg_temp.expect(
+  (select count(*) = 1 and bool_and(student_name = '7E Beto Completo') from public.instr_student_dates() where note = 'beto'),
+  'C1. Con la aceptación vigente no sale con su nombre completo');
+reset role;
+select pg_temp.as_user('u2');
 -- Retirada, mover el examen que ya era visible no la vuelve a pedir. Uno nuevo o cambiarlo de materia sí
 select public.withdraw_student_dates_consent();
 select pg_temp.expect(
@@ -628,8 +652,9 @@ select pg_temp.expect(
     from public.student_dates_consents where user_id = pg_temp.id('u2')), 'C1. Cambió la frase de la aceptación');
 select pg_temp.as_user('in1');
 select pg_temp.expect(
-  (select count(*) = 1 and bool_and(student_name = '7E Beto') from public.instr_student_dates() where note = 'beto'),
-  'C1. Con la aceptación retirada no sale con su alias');
+  (select count(*) = 1 and bool_and(student_name = '7E Beto') from public.instr_student_dates() where note = 'beto')
+  and not exists (select 1 from public.instr_student_dates() r where r::text like '%Beto Completo%'),
+  'C1. Con la aceptación retirada sigue saliendo el nombre completo, o no sale con su alias');
 reset role;
 -- Quitar la casilla lo esconde en el momento
 select pg_temp.as_user('u2');
@@ -672,10 +697,21 @@ select pg_temp.expect(
   and pg_temp.hint(pg_temp.old_save('other', null, (select hoy + 5 from d7e), 'x', true)) = 'feature_off'
   and pg_temp.hint(format('select public.set_calendar_date_done(%L, true)', (select id from d7eids where k = 'bata'))) = 'feature_off',
   'F1. Con la bandera apagada se lee o se guarda');
+-- El archivo de Mis datos. La página anterior lee la tabla con estas columnas y solo entiende cuatro tipos. La nueva recibe
+-- también los dos pendientes, con sus campos
+select pg_temp.expect(
+  (select count(*) = 6 and bool_and(t.kind in ('partial', 'ordinary', 'extraordinary', 'other'))
+    from (select id, kind, subject_id, day, note, is_private from public.student_dates) t),
+  'F1. El archivo de la página anterior recibe pendientes, o le faltan fechas');
+select pg_temp.expect(
+  (select count(*) = 8 and count(*) filter (where kind = 'pending') = 2
+      and bool_or(title = 'Comprar bata') and bool_or(title = 'Primer parcial' and starts_at_time = time '08:00')
+    from public.my_calendar_dates_export()),
+  'F1. Con la bandera apagada el alumno no puede descargar todas sus fechas y pendientes');
 select public.delete_student_date((select id from d7eids where k = 'bata'));
+reset role;
 select pg_temp.expect(not exists (select 1 from public.student_dates where id = (select id from d7eids where k = 'bata')),
   'F1. Con la bandera apagada no se puede borrar un pendiente');
-reset role;
 rollback to savepoint f1;
 
 -- ===================================================================== D1. Otro dispositivo activo
@@ -692,6 +728,7 @@ begin
     perform pg_temp.as_user('u1', v_sid);
     foreach c in array array[
       'select * from public.my_calendar_dates()',
+      'select * from public.my_calendar_dates_export()',
       pg_temp.new_save('pending', null, (select hoy + 5 from d7e), 'x'),
       format('select public.set_calendar_date_done(%L, true)', (select id from d7eids where k = 'bata'))] loop
       -- El hint tiene que venir vacío, así 42501 solo puede ser del dispositivo
