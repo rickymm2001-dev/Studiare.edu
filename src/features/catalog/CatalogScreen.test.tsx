@@ -307,7 +307,7 @@ describe('Catálogo de cursos, desvío al catálogo nuevo con el carrito', () =>
     expect(
       within(nav)
         .getAllByRole('link')
-        .map((link) => link.querySelector('span')?.textContent),
+        .map((link) => link.querySelector('[data-tree-title]')?.textContent),
     ).toEqual(['Materia de prueba', 'Anatomía de prueba']);
     expect(screen.queryByRole('navigation', { name: text.subjectsLabel })).toBeNull();
     // El precio va junto a cada botón de agregar

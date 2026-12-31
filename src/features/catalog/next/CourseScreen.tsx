@@ -1,21 +1,20 @@
-// Ficha nueva de un curso (/cursos/:materia), rediseño de Ricardo del 14 de diciembre de 2026, láminas 20 y 23. Un curso
-// es la materia completa. Título con su descripción, las pestañas Temario e Instructor (y
-// Reseñas, cada una con su bandera) y a la derecha la caja Tu carrito. Ya no hay compra directa con forma de pago,
-// todo pasa por el carrito y se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con
-// la caja debajo del temario y una barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute).
-// Los precios salen todos del catálogo. Desde la lámina 4 del 28 de diciembre de 2026 los precios grandes ya no van en la
-// cabecera, cada uno va junto a su enlace para agregar, así que se ven antes de comprar
+// La ficha de un curso, que vive dentro de la tienda (/cursos y /cursos/:materia). Un curso es la materia completa. Al
+// centro, una tarjeta con la cabecera en el tono de la materia (título, descripción y lo que trae), el renglón de compra y
+// las pestañas Temario, Instructor y Reseñas, cada una con su bandera. A la derecha la caja Tu carrito y, en computadora,
+// quién da el curso. Todo se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con una
+// barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute). Los precios salen del catálogo
+import { BookOpen, CirclePlay, ClipboardCheck, Clock } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { AlumniReviewsApi } from '@/data/alumniReviews/alumniReviews';
 import { findSubject } from '@/data/catalog/storeCatalog';
-import { courseDurations, courseSaving } from '@/engines/courseFacts';
+import { courseDurations } from '@/engines/courseFacts';
 import { AlumniReviews } from '@/features/alumniReviews/AlumniReviews';
 import { useDocumentHead } from '@/features/blog/useDocumentHead';
 import { useCartIds } from '@/features/cart/useCart';
-import { InstructorTab } from '@/features/instructors/InstructorTab';
+import { InstructorCard, InstructorTab } from '@/features/instructors/InstructorTab';
 import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
 import { subjectPrices } from '@/features/landing/landingData';
 import {
@@ -38,6 +37,7 @@ import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { cn } from '@/ui/cn';
+import { segmentedList } from '@/ui/components/segmented-classes';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
@@ -46,8 +46,8 @@ import { Tabs, type TabItem } from '../Tabs';
 import { useSignedOut } from '../useSignedOut';
 import { BuyCourseButton } from './BuyCourseButton';
 import { CourseCartBar, CourseCartBox } from './CourseCartBox';
+import { courseColumns, coursePanel } from './courseLayout';
 import {
-  courseState,
   indexProducts,
   parseCourseTab,
   type CatalogProduct,
@@ -56,14 +56,11 @@ import {
 } from './CourseScreenModel';
 import { courseHead } from './courseSeo';
 import { CourseUnits } from './CourseUnits';
+import { SubjectBand } from './SubjectBand';
 
 const text = courseDetailLaneText;
 const NO_ACCESS: readonly AccessEntry[] = [];
 const catalogText = t.lanes.catalog;
-
-/** Dos columnas. La caja Tu carrito mide 268 px, como en la lámina 4, y se angosta en una ventana chica */
-const columns =
-  'grid min-w-0 gap-y-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start lg:gap-x-4 xl:grid-cols-[minmax(0,1fr)_16.8rem] xl:gap-x-[21.5px]';
 
 export interface CourseScreenProps {
   loadCatalog?: LoadCatalog;
@@ -137,15 +134,13 @@ export function CourseScreen({
 
   if (state.status === 'loading') {
     return (
-      <div role="status" aria-live="polite" className={columns}>
+      <div role="status" aria-live="polite" className={courseColumns}>
         <span className="sr-only">{text.loading}</span>
-        <div className="flex min-w-0 flex-col gap-6">
-          <Skeleton className="h-4 w-1/3" />
-          <Skeleton className="h-7 w-2/3" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-64 w-full" />
+        <div className="flex min-w-0 flex-col gap-4">
+          <Skeleton className="h-36 w-full rounded-lg" />
+          <Skeleton className="h-64 w-full rounded-lg" />
         </div>
-        <Skeleton className="h-96 w-full rounded-[1.2rem]" />
+        <Skeleton className="h-80 w-full rounded-lg" />
       </div>
     );
   }
@@ -182,17 +177,22 @@ export function CourseScreen({
   // Lo que trae el curso. Las clases sin duración, o con una que no es creíble, no entran a la suma y el total lo dice
   const video = durations?.course ?? null;
   const facts = [
-    courseCatalogLaneText.card.units(subject.blocks.length),
-    courseCatalogLaneText.card.lessons(prices.lessons),
-    ...(quizzes !== null && quizzes > 0 ? [courseCatalogLaneText.card.quizzes(quizzes)] : []),
+    { icon: BookOpen, label: courseCatalogLaneText.card.units(subject.blocks.length) },
+    { icon: CirclePlay, label: courseCatalogLaneText.card.lessons(prices.lessons) },
+    ...(quizzes !== null && quizzes > 0
+      ? [{ icon: ClipboardCheck, label: courseCatalogLaneText.card.quizzes(quizzes) }]
+      : []),
     ...(video && video.counted > 0
       ? [
-          (video.missing > 0 ? text.facts.videoAtLeast : text.facts.video)(
-            contentLaneText.store.duration(video.seconds),
-          ),
+          {
+            icon: Clock,
+            label: (video.missing > 0 ? text.facts.videoAtLeast : text.facts.video)(
+              contentLaneText.store.duration(video.seconds),
+            ),
+          },
         ]
       : []),
-  ].join(' · ');
+  ];
 
   const available: CourseScreenTab[] = [
     'syllabus',
@@ -214,8 +214,6 @@ export function CourseScreen({
           index={index}
           unitSlug={searchParams.get('unidad')}
           openUnit={asksOpenUnit(routeState)}
-          facts={facts}
-          courseAction={desktop}
         />
       ),
     },
@@ -239,7 +237,7 @@ export function CourseScreen({
             id: 'reviews' as const,
             label: text.tabs.reviews,
             panel: (
-              <div className="flex flex-col gap-8">
+              <div className="flex flex-col gap-6">
                 {reviewsEnabled ? (
                   <SubjectReviews subjectId={subject.id} showEmpty {...reviewLoaders} />
                 ) : null}
@@ -259,71 +257,82 @@ export function CourseScreen({
   ];
 
   const description = subject.description.trim();
-  // El ahorro del curso completo sale de los precios del catálogo. A quien ya lo tiene no se le dice
-  const owned =
-    courseState(subject, { access: state.value.access, now: now(), cart: cartIds }).kind ===
-    'owned';
-  const saving = owned ? null : courseSaving(subject);
   const Title = embedded ? 'h2' : 'h1';
   return (
-    // La barra de arriba mide 65 px y el contenido empieza 32 px abajo. La lámina pone las migas y la banda a 26.4 px
-    <div
-      data-course-screen=""
-      className={cn(columns, !embedded && 'lg:-mt-[5.6px]', cartIds.length > 0 && 'max-lg:pb-20')}
-    >
+    <div data-course-screen="" className={cn(courseColumns, cartIds.length > 0 && 'max-lg:pb-20')}>
       {/* Dentro de la tienda el título de la pestaña lo pone la tienda, para que /cursos no tome el del primer curso */}
       {embedded ? null : <title>{t.app.documentTitle(subject.title)}</title>}
-      <div className="flex min-w-0 flex-col">
-        {/* Arriba, Volver a la tienda en lugar de las migas (lámina 3 del 16 de diciembre de 2026). Dentro de la
-            tienda no hace falta */}
+      <div className="flex min-w-0 flex-col gap-5">
+        {/* Dentro de la tienda no hace falta Volver a la tienda */}
         {embedded ? null : (
-          <p className="m-0">
-            <Link
-              to={catalogPath}
-              className="inline-flex min-h-11 items-center rounded-sm text-[1.0625rem] leading-5 font-medium text-heading underline decoration-1 underline-offset-2 hover:decoration-2 lg:min-h-0"
-            >
-              {text.backToStore}
-            </Link>
-          </p>
+          <Link
+            to={catalogPath}
+            className="inline-flex min-h-touch items-center self-start rounded-sm font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2"
+          >
+            {text.backToStore}
+          </Link>
         )}
 
-        <div
-          className={cn('flex flex-col gap-4 lg:gap-8', embedded ? 'mt-0' : 'mt-2 lg:mt-[25.3px]')}
-        >
-          <div className="flex min-w-0 flex-col gap-[6.7px]">
+        <article className={coursePanel}>
+          <SubjectBand slug={subject.slug}>
             <Title
               tabIndex={-1}
-              className="m-0 text-[1.375rem] leading-[1.625rem] font-extrabold tracking-[-0.44px] break-words text-heading outline-none"
+              className="m-0 text-2xl leading-tight font-extrabold tracking-tight break-words text-heading outline-none"
             >
               {subject.title}
             </Title>
             {description ? (
-              <p className="m-0 max-w-prose text-sm whitespace-pre-line text-fg lg:text-[0.8125rem] lg:leading-5">
+              <p className="m-0 max-w-prose text-base leading-relaxed whitespace-pre-line text-fg">
                 {description}
               </p>
             ) : null}
-          </div>
-        </div>
+            <ul
+              data-course-facts=""
+              className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-sm font-semibold text-heading"
+            >
+              {facts.map(({ icon: Icon, label }) => (
+                <li key={label} className="inline-flex items-center gap-1.5">
+                  <Icon aria-hidden strokeWidth={1.75} className="size-4 shrink-0" />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </SubjectBand>
 
-        {saving ? (
-          <p
-            data-course-saving={saving.basis}
-            className="m-0 mt-3 text-[0.8125rem] leading-snug font-semibold text-heading"
-          >
-            {text.saving[saving.basis](t.billing.price(saving.savedMxn), saving.percent)}
-          </p>
-        ) : null}
-
-        {/* En el teléfono, agregar el curso completo queda bajo la descripción y no hasta el temario */}
-        {desktop ? null : (
           <BuyCourseButton
+            // Al cambiar de curso no se arrastra el aviso del anterior
+            key={subject.id}
             subject={subject}
             access={state.value.access}
             now={now()}
             index={index}
-            className="mt-4"
           />
-        )}
+
+          <div className="px-5 pt-4 pb-5">
+            <Tabs
+              label={text.tabsLabel}
+              idPrefix="curso"
+              tabs={tabs}
+              active={active}
+              onChange={(id) => {
+                const next = new URLSearchParams(searchParams);
+                if (id === 'syllabus') next.delete('tab');
+                else next.set('tab', id);
+                setSearchParams(next, { replace: true });
+              }}
+              classNames={{
+                root: 'gap-4',
+                // La píldora gris con la opción activa en blanco, como los demás filtros de la app
+                list: cn(
+                  segmentedList,
+                  'mx-0 flex-nowrap self-start border-b-0 px-1 lg:px-1',
+                  '[&>button]:mb-0 [&>button]:min-h-10 [&>button]:rounded-full [&>button]:border [&>button]:text-sm [&>button]:font-semibold',
+                  '[&>button[aria-selected=true]]:border-line-strong [&>button[aria-selected=true]]:bg-surface',
+                ),
+              }}
+            />
+          </div>
+        </article>
 
         {supportEnabled ? (
           <SupportPerks
@@ -332,38 +341,26 @@ export function CourseScreen({
             access={state.value.access}
             now={now()}
             index={index}
-            className="mt-6 lg:mt-5"
+            className="border-t-0 pt-1"
             {...(supportApi ? { api: supportApi } : {})}
           />
         ) : null}
-
-        <div className="mt-6 lg:mt-5">
-          <Tabs
-            label={text.tabsLabel}
-            idPrefix="curso"
-            tabs={tabs}
-            active={active}
-            onChange={(id) => {
-              const next = new URLSearchParams(searchParams);
-              if (id === 'syllabus') next.delete('tab');
-              else next.set('tab', id);
-              setSearchParams(next, { replace: true });
-            }}
-            classNames={{
-              root: 'gap-[24.5px]',
-              // La pestaña abierta va en morado, como en las láminas 4 a 6
-              list: '[&>button]:min-w-[97.9px] [&>button]:justify-center [&>button]:text-[0.8125rem] [&>button]:font-normal [&>button[aria-selected=true]]:border-tab [&>button[aria-selected=true]]:font-bold [&>button[aria-selected=true]]:text-tab',
-            }}
-          />
-        </div>
       </div>
 
-      <CourseCartBox
-        index={index}
-        notes={supportNotes}
-        quizzes={quizzes !== null && quizzes > 0}
-        className="lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.65rem)]"
-      />
+      <div className="flex min-w-0 flex-col gap-4 lg:[@media(min-height:860px)]:sticky lg:[@media(min-height:860px)]:top-[calc(var(--spacing-topbar)+1.25rem)]">
+        <CourseCartBox
+          index={index}
+          notes={supportNotes}
+          quizzes={quizzes !== null && quizzes > 0}
+        />
+        {/* Quién da el curso, siempre a la vista en computadora. En su pestaña ya sale completo */}
+        {instructorEnabled && desktop && active !== 'instructor' ? (
+          <InstructorCard
+            subjectId={subject.id}
+            {...(loadInstructor ? { load: loadInstructor } : {})}
+          />
+        ) : null}
+      </div>
       <CourseCartBar index={index} aboveNav={!signedOut} />
     </div>
   );

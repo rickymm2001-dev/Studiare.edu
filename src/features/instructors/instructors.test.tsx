@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { InstructorProfileScreen } from './InstructorProfileScreen';
 import { InstructorsSection } from './InstructorsSection';
-import { InstructorTab } from './InstructorTab';
+import { InstructorCard, InstructorTab } from './InstructorTab';
 
 afterEach(cleanup);
 
@@ -51,6 +51,9 @@ describe('perfil público', () => {
     // La lámina 7 ya no lleva la línea bajo el nombre
     expect(screen.queryByText('Fisiología sin miedo')).toBeNull();
     expect(screen.getByText('Semblanza de prueba')).toBeVisible();
+    // La palomita solo dice que el perfil está publicado, nunca que la cédula se comprobó
+    expect(screen.getByRole('img', { name: instructorsLaneText.verified })).toBeVisible();
+    expect(instructorsLaneText.verified).not.toMatch(/cédula/i);
     expect(screen.getByRole('link', { name: /Bloque 1/ })).toHaveAttribute(
       'href',
       '/cursos/fisio/b1',
@@ -75,13 +78,10 @@ describe('perfil público', () => {
           },
         }),
     });
-    const labels = instructorsLaneText.page.extras;
-    expect(
-      await screen.findByText(instructorsLaneText.page.factLabel(labels.education)),
-    ).toBeVisible();
+    expect(await screen.findByText(instructorsLaneText.page.extras.education)).toBeVisible();
     expect(screen.getByText('Medicina, UNAM')).toBeVisible();
     expect(screen.getByText('Contesto de lunes a viernes')).toBeVisible();
-    expect(screen.queryByText(instructorsLaneText.page.factLabel(labels.motivation))).toBeNull();
+    expect(screen.queryByText(instructorsLaneText.page.extras.motivation)).toBeNull();
   });
 
   it('con el carrito por curso lista las materias y suma las reseñas de sus cursos', async () => {
@@ -186,6 +186,30 @@ describe('pestaña Instructor de la ficha', () => {
       name: instructorsLaneText.tab.seeProfileOf('Ana Pérez'),
     });
     expect(link).toHaveAttribute('href', '/instructores/ana-perez');
+  });
+
+  it('en chico, bajo el carrito, enlaza al mismo perfil, y sin perfil no pinta nada', async () => {
+    const shown = render(
+      <MemoryRouter>
+        <InstructorCard
+          subjectId="s1"
+          load={() => Promise.resolve({ ok: true, instructor: card })}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('link', { name: instructorsLaneText.tab.seeProfileOf('Ana Pérez') }),
+    ).toHaveAttribute('href', '/instructores/ana-perez');
+    shown.unmount();
+    const load = vi.fn(() => Promise.resolve({ ok: true as const, instructor: null }));
+    const empty = render(
+      <MemoryRouter>
+        <InstructorCard subjectId="s1" load={load} />
+      </MemoryRouter>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(load).toHaveBeenCalledWith('s1');
+    expect(empty.container).toBeEmptyDOMElement();
   });
 
   it('sin perfil publicado lo dice', async () => {

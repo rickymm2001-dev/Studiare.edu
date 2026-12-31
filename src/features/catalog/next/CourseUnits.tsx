@@ -1,10 +1,10 @@
-// Unidades y clases de la ficha nueva de un curso (lámina 20 del rediseño de Ricardo). Arriba el título con el enlace
-// para agregar el curso completo, lo que trae, y debajo cada unidad plegable con su precio y su enlace para agregarla y, dentro, sus clases con
-// la línea de puntos guía hasta su enlace. Todo va al carrito, que vive en este dispositivo, y funciona sin sesión.
-// Agregar el curso o una unidad saca del carrito lo que queda incluido, porque el servidor rechaza un carrito con dos
-// productos que se traslapan (cart_overlap). Lo que ya es suyo dice Ya lo tienes y lleva a Mis cursos. Las medidas en
-// px son las de la lámina a 1280 px de ancho
-import { Check } from 'lucide-react';
+// El temario de la ficha de un curso. Cada unidad es un renglón que se abre, cerrado al entrar, con cuántas clases trae, lo
+// que duran, su precio y Agregar unidad. Dentro van sus clases, con su precio y Agregar clase cuando se venden sueltas.
+// Todo va al carrito, que vive en este dispositivo, y funciona sin sesión. Agregar una unidad saca del carrito sus clases,
+// porque el servidor rechaza un carrito con dos productos que se traslapan (cart_overlap). Lo que ya es suyo dice Ya la
+// tienes y lleva a Mis cursos. Agregar el curso completo va arriba, en BuyCourseButton. En una columna angosta el precio y
+// la acción bajan a su propio renglón
+import { Check, ChevronRight, CirclePlay, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AccessEntry } from '@/data/catalog/myCourses';
@@ -16,11 +16,12 @@ import { lessonPath, myCoursesPath } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
 import { addWithCovered } from './courseCartActions';
 import {
-  courseState,
   lessonState,
   unitState,
   type ProductIndex,
@@ -31,44 +32,35 @@ import {
 const text = courseDetailLaneText.units;
 const facts = courseDetailLaneText.facts;
 const duration = contentLaneText.store.duration;
-/** La duración junto al título de una clase o de una unidad, en gris y sin partirse */
-const durationText = 'font-normal whitespace-nowrap text-fg-muted';
+/** La duración y los conteos junto a un título, en gris */
+const metaText = 'text-sm font-normal text-fg-muted';
+/** Lo que un renglón dice a la derecha cuando no hay nada que tocar */
+const quietText = 'text-sm whitespace-nowrap text-fg-muted';
+/** Los botones de un renglón, 44 px en el teléfono */
+const rowButton = 'min-h-touch px-3 lg:min-h-9';
 
-/** La letra de la lista, 12.4 px con renglón de 15 px */
-const listText = 'text-[0.775rem] leading-[0.9375rem]';
-/** El subrayado de los enlaces de la lámina, delgado y pegado al texto */
-const underline = 'underline decoration-1 underline-offset-2 group-hover:decoration-2';
-/** Puntos guía. Son puntos suspensivos de texto, como en la lámina, y se cortan donde empieza la acción */
-const LEADER = '…'.repeat(160);
+/** El título a la izquierda y la acción a la derecha. Si la tarjeta es angosta, la acción baja */
+const rowLine =
+  'flex min-w-0 flex-col @md:flex-row @md:items-center @md:justify-between @md:gap-4 @max-md:[&>*:last-child:not(:first-child)]:self-end';
 
-type Target = 'course' | 'unit' | 'lesson';
+type Target = 'unit' | 'lesson';
 
 interface RowActionProps {
   state: RowState;
   target: Target;
-  /** El título real del curso, de la unidad o de la clase, para el nombre accesible */
+  /** El título real de la unidad o de la clase, para el nombre accesible */
   title: string;
   lessonId?: string;
   /** Devuelve true si quedó en el carrito */
   onAdd: () => boolean;
   /** Saca del carrito lo que este renglón agregó */
   onRemove: () => void;
-  /** El precio del curso, de la unidad o de la clase, a la vista antes de agregarlo */
+  /** El precio de la unidad o de la clase, a la vista antes de agregarla */
   priceMxn?: number | undefined;
-  className?: string;
 }
 
 /** Lo que va a la derecha de un renglón. Un enlace para agregar, el aviso de que ya está en el carrito o su estado */
-function RowAction({
-  state,
-  target,
-  title,
-  lessonId,
-  onAdd,
-  onRemove,
-  priceMxn,
-  className,
-}: RowActionProps) {
+function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }: RowActionProps) {
   const status = useRef<HTMLSpanElement>(null);
   const moveFocus = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -87,123 +79,109 @@ function RowAction({
     }
   }, [state.kind]);
 
-  const cell = cn(
-    'group inline-flex shrink-0 items-baseline whitespace-nowrap rounded-sm',
-    listText,
-    className,
-  );
-  const plus = (visible: boolean): ReactNode => (
-    <span aria-hidden className={cn('me-[0.28em]', !visible && 'invisible')}>
-      +
-    </span>
-  );
-  const quiet = (label: string): ReactNode => (
-    <span className={cn(cell, 'text-fg-muted')}>
-      {plus(false)}
-      {label}
-    </span>
-  );
+  const line = 'flex shrink-0 items-center justify-end gap-x-1';
+  const quiet = (label: string): ReactNode => <span className={quietText}>{label}</span>;
 
   switch (state.kind) {
     case 'add': {
       const [visible, label] =
-        target === 'course'
-          ? [text.buyCourse, text.buyCourseLabel(title)]
-          : target === 'unit'
-            ? [text.addUnit, text.addUnitLabel(title)]
-            : [text.addLesson, text.addLessonLabel(title)];
-      const button = (
-        <button
-          ref={addButton}
-          type="button"
-          aria-label={label}
-          data-add-product={state.productId}
-          onClick={() => {
-            moveFocus.current = onAdd();
-          }}
-          className={cn(cell, 'cursor-pointer text-primary-ink')}
-        >
-          {plus(true)}
-          <span className={underline}>{visible}</span>
-        </button>
-      );
-      if (priceMxn === undefined) return button;
+        target === 'unit'
+          ? [text.addUnit, text.addUnitLabel(title)]
+          : [text.addLesson, text.addLessonLabel(title)];
       return (
-        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
-          <span data-row-price="" className="ps-[0.28em] pe-[0.7em] text-fg tabular-nums">
-            {t.billing.price(priceMxn)}
-          </span>
-          {button}
+        <span className={line}>
+          {priceMxn === undefined ? null : (
+            <span
+              data-row-price=""
+              className={cn(
+                'whitespace-nowrap tabular-nums',
+                target === 'unit' ? 'text-base font-bold text-heading' : 'text-sm text-fg',
+              )}
+            >
+              {t.billing.price(priceMxn)}
+            </span>
+          )}
+          <Button
+            ref={addButton}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={label}
+            data-add-product={state.productId}
+            onClick={() => {
+              moveFocus.current = onAdd();
+            }}
+            className={cn(rowButton, 'text-primary-ink')}
+          >
+            <Plus aria-hidden className="size-4" />
+            {visible}
+          </Button>
         </span>
       );
     }
     case 'inCart':
       return (
-        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
+        <span className={line}>
           <span
             ref={status}
             tabIndex={-1}
             data-in-cart=""
-            className={cn(cell, 'min-w-0 pe-0 text-heading')}
+            className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold whitespace-nowrap text-heading"
           >
+            <Check aria-hidden strokeWidth={2.25} className="size-4 shrink-0 text-primary-ink" />
             {text.inCart}
-            <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
           </span>
           {/* Quitar va aquí mismo. Antes había que ir al carrito para sacar una clase */}
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             aria-label={cartLaneText.screen.removeLabel(title)}
             data-remove-product={state.productId}
             onClick={() => {
               backToAdd.current = true;
               onRemove();
             }}
-            className={cn(cell, 'min-w-0 cursor-pointer ps-[0.8em] text-primary-ink')}
+            className={rowButton}
           >
-            <span className={underline}>{text.remove}</span>
-          </button>
+            {text.remove}
+          </Button>
         </span>
       );
     case 'owned':
       if (target === 'lesson' && lessonId) {
         return (
-          <Link
-            to={lessonPath(lessonId)}
-            aria-label={text.openLessonLabel(title)}
-            className={cn(cell, 'text-primary-ink')}
-          >
-            {plus(false)}
-            <span className={underline}>{text.openLesson}</span>
-          </Link>
+          <Button asChild variant="link" size="sm" className={rowButton}>
+            <Link to={lessonPath(lessonId)} aria-label={text.openLessonLabel(title)}>
+              {text.openLesson}
+            </Link>
+          </Button>
         );
       }
-      // Ya lo tienes, y junto el enlace a Mis cursos, donde se abre. Va como En tu carrito y Quitar
+      // Ya la tienes, y junto el enlace a Mis cursos, donde se abre. Va como En tu carrito y Quitar
       return (
-        <span className={cn('inline-flex shrink-0 items-baseline whitespace-nowrap', listText)}>
-          <span data-owned="" className={cn(cell, 'min-w-0 text-heading')}>
-            {plus(false)}
-            {target === 'course' ? text.ownedCourse : text.ownedUnit}
-            <Check aria-hidden strokeWidth={2} className="ms-[0.35em] size-[0.75rem] self-center" />
-          </span>
-          <Link
-            to={myCoursesPath}
-            data-my-courses-link=""
-            className={cn(cell, 'min-w-0 ps-[0.8em] text-primary-ink')}
+        <span className={line}>
+          <span
+            data-owned=""
+            className="inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-heading"
           >
-            <span className={underline}>{contentLaneText.store.goToMyCourses}</span>
-          </Link>
+            <Check aria-hidden strokeWidth={2.25} className="size-4 shrink-0 text-primary-ink" />
+            {text.ownedUnit}
+          </span>
+          <Button asChild variant="link" size="sm" className={rowButton}>
+            <Link to={myCoursesPath} data-my-courses-link="">
+              {contentLaneText.store.goToMyCourses}
+            </Link>
+          </Button>
         </span>
       );
     case 'sample':
       return lessonId ? (
-        <Link
-          to={lessonPath(lessonId)}
-          aria-label={text.sampleLabel(title)}
-          className={cn(cell, 'text-primary-ink')}
-        >
-          {plus(false)}
-          <span className={underline}>{text.sample}</span>
-        </Link>
+        <Button asChild variant="tint" size="sm" className={rowButton}>
+          <Link to={lessonPath(lessonId)} aria-label={text.sampleLabel(title)}>
+            {text.sample}
+          </Link>
+        </Button>
       ) : null;
     case 'covered':
       return quiet(state.by === 'course' ? text.inCourse : text.inUnit);
@@ -216,25 +194,9 @@ function RowAction({
   }
 }
 
-/** El triángulo de la lámina. Apunta abajo con la unidad abierta y a la derecha cerrada */
-function Caret({ open }: { open: boolean }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 8 8"
-      className={cn(
-        'relative -top-[2px] me-[6.4px] size-[7px] shrink-0 fill-current transition-transform',
-        !open && '-rotate-90',
-      )}
-    >
-      <polygon points="0,1 8,1 4,7.5" />
-    </svg>
-  );
-}
-
 function Failure({ message }: { message: string | undefined }) {
   return message ? (
-    <p role="alert" className="m-0 pb-1 text-xs text-danger">
+    <p role="alert" className="m-0 pb-2 text-sm text-danger">
       {message}
     </p>
   ) : null;
@@ -249,10 +211,6 @@ export interface CourseUnitsProps {
   unitSlug?: string | null;
   /** El enlace pidió ver abierta la unidad de ?unidad=, como el de Recomendados para ti */
   openUnit?: boolean;
-  /** Cuántas unidades y clases trae el curso y cuánto video suman. Va bajo el título de la lista */
-  facts: string;
-  /** El enlace Agregar curso completo junto al título. En el teléfono va arriba, bajo la descripción, y aquí no */
-  courseAction?: boolean;
 }
 
 export function CourseUnits({
@@ -262,8 +220,6 @@ export function CourseUnits({
   index,
   unitSlug = null,
   openUnit = false,
-  facts: courseFacts,
-  courseAction = true,
 }: CourseUnitsProps) {
   const cart = useCartIds();
   const context: RowContext = { access, now, cart };
@@ -320,28 +276,29 @@ export function CourseUnits({
   const priceOf = (state: RowState): number | undefined =>
     state.kind === 'add' ? index.get(state.productId.toLowerCase())?.priceMxn : undefined;
 
-  const wholeCourse = courseState(subject, context);
-
   const lessonRow = (block: StoreBlock, lesson: StoreLesson) => {
     const state = lessonState(subject, block, lesson, context);
     const seconds = saneLessonSeconds(lesson.durationSeconds);
     return (
-      <li key={lesson.id} data-lesson={lesson.id}>
-        <div className="flex items-baseline">
-          <span className="min-w-0 py-[14.5px] break-words text-fg lg:py-[4.75px]">
-            {lesson.title}
-            {seconds === null ? null : (
-              <span data-lesson-duration="" className={durationText}>
-                {' · '}
-                {duration(seconds)}
-              </span>
-            )}
-          </span>
-          <span
-            aria-hidden
-            className="min-w-3 flex-1 overflow-hidden ps-[0.28em] whitespace-nowrap text-fg select-none"
-          >
-            {LEADER}
+      <li key={lesson.id} data-lesson={lesson.id} className="py-0.5">
+        <div className={rowLine}>
+          <span className="flex min-w-0 items-start gap-2.5 py-2 text-base text-fg">
+            <CirclePlay
+              aria-hidden
+              strokeWidth={1.75}
+              className="mt-0.5 size-4 shrink-0 text-primary-ink"
+            />
+            <span className="min-w-0 break-words">
+              {lesson.title}
+              {seconds === null ? null : (
+                <>
+                  {' '}
+                  <span data-lesson-duration="" className={cn(metaText, 'whitespace-nowrap')}>
+                    {duration(seconds)}
+                  </span>
+                </>
+              )}
+            </span>
           </span>
           <RowAction
             state={state}
@@ -351,13 +308,12 @@ export function CourseUnits({
             onAdd={adder(state, lesson.title)}
             onRemove={remover(state, lesson.title)}
             priceMxn={priceOf(state)}
-            className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[4.75px]"
           />
         </div>
         {lesson.description ? (
           <p
             data-lesson-description=""
-            className="m-0 -mt-2.5 pb-3 text-[0.875rem] leading-5 text-fg-muted lg:mt-0 lg:pb-2"
+            className="m-0 max-w-prose pb-2 pl-[1.625rem] text-sm leading-relaxed text-fg-muted"
           >
             {lesson.description}
           </p>
@@ -369,105 +325,103 @@ export function CourseUnits({
 
   return (
     <section aria-labelledby="unidades-y-clases" className="flex min-w-0 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 lg:items-end">
-        <h2
-          id="unidades-y-clases"
-          className="m-0 text-[1rem] leading-[1.25rem] font-extrabold tracking-[-0.32px] text-heading"
-        >
-          {text.title}
-        </h2>
-        {courseAction ? (
-          <RowAction
-            state={wholeCourse}
-            target="course"
-            title={subject.title}
-            onAdd={adder(wholeCourse, subject.title)}
-            onRemove={remover(wholeCourse, subject.title)}
-            priceMxn={priceOf(wholeCourse)}
-            className="py-[14.5px] lg:py-0 lg:pe-[3.6px]"
-          />
-        ) : null}
-      </div>
-      <p data-course-facts="" className="m-0 text-[0.875rem] leading-5 text-fg-muted">
-        {courseFacts}
-      </p>
-      {courseAction ? <Failure message={failureOf(wholeCourse)} /> : null}
+      {/* La pestaña ya dice Temario. El título queda para el lector de pantalla y para el orden de los encabezados */}
+      <h2 id="unidades-y-clases" className="sr-only">
+        {text.title}
+      </h2>
       <p role="status" className="sr-only">
         {announce}
       </p>
       {subject.blocks.length === 0 ? (
-        <p className="m-0 mt-[13.7px] text-base text-fg-muted">{text.empty}</p>
+        <p className="m-0 py-2 text-base text-fg-muted">{text.empty}</p>
       ) : (
-        <>
-          <ul className={cn('m-0 mt-1 list-none p-0 lg:mt-[13.7px]', listText)}>
-            {subject.blocks.map((block) => {
-              const open = opened.has(block.id);
-              const state = unitState(subject, block, context);
-              const panelId = `clases-${block.id}`;
-              const total = unitDurations.get(block.id);
-              return (
-                <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug}>
-                  <div className="flex items-baseline">
-                    <h3 className={cn('m-0 min-w-0 flex-1 font-bold text-fg', listText)}>
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-controls={panelId}
-                        onClick={() => {
-                          setOpened((current) => {
-                            const next = new Set(current);
-                            if (!next.delete(block.id)) next.add(block.id);
-                            return next;
-                          });
-                        }}
-                        className="flex w-full cursor-pointer items-baseline rounded-sm py-[14.5px] ps-[9.6px] text-left font-bold lg:py-[6px]"
-                      >
-                        <Caret open={open} />
-                        <span className="min-w-0 break-words">
-                          {block.title}
-                          {total && total.counted > 0 ? (
-                            <span data-unit-duration="" className={durationText}>
-                              {' · '}
-                              {total.missing > 0
-                                ? facts.unitAtLeast(duration(total.seconds))
-                                : duration(total.seconds)}
-                            </span>
-                          ) : null}
-                        </span>
-                      </button>
-                    </h3>
-                    <RowAction
-                      state={state}
-                      target="unit"
-                      title={block.title}
-                      onAdd={adder(state, block.title)}
-                      onRemove={remover(state, block.title)}
-                      priceMxn={priceOf(state)}
-                      className="min-w-[110.9px] py-[14.5px] ps-[3.5px] lg:py-[6px]"
-                    />
-                  </div>
-                  <Failure message={failureOf(state)} />
-                  {block.description ? (
-                    <p
-                      data-unit-description=""
-                      hidden={!open}
-                      className="m-0 ps-[29.7px] pb-2 text-[0.875rem] leading-5 text-fg-muted"
+        <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+          {subject.blocks.map((block) => {
+            const open = opened.has(block.id);
+            const state = unitState(subject, block, context);
+            const panelId = `clases-${block.id}`;
+            const total = unitDurations.get(block.id);
+            return (
+              <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug} className="py-1">
+                <div className={rowLine}>
+                  <h3 className="m-0 min-w-0 text-lg font-bold text-fg">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      onClick={() => {
+                        setOpened((current) => {
+                          const next = new Set(current);
+                          if (!next.delete(block.id)) next.add(block.id);
+                          return next;
+                        });
+                      }}
+                      className="flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-sm py-2 text-left leading-snug font-bold hover:text-primary-ink"
                     >
-                      {block.description}
-                    </p>
-                  ) : null}
-                  <ol id={panelId} hidden={!open} className="m-0 list-none p-0 ps-[29.7px]">
-                    {block.lessons.length === 0 ? (
-                      <li className="py-[4.75px] text-fg-muted">{text.unitEmpty}</li>
-                    ) : (
-                      block.lessons.map((lesson) => lessonRow(block, lesson))
-                    )}
-                  </ol>
-                </li>
-              );
-            })}
-          </ul>
-        </>
+                      <ChevronRight
+                        aria-hidden
+                        className={cn(
+                          'size-4 shrink-0 text-fg-muted transition-transform duration-[var(--enarm-t-base)] motion-reduce:transition-none',
+                          open && 'rotate-90',
+                        )}
+                      />
+                      <span className="min-w-0 break-words">
+                        {block.title}
+                        {block.lessons.length === 0 ? null : (
+                          <>
+                            {' '}
+                            <span className={metaText}>
+                              {courseCatalogLaneText.card.lessons(block.lessons.length)}
+                              {total && total.counted > 0 ? (
+                                <>
+                                  {', '}
+                                  <span data-unit-duration="" className="whitespace-nowrap">
+                                    {total.missing > 0
+                                      ? facts.unitAtLeast(duration(total.seconds))
+                                      : duration(total.seconds)}
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  </h3>
+                  <RowAction
+                    state={state}
+                    target="unit"
+                    title={block.title}
+                    onAdd={adder(state, block.title)}
+                    onRemove={remover(state, block.title)}
+                    priceMxn={priceOf(state)}
+                  />
+                </div>
+                <Failure message={failureOf(state)} />
+                {block.description ? (
+                  <p
+                    data-unit-description=""
+                    hidden={!open}
+                    className="m-0 max-w-prose pb-2 pl-[1.625rem] text-sm leading-relaxed text-fg-muted"
+                  >
+                    {block.description}
+                  </p>
+                ) : null}
+                <ol
+                  id={panelId}
+                  hidden={!open}
+                  className="m-0 list-none p-0 pb-2 pl-[1.625rem] @max-md:pl-2"
+                >
+                  {block.lessons.length === 0 ? (
+                    <li className="py-1 text-sm text-fg-muted">{text.unitEmpty}</li>
+                  ) : (
+                    block.lessons.map((lesson) => lessonRow(block, lesson))
+                  )}
+                </ol>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );

@@ -1,14 +1,18 @@
 // Reseñas de la materia en su ficha de la tienda (G3). Promedio, conteo y lista de lo que dejaron los alumnos con
-// acceso. Quien tiene acceso vigente ve además el formulario para dejar o editar la suya. Sin reseñas y sin permiso de
+// acceso. Quien tiene acceso vigente ve además un botón que abre un cajón para dejar o editar la suya. Sin reseñas y sin permiso de
 // reseñar, la sección no se pinta. La ficha solo la monta con la bandera courseReviews prendida, así apagada no se
 // pide nada a la nube. La base decide quién puede reseñar, el formulario solo se esconde para quien no puede
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { PenLine, Star } from 'lucide-react';
+import { useCallback, useId, useRef, useState } from 'react';
 import type { MyReviewResult, PublicReview, PublicReviewsResult } from '@/data/catalog/reviews';
 import { REVIEW_BODY_MAX } from '@/data/catalog/reviews';
 import { longDate } from '@/features/billing/planState';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { TextAreaField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import {
   defaultLoadMyReview,
   defaultLoadPublicReviews,
@@ -20,6 +24,7 @@ import {
 import { useLoaded } from './useLoaded';
 
 const text = contentLaneText.reviews;
+const drawer = courseDetailLaneText.reviewDrawer;
 
 export interface SubjectReviewsProps {
   subjectId: string;
@@ -32,22 +37,32 @@ export interface SubjectReviewsProps {
 
 function Stars({ rating }: { rating: number }) {
   return (
-    <span role="img" aria-label={text.ratingLabel(rating)} className="text-warning">
-      {'★'.repeat(rating)}
-      <span className="text-fg-muted">{'☆'.repeat(5 - rating)}</span>
+    <span role="img" aria-label={text.ratingLabel(rating)} className="flex gap-0.5">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star
+          key={star}
+          aria-hidden
+          strokeWidth={1.75}
+          className={cn('size-4', star <= rating ? 'fill-star text-warning' : 'text-fg-muted')}
+        />
+      ))}
     </span>
   );
 }
 
 function ReviewItem({ review }: { review: PublicReview }) {
   return (
-    <li className="flex flex-col gap-1 rounded-md border border-line p-3">
+    <li className="flex flex-col gap-1.5 py-4 first:pt-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars rating={review.rating} />
         <span className="font-semibold text-fg">{review.displayName}</span>
         <span className="text-sm text-fg-muted">{longDate(review.updatedAt)}</span>
       </div>
-      {review.body ? <p className="whitespace-pre-line text-fg">{review.body}</p> : null}
+      {review.body ? (
+        <p className="m-0 max-w-prose leading-relaxed break-words whitespace-pre-line text-fg">
+          {review.body}
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -88,26 +103,20 @@ function ReviewForm({ subjectId, initialRating, initialBody, save, onStart, onSa
 
   return (
     <form
-      aria-labelledby={`${groupId}-titulo`}
-      className="flex flex-col gap-3 rounded-md border border-line p-4"
+      aria-label={editing ? text.formTitleEdit : text.formTitle}
+      className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div>
-        <h3 id={`${groupId}-titulo`} className="text-base font-bold text-fg">
-          {editing ? text.formTitleEdit : text.formTitle}
-        </h3>
-        <p className="text-sm text-fg-muted">{text.formIntro}</p>
-      </div>
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-1 font-semibold text-fg">{text.ratingLegend}</legend>
         <div className="flex flex-wrap gap-2">
           {[1, 2, 3, 4, 5].map((value) => (
             <label
               key={value}
-              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md border-[1.5px] border-line-strong px-3 font-semibold text-fg has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
+              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line-strong px-3 font-semibold text-fg press hover:border-indicator has-[:checked]:border-indicator has-[:checked]:bg-primary-soft has-[:checked]:text-heading has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
             >
               <input
                 type="radio"
@@ -119,7 +128,7 @@ function ReviewForm({ subjectId, initialRating, initialBody, save, onStart, onSa
                 }}
                 className="sr-only"
               />
-              <span aria-hidden>★</span>
+              <Star aria-hidden strokeWidth={1.75} className="size-4" />
               {text.ratingOption(value)}
             </label>
           ))}
@@ -175,10 +184,10 @@ export function SubjectReviews({
   const [last, setLast] = useState<Loaded | null>(null);
   if (state.status === 'ready' && state.value !== last) setLast(state.value);
   const value = state.status === 'ready' ? state.value : last;
-  // Después de guardar el foco pasa al aviso, que sigue en el mismo lugar del árbol
-  useEffect(() => {
-    if (saved) noticeRef.current?.focus();
-  }, [saved]);
+  const [writing, setWriting] = useState(false);
+  // Al cerrarse el cajón después de guardar el foco pasa al aviso. Si se cierra sin guardar vuelve al botón
+  const justSaved = useRef(false);
+  const openRef = useRef<HTMLButtonElement>(null);
 
   const reviews = value?.reviews.ok ? value.reviews.reviews : null;
   const mine = value?.mine.ok ? value.mine.review : null;
@@ -202,15 +211,41 @@ export function SubjectReviews({
     <>
       {showSection ? (
         <section aria-labelledby={headingId} className="flex flex-col gap-4">
-          <h2 id={headingId} className="text-lg font-bold text-fg">
-            {text.title}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h2 id={headingId} className="m-0 text-lg font-bold text-heading">
+                {text.title}
+              </h2>
+              {reviews ? (
+                <p className="m-0 text-sm font-semibold text-fg">
+                  {text.summary(reviews.average, reviews.count)}
+                </p>
+              ) : null}
+            </div>
+            {formReview ? (
+              <Button
+                ref={openRef}
+                type="button"
+                variant="tint"
+                size="sm"
+                className="min-h-touch lg:min-h-9"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setSaved(false);
+                  setWriting(true);
+                }}
+              >
+                <PenLine aria-hidden className="size-4" />
+                {formReview.rating === null ? drawer.open : drawer.openEdit}
+              </Button>
+            ) : null}
+          </div>
           {reviews ? (
             <>
-              <p className="font-semibold text-fg">
-                {text.summary(reviews.average, reviews.count)}
-              </p>
-              <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
+              <ul
+                aria-label={text.listLabel}
+                className="m-0 flex list-none flex-col divide-y divide-line p-0"
+              >
                 {reviews.reviews.map((review, index) => (
                   <ReviewItem key={`${review.updatedAt}-${String(index)}`} review={review} />
                 ))}
@@ -223,21 +258,39 @@ export function SubjectReviews({
             </>
           ) : null}
           {formReview ? (
-            <ReviewForm
-              // Al guardar se vuelve a leer y el formulario se arma otra vez con lo guardado
-              key={`${String(formReview.rating)}-${formReview.body}`}
-              subjectId={subjectId}
-              initialRating={formReview.rating}
-              initialBody={formReview.body}
-              save={save}
-              onStart={() => {
-                setSaved(false);
+            <SideDrawer
+              open={writing}
+              onClose={() => {
+                setWriting(false);
               }}
-              onSaved={() => {
-                setSaved(true);
-                retry();
+              title={formReview.rating === null ? text.formTitle : text.formTitleEdit}
+              hint={text.formIntro}
+              icon={PenLine}
+              closeLabel={drawer.close}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                (justSaved.current ? noticeRef : openRef).current?.focus();
+                justSaved.current = false;
               }}
-            />
+            >
+              <ReviewForm
+                // Al guardar se vuelve a leer y el formulario se arma otra vez con lo guardado
+                key={`${String(formReview.rating)}-${formReview.body}`}
+                subjectId={subjectId}
+                initialRating={formReview.rating}
+                initialBody={formReview.body}
+                save={save}
+                onStart={() => {
+                  setSaved(false);
+                }}
+                onSaved={() => {
+                  justSaved.current = true;
+                  setSaved(true);
+                  setWriting(false);
+                  retry();
+                }}
+              />
+            </SideDrawer>
           ) : null}
         </section>
       ) : null}

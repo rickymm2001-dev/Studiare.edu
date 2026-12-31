@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // La tienda de cursos con la ficha del curso elegido en la misma pantalla (17 de diciembre de 2026), con cargadores
 // inyectados y sin red. Un curso es la materia completa. Los precios son valores de prueba que entran por los datos
+import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixtures';
 import { t } from '@/i18n/es-MX';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
+import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { TWO_SUBJECTS } from '../testCatalog';
 import type { QuizScope } from './CourseCatalogModel';
 import { CourseCatalogScreen, type CourseCatalogScreenProps } from './CourseCatalogScreen';
@@ -79,11 +81,12 @@ const tree = () => screen.getByRole('navigation', { name: text.treeTitle });
 const listTitles = () =>
   within(tree())
     .getAllByRole('link')
-    .map((link) => link.querySelector('span')?.textContent);
+    .map((link) => link.querySelector('[data-tree-title]')?.textContent);
 const itemOf = (title: string) =>
   within(tree())
     .getAllByRole('link')
-    .find((link) => link.querySelector('span')?.textContent === title) as HTMLElement;
+    .find((link) => link.querySelector('[data-tree-title]')?.textContent === title) as HTMLElement;
+const noteOf = (title: string) => itemOf(title).querySelector('[data-tree-note]')?.textContent;
 
 describe('Tienda de cursos, encabezado', () => {
   it('lleva el título Tienda y su explicación, sin buscador, conteo, orden ni iconos', async () => {
@@ -124,11 +127,11 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     );
   });
 
-  it('cada curso lleva solo su título, y el elegido va marcado', async () => {
+  it('cada curso lleva su título y su precio, y el elegido va marcado', async () => {
     open({ subjectSlug: 'otra-materia' }, '/cursos/otra-materia');
     await course('Anatomía de prueba');
     expect(listTitles()).toEqual(['Materia de prueba', 'Anatomía de prueba']);
-    expect(itemOf('Materia de prueba')).toHaveTextContent(/^Materia de prueba$/);
+    expect(noteOf('Materia de prueba')).toBe(t.billing.price(TEST_PRICES.subject));
     expect(itemOf('Materia de prueba')).toHaveAttribute('href', '/cursos/materia-de-prueba');
     expect(itemOf('Anatomía de prueba')).toHaveAttribute('aria-current', 'page');
     expect(itemOf('Materia de prueba')).not.toHaveAttribute('aria-current');
@@ -158,7 +161,7 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     });
     await course('Materia de prueba');
     await waitFor(() => {
-      expect(facts()).toHaveTextContent('2 unidades · 3 clases · 2 evaluaciones');
+      expect(facts()).toHaveTextContent(/2 unidades.*3 clases.*2 evaluaciones/);
     });
   });
 
@@ -166,6 +169,19 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     open({ loadAccess: () => Promise.resolve({ ok: true, access: [accessEntry()] }) });
     await course('Materia de prueba');
     expect(screen.queryByRole('button', { name: /Agregar clase/ })).toBeNull();
+    expect(noteOf('Materia de prueba')).toBe(text.tree.owned);
+  });
+
+  it('con una sola unidad comprada la lista dice cuántas tiene', async () => {
+    open({
+      loadAccess: () =>
+        Promise.resolve({
+          ok: true,
+          access: [accessEntry({ scope: 'block', subjectId: null, blockId: IDS.block1 })],
+        }),
+    });
+    await course('Materia de prueba');
+    expect(noteOf('Materia de prueba')).toBe(text.tree.ownedUnits(1));
   });
 
   it('los encabezados van en orden, un h1 y los demás en h2 o más abajo', async () => {
@@ -180,7 +196,7 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     open();
     await course('Materia de prueba');
     const ul = tree().querySelector('ul') as HTMLElement;
-    expect(ul.className).toContain('max-lg:overflow-x-auto');
+    expect(ul.className).toContain('max-xl:overflow-x-auto');
     const layout = document.querySelector('[data-catalog-layout]') as HTMLElement;
     expect(layout.className).toContain('grid-cols-1');
     expect(layout.className).toContain('min-w-0');
@@ -237,7 +253,7 @@ describe('Tienda de cursos, lo que lee un buscador', () => {
 });
 
 describe('Tienda de cursos, curso próximo', () => {
-  it('sale al final de la lista con Próximamente y lleva a su registro anticipado', async () => {
+  it('sale al final de la lista con Próximamente y abre ahí mismo su cuestionario, con el carrito a un lado', async () => {
     open({ loadUpcoming: upcomingOf(UPCOMING) });
     await course('Materia de prueba');
     await waitFor(() => {
@@ -248,16 +264,63 @@ describe('Tienda de cursos, curso próximo', () => {
       ]);
     });
     const item = itemOf('Curso próximo de prueba');
-    expect(item).toHaveAttribute('href', '/proximamente/curso-proximo');
+    expect(item).toHaveAttribute('href', '/cursos?proximo=curso-proximo');
     expect(item).toHaveTextContent(text.tree.soon);
+    await userEvent.click(item);
+    expect(await course('Curso próximo de prueba')).toBeVisible();
+    expect(screen.getByRole('form', { name: waitlistLaneText.form.title })).toBeVisible();
+    expect(screen.getByText(waitlistLaneText.card.discountLine(37))).toBeVisible();
+    expect(itemOf('Curso próximo de prueba')).toHaveAttribute('aria-current', 'page');
+    expect(itemOf('Materia de prueba')).not.toHaveAttribute('aria-current');
+    expect(document.querySelector('[data-course-screen]')).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Tu carrito' })).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
-  it('sin materias pero con un curso próximo no dice que está vacío', async () => {
+  it('manda el registro del curso que se ve, con los datos de la persona', async () => {
+    const join = vi.fn(() => Promise.resolve({ ok: true as const }));
+    open(
+      {
+        loadUpcoming: upcomingOf(UPCOMING),
+        waitlist: { join, readCode: () => Promise.resolve(null), supportEmail: null },
+      },
+      '/cursos?proximo=curso-proximo',
+    );
+    const form = await screen.findByRole('form', { name: waitlistLaneText.form.title });
+    const user = userEvent.setup();
+    await user.type(within(form).getByLabelText(waitlistLaneText.form.name), 'Ana');
+    await user.type(within(form).getByLabelText(waitlistLaneText.form.email), 'ana@ejemplo.mx');
+    await user.click(
+      within(form).getByRole('radio', { name: waitlistLaneText.interests.personal }),
+    );
+    await user.click(within(form).getByRole('checkbox', { name: waitlistLaneText.form.consent }));
+    await user.click(within(form).getByRole('button', { name: waitlistLaneText.form.submit }));
+    expect(await screen.findByText(waitlistLaneText.done.title)).toBeVisible();
+    expect(join).toHaveBeenCalledWith(
+      'curso-proximo',
+      expect.objectContaining({ email: 'ana@ejemplo.mx' }),
+    );
+  });
+
+  it('mientras llegan los cursos próximos no pinta otro en lugar del pedido, y si no existe deja el primero', async () => {
+    let release: (courses: UpcomingCourse[]) => void = () => undefined;
+    const pending = new Promise<UpcomingCourse[]>((resolve) => {
+      release = resolve;
+    });
+    open({ loadUpcoming: () => pending }, '/cursos?proximo=ya-no-existe');
+    await screen.findByRole('link', { name: /Materia de prueba/ });
+    expect(shownCourse()).toBeNull();
+    release([UPCOMING]);
+    expect(await course('Materia de prueba')).toBeVisible();
+  });
+
+  it('sin materias pero con un curso próximo no dice que está vacío y se ve su cuestionario', async () => {
     open({ loadCatalog: ok({ subjects: [] }), loadUpcoming: upcomingOf(UPCOMING) });
     await waitFor(() => {
       expect(listTitles()).toEqual(['Curso próximo de prueba']);
     });
     expect(screen.queryByText(shared.emptyTitle)).toBeNull();
+    expect(screen.getByRole('form', { name: waitlistLaneText.form.title })).toBeVisible();
   });
 });
 

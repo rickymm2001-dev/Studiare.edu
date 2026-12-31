@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PublicReviewsResult, MyReviewResult } from '@/data/catalog/reviews';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { SubjectReviews } from './SubjectReviews';
 import { SubjectScreen } from './SubjectScreen';
 import { CATALOG, IDS, NOW } from './testFixtures';
@@ -14,6 +15,7 @@ import { CATALOG, IDS, NOW } from './testFixtures';
 afterEach(cleanup);
 
 const text = contentLaneText.reviews;
+const drawer = courseDetailLaneText.reviewDrawer;
 
 const two: PublicReviewsResult = {
   ok: true,
@@ -50,6 +52,16 @@ const renderReviews = (props: Partial<Parameters<typeof SubjectReviews>[0]> = {}
     />,
   );
 
+/** Abre el cajón de la reseña y devuelve su formulario */
+const openForm = async (user: ReturnType<typeof userEvent.setup>, edit = false) => {
+  await user.click(
+    await screen.findByRole('button', { name: edit ? drawer.openEdit : drawer.open }),
+  );
+  return within(await screen.findByRole('dialog')).getByRole('form', {
+    name: edit ? text.formTitleEdit : text.formTitle,
+  });
+};
+
 describe('SubjectReviews', () => {
   it('muestra el promedio, el conteo y la lista con nombre, calificación y fecha', async () => {
     renderReviews();
@@ -62,8 +74,8 @@ describe('SubjectReviews', () => {
     expect(items[0]).toHaveTextContent('Muy clara');
     expect(within(items[0] as HTMLElement).getByRole('img', { name: '5 de 5' })).toBeVisible();
     expect(items[0]).toHaveTextContent('10 de enero de 2027');
-    // Sin permiso de reseñar no hay formulario
-    expect(within(section).queryByRole('button', { name: text.submit })).toBeNull();
+    // Sin permiso de reseñar no hay botón para escribir
+    expect(within(section).queryByRole('button')).toBeNull();
   });
 
   it('sin reseñas y sin acceso, la sección no se pinta', async () => {
@@ -78,14 +90,23 @@ describe('SubjectReviews', () => {
     expect(screen.queryByText(text.title)).toBeNull();
   });
 
-  it('sin reseñas pero con acceso, solo sale el formulario', async () => {
+  it('sin reseñas pero con acceso, sale el botón, y el formulario vive en un cajón', async () => {
     renderReviews({
       loadReviews: () => Promise.resolve(none),
       loadMine: () => Promise.resolve(mine({ canReview: true })),
     });
     const section = await screen.findByRole('region', { name: text.title });
     expect(within(section).queryByRole('list')).toBeNull();
-    expect(within(section).getByRole('button', { name: text.submit })).toBeVisible();
+    const button = within(section).getByRole('button', { name: drawer.open });
+    expect(screen.queryByRole('form')).toBeNull();
+    const user = userEvent.setup();
+    expect(await openForm(user)).toBeVisible();
+    // Al cerrarlo sin guardar el foco vuelve al botón
+    await user.click(screen.getByRole('button', { name: drawer.close }));
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('con una falla al leer las reseñas y sin acceso no pinta nada', async () => {
@@ -102,7 +123,7 @@ describe('SubjectReviews', () => {
     const save = vi.fn(() => Promise.resolve({ ok: true as const }));
     const user = userEvent.setup();
     renderReviews({ loadMine: () => Promise.resolve(mine({ canReview: true })), save });
-    const form = await screen.findByRole('form', { name: text.formTitle });
+    const form = await openForm(user);
     // Sin calificación no se manda
     await user.click(within(form).getByRole('button', { name: text.submit }));
     expect(await within(form).findByRole('alert')).toHaveTextContent(text.pickRating);
@@ -138,16 +159,18 @@ describe('SubjectReviews', () => {
       loadMine: () => Promise.resolve(mine({ canReview: true })),
     });
     const section = await screen.findByRole('region', { name: text.title });
-    const form = within(section).getByRole('form', { name: text.formTitle });
     const status = screen.getAllByRole('status')[0] as HTMLElement;
+    const form = await openForm(user);
     await user.click(within(form).getByRole('radio', { name: '4' }));
     await user.click(within(form).getByRole('button', { name: text.submit }));
-    // La lectura nueva sigue pendiente. Nada se desmontó y el mismo aviso tiene el foco y el texto
+    // La lectura nueva sigue pendiente. El cajón se cerró, la sección no se desmontó y el mismo aviso tiene el foco y el texto
     await waitFor(() => {
       expect(status).toHaveTextContent(text.saved);
     });
     expect(section.isConnected).toBe(true);
-    expect(form.isConnected).toBe(true);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
     expect(screen.getAllByRole('status')[0]).toBe(status);
     expect(document.activeElement).toBe(status);
     release(two);
@@ -165,7 +188,7 @@ describe('SubjectReviews', () => {
       loadMine: () => Promise.resolve(mine({ canReview: true, rating: 3, body: 'Regular' })),
       save,
     });
-    const form = await screen.findByRole('form', { name: text.formTitleEdit });
+    const form = await openForm(user, true);
     expect(within(form).getByRole('radio', { name: /3/ })).toBeChecked();
     expect(within(form).getByRole('textbox', { name: text.bodyLabel })).toHaveValue('Regular');
     await user.click(within(form).getByRole('radio', { name: '5' }));
@@ -181,7 +204,7 @@ describe('SubjectReviews', () => {
       loadMine: () => Promise.resolve(mine({ canReview: true })),
       save: () => Promise.resolve({ ok: false, reason: 'no_access' }),
     });
-    const form = await screen.findByRole('form', { name: text.formTitle });
+    const form = await openForm(user);
     await user.click(within(form).getByRole('radio', { name: '2' }));
     await user.click(within(form).getByRole('button', { name: text.submit }));
     expect(await within(form).findByRole('alert')).toHaveTextContent(text.failures.no_access);
