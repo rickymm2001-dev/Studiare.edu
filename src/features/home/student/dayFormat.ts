@@ -17,6 +17,9 @@ export const weekdayAndNumber = (day: string): string =>
   `${format(day, { weekday: 'long' })} ${String(Number(day.slice(8)))}`;
 /** 7 de febrero */
 export const dayAndMonth = (day: string): string => format(day, { day: 'numeric', month: 'long' });
+/** 7 feb */
+export const dayAndShortMonth = (day: string): string =>
+  format(day, { day: 'numeric', month: 'short' }).replace('.', '');
 export const shortWeekday = (day: string): string =>
   format(day, { weekday: 'short' }).replace('.', '');
 export const weekdayLetter = (day: string): string => format(day, { weekday: 'narrow' });

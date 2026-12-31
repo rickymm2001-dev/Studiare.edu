@@ -19,10 +19,11 @@ export const homeStudentLaneText = {
           ? `Mañana es tu ${inline(title)}`
           : `Faltan ${days.toLocaleString('es-MX')} días para tu ${inline(title)}`,
     stats: 'Lo que llevas',
+    // Son sumas desde que empezó, y van junto a la fecha de hoy, así que lo dicen
     streak: (n: number) => (n === 1 ? 'día seguido de estudio' : 'días seguidos de estudio'),
-    cards: (n: number) => (n === 1 ? 'tarjeta repasada' : 'tarjetas repasadas'),
+    cards: (n: number) => (n === 1 ? 'tarjeta repasada en total' : 'tarjetas repasadas en total'),
     minutes: (n: number) =>
-      n === 1 ? 'minuto de repaso y Pomodoro' : 'minutos de repaso y Pomodoro',
+      n === 1 ? 'minuto de repaso y Pomodoro en total' : 'minutos de repaso y Pomodoro en total',
   },
   classes: {
     title: 'Sigue donde te quedaste',
@@ -96,6 +97,7 @@ export const homeStudentLaneText = {
     start: 'Activar',
   },
   event: {
+    label: 'Próximo evento',
     seeCalendar: 'Ver en el calendario',
   },
   dates: {

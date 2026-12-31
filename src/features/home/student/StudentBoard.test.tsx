@@ -74,6 +74,7 @@ const ownDate = {
   note: 'Temas 1 a 4',
   isPrivate: true,
 };
+const ownDate2 = { ...ownDate, id: 'fecha-3', day: '2027-04-08' };
 
 describe('Inicio del alumno, tablero', () => {
   it('muestra los bloques en orden y sin h1, con el día, lo que lleva y el reloj si hay uno', async () => {
@@ -92,8 +93,8 @@ describe('Inicio del alumno, tablero', () => {
     const stats = within(day.getByRole('list', { name: text.today.stats })).getAllByRole('link');
     expect(stats.map((link) => link.textContent)).toEqual([
       '4 días seguidos de estudio',
-      '320 tarjetas repasadas',
-      '95 minutos de repaso y Pomodoro',
+      '320 tarjetas repasadas en total',
+      '95 minutos de repaso y Pomodoro en total',
     ]);
     for (const link of stats) expect(link).toHaveAttribute('href', '/progreso');
   });
@@ -242,8 +243,18 @@ describe('Inicio del alumno, tablero', () => {
     expect(rows[0]).toHaveTextContent('Sesión en vivo de Materia de prueba18 de enero de 2027');
     expect(rows[1]).toHaveTextContent('Tu día más cargado de repasos19 de enero de 2027');
     expect(rows[1]).toHaveTextContent('8 tarjetas programadas');
-    expect(rows[2]).toHaveTextContent('Parcial de Bioquímica20 de enero de 2027Temas 1 a 4');
-    expect(rows[3]).toHaveTextContent('Vence tu acceso a Materia de prueba25 de junio de 2027');
+    expect(rows[2]).toHaveTextContent(
+      'Parcial de Bioquímica20 de enero de 2027Faltan 5 díasTemas 1 a 4',
+    );
+    expect(rows[3]).toHaveTextContent(
+      'Vence tu acceso a Materia de prueba25 de junio de 2027Faltan 161 días',
+    );
+    // El vencimiento lejano lleva a su curso en el teléfono. En computadora la lista no se ve y no toma el foco
+    const course = within(list).getByRole('link', {
+      name: text.dates.seeCourseFor('Materia de prueba'),
+    });
+    expect(course).toHaveAttribute('href', '/cursos/materia-de-prueba');
+    expect(course).toHaveClass('lg:hidden');
     // La línea de semanas es el dibujo de lo mismo, así que el lector de pantalla no la oye
     expect(document.querySelector('[data-timeline]')).toHaveAttribute('aria-hidden', 'true');
     // Con sesión en vivo, el siguiente evento es esa, con su enlace para entrar
@@ -287,11 +298,43 @@ describe('Inicio del alumno, tablero', () => {
     expect(screen.getByText('12,345')).toHaveClass('min-w-0', 'break-words');
   });
 
+  it('en el teléfono el avance y los botones van a todo el ancho, y a 1024 el cuadro se angosta', async () => {
+    const data = myCourses();
+    const lesson = data.subjects[0]?.blocks[0]?.lessons[0];
+    if (lesson) lesson.watchedPercent = null;
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    const card = await screen.findByRole('article', { name: 'Clase uno' });
+    expect(card.firstElementChild).toHaveClass('sm:w-44', 'lg:w-24', 'xl:w-56');
+    const actions = card.querySelector<HTMLElement>('[data-class-actions]');
+    if (!actions) throw new Error('sin acciones');
+    expect(actions).toHaveClass('max-sm:col-span-2');
+    expect(within(actions).getByRole('link', { name: /Continuar clase/ })).toBeVisible();
+    const bar = within(actions).getByRole('progressbar');
+    expect(bar).toHaveClass('min-w-24');
+    expect(bar.parentElement).toHaveClass('flex-wrap');
+    expect(within(actions).getByText(text.classes.notStarted)).toBeVisible();
+  });
+
+  it('la semana que cruza de mes va con los meses cortos y el nombre de la fila cabe en dos renglones', () => {
+    board({
+      today: '2027-03-31',
+      ownDates: { dates: [ownDate2], loading: false, failed: false, retry: vi.fn() },
+    });
+    const line = document.querySelector<HTMLElement>('[data-timeline]');
+    if (!line) throw new Error('sin línea');
+    expect(within(line).getByText('29 mar al 4 abr')).toBeInTheDocument();
+    expect(within(line).getByText('19 al 25 abr')).toBeInTheDocument();
+    expect(within(line).getByText('Parcial de Bioquímica')).toHaveClass('line-clamp-2');
+  });
+
   it('sin sesión en vivo, el siguiente evento es la próxima fecha del alumno', async () => {
     board({ ownDates: { dates: [ownDate], loading: false, failed: false, retry: vi.fn() } });
     const event = within(await screen.findByRole('region', { name: 'Parcial de Bioquímica' }));
     expect(event.getByText('Faltan 5 días')).toBeVisible();
     expect(event.getByText('Temas 1 a 4')).toBeVisible();
+    expect(event.getByText(text.event.label)).toBeVisible();
+    // El renglón del día no repite el examen que ya va en la tarjeta
+    expect(screen.queryByText(/para tu parcial de Bioquímica/)).toBeNull();
     expect(event.getByRole('link', { name: text.event.seeCalendar })).toHaveAttribute(
       'href',
       '/calendario',
@@ -354,6 +397,10 @@ describe('Inicio del alumno, tablero', () => {
     second.seenMarked = true;
     board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
     expect(await screen.findByText(text.classes.doneTitle)).toBeVisible();
+    expect(screen.getByRole('link', { name: text.courses.seeAll })).toHaveAttribute(
+      'href',
+      '/mis-cursos',
+    );
   });
 
   it('sin sesión de la nube nada se rompe y Tu repaso de hoy queda', async () => {

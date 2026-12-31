@@ -33,6 +33,7 @@ export function NextEventCard({
       <div className="flex items-start gap-4">
         <DayTile day={date.day} className="size-14 rounded-lg bg-surface text-heading" />
         <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="m-0 text-sm font-semibold text-fg-muted">{text.event.label}</p>
           <h2 id={id} className="m-0 text-xl font-bold text-heading">
             {date.title}
           </h2>

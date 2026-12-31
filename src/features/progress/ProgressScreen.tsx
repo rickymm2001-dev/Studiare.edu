@@ -225,7 +225,7 @@ function Progress({ session }: { session: ReadySession }) {
     return (
       <>
         {header}
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             <StudyStreakCard
               streak={snapshot.streak}

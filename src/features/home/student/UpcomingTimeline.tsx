@@ -15,7 +15,13 @@ import { Card } from '@/ui/components/card';
 import { SkeletonRows } from '@/ui/components/skeleton';
 import { NEUTRAL_TONE, SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { HomeDate } from './boardModel';
-import { dayAndMonth, longDay, weekdayAndNumber, weekdayLetter } from './dayFormat';
+import {
+  dayAndMonth,
+  dayAndShortMonth,
+  longDay,
+  weekdayAndNumber,
+  weekdayLetter,
+} from './dayFormat';
 import { DayTile } from './DayTile';
 import type { Timeline, TimelineEntry } from './timelineModel';
 
@@ -127,13 +133,23 @@ function EntryRow({ entry }: { entry: TimelineEntry }) {
       ? {
           title: text.liveTitle(entry.session.course),
           line: text.liveLine(entry.session.time, entry.session.instructor),
+          note: null,
+          slug: null,
           tone: entry.session.tone,
         }
       : entry.kind === 'peak'
-        ? { title: text.peakTitle, line: text.peakLine(entry.count), tone: NEUTRAL_TONE }
+        ? {
+            title: text.peakTitle,
+            line: text.peakLine(entry.count),
+            note: null,
+            slug: null,
+            tone: NEUTRAL_TONE,
+          }
         : {
             title: titleOf(entry.date),
-            line: entry.date.note ?? text.days(entry.days),
+            line: text.days(entry.days),
+            note: entry.date.note,
+            slug: entry.date.kind === 'expiry' ? entry.date.slug : null,
             tone: entry.date.tone,
           };
   return (
@@ -143,7 +159,20 @@ function EntryRow({ entry }: { entry: TimelineEntry }) {
         <span className="text-base font-semibold text-fg">{shown.title}</span>
         <span className="sr-only">{longDay(entry.day)}</span>
         <span className="text-sm break-words text-fg-muted">{shown.line}</span>
+        {shown.note ? (
+          <span className="text-sm break-words text-fg-muted">{shown.note}</span>
+        ) : null}
       </span>
+      {/* En computadora la lista solo se oye, y un enlace que no se ve no debe tomar el foco */}
+      {shown.slug ? (
+        <Link
+          to={coursePath(shown.slug)}
+          aria-label={text.seeCourseFor(entry.kind === 'date' ? entry.date.title : '')}
+          className="ml-auto inline-flex min-h-touch shrink-0 items-center text-sm font-semibold text-primary-ink hover:underline lg:hidden"
+        >
+          {text.seeCourse}
+        </Link>
+      ) : null}
     </li>
   );
 }
@@ -203,7 +232,7 @@ function Row({
         className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-semibold text-fg"
       >
         {icon}
-        <span className="truncate">{label}</span>
+        <span className="line-clamp-2 min-w-0 break-words">{label}</span>
       </span>
       <div className={cn(COLUMNS, 'relative items-center')}>{children}</div>
     </div>
@@ -227,8 +256,8 @@ function Chart({ timeline }: { timeline: Timeline }) {
                 {text.week(
                   week.from.slice(0, 7) === week.to.slice(0, 7)
                     ? String(Number(week.from.slice(8)))
-                    : dayAndMonth(week.from),
-                  dayAndMonth(week.to),
+                    : dayAndShortMonth(week.from),
+                  dayAndShortMonth(week.to),
                 )}
               </span>
             ))}

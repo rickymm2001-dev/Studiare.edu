@@ -158,13 +158,15 @@ export function StudentBoard({
   const nextOwn = dates.find((date) => date.kind === 'own') ?? null;
   const nextExam = dates.find((date) => date.exam) ?? null;
   const hasEvent = live !== null || nextOwn !== null;
+  // Si la tarjeta del siguiente evento ya es ese examen, el renglón del día no lo repite
+  const examInCard = live === null && nextOwn !== null && nextOwn.id === nextExam?.id;
   const [first] = classes;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <DayRow
         today={today}
-        exam={nextExam ? text.today.exam(nextExam.days, nextExam.title) : null}
+        exam={nextExam && !examInCard ? text.today.exam(nextExam.days, nextExam.title) : null}
         totals={totals}
       />
       {focusTimer}
@@ -303,6 +305,13 @@ function SideLink({
 // Sigue donde te quedaste
 // ---------------------------------------------------------------------------------------------------
 
+// En el teléfono el cuadro va junto al título, y el avance y los botones van debajo a todo el ancho. Desde sm el cuadro
+// ocupa toda la altura, y entre lg y xl se angosta porque la tarjeta comparte el renglón con el repaso
+const CLASS_GRID =
+  'grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 gap-y-3 sm:gap-x-5';
+const CLASS_ACTIONS = 'flex min-w-0 flex-col gap-3 max-sm:col-span-2';
+const TILE_WIDTH = 'sm:w-44 lg:w-24 xl:w-56';
+
 function ContinueCard({
   entry,
   counts,
@@ -320,12 +329,13 @@ function ContinueCard({
   const minutes = lesson.durationSeconds ? Math.max(1, Math.round(lesson.durationSeconds / 60)) : 0;
   return (
     <Card aria-labelledby={id} className={cn('min-w-0', className)}>
-      <article aria-labelledby={titleId} className="flex h-full min-w-0 flex-row gap-4 sm:gap-5">
+      <article aria-labelledby={titleId} className={CLASS_GRID}>
         {/* No hay miniatura por clase, así que va el tinte de su materia, sin dibujo inventado */}
         <span
           aria-hidden
           className={cn(
-            'grid size-[4.5rem] shrink-0 place-content-center justify-items-center gap-2 self-start rounded-md sm:h-auto sm:w-44 sm:self-stretch xl:w-56',
+            'grid size-[4.5rem] place-content-center justify-items-center gap-2 self-start rounded-md sm:row-span-2 sm:h-auto sm:self-stretch',
+            TILE_WIDTH,
             SUBJECT_TONE_CLASSES[subjectTone(subject.slug)].tile,
           )}
         >
@@ -334,29 +344,29 @@ function ContinueCard({
             <span className="hidden text-sm font-semibold sm:block">{copy.minutes(minutes)}</span>
           ) : null}
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={id} className="m-0 text-lg font-bold text-fg">
-              {copy.title}
-            </h2>
-            <h3
-              id={titleId}
-              className="m-0 text-3xl leading-tight font-extrabold tracking-tight text-balance break-words text-fg max-sm:hyphens-auto sm:text-4xl"
-            >
-              {lesson.title}
-            </h3>
-            <p className="m-0 text-base break-words text-fg-muted max-sm:hyphens-auto">
-              <span className="font-semibold text-fg">{subject.title}</span>
-              {', '}
-              <span>{block.title}</span>
-            </p>
-          </div>
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-1 max-sm:self-center">
+          <h2 id={id} className="m-0 text-lg font-bold text-fg">
+            {copy.title}
+          </h2>
+          <h3
+            id={titleId}
+            className="m-0 text-3xl leading-tight font-extrabold tracking-tight text-balance break-words text-fg max-sm:hyphens-auto sm:text-4xl"
+          >
+            {lesson.title}
+          </h3>
+          <p className="m-0 text-base break-words text-fg-muted max-sm:hyphens-auto">
+            <span className="font-semibold text-fg">{subject.title}</span>
+            {', '}
+            <span>{block.title}</span>
+          </p>
+        </div>
+        <div data-class-actions className={CLASS_ACTIONS}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <ProgressBar
               value={percent ?? 0}
               max={100}
               label={copy.progressLabel(lesson.title, percent ?? 0)}
-              className="min-w-0 flex-1"
+              className="min-w-24 flex-1"
             />
             <span className="shrink-0 text-sm text-fg-muted tabular-nums">
               {percent === null ? copy.notStarted : copy.progress(percent)}
@@ -418,13 +428,20 @@ function ClassesState({
         <h2 id={id} className="sr-only">
           {copy.title}
         </h2>
-        <div role="status" aria-live="polite" className="flex gap-4 sm:gap-5">
+        <div role="status" aria-live="polite" className={CLASS_GRID}>
           <span className="sr-only">{text.loading}</span>
-          <Skeleton className="size-[4.5rem] shrink-0 rounded-md sm:h-44 sm:w-44 xl:w-56" />
-          <div className="flex flex-1 flex-col gap-3">
+          <Skeleton
+            className={cn(
+              'size-[4.5rem] rounded-md sm:row-span-2 sm:h-full sm:min-h-44',
+              TILE_WIDTH,
+            )}
+          />
+          <div className="flex min-w-0 flex-col gap-3">
             <Skeleton className="w-1/3" />
             <Skeleton className="h-7 w-2/3" />
             <Skeleton className="w-1/2" />
+          </div>
+          <div className={CLASS_ACTIONS}>
             <Skeleton className="h-2.5 w-full" />
             <Skeleton className="h-11 w-40 rounded-full" />
           </div>
@@ -462,12 +479,16 @@ function ClassesState({
         <p className="m-0 max-w-reading text-base leading-relaxed text-fg-muted">{shown.body}</p>
       </div>
       {shown.cta ? (
-        <Button asChild className="self-start">
-          <Link to={shown.cta.to}>
-            {shown.cta.label}
-            <ArrowRight aria-hidden />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button asChild>
+            <Link to={shown.cta.to}>
+              {shown.cta.label}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+          {/* Con todo visto no sale Tus cursos, así que por aquí se vuelve a sus clases */}
+          {done ? <SideLink to={myCoursesPath} label={text.courses.seeAll} /> : null}
+        </div>
       ) : (
         <Button className="self-start" onClick={retry}>
           {text.retry}
