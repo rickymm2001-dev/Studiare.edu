@@ -99,6 +99,23 @@ describe('La columna del instructor en Mis cursos', () => {
     });
   });
 
+  it('mientras carga guarda su lugar, y lo suelta si ningún curso tiene seguimiento', async () => {
+    let answer: (value: Awaited<ReturnType<CourseSupportApi['loadMine']>>) => void = () =>
+      undefined;
+    const { container } = show({
+      loadMine: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const held = container.querySelector('[data-my-support]');
+    expect(held).toHaveAttribute('aria-hidden', 'true');
+    answer({ ok: true, subjects: [] });
+    await waitFor(() => {
+      expect(container.querySelector('[data-my-support]')).toBeNull();
+    });
+  });
+
   it('si no carga, el aviso conserva la columna y deja reintentar', async () => {
     const user = userEvent.setup();
     const loadMine = vi

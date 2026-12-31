@@ -378,9 +378,20 @@ describe('la tabla Tus clases', () => {
     expect(cell(null)).toEqual({ kind: 'unknown' });
     expect(cell([])).toEqual({ kind: 'none' });
     expect(cell([quiz({ lessonId: 'otra' })])).toEqual({ kind: 'none' });
-    // El de toda la unidad no es de esta clase, y uno cerrado sin contestar no se ofrece
+    // El de toda la unidad no es de esta clase
     expect(cell([quiz({ scope: 'block', lessonId: null })])).toEqual({ kind: 'none' });
-    expect(cell([quiz({ canOpen: false })])).toEqual({ kind: 'none' });
+  });
+
+  it('uno cerrado sin contestar no se ofrece ni se niega, y si ya lo contestó manda su resultado', () => {
+    const closed = quiz({ id: 'cerrado', canOpen: false });
+    expect(cell([closed])).toEqual({ kind: 'closed' });
+    expect(cell([closed, quiz()])).toMatchObject({ kind: 'pending', quizId: 'q' });
+    expect(cell([quiz({ canOpen: false, attemptCount: 1, bestScore: 80 })])).toEqual({
+      kind: 'best',
+      score: 80,
+    });
+    // El cerrado de otra clase o de la unidad no cuenta para esta
+    expect(cell([quiz({ canOpen: false, lessonId: 'otra' })])).toEqual({ kind: 'none' });
   });
 
   it('ofrece el que falta, y si ya los contestó dice su mejor resultado o cuántos son', () => {

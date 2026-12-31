@@ -71,10 +71,10 @@ const wideScreen = () => {
 function Where() {
   return <output>{useLocation().pathname}</output>;
 }
-const show = (subjects: MySubject[], quizzes: UnitQuizzes | null = NONE) =>
+const show = (subjects: MySubject[], quizzes: UnitQuizzes | null = NONE, onRetry = vi.fn()) =>
   render(
     <MemoryRouter>
-      <LessonsTable subjects={subjects} quizzes={quizzes} />
+      <LessonsTable subjects={subjects} quizzes={quizzes} onRetryQuizzes={onRetry} />
       <Where />
     </MemoryRouter>,
   );
@@ -133,7 +133,10 @@ describe('Tus clases', () => {
     await user.click(filters.getByRole('button', { name: 'Fisiología' }));
     expect(screen.queryByRole('link', { name: 'Clase a' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Clase c' })).toBeVisible();
-    expect(screen.getByText(text.count(1))).toBeVisible();
+    expect(screen.getByText(text.count(1, false))).toBeVisible();
+    for (const chip of filters.getAllByRole('button')) {
+      expect(chip).toHaveClass('max-lg:min-h-touch');
+    }
     await user.click(filters.getByRole('button', { name: text.all }));
     expect(screen.getByRole('link', { name: 'Clase a' })).toBeVisible();
     cleanup();
@@ -197,6 +200,61 @@ describe('Tus clases', () => {
     show([BIO], null);
     expect(screen.getAllByText(text.quizLoading)).toHaveLength(1);
     expect(screen.queryByText(text.quizNone)).toBeNull();
+  });
+
+  it('solo dice que van primero las que lleva a medias si hay alguna en la lista', async () => {
+    const user = userEvent.setup();
+    const fresh = course('fis', 'Fisiología', [lesson('c'), lesson('d')]);
+    show([BIO, fresh]);
+    expect(screen.getByText(text.count(4, true))).toHaveTextContent('a medias');
+    await user.click(screen.getByRole('button', { name: 'Fisiología' }));
+    expect(screen.getByText('2 clases')).toBeVisible();
+  });
+
+  it('un cuestionario cerrado que no contestó no sale como si no hubiera', () => {
+    show([BIO], new Map([['u-bio', [quiz({ canOpen: false })]]]));
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(first).toHaveTextContent(text.quizClosed);
+    expect(second).toHaveTextContent(text.quizNone);
+  });
+
+  it('si no cargó ningún cuestionario lo dice y deja reintentar, sin perder el foco', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    show(
+      [BIO, FIS],
+      new Map([
+        ['u-bio', null],
+        ['u-fis', []],
+      ]),
+      retry,
+    );
+    expect(screen.queryByText(text.quizFailed)).toBeNull();
+    cleanup();
+    show(
+      [BIO, FIS],
+      new Map([
+        ['u-bio', null],
+        ['u-fis', null],
+      ]),
+      retry,
+    );
+    expect(screen.getByText(text.quizFailed)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.quizRetry }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: text.title })).toHaveFocus();
+  });
+
+  it('con la tabla angosta la unidad deja su columna y va debajo del nombre', () => {
+    wideScreen();
+    show([BIO, FIS]);
+    const table = screen.getByRole('table', { name: text.title });
+    expect(table.closest('section')).toHaveClass('@container/clases');
+    // La clase que esconde la columna cuenta con que Unidad es la segunda
+    expect(within(table).getAllByRole('columnheader')[1]).toHaveTextContent(text.unit);
+    const under = table.querySelector('[data-unit-under]');
+    expect(under).toHaveTextContent('Unidad de Biología, Biología');
+    expect(under).toHaveClass('@min-[46rem]/clases:hidden');
   });
 
   it('una clase sin duración dice el porcentaje visto', () => {

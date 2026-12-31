@@ -23,6 +23,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
+import { Skeleton } from '@/ui/components/skeleton';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { defaultCourseSupportApi } from './api';
 import { groupErrorText } from './groupErrors';
@@ -51,7 +52,7 @@ export function MySupportSection({
   const wide = useMediaQuery(SIDE_QUERY);
   // Crear, entrar o salir vuelve a cargar la columna. El grupo que se acaba de mover queda abierto, con su resultado
   const [touched, setTouched] = useState<string | null>(null);
-  if (state.status === 'loading') return null;
+  if (state.status === 'loading') return <SupportPlaceholder />;
   if (state.status === 'error' || !state.value.ok) {
     // Sin sesión o en otro dispositivo, Mis cursos ya lo dice. Aquí solo se avisa un fallo común
     if (state.status === 'ready' && !state.value.ok && state.value.reason !== 'failed') return null;
@@ -118,6 +119,25 @@ export function MySupportSection({
         ) : null,
       )}
     </section>
+  );
+}
+
+/** Guarda el lugar de la columna mientras carga, para que la tabla y los resúmenes no se encojan al llegar */
+function SupportPlaceholder() {
+  return (
+    <div aria-hidden data-my-support="">
+      <Card lift={false} className="flex flex-col gap-4">
+        <Skeleton className="h-5 w-1/2" />
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-12 shrink-0 rounded-full" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Skeleton className="w-3/4" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+        </div>
+        <Skeleton className="h-11 rounded-full" />
+      </Card>
+    </div>
   );
 }
 

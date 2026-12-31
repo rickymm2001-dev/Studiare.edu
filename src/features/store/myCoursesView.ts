@@ -287,13 +287,16 @@ export type LessonQuizCell =
   /** No se pudo leer. No se dice que no hay cuestionario, porque no se sabe */
   | { kind: 'unknown' }
   | { kind: 'none' }
+  /** Tiene cuestionario, pero está cerrado y no lo contestó */
+  | { kind: 'closed' }
   | { kind: 'pending'; quizId: string; title: string }
   | { kind: 'best'; score: number | null }
   | { kind: 'several'; count: number };
 
 /**
  * El cuestionario de una clase. Si le falta alguno por contestar, ese. Si ya contestó el único que tiene, su mejor
- * resultado. Con varios contestados, cuántos son. Solo cuentan los de la clase, no los de toda la unidad
+ * resultado. Con varios contestados, cuántos son. Si solo tiene cerrados que no contestó, lo dice. Solo cuentan los de la
+ * clase, no los de toda la unidad
  */
 export function lessonQuizCell(
   units: UnitQuizzes | null,
@@ -308,7 +311,7 @@ export function lessonQuizCell(
   if (pending) return { kind: 'pending', quizId: pending.id, title: pending.title };
   const taken = own.filter((quiz) => quiz.attemptCount > 0);
   const [only] = taken;
-  if (!only) return { kind: 'none' };
+  if (!only) return { kind: own.length > 0 ? 'closed' : 'none' };
   return taken.length === 1
     ? { kind: 'best', score: only.bestScore === null ? null : Math.round(only.bestScore) }
     : { kind: 'several', count: taken.length };

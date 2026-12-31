@@ -17,8 +17,13 @@ export const myCoursesText = {
   /** La tabla Tus clases */
   lessons: {
     title: 'Tus clases',
-    count: (count: number) =>
-      count === 1 ? '1 clase' : `${count} clases, primero las que llevas a medias`,
+    /** El orden solo se dice si en la lista hay alguna clase a medias */
+    count: (count: number, started: boolean) =>
+      count === 1
+        ? '1 clase'
+        : started
+          ? `${count} clases, primero las que llevas a medias`
+          : `${count} clases`,
     filterLabel: 'Filtrar por materia',
     all: 'Todas',
     lesson: 'Clase',
@@ -32,7 +37,12 @@ export const myCoursesText = {
     /** Una sola vez para el lector de pantalla. A la vista cada renglón lleva un marcador gris */
     quizLoading: 'Cargando cuestionarios…',
     quizNone: 'Sin cuestionario',
+    /** La clase sí tiene uno, pero hoy no se puede abrir y nunca se contestó */
+    quizClosed: 'Cuestionario cerrado',
     quizUnknown: 'No disponible',
+    /** Cuando no cargó ninguno y la columna no sale */
+    quizFailed: 'No pudimos cargar tus cuestionarios.',
+    quizRetry: 'Reintentar',
     quizBest: (score: number) => `Mejor ${score} %`,
     quizBestFor: (score: number, lesson: string) =>
       `Mejor ${score} %, mis calificaciones de ${lesson}`,

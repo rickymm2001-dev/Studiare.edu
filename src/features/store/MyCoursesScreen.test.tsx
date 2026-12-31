@@ -653,18 +653,34 @@ describe('Mis cursos, clases y cuestionarios', () => {
     expect(loadUnitGrades.mock.calls).toEqual([[IDS.block1]]);
   });
 
-  it('los cuestionarios no detienen la lista, y si fallan la columna no sale', async () => {
+  it('los cuestionarios no detienen la lista, y si fallan la columna no sale y deja reintentar', async () => {
     renderMine({ loadUnitGrades: () => new Promise(() => undefined) });
     await screen.findByRole('region', { name: 'Materia de prueba' });
     expect(lessons().getAllByText(myCoursesText.lessons.quizLoading)).toHaveLength(1);
     cleanup();
-    renderMine({ loadUnitGrades: () => Promise.reject(new Error('sin red')) });
+    const loadUnitGrades = vi
+      .fn<LoadUnitGrades>()
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockImplementation((id) =>
+        Promise.resolve({
+          ok: true,
+          grades: {
+            course: { id, title: 'Bloque uno', subjectTitle: 'Materia de prueba' },
+            quizzes: [],
+          },
+        }),
+      );
+    renderMine({ loadUnitGrades });
     await screen.findByRole('region', { name: 'Materia de prueba' });
     await waitFor(() => {
       expect(lessons().queryByText(myCoursesText.lessons.quizLoading)).toBeNull();
     });
     expect(lessons().queryByText(myCoursesText.lessons.quizNone)).toBeNull();
     expect(lessons().getByRole('link', { name: 'Clase uno' })).toBeVisible();
+    fireEvent.click(lessons().getByRole('button', { name: myCoursesText.lessons.quizRetry }));
+    expect(await lessons().findAllByText(myCoursesText.lessons.quizNone)).toHaveLength(2);
+    expect(lessons().queryByText(myCoursesText.lessons.quizFailed)).toBeNull();
+    expect(loadUnitGrades).toHaveBeenCalledTimes(2);
   });
 
   it('la tarjeta dice en qué clase va y cuánto lleva visto', async () => {

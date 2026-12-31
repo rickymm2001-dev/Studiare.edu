@@ -3,7 +3,7 @@
 // en vivo y el grupo de estudio. Antes que nada van los pagos en espera (OXXO o SPEI), con el botón que abre la ficha
 // cuando el servidor guardó su enlace, y el estado del pago. Sin cursos invita a la tienda. Las devoluciones se piden en
 // Mis compras.
-// Los cuestionarios se piden aparte, una vez por unidad, y si fallan la tabla sale sin esa columna.
+// Los cuestionarios se piden aparte, una vez por unidad, y si fallan la tabla sale sin esa columna, lo dice y deja reintentar.
 // Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
 import { Ellipsis, ReceiptText, Store } from 'lucide-react';
@@ -350,7 +350,7 @@ export function MyCoursesScreen({
       ),
     );
   }, [unitKey, loadUnitGrades]);
-  const { state: quizState } = useLoaded(loadQuizzes);
+  const { state: quizState, retry: retryQuizzes } = useLoaded(loadQuizzes);
   const quizzes = quizState.status === 'ready' ? quizState.value : null;
 
   let body;
@@ -420,7 +420,8 @@ export function MyCoursesScreen({
           </>
         ) : (
           // Desde la computadora chica, los resúmenes a todo lo ancho y debajo la tabla con el instructor a un lado. En
-          // la grande el instructor sube junto a los resúmenes. Sin seguimiento no se guarda lugar para esa columna
+          // la grande el instructor sube junto a los resúmenes. Esa columna guarda su lugar mientras carga, y lo suelta si
+          // ningún curso tiene seguimiento
           <div className="group/cursos grid min-w-0 grid-cols-1 items-start gap-4 xl:has-data-my-support:grid-cols-[minmax(0,1fr)_19.5rem] min-[90rem]:has-data-my-support:grid-cols-[minmax(0,1fr)_21.5rem] min-[90rem]:has-data-my-support:grid-rows-[auto_1fr]">
             <section
               aria-label={text.subjectsRegion}
@@ -443,7 +444,7 @@ export function MyCoursesScreen({
                 />
               ))}
             </section>
-            <LessonsTable subjects={subjects} quizzes={quizzes} />
+            <LessonsTable subjects={subjects} quizzes={quizzes} onRetryQuizzes={retryQuizzes} />
             {supportEnabled ? (
               <div className="min-w-0 empty:hidden min-[90rem]:group-has-data-my-support/cursos:col-start-2 min-[90rem]:group-has-data-my-support/cursos:row-span-2 min-[90rem]:group-has-data-my-support/cursos:row-start-1">
                 <MySupportSection />

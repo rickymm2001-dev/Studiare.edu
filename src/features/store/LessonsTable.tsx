@@ -1,9 +1,10 @@
 // Tus clases, la tabla de Mis cursos. Todas las clases de todos los cursos en una sola lista, primero las que lleva a
 // medias. Cada renglón dice de qué unidad es, cuánto lleva y cómo va en su cuestionario. En el teléfono cada clase son
 // dos líneas, su nombre con el avance y debajo la unidad con el cuestionario. Los cuestionarios llegan después y nunca
-// detienen la lista. En la tabla ancha tocar cualquier parte del renglón abre la clase
+// detienen la lista. En la tabla ancha tocar cualquier parte del renglón abre la clase. Si la caja de la tabla es angosta,
+// por el menú y la columna del instructor, la unidad deja su columna y va debajo del nombre
 import { Check } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { MySubject } from '@/data/catalog/myCourses';
 import { lessonContextState } from '@/features/quiz/lessonContext';
@@ -38,7 +39,20 @@ export const VISIBLE_LESSONS_PHONE = 6;
 const quietLink =
   'inline-flex min-h-touch items-center font-semibold whitespace-nowrap text-primary-ink underline underline-offset-4 sm:-my-1';
 
-function LessonName({ row }: { row: LessonRow }) {
+// La unidad es la segunda columna. Se mide la caja y no la ventana, porque el menú y el instructor le quitan ancho
+const UNIT_COLUMN_WHEN_WIDE =
+  '@max-[46rem]/clases:[&_td:nth-child(2)]:hidden @max-[46rem]/clases:[&_th:nth-child(2)]:hidden';
+
+/** under es lo que va debajo del nombre cuando la tabla no tiene ancho para la columna Unidad */
+function LessonName({ row, under }: { row: LessonRow; under?: string }) {
+  const link = (
+    <Link
+      to={lessonPath(row.lesson.id)}
+      className="flex min-h-touch min-w-0 flex-1 items-center font-semibold text-fg underline-offset-4 hover:underline sm:-my-1.5 sm:min-h-12"
+    >
+      {row.lesson.title}
+    </Link>
+  );
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span
@@ -48,12 +62,19 @@ function LessonName({ row }: { row: LessonRow }) {
           SUBJECT_TONE_CLASSES[subjectTone(row.subject.slug)].solid,
         )}
       />
-      <Link
-        to={lessonPath(row.lesson.id)}
-        className="flex min-h-touch min-w-0 flex-1 items-center font-semibold text-fg underline-offset-4 hover:underline sm:-my-1.5 sm:min-h-12"
-      >
-        {row.lesson.title}
-      </Link>
+      {under === undefined ? (
+        link
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          {link}
+          <span
+            data-unit-under=""
+            className="pb-1 text-xs text-fg-muted @min-[46rem]/clases:hidden"
+          >
+            {under}
+          </span>
+        </span>
+      )}
     </span>
   );
 }
@@ -91,6 +112,7 @@ function QuizCell({ row, quizzes }: { row: LessonRow; quizzes: UnitQuizzes | nul
   }
   if (cell.kind === 'unknown') return <span className="text-fg-muted">{text.quizUnknown}</span>;
   if (cell.kind === 'none') return <span className="text-fg-muted">{text.quizNone}</span>;
+  if (cell.kind === 'closed') return <span className="text-fg-muted">{text.quizClosed}</span>;
   if (cell.kind === 'pending') {
     return (
       <Link
@@ -132,12 +154,15 @@ function QuizCell({ row, quizzes }: { row: LessonRow; quizzes: UnitQuizzes | nul
 export function LessonsTable({
   subjects,
   quizzes,
+  onRetryQuizzes,
 }: {
   subjects: readonly MySubject[];
-  /** Null mientras cargan. Si ninguna unidad se pudo leer, la columna no sale */
+  /** Null mientras cargan. Si ninguna unidad se pudo leer, la columna no sale y se ofrece reintentar */
   quizzes: UnitQuizzes | null;
+  onRetryQuizzes: () => void;
 }) {
   const titleId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const wide = useMediaQuery(TABLE_QUERY);
   const navigate = useNavigate();
   const [picked, setPicked] = useState<string | null>(null);
@@ -148,21 +173,49 @@ export function LessonsTable({
   const limit = wide ? VISIBLE_LESSONS : VISIBLE_LESSONS_PHONE;
   const shown = all ? rows : rows.slice(0, limit);
   const showQuiz = quizzes === null || [...quizzes.values()].some((list) => list !== null);
+  // Sin unidades no hay nada que haya fallado
+  const quizzesFailed = !showQuiz && quizzes.size > 0;
+  // Las que van a medias quedan arriba, así que basta con mirar la primera
+  const started = rows[0]?.stage === 'started';
+  const unitOf = (row: LessonRow) =>
+    several && chosen === null ? `${row.block.title}, ${row.subject.title}` : row.block.title;
 
   const heading = (
-    <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <h2 id={titleId} className="m-0 text-lg font-bold text-fg">
+    <div
+      aria-live="polite"
+      className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5"
+    >
+      <h2 id={titleId} ref={titleRef} tabIndex={-1} className="m-0 text-lg font-bold text-fg">
         {text.title}
       </h2>
-      <p className="m-0 text-sm text-fg-muted" aria-live="polite">
-        {text.count(rows.length)}
+      <p className="m-0 text-sm text-fg-muted">
+        {text.count(rows.length, started)}
         {quizzes === null ? <span className="sr-only"> {text.quizLoading}</span> : null}
       </p>
+      {quizzesFailed ? (
+        <p className="m-0 flex basis-full flex-wrap items-center gap-x-2 text-sm text-fg-muted">
+          {text.quizFailed}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="max-lg:min-h-touch"
+            onClick={() => {
+              // El botón se va mientras carga. El foco pasa al título para no perderse
+              titleRef.current?.focus();
+              onRetryQuizzes();
+            }}
+          >
+            {text.quizRetry}
+          </Button>
+        </p>
+      ) : null}
     </div>
   );
   const filters = several ? (
     <div role="group" aria-label={text.filterLabel} className="flex flex-wrap gap-2">
       <FilterChip
+        className="max-lg:min-h-touch"
         pressed={chosen === null}
         onPressedChange={() => {
           setPicked(null);
@@ -173,6 +226,7 @@ export function LessonsTable({
       {subjects.map((subject) => (
         <FilterChip
           key={subject.id}
+          className="max-lg:min-h-touch"
           pressed={chosen?.id === subject.id}
           onPressedChange={(on) => {
             setPicked(on ? subject.id : null);
@@ -220,11 +274,7 @@ export function LessonsTable({
                 </span>
               </span>
               <span className="flex items-center justify-between gap-3 pl-5">
-                <span className="min-w-0 break-words">
-                  {several && chosen === null
-                    ? `${row.block.title}, ${row.subject.title}`
-                    : row.block.title}
-                </span>
+                <span className="min-w-0 break-words">{unitOf(row)}</span>
                 {showQuiz ? (
                   <span className="shrink-0">
                     <QuizCell row={row} quizzes={quizzes} />
@@ -241,7 +291,11 @@ export function LessonsTable({
 
   const columns: DataColumn<LessonRow>[] = [
     // Sin title, para que DataTable no meta el enlace dentro de un botón. El teclado usa el enlace
-    { id: 'lesson', header: text.lesson, cell: (row) => <LessonName row={row} /> },
+    {
+      id: 'lesson',
+      header: text.lesson,
+      cell: (row) => <LessonName row={row} under={unitOf(row)} />,
+    },
     {
       id: 'unit',
       header: text.unit,
@@ -264,8 +318,9 @@ export function LessonsTable({
       : []),
   ];
   return (
-    <section aria-labelledby={titleId} className="min-w-0">
+    <section aria-labelledby={titleId} className="@container/clases min-w-0">
       <DataTable
+        className={UNIT_COLUMN_WHEN_WIDE}
         caption={text.title}
         rows={shown}
         rowKey={(row) => row.lesson.id}
