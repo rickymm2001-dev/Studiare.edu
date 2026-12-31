@@ -119,6 +119,29 @@ describe('los tres pasos de un pago en espera', () => {
   });
 });
 
+it('la ficha por pagar va antes de lo comprado', async () => {
+  await show(
+    { ...pending, method: 'oxxo' },
+    {
+      loadInstructions: () =>
+        Promise.resolve({
+          ok: true,
+          instructions: [
+            {
+              orderId: ORDER,
+              kind: 'oxxo',
+              url: 'https://payments.stripe.com/oxxo/voucher/prueba',
+              expiresAt: null,
+            },
+          ],
+        }),
+    },
+  );
+  const slip = await screen.findByRole('link', { name: new RegExp(text.openSlip.oxxo) });
+  const bought = screen.getByRole('region', { name: text.itemLabel });
+  expect(slip.compareDocumentPosition(bought) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 describe('el monto de la compra', () => {
   const bought = () => screen.getByRole('region', { name: text.itemLabel });
 

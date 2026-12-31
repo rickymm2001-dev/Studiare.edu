@@ -290,6 +290,9 @@ describe('compra con carrito en espera', () => {
     expect(slip).toHaveAttribute('href', 'https://payments.stripe.com/oxxo/voucher/prueba');
     expect(slip).toHaveAttribute('target', '_blank');
     expect(screen.queryByText(new RegExp(result.noSlip))).toBeNull();
+    // Es lo que toca hacer, así que va antes de lo comprado
+    const bought = screen.getByRole('region', { name: copy.itemsLabel });
+    expect(slip.compareDocumentPosition(bought) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(['oxxo', 'spei'] as const)(

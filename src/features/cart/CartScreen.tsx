@@ -628,13 +628,13 @@ function CartBody({
                     {blockText ? (
                       <p
                         role="status"
-                        className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
+                        className="m-0 rounded-md bg-warning-soft p-3 text-sm text-warning"
                       >
                         {blockText}
                       </p>
                     ) : null}
                     {quoted && free ? (
-                      <p className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
+                      <p className="m-0 rounded-md bg-success-soft p-3 text-sm text-success">
                         {text.pay.freeNote}
                       </p>
                     ) : null}
@@ -677,7 +677,7 @@ function CartBody({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="self-start"
+                        className="self-start max-lg:min-h-touch"
                         onClick={() => {
                           setWalletAsked(true);
                         }}
@@ -754,13 +754,13 @@ function CartBody({
                     )}
                   </div>
                   {/* En el teléfono el total y el botón se quedan a la mano mientras se ve la cuenta. El total ya está escrito
-                    arriba, así que aquí el lector de pantalla no lo repite */}
+                    arriba, así que aquí el lector de pantalla no lo repite. Con las dos columnas la barra deja de estar fija */}
                   {byButtons && !free ? null : (
-                    <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0">
+                    <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0 @[52rem]:static @[52rem]:mx-0 @[52rem]:gap-0 @[52rem]:border-t-0 @[52rem]:p-0">
                       {quoted ? (
                         <span
                           aria-hidden
-                          className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums lg:hidden"
+                          className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums lg:hidden @[52rem]:hidden"
                         >
                           {price(quoted.chargedMxn)}
                         </span>
@@ -787,11 +787,11 @@ function CartBody({
                       <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
                     ) : null}
                     {quoted ? (
-                      <p className="m-0 text-center text-sm text-balance text-fg-muted">
+                      <p className="m-0 text-sm text-pretty text-fg-muted">
                         {text.pay.accountNote}
                       </p>
                     ) : null}
-                    <CartRefundNote className="text-sm leading-snug" />
+                    <CartRefundNote className="items-start gap-1 text-left text-sm leading-snug" />
                   </div>
                 </CartPanel>
               </>

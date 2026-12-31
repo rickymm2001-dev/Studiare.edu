@@ -19,14 +19,16 @@ const text = commerceLaneText.result;
 export function PaymentSlipLink({
   slip,
   variant = 'primary',
+  size = 'md',
   className,
 }: {
   slip: PaymentInstructions;
   variant?: 'primary' | 'secondary';
+  size?: 'md' | 'lg';
   className?: string;
 }) {
   return (
-    <Button asChild variant={variant} className={className}>
+    <Button asChild variant={variant} size={size} className={className}>
       <a href={slip.url} target="_blank" rel="noopener noreferrer">
         <ExternalLink aria-hidden />
         {text.openSlip[slip.kind]}
@@ -90,7 +92,16 @@ export function PendingSlip({
   }, [key, load, retryMs]);
 
   if (state.kind === 'loading') return null;
-  if (state.kind === 'ready') return <PaymentSlipLink slip={state.slip} className="self-center" />;
+  if (state.kind === 'ready') {
+    // En el teléfono ocupa todo el ancho y un nombre largo baja de renglón en vez de salirse
+    return (
+      <PaymentSlipLink
+        slip={state.slip}
+        size="lg"
+        className="self-center py-2 text-center max-sm:w-full max-sm:px-4 max-sm:whitespace-normal"
+      />
+    );
+  }
   return (
     <p className="m-0 text-center text-sm text-fg-muted">
       {text.noSlip}{' '}

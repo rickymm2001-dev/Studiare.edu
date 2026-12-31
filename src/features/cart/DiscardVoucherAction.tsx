@@ -30,6 +30,7 @@ export function DiscardVoucherAction({
         type="button"
         variant="secondary"
         size="sm"
+        className="max-lg:min-h-touch"
         onClick={() => {
           for (const productId of productIds) addToCart(productId);
           // Con el carrito lleno puede no caber alguno. Sin todos no se ofrece cancelar, solo se ve el carrito

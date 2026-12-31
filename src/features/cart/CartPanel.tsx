@@ -158,7 +158,7 @@ export function CartSupportMessages({ notes }: { notes: readonly CartSupportNote
   if (shown.length === 0) return null;
   const many = notes.length > 1;
   return (
-    <div data-cart-support="" className="mt-[18px] flex flex-col gap-2">
+    <div data-cart-support="" className="mt-4 flex flex-col gap-2">
       {shown.map((note) => {
         const message =
           note.message.kind === 'full'
@@ -169,7 +169,7 @@ export function CartSupportMessages({ notes }: { notes: readonly CartSupportNote
         return (
           <p
             key={note.subjectId}
-            className="m-0 text-[0.75rem] leading-[0.9375rem] font-semibold text-primary-ink"
+            className="m-0 text-sm leading-snug font-semibold text-primary-ink"
           >
             {many ? text.support.of(note.subjectTitle, message) : message}
           </p>
@@ -248,7 +248,7 @@ export function CartRefundNote({ className }: { className?: string }) {
       <p className="m-0 text-balance">{refundNote}</p>
       <Link
         to={LEGAL_REFUNDS_PATH}
-        className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-2"
+        className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-2 max-lg:min-h-touch"
       >
         {refundLink}
       </Link>

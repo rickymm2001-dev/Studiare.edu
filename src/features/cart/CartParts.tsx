@@ -62,24 +62,27 @@ export function CartLineItem({
           tone={about ? subjectTone(about.slug) : NEUTRAL_TONE}
           icon={about ? KIND_ICONS[about.kind] : Layers}
           size="lg"
-          className="max-sm:hidden"
+          className="max-sm:size-11"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="m-0 font-semibold wrap-anywhere text-fg">{line.title}</p>
-          {about ? <p className="m-0 text-sm text-fg-muted">{aboutText(about)}</p> : null}
+        {/* En el teléfono el precio va bajo el nombre, para que el nombre no quede en una columna angosta */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="m-0 font-semibold wrap-anywhere text-fg">{line.title}</p>
+            {about ? <p className="m-0 text-sm text-fg-muted">{aboutText(about)}</p> : null}
+          </div>
+          {flag === null && quoted ? (
+            <p className="m-0 flex shrink-0 flex-wrap items-baseline gap-x-2 sm:flex-col sm:items-end sm:text-right">
+              {discounted ? (
+                <span className="text-sm text-fg-muted line-through tabular-nums">
+                  {price(quoted.listMxn)}
+                </span>
+              ) : null}
+              <span className="font-bold text-fg tabular-nums">{price(quoted.chargedMxn)}</span>
+            </p>
+          ) : flag === null && line.listMxn != null ? (
+            <p className="m-0 shrink-0 font-bold text-fg tabular-nums">{price(line.listMxn)}</p>
+          ) : null}
         </div>
-        {flag === null && quoted ? (
-          <p className="m-0 flex shrink-0 flex-col items-end text-right">
-            {discounted ? (
-              <span className="text-sm text-fg-muted line-through tabular-nums">
-                {price(quoted.listMxn)}
-              </span>
-            ) : null}
-            <span className="font-bold text-fg tabular-nums">{price(quoted.chargedMxn)}</span>
-          </p>
-        ) : flag === null && line.listMxn != null ? (
-          <p className="m-0 shrink-0 font-bold text-fg tabular-nums">{price(line.listMxn)}</p>
-        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -94,7 +97,7 @@ export function CartLineItem({
         </Button>
       </div>
       {flag ? (
-        <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+        <p className="m-0 rounded-md bg-warning-soft p-3 text-sm text-warning">
           {text.screen.flags[flag]}
           {/* Lo que ya tiene se abre en Mis cursos */}
           {flag === 'already_owned' ? (
@@ -142,7 +145,7 @@ export function CouponBox({
           type="button"
           variant="link"
           size="sm"
-          className="min-h-touch shrink-0 px-3 sm:min-h-9"
+          className="shrink-0 px-3 max-lg:min-h-touch"
           onClick={() => {
             setValue('');
             onRemove();
@@ -259,7 +262,7 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
   return (
     <div className="flex flex-col gap-3">
       {changed ? (
-        <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+        <p role="status" className="m-0 rounded-md bg-warning-soft p-3 text-sm text-warning">
           {text.pay.totalChanged(
             price(quote.chargedMxn),
             quote.amountCents === 0 ? text.pay.confirm : text.pay.submit,

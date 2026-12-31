@@ -341,7 +341,7 @@ export function CartResultView({
               <Button asChild size="lg">
                 <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
               </Button>
-              <Button asChild variant="link" size="sm">
+              <Button asChild variant="link" size="sm" className="max-lg:min-h-touch">
                 <Link to={shellNavText.paths.purchases}>{text.receipt}</Link>
               </Button>
             </>
@@ -372,6 +372,14 @@ export function CartResultView({
       after={checkout?.status === 'paid' ? <InviteLine /> : null}
     >
       {firstStep ? <PendingSteps first={firstStep} /> : null}
+      {/* La ficha, si el servidor guardó su enlace. Una compra con carrito hoy no lo guarda y entonces se dice.
+          Va antes de lo comprado, porque es lo que el alumno tiene que hacer */}
+      {waiting && hasHostedInstructions(checkout.method) ? (
+        <PendingSlip
+          orderIds={checkout.items.map((item) => item.orderId)}
+          load={loadInstructions}
+        />
+      ) : null}
       {checkout !== null && checkout.items.length > 0 ? (
         <ResultItems
           label={copy.itemsLabel}
@@ -408,13 +416,6 @@ export function CartResultView({
             );
           })}
         </ResultItems>
-      ) : null}
-      {/* La ficha, si el servidor guardó su enlace. Una compra con carrito hoy no lo guarda y entonces se dice */}
-      {waiting && hasHostedInstructions(checkout.method) ? (
-        <PendingSlip
-          orderIds={checkout.items.map((item) => item.orderId)}
-          load={loadInstructions}
-        />
       ) : null}
       {view.kind === 'checkout' && view.awaiting && !canceled ? (
         <DiscardVoucherAction

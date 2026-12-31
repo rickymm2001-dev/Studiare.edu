@@ -219,6 +219,62 @@ describe('Mis compras', () => {
   const refunds = (list: MyCourseRefund[]) => () =>
     Promise.resolve({ ok: true as const, refunds: list });
 
+  it('los botones y enlaces del renglón miden 44 px con el dedo y solo se encogen en computadora', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid' }),
+        order({ id: IDS.block1, title: 'Bloque dos', createdAt: '2027-01-13T12:00:00Z' }),
+      ]),
+      loadRefunds: refunds([refund()]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    for (const title of ['Bloque uno', 'Bloque dos']) {
+      const detail = within(list).getByRole('button', { name: text.seeDetailFor(title) });
+      expect(detail).toHaveClass('max-lg:min-h-touch');
+      expect(detail.className).not.toMatch(/(^|\s)sm:min-h/);
+    }
+    for (const link of [
+      await within(list).findByRole('button', { name: text.refundAvailable }),
+      within(list).getByRole('link', { name: commerceLaneText.purchase.waitingVoucher.follow }),
+    ]) {
+      expect(link).toHaveClass('min-h-touch', 'lg:@[44rem]:min-h-8');
+      expect(link).not.toHaveClass('@[44rem]:min-h-8');
+    }
+    expect(screen.getByRole('link', { name: text.invoice }).className).not.toMatch(
+      /(^|\s)sm:min-h/,
+    );
+  });
+
+  it('el renglón dice cuándo se pagó si fue otro día, y hasta cuándo se pide la devolución', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid', paidAt: '2027-01-16T12:00:00Z' }),
+        order({
+          id: IDS.block1,
+          title: 'Bloque dos',
+          status: 'paid',
+          createdAt: '2027-01-13T12:00:00Z',
+          paidAt: '2027-01-13T12:01:00Z',
+        }),
+      ]),
+      loadRefunds: refunds([refund()]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    const row = (title: string) =>
+      within(list).getByRole('heading', { name: title }).closest('li') as HTMLElement;
+    expect(within(row('Bloque uno')).getByText(text.paidOn('16 de enero de 2027'))).toBeVisible();
+    expect(
+      await within(row('Bloque uno')).findByText(
+        commerceLaneText.refunds.deadline('21 de enero de 2027'),
+      ),
+    ).toBeVisible();
+    // El mismo día no se repite, y sin devolución por pedir no se dice ningún plazo
+    expect(row('Bloque dos')).not.toHaveTextContent(text.paidOn(''));
+    expect(row('Bloque dos')).not.toHaveTextContent(/devolución/);
+    // Los nombres de las compras son h3 y cuelgan de su propio h2
+    expect(screen.getByRole('heading', { level: 2, name: text.listLabel })).toBeInTheDocument();
+  });
+
   it('con una solicitud ya hecha el renglón lleva a la sección de devoluciones', async () => {
     renderScreen({
       loadOrders: orders([order({ status: 'paid' })]),

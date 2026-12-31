@@ -76,9 +76,9 @@ const price = (mxn: number): string => t.billing.price(mxn);
 
 /** Dónde se pide la factura de un pago. La tarjeta Facturas vive en Configuración, en Perfil, y el enlace lleva a ella */
 const INVOICE_REQUEST_PATH = invoicesPath();
-/** Los enlaces de un renglón, más juntos en tabla */
+/** Los enlaces de un renglón. Más bajos solo en computadora y en tabla, porque una tableta también se toca con el dedo */
 const ROW_LINK =
-  'inline-flex min-h-touch items-center text-left text-sm font-semibold text-primary-ink underline underline-offset-4 @[44rem]:min-h-8 @[44rem]:text-right';
+  'inline-flex min-h-touch items-center text-left text-sm font-semibold text-primary-ink underline underline-offset-4 @[44rem]:text-right lg:@[44rem]:min-h-8';
 const LINK_CLASS =
   'inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink underline underline-offset-4';
 
@@ -192,7 +192,9 @@ function refundOf(purchase: Purchase, refundByOrder: ReadonlyMap<string, Refund>
   const [first, second] = refunds.filter((refund) => refund.canRequest);
   if (!first) return null;
   // Con varias cosas por devolver el alumno elige cuál en la sección de devoluciones
-  return second ? { kind: 'choose' as const } : { kind: 'ask' as const, refund: first };
+  return second
+    ? { kind: 'choose' as const }
+    : { kind: 'ask' as const, refund: first, deadlineOn: first.deadlineOn };
 }
 
 /** Un dato del renglón. En tabla el nombre ya va en el encabezado y solo lo lee el lector de pantalla */
@@ -229,6 +231,11 @@ function PurchaseRow({
   const titleId = useId();
   const title = purchaseTitle(purchase);
   const refund = refundOf(purchase, refundByOrder);
+  // Una ficha se paga días después. Si se pagó el mismo día, la fecha de compra ya lo dice
+  const paidOn =
+    purchase.paidAt !== null && longDate(purchase.paidAt) !== longDate(purchase.createdAt)
+      ? longDate(purchase.paidAt)
+      : null;
   const [only, more] = purchase.items;
   const Icon = more ? ShoppingBag : only ? KIND_ICONS[only.kind] : PackageOpen;
   return (
@@ -252,6 +259,12 @@ function PurchaseRow({
             {purchase.status === 'pending' && purchase.due ? (
               <p className="m-0 text-sm text-warning">
                 {text.detail.payBefore} {longDate(purchase.due)}
+              </p>
+            ) : null}
+            {paidOn ? <p className="m-0 text-sm text-fg-muted">{text.paidOn(paidOn)}</p> : null}
+            {refund?.kind === 'ask' && refund.deadlineOn ? (
+              <p className="m-0 text-sm text-fg-muted">
+                {commerceLaneText.refunds.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
               </p>
             ) : null}
           </div>
@@ -282,11 +295,11 @@ function PurchaseRow({
             <Badge variant={statusVariant(purchase.status)}>{statusLabel(purchase.status)}</Badge>
           </Cell>
         </dl>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 @[44rem]:flex-col @[44rem]:items-end @[44rem]:@max-[60rem]:col-start-4 @[44rem]:@max-[60rem]:row-span-2 @[44rem]:@max-[60rem]:row-start-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @[44rem]:flex-col @[44rem]:items-end @[44rem]:@max-[60rem]:col-start-4 @[44rem]:@max-[60rem]:row-span-2 @[44rem]:@max-[60rem]:row-start-1">
           <Button
             variant="tint"
             size="sm"
-            className="min-h-touch sm:min-h-9"
+            className="max-lg:min-h-touch"
             onClick={onDetail}
             aria-label={text.seeDetailFor(title)}
           >
@@ -538,7 +551,8 @@ export function MyPurchasesScreen({
     );
   } else {
     body = (
-      <div className="@container overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="@container relative overflow-hidden rounded-lg border border-line bg-surface">
+        <h2 className="sr-only">{text.listLabel}</h2>
         {/* Los nombres de las columnas. Cada renglón ya trae los suyos para el lector de pantalla */}
         <div
           aria-hidden
@@ -591,7 +605,7 @@ export function MyPurchasesScreen({
         {empty ? null : (
           <nav aria-label={text.linksLabel} className="flex flex-wrap items-center gap-x-5 gap-y-1">
             {refundsPolicy}
-            <Button asChild variant="light" className="sm:min-h-10 sm:text-sm">
+            <Button asChild variant="light" className="sm:text-sm lg:min-h-10">
               <Link to={INVOICE_REQUEST_PATH}>
                 <ReceiptText aria-hidden />
                 {text.invoice}

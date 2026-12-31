@@ -206,7 +206,8 @@ export const commerceLaneText = {
     },
     boughtLabel: 'Fecha de compra',
     paidLabel: 'Fecha de pago',
-    expiresLabel: 'Vence',
+    /** En el renglón, cuando se pagó otro día */
+    paidOn: (date: string) => `Pagada el ${date}`,
     method: 'Forma de pago',
     noMethod: 'Sin definir',
     /** En lugar de la forma de pago, cuando los créditos cubrieron toda la compra */

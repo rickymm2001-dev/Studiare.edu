@@ -46,12 +46,19 @@ export function WaitingVoucherNotice({
       )}
       <Link
         to={`${t.lanes.commerce.paths.purchaseResult}?${query}`}
-        className="self-start font-semibold underline underline-offset-4"
+        className="inline-flex items-center self-start font-semibold underline underline-offset-4 max-lg:min-h-touch"
       >
         {text.follow}
       </Link>
       {failed ? null : (
-        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onDiscard}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="max-lg:min-h-touch"
+          disabled={busy}
+          onClick={onDiscard}
+        >
           {text.discard}
         </Button>
       )}

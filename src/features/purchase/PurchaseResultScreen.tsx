@@ -231,7 +231,7 @@ export function PurchaseResultView({
               <Button asChild size="lg">
                 <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
               </Button>
-              <Button asChild variant="link" size="sm">
+              <Button asChild variant="link" size="sm" className="max-lg:min-h-touch">
                 <Link to={shellNavText.paths.purchases}>{text.receipt}</Link>
               </Button>
             </>
@@ -256,6 +256,10 @@ export function PurchaseResultView({
       after={!demo && order?.status === 'paid' ? <InviteLine /> : null}
     >
       {steps ? <PendingSteps first={steps} /> : null}
+      {/* La ficha o los datos de la transferencia, si el servidor guardó su enlace. La demostración no pide nada */}
+      {waiting && hasHostedInstructions(order.method) && !demo ? (
+        <PendingSlip orderIds={[order.id]} load={loadInstructions} />
+      ) : null}
       {order?.title ? (
         <ResultItems label={text.itemLabel}>
           <ResultItem
@@ -263,10 +267,6 @@ export function PurchaseResultView({
             amount={demo ? undefined : t.billing.price(order.chargedMxn)}
           />
         </ResultItems>
-      ) : null}
-      {/* La ficha o los datos de la transferencia, si el servidor guardó su enlace. La demostración no pide nada */}
-      {waiting && hasHostedInstructions(order.method) && !demo ? (
-        <PendingSlip orderIds={[order.id]} load={loadInstructions} />
       ) : null}
     </ResultCard>
   );

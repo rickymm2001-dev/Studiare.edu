@@ -199,7 +199,11 @@ describe('cupones', () => {
     expect((await screen.findAllByText(copy.coupon.applied('AHORRO5'))).length).toBeGreaterThan(0);
     expect(quote).toHaveBeenLastCalledWith([A, B], 'AHORRO5', null);
     expect(screen.getByText(`−${price(12)}`)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
+    // En una tableta también se toca con el dedo. Solo se encoge en computadora
+    const removeCoupon = screen.getByRole('button', { name: copy.coupon.remove });
+    expect(removeCoupon).toHaveClass('max-lg:min-h-touch');
+    expect(removeCoupon.className).not.toMatch(/(^|\s)sm:min-h/);
+    fireEvent.click(removeCoupon);
     await waitFor(() => {
       expect(quote).toHaveBeenLastCalledWith([A, B], null, null);
     });
