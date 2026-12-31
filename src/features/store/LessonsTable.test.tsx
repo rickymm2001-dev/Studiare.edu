@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+// La tabla Tus clases. En computadora con sus columnas y en el teléfono un renglón por clase, con el filtro por materia
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { LessonsTable, VISIBLE_LESSONS } from './LessonsTable';
+import type { UnitQuizzes } from './myCoursesView';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const my = contentLaneText.myCourses;
+const text = my.lessons;
+
+const lesson = (id: string, patch: Partial<MyLesson> = {}): MyLesson => ({
+  id,
+  title: `Clase ${id}`,
+  description: '',
+  position: 0,
+  durationSeconds: 1440,
+  endsAt: '2027-12-01T00:00:00Z',
+  watchedSeconds: 0,
+  watchedPercent: null,
+  ...patch,
+});
+const course = (id: string, title: string, lessons: MyLesson[]): MySubject => ({
+  id,
+  slug: id,
+  title,
+  position: 0,
+  blocks: [{ id: `u-${id}`, slug: 'u', title: `Unidad de ${title}`, position: 0, lessons }],
+});
+const quiz = (patch: Partial<QuizGradeItem>): QuizGradeItem => ({
+  id: 'q1',
+  title: 'Cuestionario uno',
+  scope: 'lesson',
+  lessonId: 'a',
+  lessonTitle: null,
+  questionCount: 3,
+  timeLimitSeconds: null,
+  canOpen: true,
+  attemptCount: 0,
+  bestScore: null,
+  lastScore: null,
+  lastAt: null,
+  attempts: [],
+  ...patch,
+});
+
+const BIO = course('bio', 'Biología', [lesson('a', { watchedPercent: 50 }), lesson('b')]);
+const FIS = course('fis', 'Fisiología', [lesson('c', { watchedPercent: 100 })]);
+const NONE: UnitQuizzes = new Map([
+  ['u-bio', []],
+  ['u-fis', []],
+]);
+
+const wideScreen = () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+};
+const show = (subjects: MySubject[], quizzes: UnitQuizzes | null = NONE) =>
+  render(
+    <MemoryRouter>
+      <LessonsTable subjects={subjects} quizzes={quizzes} />
+    </MemoryRouter>,
+  );
+
+describe('Tus clases', () => {
+  it('en computadora es una tabla con unidad, avance y cuestionario', () => {
+    wideScreen();
+    show(
+      [BIO, FIS],
+      new Map([
+        ['u-bio', [quiz({ attemptCount: 1, bestScore: 75 }), quiz({ id: 'q2', lessonId: 'b' })]],
+        ['u-fis', null],
+      ]),
+    );
+    const table = screen.getByRole('table', { name: text.title });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((head) => head.textContent),
+    ).toEqual([text.lesson, text.unit, text.progress, text.quiz]);
+    const [, first, second, third] = within(table).getAllByRole('row');
+    expect(first).toHaveTextContent(my.minuteOf(12, 24));
+    expect(first).toHaveTextContent('Unidad de Biología');
+    expect(within(first as HTMLElement).getByRole('link', { name: 'Clase a' })).toHaveAttribute(
+      'href',
+      '/clase/a',
+    );
+    expect(
+      within(first as HTMLElement).getByRole('link', { name: text.quizBestFor(75, 'Clase a') }),
+    ).toHaveAttribute('href', '/calificaciones/u-bio');
+    expect(second).toHaveTextContent(text.notStarted);
+    expect(
+      within(second as HTMLElement).getByRole('link', {
+        name: text.quizAnswerFor('Cuestionario uno'),
+      }),
+    ).toHaveAttribute('href', '/cuestionario/q2?clase=b');
+    expect(third).toHaveTextContent(my.lessonDone);
+    expect(third).toHaveTextContent(text.quizUnknown);
+  });
+
+  it('en el teléfono el cuestionario de cada clase también se ve', () => {
+    show([BIO], new Map([['u-bio', [quiz({})]]]));
+    expect(screen.queryByRole('table')).toBeNull();
+    const [first] = within(screen.getByRole('list', { name: text.title })).getAllByRole('listitem');
+    expect(
+      within(first as HTMLElement).getByRole('link', {
+        name: text.quizAnswerFor('Cuestionario uno'),
+      }),
+    ).toBeVisible();
+  });
+
+  it('filtra por materia, y con una sola no ofrece el filtro', async () => {
+    const user = userEvent.setup();
+    show([BIO, FIS]);
+    const filters = within(screen.getByRole('group', { name: text.filterLabel }));
+    await user.click(filters.getByRole('button', { name: 'Fisiología' }));
+    expect(screen.queryByRole('link', { name: 'Clase a' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Clase c' })).toBeVisible();
+    expect(screen.getByText(text.count(1))).toBeVisible();
+    await user.click(filters.getByRole('button', { name: text.all }));
+    expect(screen.getByRole('link', { name: 'Clase a' })).toBeVisible();
+    cleanup();
+    show([BIO]);
+    expect(screen.queryByRole('group', { name: text.filterLabel })).toBeNull();
+  });
+
+  it('con muchas clases enseña las primeras y un botón para verlas todas', async () => {
+    const user = userEvent.setup();
+    const total = VISIBLE_LESSONS + 3;
+    show([
+      course(
+        'bio',
+        'Biología',
+        Array.from({ length: total }, (_, index) => lesson(String(index))),
+      ),
+    ]);
+    expect(screen.getAllByRole('listitem')).toHaveLength(VISIBLE_LESSONS);
+    await user.click(screen.getByRole('button', { name: text.showAll(total) }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(total);
+  });
+
+  it('una clase sin duración dice el porcentaje visto', () => {
+    show([course('bio', 'Biología', [lesson('a', { watchedPercent: 40, durationSeconds: null })])]);
+    expect(screen.getByText(my.watched(40))).toBeVisible();
+  });
+});

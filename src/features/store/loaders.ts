@@ -40,6 +40,7 @@ import {
   loadMyPaymentInstructions,
   type PaymentInstructionsResult,
 } from '@/data/catalog/paymentInstructions';
+import type { QuizGradesResult } from '@/data/catalog/quizzes';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
 import { loadMyRemovedCourses } from '@/data/courses/deletion/deletionApi';
 import {
@@ -117,6 +118,15 @@ export const defaultSetLessonSeen = async (
 export const defaultLoadExpiredAccess: LoadExpiredAccess = async () => {
   const cloud = await cloudWithSession();
   return cloud ? loadMyExpiredAccess(cloud) : { ok: false, reason: 'unauthorized' };
+};
+/** Los cuestionarios de una unidad con lo que el alumno lleva en cada uno. Mis cursos lo pide una vez por unidad */
+export type LoadUnitGrades = (blockId: string) => Promise<QuizGradesResult>;
+export const defaultLoadUnitGrades: LoadUnitGrades = async (blockId) => {
+  const cloud = await cloudWithSession();
+  if (!cloud) return { ok: false, reason: 'unauthorized' };
+  // Se baja aparte. Este archivo lo usan pantallas que no tienen cuestionarios
+  const { loadQuizGrades } = await import('@/data/catalog/quizzes');
+  return loadQuizGrades(cloud, blockId);
 };
 export const defaultLoadOrders: LoadOrders = async () => {
   const cloud = await cloudWithSession();

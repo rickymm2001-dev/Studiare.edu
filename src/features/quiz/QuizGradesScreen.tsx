@@ -2,6 +2,7 @@
 // llevas, tu mejor y tu último resultado y cada intento con su fecha. Todo sale de my_quiz_grades, que lee los intentos
 // que guarda el servidor y nunca trae respuestas. Un cuestionario que ya no puedes abrir conserva sus calificaciones,
 // sin el botón de contestar. Mientras la base no tenga la función, la pantalla lo dice y no se rompe
+import { ChevronDown, Flag, ListChecks } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -12,6 +13,7 @@ import { lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -83,12 +85,31 @@ function Grades({
       {data.quizzes.length === 0 ? (
         <EmptyState title={grades.emptyTitle} description={grades.emptyBody} action={back} />
       ) : (
-        <div className="flex flex-col gap-5">
-          <p className="font-semibold text-fg">{grades.summary(done, data.quizzes.length)}</p>
-          <ul aria-label={grades.listLabel} className="m-0 flex list-none flex-col gap-4 p-0">
+        <Card className="p-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
+            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-2.5">
+              <p className="m-0 font-semibold text-fg">
+                {grades.summary(done, data.quizzes.length)}
+              </p>
+              {/* La misma cuenta en tramos, uno por cuestionario. Es adorno, la frase ya la dice */}
+              <div aria-hidden className="flex max-w-md gap-1">
+                {data.quizzes.map((quiz, index) => (
+                  <span
+                    key={quiz.id}
+                    className={cn(
+                      'h-2 min-w-0 flex-1 rounded-full',
+                      index < done ? 'bg-indicator' : 'bg-muted',
+                    )}
+                  />
+                ))}
+              </div>
+            </div>
+            {back}
+          </div>
+          <ul aria-label={grades.listLabel} className="m-0 flex list-none flex-col p-0">
             {data.quizzes.map((quiz) => (
-              <li key={quiz.id}>
-                <GradeCard
+              <li key={quiz.id} className="border-t border-line px-5 py-4">
+                <GradeRow
                   quiz={quiz}
                   lessonId={lessonId}
                   context={contextFor(data, quiz, lessonId)}
@@ -96,8 +117,7 @@ function Grades({
               </li>
             ))}
           </ul>
-          <div>{back}</div>
-        </div>
+        </Card>
       )}
     </>
   );
@@ -149,7 +169,25 @@ function contextFor(
   };
 }
 
-function GradeCard({
+function Score({ label, score }: { label: string; score: number | null }) {
+  const none = roundScore(score) === null;
+  return (
+    <div className="flex items-baseline gap-2 lg:flex-col lg:gap-0">
+      <dt className="text-sm text-fg-muted">{label}</dt>
+      <dd
+        className={cn(
+          'm-0 tabular-nums',
+          none ? 'text-sm text-fg-muted' : 'text-xl font-bold text-heading',
+        )}
+      >
+        {scoreText(score)}
+      </dd>
+    </div>
+  );
+}
+
+/** Un cuestionario por renglón. En computadora sus datos quedan en columnas parejas y en el teléfono se apilan */
+function GradeRow({
   quiz,
   lessonId,
   context,
@@ -161,14 +199,45 @@ function GradeCard({
   const taken = quiz.attemptCount > 0;
   const returnTo = returnLesson(quiz, lessonId) ?? undefined;
   return (
-    <Card lift={false} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-xl font-bold leading-tight text-heading">{quiz.title}</h2>
-          <p className="text-sm text-fg-muted">{meta(quiz)}</p>
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 items-center gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_15rem_10rem]">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden
+            className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink [&_svg]:size-5"
+          >
+            {quiz.scope === 'lesson' ? <ListChecks /> : <Flag />}
+          </span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="m-0 text-lg leading-tight font-bold break-words text-fg">
+              {quiz.title}
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">{meta(quiz)}</p>
+            {taken ? (
+              <p className="m-0 text-sm text-fg-muted">
+                {grades.attempts(quiz.attemptCount)}
+                {quiz.lastAt ? `. ${grades.lastDate(dayDate(quiz.lastAt))}` : ''}
+              </p>
+            ) : null}
+          </div>
         </div>
+        {taken ? (
+          <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1 lg:grid lg:grid-cols-2">
+            <Score label={grades.bestLabel} score={quiz.bestScore} />
+            <Score label={grades.lastLabel} score={quiz.lastScore} />
+          </dl>
+        ) : (
+          <div>
+            <Badge variant="neutral">{grades.notTaken}</Badge>
+          </div>
+        )}
         {quiz.canOpen ? (
-          <Button asChild variant="secondary" size="sm">
+          <Button
+            asChild
+            variant={taken ? 'secondary' : 'primary'}
+            size="sm"
+            className="justify-self-start max-lg:min-h-touch lg:justify-self-end"
+          >
             <Link
               to={quizPath(quiz.id, returnTo)}
               {...(context ? { state: lessonContextState(context) } : {})}
@@ -180,41 +249,22 @@ function GradeCard({
         ) : null}
       </div>
       {taken ? (
-        <>
-          <dl className="m-0 flex flex-wrap gap-x-8 gap-y-2">
-            <div className="flex flex-col">
-              <dt className="text-sm text-fg-muted">{grades.bestLabel}</dt>
-              <dd className="m-0 text-2xl font-extrabold tabular-nums text-heading">
-                {scoreText(quiz.bestScore)}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="text-sm text-fg-muted">{grades.lastLabel}</dt>
-              <dd className="m-0 text-2xl font-extrabold tabular-nums text-heading">
-                {scoreText(quiz.lastScore)}
-              </dd>
-            </div>
-          </dl>
-          <p className="text-sm text-fg-muted">
-            {grades.attempts(quiz.attemptCount)}
-            {quiz.lastAt ? `. ${grades.lastDate(dayDate(quiz.lastAt))}` : ''}
-          </p>
-          <details>
-            <summary className="flex min-h-touch cursor-pointer items-center text-sm font-semibold text-primary-ink underline underline-offset-4">
-              {grades.seeAttempts}
-            </summary>
-            <div className="mt-2">
-              <QuizAttemptList attempts={quiz.attempts} total={quiz.attemptCount} />
-            </div>
-          </details>
-        </>
-      ) : (
-        <div>
-          <Badge variant="neutral">{grades.notTaken}</Badge>
-        </div>
-      )}
-      {quiz.canOpen ? null : <p className="text-sm text-fg-muted">{grades.noLongerOpen}</p>}
-    </Card>
+        <details className="group">
+          <summary className="inline-flex min-h-touch cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-primary-ink underline-offset-4 hover:underline sm:min-h-9 [&::-webkit-details-marker]:hidden">
+            {grades.seeAttempts}
+            <span className="sr-only"> {grades.attemptsOf(quiz.title)}</span>
+            <ChevronDown
+              aria-hidden
+              className="size-4 shrink-0 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <div className="mt-2">
+            <QuizAttemptList attempts={quiz.attempts} total={quiz.attemptCount} />
+          </div>
+        </details>
+      ) : null}
+      {quiz.canOpen ? null : <p className="m-0 text-sm text-fg-muted">{grades.noLongerOpen}</p>}
+    </div>
   );
 }
 

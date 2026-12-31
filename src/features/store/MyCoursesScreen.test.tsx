@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Mis cursos. Avance, vencimiento con aviso a 30 días, pagos en espera, vacío y fallos
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
@@ -12,6 +13,7 @@ import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import type { LoadUnitGrades } from './loaders';
 import { MyCoursesScreen, type MyCoursesScreenProps } from './MyCoursesScreen';
 import { CATALOG, IDS, myCourses, NOW } from './testFixtures';
 
@@ -50,6 +52,7 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
         loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
         loadAccess={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
         loadExpiredAccess={() => Promise.resolve({ ok: true as const, expired: [] })}
+        loadUnitGrades={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
         supportEnabled={false}
         removedEnabled={false}
         now={() => NOW}
@@ -57,6 +60,16 @@ const renderMine = (props: MyCoursesScreenProps = {}) =>
       />
     </MemoryRouter>,
   );
+
+/** La tabla Tus clases. En jsdom no hay matchMedia, así que sale como en el teléfono */
+const lessons = () => within(screen.getByRole('region', { name: text.lessons.title }));
+
+/** Abre Más opciones de un curso y devuelve su menú */
+const openMore = async (course = 'Materia de prueba') => {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: text.moreOptionsFor(course) }));
+  return within(await screen.findByRole('menu'));
+};
 
 describe('Mis cursos', () => {
   it('un curso eliminado se conserva con su marca y no ofrece comprarlo otra vez', async () => {
@@ -70,7 +83,10 @@ describe('Mis cursos', () => {
     expect(card.getByText(text.soonBadge)).toBeVisible();
     expect(card.queryByText(text.buyAgainWhenExpired)).toBeNull();
     expect(card.queryByRole('link', { name: text.seeCourseFor('Materia de prueba') })).toBeNull();
-    expect(card.getByRole('link', { name: 'Clase uno' })).toBeVisible();
+    expect(lessons().getByRole('link', { name: 'Clase uno' })).toBeVisible();
+    // Tampoco lleva a su página, que ya no existe
+    const menu = await openMore();
+    expect(menu.queryByRole('menuitem', { name: text.seeCourse })).toBeNull();
   });
 
   it('la marca no se pide con la bandera apagada, y si falla los cursos se ven igual', async () => {
@@ -84,18 +100,15 @@ describe('Mis cursos', () => {
     expect(screen.queryByText(courseDeletionText.student.badge)).toBeNull();
   });
 
-  it('una tarjeta por curso con el anillo de avance, la lista de clases y el vencimiento (lámina 10)', async () => {
+  it('una tarjeta por curso con el anillo de avance, sus clases en la tabla y el vencimiento', async () => {
     renderMine();
     expect(screen.getByRole('status')).toHaveTextContent(text.loading);
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    const list = within(subject).getByRole('list', {
-      name: text.lessonsLabel('Materia de prueba'),
-    });
-    expect(within(list).getByRole('link', { name: 'Clase uno' })).toHaveAttribute(
+    expect(lessons().getByRole('link', { name: 'Clase uno' })).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson1}`,
     );
-    expect(within(list).getByRole('link', { name: 'Clase dos' })).toBeVisible();
+    expect(lessons().getByRole('link', { name: 'Clase dos' })).toBeVisible();
     // El avance se reparte entre las clases que tiene. 50 % de una de dos es 25 %. Sin catálogo no se sabe si tiene
     // el curso entero, así que el anillo dice que es de lo comprado
     expect(
@@ -115,11 +128,11 @@ describe('Mis cursos', () => {
     });
     expect(purchases).toHaveAttribute('href', '/cuenta/compras');
     expect(purchases).not.toHaveAttribute('aria-current');
-    // Las devoluciones no viven aquí. El texto que habla de ellas también lleva a Mis compras
-    for (const link of screen.getAllByRole('link', { name: text.refundsLink })) {
-      expect(link).toHaveAttribute('href', '/cuenta/compras');
-    }
-    expect(screen.getAllByRole('link', { name: text.refundsLink })).toHaveLength(2);
+    // Las devoluciones se piden en Mis compras. Un solo enlace lo dice
+    expect(screen.getByRole('link', { name: text.refundsLink })).toHaveAttribute(
+      'href',
+      '/cuenta/compras',
+    );
   });
 
   /** Un catálogo con el curso de prueba y estas clases publicadas en su única unidad */
@@ -446,12 +459,12 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
 
   it('una clase vista al 90 % o marcada a mano sale como vista, con el umbral del temario', async () => {
     const data = myCourses();
-    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
-    if (lessons[0]) lessons[0].watchedPercent = 90;
-    if (lessons[1]) lessons[1].seenMarked = true;
+    const owned = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (owned[0]) owned[0].watchedPercent = 90;
+    if (owned[1]) owned[1].seenMarked = true;
     renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: data }) });
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(2);
+    expect(lessons().getAllByText(text.lessonDone)).toHaveLength(2);
     // 90 de la primera y 100 de la segunda por la marca, entre dos clases
     expect(
       within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 95) }),
@@ -460,11 +473,11 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
 
   it('con 89 % todavía no sale como vista', async () => {
     const data = myCourses();
-    const lessons = data.subjects[0]?.blocks[0]?.lessons ?? [];
-    if (lessons[0]) lessons[0].watchedPercent = 89;
+    const owned = data.subjects[0]?.blocks[0]?.lessons ?? [];
+    if (owned[0]) owned[0].watchedPercent = 89;
     renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: data }) });
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).queryByLabelText(text.lessonDone)).toBeNull();
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(lessons().queryByText(text.lessonDone)).toBeNull();
   });
 
   it('lo visto en este dispositivo completa lo que el servidor no tiene, y no baja lo que sí tiene', async () => {
@@ -475,7 +488,7 @@ describe('Mis cursos, continuar y primer vencimiento', () => {
     recordLocalWatch(viewer, IDS.lesson1, 1, 60, 600);
     renderMine();
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).getAllByLabelText(text.lessonDone)).toHaveLength(1);
+    expect(lessons().getAllByText(text.lessonDone)).toHaveLength(1);
     // 50 del servidor en la primera y 97 de este dispositivo en la segunda, entre dos clases
     expect(
       within(subject).getByRole('img', { name: text.ringLabelOwned('Materia de prueba', 74) }),
@@ -527,14 +540,17 @@ describe('Mis cursos, calificaciones y simulador', () => {
   };
   const exam = { name: examLaneText.blockLink };
 
-  it('con una sola unidad la tarjeta enlaza a Mis calificaciones de esa unidad', async () => {
+  it('con una sola unidad Más opciones lleva a Mis calificaciones de esa unidad y a la página del curso', async () => {
     renderMine();
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    const link = within(subject).getByRole('link', {
-      name: text.gradesFor('Materia de prueba'),
-    });
-    expect(link).toHaveTextContent(text.grades);
-    expect(link).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
+    const menu = await openMore();
+    expect(menu.getByRole('menuitem', { name: text.grades })).toHaveAttribute(
+      'href',
+      `/calificaciones/${IDS.block1}`,
+    );
+    expect(menu.getByRole('menuitem', { name: text.seeCourse })).toHaveAttribute(
+      'href',
+      '/cursos/materia-de-prueba',
+    );
   });
 
   it('con varias unidades hay un enlace de calificaciones por unidad', async () => {
@@ -550,19 +566,21 @@ describe('Mis cursos, calificaciones y simulador', () => {
       lessons: first.lessons.map((lesson) => ({ ...lesson, id: IDS.lesson3 })).slice(0, 1),
     });
     renderMine({ loadCourseLessons: () => Promise.resolve({ ok: true as const, courses: owned }) });
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(
-      within(subject).getByRole('link', { name: text.gradesFor('Bloque uno') }),
-    ).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
-    expect(
-      within(subject).getByRole('link', { name: text.gradesFor('Bloque dos') }),
-    ).toHaveAttribute('href', `/calificaciones/${IDS.block2}`);
+    const menu = await openMore();
+    expect(menu.getByRole('menuitem', { name: text.gradesOfUnit('Bloque uno') })).toHaveAttribute(
+      'href',
+      `/calificaciones/${IDS.block1}`,
+    );
+    expect(menu.getByRole('menuitem', { name: text.gradesOfUnit('Bloque dos') })).toHaveAttribute(
+      'href',
+      `/calificaciones/${IDS.block2}`,
+    );
   });
 
   it('con la unidad completa ofrece Simular un parcial', async () => {
     renderMine({ loadCourseLessons: wholeUnit(), loadCatalog: catalog, examEnabled: true });
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).getByRole('link', exam)).toHaveAttribute(
+    const menu = await openMore();
+    expect(menu.getByRole('menuitem', exam)).toHaveAttribute(
       'href',
       expect.stringContaining(IDS.block1),
     );
@@ -570,20 +588,76 @@ describe('Mis cursos, calificaciones y simulador', () => {
 
   it('con solo algunas clases de la unidad no ofrece Simular un parcial, que el servidor rechazaría', async () => {
     renderMine({ loadCatalog: catalog, examEnabled: true });
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).queryByRole('link', exam)).toBeNull();
+    const menu = await openMore();
+    expect(menu.queryByRole('menuitem', exam)).toBeNull();
   });
 
   it('sin catálogo no se sabe si la unidad está completa y el botón no sale', async () => {
     renderMine({ loadCourseLessons: wholeUnit(), examEnabled: true });
-    const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).queryByRole('link', exam)).toBeNull();
+    const menu = await openMore();
+    expect(menu.queryByRole('menuitem', exam)).toBeNull();
   });
 
   it('con la bandera apagada no sale aunque tenga la unidad completa', async () => {
     renderMine({ loadCourseLessons: wholeUnit(), loadCatalog: catalog, examEnabled: false });
+    const menu = await openMore();
+    expect(menu.queryByRole('menuitem', exam)).toBeNull();
+  });
+});
+
+describe('Mis cursos, clases y cuestionarios', () => {
+  it('pide los cuestionarios una vez por unidad y dice cómo va cada clase', async () => {
+    const loadUnitGrades = vi.fn<LoadUnitGrades>((id) =>
+      Promise.resolve({
+        ok: true,
+        grades: {
+          course: { id, title: 'Bloque uno', subjectTitle: 'Materia de prueba' },
+          quizzes: [
+            {
+              id: 'q1',
+              title: 'Cuestionario uno',
+              scope: 'lesson',
+              lessonId: IDS.lesson1,
+              lessonTitle: 'Clase uno',
+              questionCount: 4,
+              timeLimitSeconds: null,
+              canOpen: true,
+              attemptCount: 1,
+              bestScore: 75,
+              lastScore: 75,
+              lastAt: null,
+              attempts: [],
+            },
+          ],
+        },
+      }),
+    );
+    renderMine({ loadUnitGrades });
+    expect(
+      await screen.findByRole('link', { name: text.lessons.quizBestFor(75, 'Clase uno') }),
+    ).toHaveAttribute('href', `/calificaciones/${IDS.block1}`);
+    expect(lessons().getByText(text.lessons.quizNone)).toBeVisible();
+    expect(loadUnitGrades.mock.calls).toEqual([[IDS.block1]]);
+  });
+
+  it('los cuestionarios no detienen la lista, y si fallan la columna no sale', async () => {
+    renderMine({ loadUnitGrades: () => new Promise(() => undefined) });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    expect(lessons().getAllByText(text.lessons.quizLoading)).toHaveLength(2);
+    cleanup();
+    renderMine({ loadUnitGrades: () => Promise.reject(new Error('sin red')) });
+    await screen.findByRole('region', { name: 'Materia de prueba' });
+    await waitFor(() => {
+      expect(lessons().queryByText(text.lessons.quizLoading)).toBeNull();
+    });
+    expect(lessons().queryByText(text.lessons.quizNone)).toBeNull();
+    expect(lessons().getByRole('link', { name: 'Clase uno' })).toBeVisible();
+  });
+
+  it('la tarjeta dice en qué clase va y en qué minuto', async () => {
+    renderMine();
     const subject = await screen.findByRole('region', { name: 'Materia de prueba' });
-    expect(within(subject).queryByRole('link', exam)).toBeNull();
+    expect(subject).toHaveTextContent('Vas en Clase uno, min 5 de 10');
   });
 });
 

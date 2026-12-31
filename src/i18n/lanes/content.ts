@@ -207,8 +207,8 @@ export const contentLaneText = {
     // No se ofrece renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
     buyAgainWhenExpired: 'Cuando venza puedes comprarlo otra vez.',
     // Lámina 10 del PPT de vistas editado el 16 de diciembre de 2026
-    continueWhereYouLeft: 'Continúa donde te quedaste',
-    continueFor: (course: string) => `Continúa donde te quedaste en ${course}`,
+    continueShort: 'Continuar',
+    continueFor: (course: string) => `Continuar en ${course}`,
     moreCourses: 'Ver más cursos',
     accessOf: (mine: number, total: number, date: string) =>
       `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Vence el ${date}.`,
@@ -219,9 +219,7 @@ export const contentLaneText = {
       `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
     accessCountFirst: (mine: number, date: string) =>
       `Tienes acceso a ${mine} ${mine === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
-    ringTop: 'Completaste el',
     ringBottom: 'Del curso',
-    ringPercent: (percent: number) => `${percent}%`,
     ringLabel: (course: string, percent: number) => `Completaste el ${percent} % de ${course}`,
     // Con solo una parte del curso, o sin saber cuántas clases tiene, el anillo cuenta lo que compró y no el curso
     // entero. Así quien compra una unidad también llega al 100 %
@@ -234,8 +232,44 @@ export const contentLaneText = {
     grades: 'Mis calificaciones',
     gradesOfUnit: (unit: string) => `Calificaciones de ${unit}`,
     gradesFor: (title: string) => `Mis calificaciones de ${title}`,
-    refundsNote: '¿Necesitas una devolución? Pídela en',
-    refundsLink: 'Mis compras',
+    // Lleva a Mis compras, que es donde se pide
+    refundsLink: 'Pedir una devolución',
+    // La tarjeta de resumen de cada curso
+    goingOn: 'Vas en',
+    upNext: 'Sigue',
+    allSeen: 'Ya viste todas tus clases de este curso.',
+    minuteOf: (minute: number, total: number) => `min ${minute} de ${total}`,
+    moreOptionsFor: (course: string) => `Más opciones de ${course}`,
+    // La tabla Tus clases
+    lessons: {
+      title: 'Tus clases',
+      count: (count: number) =>
+        count === 1 ? '1 clase' : `${count} clases, primero las que llevas a medias`,
+      filterLabel: 'Filtrar por materia',
+      all: 'Todas',
+      lesson: 'Clase',
+      unit: 'Unidad',
+      progress: 'Avance',
+      quiz: 'Cuestionario',
+      empty: 'No hay clases en esta materia.',
+      notStarted: 'Sin empezar',
+      showAll: (count: number) => `Ver las ${count} clases`,
+      showLess: 'Ver menos',
+      quizLoading: 'Cargando',
+      quizNone: 'Sin cuestionario',
+      quizUnknown: 'No disponible',
+      quizBest: (score: number) => `Mejor ${score} %`,
+      quizBestFor: (score: number, lesson: string) =>
+        `Mejor ${score} %, mis calificaciones de ${lesson}`,
+      quizNoScore: 'Sin calificación',
+      quizNoScoreFor: (lesson: string) => `Sin calificación, mis calificaciones de ${lesson}`,
+      quizSeveral: (count: number) => `Ver ${count} calificaciones`,
+      quizSeveralFor: (count: number, lesson: string) => `Ver ${count} calificaciones de ${lesson}`,
+      quizAnswer: 'Contestar',
+      quizAnswerFor: (title: string) => `Contestar ${title}`,
+    },
+    // Junto al nombre del instructor. De qué curso resuelve dudas
+    instructorDoubts: (course: string) => `Dudas de ${course}`,
     soonBadge: 'Por vencer',
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -648,6 +682,8 @@ export const contentLaneText = {
       lastLabel: 'Último',
       attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
       lastDate: (date: string) => `Último intento el ${date}`,
+      /** Sigue a Ver intentos para el lector de pantalla */
+      attemptsOf: (title: string) => `de ${title}`,
       seeAttempts: 'Ver intentos',
       noLongerOpen: 'Ya no puedes abrir este cuestionario. Tus calificaciones se conservan.',
       unavailableTitle: 'Tus calificaciones por unidad todavía no están disponibles',

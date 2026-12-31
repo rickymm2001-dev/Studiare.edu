@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpiredAccess, MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import {
   blockOfLesson,
   catalogLessonTotals,
@@ -10,11 +11,15 @@ import {
   expiredRows,
   firstUnfinishedLesson,
   lessonIdsOf,
+  lessonMinutes,
+  lessonQuizCell,
+  lessonRows,
   ownsWholeUnit,
   progressScope,
   subjectFirstEnd,
   subjectLastEnd,
   subjectLessons,
+  unitIdsOf,
   withLocalProgress,
 } from './myCoursesView';
 import { CATALOG, IDS, myCourses } from './testFixtures';
@@ -313,5 +318,81 @@ describe('la unidad completa y el simulador de parcial', () => {
     expect(examUnitOf(owned(), CATALOG)).toBeNull();
     expect(examUnitOf(withThird(), CATALOG)?.id).toBe(IDS.block1);
     expect(examUnitOf(withThird(), null)).toBeNull();
+  });
+});
+
+describe('la tabla Tus clases', () => {
+  const END = '2027-06-01T00:00:00Z';
+
+  it('van primero las que lleva a medias, la más reciente arriba, y al final las terminadas', () => {
+    const course = subject([
+      [
+        lesson('terminada', END, 95),
+        lesson('nueva', END, null),
+        { ...lesson('vieja', END, 30), lastWatchedAt: '2027-01-01T00:00:00Z' },
+        { ...lesson('reciente', END, 10), lastWatchedAt: '2027-01-09T00:00:00Z' },
+        { ...lesson('marcada', END, null), seenMarked: true },
+        lesson('nueva-dos', END, 0),
+      ],
+    ]);
+    expect(lessonRows([course]).map((row) => row.lesson.id)).toEqual([
+      'reciente',
+      'vieja',
+      'nueva',
+      'nueva-dos',
+      'terminada',
+      'marcada',
+    ]);
+  });
+
+  it('el minuto sale de la duración y nunca se pasa ni dice cero', () => {
+    const at = (durationSeconds: number | null, percent: number | null) =>
+      lessonMinutes({ ...lesson('a', END, percent), durationSeconds });
+    expect(at(1440, 50)).toEqual({ minute: 12, total: 24 });
+    expect(at(1440, 1)).toEqual({ minute: 1, total: 24 });
+    expect(at(20, 80)).toEqual({ minute: 1, total: 1 });
+    expect(at(null, 50)).toBeNull();
+    expect(at(1440, 0)).toBeNull();
+  });
+
+  it('solo pide las unidades donde tiene clases', () => {
+    expect(unitIdsOf([subject([[lesson('a', END, 0)], []])])).toEqual(['b0']);
+  });
+
+  const quiz = (patch: Partial<QuizGradeItem> = {}): QuizGradeItem => ({
+    id: 'q',
+    title: 'Cuestionario',
+    scope: 'lesson',
+    lessonId: 'a',
+    lessonTitle: 'a',
+    questionCount: 3,
+    timeLimitSeconds: null,
+    canOpen: true,
+    attemptCount: 0,
+    bestScore: null,
+    lastScore: null,
+    lastAt: null,
+    attempts: [],
+    ...patch,
+  });
+  const cell = (quizzes: QuizGradeItem[] | null) =>
+    lessonQuizCell(new Map([['b', quizzes]]), 'b', 'a');
+
+  it('distingue lo que no hay de lo que no se pudo leer', () => {
+    expect(lessonQuizCell(null, 'b', 'a')).toEqual({ kind: 'loading' });
+    expect(cell(null)).toEqual({ kind: 'unknown' });
+    expect(cell([])).toEqual({ kind: 'none' });
+    expect(cell([quiz({ lessonId: 'otra' })])).toEqual({ kind: 'none' });
+    // El de toda la unidad no es de esta clase, y uno cerrado sin contestar no se ofrece
+    expect(cell([quiz({ scope: 'block', lessonId: null })])).toEqual({ kind: 'none' });
+    expect(cell([quiz({ canOpen: false })])).toEqual({ kind: 'none' });
+  });
+
+  it('ofrece el que falta, y si ya los contestó dice su mejor resultado o cuántos son', () => {
+    const taken = quiz({ id: 'hecho', attemptCount: 2, bestScore: 74.6 });
+    expect(cell([taken, quiz()])).toEqual({ kind: 'pending', quizId: 'q', title: 'Cuestionario' });
+    expect(cell([taken])).toEqual({ kind: 'best', score: 75 });
+    expect(cell([quiz({ attemptCount: 1 })])).toEqual({ kind: 'best', score: null });
+    expect(cell([taken, quiz({ attemptCount: 1 })])).toEqual({ kind: 'several', count: 2 });
   });
 });

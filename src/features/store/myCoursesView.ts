@@ -8,6 +8,7 @@ import type {
   MyLesson,
   MySubject,
 } from '@/data/catalog/myCourses';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import {
   isLessonDone,
@@ -224,4 +225,93 @@ export function expiredRows(expired: readonly ExpiredAccess[]): ExpiredRow[] {
       canRebuy: entry.state === 'expired' && entry.listed,
     }))
     .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+}
+
+/** En qué minuto va una clase y cuántos dura. Null si no se sabe cuánto dura o si no la ha empezado */
+export function lessonMinutes(lesson: MyLesson): { minute: number; total: number } | null {
+  const percent = lessonProgressPercent(lesson);
+  if (lesson.durationSeconds === null || lesson.durationSeconds <= 0 || percent <= 0) return null;
+  const total = Math.max(1, Math.round(lesson.durationSeconds / 60));
+  const minute = Math.floor((lesson.durationSeconds * percent) / 100 / 60);
+  return { minute: Math.min(Math.max(minute, 1), total), total };
+}
+
+/** Cómo va una clase. A medias, sin empezar o terminada */
+export type LessonStage = 'started' | 'new' | 'done';
+
+export const lessonStage = (lesson: MyLesson): LessonStage =>
+  isLessonDone(lesson) ? 'done' : lessonProgressPercent(lesson) > 0 ? 'started' : 'new';
+
+/** Un renglón de la tabla Tus clases */
+export interface LessonRow {
+  lesson: MyLesson;
+  subject: Pick<MySubject, 'id' | 'slug' | 'title'>;
+  block: Pick<MyBlock, 'id' | 'title'>;
+  stage: LessonStage;
+}
+
+const STAGE_ORDER: Record<LessonStage, number> = { started: 0, new: 1, done: 2 };
+const lastWatched = (row: LessonRow): number => Date.parse(row.lesson.lastWatchedAt ?? '') || 0;
+
+/**
+ * Las clases de todos los cursos en una sola lista. Primero las que lleva a medias, la que vio más reciente arriba,
+ * luego las que no ha empezado y al final las terminadas. Dentro de cada grupo queda el orden de Mis cursos
+ */
+export function lessonRows(subjects: readonly MySubject[]): LessonRow[] {
+  return subjects
+    .flatMap((subject) =>
+      subject.blocks.flatMap((block) =>
+        block.lessons.map((lesson) => ({ lesson, subject, block, stage: lessonStage(lesson) })),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
+        (a.stage === 'started' ? lastWatched(b) - lastWatched(a) : 0),
+    );
+}
+
+/** Los ids de las unidades que tienen al menos una clase del alumno */
+export const unitIdsOf = (subjects: readonly MySubject[]): string[] =>
+  subjects.flatMap((subject) =>
+    subject.blocks.filter((block) => block.lessons.length > 0).map((block) => block.id),
+  );
+
+/**
+ * Los cuestionarios de cada unidad, por id de unidad. Null si esa unidad no se pudo leer. La lista entera es null
+ * mientras carga
+ */
+export type UnitQuizzes = ReadonlyMap<string, readonly QuizGradeItem[] | null>;
+
+/** Lo que dice la columna Cuestionario de una clase */
+export type LessonQuizCell =
+  | { kind: 'loading' }
+  /** No se pudo leer. No se dice que no hay cuestionario, porque no se sabe */
+  | { kind: 'unknown' }
+  | { kind: 'none' }
+  | { kind: 'pending'; quizId: string; title: string }
+  | { kind: 'best'; score: number | null }
+  | { kind: 'several'; count: number };
+
+/**
+ * El cuestionario de una clase. Si le falta alguno por contestar, ese. Si ya contestó el único que tiene, su mejor
+ * resultado. Con varios contestados, cuántos son. Solo cuentan los de la clase, no los de toda la unidad
+ */
+export function lessonQuizCell(
+  units: UnitQuizzes | null,
+  blockId: string,
+  lessonId: string,
+): LessonQuizCell {
+  if (units === null) return { kind: 'loading' };
+  const quizzes = units.get(blockId);
+  if (!quizzes) return { kind: 'unknown' };
+  const own = quizzes.filter((quiz) => quiz.scope === 'lesson' && quiz.lessonId === lessonId);
+  const pending = own.find((quiz) => quiz.attemptCount === 0 && quiz.canOpen);
+  if (pending) return { kind: 'pending', quizId: pending.id, title: pending.title };
+  const taken = own.filter((quiz) => quiz.attemptCount > 0);
+  const [only] = taken;
+  if (!only) return { kind: 'none' };
+  return taken.length === 1
+    ? { kind: 'best', score: only.bestScore === null ? null : Math.round(only.bestScore) }
+    : { kind: 'several', count: taken.length };
 }
