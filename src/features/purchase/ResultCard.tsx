@@ -21,46 +21,52 @@ const SEALS: Record<Exclude<ResultTone, 'loading'>, { icon: LucideIcon; classNam
 };
 
 function Seal({ tone }: { tone: ResultTone }) {
-  if (tone === 'loading') return <Skeleton className="size-18 rounded-full" />;
+  if (tone === 'loading') return <Skeleton className="size-16 rounded-full sm:size-18" />;
   const { icon: Icon, className } = SEALS[tone];
   return (
     <span
       aria-hidden
       data-result-seal={tone}
-      className={cn('grid size-18 place-items-center rounded-full', className)}
+      className={cn('grid size-16 place-items-center rounded-full sm:size-18', className)}
     >
-      <Icon strokeWidth={2.25} className="size-8" />
+      <Icon strokeWidth={2.25} className="size-7 sm:size-8" />
     </span>
   );
 }
 
-/** Lo que pasa después de sacar una ficha o los datos de una transferencia. El primer paso es del alumno */
+/**
+ * Lo que pasa después de sacar una ficha o los datos de una transferencia. El primer paso es del alumno. Van en fila, y en
+ * un teléfono de menos de 360 px uno debajo de otro, porque ahí «transferencia» ya no cabe en un tercio de la tarjeta
+ */
 export function PendingSteps({ first }: { first: string }) {
   const steps = [first, text.steps.arrives, text.steps.access];
   return (
-    <ol aria-label={text.steps.label} className="m-0 grid w-full list-none grid-cols-3 p-0">
+    <ol
+      aria-label={text.steps.label}
+      className="m-0 grid w-full list-none gap-3 p-0 min-[22.5rem]:grid-cols-3 min-[22.5rem]:gap-0"
+    >
       {steps.map((step, index) => (
         <li
           key={step}
           aria-current={index === 0 ? 'step' : undefined}
           className={cn(
-            'relative flex flex-col items-center gap-2 px-1 text-center text-sm',
+            'relative flex min-w-0 items-center gap-3 text-sm min-[22.5rem]:flex-col min-[22.5rem]:gap-2 min-[22.5rem]:px-1 min-[22.5rem]:text-center',
             index === 0 ? 'font-semibold text-fg' : 'text-fg-muted',
-            // La línea que une cada paso con el anterior
+            // La línea que une cada paso con el anterior, solo en fila
             index > 0 &&
-              'before:absolute before:top-4 before:right-[calc(50%+1.5rem)] before:left-[calc(-50%+1.5rem)] before:h-px before:bg-line-strong',
+              'min-[22.5rem]:before:absolute min-[22.5rem]:before:top-4 min-[22.5rem]:before:right-[calc(50%+1.5rem)] min-[22.5rem]:before:left-[calc(-50%+1.5rem)] min-[22.5rem]:before:h-px min-[22.5rem]:before:bg-line-strong',
           )}
         >
           <span
             aria-hidden
             className={cn(
-              'grid size-8 place-items-center rounded-full text-sm font-bold tabular-nums',
+              'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums',
               index === 0 ? 'bg-warning-soft text-warning' : 'bg-muted text-fg-muted',
             )}
           >
             {index + 1}
           </span>
-          {step}
+          <span className="max-w-full wrap-break-word">{step}</span>
         </li>
       ))}
     </ol>
@@ -151,7 +157,7 @@ export function ResultCard({
         >
           <h1
             tabIndex={-1}
-            className="m-0 text-2xl font-extrabold tracking-tight text-balance text-heading outline-none"
+            className="m-0 text-4xl font-extrabold tracking-tight text-balance text-heading outline-none"
           >
             {title}
           </h1>

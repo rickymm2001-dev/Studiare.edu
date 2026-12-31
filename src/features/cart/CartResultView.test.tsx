@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // La pantalla de resultado de una compra con carrito (?carrito=), con my_checkout_status simulado
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
@@ -10,6 +11,11 @@ import { PurchaseResultScreen } from '@/features/purchase/PurchaseResultScreen';
 import { t } from '@/i18n/es-MX';
 import { CartResultView } from './CartResultView';
 import { A, B, C, CHECKOUT } from './cartTestKit';
+
+// Qué dice la invitación se prueba en InviteNudge.test.tsx. Aquí solo importa si la pantalla la pone
+vi.mock('@/features/invite/InviteNudge', () => ({
+  InviteNudge: () => <p>Renglón para invitar</p>,
+}));
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -141,6 +147,83 @@ describe('compra con carrito pagada', () => {
     expect(await screen.findByText(copy.paidWaitingAccess)).toBeVisible();
     expect(await screen.findByText(copy.paidBody)).toBeVisible();
     expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('la invitación y los pasos según el estado de la compra', () => {
+  const INVITE = 'Renglón para invitar';
+  beforeEach(() => {
+    useCloud.setState({
+      state: {
+        status: 'linked',
+        identity: { authId: 'cuenta-1', email: 'a@b.test', role: 'student', alias: null },
+      },
+    });
+  });
+  afterEach(() => {
+    useCloud.setState({ state: { status: 'off' } });
+  });
+  const steps = () => screen.queryByRole('list', { name: result.steps.label });
+  /** Pinta la compra y espera a que baje la invitación, para que su ausencia sí diga algo */
+  const show = async (
+    patch: Partial<CheckoutStatus>,
+    props: Partial<React.ComponentProps<typeof CartResultView>> = {},
+  ) => {
+    view({
+      load: loader({ ok: true, checkout: checkout(patch) }),
+      loadOpenedAt: () => Promise.resolve(null),
+      intervalMs: 100_000,
+      ...props,
+    });
+    await screen.findByRole('region', { name: copy.itemsLabel });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+  };
+  const waiting = {
+    status: 'pending',
+    paidAt: null,
+    expiresAt: '2027-02-01T10:00:00Z',
+    items: [item(A, 'Anatomía del tórax', false, 'pending')],
+  } as const satisfies Partial<Record<keyof CheckoutStatus, unknown>>;
+
+  it('pagada invita, y ya no enseña los pasos', async () => {
+    await show({});
+    expect(await screen.findByText(INVITE)).toBeVisible();
+    expect(steps()).toBeNull();
+  });
+
+  it.each([
+    ['oxxo', result.steps.slip],
+    ['spei', result.steps.transfer],
+    ['mercadopago', result.steps.pay],
+  ] as const)(
+    'en espera con %s enseña tres pasos, con el del alumno marcado, y no invita',
+    async (method, first) => {
+      await show({ ...waiting, items: [...waiting.items], method });
+      const list = steps();
+      expect(list).not.toBeNull();
+      const items = within(list as HTMLElement).getAllByRole('listitem');
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent(first);
+      expect(items.map((step) => step.getAttribute('aria-current'))).toEqual(['step', null, null]);
+      expect(screen.queryByText(INVITE)).toBeNull();
+    },
+  );
+
+  it.each([
+    [
+      'con la tarjeta confirmándose',
+      { ...waiting, items: [...waiting.items], method: 'card', expiresAt: '2027-01-30T10:31:00Z' },
+      false,
+    ],
+    ['si el alumno canceló', { ...waiting, items: [...waiting.items], method: 'oxxo' }, true],
+    ['vencida', { status: 'expired', paidAt: null }, false],
+    ['fallida', { status: 'failed', paidAt: null }, false],
+  ] as const)('%s no enseña los pasos ni invita', async (_name, patch, canceled) => {
+    await show(patch as Partial<CheckoutStatus>, { canceled });
+    expect(steps()).toBeNull();
+    expect(screen.queryByText(INVITE)).toBeNull();
   });
 });
 

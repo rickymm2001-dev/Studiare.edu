@@ -2,7 +2,7 @@
 // Mis compras. Una sola lista con lo que se compró, estados, forma de pago, enlace a la devolución, las compras con
 // carrito dentro de la misma lista y sin repetirse, el detalle listo para imprimir y los fallos. Y que lo que el alumno
 // dejó a medias, canceló o dejó vencer no sale. Los montos son valores de prueba, no precios de ningún producto
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
@@ -254,7 +254,29 @@ describe('Mis compras', () => {
     expect(requestRefund).toHaveBeenCalledWith(IDS.order, 'Compré la unidad equivocada');
     // Se cierra el cajón y lo que dice cada parte se vuelve a leer del servidor
     expect(screen.queryByRole('dialog')).toBeNull();
+    // El botón que abrió el cajón ya no está, así que el foco va al aviso y no se pierde
+    await waitFor(() => {
+      expect(screen.getByText(commerceLaneText.refunds.sent)).toHaveFocus();
+    });
     expect(loadRefunds.mock.calls.length).toBeGreaterThan(2);
+  });
+
+  it('al cancelar la devolución el foco regresa al botón que abrió el cajón, y el aviso sigue vacío', async () => {
+    renderScreen({
+      loadOrders: orders([order({ status: 'paid' })]),
+      loadRefunds: refunds([refund()]),
+    });
+    const [ask] = await screen.findAllByRole('button', { name: text.refundAvailable });
+    // La región viva existe desde antes, para que el lector de pantalla diga el texto cuando llega
+    const notice = screen.getAllByRole('status')[0];
+    expect(notice).toBeEmptyDOMElement();
+    ask?.focus();
+    fireEvent.click(ask as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: commerceLaneText.refunds.cancel }));
+    await waitFor(() => {
+      expect(ask).toHaveFocus();
+    });
+    expect(notice).toBeEmptyDOMElement();
   });
 
   it('una compra con carrito sale en la misma lista, una sola vez y con lo que trae', async () => {
@@ -671,6 +693,8 @@ describe('Mis compras, ver detalle', () => {
       '[role="dialog"] > *:not(:has([data-print-area])) { display: none !important; }',
     );
     expect(css).toContain('body > *:not(:has([data-print-area])) { display: none !important; }');
+    // En modo oscuro el papel sale igual, en tinta negra sobre blanco
+    expect(css).toMatch(/\[data-print-area\] \{[^}]*--enarm-fg: black;[^}]*background: white/);
     fireEvent.click(printButton);
     expect(print).toHaveBeenCalledTimes(1);
     // Sin el detalle abierto la hoja de impresión no existe

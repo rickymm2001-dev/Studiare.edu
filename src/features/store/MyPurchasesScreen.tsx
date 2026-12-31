@@ -25,7 +25,7 @@ import {
   ShoppingBag,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useId, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -78,25 +78,33 @@ const price = (mxn: number): string => t.billing.price(mxn);
 const INVOICE_REQUEST_PATH = invoicesPath();
 /** Los enlaces de un renglón, más juntos en tabla */
 const ROW_LINK =
-  'inline-flex min-h-touch items-center text-left text-sm font-semibold text-primary-ink underline underline-offset-4 @[60rem]:min-h-8 @[60rem]:text-right';
+  'inline-flex min-h-touch items-center text-left text-sm font-semibold text-primary-ink underline underline-offset-4 @[44rem]:min-h-8 @[44rem]:text-right';
 const LINK_CLASS =
   'inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink underline underline-offset-4';
 
 /**
  * Al imprimir el detalle solo sale el detalle. El cajón vive en su propio lugar del body, así que se esconde lo demás del
  * body y el encabezado y el pie del cajón, y el cajón deja de ser fijo y de tener su propio desplazamiento para que una
- * compra larga salga completa. Solo existe mientras el detalle está abierto
+ * compra larga salga completa. En papel siempre va tinta negra sobre blanco, también con el modo oscuro puesto. Solo existe
+ * mientras el detalle está abierto
  */
 const PRINT_CSS = `@media print {
-  html, body, body[data-scroll-locked] { overflow: visible !important; height: auto !important; }
+  html, body, body[data-scroll-locked] { overflow: visible !important; height: auto !important; background: white !important; }
   body > *:not(:has([data-print-area])) { display: none !important; }
   [role="dialog"]:has([data-print-area]) { position: static !important; display: block !important; width: 100% !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; transform: none !important; animation: none !important; }
+  [role="dialog"]:has([data-print-area]), [data-print-area] { color-scheme: light; --enarm-surface: white; --enarm-fg: black; --enarm-fg-muted: dimgray; --enarm-line: silver; color: black !important; background: white !important; }
   [role="dialog"] > *:not(:has([data-print-area])) { display: none !important; }
   [role="dialog"] > *:has([data-print-area]) { overflow: visible !important; padding: 0 !important; }
   [data-print-area] [data-print-hide] { display: none !important; }
 }`;
 
-/** La lista toma forma de tabla cuando su propio espacio alcanza, no por el ancho de la ventana, porque el menú se pliega */
+/**
+ * La lista toma forma de tabla cuando su propio espacio alcanza, no por el ancho de la ventana, porque el menú se pliega. En
+ * medio (una tableta, o 1024 px con el menú abierto) cada compra ocupa dos renglones, con la fecha sobre la forma de pago y
+ * el monto sobre el estado
+ */
+const MID_GRID =
+  '@[44rem]:@max-[60rem]:grid @[44rem]:@max-[60rem]:grid-cols-[minmax(0,1fr)_9rem_6.5rem_8.5rem] @[44rem]:@max-[60rem]:items-center @[44rem]:@max-[60rem]:gap-x-4 @[44rem]:@max-[60rem]:gap-y-1';
 const ROW_GRID =
   '@[60rem]:grid @[60rem]:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7.5rem_7rem_9.5rem] @[60rem]:items-center @[60rem]:gap-x-3';
 
@@ -198,11 +206,11 @@ function Cell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 @[60rem]:block">
-      <dt className="text-sm font-semibold text-fg-muted @[60rem]:sr-only">{label}</dt>
-      <dd className={cn('m-0 text-right text-sm text-fg @[60rem]:text-left', className)}>
-        {children}
-      </dd>
+    <div
+      className={cn('flex min-w-0 items-center justify-between gap-4 @[44rem]:block', className)}
+    >
+      <dt className="text-sm font-semibold text-fg-muted @[44rem]:sr-only">{label}</dt>
+      <dd className="m-0 text-right text-sm text-inherit @[44rem]:text-left">{children}</dd>
     </div>
   );
 }
@@ -224,9 +232,9 @@ function PurchaseRow({
   const [only, more] = purchase.items;
   const Icon = more ? ShoppingBag : only ? KIND_ICONS[only.kind] : PackageOpen;
   return (
-    <li className="flex flex-col gap-3 p-4 transition-colors duration-(--enarm-t-fast) hover:bg-muted/55 @[60rem]:px-5">
-      <div className={cn('flex flex-col gap-3', ROW_GRID)}>
-        <div className="flex min-w-0 items-start gap-3">
+    <li className="flex flex-col gap-3 p-4 transition-colors duration-(--enarm-t-fast) hover:bg-muted/55 @[44rem]:px-5">
+      <div className={cn('flex flex-col gap-3', MID_GRID, ROW_GRID)}>
+        <div className="flex min-w-0 items-start gap-3 @[44rem]:@max-[60rem]:row-span-2">
           <span
             aria-hidden
             className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink"
@@ -248,22 +256,33 @@ function PurchaseRow({
             ) : null}
           </div>
         </div>
-        <dl className="m-0 flex flex-col gap-2 @[60rem]:contents">
-          <Cell label={text.boughtLabel}>{longDate(purchase.createdAt)}</Cell>
+        <dl className="m-0 flex flex-col gap-2 @[30rem]:grid @[30rem]:grid-cols-2 @[30rem]:gap-x-8 @[44rem]:contents">
+          <Cell
+            label={text.boughtLabel}
+            className="@[44rem]:@max-[60rem]:col-start-2 @[44rem]:@max-[60rem]:row-start-1"
+          >
+            {longDate(purchase.createdAt)}
+          </Cell>
           <Cell
             label={text.amount}
-            className="font-semibold tabular-nums @[60rem]:text-right @[60rem]:whitespace-nowrap"
+            className="font-semibold whitespace-nowrap tabular-nums @[44rem]:@max-[60rem]:col-start-3 @[44rem]:@max-[60rem]:row-start-1 @[60rem]:[&>dd]:text-right"
           >
             {price(purchase.chargedMxn)}
           </Cell>
-          <Cell label={text.method} className="@[60rem]:pl-3">
+          <Cell
+            label={text.method}
+            className="@[44rem]:@max-[60rem]:col-start-2 @[44rem]:@max-[60rem]:row-start-2 @[60rem]:pl-3"
+          >
             {methodLabel(purchase)}
           </Cell>
-          <Cell label={text.detail.status}>
+          <Cell
+            label={text.detail.status}
+            className="@[44rem]:@max-[60rem]:col-start-3 @[44rem]:@max-[60rem]:row-start-2"
+          >
             <Badge variant={statusVariant(purchase.status)}>{statusLabel(purchase.status)}</Badge>
           </Cell>
         </dl>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 @[60rem]:flex-col @[60rem]:items-end">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 @[44rem]:flex-col @[44rem]:items-end @[44rem]:@max-[60rem]:col-start-4 @[44rem]:@max-[60rem]:row-span-2 @[44rem]:@max-[60rem]:row-start-1">
           <Button
             variant="tint"
             size="sm"
@@ -452,6 +471,7 @@ export function MyPurchasesScreen({
   const [asking, setAsking] = useState<Refund | null>(null);
   // Cuántas se pidieron desde un renglón. Al subir, la sección de devoluciones se vuelve a leer y dice lo mismo
   const [asked, setAsked] = useState(0);
+  const sentNotice = useRef<HTMLParagraphElement>(null);
   const orders = useLoaded(useCallback(() => loadOrders(), [loadOrders]));
   const refunds = useLoaded(useCallback(() => loadRefunds(), [loadRefunds]));
   const checkouts = useLoaded(
@@ -581,11 +601,18 @@ export function MyPurchasesScreen({
         )}
       </div>
       {body}
-      {asked > 0 ? (
-        <p role="status" className="m-0 rounded-md bg-success-soft p-4 text-sm text-success">
-          {commerceLaneText.refunds.sent}
-        </p>
-      ) : null}
+      {/* Siempre está, vacío, para que el lector de pantalla diga el texto cuando llega. Al mandar la solicitud recibe el
+          foco, porque el botón que abrió el cajón ya no existe */}
+      <p
+        ref={sentNotice}
+        role="status"
+        tabIndex={-1}
+        className={
+          asked > 0 ? 'm-0 rounded-md bg-success-soft p-4 text-sm text-success' : 'sr-only'
+        }
+      >
+        {asked > 0 ? commerceLaneText.refunds.sent : null}
+      </p>
       {purchases.length > 0 ? <InviteLine /> : null}
       <CourseRefundsSection
         key={asked}
@@ -619,6 +646,7 @@ export function MyPurchasesScreen({
       <RefundDrawer
         refund={asking}
         request={requestRefund}
+        sentNotice={sentNotice}
         onClose={() => {
           setAsking(null);
         }}

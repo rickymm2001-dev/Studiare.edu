@@ -85,6 +85,10 @@ describe('Devoluciones en Mis cursos', () => {
       expect(request).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'Me equivoqué');
     });
     expect(await screen.findByText(text.sent)).toBeInTheDocument();
+    // El botón que abrió el cajón ya no está. El foco va al aviso
+    await waitFor(() => {
+      expect(screen.getByText(text.sent)).toHaveFocus();
+    });
   });
 
   it('muestra el error del servidor y deja volver a intentar', async () => {

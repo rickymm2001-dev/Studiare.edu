@@ -2,7 +2,7 @@
 // pueden devolver, y el estado de cada solicitud. La confirmación y el motivo van en un cajón (RefundDrawer), que también
 // abre la lista de compras. Aquí no hay plazos ni porcentajes, llegan resueltos de la base
 import { Undo2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import type { MyCourseRefund } from '@/data/catalog/courseRefunds';
@@ -112,29 +112,57 @@ function RefundForm({
   );
 }
 
-/** El cajón donde se pide la devolución de una compra. refund en null lo cierra */
+/**
+ * El cajón donde se pide la devolución de una compra. refund en null lo cierra. Al cancelar, el foco vuelve al botón que lo
+ * abrió. Al mandar la solicitud ese botón ya no existe, así que el foco va al aviso de que se recibió (sentNotice)
+ */
 export function RefundDrawer({
   refund,
   request,
+  sentNotice,
   onDone,
   onClose,
 }: {
   refund: MyCourseRefund | null;
   request: RequestRefund;
+  /** El aviso de que la solicitud se recibió. Vive fuera del cajón */
+  sentNotice: RefObject<HTMLElement | null>;
   onDone: () => void;
   onClose: () => void;
 }) {
+  const open = refund !== null;
+  const opener = useRef<Element | null>(null);
+  const sent = useRef(false);
+  // Corre antes de que el cajón se lleve el foco
+  useLayoutEffect(() => {
+    if (!open) return;
+    opener.current = document.activeElement;
+    sent.current = false;
+  }, [open]);
   return (
     <SideDrawer
-      open={refund !== null}
+      open={open}
       onClose={onClose}
       title={text.ask}
       hint={refund ? (refund.title ?? text.untitled) : null}
       icon={Undo2}
       closeLabel={text.close}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const target = sent.current ? sentNotice.current : opener.current;
+        if (target instanceof HTMLElement && target.isConnected) target.focus();
+      }}
     >
       {refund ? (
-        <RefundForm refund={refund} request={request} onCancel={onClose} onDone={onDone} />
+        <RefundForm
+          refund={refund}
+          request={request}
+          onCancel={onClose}
+          onDone={() => {
+            sent.current = true;
+            onDone();
+          }}
+        />
       ) : null}
     </SideDrawer>
   );
@@ -151,6 +179,7 @@ function RefundRow({
 }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
+  const notice = useRef<HTMLParagraphElement>(null);
   const title = refund.title ?? text.untitled;
   const blocked = refund.reason ? text.blocked[refund.reason] : null;
   return (
@@ -169,11 +198,15 @@ function RefundRow({
         {!refund.canRequest && !refund.requestStatus && blocked ? (
           <p className="m-0 text-sm text-fg-muted">{blocked}</p>
         ) : null}
-        {sent ? (
-          <p role="status" className="m-0 text-sm text-fg">
-            {text.sent}
-          </p>
-        ) : null}
+        {/* Siempre está, vacío, para que el lector de pantalla diga el texto cuando llega */}
+        <p
+          ref={notice}
+          role="status"
+          tabIndex={-1}
+          className={sent ? 'm-0 text-sm text-fg' : 'sr-only'}
+        >
+          {sent ? text.sent : null}
+        </p>
       </div>
       {refund.requestStatus ? (
         <Badge
@@ -197,6 +230,7 @@ function RefundRow({
       <RefundDrawer
         refund={open ? refund : null}
         request={request}
+        sentNotice={notice}
         onClose={() => {
           setOpen(false);
         }}

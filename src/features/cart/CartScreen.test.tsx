@@ -45,6 +45,9 @@ beforeEach(() => {
 const copy = t.lanes.cart;
 const detail = courseDetailLaneText.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
+/** El total de la cuenta. En el teléfono se repite junto al botón, oculto para el lector de pantalla */
+const total = (summary: HTMLElement, mxn: number): HTMLElement =>
+  within(summary).getByText(price(mxn), { ignore: '[aria-hidden]' });
 
 function Where() {
   const location = useLocation();
@@ -127,7 +130,7 @@ describe('el carrito con cursos', () => {
     const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
     expect(within(summary).getAllByText(price(160)).length).toBeGreaterThan(0);
     expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
-    expect(within(summary).getByText(price(150))).toBeVisible();
+    expect(total(summary, 150)).toBeVisible();
     expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
   });
 
@@ -421,7 +424,7 @@ describe('pagar', () => {
       expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
       expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
       expect(within(summary).getByText(`−${price(30)}`)).toBeVisible();
-      expect(within(summary).getByText(price(20))).toBeVisible();
+      expect(total(summary, 20)).toBeVisible();
     });
 
     it('con la base de antes dice la regla de antes, con y sin cupón', async () => {

@@ -511,302 +511,306 @@ function CartBody({
       </p>
       {/* A la izquierda lo que lleva y debajo lo que incluye. A la derecha la cuenta, el cupón, la forma de pago y el botón.
           En el teléfono la cuenta va justo después de lo que lleva. La segunda fila toma lo que sobra, para que una cuenta
-          larga no abra un hueco entre las dos tarjetas de la izquierda */}
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <section
-          aria-label={text.screen.linesLabel}
-          className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5"
-        >
-          <div className="flex flex-col gap-1">
-            <h2 className="m-0 text-lg font-bold text-heading">{text.screen.introTitle}</h2>
-            <p className="m-0 max-w-[70ch] text-sm text-pretty text-fg-muted">
-              {text.screen.intro}
-            </p>
-          </div>
-          {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
-          {view?.status === 'error' ? (
-            view.reason === 'device' ? (
-              <ErrorState
-                title={text.screen.device.title}
-                description={text.screen.device.description}
-              />
-            ) : (
-              <ErrorState
-                title={text.screen.error.title}
-                description={text.screen.error.description}
-                onRetry={q.reload}
-              />
-            )
-          ) : null}
-          {flaggedCount > 0 ? (
-            <p role="status" className="m-0 text-sm font-semibold text-warning">
-              {text.screen.flagsSummary(flaggedCount)}
-            </p>
-          ) : null}
-          {guest || view?.status === 'ready' || view?.status === 'error' ? (
-            <ul
-              aria-busy={q.refreshing}
-              className="m-0 flex list-none flex-col divide-y divide-line border-t border-line p-0"
-            >
-              {lines.map((line) => (
-                <CartLineItem key={line.productId} line={line} onRemove={remove} />
-              ))}
-            </ul>
-          ) : null}
-          {ready ? <CartSupportMessages notes={notes} /> : null}
-        </section>
-
-        <aside
-          aria-label={text.screen.summaryLabel}
-          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.5rem)]"
-        >
-          {guest ? (
-            <>
-              <div className={summaryCard}>
-                <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
-                <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
-                <Button asChild>
-                  <Link to={accessLaneText.paths.signIn} state={{ from: text.paths.cart }}>
-                    {text.guest.signIn}
-                  </Link>
-                </Button>
-                <Button asChild variant="secondary">
-                  <Link to={accessLaneText.paths.signUp} state={{ from: text.paths.cart }}>
-                    {text.guest.signUp}
-                  </Link>
-                </Button>
-                <AcceptedPayments
-                  mercadoPago={withMercadoPago}
-                  wallets={withWallets}
-                  className="border-t border-line pt-4"
-                />
-              </div>
-              {savings ? <SavingsNote savings={savings} /> : null}
-            </>
-          ) : ready ? (
-            <>
-              {/* Una sola tarjeta con el cupón, el total y la forma de pago. Lo que lleva ya está en la lista, no se repite.
-                  El nombre ya lo dice la vista */}
-              <CartPanel headingId="carrito-resumen" titleHidden className="rounded-lg px-5 py-5">
-                <div className="flex flex-col gap-4">
-                  <CouponBox
-                    appliedCode={couponCode}
-                    problem={ready.couponProblem}
-                    busy={q.refreshing}
-                    onApply={(code) => {
-                      const next = code.toUpperCase();
-                      // El mismo código después de un error se vuelve a preguntar
-                      if (next === requested) q.reload();
-                      setRequested(next);
-                      setAnnounce('');
-                      setFailure(null);
-                    }}
-                    onRemove={() => {
-                      setRequested(null);
-                      saveCartCoupon(null);
-                      setAnnounce(text.coupon.removed);
-                    }}
-                  />
-                  {quoted || short ? (
-                    <CreditsBox
-                      credits={quoted ? quoted.credits : (short?.credits ?? null)}
-                      hasCoupon={couponCode !== null}
-                      appliedMxn={quoted?.creditsMxn ?? 0}
-                      asked={q.refreshing ? useCredits : null}
-                      busy={q.refreshing}
-                      onChange={(on) => {
-                        setUseCredits(on);
-                        setFailure(null);
-                        setChanged(false);
-                        setAnnounce(on ? text.credits.added : text.credits.removed);
-                      }}
-                    />
-                  ) : null}
-                  {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
-                  {blockText ? (
-                    <p
-                      role="status"
-                      className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
-                    >
-                      {blockText}
-                    </p>
-                  ) : null}
-                  {quoted && free ? (
-                    <p className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
-                      {text.pay.freeNote}
-                    </p>
-                  ) : null}
-                  {quoted && canCharge && !free ? (
-                    <MethodPicker
-                      value={effectiveMethod}
-                      brand={brand}
-                      onChange={(next, nextBrand) => {
-                        if (nextBrand) setBrand(nextBrand);
-                        setWalletAsked(next === 'card');
-                        // De Apple Pay a Google Pay no cambia nada de lo que se cobra ni la sesión ya pedida
-                        if (next === effectiveMethod) return;
-                        setMethod(next);
-                        // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
-                        setDiscarded(null);
-                        setFailure(null);
-                      }}
-                      oxxoMaxMxn={oxxoMax}
-                      oxxoOver={oxxoOver}
-                      mercadoPago={withMercadoPago}
-                      wallets={withWallets}
-                      walletsDirect={directKey !== null}
-                      stripeHosted={withHosted}
-                    />
-                  ) : null}
-                  {/* Sin total todavía no hay qué elegir, pero sí se dice con qué se paga */}
-                  {quoted ? null : (
-                    <AcceptedPayments mercadoPago={withMercadoPago} wallets={withWallets} />
-                  )}
-                </div>
-                <div className="flex flex-col gap-4 has-[>*:not(:empty)]:mt-4">
-                  {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
-                  {directKey &&
-                  effectiveMethod === 'card' &&
-                  !walletAsked &&
-                  quoted &&
-                  !free &&
-                  blocking === null ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="self-start"
-                      onClick={() => {
-                        setWalletAsked(true);
-                      }}
-                    >
-                      {t.lanes.commerce.purchase.showWallets}
-                    </Button>
-                  ) : null}
-                  {walletShown && blocking === null && !q.refreshing ? (
-                    <Suspense fallback={null}>
-                      <CourseWalletPay
-                        publishableKey={directKey}
-                        request={{
-                          productIds: quoted.lines.map((line) => line.productId),
-                          couponCode: quoted.couponCode,
-                          expectedTotalCents: quoted.amountCents,
-                          ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
-                          ...(discarded ? { discardCheckoutId: discarded.id } : {}),
-                        }}
-                        hosted={withHosted}
-                        start={start}
-                        onPaid={(checkoutId) => {
-                          void navigate(`${resultPath}?carrito=${checkoutId}`);
-                        }}
-                        onPending={(checkoutId, voucher) => {
-                          showPending(checkoutId, voucher, discarded);
-                        }}
-                        onFailure={(result) => {
-                          setFailure(null);
-                          showFailure(result, discarded);
-                        }}
-                      />
-                    </Suspense>
-                  ) : null}
-                  <p
-                    role="alert"
-                    aria-live="assertive"
-                    className="m-0 text-sm text-danger empty:hidden"
-                  >
-                    {failure}
-                    {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
-                    {failure === text.pay.failures.pending_overlap ? (
-                      <>
-                        {' '}
-                        <Link
-                          to={shellNavText.paths.purchases}
-                          className="font-semibold underline underline-offset-4"
-                        >
-                          {t.lanes.commerce.purchase.seeMyPurchases}
-                        </Link>
-                      </>
-                    ) : null}
-                    {/* Lo que ya tiene se abre en Mis cursos */}
-                    {failure === text.pay.failures.already_owned ? (
-                      <>
-                        {' '}
-                        <MyCoursesLink className="text-inherit" />
-                      </>
-                    ) : null}
-                  </p>
-                  {waiting && quoted ? (
-                    <WaitingVoucherNotice
-                      voucher={waiting}
-                      busy={busy || q.refreshing}
-                      failed={waiting.failed === true}
-                      onDiscard={() => {
-                        discardWaiting(waiting);
-                      }}
-                    />
-                  ) : null}
-                  {canCharge || free ? null : (
-                    <p role="status" className="m-0 text-sm text-fg-muted">
-                      {text.pay.failures.not_configured}
-                    </p>
-                  )}
-                </div>
-                {/* En el teléfono el total y el botón se quedan a la mano mientras se ve la cuenta. El total ya está escrito
-                    arriba, así que aquí va como adorno y no se lee dos veces */}
-                {byButtons && !free ? null : (
-                  <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0">
-                    {quoted ? (
-                      <span
-                        aria-hidden
-                        data-total={price(quoted.chargedMxn)}
-                        className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums before:content-[attr(data-total)] lg:hidden"
-                      />
-                    ) : null}
-                    <Button
-                      type="button"
-                      size="lg"
-                      className="flex-1"
-                      onClick={() => void pay()}
-                      disabled={!canPay}
-                    >
-                      {free
-                        ? busy
-                          ? text.pay.confirming
-                          : text.pay.confirm
-                        : busy
-                          ? text.pay.submitting
-                          : text.pay.submit}
-                    </Button>
-                  </ActionDock>
-                )}
-                <div className="mt-4 flex flex-col gap-4">
-                  {quoted === null && blocking === null ? (
-                    <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
-                  ) : null}
-                  {quoted ? (
-                    <p className="m-0 text-center text-sm text-balance text-fg-muted">
-                      {text.pay.accountNote}
-                    </p>
-                  ) : null}
-                  <CartRefundNote className="text-sm leading-snug" />
-                </div>
-              </CartPanel>
-            </>
-          ) : view?.status === 'error' && !q.refreshing ? null : (
-            // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar. Con un error ya no se
-            // está calculando nada, y volver a intentar lo ofrece la lista
-            <div aria-hidden className={summaryCard}>
-              <LoadingState />
+          larga no abra un hueco entre las dos tarjetas de la izquierda. Las dos columnas salen cuando alcanza el espacio de
+          la pantalla y no el de la ventana, porque con el menú abierto la lista quedaría más angosta que la cuenta */}
+      <div className="@container">
+        <div className="flex flex-col gap-4 @[52rem]:grid @[52rem]:grid-cols-[minmax(0,1fr)_22.5rem] @[52rem]:grid-rows-[auto_1fr] @[52rem]:items-start @[60rem]:grid-cols-[minmax(0,1fr)_25rem]">
+          <section
+            aria-label={text.screen.linesLabel}
+            className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="m-0 text-lg font-bold text-heading">{text.screen.introTitle}</h2>
+              <p className="m-0 max-w-[70ch] text-sm text-pretty text-fg-muted">
+                {text.screen.intro}
+              </p>
             </div>
-          )}
-        </aside>
+            {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
+            {view?.status === 'error' ? (
+              view.reason === 'device' ? (
+                <ErrorState
+                  title={text.screen.device.title}
+                  description={text.screen.device.description}
+                />
+              ) : (
+                <ErrorState
+                  title={text.screen.error.title}
+                  description={text.screen.error.description}
+                  onRetry={q.reload}
+                />
+              )
+            ) : null}
+            {flaggedCount > 0 ? (
+              <p role="status" className="m-0 text-sm font-semibold text-warning">
+                {text.screen.flagsSummary(flaggedCount)}
+              </p>
+            ) : null}
+            {guest || view?.status === 'ready' || view?.status === 'error' ? (
+              <ul
+                aria-busy={q.refreshing}
+                className="m-0 flex list-none flex-col divide-y divide-line border-t border-line p-0"
+              >
+                {lines.map((line) => (
+                  <CartLineItem key={line.productId} line={line} onRemove={remove} />
+                ))}
+              </ul>
+            ) : null}
+            {ready ? <CartSupportMessages notes={notes} /> : null}
+          </section>
 
-        {guest || ready ? (
-          <div className="flex min-w-0 flex-col gap-4">
-            <CartBenefits perks={perks} />
-            <InviteLine />
-          </div>
-        ) : null}
+          <aside
+            aria-label={text.screen.summaryLabel}
+            className="flex flex-col gap-4 @[52rem]:col-start-2 @[52rem]:row-span-2 @[52rem]:row-start-1 @[52rem]:[@media(min-height:700px)]:sticky @[52rem]:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.5rem)]"
+          >
+            {guest ? (
+              <>
+                <div className={summaryCard}>
+                  <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
+                  <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
+                  <Button asChild>
+                    <Link to={accessLaneText.paths.signIn} state={{ from: text.paths.cart }}>
+                      {text.guest.signIn}
+                    </Link>
+                  </Button>
+                  <Button asChild variant="secondary">
+                    <Link to={accessLaneText.paths.signUp} state={{ from: text.paths.cart }}>
+                      {text.guest.signUp}
+                    </Link>
+                  </Button>
+                  <AcceptedPayments
+                    mercadoPago={withMercadoPago}
+                    wallets={withWallets}
+                    className="border-t border-line pt-4"
+                  />
+                </div>
+                {savings ? <SavingsNote savings={savings} /> : null}
+              </>
+            ) : ready ? (
+              <>
+                {/* Una sola tarjeta con el cupón, el total y la forma de pago. Lo que lleva ya está en la lista, no se repite.
+                  El nombre ya lo dice la vista */}
+                <CartPanel headingId="carrito-resumen" titleHidden className="rounded-lg px-5 py-5">
+                  <div className="flex flex-col gap-4">
+                    <CouponBox
+                      appliedCode={couponCode}
+                      problem={ready.couponProblem}
+                      busy={q.refreshing}
+                      onApply={(code) => {
+                        const next = code.toUpperCase();
+                        // El mismo código después de un error se vuelve a preguntar
+                        if (next === requested) q.reload();
+                        setRequested(next);
+                        setAnnounce('');
+                        setFailure(null);
+                      }}
+                      onRemove={() => {
+                        setRequested(null);
+                        saveCartCoupon(null);
+                        setAnnounce(text.coupon.removed);
+                      }}
+                    />
+                    {quoted || short ? (
+                      <CreditsBox
+                        credits={quoted ? quoted.credits : (short?.credits ?? null)}
+                        hasCoupon={couponCode !== null}
+                        appliedMxn={quoted?.creditsMxn ?? 0}
+                        asked={q.refreshing ? useCredits : null}
+                        busy={q.refreshing}
+                        onChange={(on) => {
+                          setUseCredits(on);
+                          setFailure(null);
+                          setChanged(false);
+                          setAnnounce(on ? text.credits.added : text.credits.removed);
+                        }}
+                      />
+                    ) : null}
+                    {quoted ? <SummaryBlock quote={quoted} changed={changed} /> : null}
+                    {blockText ? (
+                      <p
+                        role="status"
+                        className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning"
+                      >
+                        {blockText}
+                      </p>
+                    ) : null}
+                    {quoted && free ? (
+                      <p className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
+                        {text.pay.freeNote}
+                      </p>
+                    ) : null}
+                    {quoted && canCharge && !free ? (
+                      <MethodPicker
+                        value={effectiveMethod}
+                        brand={brand}
+                        onChange={(next, nextBrand) => {
+                          if (nextBrand) setBrand(nextBrand);
+                          setWalletAsked(next === 'card');
+                          // De Apple Pay a Google Pay no cambia nada de lo que se cobra ni la sesión ya pedida
+                          if (next === effectiveMethod) return;
+                          setMethod(next);
+                          // El sí a cancelar vale para ese intento. Al volver a los botones no debe viajar sin otro clic
+                          setDiscarded(null);
+                          setFailure(null);
+                        }}
+                        oxxoMaxMxn={oxxoMax}
+                        oxxoOver={oxxoOver}
+                        mercadoPago={withMercadoPago}
+                        wallets={withWallets}
+                        walletsDirect={directKey !== null}
+                        stripeHosted={withHosted}
+                      />
+                    ) : null}
+                    {/* Sin total todavía no hay qué elegir, pero sí se dice con qué se paga */}
+                    {quoted ? null : (
+                      <AcceptedPayments mercadoPago={withMercadoPago} wallets={withWallets} />
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-4 has-[>*:not(:empty)]:mt-4">
+                    {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
+                    {directKey &&
+                    effectiveMethod === 'card' &&
+                    !walletAsked &&
+                    quoted &&
+                    !free &&
+                    blocking === null ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="self-start"
+                        onClick={() => {
+                          setWalletAsked(true);
+                        }}
+                      >
+                        {t.lanes.commerce.purchase.showWallets}
+                      </Button>
+                    ) : null}
+                    {walletShown && blocking === null && !q.refreshing ? (
+                      <Suspense fallback={null}>
+                        <CourseWalletPay
+                          publishableKey={directKey}
+                          request={{
+                            productIds: quoted.lines.map((line) => line.productId),
+                            couponCode: quoted.couponCode,
+                            expectedTotalCents: quoted.amountCents,
+                            ...(quoted.creditsMxn > 0 ? { useCredits: true } : {}),
+                            ...(discarded ? { discardCheckoutId: discarded.id } : {}),
+                          }}
+                          hosted={withHosted}
+                          start={start}
+                          onPaid={(checkoutId) => {
+                            void navigate(`${resultPath}?carrito=${checkoutId}`);
+                          }}
+                          onPending={(checkoutId, voucher) => {
+                            showPending(checkoutId, voucher, discarded);
+                          }}
+                          onFailure={(result) => {
+                            setFailure(null);
+                            showFailure(result, discarded);
+                          }}
+                        />
+                      </Suspense>
+                    ) : null}
+                    <p
+                      role="alert"
+                      aria-live="assertive"
+                      className="m-0 text-sm text-danger empty:hidden"
+                    >
+                      {failure}
+                      {/* El pago en espera que estorba se ve y se sigue en Mis compras */}
+                      {failure === text.pay.failures.pending_overlap ? (
+                        <>
+                          {' '}
+                          <Link
+                            to={shellNavText.paths.purchases}
+                            className="font-semibold underline underline-offset-4"
+                          >
+                            {t.lanes.commerce.purchase.seeMyPurchases}
+                          </Link>
+                        </>
+                      ) : null}
+                      {/* Lo que ya tiene se abre en Mis cursos */}
+                      {failure === text.pay.failures.already_owned ? (
+                        <>
+                          {' '}
+                          <MyCoursesLink className="text-inherit" />
+                        </>
+                      ) : null}
+                    </p>
+                    {waiting && quoted ? (
+                      <WaitingVoucherNotice
+                        voucher={waiting}
+                        busy={busy || q.refreshing}
+                        failed={waiting.failed === true}
+                        onDiscard={() => {
+                          discardWaiting(waiting);
+                        }}
+                      />
+                    ) : null}
+                    {canCharge || free ? null : (
+                      <p role="status" className="m-0 text-sm text-fg-muted">
+                        {text.pay.failures.not_configured}
+                      </p>
+                    )}
+                  </div>
+                  {/* En el teléfono el total y el botón se quedan a la mano mientras se ve la cuenta. El total ya está escrito
+                    arriba, así que aquí el lector de pantalla no lo repite */}
+                  {byButtons && !free ? null : (
+                    <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0">
+                      {quoted ? (
+                        <span
+                          aria-hidden
+                          className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums lg:hidden"
+                        >
+                          {price(quoted.chargedMxn)}
+                        </span>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="lg"
+                        className="flex-1"
+                        onClick={() => void pay()}
+                        disabled={!canPay}
+                      >
+                        {free
+                          ? busy
+                            ? text.pay.confirming
+                            : text.pay.confirm
+                          : busy
+                            ? text.pay.submitting
+                            : text.pay.submit}
+                      </Button>
+                    </ActionDock>
+                  )}
+                  <div className="mt-4 flex flex-col gap-4">
+                    {quoted === null && blocking === null ? (
+                      <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
+                    ) : null}
+                    {quoted ? (
+                      <p className="m-0 text-center text-sm text-balance text-fg-muted">
+                        {text.pay.accountNote}
+                      </p>
+                    ) : null}
+                    <CartRefundNote className="text-sm leading-snug" />
+                  </div>
+                </CartPanel>
+              </>
+            ) : view?.status === 'error' && !q.refreshing ? null : (
+              // El aviso de que se está calculando ya lo da la lista. Aquí solo se aparta el lugar. Con un error ya no se
+              // está calculando nada, y volver a intentar lo ofrece la lista
+              <div aria-hidden className={summaryCard}>
+                <LoadingState />
+              </div>
+            )}
+          </aside>
+
+          {guest || ready ? (
+            <div className="flex min-w-0 flex-col gap-4">
+              <CartBenefits perks={perks} />
+              <InviteLine />
+            </div>
+          ) : null}
+        </div>
       </div>
     </>
   );
