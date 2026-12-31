@@ -1,7 +1,7 @@
 /*
   Tokens de diseño. Único lugar donde viven colores, tipografía, radios y medidas (10.4, D-016).
   Desde D-150 la app por dentro sigue a la portada (D-149). Lienzo gris muy claro, marino #01337a para los
-  títulos y el botón principal, azul cielo #0f96e3 para lo activo, las barras y el borde elegido,
+  títulos y el botón principal, azul cielo #0e90da para lo activo, las barras y el borde elegido,
   pizarra #374042 en la barra superior y el dock del teléfono, y los tintes crema, panel, salvia y
   durazno para las tarjetas. Un acento cálido para racha, nivel y XP, la escala de cinco pasos del
   heatmap y colores de estado solo para acierto, aviso y peligro. Las seis ramas conservan su color
@@ -559,12 +559,23 @@
   --shadow-nav: var(--enarm-shadow-nav);
 }
 
-/* Dentro de la barra pizarra y de la tarjeta marina del ENARM el anillo del teclado conserva su cielo. Se cambian los dos
-   nombres porque --color-focus ya quedó resuelto en la raíz */
+/* Sobre lo oscuro del ENARM el anillo del teclado conserva su cielo. Son la barra pizarra, la tarjeta marina y los cuatro
+   bloques oscuros de su portada (landing.css). Se cambian los dos nombres porque --color-focus ya quedó resuelto en la raíz */
 .text-slate-fg,
-.bg-primary.shadow-navy {
+.bg-primary.shadow-navy,
+.ld-topbar,
+.ld-plan--featured,
+.ld-final,
+.ld-footer {
   --enarm-focus: var(--enarm-focus-slate);
   --color-focus: var(--enarm-focus-slate);
+}
+
+/* Los apartados de un panel van siempre sobre el azul del menú, también cuando el panel lleva el suyo (PanelFrame.tsx) y no
+   vive dentro del menú lateral, que es lo que cubre sideNav.css */
+[data-panel-menu] {
+  --enarm-focus: var(--enarm-menu-badge);
+  --color-focus: var(--enarm-menu-badge);
 }
 
 @theme {

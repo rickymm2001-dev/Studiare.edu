@@ -233,11 +233,13 @@ function CardSort<T>({
       </select>
       {current ? (
         <Button
+          type="button"
           variant="light"
           size="icon"
           aria-label={flipLabel}
           title={flipLabel}
-          className="shrink-0"
+          // El mismo borde del campo de al lado, para que se lean como un solo control
+          className="shrink-0 border-[1.5px] border-line-strong"
           onClick={() => {
             onSort({ column: current.column, direction: flip });
           }}

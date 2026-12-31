@@ -190,7 +190,13 @@ describe('DataTable', () => {
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Nombre', 'Clases']);
-    await user.click(screen.getByRole('button', { name: 'Cambiar a orden descendente' }));
+    const flip = screen.getByRole('button', { name: 'Cambiar a orden descendente' });
+    // Dentro de un formulario de filtros no debe enviarlo
+    expect(flip).toHaveAttribute('type', 'button');
+    // Lleva el borde del campo, no el filete claro del botón
+    expect(flip).toHaveClass('border-line-strong');
+    expect(flip).not.toHaveClass('border-line');
+    await user.click(flip);
     expect(onSort).toHaveBeenLastCalledWith({ column: 'total', direction: 'desc' });
     rerender(<DataTable {...base} sort={{ column: 'total', direction: 'desc' }} onSort={onSort} />);
     await user.click(screen.getByRole('button', { name: 'Cambiar a orden ascendente' }));
