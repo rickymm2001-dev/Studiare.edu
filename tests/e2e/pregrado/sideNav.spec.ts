@@ -8,6 +8,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { expectNoSeriousA11yViolations } from '../support/fixtures';
 import { isPhone, mainNav, openFromMenu } from '../support/navigation';
+import { IDS } from './support/courseWorld';
 import { ADMIN, expect, signIn, STUDENT, test } from './support/fixtures';
 
 const side = (page: Page) => page.locator('[data-side-nav]');
@@ -98,23 +99,72 @@ test('la entrada para invitar está a la vista en el menú, y en el teléfono en
   await expect(page).toHaveURL(new RegExp(`${shellNavText.paths.invite}$`));
 });
 
-test('la sesión de repaso va sin menú y con una salida a Estudio', async ({
-  page,
-  cloud,
-  courses,
-}) => {
+test('la clase va sin menú y con una salida a Mis cursos', async ({ page, cloud, courses }) => {
   await signIn(page, cloud, courses, STUDENT);
-  await page.goto(shellNavText.paths.reviewSession);
+  courses.grantAccess(STUDENT.email, {
+    scope: 'block',
+    targetId: IDS.blockA,
+    source: 'purchase',
+  });
+  await page.goto(`/clase/${IDS.lessonMain}`);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
+  ).toBeVisible();
   const exit = page.getByRole('link', {
-    name: shellNavText.focus.backTo(shellNavText.nav.study),
+    name: shellNavText.focus.backTo('Mis cursos'),
   });
   await expect(exit).toBeVisible();
   await expect(side(page)).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: t.nav.label })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
   await exit.click();
-  await expect(page).toHaveURL(new RegExp(`${SCREENS.review.path}$`));
+  await expect(page).toHaveURL(/\/mis-cursos$/);
   await expect(mainNav(page)).toBeVisible();
+});
+
+test('con el teclado, al elegir una sección del menú el foco pasa al título', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  test.skip(isPhone(page), 'El teléfono no lleva menú lateral');
+  await signIn(page, cloud, courses, STUDENT);
+  for (const [name, path] of [
+    [t.navItems.progress, SCREENS.progress.path],
+    [shellNavText.nav.study, SCREENS.review.path],
+    [t.navItems.calendar, SCREENS.calendar.path],
+    ['Mis cursos', '/mis-cursos'],
+    [shellNavText.nav.catalog, shellNavText.paths.catalog],
+    [t.navItems.home, SCREENS.home.path],
+  ] as const) {
+    await mainNav(page).getByRole('link', { name, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator('#contenido h1'), name).toBeFocused();
+  }
+});
+
+test('en una computadora angosta el buscador va solo con su icono y el saludo cabe en un renglón', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  test.skip(isPhone(page), 'El teléfono no lleva menú lateral');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await signIn(page, cloud, courses, STUDENT);
+  const title = page.locator('#contenido h1');
+  await expect(title).toBeVisible();
+  const search = page.getByRole('button', { name: shellNavText.search.title });
+  await expect(search).toBeVisible();
+  expect((await search.boundingBox())?.width).toBe(40);
+  const lines = await title.evaluate(
+    (node) => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+  );
+  expect(Math.round(lines)).toBe(1);
+  // Con lugar vuelve a llevar su texto y su tecla
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(search).toHaveText(`${shellNavText.search.open}${shellNavText.search.key}`);
+  expect((await search.boundingBox())?.width).toBeGreaterThan(100);
 });
 
 test('el panel de Administración pone sus apartados en el mismo menú', async ({

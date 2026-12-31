@@ -10,6 +10,7 @@ import { cn } from '@/ui/cn';
 /** Desde el décimo renglón todos entran juntos, para que la entrada no se alargue */
 const MAX_STAGGER = 10;
 
+// El blanco del menú es el relleno del renglón abierto en claro y su texto en oscuro
 export function SideNavItem({
   to,
   label,
@@ -53,8 +54,10 @@ export function SideNavItem({
         'relative flex min-h-touch items-center gap-3 overflow-hidden rounded-full py-2 pr-3 pl-3.5 text-[0.8125rem] leading-snug',
         active
           ? 'bg-menu-active font-bold text-menu-active-fg'
-          : 'font-semibold text-menu-fg hover:bg-menu-hover hover:text-white',
-        highlight && !active && 'bg-menu-hover text-white [&_svg]:text-menu-badge',
+          : 'font-semibold text-menu-fg hover:bg-menu-hover hover:text-menu-active dark:hover:text-menu-active-fg',
+        highlight &&
+          !active &&
+          'bg-menu-hover text-menu-active dark:text-menu-active-fg [&_svg]:text-menu-badge',
       )}
     >
       <span className="relative shrink-0">

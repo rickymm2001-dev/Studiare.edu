@@ -1,23 +1,30 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
-import { SCREENS } from '@/app/screens';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SCREENS, screenPath } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
+import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { useAccess } from '../accessState';
 import { useCloud } from '../cloudState';
 import { PREFERENCES_STORAGE_KEY, usePreferences } from '../preferences';
+import { routes } from '../router';
 
 let app: RenderedApp | undefined;
 afterEach(async () => {
   cleanup();
   await resetApp(app?.api);
   app = undefined;
+  vi.unstubAllGlobals();
 });
 
 describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
@@ -92,5 +99,140 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: t.screens.explore.title }),
     ).toBeVisible();
+  });
+});
+
+// La clase, el cuestionario y el examen van sin menú, con una flecha para salir (navigation.ts, focusExitOf)
+describe.runIf(isPregradoBuild())('marco de enfoque', () => {
+  const WAIT = { timeout: 20_000 };
+  const FOCUSED = [
+    ['/clase/clase-1', '/mis-cursos', 'Mis cursos'],
+    ['/cuestionario/cuestionario-1', '/mis-cursos', 'Mis cursos'],
+    ['/simulador/bloque-1', '/simulador', shellNavText.focus.exam],
+  ] as const;
+  const frame = () => document.querySelector('[data-focus-frame]');
+  const sideNav = () => document.querySelector('[data-side-nav]');
+  const nav = () => screen.queryByRole('navigation', { name: t.nav.label });
+  const footer = () => screen.queryByRole('contentinfo');
+
+  it.each(FOCUSED)(
+    '%s en computadora va sin menú lateral, dock ni pie, y sale a %s',
+    async (path, to, place) => {
+      stubViewport('wide');
+      writeStoredFlags({ partialExam: true });
+      app = await renderApp(path);
+      const exit = await screen.findByRole(
+        'link',
+        { name: shellNavText.focus.backTo(place) },
+        WAIT,
+      );
+      expect(exit).toHaveAttribute('href', to);
+      expect(exit.closest('[data-view-bar]')).not.toBeNull();
+      expect(frame()).not.toBeNull();
+      expect(sideNav()).toBeNull();
+      expect(nav()).toBeNull();
+      expect(footer()).toBeNull();
+    },
+    30_000,
+  );
+
+  it.each(FOCUSED)(
+    '%s en el teléfono lleva la flecha a %s en la barra de arriba, sin dock ni pie',
+    async (path, to, place) => {
+      stubViewport('narrow');
+      writeStoredFlags({ partialExam: true });
+      app = await renderApp(path);
+      const exit = await screen.findByRole(
+        'link',
+        { name: shellNavText.focus.backTo(place) },
+        WAIT,
+      );
+      expect(exit).toHaveAttribute('href', to);
+      expect(exit.closest('header')).not.toBeNull();
+      expect(frame()).not.toBeNull();
+      expect(nav()).toBeNull();
+      expect(footer()).toBeNull();
+    },
+    30_000,
+  );
+
+  it('una pantalla normal conserva el menú y no lleva la flecha', async () => {
+    stubViewport('wide');
+    app = await renderApp(SCREENS.progress.path);
+    expect(await screen.findByRole('navigation', { name: t.nav.label }, WAIT)).toBeVisible();
+    expect(sideNav()).not.toBeNull();
+    expect(frame()).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Volver a / })).toBeNull();
+  }, 30_000);
+
+  it('sin sesión la clase no entra al marco de enfoque', async () => {
+    stubViewport('wide');
+    usePreferences.setState({ sessionUserId: null });
+    const router = createMemoryRouter(routes, { initialEntries: ['/clase/clase-1'] });
+    render(
+      <DataProvider kind="real">
+        <RouterProvider router={router} />
+      </DataProvider>,
+    );
+    await waitFor(() => {
+      expect(document.querySelector('#contenido')).not.toBeNull();
+    }, WAIT);
+    expect(frame()).toBeNull();
+    expect(sideNav()).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: shellNavText.focus.backTo('Mis cursos') }),
+    ).toBeNull();
+  }, 30_000);
+
+  it.each([
+    [shellNavText.paths.reviewSession, screenPath('review')],
+    [shellNavText.paths.cardEditor, screenPath('decks')],
+  ])(
+    '%s, sin pantalla propia todavía, lleva a %s con su menú',
+    async (path, to) => {
+      stubViewport('wide');
+      app = await renderApp(path);
+      await waitFor(() => {
+        expect(app?.router.state.location.pathname).toBe(to);
+      }, WAIT);
+      expect(await screen.findByRole('navigation', { name: t.nav.label }, WAIT)).toBeVisible();
+      expect(frame()).toBeNull();
+    },
+    30_000,
+  );
+});
+
+describe.runIf(isPregradoBuild())('foco al cambiar de pantalla', () => {
+  it('el foco llega al título aunque la pantalla lo pinte después', async () => {
+    stubViewport('wide');
+    app = await renderApp(SCREENS.home.path);
+    await userEvent.click(await screen.findByRole('link', { name: t.navItems.progress }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: t.progress.title })).toHaveFocus();
+    });
+  });
+
+  it('si el título se cambia por otro al cargar, el foco pasa al nuevo, y respeta a quien ya lo movió', async () => {
+    stubViewport('wide');
+    app = await renderApp(SCREENS.home.path);
+    await userEvent.click(await screen.findByRole('link', { name: t.navItems.progress }));
+    const title = () => screen.getByRole('heading', { level: 1, name: t.progress.title });
+    await waitFor(() => {
+      expect(title()).toHaveFocus();
+    });
+    const swap = () => {
+      const old = title();
+      old.replaceWith(old.cloneNode(true));
+    };
+    swap();
+    await waitFor(() => {
+      expect(title()).toHaveFocus();
+    });
+    const link = screen.getByRole('link', { name: t.navItems.calendar });
+    link.focus();
+    swap();
+    // El aviso del cambio llega en la siguiente vuelta
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(link).toHaveFocus();
   });
 });

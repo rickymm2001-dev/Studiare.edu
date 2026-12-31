@@ -362,7 +362,7 @@ export const FEATURE_FLAGS = {
     audience: 'pregrado',
   },
   // Repasar y Mazos en una sola pantalla (rediseño de interiores). Apagada, Repasar muestra la pantalla de siempre
-  // (ReviewRoute.tsx). Es solo de la app, el servidor no la lee
+  // (router.tsx). Es solo de la app, el servidor no la lee
   studyHub: {
     description: 'Repasar y Mazos en una sola pantalla',
     defaults: { development: false, demo: false, production: false },

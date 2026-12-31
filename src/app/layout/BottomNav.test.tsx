@@ -5,10 +5,15 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, useLocation } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';
+import { useTourRequest } from '@/features/tour/tourRequest';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { navForRole } from '../navigation';
+import { DEFAULT_PREFERENCES, usePreferences } from '../preferences';
 import { enarmNav } from '../testing/enarmNav';
 import { SCREENS } from '../screens';
 import { BottomNav } from './BottomNav';
@@ -357,5 +362,44 @@ describe('barra del teléfono', () => {
       await router.navigate(-1);
     });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+// En pregrado el quinto lugar es Cuenta, y su hoja lleva al final el recorrido y el cierre de sesión
+describe('hoja de Cuenta de pregrado', () => {
+  const renderAccount = (role: Role) => {
+    usePreferences.setState({ role });
+    const nav = navForRole(role, (flag) =>
+      isFeatureEnabled(flag, { appEnv: 'development', stored: null, audience: 'pregrado' }),
+    );
+    const router = createMemoryRouter([{ path: '*', element: <BottomNav nav={nav} /> }], {
+      initialEntries: [SCREENS.home.path],
+    });
+    render(<RouterProvider router={router} />);
+  };
+  const openAccount = async () => {
+    await userEvent.click(screen.getByRole('button', { name: shellNavText.account.title }));
+    return screen.findByRole('dialog', { name: shellNavText.account.title });
+  };
+  afterEach(() => {
+    usePreferences.setState(DEFAULT_PREFERENCES);
+    useTourRequest.getState().clear();
+  });
+
+  it('Ver el recorrido cierra la hoja y pide el recorrido', async () => {
+    renderAccount('student');
+    const sheet = await openAccount();
+    await userEvent.click(within(sheet).getByRole('button', { name: shellNavText.account.tour }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(useTourRequest.getState().trigger).toBe('settings');
+  });
+
+  it('a quien administra no le sale, porque no tiene recorrido', async () => {
+    renderAccount('admin');
+    const sheet = await openAccount();
+    expect(within(sheet).queryByRole('button', { name: shellNavText.account.tour })).toBeNull();
+    expect(within(sheet).getByRole('button', { name: t.accounts.access.signOut })).toBeVisible();
   });
 });

@@ -225,7 +225,7 @@ export function AppShell() {
               !bare && 'lg:min-h-topbar',
             )}
           >
-            {focusExit ? <FocusBack exit={focusExit} className="-ml-2" /> : null}
+            {focusExit ? <FocusBack exit={focusExit} className="-ml-3" /> : null}
             <Link to={HOME_BY_ROLE[role]} className="shrink-0 rounded-sm">
               {/* Sobre la pizarra va siempre la versión con letras blancas. En la barra clara de pregrado
                   va la de letras marino y, en tema oscuro, la blanca */}
@@ -510,7 +510,14 @@ export function AppShell() {
   );
 }
 
-/** Al cambiar de pantalla mueve el foco al título, para teclado y lector de pantalla (4.8) */
+/** Lo que tarda en asentarse una pantalla que lee sus datos */
+const HEADING_WAIT_MS = 3_000;
+
+/**
+ * Al cambiar de pantalla mueve el foco al título, para teclado y lector de pantalla (4.8). En pregrado lo sigue un momento,
+ * porque la pantalla que lee sus datos pinta su título después o lo cambia por otro al terminar, y ahí el foco se perdía.
+ * Deja de hacerlo en cuanto la persona lleva el foco a otra parte
+ */
 function useFocusHeadingOnNavigation() {
   const { pathname } = useLocation();
   const isFirstRender = useRef(true);
@@ -519,7 +526,30 @@ function useFocusHeadingOnNavigation() {
       isFirstRender.current = false;
       return;
     }
-    const heading = document.querySelector<HTMLElement>('#contenido h1');
-    heading?.focus({ preventScroll: false });
+    const findHeading = () => document.querySelector<HTMLElement>('#contenido h1');
+    findHeading()?.focus({ preventScroll: false });
+    const content = document.getElementById('contenido');
+    if (!pregradoBuild || !content) return;
+    let expected = document.activeElement;
+    const observer = new MutationObserver(() => {
+      const now = document.activeElement;
+      // Si el título con el foco se quitó, el foco cae en el body
+      if (now !== expected && now !== document.body) {
+        observer.disconnect();
+        return;
+      }
+      const heading = findHeading();
+      if (!heading || heading === now) return;
+      heading.focus({ preventScroll: true });
+      expected = document.activeElement;
+    });
+    observer.observe(content, { childList: true, subtree: true });
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+    }, HEADING_WAIT_MS);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [pathname]);
 }

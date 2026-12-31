@@ -7,9 +7,12 @@ import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCREENS } from '@/app/screens';
-import { isFeatureEnabled } from '@/config/featureFlags';
+import { FLAGS_KEY, isFeatureEnabled } from '@/config/featureFlags';
+import { addToCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { DataProvider } from '@/data/DataProvider';
+import { makeUser } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { navForRole } from '../navigation';
 import { ScreenHeader } from './ScreenHeader';
 import { InViewBar, ViewBar, ViewBarLabel } from './ViewBar';
@@ -43,7 +46,11 @@ const bar = () => {
   return element;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  resetCartMemory();
+});
 
 describe('ViewBar', () => {
   it('el título y los botones van en la barra, y la explicación en el contenido', () => {
@@ -97,5 +104,32 @@ describe('ViewBar', () => {
     const fallback = document.querySelector('[data-view-fallback]');
     expect(fallback).toHaveTextContent(t.navItems.progress);
     expect(fallback).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('en el marco de enfoque quedan la salida, el reloj y el tema, sin buscador, carrito ni cuenta', async () => {
+    const user = makeUser({ alias: 'Mariana Lopez' });
+    const props = { nav, user, slotRef: () => undefined, extra: <p>Reloj</p> };
+    const account = shellNavText.account.titleOf(user.alias);
+    const cart = shellNavText.cart.label(1);
+    // El contador solo sale con algo en el carrito
+    localStorage.setItem(FLAGS_KEY, JSON.stringify({ courseCart: true }));
+    addToCart('4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e51');
+    // Fuera del marco están todos
+    show(<ViewBar {...props} />);
+    expect(screen.getByRole('button', { name: shellNavText.search.title })).toBeVisible();
+    expect(screen.getByRole('button', { name: account })).toBeVisible();
+    expect(await screen.findByRole('link', { name: cart })).toBeVisible();
+    cleanup();
+
+    show(<ViewBar {...props} exit={{ to: '/mis-cursos', place: 'Mis cursos' }} />);
+    expect(
+      screen.getByRole('link', { name: shellNavText.focus.backTo('Mis cursos') }),
+    ).toHaveAttribute('href', '/mis-cursos');
+    expect(screen.getByRole('button', { name: t.theme.toDark })).toBeVisible();
+    expect(screen.getByText('Reloj')).toBeVisible();
+    expect(screen.queryByRole('button', { name: shellNavText.search.title })).toBeNull();
+    expect(screen.queryByRole('button', { name: account })).toBeNull();
+    // El contador ya bajó con la barra de arriba, así que aquí saldría de inmediato
+    expect(screen.queryByRole('link', { name: cart })).toBeNull();
   });
 });

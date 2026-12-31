@@ -64,7 +64,7 @@ export function ViewBar({
           exit ? 'min-h-topbar gap-3 py-2' : 'min-h-view-bar py-3',
         )}
       >
-        {exit ? <FocusBack exit={exit} className="-ml-2" /> : null}
+        {exit ? <FocusBack exit={exit} className="-ml-3" /> : null}
         <div ref={slotRef} data-view-title className="min-w-0 flex-1 empty:hidden" />
         {/* Solo se ve si la pantalla no puso el suyo. El lector de pantalla ya lee el título de la pantalla */}
         {label ? (
@@ -135,18 +135,20 @@ function SearchLauncher({ nav }: { nav: RoleNav }) {
         aria-haspopup="dialog"
         // «Buscar» a secas ya es el botón de varias pantallas
         aria-label={text.title}
+        title={text.title}
         aria-expanded={open}
         aria-keyshortcuts={own ? undefined : text.key}
         onClick={() => {
           setOpen(true);
         }}
-        className="flex h-10 items-center gap-2 rounded-full border border-line bg-surface pr-1.5 pl-3 text-sm text-fg-muted hover:bg-muted hover:text-fg xl:w-44"
+        // En una computadora angosta va solo el icono, para dejarle el lugar al título y a sus botones
+        className="flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm text-fg-muted hover:bg-muted hover:text-fg min-[75rem]:w-auto min-[75rem]:pr-1.5 min-[75rem]:pl-3 xl:w-44"
       >
         <Search aria-hidden className="size-4 shrink-0" />
-        <span className="flex-1 text-left">{text.open}</span>
+        <span className="hidden flex-1 text-left min-[75rem]:block">{text.open}</span>
         <kbd
           aria-hidden
-          className="grid size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold"
+          className="hidden size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold min-[75rem]:grid"
         >
           {text.key}
         </kbd>

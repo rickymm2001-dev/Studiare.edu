@@ -128,9 +128,9 @@ export const referralsLaneText = {
   },
   // El aviso para invitar que ponen varias pantallas (InviteNudge.tsx). Las cifras llegan de useReferralSummary
   nudge: {
-    // El espacio antes de % es duro, para que la cifra no quede sola al final del renglón
     label: 'Invita y gana créditos',
     title: 'Invita y gana créditos para más cursos',
+    // El espacio antes de % es duro, para que la cifra no quede sola al final del renglón
     body: (percent: number) =>
       `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)}\u00a0% de lo que pague. Úsalos para pagar tu siguiente curso.`,
     rules: (days: number, months: number, share: number) =>

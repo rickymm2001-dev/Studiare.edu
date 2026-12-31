@@ -1,7 +1,8 @@
-// La entrada de /repasar/sesion, dentro del marco de enfoque. Por ahora muestra la pantalla de repaso de hoy, que elige qué
-// repasar y lleva la sesión en el mismo lugar
-import { ReviewScreen } from '../ReviewScreen';
+// La entrada de /repasar/sesion, dentro del marco de enfoque. Mientras no exista la sesión en su propia pantalla lleva a
+// Repasar, que hoy elige qué repasar y lleva la sesión en el mismo lugar
+import { Navigate } from 'react-router';
+import { screenPath } from '@/app/screens';
 
 export function ReviewSessionRoute() {
-  return <ReviewScreen />;
+  return <Navigate to={screenPath('review')} replace />;
 }

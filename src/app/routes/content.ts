@@ -97,8 +97,8 @@ export const fileCardsRoutes: RouteObject[] = [
   },
 ];
 
-// La sesión de repaso y el editor de tarjeta en su propia dirección, dentro del marco de enfoque (AppShell). Por ahora cada
-// una muestra la pantalla de hoy y nada lleva a ellas
+// La sesión de repaso y el editor de tarjeta en su propia dirección, dentro del marco de enfoque (AppShell). Mientras no
+// exista la pantalla propia de cada una, su archivo de entrada lleva a la de hoy, a Repasar o a Mazos
 export const studyRoutes: RouteObject[] = [
   {
     path: shellNavText.paths.reviewSession,

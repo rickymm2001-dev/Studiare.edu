@@ -345,12 +345,18 @@ describe('menú de pregrado, replanteo', () => {
     expect(at('/repasar/sesion')).toBe(screenPath('review'));
     expect(at('/repasar/tarjeta')).toBe(screenPath('review'));
     expect(at('/simulador/bloque-1')).toBe('/simulador');
+    expect(at('/clase/clase-1')).toBe('/mis-cursos');
+    expect(at('/cuestionario/cuestionario-1')).toBe('/mis-cursos');
+    // La dirección sin su identificador no es una clase ni un cuestionario
+    expect(at('/clase/')).toBeNull();
+    expect(at('/cuestionario/')).toBeNull();
     for (const path of [
       '/',
       '/simulador',
       '/repasar',
       '/mis-cursos',
       '/cursos',
+      '/calificaciones/bloque-1',
       '/administracion',
     ]) {
       expect(at(path), path).toBeNull();
