@@ -6,7 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   OpenedQuiz,
   QuizAttemptSummary,
@@ -14,7 +14,9 @@ import type {
   QuizResult,
 } from '@/data/catalog/quizzes';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
+import { assessmentText } from '@/i18n/lanes/assessment';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { readStudyMarks } from '../progress/studyMarks';
 import type { LoadQuizOverviewFn, OpenQuizFn, SubmitQuizFn } from './loaders';
 import { recordQuizScore } from './localQuizScores';
@@ -22,14 +24,20 @@ import { QUIZ_DRAFT_PREFIX } from './quizDraftStore';
 import { attemptDate } from './quizHistory';
 import { QuizScreen } from './QuizScreen';
 
+// En computadora, con la navegación siempre a la vista. El teléfono se prueba en QuizPagedPlayer.test.tsx
+beforeEach(() => {
+  stubViewport('wide');
+});
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   localStorage.clear();
   usePreferences.setState(DEFAULT_PREFERENCES);
 });
 
 const text = contentLaneText.quiz;
+const flow = assessmentText;
 const QUIZ = '4f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
 const Q = {
   single: '10000000-0000-4000-8000-000000000001',
@@ -198,7 +206,26 @@ const renderQuiz = (
 /** Espera la pantalla de inicio y da Empezar, Continuar o Empezar de nuevo */
 const begin = async (name: string = text.intro.start) => {
   fireEvent.click(await screen.findByRole('button', { name }));
-  await screen.findByRole('button', { name: text.submit });
+  await screen.findByRole('navigation', { name: flow.navigation.title });
+};
+const navigation = () => within(screen.getByRole('navigation', { name: flow.navigation.title }));
+/** Va a una pregunta por su cuadro */
+const goTo = (number: number) => {
+  fireEvent.click(
+    navigation().getByRole('button', { name: new RegExp(`^Pregunta ${String(number)},`) }),
+  );
+};
+/** Terminar intento, Enviar todo y terminar en el resumen, y confirmar */
+const submitAll = () => {
+  const finish = navigation().queryByRole('button', { name: flow.navigation.finish });
+  if (finish) fireEvent.click(finish);
+  fireEvent.click(screen.getByRole('button', { name: flow.summary.submit }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: flow.summary.submit }),
+  );
+};
+const expectAnswered = (count: number) => {
+  expect(navigation().getByText(flow.navigation.answeredCount(count))).toBeVisible();
 };
 
 describe('Cuestionario, pantalla de inicio', () => {
@@ -215,10 +242,10 @@ describe('Cuestionario, pantalla de inicio', () => {
     expect(screen.getByText(text.history.empty)).toBeVisible();
     // Ni preguntas ni envío antes de empezar
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: text.submit })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: flow.navigation.title })).toBeNull();
     expect(open).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: text.intro.start }));
-    expect(await screen.findByRole('button', { name: text.submit })).toBeVisible();
+    expect(await screen.findByRole('navigation', { name: flow.navigation.title })).toBeVisible();
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(QUIZ);
   });
@@ -286,7 +313,7 @@ describe('Cuestionario, pantalla de inicio', () => {
     });
     expect(await screen.findByRole('alert')).toHaveTextContent(text.intro.openFailed);
     await user.click(screen.getByRole('button', { name: text.intro.start }));
-    expect(await screen.findByRole('button', { name: text.submit })).toBeVisible();
+    expect(await screen.findByRole('navigation', { name: flow.navigation.title })).toBeVisible();
   });
 
   it('si al empezar ya no hay acceso, lo dice', async () => {
@@ -328,15 +355,18 @@ describe('Cuestionario, contestar y enviar', () => {
 
     // Una correcta y verdadero o falso son radios. Varias correctas, casillas
     await user.click(screen.getByRole('radio', { name: /Opción dos/ }));
+    await user.click(screen.getByRole('button', { name: flow.navigation.next }));
     await user.click(screen.getByRole('checkbox', { name: /Gamma/ }));
     await user.click(screen.getByRole('checkbox', { name: /Alfa/ }));
+    await user.click(screen.getByRole('button', { name: flow.navigation.next }));
     await user.click(screen.getByRole('radio', { name: /Verdadero/ }));
     // La abierta avisa que no cuenta. Sin contestar la de completar
-    expect(screen.getByText(text.openNotice)).toBeVisible();
-    expect(screen.getByText(text.answered(3, 5))).toBeVisible();
-    expect(screen.getByText(text.unansweredNote(2))).toBeVisible();
+    goTo(5);
+    expect(screen.getByText(flow.question.ungraded)).toBeVisible();
+    expectAnswered(3);
+    expect(navigation().getByText(flow.navigation.unansweredCount(2))).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     await waitFor(() => {
       expect(submit).toHaveBeenCalledTimes(1);
     });
@@ -354,9 +384,9 @@ describe('Cuestionario, contestar y enviar', () => {
     );
     renderQuiz(opened(), submit);
     await begin();
-    const boxes = screen.getAllByRole('textbox', { name: text.fillLabel });
-    await user.type(boxes[0] as HTMLElement, 'Núcleo');
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    goTo(4);
+    await user.type(screen.getByRole('textbox', { name: text.fillLabel }), 'Núcleo');
+    submitAll();
     await waitFor(() => {
       expect(submit).toHaveBeenCalledWith(QUIZ, { [Q.fill]: 'Núcleo' }, null);
     });
@@ -370,7 +400,7 @@ describe('Cuestionario, contestar y enviar', () => {
     renderQuiz(open, submit, { loadOverview });
     await begin();
     await user.click(screen.getByRole('radio', { name: /Opción uno/ }));
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
 
     const title = await screen.findByRole('heading', { name: text.resultTitle });
     expect(title).toHaveFocus();
@@ -379,6 +409,9 @@ describe('Cuestionario, contestar y enviar', () => {
     expect(screen.getByText(text.openCount(1))).toBeVisible();
     // La respuesta correcta de lo que falló y su explicación. Lo que salió bien no repite la correcta
     expect(screen.getByText('C. Gamma', { exact: false })).toBeVisible();
+    // Lo que salió bien llega cerrado y se abre para leer la explicación
+    expect(screen.getByText('Porque la dos')).not.toBeVisible();
+    await user.click(screen.getByText('Una correcta'));
     expect(screen.getByText('Porque la dos')).toBeVisible();
     expect(screen.getByText('Es el núcleo')).toBeVisible();
     expect(screen.getByText('Núcleo')).toBeVisible();
@@ -398,7 +431,7 @@ describe('Cuestionario, contestar y enviar', () => {
     await begin();
     expect(open).toHaveBeenCalledTimes(2);
     // Vuelve en blanco
-    expect(screen.getByText(text.answered(0, 5))).toBeVisible();
+    expectAnswered(0);
   });
 
   it('un fallo al enviar avisa y conserva las respuestas', async () => {
@@ -411,12 +444,14 @@ describe('Cuestionario, contestar y enviar', () => {
     renderQuiz(opened(), submit, { storage });
     await begin();
     await user.click(screen.getByRole('radio', { name: /Opción dos/ }));
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorFailed);
+    // El aviso sale junto al botón de enviar, y al volver la respuesta sigue ahí
+    fireEvent.click(screen.getByRole('button', { name: flow.summary.back }));
     expect(screen.getByRole('radio', { name: /Opción dos/ })).toBeChecked();
     // Un fallo de red no borra lo guardado
     expect(savedDraft(storage).answers).toEqual({ [Q.single]: 'b' });
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
   });
 
@@ -430,20 +465,19 @@ describe('Cuestionario, contestar y enviar', () => {
     renderQuiz(opened(), submit);
     await begin();
     await user.click(screen.getByRole('radio', { name: /Opción dos/ }));
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorFailed);
     expect(readStudyMarks('U1')).toEqual([]);
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
     expect(readStudyMarks('U1')).toEqual([{ kind: 'quiz', at: expect.any(Number) as number }]);
   });
 
   it('sin sesión en el dispositivo enviar no deja marca', async () => {
-    const user = userEvent.setup();
     const submit: SubmitQuizFn = () => Promise.resolve({ ok: true as const, result: RESULT });
     renderQuiz(opened(), submit);
     await begin();
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('heading', { name: text.resultTitle })).toBeVisible();
     expect(localStorage.getItem('studiare.estudio.marcas.v1')).toBeNull();
   });
@@ -474,6 +508,7 @@ describe('Cuestionario, respuestas a medias', () => {
     const first = renderQuiz(opened(), vi.fn(), { storage });
     await begin();
     await user.click(screen.getByRole('radio', { name: /Opción dos/ }));
+    goTo(2);
     await user.click(screen.getByRole('checkbox', { name: /Gamma/ }));
     expect(savedDraft(storage).answers).toEqual({ [Q.single]: 'b', [Q.multiple]: ['c'] });
     expect(savedDraft(storage).attemptId).toBeNull();
@@ -487,10 +522,12 @@ describe('Cuestionario, respuestas a medias', () => {
     expect(screen.getByRole('button', { name: text.intro.restart })).toBeVisible();
     expect(open).not.toHaveBeenCalled();
     await begin(text.intro.resume);
-    expect(screen.getByRole('radio', { name: /Opción dos/ })).toBeChecked();
+    // Abre en la página donde iba
     expect(screen.getByRole('checkbox', { name: /Gamma/ })).toBeChecked();
-    expect(screen.getByText(text.answered(2, 5))).toBeVisible();
     expect(screen.getByText(text.intro.restoredNotice(2))).toBeVisible();
+    expectAnswered(2);
+    goTo(1);
+    expect(screen.getByRole('radio', { name: /Opción dos/ })).toBeChecked();
   });
 
   it('empezar de nuevo borra lo guardado y abre en blanco', async () => {
@@ -504,7 +541,7 @@ describe('Cuestionario, respuestas a medias', () => {
     renderQuiz(opened(), vi.fn(), { storage });
     await begin(text.intro.restart);
     expect(screen.getByRole('radio', { name: /Opción dos/ })).not.toBeChecked();
-    expect(screen.getByText(text.answered(0, 5))).toBeVisible();
+    expectAnswered(0);
     expect(screen.queryByText(text.intro.restoredNotice(1))).toBeNull();
     expect(storage.getItem(draftKey())).toBeNull();
   });
@@ -543,12 +580,13 @@ describe('Cuestionario, respuestas a medias', () => {
     const submit: SubmitQuizFn = () => Promise.resolve({ ok: true as const, result: RESULT });
     renderQuiz(opened(), submit, { storage });
     await begin();
+    goTo(2);
     await user.click(screen.getByRole('checkbox', { name: /Gamma/ }));
     expect(storage.getItem(draftKey())).not.toBeNull();
     await user.click(screen.getByRole('checkbox', { name: /Gamma/ }));
     expect(storage.getItem(draftKey())).toBeNull();
     await user.click(screen.getByRole('checkbox', { name: /Gamma/ }));
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     await screen.findByRole('heading', { name: text.resultTitle });
     expect(storage.getItem(draftKey())).toBeNull();
   });
@@ -571,9 +609,12 @@ describe('Cuestionario, respuestas a medias', () => {
     );
     renderQuiz(opened(), vi.fn(), { storage });
     await begin(text.intro.resume);
+    expect(screen.getByRole('radio', { name: /Opción dos/ })).not.toBeChecked();
+    goTo(3);
     expect(screen.getByRole('radio', { name: /Verdadero/ })).toBeChecked();
+    goTo(2);
     expect(screen.getByRole('checkbox', { name: /Gamma/ })).toBeChecked();
-    expect(screen.getByText(text.answered(2, 5))).toBeVisible();
+    expectAnswered(2);
   });
 });
 
@@ -599,7 +640,7 @@ describe('Cuestionario con tiempo', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(open).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: text.submit })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: flow.navigation.title })).toBeVisible();
     expect(screen.getAllByText('0:03').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('radio', { name: /Opción uno/ }));
     await act(async () => {
@@ -656,9 +697,10 @@ describe('Cuestionario con tiempo', () => {
     await begin();
     await user.click(screen.getByRole('radio', { name: /Opción uno/ }));
     expect(savedDraft(storage).attemptId).toBe(ATTEMPT);
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorStart);
     // Ese inicio ya cerró. Lo contestado sigue en pantalla, pero no se guarda para otro intento
+    goTo(1);
     expect(screen.getByRole('radio', { name: /Opción uno/ })).toBeChecked();
     expect(storage.getItem(draftKey())).toBeNull();
     await user.click(screen.getByRole('button', { name: text.restart }));
@@ -677,7 +719,7 @@ describe('Cuestionario, envío repetido', () => {
     const open = vi.fn(opened({ timeLimitSeconds: 600, attemptId: ATTEMPT, secondsLeft: 500 }));
     renderQuiz(open, submit, { loadOverview: timedOverview() });
     await begin();
-    await user.click(screen.getByRole('button', { name: text.submit }));
+    submitAll();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.submitErrorAlready);
     await user.click(screen.getByRole('button', { name: text.restart }));
     expect(await screen.findByRole('button', { name: text.intro.start })).toBeVisible();
@@ -721,8 +763,12 @@ describe('Cuestionario con tiempo, intento en curso', () => {
     await begin();
     expect(screen.getByRole('radio', { name: /Opción dos/ })).not.toBeChecked();
     // Lo guardado ya es del intento nuevo
-    expect(savedDraft(storage).attemptId).toBe(ATTEMPT);
-    expect(savedDraft(storage).answers).toEqual({});
+    await waitFor(() => {
+      expect(savedDraft(storage).attemptId).toBe(ATTEMPT);
+    });
+    await waitFor(() => {
+      expect(savedDraft(storage).answers).toEqual({});
+    });
   });
 
   it('con un intento corriendo y sin nada guardado solo ofrece continuar', async () => {

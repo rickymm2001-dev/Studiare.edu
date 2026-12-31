@@ -153,7 +153,7 @@ export function QuizIntro({
         ) : null}
         <Results overview={overview} localScore={localScore} />
         {resume.kind !== 'none' ? (
-          <div role="status" className="flex flex-col gap-1 rounded-lg bg-cream px-4 py-3">
+          <div role="status" className="flex flex-col gap-1 rounded-lg bg-primary-soft px-4 py-3">
             {resume.kind === 'answers' ? (
               <p className="font-semibold text-fg">
                 {text.intro.savedAnswers(resume.count, dayDate(resume.savedAt))}

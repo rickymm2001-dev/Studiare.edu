@@ -16,6 +16,10 @@ export interface StoredQuizDraft {
   /** Cuándo se acaba el tiempo según el reloj de este dispositivo, en milisegundos. null sin tiempo */
   deadline: number | null;
   answers: QuizDraft;
+  /** Los ids de las preguntas marcadas para volver a ellas. No viene si no hay ninguna */
+  flags?: string[];
+  /** La página en la que iba, desde cero. No viene en la primera ni en los borradores de antes de las páginas */
+  page?: number;
   /** Cuándo se guardó por última vez, en milisegundos */
   savedAt: number;
 }
@@ -60,6 +64,10 @@ export function readQuizDraft(
         if (isAnswer(value)) answers[id] = value;
       }
     }
+    const flags = Array.isArray(record.flags)
+      ? record.flags.filter((id): id is string => typeof id === 'string')
+      : [];
+    const page = record.page;
     return {
       attemptId,
       deadline:
@@ -67,6 +75,8 @@ export function readQuizDraft(
           ? record.deadline
           : null,
       answers,
+      ...(flags.length > 0 ? { flags } : {}),
+      ...(typeof page === 'number' && Number.isInteger(page) && page > 0 ? { page } : {}),
       savedAt:
         typeof record.savedAt === 'number' && Number.isFinite(record.savedAt) ? record.savedAt : 0,
     };
@@ -136,6 +146,29 @@ export function restoreQuizDraft(
       draft[question.id] = valid;
   }
   return draft;
+}
+
+/** Las marcas y la página donde iba */
+export interface QuizPlace {
+  flags: string[];
+  page: number;
+}
+
+/**
+ * Dónde iba el alumno, con la misma regla que las respuestas. Solo del mismo inicio, solo marcas de preguntas que siguen
+ * existiendo y solo una página que todavía existe. Si no, empieza en la primera
+ */
+export function restoreQuizPlace(
+  stored: StoredQuizDraft | null,
+  quiz: Pick<OpenedQuiz, 'attemptId' | 'questions'>,
+): QuizPlace {
+  if (stored?.attemptId !== quiz.attemptId) return { flags: [], page: 0 };
+  const flagged = new Set(stored.flags ?? []);
+  const page = stored.page ?? 0;
+  return {
+    flags: quiz.questions.map((question) => question.id).filter((id) => flagged.has(id)),
+    page: page < quiz.questions.length ? page : 0,
+  };
 }
 
 /** Cuántas respuestas guardadas no están vacías */

@@ -7,6 +7,7 @@ import {
   clearQuizDraft,
   readQuizDraft,
   restoreQuizDraft,
+  restoreQuizPlace,
   storedAnswerCount,
   writeQuizDraft,
   type StoredQuizDraft,
@@ -229,6 +230,40 @@ describe('recuperar el borrador al abrir', () => {
       q4: 'x'.repeat(500),
     });
     expect(restoreQuizDraft(draft({ answers: { q4: 'x'.repeat(501) } }), untimed)).toEqual({});
+  });
+});
+
+describe('las marcas y la página', () => {
+  it('se guardan y se leen igual, y un borrador de antes no las trae', () => {
+    const storage = memoryStorage();
+    writeQuizDraft(ACCOUNT, QUIZ, draft({ flags: ['q2'], page: 3 }), storage);
+    expect(readQuizDraft(ACCOUNT, QUIZ, storage)).toEqual(draft({ flags: ['q2'], page: 3 }));
+    writeQuizDraft(ACCOUNT, QUIZ, draft(), storage);
+    expect(restoreQuizPlace(readQuizDraft(ACCOUNT, QUIZ, storage), untimed)).toEqual({
+      flags: [],
+      page: 0,
+    });
+  });
+
+  it('lo que no tiene forma de marca o de página se ignora sin perder las respuestas', () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      `${QUIZ_DRAFT_PREFIX}${ACCOUNT}.${QUIZ}`,
+      JSON.stringify({ ...draft(), flags: [1, null], page: -2.5 }),
+    );
+    expect(readQuizDraft(ACCOUNT, QUIZ, storage)).toEqual(draft());
+  });
+
+  it('solo vuelven las de preguntas que existen, en su orden, y una página que existe', () => {
+    const stored = draft({ flags: ['q3', 'borrada', 'q1'], page: 3 });
+    expect(restoreQuizPlace(stored, untimed)).toEqual({ flags: ['q1', 'q3'], page: 3 });
+    expect(restoreQuizPlace(draft({ page: 4 }), untimed)).toEqual({ flags: [], page: 0 });
+  });
+
+  it('no pasan a otro inicio', () => {
+    const stored = draft({ attemptId: 'inicio-viejo', flags: ['q1'], page: 2 });
+    expect(restoreQuizPlace(stored, timed)).toEqual({ flags: [], page: 0 });
+    expect(restoreQuizPlace(null, timed)).toEqual({ flags: [], page: 0 });
   });
 });
 
