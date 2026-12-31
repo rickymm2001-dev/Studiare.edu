@@ -13,11 +13,17 @@
 // tarjetas con IA y borrar esperan a un curso activo, con el aviso que lleva al catálogo. Mientras se comprueba el
 // acceso por primera vez se espera, como antes con el candado, para no abrir el editor y cerrarlo un instante después
 //
+// Desde el rediseño de interiores (31 de diciembre de 2026) pregrado tiene su propia lista en hojas (OutlineShelf), su propio
+// acomodo del apunte abierto (OutlineWorkspace) y la guía en ?guia (OutlineGuide). El ENARM sigue con OutlinesList y
+// OutlinePage
+//
 // Medición de uso (B15, 1.5). Solo con el permiso, con conteos y claves, nunca el texto del alumno
-//   - outline_created, en NewOutline.tsx, con la plantilla y si es modo clase
+//   - outline_created, en NewOutline.tsx y NewOutlineDrawer.tsx, con la plantilla y si es modo clase
 //   - outline_line_to_card, en OutlineEditor.tsx, con el tipo de tarjeta de la línea
-//   - outline_search_used, en OutlinesList.tsx, con los resultados en rangos, cuando deja de teclear
+//   - outline_search_used, en useOutlineSearch.ts, con los resultados en rangos, cuando deja de teclear
 //   - paywall_viewed con outlines, en OutlinesLocked.tsx, cuando se ve la vista previa de Gratis
+import { ArrowLeft } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
@@ -27,6 +33,7 @@ import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
 import { Button } from '@/ui/components/button';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { StudyTabs } from '../review/StudyTabs';
@@ -38,6 +45,12 @@ import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { OutlinePage } from './OutlinePage';
 import { OutlinesList } from './OutlinesList';
 import { OutlinesLocked } from './OutlinesLocked';
+import { OutlineShelf } from './OutlineShelf';
+import { OutlineWorkspace } from './OutlineWorkspace';
+
+const OutlineGuide = lazy(() =>
+  import('./OutlineGuide').then((module) => ({ default: module.OutlineGuide })),
+);
 
 export function OutlinesScreen({
   access,
@@ -52,29 +65,72 @@ export function OutlinesScreen({
     <RequireSession screen="outlines">
       {(session) => (
         <>
-          <ScreenHeader
-            title={t.screens.outlines.title}
-            description={t.screens.outlines.description}
-          />
-          {/* Apuntes es una pestaña de Estudio, solo en pregrado */}
-          {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
           {audience === 'pregrado' ? (
-            // En pregrado abre con un curso activo y sin él queda en consulta (C2, useToolsMode)
-            <PregradoOutlines session={session} {...(access !== undefined ? { access } : {})} />
+            <PregradoScreen session={session} {...(access !== undefined ? { access } : {})} />
           ) : (
-            // En ENARM sigue el plan de siempre
-            <ToolsGate
-              userId={session.user.id}
-              tool="apuntes"
-              plan={{ feature: 'outlines', locked: <OutlinesLocked /> }}
-              audience={audience}
-            >
-              <Outlines session={session} />
-            </ToolsGate>
+            <>
+              <ScreenHeader
+                title={t.screens.outlines.title}
+                description={t.screens.outlines.description}
+              />
+              {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
+              {/* En ENARM sigue el plan de siempre */}
+              <ToolsGate
+                userId={session.user.id}
+                tool="apuntes"
+                plan={{ feature: 'outlines', locked: <OutlinesLocked /> }}
+                audience={audience}
+              >
+                <Outlines session={session} audience={audience} />
+              </ToolsGate>
+            </>
           )}
         </>
       )}
     </RequireSession>
+  );
+}
+
+/** La guía o los apuntes. La guía no lee nada del alumno, así que no espera a saber si tiene un curso activo */
+function PregradoScreen({
+  session,
+  access,
+}: {
+  session: ReadySession;
+  access?: UseToolsAccessOptions;
+}) {
+  const [params] = useSearchParams();
+  const guide = params.has('guia');
+  // Con un apunte abierto su título ya dice dónde estás, así que la explicación de la pantalla solo va en la lista
+  const description = guide
+    ? outlinesGuideText.description
+    : params.has('apunte')
+      ? undefined
+      : t.screens.outlines.description;
+  return (
+    <>
+      <ScreenHeader
+        title={guide ? outlinesGuideText.title : t.screens.outlines.title}
+        {...(description === undefined ? {} : { description })}
+      />
+      {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
+      {guide ? (
+        <>
+          <Button asChild variant="ghost" size="sm" className="self-start">
+            <Link to={screenPath('outlines')}>
+              <ArrowLeft aria-hidden />
+              {outlinesGuideText.back}
+            </Link>
+          </Button>
+          <Suspense fallback={<LoadingState />}>
+            <OutlineGuide userId={session.user.id} />
+          </Suspense>
+        </>
+      ) : (
+        // Abre con un curso activo y sin él queda en consulta (C2, useToolsMode)
+        <PregradoOutlines session={session} {...(access !== undefined ? { access } : {})} />
+      )}
+    </>
   );
 }
 
@@ -93,12 +149,20 @@ function PregradoOutlines({
   return (
     <>
       <ToolsModeNotice tool="apuntes" state={tools} />
-      <Outlines session={session} readOnly={tools.mode !== 'open'} />
+      <Outlines session={session} audience="pregrado" readOnly={tools.mode !== 'open'} />
     </>
   );
 }
 
-function Outlines({ session, readOnly = false }: { session: ReadySession; readOnly?: boolean }) {
+function Outlines({
+  session,
+  audience,
+  readOnly = false,
+}: {
+  session: ReadySession;
+  audience: Audience;
+  readOnly?: boolean;
+}) {
   const api = useDataApi();
   const [params] = useSearchParams();
   const openId = params.get('apunte');
@@ -126,9 +190,10 @@ function Outlines({ session, readOnly = false }: { session: ReadySession; readOn
       />
     );
   }
+  const Page = audience === 'pregrado' ? OutlineWorkspace : OutlinePage;
   if (opened) {
     return (
-      <OutlinePage
+      <Page
         // Cada apunte arma su propio editor y su propio guardado
         key={opened.id}
         session={session}
@@ -136,6 +201,16 @@ function Outlines({ session, readOnly = false }: { session: ReadySession; readOn
         outlines={data.outlines}
         decks={data.decks}
         initialLine={params.get('linea')}
+        readOnly={readOnly}
+      />
+    );
+  }
+  if (audience === 'pregrado') {
+    return (
+      <OutlineShelf
+        session={session}
+        outlines={data.outlines}
+        decks={data.decks}
         readOnly={readOnly}
       />
     );

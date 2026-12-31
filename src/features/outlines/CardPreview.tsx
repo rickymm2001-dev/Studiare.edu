@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { maskCloze } from '@/engines/cloze';
 import { cardCountOf, type CardPlan, type PlanIssue } from '@/engines/outline';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 
 const SHORT = 90;
@@ -21,9 +22,12 @@ function frontOf(plan: CardPlan): string {
 export function CardPreview({
   plans,
   issues,
+  plain = false,
 }: {
   plans: readonly CardPlan[];
   issues: readonly PlanIssue[];
+  /** Renglones con una línea fina entre uno y otro, en lugar de una caja por tarjeta */
+  plain?: boolean;
 }) {
   const text = t.outlines.preview;
   const total = useMemo(
@@ -53,12 +57,20 @@ export function CardPreview({
         <ul
           tabIndex={0}
           aria-label={text.title}
-          className="flex max-h-96 flex-col gap-2 overflow-y-auto"
+          className={cn(
+            'flex max-h-96 flex-col overflow-y-auto',
+            plain ? 'divide-y divide-line' : 'gap-2',
+          )}
         >
           {plans.map((plan) => (
-            <li key={plan.nodeId} className="rounded-md border border-line p-2 text-sm">
-              <p className="font-semibold text-fg-muted">{text.kinds[plan.draft.kind]}</p>
-              <p>{shorten(frontOf(plan))}</p>
+            <li
+              key={plan.nodeId}
+              className={cn('text-sm', plain ? 'py-2' : 'rounded-md border border-line p-2')}
+            >
+              {plain ? null : (
+                <p className="font-semibold text-fg-muted">{text.kinds[plan.draft.kind]}</p>
+              )}
+              <p className={plain ? 'font-semibold' : undefined}>{shorten(frontOf(plan))}</p>
               {plan.draft.kind !== 'cloze' ? (
                 <p className="text-fg-muted">{shorten(plan.draft.back)}</p>
               ) : null}

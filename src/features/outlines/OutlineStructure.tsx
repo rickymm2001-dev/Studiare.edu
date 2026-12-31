@@ -12,15 +12,17 @@ const shorten = (text: string) => (text.length <= SHORT ? text : `${text.slice(0
 export function OutlineStructure({
   nodes,
   onJump,
+  defaultOpen = false,
 }: {
   nodes: readonly OutlineNode[];
   onJump: (nodeId: string) => void;
+  defaultOpen?: boolean;
 }) {
   const text = t.outlines.structure;
   const entries = useMemo(() => outlineStructure(nodes), [nodes]);
   const total = countSections(entries);
   return (
-    <Disclosure title={text.title} summary={text.summary(total)}>
+    <Disclosure title={text.title} summary={text.summary(total)} defaultOpen={defaultOpen}>
       {total === 0 ? (
         <p className="text-sm text-fg-muted">{text.empty}</p>
       ) : (

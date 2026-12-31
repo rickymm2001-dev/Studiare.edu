@@ -5,14 +5,10 @@
 // mayúsculas, y muestra las líneas que coinciden. Abrir una deja el cursor en esa línea (B6).
 //
 // Solo para leer (pregrado sin curso activo) la lista y la búsqueda siguen, y no se ofrece crear un apunte.
-import { CornerDownRight, FileText } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { resultBandOf, track } from '@/data/analytics/catalog';
+import { useMemo, useState } from 'react';
 import type { Deck } from '@/data/schemas/decks';
 import type { Outline } from '@/data/schemas/outlines';
-import { cardCountOf, countNodes, freeSubjects, planCards } from '@/engines/outline';
-import { searchOutlines, searchTerms, type OutlineHit } from '@/engines/outlineSearch';
+import { freeSubjects } from '@/engines/outline';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
@@ -21,23 +17,11 @@ import { TextField } from '@/ui/components/field';
 import { EmptyState } from '@/ui/states/states';
 import type { ReadySession } from '../shared/RequireSession';
 import { NewOutline } from './NewOutline';
-import { outlineHref } from './outlineNav';
-import { subjectLabel } from './subjectDraft';
-
-/** Cuánto espera sin teclear antes de medir una búsqueda, para no medir cada letra (B15, 1.5) */
-const SEARCH_MEASURE_IDLE_MS = 1500;
+import { OutlineRows } from './OutlineRows';
+import { outlineRows, type OutlineRow } from './sheetModel';
+import { useOutlineSearch } from './useOutlineSearch';
 
 const lessonText = lessonStudyLaneText.outlines;
-
-interface Row {
-  outline: Outline;
-  lines: number;
-  cards: number;
-}
-
-/** Lo que se tocó más reciente va primero */
-const byRecent = (a: Outline, b: Outline) =>
-  (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt);
 
 export function OutlinesList({
   session,
@@ -53,44 +37,14 @@ export function OutlinesList({
 }) {
   const text = t.outlines;
   const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query);
   const suggestions = useMemo(() => freeSubjects(outlines), [outlines]);
 
-  const rows = useMemo(
-    () =>
-      [...outlines].sort(byRecent).map((outline) => ({
-        outline,
-        lines: countNodes(outline.nodes),
-        cards: planCards(outline.nodes).plans.reduce(
-          (sum, plan) => sum + cardCountOf(plan.draft),
-          0,
-        ),
-      })),
-    [outlines],
-  );
-  const searching = searchTerms(deferred).length > 0;
-  const hits = useMemo(() => {
-    const found = new Map<string, OutlineHit>();
-    for (const hit of searchOutlines(outlines, deferred)) found.set(hit.outlineId, hit);
-    return found;
-  }, [outlines, deferred]);
+  const rows = useMemo(() => outlineRows(outlines), [outlines]);
+  const { searching, hits } = useOutlineSearch(outlines, query);
   const shown = searching ? rows.filter((row) => hits.has(row.outline.id)) : rows;
   // Los que vienen de una clase se agrupan por curso, y los demás quedan en Sueltos. El orden de adentro
   // sigue siendo el más reciente primero, y los cursos van del que se tocó más reciente al más antiguo
   const { groups, loose } = useMemo(() => groupByCourse(shown), [shown]);
-
-  // Medición de uso (B15, 1.5). Una búsqueda cuenta cuando el alumno deja de teclear, y solo dice cuántos
-  // apuntes dio en rangos, nunca lo que buscó
-  const resultCount = shown.length;
-  useEffect(() => {
-    if (!searching) return;
-    const timer = setTimeout(() => {
-      track('outline_search_used', { results: resultBandOf(resultCount) });
-    }, SEARCH_MEASURE_IDLE_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [searching, deferred, resultCount]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -147,46 +101,12 @@ export function OutlinesList({
   );
 }
 
-/** Las líneas del apunte donde aparece lo buscado. Cada una abre el apunte en esa línea */
-function LineHits({ title, hit }: { title: string; hit: OutlineHit }) {
-  const text = t.outlines;
-  if (hit.lines.length === 0) {
-    return hit.titleMatch ? <p className="pl-8 text-sm text-fg-muted">{text.titleMatch}</p> : null;
-  }
-  return (
-    <ul className="flex flex-col gap-0.5 pb-1 pl-8">
-      {hit.lines.map((line) => (
-        <li key={line.nodeId}>
-          <Link
-            to={outlineHref(hit.outlineId, { line: line.nodeId })}
-            aria-label={text.openLine(title, line.text)}
-            className="flex min-h-touch items-start gap-2 rounded-md px-1 py-2 text-sm hover:bg-muted"
-          >
-            <CornerDownRight aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-            <span className="min-w-0 flex-1 break-words">
-              {line.path.length > 0 ? (
-                <span className="block text-xs text-fg-muted">{line.path.join(' › ')}</span>
-              ) : null}
-              <span className="block">{line.text}</span>
-            </span>
-          </Link>
-        </li>
-      ))}
-      {hit.lineCount > hit.lines.length ? (
-        <li className="px-1 text-sm text-fg-muted">
-          {text.moreLines(hit.lineCount - hit.lines.length)}
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-function groupByCourse(rows: readonly Row[]): {
-  groups: { key: string; title: string; rows: Row[] }[];
-  loose: Row[];
+function groupByCourse(rows: readonly OutlineRow[]): {
+  groups: { key: string; title: string; rows: OutlineRow[] }[];
+  loose: OutlineRow[];
 } {
-  const groups = new Map<string, { key: string; title: string; rows: Row[] }>();
-  const loose: Row[] = [];
+  const groups = new Map<string, { key: string; title: string; rows: OutlineRow[] }>();
+  const loose: OutlineRow[] = [];
   for (const row of rows) {
     const lesson = row.outline.lesson;
     if (!lesson) {
@@ -200,40 +120,4 @@ function groupByCourse(rows: readonly Row[]): {
   }
   // Las filas ya vienen de la más reciente a la más antigua, así que el primer apunte de cada grupo manda
   return { groups: [...groups.values()], loose };
-}
-
-function OutlineRows({
-  rows,
-  hits,
-}: {
-  rows: readonly Row[];
-  hits: ReadonlyMap<string, OutlineHit>;
-}) {
-  const text = t.outlines;
-  return (
-    <ul className="flex flex-col divide-y divide-line">
-      {rows.map(({ outline, lines, cards }) => {
-        const hit = hits.get(outline.id);
-        return (
-          <li key={outline.id} className="flex flex-col gap-1 py-1">
-            <Link
-              to={outlineHref(outline.id)}
-              aria-label={text.open(outline.title)}
-              className="flex min-h-touch items-center gap-3 rounded-md py-2 hover:bg-muted"
-            >
-              <FileText aria-hidden className="size-5 shrink-0 text-fg-muted" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{outline.title}</span>
-                <span className="block text-sm text-fg-muted">
-                  {text.summary(lines, cards)}
-                  {outline.subject ? ` · ${subjectLabel(outline.subject)}` : ''}
-                </span>
-              </span>
-            </Link>
-            {hit ? <LineHits title={outline.title} hit={hit} /> : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
