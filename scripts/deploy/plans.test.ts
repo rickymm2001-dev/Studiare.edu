@@ -153,6 +153,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'cognitive_level',
       'instructor_is_not_team',
       'outlines_course_access',
+      'review_events_v2',
       'manual_banco_b11',
     ]);
     expect(plan.functions).toEqual([
@@ -187,8 +188,10 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'review_events_v2',
     ]);
     expect(plan.migrations.map((step) => step.kind)).toEqual([
+      'migration',
       'migration',
       'migration',
       'migration',
@@ -733,6 +736,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'cognitive_level',
         'instructor_is_not_team',
         'outlines_course_access',
+        'review_events_v2',
         'manual_banco_b11',
       ],
       functions: ['bank-sync'],
@@ -880,6 +884,13 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'alumni_research_form',
         'payment_wallet',
         'audit_fixes',
+        // review_events_v2 ya la aplicó b11, que la lleva porque redefine una función de calibration_job
+        'calendar_dates',
+        'instructor_activity',
+        'instructor_subject_video',
+        'sales_series_detail',
+        'people_directory_state',
+        'support_reply_default',
       ],
       functions: [
         'lesson-playback',
@@ -1036,6 +1047,14 @@ const PREGRADO_CHECKS: readonly { column: string; migration: string }[] = [
   { column: 'la_api_encola_avisos', migration: 'expired_access' },
   { column: 'la_api_sanciona', migration: 'account_sanctions' },
   { column: 'retirar_de_aprobacion', migration: 'instructor_fixes' },
+  { column: 'calendario_solo_examenes', migration: 'calendar_dates' },
+  { column: 'actividad_creada', migration: 'instructor_activity' },
+  { column: 'dice_si_hay_video', migration: 'instructor_subject_video' },
+  // Va antes de student_dates, porque su consulta también trae el_visitante_puede_algo
+  { column: 'la_de_siempre_sigue', migration: 'sales_series_detail' },
+  { column: 'tabla_con_estado_creada', migration: 'people_directory_state' },
+  // La aplica b11 antes, igual que outlines_course_access
+  { column: 'descuenta_lo_deshecho', migration: 'review_events_v2' },
   { column: 'el_visitante_puede_algo', migration: 'student_dates' },
 ];
 function pregradoCheckRow(applied: ReadonlySet<string>, query: string): Record<string, unknown> {
@@ -1242,7 +1261,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_english_section.sql'));
     // Los siete de antes más la de F2, las tres migraciones de B14 , la del nivel cognitivo, la de F1 y la de los
     // apuntes con un curso vigente
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 7);
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 8);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-ingles.json');
@@ -1281,6 +1300,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'cognitive_level',
       'instructor_is_not_team',
       'outlines_course_access',
+      'review_events_v2',
       'manual_banco_b11',
     ]);
     expect(names.indexOf('model_reads')).toBeGreaterThan(names.indexOf('bank_core'));
@@ -1296,8 +1316,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       (step) =>
         !/\/202610280000\d\d_/.test(step.file) && !step.file.endsWith('_cognitive_level.sql'),
     );
-    // Los siete de antes más la de F2 , la de inglés, la de F1 y la de los apuntes con un curso vigente
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 4);
+    // Los siete de antes más la de F2 , la de inglés, la de F1, la de los apuntes con un curso vigente y la de
+    // deshacer un repaso
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 5);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-modelo.json');
@@ -1317,9 +1338,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       migrations: { file: string }[];
     };
     plan.migrations = plan.migrations.filter((step) => !step.file.endsWith('_cognitive_level.sql'));
-    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14, la de F1 y la de los apuntes con
-    // un curso vigente
-    expect(plan.migrations).toHaveLength(B11_STEPS.length + 7);
+    // Los siete de antes más la de F2, la de inglés y las tres migraciones de B14, la de F1, la de los apuntes con
+    // un curso vigente y la de deshacer un repaso
+    expect(plan.migrations).toHaveLength(B11_STEPS.length + 8);
     const dir = mkdtempSync(join(tmpdir(), 'studiare-plan-'));
     dirs.push(dir);
     const path = join(dir, 'b11-sin-nivel-cognitivo.json');
@@ -1480,10 +1501,11 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
         ...modelo,
         'instructor_is_not_team',
         'outlines_course_access',
+        'review_events_v2',
       ],
       b12: ['ai_proxy_v2', 'ai_jobs', 'ai_gate', 'ai_delete_my_data', 'manual_ia_b12'],
       b13: ['english_section'],
-      b14: modelo,
+      b14: [...modelo, 'review_events_v2'],
       b15: [
         'email_reminders',
         'product_analytics',
@@ -1527,6 +1549,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'cognitive_level',
       'instructor_is_not_team',
       'outlines_course_access',
+      'review_events_v2',
     ]);
     expect(second.text).toContain('bank_version_issues está distinta del repo en la base');
     expect(second.text).toContain(
@@ -1545,6 +1568,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'calibration_job',
       'model_reads',
       'cognitive_level',
+      'review_events_v2',
     ]);
     // La comprobación de la última migración corre justo después de aplicarla, y de nuevo al final
     expect(first.text).toContain('comprobación en verde');
@@ -1574,6 +1598,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'cognitive_level',
       'instructor_is_not_team',
       'outlines_course_access',
+      'review_events_v2',
     ]);
     expect(second.text).toContain('bank_catalog_json está distinta del repo en la base');
     // La última definición de bank_catalog_json es la de la migración del nivel cognitivo, el paso 12 del plan b11
@@ -1998,7 +2023,9 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       // La base de este proyecto es de antes de F1, así que b11 aún lleva la migración que saca al instructor del equipo
       // y la de los apuntes con un curso vigente
       expect(appliedSince(fake, before), plan).toEqual(
-        plan === 'b11' ? ['instructor_is_not_team', 'outlines_course_access'] : [],
+        plan === 'b11'
+          ? ['instructor_is_not_team', 'outlines_course_access', 'review_events_v2']
+          : [],
       );
     }
   });

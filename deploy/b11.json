@@ -53,6 +53,10 @@
       "note": "De la auditoría del 17 de diciembre, pregrado. Redefine sync_push_records, que este plan trae en 20261024000001, para que los apuntes también se guarden con las herramientas o con un curso vigente (outlines_open y my_outlines_open). Va aquí, después de la que la redefine, para que no quede más vieja que el repo. No depende de las tablas de pregrado, porque outlines_open pregunta si access_grants existe antes de leerla, y es idempotente sin delete ni drop. El plan a2 también la lleva, con su comprobación"
     },
     {
+      "file": "supabase/migrations/20270215000006_review_events_v2.sql",
+      "note": "De pregrado, el rediseño de interiores. Redefine calibration_activity de la migración calibration_job con la misma firma y los mismos permisos, para que la calibración no cuente los repasos deshechos, y agrega el índice parcial events_review_undone. Va aquí para que calibration_job no deje esa función más vieja que el repo. El plan a2 también la lleva, con su comprobación. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
       "file": "supabase/manual/banco-b11.sql",
       "check": {
         "borrar_mis_datos_b11": true

@@ -30,6 +30,10 @@
     {
       "file": "supabase/migrations/20261031000001_cognitive_level.sql",
       "note": "De V4-B5. Agrega cognitive_level a questions y a question_catalog y vuelve a definir bank_catalog_json con esa llave junto a calibration, más las otras ocho funciones del banco que la leen o la escriben. Va aquí para que model_reads no deje bank_catalog_json más vieja que el repo. El plan b11 la lleva también y la salta si ya está"
+    },
+    {
+      "file": "supabase/migrations/20270215000006_review_events_v2.sql",
+      "note": "De pregrado, el rediseño de interiores. Redefine calibration_activity de la migración calibration_job con la misma firma y los mismos permisos, para que la calibración no cuente los repasos deshechos, y agrega el índice parcial events_review_undone. Va aquí para que calibration_job no deje esa función más vieja que el repo. El plan a2 también la lleva, con su comprobación. Escrita y sin aplicar. Pide el sí de Ricardo"
     }
   ]
 }

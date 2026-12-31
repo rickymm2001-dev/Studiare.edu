@@ -693,7 +693,6 @@ Pruebas que lo cuidan (scripts/deploy)
   - Qué redefine, con la misma firma y los mismos permisos. calibration_activity de 20261028000002. Si esa se vuelve a correr, después va esta
   - Qué agrega. El índice parcial events_review_undone. Los eventos solo se agregan, no cambia ni borra ninguno
   - Lo que tiene que mandar la página. Un evento card_review_undone con schemaVersion 2 y cardId y undoes en el payload, donde undoes es el id del card_reviewed tal como se guardó. Con otro nombre, el repaso se sigue contando sin ningún error visible
-  - Falta en otros planes. b11 y b14 traen 20261028000002, así que las dos listas también tienen que llevar esta. Mientras no la lleven, esos dos planes se detienen antes de escribir nada
   - Orden. Se aplica a una hora de poco uso, porque crear el índice frena un momento las subidas de repasos
   - Su prueba es supabase/tests/review_events_v2_test.sql
 - **20270215000007_support_reply_default.sql.** Escrita y sin aplicar. Pide el sí de Ricardo. El plazo de respuesta de 6 horas por omisión en el seguimiento de cada curso. En a2, sin exigir su comprobación, porque una de sus columnas cambia con el tiempo
