@@ -21,6 +21,7 @@ import { makeUser } from '@/data/testing/fixtures';
 import {
   ensureLessonOutline,
   lessonStudyIds,
+  setMoment,
   type LessonContext,
 } from '@/data/usecases/lessonStudy';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
@@ -297,7 +298,7 @@ describe('Página de clase con acceso', () => {
     expect(links[1]).toHaveAttribute('aria-current', 'page');
   });
 
-  it('la primera clase solo ofrece la siguiente, en su píldora', async () => {
+  it('la primera clase solo ofrece la siguiente, en su flecha', async () => {
     renderLesson(IDS.lesson1, { loadCourseLessons: mine });
     await screen.findByTestId('player');
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
@@ -626,7 +627,7 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
       ],
     });
 
-  it('a la derecha van Repasar tarjetas y el temario del curso, sin la tarjeta de la clase siguiente', async () => {
+  it('van Repasar tarjetas y el temario de la unidad, sin la tarjeta de la clase siguiente', async () => {
     localStorage.clear();
     setDesktop(true);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
@@ -638,8 +639,50 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(syllabus).toBeVisible();
     expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
-    // La clase siguiente solo sale en su píldora del encabezado
+    // La clase siguiente solo sale en su flecha del encabezado
     expect(screen.getAllByRole('link', { name: /Clase siguiente/ })).toHaveLength(1);
+  });
+
+  it('en computadora video, panel y lo de abajo son una sola rejilla, y el panel abarca las dos filas', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
+    const quiz = await screen.findByText('Repaso de la clase');
+    const panel = screen.getByRole('complementary', { name: lessonLaneText.panelLabel });
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    const grid = panel.parentElement as HTMLElement;
+    expect(grid.children).toHaveLength(3);
+    const [video, second, below] = [...grid.children];
+    expect(video).toHaveAttribute('data-lesson-video');
+    expect(second).toBe(panel);
+    expect(panel).toHaveClass('lesson-wide:row-span-2');
+    // Debajo del video van el cuestionario con los materiales y, a su derecha, el temario
+    expect(below).toContainElement(quiz);
+    expect(below?.lastElementChild).toBe(syllabus);
+    expect(below).toHaveClass('grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]');
+  });
+
+  it('sin cuestionario ni materiales el temario ocupa todo el ancho', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson1);
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    await waitFor(() => {
+      expect(syllabus.parentElement?.children).toHaveLength(1);
+    });
+  });
+
+  it('el temario dice cuánto llevas visto de cada clase', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const { recordLocalWatch } = await import('@/features/video/localWatch');
+    usePreferences.setState({ sessionUserId: USER.id });
+    recordLocalWatch(USER.id, IDS.lesson2, 1, 240, 600);
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(await within(syllabus).findByText('Visto 40 %')).toBeVisible();
   });
 
   it('un cuestionario contestado dice su último resultado, y lo visto en este dispositivo cuenta en el temario', async () => {
@@ -886,8 +929,9 @@ describe('Página de clase, cuestionarios', () => {
     fireEvent.click(tabNamed(lessonLaneText.tabs.materials));
     const material = await screen.findByText('Guía de la clase');
     expect(material.parentElement).toHaveClass('wrap-anywhere');
+    // Es un botón redondo de 44 px en cualquier ancho
     expect(screen.getByRole('button', { name: 'Descargar Guía de la clase' })).toHaveClass(
-      'max-lg:min-h-11',
+      'size-touch',
     );
   });
 });
@@ -1296,6 +1340,45 @@ describe('Tarjetas de la clase', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
     expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
+  });
+
+  it('la lista enseña la pregunta con su respuesta, y a una de hueco no le descubre la suya', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta de prueba');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta de prueba');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    const list = await screen.findByRole('list');
+    expect(within(list).getByText('Pregunta de prueba')).toBeVisible();
+    expect(within(list).getByText('Respuesta de prueba')).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: t.decks.editor.cloze }));
+    fireEvent.change(screen.getByLabelText(t.decks.editor.text), {
+      target: { value: 'La capital es {{c1::París}}' },
+    });
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await within(list).findByText('La capital es […]')).toBeVisible();
+    expect(within(list).queryByText(/París/)).toBeNull();
+    expect(screen.getByText(lessonLaneText.cards.listTitle(2))).toBeVisible();
+  });
+
+  it('una tarjeta que salió de los apuntes lleva el minuto de su línea', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const api = await seededApi();
+    const outline = await ensureLessonOutline(api, USER, CTX);
+    const nodeId = newId();
+    await act(async () => {
+      await saveOutline(api, USER, {
+        outlineId: outline.id,
+        nodes: [{ id: nodeId, text: 'Capital de Francia >> París', children: [] }],
+      });
+      await setMoment(api, USER, outline.id, nodeId, { part: 1, seconds: 125 });
+    });
+    fireEvent.click(tabNamed(lessonLaneText.tabs.cards));
+    expect(await screen.findByText('Capital de Francia')).toBeVisible();
+    tick({ part: 1, seconds: 3 });
+    fireEvent.click(await screen.findByRole('button', { name: /Ir al minuto 2:05, Capital/ }));
+    expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
   });
 
   it('sin minuto del reloj la tarjeta se guarda igual, sin minuto', async () => {

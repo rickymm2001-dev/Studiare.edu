@@ -32,12 +32,12 @@ export function PomodoroChip({
         onClick={idle ? start : running ? pause : resume}
         aria-label={text.label(clock, phase, running)}
         className={cn(
-          'relative inline-flex min-h-10 items-center gap-2 overflow-hidden rounded-full border px-3.5 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-offset-2',
+          'relative inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-full border px-3.5 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-offset-2',
           running
             ? isBreak
               ? 'border-line-strong bg-surface text-fg'
               : 'border-indicator bg-surface text-primary-ink'
-            : 'border-line bg-surface text-primary-ink hover:bg-primary-soft',
+            : 'border-line bg-surface text-heading hover:bg-muted',
         )}
       >
         {/* Lo que va de la fase, como una barra detrás del texto */}
@@ -66,7 +66,7 @@ export function PomodoroChip({
             stop(false);
           }}
           aria-label={text.reset}
-          className="inline-flex size-10 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-muted hover:text-fg"
+          className="inline-flex size-touch items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-muted hover:text-fg"
         >
           <RotateCcw aria-hidden className="size-4" />
         </button>

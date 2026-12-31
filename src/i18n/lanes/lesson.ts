@@ -43,7 +43,7 @@ export const lessonLaneText = {
     errorDevice: 'Tu cuenta está activa en otro dispositivo. Actívala aquí para marcar la clase.',
     errorSession: 'Tu sesión terminó. Vuelve a entrar para marcar la clase.',
   },
-  /** El botón azul sobre el temario (lámina 11) */
+  /** Al pie del temario. Lleva a Repasar con todos los mazos */
   reviewCards: 'Repasar tarjetas',
   // El temario de la clase trae las clases de su unidad, no las de todo el curso, y así lo dice. Con eso la última
   // clase de una unidad no se lee como el fin del curso
@@ -230,7 +230,7 @@ export const lessonLaneText = {
     empty: 'Todavía no tienes tarjetas de esta clase. Crea la primera arriba.',
     loading: 'Cargando tus tarjetas',
     goToMoment: (clock: string, preview: string) => `Ir al minuto ${clock}, ${preview}`,
-    review: 'Repasar este mazo',
+    review: 'Repasar las de esta clase',
     editAll: 'Editar todo',
   },
   // La pestaña Transcripción, tras la bandera lessonTranscript (docs/TRANSCRIPCION.md)

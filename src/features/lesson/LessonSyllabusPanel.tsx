@@ -45,7 +45,7 @@ function RowMark({
   }
   if (entry.current) {
     return (
-      <span aria-hidden className={cn(base, 'bg-primary text-primary-fg')}>
+      <span aria-hidden className={cn(base, 'bg-surface text-heading')}>
         <PlayMark className="size-4" />
       </span>
     );
@@ -76,8 +76,9 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
   return (
     <li
       className={cn(
-        'relative flex min-h-12 items-center gap-3 rounded-lg border px-3 py-1.5 transition-colors',
-        entry.current ? 'border-indicator bg-primary-soft' : 'border-line hover:bg-panel',
+        // Sin caja propia, porque ya van dentro de una tarjeta. Solo la que estás viendo lleva fondo y borde
+        'relative flex min-h-12 items-center gap-3 rounded-md border px-2.5 py-1.5 transition-colors has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-focus',
+        entry.current ? 'border-indicator bg-primary-soft' : 'border-transparent hover:bg-muted',
       )}
     >
       <RowMark entry={entry} position={position} seen={seen} />
@@ -87,7 +88,7 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
           to={lessonPath(entry.id)}
           aria-current={entry.current ? 'page' : undefined}
           aria-label={text.entryLabel(entry.title, status)}
-          className="line-clamp-2 text-sm leading-snug font-medium text-fg after:absolute after:inset-0 after:content-['']"
+          className="line-clamp-2 text-sm leading-snug font-medium text-fg after:absolute focus-visible:outline-none after:inset-0 after:content-['']"
         >
           {entry.title}
         </Link>
@@ -151,8 +152,8 @@ export function LessonSyllabusPanel({
   const hasLocked = syllabus.some((entry) => entry.locked);
   const hasStudy = existing !== null && (existing.outlineId !== null || existing.cardCount > 0);
   return (
-    <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-bold text-heading">{text.title}</h2>
+    <div className="flex flex-col gap-3">
+      <h2 className="text-base font-bold text-heading">{text.title}</h2>
       {summary}
       {syllabus.length === 0 ? (
         <p className="text-sm text-fg-muted">{text.empty}</p>
@@ -160,8 +161,8 @@ export function LessonSyllabusPanel({
         <ol
           aria-label={text.listLabel(courseTitle)}
           className={cn(
-            'm-0 flex list-none flex-col gap-2 p-0',
-            scroll ? 'max-h-[26rem] overflow-y-auto pr-1' : null,
+            'm-0 flex list-none flex-col gap-0.5 p-0',
+            scroll ? 'max-h-[26rem] overflow-y-auto' : null,
           )}
         >
           {syllabus.map((entry, index) => (
@@ -172,7 +173,7 @@ export function LessonSyllabusPanel({
       {nextUnit ? (
         <Link
           to={nextUnit.href}
-          className="inline-flex min-h-11 items-center gap-1 self-start font-semibold text-primary-ink underline underline-offset-4"
+          className="inline-flex min-h-11 items-center gap-1 self-start px-2.5 text-sm font-semibold text-primary-ink underline underline-offset-4"
         >
           {nextUnit.open ? text.nextUnit(nextUnit.title) : text.nextUnitInCourse(nextUnit.title)}
           <ChevronRight aria-hidden className="size-4 shrink-0" />

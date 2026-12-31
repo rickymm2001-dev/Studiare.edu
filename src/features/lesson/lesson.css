@@ -29,6 +29,39 @@
 }
 
 /*
+  Cada pestaña en píldora, con la elegida en blanco sobre la barra gris, igual que las de src/ui/components/tabs.tsx. Van
+  aquí porque la pieza del catálogo solo deja vestir la barra y el panel
+*/
+.lesson-tabs > [role='tab'] {
+  min-height: 2.5rem;
+  margin-bottom: 0;
+  padding-inline: 1rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: var(--enarm-fg-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  outline-offset: -2px;
+}
+
+.lesson-tabs > [role='tab']:hover {
+  color: var(--enarm-fg);
+}
+
+.lesson-tabs > [role='tab'][aria-selected='true'] {
+  border-color: var(--enarm-line-strong);
+  background: var(--enarm-surface);
+  color: var(--enarm-heading);
+}
+
+/* En computadora se reparten el ancho del panel */
+[data-lesson-wide] .lesson-tabs > [role='tab'] {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+
+/*
   Las piezas del editor de apuntes (OutlineEditor) se acomodan desde aquí, ancladas en su barra de herramientas, que es
   lo único suyo con rol. Después de la barra vienen el recuadro, el aviso de tope, la leyenda de marcas y la ayuda de
   Esc. Si el editor cambia su marcado, la prueba «la maqueta de apuntes conoce las piezas del editor» de

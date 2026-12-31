@@ -2,14 +2,14 @@
 // del PPT de vistas (16 de diciembre de 2026). Reúne el video, los apuntes, las tarjetas, las dudas, el cuestionario y
 // los materiales de una clase.
 //
-// Arriba va el encabezado, con el título, la duración con el vencimiento y, a la derecha, Enfoque, clase anterior y
-// clase siguiente. Con acceso ya no hay migas, ni la franja de los cuatro pasos, ni Video amplio.
+// Arriba va el encabezado, con el título, la duración con el vencimiento y, a la derecha, las flechas de clase anterior y
+// siguiente, Marcar como vista y Enfoque. Con acceso ya no hay migas, ni la franja de los cuatro pasos, ni Video amplio.
 //
-// Computadora (useDesktopLayout, y en las clases la variante lesson-wide). El video va a la izquierda, al ras del borde
-// de la página, sobre el azul de Studiare. A su derecha el panel de estudio, del alto del video y con su propio
-// desplazamiento. Sus pestañas son Apuntes, Tarjetas, Mis dudas y, con la bandera lessonTranscript, Transcripción.
-// Debajo, a la izquierda el cuestionario y los Materiales de la clase, y a la derecha Repasar tarjetas y el temario del
-// curso.
+// Computadora (useDesktopLayout, y en las clases la variante lesson-wide), con la rejilla de la maqueta de interiores.
+// A la izquierda el video y, debajo de él, dos tarjetas, el cuestionario con los materiales y el temario de la unidad.
+// A la derecha el panel de estudio, del alto de toda esa columna y con su propio desplazamiento. Si la columna es más
+// alta que la ventana, el panel mide lo que la ventana y acompaña al bajar. Sus pestañas son Apuntes, Tarjetas, Mis dudas
+// y, con la bandera lessonTranscript, Transcripción.
 //
 // Teléfono, tableta vertical y una ventana de computadora angosta con el menú lateral abierto. Una columna. El video
 // queda fijo arriba y debajo va el panel con una barra de pestañas que se recorre de lado, Apuntes, Tarjetas, Mis
@@ -51,6 +51,7 @@ import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { cn } from '@/ui/cn';
 import { Tabs, type TabItem } from '../catalog/Tabs';
 import { useSignedOut } from '../catalog/useSignedOut';
 import type { ReadySession } from '../shared/RequireSession';
@@ -117,22 +118,22 @@ export interface LessonWorkspaceProps {
 type StudyTab = 'notes' | 'cards' | 'doubts' | 'transcript' | 'quiz' | 'materials' | 'syllabus';
 
 /**
- * Las clases del panel en computadora (lámina 11). En el teléfono las pestañas quedan como en el catálogo. Cuando no
- * caben se recorren de lado sin pintar barra de desplazamiento, que en Chrome de Windows sí se ve, igual que las
- * materias del catálogo. Solo en el teléfono, donde se recorren con el dedo. En computadora la barra se queda, porque
- * con la Transcripción prendida las cuatro pestañas no caben en el panel y con el ratón sería la única pista de la última.
- * En el teléfono la pista es lesson-tabs (lesson.css), que deja la pestaña elegida a la vista con un margen a cada lado
- * donde asoma la vecina, así se lee que hay más pestañas
+ * Las clases del panel. Las pestañas van en una barra en píldora con la elegida en blanco, como las del resto de la app
+ * (src/ui/components/tabs.tsx). El color y la forma de cada pestaña están en lesson-tabs (lesson.css). Se conserva la
+ * pieza del catálogo porque en el teléfono trae la pestaña elegida a la vista con un margen a cada lado donde asoma la
+ * vecina, así se lee que hay más. Ahí la barra se recorre con el dedo y no pinta barra de desplazamiento. En computadora
+ * sí se pinta si algún día no caben, porque con el ratón sería la única pista de la última
  */
 const PANEL_TABS = {
   root: 'gap-4 lesson-wide:h-full lesson-wide:min-h-0 lesson-wide:gap-0',
-  list: 'lesson-tabs max-lg:[-ms-overflow-style:none] max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden lesson-wide:shrink-0 lesson-wide:gap-6 lesson-wide:px-6',
+  list: 'lesson-tabs mx-0 gap-0.5 rounded-full border-b-0 bg-muted p-1 lg:p-1 max-lg:[-ms-overflow-style:none] max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden lesson-wide:mx-3 lesson-wide:mt-3 lesson-wide:shrink-0',
   panel:
-    'lesson-wide:min-h-0 lesson-wide:flex-1 lesson-wide:overflow-y-auto lesson-wide:pt-4 lesson-wide:pr-0.5 lesson-wide:pb-2 lesson-wide:pl-3.5 lesson-wide:-outline-offset-2',
+    'lesson-wide:min-h-0 lesson-wide:flex-1 lesson-wide:overflow-y-auto lesson-wide:px-4 lesson-wide:pt-4 lesson-wide:pb-3 lesson-wide:-outline-offset-2',
 };
 
-/** La columna de la derecha en computadora, el panel de estudio y debajo Repasar tarjetas con el temario */
-const DESKTOP_COLUMNS = 'lesson-wide:grid-cols-[minmax(0,1fr)_27rem] lesson-wide:gap-x-3';
+/** Las proporciones de la maqueta. El panel de estudio nunca baja de 24 rem, donde los apuntes todavía se escriben bien */
+const DESKTOP_COLUMNS =
+  'lesson-wide:grid-cols-[minmax(0,1.75fr)_minmax(24rem,1fr)] lesson-wide:grid-rows-[auto_1fr] lesson-wide:gap-4';
 
 /** Donde queda pegado lo fijo del panel de apuntes. En computadora el panel tiene su propio desplazamiento, y lo fijo
  * sube sobre su relleno de arriba (lg:pt-4 en PANEL_TABS), así lo que corre no asoma entre las pestañas y los botones */
@@ -494,8 +495,7 @@ export function LessonWorkspace({
         page={page}
         tools={
           session.status === 'ready' ? (
-            <div className="flex min-w-0 flex-wrap items-start gap-2 lesson-wide:items-center">
-              <PomodoroChip session={session} className="self-start lesson-wide:self-auto" />
+            <div className="contents">
               {page.canMarkSeen ? (
                 <LessonSeenButton
                   lessonId={page.id}
@@ -504,6 +504,7 @@ export function LessonWorkspace({
                   setSeen={setLessonSeen}
                 />
               ) : null}
+              <PomodoroChip session={session} />
             </div>
           ) : undefined
         }
@@ -514,8 +515,9 @@ export function LessonWorkspace({
         </div>
       ) : null}
       <div ref={bandRef} className="lesson-band mt-3 scroll-mt-16 lesson-wide:mt-5">
-        {/* El video y el panel, uno junto al otro en computadora. El panel mide 432 px, como en la lámina */}
-        <div className={`relative flex flex-col gap-3 lesson-wide:grid ${DESKTOP_COLUMNS}`}>
+        {/* En computadora son tres piezas de una sola rejilla. El video y el panel uno junto al otro, y debajo del video lo
+            demás. En el teléfono van en columna y lo de abajo no se monta, vive en las pestañas */}
+        <div className={cn('relative flex flex-col gap-3 lesson-wide:grid', DESKTOP_COLUMNS)}>
           <div
             ref={videoRef}
             // La transcripción mide dónde termina el video fijo para saber qué renglón queda a la vista
@@ -524,7 +526,7 @@ export function LessonWorkspace({
             // menú lateral, donde no hay esa barra, en la orilla de la ventana.
             // En computadora el reproductor y sus avisos van dentro de un borde, sin franja de color (pedido de Ricardo
             // del 17 de diciembre de 2026)
-            className="sticky top-[calc(3rem+1px)] lg:top-0 z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lesson-wide:relative lesson-wide:top-auto lesson-wide:z-auto lesson-wide:mx-0 lesson-wide:flex lesson-wide:min-w-0 lesson-wide:flex-col lesson-wide:justify-center lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface lesson-wide:p-3"
+            className="sticky top-[calc(3rem+1px)] lg:top-0 z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lesson-wide:relative lesson-wide:top-auto lesson-wide:z-auto lesson-wide:col-start-1 lesson-wide:row-start-1 lesson-wide:mx-0 lesson-wide:min-w-0 lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface lesson-wide:p-3"
           >
             <div className="relative">
               {signedOut ? (
@@ -542,31 +544,43 @@ export function LessonWorkspace({
           </div>
           <aside
             aria-label={lane.panelLabel}
-            // En computadora mide lo que el video, y nunca menos de lo que ocupan los apuntes sin desplazarse
-            className="min-w-0 lesson-wide:relative lesson-wide:min-h-[28.25rem] lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface"
+            // En computadora mide lo que el video con lo que va debajo, y nunca menos de lo que ocupan los apuntes sin
+            // desplazarse. Lo de adentro va fuera del flujo para que unos apuntes largos no estiren la página
+            className="min-w-0 lesson-wide:relative lesson-wide:col-start-2 lesson-wide:row-span-2 lesson-wide:row-start-1 lesson-wide:min-h-[30rem]"
           >
-            <div className="lesson-wide:absolute lesson-wide:inset-0 lesson-wide:flex lesson-wide:flex-col">
-              <Tabs
-                label={desktop ? lane.panelLabel : lane.sectionsLabel}
-                idPrefix={desktop ? 'clase-panel' : 'clase-secciones'}
-                tabs={tabs}
-                active={tab}
-                onChange={setTab}
-                classNames={PANEL_TABS}
-              />
+            <div className="lesson-wide:absolute lesson-wide:inset-0">
+              {/* No pasa del alto de la ventana y acompaña al bajar, así sus pestañas y sus botones quedan a la mano */}
+              <div className="lesson-wide:sticky lesson-wide:top-4 lesson-wide:flex lesson-wide:h-full lesson-wide:max-h-[max(30rem,calc(100dvh-10rem))] lesson-wide:flex-col lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface">
+                <Tabs
+                  label={desktop ? lane.panelLabel : lane.sectionsLabel}
+                  idPrefix={desktop ? 'clase-panel' : 'clase-secciones'}
+                  tabs={tabs}
+                  active={tab}
+                  onChange={setTab}
+                  classNames={PANEL_TABS}
+                />
+              </div>
             </div>
           </aside>
+          {desktop ? (
+            <div
+              className={cn(
+                'col-start-1 row-start-2 grid min-w-0 items-start gap-4',
+                // Sin cuestionario ni materiales el temario ocupa todo el ancho
+                noQuiz && !files ? null : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]',
+              )}
+            >
+              {noQuiz && !files ? null : (
+                <div className="flex min-w-0 flex-col gap-4">
+                  {quiz}
+                  {files}
+                </div>
+              )}
+              {courseAside}
+            </div>
+          ) : null}
         </div>
       </div>
-      {desktop ? (
-        <div className={`mt-7 grid gap-y-5 lesson-wide:items-start ${DESKTOP_COLUMNS}`}>
-          <div className="flex min-w-0 flex-col gap-[1.125rem]">
-            {quiz}
-            {files}
-          </div>
-          {courseAside}
-        </div>
-      ) : null}
     </div>
   );
 }

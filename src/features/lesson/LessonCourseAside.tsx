@@ -1,7 +1,7 @@
-// Repasar tarjetas y el temario, para la clase con acceso (lámina 11 del PPT de vistas, 16 de diciembre de 2026).
-// Arriba el botón azul para ir a repasar, y debajo el temario del curso con cuánto llevas visto del curso completo.
-// En computadora va a la derecha de los cuestionarios, y en el teléfono es la pestaña Temario. La clase siguiente ya
-// no lleva tarjeta aquí, está en su píldora del encabezado
+// El temario de la unidad en su tarjeta, para la clase con acceso. Arriba cuánto llevas visto de la unidad, luego sus
+// clases y al pie Repasar tarjetas, que lleva a Repasar con todos los mazos. El repaso de solo las de esta clase está en
+// su pestaña. En computadora va debajo del video, a la derecha del cuestionario, y en el teléfono es la pestaña Temario
+import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isLessonDone } from '@/engines/lessonCompletion';
@@ -45,22 +45,26 @@ export function LessonCourseAside({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-6', className)}>
-      <Button asChild variant="approve" className="w-full">
-        <Link to={screenPath('review')}>{text.reviewCards}</Link>
+    <aside
+      aria-label={text.syllabus.title}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4',
+        className,
+      )}
+    >
+      <LessonSyllabusPanel
+        courseTitle={courseTitle}
+        syllabus={syllabus}
+        summary={<CourseProgress syllabus={syllabus} />}
+        scroll
+        nextUnit={nextUnit}
+      />
+      <Button asChild variant="tint" size="sm" className="min-h-touch w-full">
+        <Link to={screenPath('review')}>
+          <Layers aria-hidden />
+          {text.reviewCards}
+        </Link>
       </Button>
-      <aside
-        aria-label={text.syllabus.title}
-        className="rounded-xl border border-line bg-surface p-4"
-      >
-        <LessonSyllabusPanel
-          courseTitle={courseTitle}
-          syllabus={syllabus}
-          summary={<CourseProgress syllabus={syllabus} />}
-          scroll
-          nextUnit={nextUnit}
-        />
-      </aside>
-    </div>
+    </aside>
   );
 }

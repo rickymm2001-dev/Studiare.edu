@@ -52,18 +52,17 @@ export function LessonDoubtsPanel({
         <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
       </div>
       {support ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              sendDoubts({ userId, support, lessonId, lessonTitle, now: clock.now() });
-            }}
-          >
-            <WhatsAppIcon aria-hidden className="size-4" />
-            {pending > 0 ? text.sendAll(pending) : text.sendNone}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          className="min-h-touch w-full"
+          onClick={() => {
+            sendDoubts({ userId, support, lessonId, lessonTitle, now: clock.now() });
+          }}
+        >
+          <WhatsAppIcon aria-hidden />
+          {pending > 0 ? text.sendAll(pending) : text.sendNone}
+        </Button>
       ) : supportStatus === 'loading' ? (
         <p role="status" className="m-0 text-sm text-fg-muted">
           {text.supportLoading}
@@ -91,23 +90,21 @@ export function LessonDoubtsPanel({
           <section
             key={group.lessonId}
             aria-label={text.lessonLabel(group.lessonTitle)}
-            className="flex flex-col gap-1.5"
+            className="flex flex-col"
           >
-            <h3 className="m-0 text-xs font-semibold tracking-wide text-primary-ink uppercase">
+            <h3 className="m-0 text-sm font-semibold text-fg">
               {group.lessonId === lessonId ? text.thisLesson : group.lessonTitle}
             </h3>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
               {group.doubts.map((doubt) => (
-                <li
-                  key={doubt.id}
-                  className="flex items-start gap-2 rounded-lg border border-line bg-surface px-3 py-2"
-                >
+                <li key={doubt.id} className="flex items-start gap-2 py-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="m-0 text-sm break-words text-fg">{doubt.text}</p>
                     <div className="flex flex-wrap items-center gap-2 empty:hidden">
                       {doubt.moment && group.lessonId === lessonId ? (
                         <MomentButton
                           moment={doubt.moment}
+                          withIcon
                           canSeek={clock.available}
                           onSeek={(moment) => {
                             clock.seek(moment);

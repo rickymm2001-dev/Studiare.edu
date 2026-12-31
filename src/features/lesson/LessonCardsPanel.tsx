@@ -1,7 +1,9 @@
 // Tarjetas de la clase. Una tarjeta rápida, básica o de hueco, que se guarda en el mazo de la clase con el minuto
-// actual si el reproductor lo informa, la lista de las tarjetas de esta clase con su minuto, Repasar este mazo y
-// Editar todo, que abre el editor de mazo de siempre. Todo sale de los casos de uso de lessonStudy, y las mismas
+// actual si el reproductor lo informa, la lista de las tarjetas de esta clase con su pregunta, su respuesta y su minuto,
+// Editar todo, que abre el editor de mazo de siempre, y al pie Repasar las de esta clase. Una tarjeta que salió de una
+// línea de los apuntes no guarda minuto propio, así que lleva el de su línea. Todo sale de los casos de uso de lessonStudy, y las mismas
 // acciones (lessonStudyActions) servirán a la transcripción después
+import { Layers } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ReadySession } from '../shared/RequireSession';
@@ -12,7 +14,8 @@ import { useLiveData } from '@/data/hooks';
 import { isLive, type Note } from '@/data/schemas/decks';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
 import { lessonStudyIds, type LessonContext } from '@/data/usecases/lessonStudy';
-import type { LessonMoment } from '@/engines/lessonMoments';
+import { maskCloze } from '@/engines/cloze';
+import type { LessonMoment, MomentMap } from '@/engines/lessonMoments';
 import { validateDraft, type DraftError, type NoteDraft } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
@@ -35,10 +38,26 @@ const text = lessonLaneText.cards;
 /** La tarjeta rápida ofrece las dos que se escriben de corrido. La inversa se hace con Editar todo */
 const QUICK_KINDS = ['basic', 'cloze'] as const;
 
+const oneLine = (html: string) => htmlToText(html).replace(/\s+/g, ' ').trim();
+
+/**
+ * Lo que se lee de una tarjeta en la lista. Una de hueco enseña su texto con el hueco cerrado y, abajo, lo que escribió
+ * en Extra
+ */
+function facesOf(note: Note): { front: string; back: string } {
+  return note.kind === 'cloze'
+    ? { front: maskCloze(oneLine(note.text)), back: oneLine(note.extra) }
+    : { front: oneLine(note.front), back: oneLine(note.back) };
+}
+
 /** Primeras palabras de una tarjeta, para nombrar su botón de minuto */
-function previewOf(note: Note): string {
-  const raw = htmlToText(note.kind === 'cloze' ? note.text : note.front).replace(/\s+/g, ' ');
-  return raw.length > 60 ? `${raw.slice(0, 57)}…` : raw;
+const previewOf = (front: string) => (front.length > 60 ? `${front.slice(0, 57)}…` : front);
+
+/** El minuto de la tarjeta, o el de la línea de los apuntes de la que salió */
+function momentOf(note: Note, outlineId: string, moments: MomentMap): LessonMoment | null {
+  if (note.lessonAt) return { part: note.lessonAt.part, seconds: note.lessonAt.seconds };
+  if (note.outlineId !== outlineId || !note.outlineNodeId) return null;
+  return moments[note.outlineNodeId] ?? null;
 }
 
 export const LessonCardsPanel = memo(function LessonCardsPanel({
@@ -69,9 +88,20 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
   const lessonDeck = useLiveData(async () => {
     const ids = lessonStudyIds(await errorOwnerKey(api, userId), context);
     const deck = await repos.decks.get(ids.lessonDeckId);
-    if (!deck) return { deck: null, notes: [] as Note[] };
-    const notes = (await repos.notes.listAllByDeck(deck.id)).filter(isLive);
-    return { deck, notes };
+    if (!deck) return { deck: null, cards: [] };
+    const [notes, outline] = await Promise.all([
+      repos.notes.listAllByDeck(deck.id),
+      repos.outlines.get(ids.outlineId),
+    ]);
+    const cards = notes
+      .filter(isLive)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((note) => ({
+        id: note.id,
+        ...facesOf(note),
+        at: momentOf(note, ids.outlineId, outline?.moments ?? {}),
+      }));
+    return { deck, cards };
   }, [api, repos, userId, context]);
 
   const [draft, setDraft] = useState<NoteDraft>(() => memory?.read() ?? emptyDraft('basic'));
@@ -114,15 +144,14 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
 
   const errorText =
     error === null ? null : error === 'save' ? text.saveFailed : t.decks.editor.errors[error];
-  const notes = [...(lessonDeck?.notes ?? [])].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
+  const cards = lessonDeck?.cards ?? [];
   const deck = lessonDeck?.deck ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-4">
       <form
-        className="flex flex-col gap-3"
+        // Los campos son los del editor de mazos, aquí más bajos para que la lista asome sin desplazarse
+        className="flex flex-col gap-2.5 [&_textarea]:min-h-16"
         aria-labelledby="clase-tarjeta-rapida"
         onSubmit={(event) => {
           event.preventDefault();
@@ -130,7 +159,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
         }}
       >
         <div>
-          <h2 id="clase-tarjeta-rapida" className="text-lg font-bold text-heading">
+          <h2 id="clase-tarjeta-rapida" className="text-base font-bold text-heading">
             {text.quickTitle}
           </h2>
           <p className="text-sm text-fg-muted">{text.quickHint}</p>
@@ -143,8 +172,8 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
             setError(null);
           }}
         />
-        <div className="flex flex-col">
-          <label className="flex min-h-11 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <label className="flex min-h-11 items-center gap-2.5">
             <input
               type="checkbox"
               className="size-5 shrink-0 accent-[var(--color-indicator)]"
@@ -155,10 +184,13 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
                 setWithMoment(event.target.checked);
               }}
             />
-            <span className="font-semibold text-fg">{text.withMoment}</span>
+            <span className="text-sm text-fg">{text.withMoment}</span>
           </label>
+          <Button type="submit" size="sm" disabled={saving} className="min-h-touch">
+            {saving ? text.saving : text.save}
+          </Button>
           {available ? null : (
-            <p id="clase-tarjeta-minuto-ayuda" className="text-sm text-fg-muted">
+            <p id="clase-tarjeta-minuto-ayuda" className="w-full text-sm text-fg-muted">
               {text.withMomentUnavailable}
             </p>
           )}
@@ -168,63 +200,74 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
             {errorText}
           </p>
         ) : null}
-        <p role="status" className="min-h-5 text-sm font-medium text-success">
+        <p role="status" className="text-sm font-medium text-success empty:-mt-2.5">
           {savedAt && error === null ? savedAt : ''}
         </p>
-        <Button type="submit" disabled={saving} className="self-start">
-          {saving ? text.saving : text.save}
-        </Button>
       </form>
 
-      <section aria-labelledby="clase-tarjetas-lista" className="flex flex-col gap-3">
-        <h3 id="clase-tarjetas-lista" className="font-semibold text-fg">
-          {text.listTitle(notes.length)}
-        </h3>
+      <section
+        aria-labelledby="clase-tarjetas-lista"
+        className="flex flex-1 flex-col border-t border-line pt-3"
+      >
+        <div className="flex min-h-touch flex-wrap items-center justify-between gap-x-3">
+          <h3 id="clase-tarjetas-lista" className="text-sm font-semibold text-fg">
+            {text.listTitle(cards.length)}
+          </h3>
+          {deck && cards.length > 0 ? (
+            <Button
+              variant="link"
+              size="sm"
+              className="min-h-touch px-1"
+              onClick={() => {
+                setEditing(true);
+              }}
+            >
+              {text.editAll}
+            </Button>
+          ) : null}
+        </div>
         {lessonDeck === undefined ? <LoadingState label={text.loading} /> : null}
-        {lessonDeck !== undefined && notes.length === 0 ? (
+        {lessonDeck !== undefined && cards.length === 0 ? (
           <p className="text-sm text-fg-muted">{text.empty}</p>
         ) : null}
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {notes.map((note) => {
-            const preview = previewOf(note);
-            const at = note.lessonAt;
-            return (
-              <li
-                key={note.id}
-                className="flex items-start justify-between gap-3 rounded-md border border-line p-2"
-              >
-                <span className="min-w-0 flex-1 text-sm break-words">{preview}</span>
-                {at ? (
+        {cards.length > 0 ? (
+          <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+            {cards.map((card) => (
+              <li key={card.id} className="flex items-start justify-between gap-3 py-3 first:pt-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+                  <p className="line-clamp-3 font-semibold wrap-anywhere text-fg">{card.front}</p>
+                  {card.back ? (
+                    <p className="line-clamp-3 wrap-anywhere text-fg-muted">{card.back}</p>
+                  ) : null}
+                </div>
+                {card.at ? (
                   <MomentButton
-                    moment={{ part: at.part, seconds: at.seconds }}
+                    moment={card.at}
                     canSeek={available}
                     onSeek={seek}
-                    spokenSuffix={preview}
+                    spokenSuffix={previewOf(card.front)}
+                    withIcon
+                    className="shrink-0"
                   />
                 ) : null}
               </li>
-            );
-          })}
-        </ul>
-        {deck && notes.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
+            ))}
+          </ul>
+        ) : null}
+        {deck && cards.length > 0 ? (
+          // En computadora queda al pie del panel aunque la lista sea larga. En el teléfono va al final de la lista
+          <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:bg-surface lesson-wide:bottom-0 lesson-wide:-mb-3 lesson-wide:pb-3">
             <Button
-              variant="secondary"
+              variant="tint"
+              className="w-full"
               onClick={() => {
                 void navigate(screenPath('review'), {
                   state: reviewPresetState({ mode: 'today', unitId: deck.id }),
                 });
               }}
             >
+              <Layers aria-hidden />
               {text.review}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setEditing(true);
-              }}
-            >
-              {text.editAll}
             </Button>
           </div>
         ) : null}
