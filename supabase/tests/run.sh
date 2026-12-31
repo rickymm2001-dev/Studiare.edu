@@ -47,6 +47,10 @@ psql_run -f "$here/ai_proxy_v2_test.sql"
 psql_run -f "$here/ai_jobs_test.sql"
 psql_run -f "$here/ai_gate_test.sql"
 psql_run -f "$here/calibration_test.sql"
+# Deshacer un repaso y el estado de un mazo (20270215000006_review_events_v2.sql). Que los eventos nuevos entren con versión
+# 2, que deshacer solo agregue y que la calibración no cuente lo deshecho. Va después de calibration_test.sql, que deja la
+# calibración sin corridas en curso. Prefijo d6 y se deshace entera
+psql_run -f "$here/review_events_v2_test.sql"
 psql_run -f "$here/model_reads_test.sql"
 # B15. Los recordatorios, la analítica y la programación con Cron. Van al final de la lista de pruebas porque
 # apartan lo que otras dejaron en las colas de correos y de eventos
@@ -329,6 +333,28 @@ psql_run -f "$here/instructor_panel_closing_test.sql"
 psql_run -f "$here/instructor_payouts_test.sql"
 # Arreglos de la auditoría del 28 de diciembre de 2026, topes de profiles y nombres reservados. Prefijo af, se deshace entera
 psql_run -f "$here/audit_fixes_test.sql"
+# El Calendario con título, hora, color y pendientes (20270215000001_calendar_dates.sql). Que la página anterior siga igual,
+# que el instructor solo vea exámenes y de quién, y que aplicarla con fechas guardadas no las cambie. Va antes de
+# access_devices_test.sql, que prende la regla del dispositivo. Prefijo 7e y se deshace entera
+psql_run -f "$here/calendar_dates_test.sql"
+# Actividad por semana del instructor (20270215000002_instructor_activity.sql). Alumnos distintos y compras por semana en la
+# hora de México, el estado calibrando, quién la puede leer y que leer no escriba. Va antes de access_devices_test.sql.
+# Prefijo wa y se deshace entera
+psql_run -f "$here/instructor_activity_test.sql"
+# Clases sin video en el editor de curso (20270215000003_instructor_subject_video.sql). has_video por clase, que lo demás
+# del árbol no cambie y que no salga ningún id ni ruta. Va antes de access_devices_test.sql. Prefijo hv y se deshace entera
+psql_run -f "$here/instructor_subject_video_test.sql"
+# La gráfica de ventas con más puntos (20270215000004_sales_series_detail.sql). En qué periodos se parte cada rango, las
+# ventas y los alumnos, y que el dinero sea el mismo que en admin_sales_series. Va antes de access_devices_test.sql.
+# Prefijo c9 y se deshace entera
+psql_run -f "$here/sales_series_detail_test.sql"
+# Personas con el estado de cada cuenta (20270215000005_people_directory_state.sql). El estado, los cursos por su nombre, los
+# filtros combinados y quién puede leerla. Va antes de access_devices_test.sql. Prefijo pe5 y se deshace entera
+psql_run -f "$here/people_directory_state_test.sql"
+# Plazo de respuesta de 6 horas por omisión (20270215000007_support_reply_default.sql). El curso sin plazo guardado, lo que
+# alguien ya escribió, que se conserva, los topes y los permisos. Va antes de access_devices_test.sql. Prefijo sr y se
+# deshace entera
+psql_run -f "$here/support_reply_default_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"

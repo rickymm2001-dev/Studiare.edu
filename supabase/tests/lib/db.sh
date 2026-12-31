@@ -249,6 +249,11 @@ pg_migrate() {
   # docs/DESPLIEGUE.md). Van por su número, menos 20270203000005, que va después de 20270206000001. Van después de los
   # archivos manuales porque ejecutar-en-sql-editor.sql trae report_client_error en su versión anterior y la regresaría.
   # scripts/deploy/coverage.test.ts revisa que esta lista y la de a2 sean iguales
+  # Tres de las 20270215 tienen que ir después de lo que ya se repitió arriba. 20270215000001_calendar_dates después de
+  # 20270205000001, que regresa my_student_dates, save_student_date y student_dates_shown a su versión anterior.
+  # 20270215000003_instructor_subject_video después de 20261224000001 y 20270118000003, que regresan instr_get_subject sin
+  # has_video. 20270215000006_review_events_v2 después de 20261028000002, que regresa calibration_activity a la versión que
+  # cuenta los repasos deshechos
   for name in \
     20270201000001_replace_pending_checkout \
     20270202000001_video_swap_when_ready \
@@ -274,7 +279,14 @@ pg_migrate() {
     20270211000001_alumni_reviews_noe \
     20270212000001_alumni_research_form \
     20270213000001_payment_wallet \
-    20270214000001_audit_fixes; do
+    20270214000001_audit_fixes \
+    20270215000001_calendar_dates \
+    20270215000002_instructor_activity \
+    20270215000003_instructor_subject_video \
+    20270215000004_sales_series_detail \
+    20270215000005_people_directory_state \
+    20270215000006_review_events_v2 \
+    20270215000007_support_reply_default; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba
