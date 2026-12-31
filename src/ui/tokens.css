@@ -37,7 +37,9 @@
   --enarm-primary-soft: #e6f3fc;
   /* El tinte al pasar el puntero, para el botón en tinte */
   --enarm-primary-soft-hover: #d3e9f9;
-  --enarm-focus: #0f96e3;
+  /* El anillo del teclado. Un cielo apenas más hondo que el indicador, porque también se dibuja sobre los pasteles, sobre
+     muted, sobre el menú azul y sobre la pizarra, y en todos pasa 3 a 1 */
+  --enarm-focus: #0e90da;
   /* Indicadores que no son texto ni botón. El borde o el anillo de lo elegido, las barras y el
      relleno de las gráficas. Azul cielo, 3.2 a 1 sobre blanco. Solo va como relleno con texto blanco
      en negritas de 19 px o más, como en la portada */
@@ -148,7 +150,7 @@
   --enarm-tone-2: #0a68a6;
   --enarm-tone-2-soft: #dcecf7;
   --enarm-tone-2-ink: #075181;
-  --enarm-tone-3: #0f96e3;
+  --enarm-tone-3: #0e90da;
   --enarm-tone-3-soft: #e6f3fc;
   --enarm-tone-3-ink: #0b5f8f;
   --enarm-tone-4: #1f8aa8;
@@ -196,7 +198,7 @@
     --enarm-surface: #171d24;
     --enarm-muted: #202831;
     --enarm-line: #2d3741;
-    --enarm-line-strong: #66747f;
+    --enarm-line-strong: #6f7d88;
     --enarm-fg: #e8edf1;
     --enarm-fg-muted: #a3aeb8;
     --enarm-heading: #c9d6ea;
@@ -275,7 +277,7 @@
     --enarm-menu-fg: #d5e2f3;
     --enarm-menu-label: #a9c1e2;
     --enarm-menu-hover: #192f51;
-    --enarm-menu-active: #1a4f9c;
+    --enarm-menu-active: #2a6cc4;
     --enarm-menu-active-fg: #ffffff;
     --enarm-menu-line: #24395a;
     --enarm-menu-badge: #6ec1f7;
@@ -314,7 +316,7 @@
   --enarm-surface: #171d24;
   --enarm-muted: #202831;
   --enarm-line: #2d3741;
-  --enarm-line-strong: #66747f;
+  --enarm-line-strong: #6f7d88;
   --enarm-fg: #e8edf1;
   --enarm-fg-muted: #a3aeb8;
   --enarm-heading: #c9d6ea;
@@ -393,7 +395,7 @@
   --enarm-menu-fg: #d5e2f3;
   --enarm-menu-label: #a9c1e2;
   --enarm-menu-hover: #192f51;
-  --enarm-menu-active: #1a4f9c;
+  --enarm-menu-active: #2a6cc4;
   --enarm-menu-active-fg: #ffffff;
   --enarm-menu-line: #24395a;
   --enarm-menu-badge: #6ec1f7;

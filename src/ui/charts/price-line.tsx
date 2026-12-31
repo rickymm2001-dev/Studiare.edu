@@ -164,12 +164,15 @@ export function PriceLine({
             )}
             {single ? null : (
               <>
-                {/* Un solo tono muy claro bajo la línea, sin degradado */}
-                <path
-                  d={`${line}V${coord(y1)}H${coord(x0)}Z`}
-                  fillOpacity={0.1}
-                  className="fill-series-1"
-                />
+                {/* Un solo tono muy claro bajo la línea, sin degradado. Solo si el eje parte de cero, porque un área
+                    recortada hace ver el cambio más grande de lo que es */}
+                {low === 0 ? (
+                  <path
+                    d={`${line}V${coord(y1)}H${coord(x0)}Z`}
+                    fillOpacity={0.1}
+                    className="fill-series-1"
+                  />
+                ) : null}
                 <path
                   d={line}
                   fill="none"
@@ -196,13 +199,14 @@ export function PriceLine({
         )}
       </div>
 
-      <fieldset className="m-0 flex min-w-0 gap-0.5 rounded-full border-0 bg-muted p-1">
+      {/* En el teléfono los ocho no caben a 44 px, así que la fila se recorre de lado */}
+      <fieldset className="m-0 flex min-w-0 gap-0.5 overflow-x-auto rounded-full border-0 bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <legend className="sr-only">{uiText.chart.ranges}</legend>
         {ranges.map((item) => (
           <label
             key={item}
             className={cn(
-              'press relative grid min-h-10 min-w-0 flex-1 cursor-pointer place-items-center rounded-full border border-transparent text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus',
+              'press relative grid min-h-touch min-w-touch flex-1 cursor-pointer place-items-center rounded-full border border-transparent text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus sm:min-h-10 sm:min-w-0',
               item === range
                 ? 'border-line-strong bg-surface text-heading'
                 : 'text-fg-muted hover:text-fg',
@@ -216,7 +220,7 @@ export function PriceLine({
               onChange={() => {
                 onRange(item);
               }}
-              aria-label={uiText.chart.rangeNames[item]}
+              aria-label={`${item}, ${uiText.chart.rangeNames[item]}`}
               className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
             />
             <span aria-hidden>{item}</span>

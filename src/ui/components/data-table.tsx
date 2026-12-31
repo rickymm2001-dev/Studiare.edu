@@ -159,7 +159,13 @@ export function DataTable<T>({
           </table>
         </div>
       ) : (
-        <ResultCards caption={caption} rows={rows} rowKey={rowKey} columns={shown} />
+        <ResultCards
+          caption={caption}
+          rows={rows}
+          rowKey={rowKey}
+          columns={shown}
+          selected={selected}
+        />
       )}
       {footer ? (
         <div

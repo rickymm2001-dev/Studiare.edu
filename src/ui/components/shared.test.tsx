@@ -172,8 +172,13 @@ describe('DataTable', () => {
 
   it('en el teléfono van tarjetas, y sin renglones lo dice', () => {
     stubViewport('narrow');
-    const { rerender } = render(<DataTable {...base} onOpen={vi.fn()} />);
+    const { rerender } = render(<DataTable {...base} onOpen={vi.fn()} selected="b" />);
     expect(screen.queryByRole('table')).toBeNull();
+    // La que está abierta se marca igual que en la tabla
+    const [ana, beto] = screen.getAllByRole('listitem');
+    expect(ana).not.toHaveAttribute('aria-current');
+    expect(beto).toHaveAttribute('aria-current', 'true');
+    expect(beto).toHaveClass('border-indicator', 'bg-primary-soft');
     expect(screen.getByRole('list', { name: 'Personas' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ana' })).toBeVisible();
     rerender(<DataTable {...base} rows={[]} />);
@@ -272,6 +277,18 @@ describe('FileChooser con zona para soltar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('no se agregaron');
     drop([png]);
     expect(onChooseMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('donde cabe uno, soltar varios no mete ninguno y lo dice', () => {
+    const onChoose = vi.fn();
+    render(<FileChooser {...base} onChoose={onChoose} dropText="Arrastra aquí tu PDF" />);
+    drop([pdf, file('otra.pdf', 'application/pdf')]);
+    drop([pdf, png]);
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Suelta un solo archivo');
+    drop([pdf]);
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('deshabilitado no recibe nada, pero tampoco deja que el navegador abra el archivo', () => {

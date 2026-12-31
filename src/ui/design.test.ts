@@ -183,6 +183,8 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-streak-ink', '--enarm-streak-soft'],
       ['--enarm-streak-ink', '--enarm-surface'],
       ['--enarm-danger-fg', '--enarm-danger'],
+      // Eliminar, resaltado en un menú
+      ['--enarm-danger', '--enarm-danger-soft'],
       ['--enarm-demo-fg', '--enarm-demo'],
       ['--enarm-sim-fg', '--enarm-sim'],
       // Títulos en marino, barra pizarra y tintes de las tarjetas (D-150)
@@ -250,8 +252,22 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
       ['--enarm-line-strong', '--enarm-canvas'],
       ['--enarm-indicator', '--enarm-canvas'],
       ['--enarm-focus', '--enarm-canvas'],
+      // El anillo del teclado sobre todo lo que lleva controles encima, claro u oscuro
+      ['--enarm-focus', '--enarm-surface'],
+      ['--enarm-focus', '--enarm-primary-soft'],
+      ['--enarm-focus', '--enarm-muted'],
+      ['--enarm-focus', '--enarm-menu'],
+      ['--enarm-focus', '--enarm-menu-hover'],
+      ['--enarm-focus', '--enarm-slate'],
+      // Un campo o un interruptor apagado dentro de una tarjeta suave
+      ['--enarm-line-strong', '--enarm-primary-soft'],
+      // La sección abierta del menú se distingue por su relleno
+      ['--enarm-menu-active', '--enarm-menu'],
       ['--enarm-menu-badge', '--enarm-menu'],
-      ...tones.map((n): [string, string] => [`--enarm-tone-${n}`, '--enarm-surface']),
+      ...tones.flatMap((n): [string, string][] => [
+        [`--enarm-tone-${n}`, '--enarm-surface'],
+        [`--enarm-tone-${n}`, `--enarm-tone-${n}-soft`],
+      ]),
       ...['1', '2', '3'].map((n): [string, string] => [`--enarm-series-${n}`, '--enarm-surface']),
       ...branches.map((b): [string, string] => [`--enarm-${b}`, '--enarm-surface']),
     ];

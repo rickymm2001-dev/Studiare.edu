@@ -8,8 +8,11 @@ import { cn } from '@/ui/cn';
 
 const surface =
   'animate-menu z-50 border border-line bg-surface text-fg shadow-raised outline-none';
+// La opción donde va el teclado lleva fondo y además el anillo de foco por dentro, porque el pastel solo casi no se
+// distingue del blanco
 const itemClass =
-  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-muted sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0';
+  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0';
+const highlight = 'data-highlighted:bg-primary-soft data-highlighted:text-heading';
 
 type Side = 'top' | 'right' | 'bottom' | 'left';
 type Align = 'start' | 'center' | 'end';
@@ -61,7 +64,13 @@ export function MenuItem({
 }) {
   return (
     <DropdownMenu.Item
-      className={cn(itemClass, danger ? 'text-danger' : '[&_svg]:text-fg-muted', className)}
+      className={cn(
+        itemClass,
+        danger
+          ? 'text-danger data-highlighted:bg-danger-soft'
+          : [highlight, '[&_svg]:text-fg-muted'],
+        className,
+      )}
       {...props}
     />
   );
@@ -77,6 +86,7 @@ export function MenuCheckItem({
     <DropdownMenu.CheckboxItem
       className={cn(
         itemClass,
+        highlight,
         'justify-between data-[state=checked]:font-semibold data-[state=checked]:text-heading',
         className,
       )}

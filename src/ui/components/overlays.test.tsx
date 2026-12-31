@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -6,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog, Dialog } from './dialog';
 import { Bubble, Menu, MenuCheckItem, MenuItem, MenuSeparator } from './menu';
 import { Toaster } from './toast';
-import { dismissToast, showToast, TOAST_MS, useToasts } from './toastStore';
+import { dismissToast, showToast, TOAST_EXIT_MS, TOAST_MS, useToasts } from './toastStore';
 
 beforeAll(() => {
   // Radix lo pide para colocar lo que flota y jsdom no lo trae
@@ -226,7 +228,10 @@ describe('avisos breves', () => {
       showToast({ text: 'Cambios guardados' });
     });
     await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
-    expect(useToasts.getState().toasts).toHaveLength(0);
+    expect(screen.queryByText('Cambios guardados')).toBeNull();
+    await waitFor(() => {
+      expect(useToasts.getState().toasts).toHaveLength(0);
+    });
   });
 
   it('con acción dura 10 segundos y se detiene con el foco encima', () => {
@@ -256,13 +261,30 @@ describe('avisos breves', () => {
   });
 
   it('guarda hasta tres y se puede quitar uno por su id', () => {
+    vi.useFakeTimers();
+    const texts = () => useToasts.getState().toasts.map((toast) => toast.text);
     const ids = ['uno', 'dos', 'tres', 'cuatro'].map((text) => showToast({ text }));
+    vi.advanceTimersByTime(TOAST_EXIT_MS);
+    expect(texts()).toEqual(['dos', 'tres', 'cuatro']);
+    dismissToast(ids[2] ?? -1);
+    vi.advanceTimersByTime(TOAST_EXIT_MS);
+    expect(texts()).toEqual(['dos', 'cuatro']);
+  });
+
+  it('el que se cierra sigue en la lista mientras se desvanece, y uno nuevo no saca a otro por él', () => {
+    vi.useFakeTimers();
+    const [first = -1] = ['uno', 'dos', 'tres'].map((text) => showToast({ text }));
+    dismissToast(first);
+    expect(useToasts.getState().toasts[0]).toMatchObject({ text: 'uno', closing: true });
+    showToast({ text: 'cuatro' });
+    vi.advanceTimersByTime(TOAST_EXIT_MS);
     expect(useToasts.getState().toasts.map((toast) => toast.text)).toEqual([
       'dos',
       'tres',
       'cuatro',
     ]);
-    dismissToast(ids[2] ?? -1);
-    expect(useToasts.getState().toasts.map((toast) => toast.text)).toEqual(['dos', 'cuatro']);
+    // La espera alcanza para la animación de salida
+    const css = readFileSync(join(process.cwd(), 'src/ui/tokens.css'), 'utf8');
+    expect(TOAST_EXIT_MS).toBeGreaterThan(Number(/--enarm-t-press:\s*(\d+)ms/.exec(css)?.[1]));
   });
 });

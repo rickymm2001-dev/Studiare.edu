@@ -104,12 +104,12 @@ describe('PriceLine', () => {
     render(<PriceLine {...props} onRange={onRange} points={[point(1, 10), point(2, 15)]} />);
     const group = screen.getByRole('group', { name: 'Periodo de la gráfica' });
     expect(within(group).getAllByRole('radio')).toHaveLength(8);
-    const current = within(group).getByRole('radio', { name: 'Último mes' });
+    const current = within(group).getByRole('radio', { name: '1M, último mes' });
     expect(current).toBeChecked();
     current.focus();
     await user.keyboard('{ArrowRight}');
     expect(onRange).toHaveBeenCalledWith('6M');
-    await user.click(within(group).getByRole('radio', { name: 'Desde el 1 de enero' }));
+    await user.click(within(group).getByRole('radio', { name: 'YTD, desde el 1 de enero' }));
     expect(onRange).toHaveBeenLastCalledWith('YTD');
   });
 
@@ -133,6 +133,15 @@ describe('PriceLine', () => {
   it('desde cero no inventa un porcentaje', () => {
     render(<PriceLine {...props} baseline={0} points={[point(1, 10), point(2, 15)]} />);
     expect(screen.getByText('Subió $15 en el periodo')).toBeInTheDocument();
+  });
+
+  it('el área bajo la línea solo se rellena si el eje parte de cero', () => {
+    const { rerender } = render(<PriceLine {...props} points={[point(1, 0), point(2, 15)]} />);
+    const paths = () =>
+      screen.getByRole('img', { name: 'Ventas acumuladas' }).querySelectorAll('path');
+    expect(paths()).toHaveLength(2);
+    rerender(<PriceLine {...props} points={[point(1, 102), point(2, 148)]} />);
+    expect(paths()).toHaveLength(1);
   });
 
   it('con un dato pinta un punto sin línea, y sin datos lo dice', () => {

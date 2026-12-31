@@ -15,6 +15,7 @@ export function Toaster() {
       {toasts.map((toast) => (
         <RadixToast.Root
           key={toast.id}
+          open={!toast.closing}
           duration={toast.action ? TOAST_MS.withAction : TOAST_MS.plain}
           onOpenChange={(open) => {
             if (!open) dismissToast(toast.id);
@@ -33,7 +34,7 @@ export function Toaster() {
           ) : null}
           <RadixToast.Close
             aria-label={text.close}
-            className="press grid size-9 shrink-0 place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg"
+            className="press grid size-touch shrink-0 place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg sm:size-9"
           >
             <X aria-hidden className="size-4" />
           </RadixToast.Close>

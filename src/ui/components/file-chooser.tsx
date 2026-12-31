@@ -63,9 +63,15 @@ export function FileChooser({
     if (disabled) return;
     const files = [...event.dataTransfer.files];
     const good = files.filter((file) => matchesAccept(file, accept));
-    setRejected(good.length < files.length || (!onChooseMany && good.length > 1));
-    if (good.length === 0) return;
-    void (onChooseMany ? onChooseMany(good) : onChoose?.(good[0]));
+    if (!onChooseMany) {
+      // Donde cabe uno, soltar varios no escoge por el alumno. No entra ninguno y se le dice
+      const one = files.length === 1 ? good[0] : undefined;
+      setRejected(!one);
+      if (one) void onChoose?.(one);
+      return;
+    }
+    setRejected(good.length < files.length);
+    if (good.length > 0) void onChooseMany(good);
   };
 
   return (

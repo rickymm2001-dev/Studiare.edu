@@ -110,37 +110,58 @@ export function ResultTable<T>({
 }
 
 /** Los mismos renglones en tarjetas, para el teléfono. También los usa DataTable */
-export function ResultCards<T>({ caption, rows, rowKey, columns, detail }: ResultTableProps<T>) {
+export function ResultCards<T>({
+  caption,
+  rows,
+  rowKey,
+  columns,
+  detail,
+  selected,
+}: ResultTableProps<T> & {
+  /** La llave del renglón que está abierto, que se marca igual que en la tabla */
+  selected?: string | null | undefined;
+}) {
   const title = columns.find((column) => column.title);
   const actions = columns.filter((column) => column.actions);
   const pairs = columns.filter((column) => column !== title && !column.actions);
   return (
     <ul aria-label={caption} className="m-0 flex list-none flex-col gap-3 p-0">
-      {rows.map((row, index) => (
-        <li
-          key={rowKey(row, index)}
-          className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 text-sm"
-        >
-          {title ? <div className="font-semibold text-fg">{title.cell(row)}</div> : null}
-          <dl className="m-0 flex flex-col gap-1">
-            {pairs.map((column) => (
-              <div key={column.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3">
-                <dt className="text-fg-muted">{column.header}</dt>
-                <dd className={cn('m-0 break-words', column.className)}>{column.cell(row)}</dd>
-              </div>
-            ))}
-          </dl>
-          {actions.map((column) => {
-            const content = column.cell(row);
-            return content === null || content === false || content === '' ? null : (
-              <div key={column.id} className="flex flex-wrap gap-2">
-                {content}
-              </div>
-            );
-          })}
-          {detail?.(row) ?? null}
-        </li>
-      ))}
+      {rows.map((row, index) => {
+        const key = rowKey(row, index);
+        const current = selected === key;
+        return (
+          <li
+            key={key}
+            aria-current={current ? 'true' : undefined}
+            className={cn(
+              'flex flex-col gap-2 rounded-lg border p-3 text-sm',
+              current ? 'border-indicator bg-primary-soft' : 'border-line bg-surface',
+            )}
+          >
+            {title ? <div className="font-semibold text-fg">{title.cell(row)}</div> : null}
+            <dl className="m-0 flex flex-col gap-1">
+              {pairs.map((column) => (
+                <div
+                  key={column.id}
+                  className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3"
+                >
+                  <dt className="text-fg-muted">{column.header}</dt>
+                  <dd className={cn('m-0 break-words', column.className)}>{column.cell(row)}</dd>
+                </div>
+              ))}
+            </dl>
+            {actions.map((column) => {
+              const content = column.cell(row);
+              return content === null || content === false || content === '' ? null : (
+                <div key={column.id} className="flex flex-wrap gap-2">
+                  {content}
+                </div>
+              );
+            })}
+            {detail?.(row) ?? null}
+          </li>
+        );
+      })}
     </ul>
   );
 }

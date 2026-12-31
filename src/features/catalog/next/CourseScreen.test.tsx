@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Ficha nueva de un curso (la materia completa), con cargadores inyectados y sin red. El carrito es el de este
 // dispositivo, así que cada prueba lo deja vacío
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -877,9 +877,12 @@ describe('Ficha nueva de un curso, lo que lee un buscador', () => {
   it('cada curso pone su título, su descripción y su dirección canónica, y los quita al salir', async () => {
     const view = open();
     await ready();
-    expect(document.title).toBe(t.app.documentTitle('Biología de prueba'));
-    expect(description()).toBe('Descripción del curso de prueba.');
-    expect(canonical()).toBe(`${window.location.origin}/cursos/biologia-de-prueba`);
+    // El título de la página se pinta antes de que corra el efecto que escribe en el head
+    await waitFor(() => {
+      expect(document.title).toBe(t.app.documentTitle('Biología de prueba'));
+      expect(description()).toBe('Descripción del curso de prueba.');
+      expect(canonical()).toBe(`${window.location.origin}/cursos/biologia-de-prueba`);
+    });
     view.unmount();
     expect(description()).toBeNull();
     expect(canonical()).toBeNull();
@@ -888,14 +891,16 @@ describe('Ficha nueva de un curso, lo que lee un buscador', () => {
   it('un curso sin descripción propia arma una con su nombre y sus conteos', async () => {
     open({}, '/cursos/quimica-de-prueba');
     await screen.findByRole('heading', { level: 1, name: 'Química de prueba' });
-    expect(description()).toBe(
-      text.seo.description(
-        'Química de prueba',
-        courseCatalogLaneText.card.units(1),
-        courseCatalogLaneText.card.lessons(1),
-      ),
-    );
-    expect(canonical()).toBe(`${window.location.origin}/cursos/quimica-de-prueba`);
+    await waitFor(() => {
+      expect(description()).toBe(
+        text.seo.description(
+          'Química de prueba',
+          courseCatalogLaneText.card.units(1),
+          courseCatalogLaneText.card.lessons(1),
+        ),
+      );
+      expect(canonical()).toBe(`${window.location.origin}/cursos/quimica-de-prueba`);
+    });
   });
 
   it('un curso que no existe no deja descripción ni dirección canónica', async () => {

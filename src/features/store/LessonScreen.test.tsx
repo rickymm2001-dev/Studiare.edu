@@ -944,7 +944,8 @@ describe('Pestañas de la clase', () => {
   });
 
   it('la clase de muestra, sin acceso, no lleva la pestaña de Materiales', async () => {
-    renderLesson(IDS.lesson1);
+    // Mientras los cuestionarios cargan su pestaña está, y así no depende de qué tan rápido lleguen
+    renderLesson(IDS.lesson1, { loadQuizzes: () => new Promise(() => undefined) });
     await screen.findByTestId('player');
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Apuntes',
@@ -953,6 +954,19 @@ describe('Pestañas de la clase', () => {
       'Cuestionario',
       'Temario',
     ]);
+  });
+
+  it('si la clase no tiene cuestionarios, su pestaña se va al terminar de cargar', async () => {
+    renderLesson(IDS.lesson1);
+    await screen.findByTestId('player');
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+        'Apuntes',
+        'Tarjetas',
+        'Mis dudas',
+        'Temario',
+      ]);
+    });
   });
 
   it('el reproductor sigue montado al cambiar de pestaña', async () => {
