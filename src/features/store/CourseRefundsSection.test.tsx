@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 // Devoluciones en Mis cursos. El botón solo sale cuando el servidor dice que se puede, con confirmación y motivo
-import { cleanup, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render as renderBare,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -144,9 +151,10 @@ describe('Devoluciones, con el formulario abierto', () => {
   it('sigue visible la fecha límite y el enlace a la política', async () => {
     render(<CourseRefundsSection loadRefunds={loaded([row()])} />);
     fireEvent.click(await screen.findByRole('button', { name: text.askFor('Mediastino') }));
-    expect(screen.getByText(/Puedes pedir la devolución hasta el/)).toBeInTheDocument();
+    const drawer = screen.getByRole('dialog', { name: text.ask });
+    expect(within(drawer).getByText(/Puedes pedir la devolución hasta el/)).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: commerceLaneText.purchase.refundLink }),
+      within(drawer).getByRole('link', { name: commerceLaneText.purchase.refundLink }),
     ).toHaveAttribute('href', '/devoluciones');
   });
 });

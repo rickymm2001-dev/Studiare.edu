@@ -937,7 +937,7 @@ describe('cursos que no se pueden cobrar', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
   });
 
-  it('la caja Tu carrito solo trae lo que se cobra, así suma lo mismo que el total', async () => {
+  it('la cuenta solo suma lo que se cobra y no repite la lista', async () => {
     fill(A, B);
     const offer = (productId: string, priceMxn: number) => ({
       productId,
@@ -984,14 +984,11 @@ describe('cursos que no se pueden cobrar', () => {
     });
     expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
     const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
-    const row = await waitFor(() => {
-      const found = summary.querySelector('[data-cart-row="s1:unit"]');
-      if (!found) throw new Error('sin renglón');
-      return found;
-    });
-    expect(row).toHaveTextContent(price(60));
+    expect((await within(summary).findAllByText(price(60))).length).toBeGreaterThan(0);
     expect(within(summary).queryByText(price(160))).toBeNull();
-    expect(summary.querySelectorAll('[data-cart-row]')).toHaveLength(1);
+    expect(within(summary).queryByText('Fisiología renal')).toBeNull();
+    // Cada renglón de la lista dice qué es y de qué curso
+    expect(await screen.findAllByText(copy.screen.about.unit('Materia'))).toHaveLength(2);
   });
 
   it('junto al botón de pagar dice en qué cuenta queda el acceso', async () => {
@@ -1166,7 +1163,10 @@ describe('cuánto se ahorra', () => {
     // Todo va en una sola tarjeta, con el nombre de la forma de pago de la lámina 8
     expect(within(summary).getByText(t.lanes.cart.pay.refundNote)).toBeVisible();
     expect(within(summary).getByRole('heading', { name: detail.title })).toBeVisible();
-    expect(within(summary).getByText(detail.includesTitle)).toBeVisible();
+    // Lo que incluye va en su propia tarjeta, fuera de la cuenta
+    const includes = screen.getByRole('region', { name: copy.screen.includesTitle });
+    expect(includes).toBeVisible();
+    expect(summary).not.toContainElement(includes);
     expect(within(summary).getByText(detail.taxes)).toBeVisible();
     // El total sigue siendo el del servidor
     expect(within(summary).getAllByText(price(400)).length).toBeGreaterThan(0);

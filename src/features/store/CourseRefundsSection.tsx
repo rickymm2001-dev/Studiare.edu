@@ -1,6 +1,7 @@
-// Devoluciones en Mis cursos (B2). Muestra "Pedir devolución" solo en las compras que el servidor dice que se
-// pueden devolver, con confirmación y motivo, y el estado de cada solicitud. Aquí no hay plazos ni porcentajes,
-// llegan resueltos de la base
+// Devoluciones, al pie de Mis compras (B2). Muestra "Pedir devolución" solo en las compras que el servidor dice que se
+// pueden devolver, y el estado de cada solicitud. La confirmación y el motivo van en un cajón (RefundDrawer), que también
+// abre la lista de compras. Aquí no hay plazos ni porcentajes, llegan resueltos de la base
+import { Undo2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
@@ -9,8 +10,8 @@ import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
 import { TextAreaField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadFailed } from './parts';
 import {
   defaultLoadRefunds,
@@ -68,14 +69,19 @@ function RefundForm({
   return (
     <form
       aria-label={text.confirmTitle}
-      className="flex flex-col gap-3 rounded-md border border-line p-3"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void send();
       }}
     >
-      <p className="font-semibold text-fg">{text.confirmTitle}</p>
-      <p className="text-sm text-fg-muted">
+      <h3 className="m-0 text-lg font-bold text-fg">{text.confirmTitle}</h3>
+      {refund.deadlineOn ? (
+        <p className="m-0 text-sm font-semibold text-fg">
+          {text.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
+        </p>
+      ) : null}
+      <p className="m-0 text-sm text-fg-muted">
         {refund.chargedMxn === 0 ? text.confirmBodyCredits : text.confirmBody}
       </p>
       <TextAreaField
@@ -88,6 +94,12 @@ function RefundForm({
         maxLength={1000}
         error={failure}
       />
+      <Link
+        to={LEGAL_REFUNDS_PATH}
+        className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-4"
+      >
+        {commerceLaneText.purchase.refundLink}
+      </Link>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>
           {busy ? text.sending : text.send}
@@ -97,6 +109,34 @@ function RefundForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** El cajón donde se pide la devolución de una compra. refund en null lo cierra */
+export function RefundDrawer({
+  refund,
+  request,
+  onDone,
+  onClose,
+}: {
+  refund: MyCourseRefund | null;
+  request: RequestRefund;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <SideDrawer
+      open={refund !== null}
+      onClose={onClose}
+      title={text.ask}
+      hint={refund ? (refund.title ?? text.untitled) : null}
+      icon={Undo2}
+      closeLabel={text.close}
+    >
+      {refund ? (
+        <RefundForm refund={refund} request={request} onCancel={onClose} onDone={onDone} />
+      ) : null}
+    </SideDrawer>
   );
 }
 
@@ -114,74 +154,58 @@ function RefundRow({
   const title = refund.title ?? text.untitled;
   const blocked = refund.reason ? text.blocked[refund.reason] : null;
   return (
-    <li>
-      <Card lift={false} className="flex flex-col gap-2 p-4">
-        <p className="font-semibold text-fg">{title}</p>
-        <p className="text-sm text-fg-muted">{text.purchasedOn(longDate(refund.paidAt))}</p>
-        {refund.requestStatus ? (
-          <div className="flex flex-col gap-1">
-            <Badge
-              variant={refund.requestStatus === 'rejected' ? 'danger' : 'neutral'}
-              className="self-start"
-            >
-              {text.status[refund.requestStatus]}
-            </Badge>
-            {refund.requestStatus === 'rejected' && refund.resolutionNote ? (
-              <p className="text-sm text-fg-muted">{text.rejectedWhy(refund.resolutionNote)}</p>
-            ) : null}
-          </div>
+    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:px-5">
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="m-0 font-semibold wrap-anywhere text-fg">{title}</p>
+        <p className="m-0 text-sm text-fg-muted">{text.purchasedOn(longDate(refund.paidAt))}</p>
+        {refund.canRequest && !sent && refund.deadlineOn ? (
+          <p className="m-0 text-sm text-fg-muted">
+            {text.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
+          </p>
+        ) : null}
+        {refund.requestStatus === 'rejected' && refund.resolutionNote ? (
+          <p className="m-0 text-sm text-fg-muted">{text.rejectedWhy(refund.resolutionNote)}</p>
+        ) : null}
+        {!refund.canRequest && !refund.requestStatus && blocked ? (
+          <p className="m-0 text-sm text-fg-muted">{blocked}</p>
         ) : null}
         {sent ? (
-          <p role="status" className="text-sm text-fg">
+          <p role="status" className="m-0 text-sm text-fg">
             {text.sent}
           </p>
         ) : null}
-        {refund.canRequest && !sent ? (
-          <>
-            {refund.deadlineOn ? (
-              <p className="text-sm text-fg-muted">
-                {text.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
-              </p>
-            ) : null}
-            <Link
-              to={LEGAL_REFUNDS_PATH}
-              className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-4"
-            >
-              {commerceLaneText.purchase.refundLink}
-            </Link>
-          </>
-        ) : null}
-        {refund.canRequest && !sent ? (
-          open ? (
-            <RefundForm
-              refund={refund}
-              request={request}
-              onCancel={() => {
-                setOpen(false);
-              }}
-              onDone={() => {
-                setSent(true);
-                setOpen(false);
-                onRequested?.();
-              }}
-            />
-          ) : (
-            <Button
-              variant="secondary"
-              className="self-start"
-              aria-label={text.askFor(title)}
-              onClick={() => {
-                setOpen(true);
-              }}
-            >
-              {text.ask}
-            </Button>
-          )
-        ) : null}
-        {!refund.canRequest && !refund.requestStatus && blocked ? (
-          <p className="text-sm text-fg-muted">{blocked}</p>
-        ) : null}
-      </Card>
+      </div>
+      {refund.requestStatus ? (
+        <Badge
+          variant={refund.requestStatus === 'rejected' ? 'danger' : 'neutral'}
+          className="max-w-full whitespace-normal"
+        >
+          {text.status[refund.requestStatus]}
+        </Badge>
+      ) : null}
+      {refund.canRequest && !sent ? (
+        <Button
+          variant="tint"
+          aria-label={text.askFor(title)}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {text.ask}
+        </Button>
+      ) : null}
+      <RefundDrawer
+        refund={open ? refund : null}
+        request={request}
+        onClose={() => {
+          setOpen(false);
+        }}
+        onDone={() => {
+          setSent(true);
+          setOpen(false);
+          onRequested?.();
+        }}
+      />
     </li>
   );
 }
@@ -219,12 +243,12 @@ export function CourseRefundsSection({
   return (
     <section aria-labelledby="devoluciones" className="flex flex-col gap-3">
       <div>
-        <h2 id="devoluciones" className="text-lg font-bold text-fg">
+        <h2 id="devoluciones" className="m-0 scroll-mt-24 text-lg font-bold text-heading">
           {text.title}
         </h2>
-        <p className="text-sm text-fg-muted">{text.intro}</p>
+        <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
       </div>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-lg border border-line bg-surface p-0">
         {rows.map((refund) => (
           <RefundRow
             key={refund.orderId}

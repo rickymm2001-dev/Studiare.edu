@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
 import { readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import type { MyCourseRefund } from '@/data/catalog/courseRefunds';
 import type { MyCheckout } from '@/data/commerce/myCheckouts';
 import type { PaymentWallet } from '@/data/commerce/myPurchaseWallets';
 import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
@@ -131,7 +132,8 @@ describe('Mis compras', () => {
     fireEvent.click(
       within(card('Bloque uno')).getByRole('button', { name: text.seeDetailFor('Bloque uno') }),
     );
-    expect(await screen.findByText(methods.applePay.label)).toBeVisible();
+    const detail = await screen.findByRole('dialog', { name: text.detail.title });
+    expect(within(detail).getByText(methods.applePay.label)).toBeVisible();
   });
 
   it('si no se puede leer la billetera, lo pagado con tarjeta dice Tarjeta y la lista sale igual', async () => {
@@ -200,31 +202,59 @@ describe('Mis compras', () => {
     expect(await screen.findByText(text.errorTitle)).toBeVisible();
   });
 
-  it('enlaza a la devolución solo si hay una solicitud o se puede pedir', async () => {
+  const refund = (patch: Partial<MyCourseRefund> = {}): MyCourseRefund => ({
+    orderId: IDS.order,
+    title: 'Bloque uno',
+    chargedMxn: 1,
+    paidAt: '2027-01-14T12:30:00Z',
+    orderStatus: 'paid',
+    requestId: null,
+    requestStatus: null,
+    resolutionNote: null,
+    canRequest: true,
+    reason: null,
+    deadlineOn: '2027-01-21',
+    ...patch,
+  });
+  const refunds = (list: MyCourseRefund[]) => () =>
+    Promise.resolve({ ok: true as const, refunds: list });
+
+  it('con una solicitud ya hecha el renglón lleva a la sección de devoluciones', async () => {
     renderScreen({
       loadOrders: orders([order({ status: 'paid' })]),
-      loadRefunds: () =>
-        Promise.resolve({
-          ok: true as const,
-          refunds: [
-            {
-              orderId: IDS.order,
-              title: 'Bloque uno',
-              chargedMxn: 1,
-              paidAt: '2027-01-14T12:30:00Z',
-              orderStatus: 'paid',
-              requestId: null,
-              requestStatus: null,
-              resolutionNote: null,
-              canRequest: true,
-              reason: null,
-              deadlineOn: '2027-01-21',
-            },
-          ],
-        }),
+      loadRefunds: refunds([
+        refund({ canRequest: false, requestId: 'r', requestStatus: 'requested' }),
+      ]),
     });
-    const link = await screen.findAllByRole('link', { name: text.refundAvailable });
-    expect(link[0]).toHaveAttribute('href', '#devoluciones');
+    const link = await screen.findByRole('link', { name: text.refundRequested });
+    expect(link).toHaveAttribute('href', '#devoluciones');
+    expect(screen.queryByRole('button', { name: text.refundAvailable })).toBeNull();
+  });
+
+  it('la devolución que se puede pedir se pide desde el renglón, en su cajón', async () => {
+    const loadRefunds = vi.fn(refunds([refund()]));
+    const requestRefund = vi.fn(() => Promise.resolve({ ok: true as const }));
+    renderScreen({
+      loadOrders: orders([order({ status: 'paid' })]),
+      loadRefunds,
+      requestRefund,
+    });
+    const buttons = await screen.findAllByRole('button', { name: text.refundAvailable });
+    expect(buttons[0]?.closest('li')).toHaveTextContent('Bloque uno');
+    fireEvent.click(buttons[0] as HTMLElement);
+    const form = screen.getByRole('form', { name: commerceLaneText.refunds.confirmTitle });
+    fireEvent.change(within(form).getByRole('textbox'), {
+      target: { value: 'Compré la unidad equivocada' },
+    });
+    // Sin confirmar no se pide nada
+    expect(requestRefund).not.toHaveBeenCalled();
+    fireEvent.click(within(form).getByRole('button', { name: commerceLaneText.refunds.send }));
+    expect(await screen.findByText(commerceLaneText.refunds.sent)).toBeVisible();
+    expect(requestRefund).toHaveBeenCalledTimes(1);
+    expect(requestRefund).toHaveBeenCalledWith(IDS.order, 'Compré la unidad equivocada');
+    // Se cierra el cajón y lo que dice cada parte se vuelve a leer del servidor
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(loadRefunds.mock.calls.length).toBeGreaterThan(2);
   });
 
   it('una compra con carrito sale en la misma lista, una sola vez y con lo que trae', async () => {
@@ -603,8 +633,9 @@ describe('Mis compras, ver detalle', () => {
     renderScreen({ loadOrders: cartOrders, loadCheckouts: cartCheckouts, cartEnabled: true });
     const title = 'Clase del carrito y Unidad del carrito';
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor(title) }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
-    expect(screen.getByRole('heading', { name: text.detail.title })).toHaveFocus();
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
+    // El foco entra al cajón
+    expect(detail).toContainElement(document.activeElement as HTMLElement);
     expect(detail).toHaveTextContent('ABCDEF12');
     expect(detail).toHaveTextContent('15 de enero de 2027');
     expect(detail).toHaveTextContent(text.status.paid);
@@ -619,7 +650,7 @@ describe('Mis compras, ver detalle', () => {
     expect(detail).toHaveTextContent(`${text.detail.discount}2 MXN`);
     expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);
     expect(detail).toHaveTextContent(text.detail.notInvoice);
-    // La lista deja su lugar al detalle
+    // La lista sigue detrás y no se lee mientras el cajón está abierto
     expect(screen.queryByRole('list', { name: text.listLabel })).toBeNull();
   });
 
@@ -627,13 +658,19 @@ describe('Mis compras, ver detalle', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     renderScreen({ loadOrders: orders([order({ status: 'paid', method: 'card' })]) });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
-    expect(detail).toHaveAttribute('data-print-area');
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
+    const area = detail.querySelector('[data-print-area]');
+    expect(area).not.toBeNull();
     const css = detail.querySelector('style')?.textContent ?? '';
     expect(css).toContain('@media print');
     expect(css).toContain('[data-print-area] [data-print-hide] { display: none !important; }');
     const printButton = within(detail).getByRole('button', { name: text.detail.print });
-    expect(printButton.closest('[data-print-hide]')).not.toBeNull();
+    // El botón vive en el pie del cajón, fuera de lo que se imprime, y todo lo de fuera se esconde
+    expect(printButton.closest('[data-print-area]')).toBeNull();
+    expect(css).toContain(
+      '[role="dialog"] > *:not(:has([data-print-area])) { display: none !important; }',
+    );
+    expect(css).toContain('body > *:not(:has([data-print-area])) { display: none !important; }');
     fireEvent.click(printButton);
     expect(print).toHaveBeenCalledTimes(1);
     // Sin el detalle abierto la hoja de impresión no existe
@@ -645,7 +682,7 @@ describe('Mis compras, ver detalle', () => {
   it('una compra en espera dice el total por pagar y hasta cuándo, sin datos de pago', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).toHaveTextContent(`${text.detail.totalPending}1 MXN`);
     expect(detail).toHaveTextContent(`${text.detail.payBefore}20 de enero de 2027`);
     expect(detail).toHaveTextContent('OXXO');
@@ -669,7 +706,7 @@ describe('Mis compras, ver detalle', () => {
     );
     renderScreen({ loadPaymentInstructions });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     const slip = await within(detail).findByRole('link', {
       name: new RegExp(commerceLaneText.result.openSlip.oxxo),
     });
@@ -687,7 +724,7 @@ describe('Mis compras, ver detalle', () => {
     ]) {
       const view = renderScreen({ loadPaymentInstructions });
       fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-      const detail = screen.getByRole('region', { name: text.detail.title });
+      const detail = screen.getByRole('dialog', { name: text.detail.title });
       expect(await within(detail).findByText(text.detail.noSlip)).toBeVisible();
       expect(within(detail).queryByRole('link')).toBeNull();
       view.unmount();
@@ -711,7 +748,7 @@ describe('Mis compras, ver detalle', () => {
       ]),
     });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).not.toHaveTextContent(text.detail.noSlip);
     expect(loadPaymentInstructions).not.toHaveBeenCalled();
   });
@@ -727,7 +764,7 @@ describe('Mis compras, ver detalle', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: text.seeDetailFor(text.cartItems(3)) }),
     );
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).toHaveTextContent(text.detail.itemsUnknown);
     expect(within(detail).queryByRole('table')).toBeNull();
     expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);

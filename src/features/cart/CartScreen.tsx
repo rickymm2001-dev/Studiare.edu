@@ -10,6 +10,16 @@
 // Apple Pay o Google Pay, que es cuando se piden los botones directos de la billetera (CourseWalletPay). Con la bandera
 // courseStripeHosted, que nace apagada, no hay botones directos. Ir a pagar lleva a la página de pago de Stripe, que
 // muestra la billetera del aparato. Sin Mercado Pago esa bandera ofrece además la lista de tarjeta, OXXO y SPEI
+import {
+  CalendarDays,
+  ListChecks,
+  MessageCircle,
+  NotebookPen,
+  Repeat,
+  ShoppingCart,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -22,25 +32,26 @@ import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
-import {
-  indexProducts,
-  summarizeCart,
-  type ProductIndex,
-} from '@/features/catalog/next/CourseScreenModel';
+import { indexProducts, type ProductIndex } from '@/features/catalog/next/CourseScreenModel';
 import {
   defaultLoadAccess,
   defaultLoadCatalog,
   type LoadAccess,
   type LoadCatalog,
 } from '@/features/store/loaders';
+import { EmptyPurchase } from '@/features/purchase/EmptyPurchase';
+import { InviteLine } from '@/features/purchase/InviteLine';
 import { MyCoursesLink } from '@/features/store/parts';
 import { useCartSupport } from '@/features/support/useCartSupport';
 import { t } from '@/i18n/es-MX';
-import { cn } from '@/ui/cn';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { ActionDock } from '@/ui/components/action-dock';
 import { Button } from '@/ui/components/button';
-import { EmptyState, ErrorState, LoadingState } from '@/ui/states/states';
+import { ErrorState, LoadingState } from '@/ui/states/states';
+import { AcceptedPayments } from './AcceptedPayments';
 import { readCartCoupon, saveCartCoupon } from './cartCoupon';
 import { quoteWithCloud, startWithCloud, type QuoteCartFn, type StartCartFn } from './cartLoaders';
 import {
@@ -51,13 +62,7 @@ import {
   SummaryBlock,
   type LineView,
 } from './CartParts';
-import {
-  CartIncludes,
-  CartPanel,
-  CartRefundNote,
-  CartSupportMessages,
-  CartTable,
-} from './CartPanel';
+import { CartPanel, CartRefundNote, CartSupportMessages } from './CartPanel';
 import type { WalletBrand } from './PaymentTiles';
 import { cartSavings, indexCatalog, type CatalogEntry } from './savings';
 import { SavingsNote } from './SavingsNote';
@@ -100,7 +105,47 @@ export interface CartScreenProps {
 }
 
 /** La tarjeta de quien no ha entrado y la que aparta el lugar mientras se calcula el total */
-const summaryCard = 'flex flex-col gap-4 rounded-[1.2rem] border border-line bg-surface p-5';
+const summaryCard = 'flex flex-col gap-4 rounded-lg border border-line bg-surface p-5';
+
+/** Los iconos de contentLaneText.store.includes, en su orden */
+const BENEFIT_ICONS: readonly LucideIcon[] = [Smartphone, CalendarDays, NotebookPen, Repeat];
+
+/** Lo que trae cualquier compra y, si aplica, el seguimiento de lo que lleva */
+function CartBenefits({ perks }: { perks: readonly string[] }) {
+  const benefits = [
+    ...contentLaneText.store.includes.map((label, index) => ({
+      label,
+      icon: BENEFIT_ICONS[index] ?? ListChecks,
+    })),
+    ...perks.map((label) => ({ label, icon: MessageCircle })),
+  ];
+  return (
+    <section
+      aria-labelledby="carrito-incluye"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5"
+    >
+      <h2 id="carrito-incluye" className="m-0 text-lg font-bold text-heading">
+        {text.screen.includesTitle}
+      </h2>
+      <ul
+        aria-label={courseDetailLaneText.cart.benefitsLabel}
+        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-4 gap-y-3 p-0"
+      >
+        {benefits.map(({ label, icon: Icon }) => (
+          <li key={label} className="flex items-center gap-3 text-sm text-fg">
+            <span
+              aria-hidden
+              className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink"
+            >
+              <Icon strokeWidth={1.75} className="size-4.5" />
+            </span>
+            {label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function CartScreen({
   enabled = () => isFeatureEnabled('courseCart'),
@@ -249,6 +294,7 @@ function CartBody({
         const flag = ready?.flagged.find((item) => item.productId === productId)?.reason ?? null;
         const line = quoted?.lines.find((item) => item.productId === productId) ?? null;
         const offer = offers.get(productId);
+        const product = products.get(productId.toLowerCase());
         return {
           productId,
           title:
@@ -256,11 +302,14 @@ function CartBody({
           quoted: line,
           flag,
           listMxn: guest ? (offer?.priceMxn ?? null) : null,
+          about: product
+            ? { kind: product.kind, course: product.subject.title, slug: product.subject.slug }
+            : null,
         };
       }),
     // q.titles es una referencia estable que cambia por dentro. view cubre sus cambios
     // eslint-disable-next-line react-hooks/exhaustive-deps -- los títulos viven en un Map estable
-    [ids, ready, quoted, offers, guest, view],
+    [ids, ready, quoted, offers, products, guest, view],
   );
 
   // Con sesión cuenta solo lo que entra en el total. Sin sesión, lo que el catálogo dice de cada curso
@@ -407,21 +456,31 @@ function CartBody({
     }
   };
 
+  // El seguimiento que entra sin costo con lo que se cobra. Con dos cursos o más se dice de cuál es
+  const perkText = courseDetailLaneText.cart.perks;
+  const perks = ready
+    ? notes.flatMap((note) =>
+        [perkText.whatsapp, ...(note.tier === 'group' ? [perkText.live] : [])].map((perk) =>
+          notes.length > 1 ? perkText.of(perk, note.subjectTitle) : perk,
+        ),
+      )
+    : [];
+
   const header = <ScreenHeader title={text.screen.title} />;
 
   if (ids.length === 0) {
     return (
       <>
         {header}
-        <EmptyState
+        <EmptyPurchase
+          icon={ShoppingCart}
           title={text.screen.empty.title}
           description={text.screen.empty.description}
-          action={
-            <Button asChild>
-              <Link to={catalogPath}>{text.screen.empty.action}</Link>
-            </Button>
-          }
-        />
+        >
+          <Button asChild>
+            <Link to={catalogPath}>{text.screen.empty.action}</Link>
+          </Button>
+        </EmptyPurchase>
         <p role="status" className="sr-only">
           {spoken}
         </p>
@@ -450,15 +509,19 @@ function CartBody({
       <p role="status" className="sr-only">
         {spoken}
       </p>
-      {/* Lámina 8 del 28 de diciembre de 2026. A la izquierda lo que lleva, entre rayas marinas, y a la derecha una sola
-          tarjeta con la cuenta, el cupón, lo que incluye, la forma de pago y el botón */}
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_16.8rem] lg:items-start lg:gap-x-[2.1rem]">
-        <section aria-label={text.screen.linesLabel} className="flex min-w-0 flex-col gap-3">
-          <div className="mb-1 flex flex-col gap-3">
-            <h2 className="m-0 text-[1rem] leading-5 font-bold text-heading">
-              {text.screen.introTitle}
-            </h2>
-            <p className="m-0 text-sm text-fg">{text.screen.intro}</p>
+      {/* A la izquierda lo que lleva y debajo lo que incluye. A la derecha la cuenta, el cupón, la forma de pago y el botón.
+          En el teléfono la cuenta va justo después de lo que lleva. La segunda fila toma lo que sobra, para que una cuenta
+          larga no abra un hueco entre las dos tarjetas de la izquierda */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <section
+          aria-label={text.screen.linesLabel}
+          className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 text-lg font-bold text-heading">{text.screen.introTitle}</h2>
+            <p className="m-0 max-w-[70ch] text-sm text-pretty text-fg-muted">
+              {text.screen.intro}
+            </p>
           </div>
           {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
           {view?.status === 'error' ? (
@@ -483,22 +546,23 @@ function CartBody({
           {guest || view?.status === 'ready' || view?.status === 'error' ? (
             <ul
               aria-busy={q.refreshing}
-              className="m-0 flex list-none flex-col divide-y divide-primary border-y border-primary p-0 dark:divide-line-strong dark:border-line-strong"
+              className="m-0 flex list-none flex-col divide-y divide-line border-t border-line p-0"
             >
               {lines.map((line) => (
                 <CartLineItem key={line.productId} line={line} onRemove={remove} />
               ))}
             </ul>
           ) : null}
+          {ready ? <CartSupportMessages notes={notes} /> : null}
         </section>
 
         <aside
           aria-label={text.screen.summaryLabel}
-          className="flex flex-col gap-4 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.5rem)]"
+          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[calc(var(--spacing-topbar)+1.5rem)]"
         >
           {guest ? (
             <>
-              <div className={cn(summaryCard, 'gap-3')}>
+              <div className={summaryCard}>
                 <h2 className="m-0 text-lg font-bold text-fg">{text.guest.title}</h2>
                 <p className="m-0 text-sm text-fg-muted">{text.guest.body}</p>
                 <Button asChild>
@@ -511,22 +575,20 @@ function CartBody({
                     {text.guest.signUp}
                   </Link>
                 </Button>
+                <AcceptedPayments
+                  mercadoPago={withMercadoPago}
+                  wallets={withWallets}
+                  className="border-t border-line pt-4"
+                />
               </div>
               {savings ? <SavingsNote savings={savings} /> : null}
             </>
           ) : ready ? (
             <>
-              {/* La caja Tu carrito de la ficha, con el cupón, el total y la forma de pago dentro (lámina 8). El nombre ya lo dice la vista */}
-              <CartPanel headingId="carrito-resumen" titleHidden>
-                {chargedIds.length > 0 ? (
-                  <CartTable
-                    headingId="carrito-resumen"
-                    rows={summarizeCart(chargedIds, products).rows}
-                    notes={notes}
-                  />
-                ) : null}
-                <CartSupportMessages notes={notes} />
-                <div className="mt-[18px] flex flex-col gap-4">
+              {/* Una sola tarjeta con el cupón, el total y la forma de pago. Lo que lleva ya está en la lista, no se repite.
+                  El nombre ya lo dice la vista */}
+              <CartPanel headingId="carrito-resumen" titleHidden className="rounded-lg px-5 py-5">
+                <div className="flex flex-col gap-4">
                   <CouponBox
                     appliedCode={couponCode}
                     problem={ready.couponProblem}
@@ -569,7 +631,6 @@ function CartBody({
                       {blockText}
                     </p>
                   ) : null}
-                  <CartIncludes />
                   {quoted && free ? (
                     <p className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
                       {text.pay.freeNote}
@@ -597,8 +658,12 @@ function CartBody({
                       stripeHosted={withHosted}
                     />
                   ) : null}
+                  {/* Sin total todavía no hay qué elegir, pero sí se dice con qué se paga */}
+                  {quoted ? null : (
+                    <AcceptedPayments mercadoPago={withMercadoPago} wallets={withWallets} />
+                  )}
                 </div>
-                <div className="mt-5 flex flex-col gap-4">
+                <div className="flex flex-col gap-4 has-[>*:not(:empty)]:mt-4">
                   {/* Sin Mercado Pago la tarjeta ya viene elegida y elegirla otra vez no avisa. Este botón pide los botones */}
                   {directKey &&
                   effectiveMethod === 'card' &&
@@ -685,8 +750,25 @@ function CartBody({
                       {text.pay.failures.not_configured}
                     </p>
                   )}
-                  {byButtons && !free ? null : (
-                    <Button type="button" size="lg" onClick={() => void pay()} disabled={!canPay}>
+                </div>
+                {/* En el teléfono el total y el botón se quedan a la mano mientras se ve la cuenta. El total ya está escrito
+                    arriba, así que aquí va como adorno y no se lee dos veces */}
+                {byButtons && !free ? null : (
+                  <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0">
+                    {quoted ? (
+                      <span
+                        aria-hidden
+                        data-total={price(quoted.chargedMxn)}
+                        className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums before:content-[attr(data-total)] lg:hidden"
+                      />
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="lg"
+                      className="flex-1"
+                      onClick={() => void pay()}
+                      disabled={!canPay}
+                    >
                       {free
                         ? busy
                           ? text.pay.confirming
@@ -695,16 +777,18 @@ function CartBody({
                           ? text.pay.submitting
                           : text.pay.submit}
                     </Button>
-                  )}
+                  </ActionDock>
+                )}
+                <div className="mt-4 flex flex-col gap-4">
                   {quoted === null && blocking === null ? (
                     <p className="m-0 text-sm text-fg-muted">{text.pay.blocked}</p>
                   ) : null}
                   {quoted ? (
-                    <p className="m-0 text-center text-xs leading-[0.9375rem] text-balance text-fg-muted">
+                    <p className="m-0 text-center text-sm text-balance text-fg-muted">
                       {text.pay.accountNote}
                     </p>
                   ) : null}
-                  <CartRefundNote />
+                  <CartRefundNote className="text-sm leading-snug" />
                 </div>
               </CartPanel>
             </>
@@ -716,6 +800,13 @@ function CartBody({
             </div>
           )}
         </aside>
+
+        {guest || ready ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            <CartBenefits perks={perks} />
+            <InviteLine />
+          </div>
+        ) : null}
       </div>
     </>
   );

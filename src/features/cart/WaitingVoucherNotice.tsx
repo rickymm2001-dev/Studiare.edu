@@ -32,7 +32,7 @@ export function WaitingVoucherNotice({
       role="group"
       aria-label={text.title}
       tabIndex={-1}
-      className="flex flex-col gap-3 rounded-lg bg-warning-soft p-3 text-sm text-warning outline-none"
+      className="flex flex-col gap-3 rounded-md bg-warning-soft p-4 text-sm text-warning outline-none"
     >
       <p className="m-0 font-semibold">{text.title}</p>
       {failed ? (

@@ -49,6 +49,13 @@ export const cartLaneText = {
     removeLabel: (title: string) => `Quitar ${title} del carrito`,
     removed: (title: string) => `Quitaste ${title} de tu carrito.`,
     unknownProduct: 'Un producto de tu carrito',
+    /** Bajo el nombre de cada cosa, qué es y de qué curso */
+    about: {
+      course: 'Curso completo',
+      unit: (course: string) => `Unidad de ${course}`,
+      lesson: (course: string) => `Clase de ${course}`,
+    },
+    includesTitle: 'Incluye',
     kinds: { lesson: 'Clase', block: 'Curso', subject: 'Materia' },
     flags: {
       already_owned: 'Ya tienes acceso. No se cobra y no entra en el total.',
@@ -128,6 +135,8 @@ export const cartLaneText = {
   },
   pay: {
     methodsLabel: 'Elige tu método de pago',
+    /** Junto a las marcas de lo que hoy se acepta. Un medio apagado no sale */
+    acceptedLabel: 'Puedes pagar con',
     oxxoOver: (max: string) => `OXXO acepta hasta ${max} por compra y tu total lo pasa.`,
     submit: 'Ir a pagar',
     submitting: 'Preparando tu pago',

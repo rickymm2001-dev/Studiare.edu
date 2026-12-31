@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { addToCart, isInCart } from '@/data/commerce/cartStore';
 import { discardState, serverDiscardsVouchers } from '@/data/commerce/voucherDiscard';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 
 const text = t.lanes.commerce.purchase.waitingVoucher;
@@ -13,15 +14,17 @@ const text = t.lanes.commerce.purchase.waitingVoucher;
 export function DiscardVoucherAction({
   checkoutId,
   productIds,
+  className,
 }: {
   checkoutId: string;
   productIds: readonly string[];
+  className?: string;
 }) {
   const navigate = useNavigate();
   const [offered] = useState(serverDiscardsVouchers);
   if (!offered || productIds.length === 0) return null;
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className={cn('flex flex-col items-start gap-2', className)}>
       <p className="m-0 text-sm text-fg-muted">{text.paidAlready}</p>
       <Button
         type="button"

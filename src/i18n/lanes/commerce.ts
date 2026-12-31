@@ -130,6 +130,16 @@ export const commerceLaneText = {
     noSlip:
       'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo. El estado de este pago lo ves en',
     noSlipLink: 'Mis compras',
+    // Lo que falta mientras se espera una ficha o una transferencia. El primer paso cambia con la forma de pago
+    steps: {
+      label: 'Lo que sigue',
+      slip: 'Pagas la ficha',
+      transfer: 'Haces la transferencia',
+      pay: 'Haces tu pago',
+      arrives: 'Llega el pago',
+      access: 'Se activa tu acceso',
+    },
+    itemLabel: 'Lo que compraste',
     expiredTitle: 'Tu pago venció',
     expiredBody: 'No se hizo ningún cobro. Puedes comprar de nuevo cuando quieras.',
     failedTitle: 'No se pudo completar tu pago',
@@ -230,6 +240,7 @@ export const commerceLaneText = {
     ask: 'Pedir devolución',
     askFor: (title: string) => `Pedir la devolución de ${title}`,
     untitled: 'Curso',
+    close: 'Cerrar la solicitud',
     confirmTitle: 'Confirma tu solicitud',
     confirmBody:
       'Revisaremos tu solicitud. Si se aprueba, el dinero regresa a tu forma de pago y se desactiva tu acceso a lo que devuelves. Si pagaste en OXXO o por transferencia, puede que te escribamos para pedirte una cuenta a la cual devolverlo. Los créditos que usaste regresan a tu saldo con su misma fecha de vencimiento, no en dinero.',

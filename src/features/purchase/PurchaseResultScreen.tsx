@@ -13,7 +13,9 @@ import {
 } from '@/features/store/loaders';
 import { SignedOutAction } from '@/features/shared/RequireSession';
 import { loadWithCloud } from './cloudLoaders';
+import { InviteLine } from './InviteLine';
 import { PendingSlip } from './PaymentSlipLink';
+import { PendingSteps, ResultCard, ResultItem, ResultItems, type ResultTone } from './ResultCard';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -184,58 +186,89 @@ export function PurchaseResultView({
   const dueAt =
     view.kind === 'order' && waiting && order.method !== 'mercadopago' ? view.dueAt : null;
 
-  // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
-  // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
+  const tone: ResultTone =
+    view.kind === 'loading'
+      ? 'loading'
+      : order === null
+        ? 'notice'
+        : order.status === 'paid'
+          ? 'paid'
+          : order.status === 'pending' && !canceled
+            ? 'waiting'
+            : order.status === 'refunded' || order.status === 'disputed'
+              ? 'notice'
+              : 'closed';
+  const steps =
+    waiting && order.method === 'oxxo'
+      ? text.steps.slip
+      : waiting && order.method === 'spei'
+        ? text.steps.transfer
+        : null;
+
   return (
-    <section
-      aria-label={text.regionLabel}
-      className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col justify-center gap-3 p-4"
+    <ResultCard
+      tone={tone}
+      title={title}
+      note={demo ? text.demoLabel : null}
+      message={
+        <>
+          {body ? <p className="m-0">{body}</p> : null}
+          {dueAt ? (
+            <p className="m-0 text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p>
+          ) : null}
+          {waiting ? <p className="m-0 text-sm text-fg-muted">{text.pendingKeep}</p> : null}
+        </>
+      }
+      actions={
+        <>
+          {action === 'retry' ? (
+            <Button type="button" size="lg" onClick={retry}>
+              {text.retry}
+            </Button>
+          ) : null}
+          {action === 'courses' ? (
+            <>
+              <Button asChild size="lg">
+                <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+              </Button>
+              <Button asChild variant="link" size="sm">
+                <Link to={shellNavText.paths.purchases}>{text.receipt}</Link>
+              </Button>
+            </>
+          ) : null}
+          {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
+          {action === null &&
+          view.kind !== 'loading' &&
+          view.kind !== 'signed_out' &&
+          !(order !== null && order.status === 'paid') ? (
+            <Button asChild variant="secondary">
+              <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+            </Button>
+          ) : null}
+          {action === 'again' ? (
+            <Button asChild size="lg">
+              <Link to={contentLaneText.paths.store}>{text.tryAgain}</Link>
+            </Button>
+          ) : null}
+        </>
+      }
+      // Invitar solo se ofrece con el pago ya hecho
+      after={!demo && order?.status === 'paid' ? <InviteLine /> : null}
     >
-      {demo ? <p className="text-sm font-semibold text-fg-muted">{text.demoLabel}</p> : null}
-      <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
-        <h1 className="text-xl font-bold text-fg">{title}</h1>
-        {order?.title ? <p className="font-semibold">{order.title}</p> : null}
-        {body ? <p>{body}</p> : null}
-        {dueAt ? <p className="text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p> : null}
-        {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
-      </div>
+      {steps ? <PendingSteps first={steps} /> : null}
+      {order?.title ? (
+        <ResultItems label={text.itemLabel}>
+          <ResultItem
+            title={order.title}
+            amount={demo ? undefined : t.billing.price(order.chargedMxn)}
+          />
+        </ResultItems>
+      ) : null}
       {/* La ficha o los datos de la transferencia, si el servidor guardó su enlace. La demostración no pide nada */}
       {waiting && hasHostedInstructions(order.method) && !demo ? (
         <PendingSlip orderIds={[order.id]} load={loadInstructions} />
       ) : null}
-      {action === 'retry' ? (
-        <Button type="button" onClick={retry}>
-          {text.retry}
-        </Button>
-      ) : null}
-      {action === 'courses' ? (
-        <Button asChild>
-          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
-        </Button>
-      ) : null}
-      {action === 'courses' ? (
-        <Link
-          to={shellNavText.paths.purchases}
-          className="self-center text-sm font-semibold text-primary-ink underline underline-offset-4"
-        >
-          {text.receipt}
-        </Link>
-      ) : null}
-      {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
-      {action === null &&
-      view.kind !== 'loading' &&
-      view.kind !== 'signed_out' &&
-      !(order !== null && order.status === 'paid') ? (
-        <Button asChild variant="secondary" className="self-center">
-          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
-        </Button>
-      ) : null}
-      {action === 'again' ? (
-        <Button asChild>
-          <Link to={contentLaneText.paths.store}>{text.tryAgain}</Link>
-        </Button>
-      ) : null}
-    </section>
+    </ResultCard>
   );
 }
 
