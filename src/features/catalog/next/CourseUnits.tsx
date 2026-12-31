@@ -36,8 +36,8 @@ const duration = contentLaneText.store.duration;
 const metaText = 'text-sm font-normal text-fg-muted';
 /** Lo que un renglón dice a la derecha cuando no hay nada que tocar */
 const quietText = 'text-sm whitespace-nowrap text-fg-muted';
-/** Los botones de un renglón, 44 px en el teléfono */
-const rowButton = 'min-h-touch px-3 lg:min-h-9';
+/** Los botones de un renglón, 44 px en el teléfono y en la tableta, también acostada */
+const rowButton = 'min-h-touch px-3 xl:min-h-9';
 
 /** El título a la izquierda y la acción a la derecha. Si la tarjeta es angosta, la acción baja */
 const rowLine =

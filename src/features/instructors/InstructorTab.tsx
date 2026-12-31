@@ -1,10 +1,10 @@
 // Pestaña Instructor de la ficha de curso. Muestra al instructor de la materia, con foto, nombre, su línea y el
 // enlace a su perfil completo. La ficha solo la monta con la bandera instructorProfiles prendida. Sin perfil publicado
 // dice que todavía no hay uno, y un fallo no rompe la ficha. InstructorCard es la misma persona en chico, bajo el carrito, y sin
-// perfil no se pinta
+// perfil no se pinta. La tienda lee al instructor una vez y pasa el resultado a InstructorDetails y a InstructorCard
 import { useCallback } from 'react';
 import { Link } from 'react-router';
-import { useLoaded } from '@/features/store/useLoaded';
+import { useLoaded, type Loaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
@@ -14,6 +14,7 @@ import {
   defaultLoadSubjectInstructor,
   type InstructorCardView,
   type LoadSubjectInstructorView,
+  type SubjectCardResult,
 } from './loaders';
 import { instructorPath } from './paths';
 
@@ -52,7 +53,11 @@ export function InstructorTab({
 }) {
   const loader = useCallback(() => load(subjectId), [load, subjectId]);
   const { state } = useLoaded(loader);
+  return <InstructorDetails state={state} />;
+}
 
+/** Lo que va dentro de la pestaña, con la lectura ya hecha por quien la monta */
+export function InstructorDetails({ state }: { state: Loaded<SubjectCardResult> }) {
   if (state.status === 'loading') {
     return (
       <div role="status" aria-live="polite" className="flex flex-col gap-3">
@@ -85,16 +90,27 @@ export function InstructorTab({
   );
 }
 
-/** Quién da el curso, en chico, bajo la caja Tu carrito. Mientras carga, con un fallo o sin perfil publicado no se pinta */
-export function InstructorCard({
-  subjectId,
-  load = defaultLoadSubjectInstructor,
-}: {
-  subjectId: string;
-  load?: LoadSubjectInstructorView;
-}) {
-  const loader = useCallback(() => load(subjectId), [load, subjectId]);
-  const { state } = useLoaded(loader);
+/**
+ * Quién da el curso, en chico, bajo la caja Tu carrito. Mientras carga aparta su lugar. Con un fallo o sin perfil
+ * publicado no se pinta
+ */
+export function InstructorCard({ state }: { state: Loaded<SubjectCardResult> }) {
+  if (state.status === 'loading') {
+    return (
+      <div
+        aria-hidden
+        data-instructor-loading=""
+        className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5"
+      >
+        <Skeleton className="h-6 w-2/3" />
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="size-14 shrink-0 rounded-full" />
+          <Skeleton className="h-6 min-w-0 flex-1" />
+        </div>
+        <Skeleton className="h-9 w-1/2" />
+      </div>
+    );
+  }
   const instructor = state.status === 'ready' && state.value.ok ? state.value.instructor : null;
   if (!instructor) return null;
   return (
@@ -110,7 +126,7 @@ export function InstructorCard({
       <Link
         to={instructorPath(instructor.slug)}
         aria-label={text.seeProfileOf(instructor.displayName)}
-        className="inline-flex min-h-9 items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2"
+        className="inline-flex min-h-touch items-center self-start xl:min-h-9 text-sm font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2"
       >
         {text.seeProfile}
       </Link>

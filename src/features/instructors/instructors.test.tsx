@@ -188,28 +188,32 @@ describe('pestaña Instructor de la ficha', () => {
     expect(link).toHaveAttribute('href', '/instructores/ana-perez');
   });
 
-  it('en chico, bajo el carrito, enlaza al mismo perfil, y sin perfil no pinta nada', async () => {
+  it('en chico, bajo el carrito, enlaza al mismo perfil, y sin perfil o con un fallo no pinta nada', () => {
     const shown = render(
       <MemoryRouter>
-        <InstructorCard
-          subjectId="s1"
-          load={() => Promise.resolve({ ok: true, instructor: card })}
-        />
+        <InstructorCard state={{ status: 'ready', value: { ok: true, instructor: card } }} />
       </MemoryRouter>,
     );
     expect(
-      await screen.findByRole('link', { name: instructorsLaneText.tab.seeProfileOf('Ana Pérez') }),
+      screen.getByRole('link', { name: instructorsLaneText.tab.seeProfileOf('Ana Pérez') }),
     ).toHaveAttribute('href', '/instructores/ana-perez');
     shown.unmount();
-    const load = vi.fn(() => Promise.resolve({ ok: true as const, instructor: null }));
-    const empty = render(
-      <MemoryRouter>
-        <InstructorCard subjectId="s1" load={load} />
-      </MemoryRouter>,
+    for (const value of [
+      { ok: true as const, instructor: null },
+      { ok: false as const, reason: 'failed' as const },
+    ]) {
+      const empty = render(<InstructorCard state={{ status: 'ready', value }} />);
+      expect(empty.container).toBeEmptyDOMElement();
+      empty.unmount();
+    }
+  });
+
+  it('en chico, mientras carga aparta su lugar sin decir nada', () => {
+    const { container } = render(<InstructorCard state={{ status: 'loading' }} />);
+    expect(container.querySelector('[data-instructor-loading]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(load).toHaveBeenCalledWith('s1');
-    expect(empty.container).toBeEmptyDOMElement();
   });
 
   it('sin perfil publicado lo dice', async () => {

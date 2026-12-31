@@ -46,7 +46,12 @@ describe('WaitlistScreen', () => {
     const conditions = screen.getByRole('region', { name: text.page.conditionsTitle });
     expect(conditions).toHaveTextContent('Texto de condiciones del servidor.');
     expect(conditions).toHaveTextContent('35 %');
-    expect(screen.getByRole('form', { name: text.form.title })).toBeVisible();
+    const form = screen.getByRole('form', { name: text.form.title });
+    expect(form).toBeVisible();
+    // Se leen antes de registrarse
+    expect(
+      conditions.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByText(text.page.badge)).toBeVisible();
   });
 

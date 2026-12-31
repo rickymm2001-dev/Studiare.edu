@@ -5,6 +5,7 @@ import { CircleCheck, ShieldCheck } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import type { LoadReferralSummary } from '@/features/invite/useReferralSummary';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
 
@@ -19,12 +20,15 @@ export interface PurchaseTrustStripProps {
   mercadoPago?: boolean;
   wallets?: boolean;
   invite?: boolean;
+  /** Las cifras de la invitación. Por omisión se leen de la cuenta */
+  loadSummary?: LoadReferralSummary;
 }
 
 export function PurchaseTrustStrip({
   mercadoPago = isFeatureEnabled('courseMercadoPago'),
   wallets = isFeatureEnabled('courseWallets'),
   invite = isFeatureEnabled('referralRewards'),
+  loadSummary,
 }: PurchaseTrustStripProps) {
   // Solo quien tiene cuenta puede invitar. A una visita no se le baja ese código
   const linked = useCloud((store) => store.state.status === 'linked');
@@ -57,7 +61,7 @@ export function PurchaseTrustStrip({
       </section>
       {invite && linked ? (
         <Suspense fallback={null}>
-          <InviteNudge variant="line" />
+          <InviteNudge variant="line" {...(loadSummary ? { loadSummary } : {})} />
         </Suspense>
       ) : null}
     </div>

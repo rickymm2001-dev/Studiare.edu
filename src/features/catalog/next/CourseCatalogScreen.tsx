@@ -12,6 +12,7 @@ import type { AccessEntry } from '@/data/catalog/myCourses';
 import { findSubject } from '@/data/catalog/storeCatalog';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { useDocumentHead } from '@/features/blog/useDocumentHead';
+import { useCartIds } from '@/features/cart/useCart';
 import {
   defaultLoadAccess,
   defaultLoadCatalog,
@@ -25,6 +26,7 @@ import { useStoreData } from '@/features/store/useStoreData';
 import { defaultLoadUpcoming, type LoadUpcoming } from '@/features/waitlist/loaders';
 import { t } from '@/i18n/es-MX';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
+import { cn } from '@/ui/cn';
 import { Skeleton } from '@/ui/components/skeleton';
 import { EmptyState } from '@/ui/states/states';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -81,6 +83,7 @@ export function CourseCatalogScreen({
   const soon = useLoaded(loadUpcoming).state;
   const upcoming = soon.status === 'ready' ? soon.value : NO_UPCOMING;
   const quizzes = useLoaded(loadQuizScopes).state;
+  const cartIds = useCartIds();
   const listId = useId();
   const legacySubject = params.get('materia');
 
@@ -139,7 +142,14 @@ export function CourseCatalogScreen({
   const documentTitle = named?.title ?? (askedUpcoming ? shownUpcoming?.title : undefined);
 
   return (
-    <div data-course-catalog className="flex min-w-0 flex-col">
+    <div
+      data-course-catalog
+      // El hueco que libra la barra fija del carrito va aquí, después de la franja del pie, para que no la tape
+      className={cn(
+        'flex min-w-0 flex-col',
+        catalog !== null && cartIds.length > 0 && 'max-lg:pb-20',
+      )}
+    >
       <ScreenHeader
         title={text.title}
         description={text.lead}
@@ -152,7 +162,8 @@ export function CourseCatalogScreen({
       ) : (
         <div
           data-catalog-layout
-          className="mt-5 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[14.25rem_minmax(0,1fr)]"
+          // A 1280 px con el menú abierto la lista va angosta, para que cada clase quepa con su precio en un renglón
+          className="mt-5 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)] 2xl:grid-cols-[14.25rem_minmax(0,1fr)]"
         >
           <nav aria-labelledby={`${listId}-titulo`} className="min-w-0">
             <h2 id={`${listId}-titulo`} className="sr-only">

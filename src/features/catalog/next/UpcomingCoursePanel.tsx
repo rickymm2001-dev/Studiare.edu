@@ -19,7 +19,6 @@ import {
 import { WaitlistForm } from '@/features/waitlist/WaitlistForm';
 import { WaitlistConditions } from '@/features/waitlist/WaitlistScreen';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
-import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { useSignedOut } from '../useSignedOut';
 import { CourseCartBar, CourseCartBox } from './CourseCartBox';
@@ -69,10 +68,7 @@ export function UpcomingCoursePanel({
   });
 
   return (
-    <div
-      data-upcoming-course={course.slug}
-      className={cn(courseColumns, cartIds.length > 0 && 'max-lg:pb-20')}
-    >
+    <div data-upcoming-course={course.slug} className={courseColumns}>
       <article className={coursePanel}>
         <SubjectBand slug={course.slug}>
           <Badge variant="info" className="self-start">
@@ -96,6 +92,8 @@ export function UpcomingCoursePanel({
         </SubjectBand>
         <div className="flex min-w-0 flex-col gap-5 p-5">
           <p className="m-0 max-w-prose text-base text-fg">{text.page.intro}</p>
+          {/* Antes del formulario, para leerlas antes de registrarse */}
+          <WaitlistConditions course={course} supportEmail={supportEmail} />
           <WaitlistForm
             key={course.slug}
             slug={course.slug}
@@ -104,7 +102,6 @@ export function UpcomingCoursePanel({
             prefill={{ name: identity?.alias ?? '', email: identity?.email ?? '' }}
             codeByEmail={course.discountPct > 0}
           />
-          <WaitlistConditions course={course} supportEmail={supportEmail} />
         </div>
       </article>
       <CourseCartBox index={index} notes={notes} />

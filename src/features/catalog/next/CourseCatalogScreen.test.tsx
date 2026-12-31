@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
+import { addToCart, resetCartMemory } from '@/data/commerce/cartStore';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { accessEntry, IDS, NOW, TEST_PRICES } from '@/features/store/testFixtures';
 import { t } from '@/i18n/es-MX';
@@ -19,6 +20,8 @@ import { CourseCatalogScreen, type CourseCatalogScreenProps } from './CourseCata
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  resetCartMemory();
   useCloud.setState({ state: { status: 'off' } });
 });
 
@@ -314,6 +317,29 @@ describe('Tienda de cursos, curso próximo', () => {
     expect(await course('Materia de prueba')).toBeVisible();
   });
 
+  it('las condiciones del registro van antes del cuestionario', async () => {
+    open(
+      { loadUpcoming: upcomingOf({ ...UPCOMING, terms: 'Condiciones de prueba.' }) },
+      '/cursos?proximo=curso-proximo',
+    );
+    const form = await screen.findByRole('form', { name: waitlistLaneText.form.title });
+    expect(
+      screen.getByText('Condiciones de prueba.').compareDocumentPosition(form) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('con un curso en la dirección manda ese curso, aunque venga ?proximo=', async () => {
+    open(
+      { subjectSlug: 'otra-materia', loadUpcoming: upcomingOf(UPCOMING) },
+      '/cursos/otra-materia?proximo=curso-proximo',
+    );
+    expect(await course('Anatomía de prueba')).toBeVisible();
+    await screen.findByRole('link', { name: /Curso próximo de prueba/ });
+    expect(shownCourse()).toBe('Anatomía de prueba');
+    expect(screen.queryByRole('form', { name: waitlistLaneText.form.title })).toBeNull();
+  });
+
   it('sin materias pero con un curso próximo no dice que está vacío y se ve su cuestionario', async () => {
     open({ loadCatalog: ok({ subjects: [] }), loadUpcoming: upcomingOf(UPCOMING) });
     await waitFor(() => {
@@ -321,6 +347,32 @@ describe('Tienda de cursos, curso próximo', () => {
     });
     expect(screen.queryByText(shared.emptyTitle)).toBeNull();
     expect(screen.getByRole('form', { name: waitlistLaneText.form.title })).toBeVisible();
+  });
+});
+
+describe('Tienda de cursos, la barra fija del carrito y la franja del pie', () => {
+  const GAP = 'max-lg:pb-20';
+  const root = () => document.querySelector('[data-course-catalog]') as HTMLElement;
+
+  it.each([
+    ['un curso', '/cursos', '[data-course-screen]'],
+    ['un curso próximo', '/cursos?proximo=curso-proximo', '[data-upcoming-course]'],
+  ])('con %s, el hueco de la barra va después de la franja y solo ahí', async (_, entry, inner) => {
+    addToCart(TWO_SUBJECTS.subjects[0]?.offer?.productId ?? '');
+    open({ loadUpcoming: upcomingOf(UPCOMING) }, entry);
+    await waitFor(() => {
+      expect(document.querySelector(inner)).not.toBeNull();
+    });
+    expect(document.querySelector('[data-course-cart-bar]')).not.toBeNull();
+    expect(root()).toHaveClass(GAP);
+    expect(root()).toContainElement(document.querySelector('[data-trust-strip]'));
+    expect(document.querySelector(inner)).not.toHaveClass(GAP);
+  });
+
+  it('con el carrito vacío no hay hueco', async () => {
+    open();
+    await course('Materia de prueba');
+    expect(root()).not.toHaveClass(GAP);
   });
 });
 

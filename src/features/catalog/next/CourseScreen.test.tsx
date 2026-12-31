@@ -2,6 +2,7 @@
 // Ficha nueva de un curso (la materia completa), con cargadores inyectados y sin red. El carrito es el de este
 // dispositivo, así que cada prueba lo deja vacío
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -187,7 +188,7 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
 
   it('en computadora quién da el curso va bajo el carrito, y en su pestaña no se repite', async () => {
     stubViewport('wide');
-    const loadInstructor = () =>
+    const loadInstructor = vi.fn(() =>
       Promise.resolve({
         ok: true as const,
         instructor: {
@@ -197,14 +198,17 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
           photoPath: null,
           photoUrl: null,
         },
-      });
+      }),
+    );
     open({ instructorEnabled: true, loadInstructor });
     await ready();
     await screen.findByText('Ana de Prueba');
     expect(document.querySelector('[data-instructor-card]')).not.toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
+    await userEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
     await screen.findByText('Ana de Prueba');
     expect(document.querySelector('[data-instructor-card]')).toBeNull();
+    // La tarjeta y la pestaña salen de la misma lectura
+    expect(loadInstructor).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
 
@@ -223,18 +227,20 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
       '/cursos/biologia-de-prueba?unidad=unidad-b',
     );
     await ready();
+    // En el teléfono no hay tarjeta, así que no se pide nada hasta abrir su pestaña
+    expect(loadInstructor).not.toHaveBeenCalled();
     expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual([
       text.tabs.syllabus,
       t.lanes.instructors.tab.label,
       text.tabs.reviews,
     ]);
-    fireEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
+    await userEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
     expect(screen.getByTestId('where')).toHaveTextContent(
       '/cursos/biologia-de-prueba?unidad=unidad-b&tab=instructor',
     );
     expect(loadInstructor).toHaveBeenCalledWith(BIO.subject);
     expect(await screen.findByText(t.lanes.instructors.tab.empty)).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: text.tabs.syllabus }));
+    await userEvent.click(screen.getByRole('tab', { name: text.tabs.syllabus }));
     expect(screen.getByTestId('where')).toHaveTextContent(
       '/cursos/biologia-de-prueba?unidad=unidad-b',
     );
@@ -253,7 +259,7 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
     ]);
     open({ alumniEnabled: true, loadAlumni });
     await ready();
-    fireEvent.click(screen.getByRole('tab', { name: text.tabs.reviews }));
+    await userEvent.click(screen.getByRole('tab', { name: text.tabs.reviews }));
     expect(await screen.findByText('Ana de prueba')).toBeVisible();
     expect(loadAlumni).toHaveBeenCalledWith(BIO.subject);
   });

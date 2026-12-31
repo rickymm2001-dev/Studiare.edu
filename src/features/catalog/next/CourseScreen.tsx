@@ -4,7 +4,7 @@
 // quién da el curso. Todo se paga en /carrito. Se ve sin sesión y con sesión. En el teléfono va en una columna, con una
 // barra fija con el total. Solo existe con la bandera courseCart (CourseScreenRoute). Los precios salen del catálogo
 import { BookOpen, CirclePlay, ClipboardCheck, Clock } from 'lucide-react';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -14,8 +14,12 @@ import { courseDurations } from '@/engines/courseFacts';
 import { AlumniReviews } from '@/features/alumniReviews/AlumniReviews';
 import { useDocumentHead } from '@/features/blog/useDocumentHead';
 import { useCartIds } from '@/features/cart/useCart';
-import { InstructorCard, InstructorTab } from '@/features/instructors/InstructorTab';
-import type { LoadSubjectInstructorView } from '@/features/instructors/loaders';
+import { InstructorCard, InstructorDetails } from '@/features/instructors/InstructorTab';
+import {
+  defaultLoadSubjectInstructor,
+  type LoadSubjectInstructorView,
+  type SubjectCardResult,
+} from '@/features/instructors/loaders';
 import { subjectPrices } from '@/features/landing/landingData';
 import {
   defaultLoadAccess,
@@ -26,6 +30,7 @@ import {
 import { LoadFailed } from '@/features/store/parts';
 import { asksOpenUnit, catalogPath } from '@/features/store/paths';
 import { SubjectReviews, type SubjectReviewsProps } from '@/features/store/SubjectReviews';
+import { useLoaded } from '@/features/store/useLoaded';
 import { useStoreData } from '@/features/store/useStoreData';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
 import { SupportPerks } from '@/features/support/SupportPerks';
@@ -37,12 +42,11 @@ import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { cn } from '@/ui/cn';
-import { segmentedList } from '@/ui/components/segmented-classes';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
+import { Tabs, type TabOption } from '@/ui/components/tabs';
 import { EmptyState } from '@/ui/states/states';
-import { Tabs, type TabItem } from '../Tabs';
 import { useSignedOut } from '../useSignedOut';
 import { BuyCourseButton } from './BuyCourseButton';
 import { CourseCartBar, CourseCartBox } from './CourseCartBox';
@@ -61,6 +65,12 @@ import { SubjectBand } from './SubjectBand';
 const text = courseDetailLaneText;
 const NO_ACCESS: readonly AccessEntry[] = [];
 const catalogText = t.lanes.catalog;
+const NO_INSTRUCTOR: SubjectCardResult = { ok: true, instructor: null };
+/**
+ * 44 px de alto en el teléfono y en la tableta. En la pantalla más angosta las pestañas se juntan para que las tres quepan
+ * sin recorrerse
+ */
+const tabFit = 'max-xl:[&>[role=tab]]:min-h-touch max-[359px]:[&>[role=tab]]:px-2';
 
 export interface CourseScreenProps {
   loadCatalog?: LoadCatalog;
@@ -98,7 +108,7 @@ export function CourseScreen({
   alumniEnabled = isFeatureEnabled('alumniReviews'),
   loadAlumni,
   instructorEnabled = isFeatureEnabled('instructorProfiles'),
-  loadInstructor,
+  loadInstructor = defaultLoadSubjectInstructor,
   supportEnabled = isFeatureEnabled('courseSupport'),
   supportApi,
   embedded = false,
@@ -131,6 +141,22 @@ export function CourseScreen({
     enabled: supportEnabled,
     ...(supportApi ? { api: supportApi } : {}),
   });
+
+  const available: CourseScreenTab[] = [
+    'syllabus',
+    ...(instructorEnabled ? (['instructor'] as const) : []),
+    ...(reviewsEnabled || alumniEnabled ? (['reviews'] as const) : []),
+  ];
+  const active = parseCourseTab(searchParams.get('tab'), available);
+  // Quién da el curso se lee una vez para su pestaña y para la tarjeta bajo el carrito. En el teléfono no hay tarjeta, así
+  // que solo se pide al abrir la pestaña
+  const instructorOf =
+    instructorEnabled && (desktop || active === 'instructor') ? (subject?.id ?? null) : null;
+  const readInstructor = useCallback(
+    () => (instructorOf === null ? Promise.resolve(NO_INSTRUCTOR) : loadInstructor(instructorOf)),
+    [instructorOf, loadInstructor],
+  );
+  const instructor = useLoaded(readInstructor).state;
 
   if (state.status === 'loading') {
     return (
@@ -194,13 +220,7 @@ export function CourseScreen({
       : []),
   ];
 
-  const available: CourseScreenTab[] = [
-    'syllabus',
-    ...(instructorEnabled ? (['instructor'] as const) : []),
-    ...(reviewsEnabled || alumniEnabled ? (['reviews'] as const) : []),
-  ];
-  const active = parseCourseTab(searchParams.get('tab'), available);
-  const tabs: TabItem<CourseScreenTab>[] = [
+  const tabs: TabOption<CourseScreenTab>[] = [
     {
       id: 'syllabus',
       label: text.tabs.syllabus,
@@ -222,12 +242,7 @@ export function CourseScreen({
           {
             id: 'instructor' as const,
             label: instructorsLaneText.tab.label,
-            panel: (
-              <InstructorTab
-                subjectId={subject.id}
-                {...(loadInstructor ? { load: loadInstructor } : {})}
-              />
-            ),
+            panel: <InstructorDetails state={instructor} />,
           },
         ]
       : []),
@@ -259,8 +274,12 @@ export function CourseScreen({
   const description = subject.description.trim();
   const Title = embedded ? 'h2' : 'h1';
   return (
-    <div data-course-screen="" className={cn(courseColumns, cartIds.length > 0 && 'max-lg:pb-20')}>
-      {/* Dentro de la tienda el título de la pestaña lo pone la tienda, para que /cursos no tome el del primer curso */}
+    <div
+      data-course-screen=""
+      className={cn(courseColumns, !embedded && cartIds.length > 0 && 'max-lg:pb-20')}
+    >
+      {/* Dentro de la tienda el título de la pestaña lo pone la tienda, para que /cursos no tome el del primer curso. También
+          el hueco de la barra fija, que va después de su franja del pie */}
       {embedded ? null : <title>{t.app.documentTitle(subject.title)}</title>}
       <div className="flex min-w-0 flex-col gap-5">
         {/* Dentro de la tienda no hace falta Volver a la tienda */}
@@ -311,25 +330,15 @@ export function CourseScreen({
           <div className="px-5 pt-4 pb-5">
             <Tabs
               label={text.tabsLabel}
-              idPrefix="curso"
               tabs={tabs}
-              active={active}
+              value={active}
               onChange={(id) => {
                 const next = new URLSearchParams(searchParams);
                 if (id === 'syllabus') next.delete('tab');
                 else next.set('tab', id);
                 setSearchParams(next, { replace: true });
               }}
-              classNames={{
-                root: 'gap-4',
-                // La píldora gris con la opción activa en blanco, como los demás filtros de la app
-                list: cn(
-                  segmentedList,
-                  'mx-0 flex-nowrap self-start border-b-0 px-1 lg:px-1',
-                  '[&>button]:mb-0 [&>button]:min-h-10 [&>button]:rounded-full [&>button]:border [&>button]:text-sm [&>button]:font-semibold',
-                  '[&>button[aria-selected=true]]:border-line-strong [&>button[aria-selected=true]]:bg-surface',
-                ),
-              }}
+              listClassName={tabFit}
             />
           </div>
         </article>
@@ -355,10 +364,7 @@ export function CourseScreen({
         />
         {/* Quién da el curso, siempre a la vista en computadora. En su pestaña ya sale completo */}
         {instructorEnabled && desktop && active !== 'instructor' ? (
-          <InstructorCard
-            subjectId={subject.id}
-            {...(loadInstructor ? { load: loadInstructor } : {})}
-          />
+          <InstructorCard state={instructor} />
         ) : null}
       </div>
       <CourseCartBar index={index} aboveNav={!signedOut} />
