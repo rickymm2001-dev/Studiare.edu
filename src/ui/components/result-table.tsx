@@ -7,6 +7,8 @@ import { useMediaQuery } from '@/ui/hooks/use-media-query';
 
 /** El ancho desde el que hay lugar para una tabla, el sm de Tailwind */
 export const TABLE_QUERY = '(min-width: 40rem)';
+/** El de una tabla con muchas columnas, el md. En medio van los renglones del teléfono, que ahí caben holgados */
+export const WIDE_TABLE_QUERY = '(min-width: 48rem)';
 
 export interface ResultColumn<T> {
   id: string;

@@ -33,6 +33,7 @@ export function DataTable<T>({
   toolbar,
   footer,
   empty,
+  from = TABLE_QUERY,
   className,
 }: {
   /** Qué hay en la tabla, para el lector de pantalla */
@@ -52,9 +53,11 @@ export function DataTable<T>({
   footer?: ReactNode;
   /** Lo que se dice cuando no hay renglones */
   empty: ReactNode;
+  /** El ancho desde el que se pinta como tabla. Con muchas columnas, WIDE_TABLE_QUERY, para que no se recorra de lado */
+  from?: string;
   className?: string;
 }) {
-  const wide = useMediaQuery(TABLE_QUERY);
+  const wide = useMediaQuery(from);
   const shown: readonly DataColumn<T>[] = onOpen
     ? columns.map((column) =>
         column.title

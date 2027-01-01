@@ -6,7 +6,7 @@ import { formatMxn } from '@/data/admin/courses/money';
 import type { OrderSearchApi } from '@/data/admin/orders/types';
 import { Badge } from '@/ui/components/badge';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
-import { TABLE_QUERY } from '@/ui/components/result-table';
+import { WIDE_TABLE_QUERY } from '@/ui/components/result-table';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { OrderDetailPanel, type RefundOrder } from '../OrderDetail';
@@ -57,7 +57,7 @@ export function OrderTable({
   footer?: ReactNode;
   empty?: ReactNode;
 }) {
-  const wide = useMediaQuery(TABLE_QUERY);
+  const wide = useMediaQuery(WIDE_TABLE_QUERY);
   const box = useRef<HTMLDivElement>(null);
   const { value: open, open: show, close, onCloseAutoFocus } = useLeavingDrawer<AdminOrder>();
   const openRow = (order: AdminOrder) => {
@@ -147,6 +147,7 @@ export function OrderTable({
         rows={rows}
         rowKey={(order) => order.id}
         columns={columns}
+        from={WIDE_TABLE_QUERY}
         selected={open?.id ?? null}
         {...(wide ? { onOpen: openRow } : {})}
         toolbar={toolbar}
