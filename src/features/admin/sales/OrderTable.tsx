@@ -17,6 +17,8 @@ import { PhoneRow, RowOpener, TwoLines } from './RowParts';
 import { openerOf, useLeavingDrawer } from './useLeavingDrawer';
 
 const copy = text.orders;
+/** Con el menú a la izquierda, antes de este ancho no caben las seis columnas y la forma de pago va bajo la fecha */
+const METHOD_COLUMN_QUERY = '(min-width: 72rem)';
 
 const methodText = (method: string | null): string =>
   method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
@@ -58,6 +60,7 @@ export function OrderTable({
   empty?: ReactNode;
 }) {
   const wide = useMediaQuery(WIDE_TABLE_QUERY);
+  const roomy = useMediaQuery(METHOD_COLUMN_QUERY);
   const box = useRef<HTMLDivElement>(null);
   const { value: open, open: show, close, onCloseAutoFocus } = useLeavingDrawer<AdminOrder>();
   const openRow = (order: AdminOrder) => {
@@ -98,7 +101,15 @@ export function OrderTable({
           id: 'date',
           header: copy.colDate,
           className: 'whitespace-nowrap tabular-nums',
-          cell: (order) => showDate(order.createdAt),
+          cell: (order) =>
+            roomy ? (
+              showDate(order.createdAt)
+            ) : (
+              <span className="flex flex-col">
+                {showDate(order.createdAt)}
+                <span className="text-sm">{orderMethod(order)}</span>
+              </span>
+            ),
         },
         {
           id: 'amount',
@@ -117,12 +128,16 @@ export function OrderTable({
             </>
           ),
         },
-        {
-          id: 'method',
-          header: copy.colMethod,
-          className: 'whitespace-nowrap',
-          cell: orderMethod,
-        },
+        ...(roomy
+          ? [
+              {
+                id: 'method',
+                header: copy.colMethod,
+                className: 'whitespace-nowrap',
+                cell: orderMethod,
+              },
+            ]
+          : []),
         { id: 'status', header: copy.colStatus, cell: (order) => <Status order={order} /> },
       ]
     : [
