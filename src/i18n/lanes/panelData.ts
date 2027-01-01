@@ -1,0 +1,25 @@
+// Lo que los paneles dicen cuando la base ya trae el detalle de la gráfica de ventas y el estado de cada persona. Sin esas
+// funciones nada de esto sale
+const plural = (n: number, one: string, many: string) =>
+  `${n.toLocaleString('es-MX')} ${n === 1 ? one : many}`;
+
+export const panelDataText = {
+  sales: {
+    /** El punto de la gráfica con cuántas ventas lleva, como 16 de diciembre de 2026, 2 ventas */
+    point: (name: string, sales: number) =>
+      `${name}, ${sales === 0 ? 'sin ventas' : plural(sales, 'venta', 'ventas')}`,
+  },
+  people: {
+    column: 'Estado',
+    /** active solo dice que no está suspendida y que no le falta su contraseña, no que entre seguido */
+    state: {
+      active: 'Activa',
+      no_password: 'Sin contraseña',
+      suspended: 'Suspendida',
+    },
+    /** Antes de los cursos que da, para no confundirlos con los que puede ver */
+    teaches: 'Imparte',
+    sees: 'Puede ver',
+    more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
+  },
+} as const;

@@ -1,13 +1,17 @@
 // La tabla de personas, en la tabla de los paneles. El renglón abre la vista rápida. El rol y la comisión se cambian dentro
-// de la ficha. En el teléfono cada persona es una tarjeta corta con su rol y sus cursos en un renglón
+// de la ficha. Si la base manda el detalle de cada quien, lleva su estado y el nombre de sus cursos. Sin él solo dice cuántos
+// son. En el teléfono cada persona es una tarjeta corta con su rol y sus cursos en un renglón
 import type { ReactNode } from 'react';
-import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
+import type { DirectoryRow, PersonCourse, PersonState } from '@/data/admin/people/directoryTypes';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
+import { Badge } from '@/ui/components/badge';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { TABLE_QUERY } from '@/ui/components/result-table';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
+import { SUBJECT_TONE_CLASSES, subjectTone } from '@/ui/tones';
 import { RoleChips } from './RoleChips';
 import { coursesText, personName, shortDay } from './personText';
 import { roleLook } from './roleLook';
@@ -15,16 +19,109 @@ import { roleLook } from './roleLook';
 const text = peopleLaneText;
 const copy = text.table;
 const cols = copy.columns;
+const more = panelDataText.people;
 
 /** Desde este ancho, el xl de Tailwind, cabe la universidad sin apretar lo demás */
 const ROOMY_QUERY = '(min-width: 80rem)';
+/** Con el estado y el nombre de los cursos la universidad pide más lugar. Siempre está en la vista rápida y en la ficha */
+const WIDEST_QUERY = '(min-width: 96rem)';
 
-const coursesShort = (person: DirectoryRow) =>
-  person.role === 'admin' || person.role === 'owner'
-    ? copy.allCoursesShort
-    : person.courses === 0
-      ? copy.noCoursesShort
-      : copy.coursesShort(coursesText(person));
+const STATE_TONES = {
+  active: 'success',
+  no_password: 'warning',
+  suspended: 'danger',
+} as const satisfies Record<PersonState, string>;
+
+const isStaff = (person: DirectoryRow) => person.role === 'admin' || person.role === 'owner';
+
+const coursesShort = (person: DirectoryRow) => {
+  const { detail } = person;
+  if (isStaff(person) || detail?.allCourses) return copy.allCoursesShort;
+  // Lo que importa de un instructor es lo que da
+  if (detail && detail.teachesTotal > 0) {
+    return `${more.teaches} ${copy.coursesShort(detail.teachesTotal.toLocaleString('es-MX'))}`;
+  }
+  return person.courses === 0 ? copy.noCoursesShort : copy.coursesShort(coursesText(person));
+};
+
+const StateBadge = ({ state }: { state: PersonState }) => (
+  <Badge dot variant={STATE_TONES[state]}>
+    {more.state[state]}
+  </Badge>
+);
+
+/** Los primeros por su nombre, cada uno con el tono de su materia, y cuántos más hay */
+function NamedCourses({
+  label,
+  courses,
+  total,
+  named,
+}: {
+  label?: string | undefined;
+  courses: readonly PersonCourse[];
+  total: number;
+  named: number;
+}) {
+  const shown = courses.slice(0, named);
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {label ? <span>{label}</span> : null}
+      {shown.map((course) => (
+        <Badge
+          key={course.id}
+          title={course.title}
+          className={cn(
+            'max-w-48 border-transparent',
+            SUBJECT_TONE_CLASSES[subjectTone(course.slug)].chip,
+          )}
+        >
+          <span className="truncate">{course.title}</span>
+        </Badge>
+      ))}
+      {total > shown.length ? (
+        <span className="whitespace-nowrap">{more.more(total - shown.length)}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Los cursos de un renglón de la tabla. Sin el detalle de la base, cuántos son */
+function CoursesCell({ person, named }: { person: DirectoryRow; named: number }) {
+  const { detail } = person;
+  if (!detail) {
+    return isStaff(person)
+      ? coursesText(person)
+      : person.courses === 0
+        ? copy.noCourses
+        : coursesShort(person);
+  }
+  const teaches = detail.teachesTotal > 0;
+  const all = isStaff(person) || detail.allCourses;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {teaches ? (
+        <NamedCourses
+          label={more.teaches}
+          courses={detail.teaches}
+          total={detail.teachesTotal}
+          named={named}
+        />
+      ) : null}
+      {all ? (
+        <span>{isStaff(person) ? copy.allCourses : copy.allCoursesShort}</span>
+      ) : person.courses > 0 ? (
+        <NamedCourses
+          label={teaches ? more.sees : undefined}
+          courses={detail.sees}
+          total={person.courses}
+          named={named}
+        />
+      ) : teaches ? null : (
+        copy.noCourses
+      )}
+    </span>
+  );
+}
 
 export function PeopleTable({
   rows,
@@ -49,6 +146,9 @@ export function PeopleTable({
 }) {
   const wide = useMediaQuery(TABLE_QUERY);
   const roomy = useMediaQuery(ROOMY_QUERY);
+  const widest = useMediaQuery(WIDEST_QUERY);
+  // La base manda el detalle de todos o de ninguno
+  const detailed = rows.some((person) => person.detail !== undefined);
   const identity = (person: DirectoryRow) => {
     const name = personName(person);
     const email = person.email ?? copy.noEmail;
@@ -77,7 +177,11 @@ export function PeopleTable({
           </span>
           {wide ? null : (
             <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-normal text-fg-muted tabular-nums">
-              <RoleChips person={person} suspended={suspended} />
+              <RoleChips person={person} suspended={suspended && !person.detail} />
+              {/* En lo angosto solo se dice lo que se sale de lo normal */}
+              {person.detail && person.detail.state !== 'active' ? (
+                <StateBadge state={person.detail.state} />
+              ) : null}
               <span>{coursesShort(person)}</span>
             </span>
           )}
@@ -96,27 +200,29 @@ export function PeopleTable({
       </span>
     ),
   };
+  const state: DataColumn<DirectoryRow> = {
+    id: 'state',
+    header: more.column,
+    className: 'text-sm',
+    cell: (person) => (person.detail ? <StateBadge state={person.detail.state} /> : null),
+  };
   // Sin marcar la columna como título en la tabla, DataTable abre tocando el renglón sin meter el botón del nombre en otro
   const columns: readonly DataColumn<DirectoryRow>[] = wide
     ? [
         { id: 'name', header: cols.name, className: 'text-fg', cell: identity },
-        ...(roomy ? [university] : []),
+        ...((detailed ? widest : roomy) ? [university] : []),
         {
           id: 'role',
           header: cols.role,
           className: 'text-sm',
-          cell: (person) => <RoleChips person={person} suspended={suspended} />,
+          // Con la columna de estado, la etiqueta de suspendida va ahí y no dos veces
+          cell: (person) => <RoleChips person={person} suspended={suspended && !detailed} />,
         },
         {
           id: 'courses',
           header: cols.courses,
           className: 'text-sm tabular-nums',
-          cell: (person) =>
-            person.role === 'admin' || person.role === 'owner'
-              ? coursesText(person)
-              : person.courses === 0
-                ? copy.noCourses
-                : coursesShort(person),
+          cell: (person) => <CoursesCell person={person} named={roomy ? 2 : 1} />,
         },
         {
           id: 'since',
@@ -124,6 +230,7 @@ export function PeopleTable({
           className: 'text-sm tabular-nums whitespace-nowrap',
           cell: (person) => shortDay(person.createdAt),
         },
+        ...(detailed ? [state] : []),
       ]
     : [{ id: 'name', header: cols.name, title: true, cell: identity }];
   return (

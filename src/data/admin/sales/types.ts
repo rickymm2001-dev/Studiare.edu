@@ -13,6 +13,8 @@ export interface SalesPoint {
   incomeMxn: number;
   /** Alumnos distintos que compraron en ese periodo */
   students: number;
+  /** Cobros de ese periodo, uno por curso. Uno que se devolvió sigue contando. Falta si la base no tiene el detalle */
+  sales?: number;
 }
 
 export interface SalesSeries {
@@ -22,6 +24,12 @@ export interface SalesSeries {
   totalMxn: number;
   /** El total del periodo anterior del mismo largo. null en MAX */
   previousMxn: number | null;
+  // Los cuatro que siguen faltan si la base no tiene el detalle. Los de antes son null en MAX, igual que previousMxn
+  totalSales?: number;
+  previousSales?: number | null;
+  /** Cuentas distintas en todo el periodo. No es la suma de los puntos, porque quien compra dos días sale en los dos */
+  totalStudents?: number;
+  previousStudents?: number | null;
 }
 
 export interface InstructorSales {
@@ -52,6 +60,7 @@ export interface RoyaltyAmount {
 }
 
 export interface SalesInsightsApi {
+  /** Con el detalle de admin_sales_series_detail. Si la base no lo tiene, la serie de siempre, con menos puntos */
   series(range: SalesRange): Promise<CourseAdminResult<SalesSeries>>;
   byInstructor(range: SalesRange): Promise<CourseAdminResult<InstructorSales[]>>;
   /** Las partes vigentes de la regalía. Vacío es que no se retiene nada */

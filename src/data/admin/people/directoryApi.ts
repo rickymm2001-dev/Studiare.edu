@@ -1,12 +1,22 @@
-// La tabla de personas del admin (migración 20270110000002_people_directory.sql). Cada llamada es una función de la base
-// que pide sesión, rol admin o dueño y dispositivo activo por dentro. El nombre completo, la universidad y el correo
-// solo llegan al admin, no se guardan en el navegador ni se mandan a ninguna parte. Lo buscado viaja en el cuerpo de la
-// petición, nunca en la dirección. Nada lanza
+// La tabla de personas del admin (migraciones 20270110000002_people_directory.sql y
+// 20270215000005_people_directory_state.sql, que le suma el estado y el nombre de los cursos). Cada llamada es una función
+// de la base que pide sesión, rol admin o dueño y dispositivo activo por dentro. El nombre completo, la universidad y el
+// correo solo llegan al admin, no se guardan en el navegador ni se mandan a ninguna parte. Lo buscado viaja en el cuerpo de
+// la petición, nunca en la dirección. Nada lanza
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { isMissingFunction } from '@/data/catalog/rpcError';
 import { DbTimestampSchema } from '@/data/schemas/catalog';
-import type { DirectoryApi, DirectoryCounts, DirectoryPage, PersonDevice } from './directoryTypes';
-import { callPeople, withPeopleCloud } from './peopleRpc';
+import type { PeopleResult } from './peopleApi';
+import type {
+  DirectoryApi,
+  DirectoryCounts,
+  DirectoryFilter,
+  DirectoryPage,
+  DirectoryRow,
+  PersonDevice,
+} from './directoryTypes';
+import { callPeople, peopleFailureOf, withPeopleCloud } from './peopleRpc';
 
 /** El tope de la base */
 export const DIRECTORY_PAGE_MAX = 100;
@@ -24,6 +34,16 @@ const RowSchema = z.object({
   total: z.number().int().nonnegative(),
 });
 
+const CourseSchema = z.object({ id: z.uuid(), slug: z.string(), title: z.string() });
+
+const StateRowSchema = RowSchema.extend({
+  state: z.enum(['active', 'no_password', 'suspended']),
+  all_courses: z.boolean(),
+  course_list: z.array(CourseSchema),
+  teaches: z.array(CourseSchema),
+  teaches_total: z.number().int().nonnegative(),
+});
+
 const CountsSchema = z.object({
   active_students: z.number().int().nonnegative(),
   active_instructors: z.number().int().nonnegative(),
@@ -37,24 +57,69 @@ const DeviceSchema = z.object({
   removed_at: DbTimestampSchema.nullable(),
 });
 
+const personOf = (row: z.infer<typeof RowSchema>): DirectoryRow => ({
+  userId: row.user_id,
+  alias: row.alias,
+  fullName: row.full_name,
+  email: row.email,
+  university: row.university,
+  role: row.role,
+  promoter: row.promoter,
+  courses: row.courses,
+  createdAt: row.created_at,
+});
+
 /** Con una página más allá del final la base no da filas, así que el total sale en 0 */
 function readPage(data: unknown): DirectoryPage | undefined {
   const parsed = z.array(RowSchema).safeParse(data ?? []);
   if (!parsed.success) return undefined;
+  return { total: parsed.data[0]?.total ?? 0, rows: parsed.data.map(personOf) };
+}
+
+function readStatePage(data: unknown): DirectoryPage | undefined {
+  const parsed = z.array(StateRowSchema).safeParse(data ?? []);
+  if (!parsed.success) return undefined;
   return {
     total: parsed.data[0]?.total ?? 0,
     rows: parsed.data.map((row) => ({
-      userId: row.user_id,
-      alias: row.alias,
-      fullName: row.full_name,
-      email: row.email,
-      university: row.university,
-      role: row.role,
-      promoter: row.promoter,
-      courses: row.courses,
-      createdAt: row.created_at,
+      ...personOf(row),
+      detail: {
+        state: row.state,
+        allCourses: row.all_courses,
+        sees: row.course_list,
+        teaches: row.teaches,
+        teachesTotal: row.teaches_total,
+      },
     })),
   };
+}
+
+interface PageArgs {
+  p_query: string | null;
+  p_limit: number;
+  p_offset: number;
+}
+
+/**
+ * La página con el estado de cada quien. Si la base todavía no tiene esa función, la misma página sin él. Otra falla no se
+ * intenta dos veces. Aquí el rol y el estado son dos filtros, y antes las suspendidas eran uno más de la lista de roles
+ */
+async function listPeople(
+  cloud: SupabaseClient,
+  filter: DirectoryFilter,
+  args: PageArgs,
+): Promise<PeopleResult<DirectoryPage>> {
+  const reply = await cloud.rpc('admin_list_people_state', {
+    ...args,
+    p_role: filter === 'suspended' ? 'all' : filter,
+    p_state: filter === 'suspended' ? 'suspended' : 'all',
+    p_subject: null,
+  });
+  if (isMissingFunction(reply.error))
+    return callPeople(cloud, 'admin_list_people', { ...args, p_filter: filter }, readPage);
+  if (reply.error) return peopleFailureOf(reply.error);
+  const page = readStatePage(reply.data);
+  return page ? { ok: true, value: page } : { ok: false, reason: 'unknown' };
 }
 
 function readCounts(data: unknown): DirectoryCounts | undefined {
@@ -86,17 +151,11 @@ export function createDirectoryApi(getCloud: () => Promise<SupabaseClient | null
       withPeopleCloud(getCloud, (cloud) => {
         const limit = Math.min(Math.max(Math.trunc(pageSize), 1), DIRECTORY_PAGE_MAX);
         const text = query.trim();
-        return callPeople(
-          cloud,
-          'admin_list_people',
-          {
-            p_query: text === '' ? null : text,
-            p_filter: filter,
-            p_limit: limit,
-            p_offset: Math.max(Math.trunc(page), 0) * limit,
-          },
-          readPage,
-        );
+        return listPeople(cloud, filter, {
+          p_query: text === '' ? null : text,
+          p_limit: limit,
+          p_offset: Math.max(Math.trunc(page), 0) * limit,
+        });
       }),
     counts: () =>
       withPeopleCloud(getCloud, (cloud) =>

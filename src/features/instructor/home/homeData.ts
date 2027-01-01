@@ -1,8 +1,14 @@
 // Lo que lee Resumen del Panel del instructor y sus cuentas. Todo sale de funciones que ese rol ya usa en sus otros
 // apartados, más el catálogo y las reseñas que cualquiera ve en la tienda. Una lectura que falla se dice, y las que
 // acompañan a otra (los precios, las clases de un curso) no la tumban
+import { loadWeeklyActivity, type WeeklyActivity } from '@/data/instructor/activityApi';
 import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
-import type { QuizResults, StudentRow, SubjectSummary } from '@/data/instructor/instructorApi';
+import type {
+  InstructorResult,
+  QuizResults,
+  StudentRow,
+  SubjectSummary,
+} from '@/data/instructor/instructorApi';
 import type { ContentStatus } from '@/data/instructor/schemas';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import type { StoreSubject } from '@/data/catalog/storeCatalog';
@@ -321,13 +327,7 @@ type LoadedProfile = Extract<MyProfileLoaded, { ok: true }>;
 /** profile es null si todavía no arma su perfil */
 export type HomeProfile = Pick<LoadedProfile, 'profile' | 'requests'>;
 
-/** Lo que va a contestar instr_weekly_activity. Las semanas van de lunes a domingo, de la más vieja a la que corre */
-export interface WeeklyActivity {
-  minStudents: number;
-  /** Con menos alumnos que minStudents en todo el periodo, active llega en null */
-  calibrating: boolean;
-  weeks: readonly { weekStart: string; active: number | null; orders: number }[];
-}
+export type { WeeklyActivity };
 
 export interface InstructorHomeReaders {
   courses: () => Promise<HomeResult<HomeCourses>>;
@@ -337,10 +337,7 @@ export interface InstructorHomeReaders {
   reviews: () => Promise<HomeResult<HomeReviews>>;
   dates: () => Promise<HomeResult<HomeDates>>;
   profile: () => Promise<HomeResult<HomeProfile>>;
-  /**
-   * La actividad por semana. Sin ella, o si contesta missing, la tarjeta de la gráfica no sale. Se conecta cuando la base
-   * tenga instr_weekly_activity
-   */
+  /** La actividad por semana. Sin ella, o si contesta missing, la tarjeta de la gráfica no sale */
   activity?: (() => Promise<HomeResult<WeeklyActivity>>) | undefined;
 }
 
@@ -349,12 +346,14 @@ export function createInstructorHomeReaders({
   loadCatalog = defaultLoadCatalog,
   loadReviews = defaultLoadPublicReviews,
   loadProfile = defaultProfilePanelApi.load,
+  loadActivity = loadWeeklyActivity,
   now = () => new Date(),
 }: {
   api?: InstructorApi;
   loadCatalog?: LoadCatalog;
   loadReviews?: LoadPublicReviews;
   loadProfile?: () => Promise<MyProfileLoaded>;
+  loadActivity?: () => Promise<InstructorResult<WeeklyActivity>>;
   now?: () => Date;
 } = {}): InstructorHomeReaders {
   const missing = (result: { hint?: string | undefined }): HomeResult<never> => ({
@@ -391,6 +390,10 @@ export function createInstructorHomeReaders({
       return mine.ok
         ? { ok: true, value: { profile: mine.profile, requests: mine.requests } }
         : { ok: false };
+    },
+    activity: async () => {
+      const weekly = await loadActivity();
+      return weekly.ok ? weekly : missing(weekly);
     },
   };
 }

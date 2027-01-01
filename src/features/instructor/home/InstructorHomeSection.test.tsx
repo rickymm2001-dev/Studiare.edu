@@ -9,7 +9,7 @@ import { writeStoredFlags } from '@/config/featureFlags';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
-import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
+import { SERVER_UPDATE_NEEDED, type InstructorResult } from '@/data/instructor/instructorApi';
 import { instructorPath } from '@/features/instructors/paths';
 import type { HomeResult } from '@/features/shared/panels/HomeCard';
 import type { MyProfileLoaded } from '@/features/instructors/loaders';
@@ -504,6 +504,49 @@ describe('InstructorHomeSection', () => {
     expect(chart.getByRole('row', { name: new RegExp(last) })).toHaveTextContent(
       text.activity.ordersValue(2),
     );
+  });
+
+  it('la actividad conectada a la base sale con la función, no sale sin ella y una falla se puede reintentar', async () => {
+    const weeks = [
+      { weekStart: '2027-01-25', active: 6, orders: 0 },
+      { weekStart: '2027-02-01', active: 9, orders: 2 },
+    ];
+    const withBase = (reply: InstructorResult<WeeklyActivity>) => {
+      const loadActivity = vi.fn(() => Promise.resolve(reply));
+      const { activity } = createInstructorHomeReaders({ api: fakeApi(), loadActivity });
+      if (!activity) throw new Error('La actividad no quedó conectada');
+      return { activity, loadActivity };
+    };
+    const value = { minStudents: 5, calibrating: false, weeks };
+    show(fakeApi(), catalog(null), { activity: withBase(ok(value)).activity });
+    const chart = within(await screen.findByRole('region', { name: text.activity.title }));
+    const last = text.activity.current(text.activity.week('1 de febrero', '7 de febrero'));
+    expect(await chart.findByRole('row', { name: new RegExp(last) })).toHaveTextContent(
+      text.activity.activeValue(9),
+    );
+    cleanup();
+
+    const old = withBase(fail('unknown', SERVER_UPDATE_NEEDED));
+    expect(await old.activity()).toEqual({ ok: false, missing: true });
+    show(fakeApi(), catalog(null), { activity: old.activity });
+    await card(text.courses.title).findByText(text.courses.empty);
+    await waitFor(() => {
+      expect(old.loadActivity).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByRole('region', { name: text.activity.title })).toBeNull();
+    cleanup();
+
+    const down = withBase(fail('network'));
+    show(fakeApi(), catalog(null), { activity: down.activity });
+    const failed = within(await screen.findByRole('region', { name: text.activity.title }));
+    await userEvent
+      .setup()
+      .click(
+        failed.getByRole('button', { name: panelFrameText.card.retryFor(text.activity.title) }),
+      );
+    await waitFor(() => {
+      expect(down.loadActivity).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('con pocos intentos los cuestionarios siguen calibrando, y con suficientes dicen dónde peor les va', async () => {

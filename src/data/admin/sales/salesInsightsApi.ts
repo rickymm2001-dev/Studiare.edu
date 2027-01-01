@@ -1,6 +1,7 @@
 // Capa de datos de la gráfica de ventas y de la tabla por instructor del tablero del admin (contrato en types.ts). Cada
-// llamada es una función de la base que pide sesión, rol admin y dispositivo activo por dentro (migración
-// 20270111000001_sales_insights.sql). Aquí solo se llaman, se validan con zod y se traducen sus errores. Nada lanza
+// llamada es una función de la base que pide sesión, rol admin y dispositivo activo por dentro (migraciones
+// 20270111000001_sales_insights.sql y 20270215000004_sales_series_detail.sql). Aquí solo se llaman, se validan con zod y
+// se traducen sus errores. Nada lanza
 import { z } from 'zod';
 import type {
   AdminOrder,
@@ -8,6 +9,7 @@ import type {
   CourseAdminResult,
 } from '@/data/admin/courses/courseAdminApi';
 import { OrderRowSchema } from '@/data/admin/courses/schemas';
+import { isMissingFunction } from '@/data/catalog/rpcError';
 import type {
   InstructorSales,
   RoyaltyAmount,
@@ -19,14 +21,24 @@ import type {
 const Money = z.coerce.number();
 const Count = z.coerce.number().int();
 
+/** Lo opcional solo lo manda admin_sales_series_detail */
 const SeriesSchema = z.object({
   bucket: z.enum(['hour', 'day', 'week', 'month', 'year']),
   points: z.array(
-    z.object({ start: z.iso.datetime({ offset: true }), income_mxn: Money, students: Count }),
+    z.object({
+      start: z.iso.datetime({ offset: true }),
+      income_mxn: Money,
+      students: Count,
+      sales: Count.optional(),
+    }),
   ),
   total_mxn: Money,
   // Sin coerce, porque null es que el rango no tiene anterior y no un cero
   previous_mxn: z.number().nullable(),
+  total_sales: Count.optional(),
+  previous_sales: z.number().int().nullable().optional(),
+  total_students: Count.optional(),
+  previous_students: z.number().int().nullable().optional(),
 });
 
 const InstructorRowSchema = z.object({
@@ -60,14 +72,17 @@ function failureOf(error: RpcError): CourseAdminResult<never> {
   return { ok: false, reason: 'unknown' };
 }
 
+/** Con older, si el servidor todavía no tiene fn se usa esa, con los mismos datos. Otra falla no se intenta dos veces */
 async function call<T>(
   cloud: CourseAdminCloud,
   fn: string,
   args: Record<string, unknown> | undefined,
   read: (data: unknown) => { value: T } | null,
+  older?: string,
 ): Promise<CourseAdminResult<T>> {
   try {
     const reply = await cloud.rpc(fn, args);
+    if (older && isMissingFunction(reply.error)) return await call(cloud, older, args, read);
     if (reply.error) return failureOf(reply.error);
     const found = read(reply.data);
     return found === null ? { ok: false, reason: 'unknown' } : { ok: true, value: found.value };
@@ -76,23 +91,40 @@ async function call<T>(
   }
 }
 
-/** Los puntos de la gráfica, sin huecos, con el total del rango y el del rango anterior */
-export function series(cloud: CourseAdminCloud, range: SalesRange) {
-  return call(cloud, 'admin_sales_series', { p_range: range }, (data) => {
-    const parsed = SeriesSchema.safeParse(data);
-    if (!parsed.success) return null;
-    const value: SalesSeries = {
-      bucket: parsed.data.bucket,
-      points: parsed.data.points.map((point) => ({
+function readSeries(data: unknown): { value: SalesSeries } | null {
+  const parsed = SeriesSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const found = parsed.data;
+  return {
+    value: {
+      bucket: found.bucket,
+      points: found.points.map((point) => ({
         start: point.start,
         incomeMxn: point.income_mxn,
         students: point.students,
+        ...(point.sales === undefined ? {} : { sales: point.sales }),
       })),
-      totalMxn: parsed.data.total_mxn,
-      previousMxn: parsed.data.previous_mxn,
-    };
-    return { value };
-  });
+      totalMxn: found.total_mxn,
+      previousMxn: found.previous_mxn,
+      ...(found.total_sales === undefined ? {} : { totalSales: found.total_sales }),
+      ...(found.previous_sales === undefined ? {} : { previousSales: found.previous_sales }),
+      ...(found.total_students === undefined ? {} : { totalStudents: found.total_students }),
+      ...(found.previous_students === undefined
+        ? {}
+        : { previousStudents: found.previous_students }),
+    },
+  };
+}
+
+/** Los puntos de la gráfica, sin huecos, con el total del rango y el del rango anterior. Los finos si la base ya los da */
+export function series(cloud: CourseAdminCloud, range: SalesRange) {
+  return call(
+    cloud,
+    'admin_sales_series_detail',
+    { p_range: range },
+    readSeries,
+    'admin_sales_series',
+  );
 }
 
 /** Un renglón por instructor con ventas en el rango. instructorId null son los cursos sin instructor */

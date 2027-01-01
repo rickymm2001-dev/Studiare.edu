@@ -2,6 +2,7 @@
 // y cuánto cambió contra el periodo anterior. Funciones puras. Las fechas van en la hora de la app, igual que las agrupa la base
 import { formatMxn } from '@/data/admin/courses/money';
 import type { SalesBucket, SalesPoint, SalesSeries } from '@/data/admin/sales/types';
+import { panelDataText } from '@/i18n/lanes/panelData';
 
 const ZONE = 'America/Merida';
 const part = (options: Intl.DateTimeFormatOptions) =>
@@ -9,6 +10,7 @@ const part = (options: Intl.DateTimeFormatOptions) =>
 
 const formats = {
   hour: part({ hour: '2-digit', minute: '2-digit', hour12: false }),
+  dayHour: part({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }),
   day: part({ day: 'numeric', month: 'short' }),
   month: part({ month: 'short' }),
   year: part({ year: 'numeric' }),
@@ -34,6 +36,21 @@ export function bucketLabel(bucket: SalesBucket, iso: string): string {
     case 'year':
       return formats.year.format(at);
   }
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Bajo el eje de una serie completa. Las horas de varios días llevan su día, como vie 14:00, y los días o las semanas de
+ * más de un año van como dic 26, porque solos se repiten
+ */
+function axisLabel({ bucket, points }: SalesSeries): (iso: string) => string {
+  const span = Date.parse(points.at(-1)?.start ?? '') - Date.parse(points[0]?.start ?? '');
+  if (bucket === 'hour' && span >= DAY_MS) {
+    return (iso) => bare(formats.dayHour.format(new Date(iso))).replace(',', '');
+  }
+  const long = (bucket === 'day' || bucket === 'week') && span > 366 * DAY_MS;
+  return (iso) => bucketLabel(long ? 'month' : bucket, iso);
 }
 
 /** Con todas sus letras, para el detalle */
@@ -100,16 +117,26 @@ export interface SalesDot {
   value: number;
 }
 
-/** Los puntos de la gráfica. Sin una sola compra no hay línea que ver, así que va vacía */
+/**
+ * Los puntos de la gráfica. Sin una sola compra no hay línea que ver, así que va vacía. Si la base manda el número de
+ * ventas, el detalle de un punto de dinero también lo dice, acumulado o de ese punto según lo que se ve
+ */
 export function salesDots(series: SalesSeries, view: SalesView): SalesDot[] {
   if (series.points.every((point) => point.incomeMxn === 0 && point.students === 0)) return [];
   // En centavos, para que la suma termine justo en el total
   let cents = 0;
+  let sales = 0;
+  const label = axisLabel(series);
   return series.points.map((point) => {
     cents += Math.round(point.incomeMxn * 100);
+    sales += point.sales ?? 0;
+    const name = bucketName(series.bucket, point.start);
     return {
-      label: bucketLabel(series.bucket, point.start),
-      fullLabel: bucketName(series.bucket, point.start),
+      label: label(point.start),
+      fullLabel:
+        view === 'students' || point.sales === undefined
+          ? name
+          : panelDataText.sales.point(name, view === 'each' ? point.sales : sales),
       value: view === 'students' ? point.students : view === 'each' ? point.incomeMxn : cents / 100,
     };
   });

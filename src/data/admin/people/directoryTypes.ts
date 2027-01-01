@@ -4,6 +4,30 @@ import type { PeopleResult } from './peopleApi';
 /** suspended son las cuentas con una suspensión vigente. La base lo entiende desde 20270209000003_admin_closing.sql */
 export type DirectoryFilter = 'all' | 'student' | 'instructor' | 'admin' | 'promoter' | 'suspended';
 
+/**
+ * suspended gana sobre no_password, que es una cuenta pasada del sitio anterior que todavía no crea su contraseña. active
+ * es todo lo demás, y no dice que tenga cursos ni que haya entrado hace poco
+ */
+export type PersonState = 'active' | 'no_password' | 'suspended';
+
+export interface PersonCourse {
+  id: string;
+  slug: string;
+  title: string;
+}
+
+/** Lo que agrega admin_list_people_state (20270215000005_people_directory_state.sql) */
+export interface PersonDetail {
+  state: PersonState;
+  /** Tiene un acceso vigente a todos los cursos */
+  allCourses: boolean;
+  /** Los primeros 12 que puede ver hoy. Cuántos son en total lo dice courses */
+  sees: readonly PersonCourse[];
+  /** Los primeros 12 que imparte, y cuántos son en total */
+  teaches: readonly PersonCourse[];
+  teachesTotal: number;
+}
+
 export interface DirectoryRow {
   userId: string;
   alias: string | null;
@@ -16,6 +40,8 @@ export interface DirectoryRow {
   /** Cursos distintos que puede ver hoy */
   courses: number;
   createdAt: string;
+  /** Falta si la base todavía no tiene admin_list_people_state. Entonces la tabla solo dice cuántos cursos son */
+  detail?: PersonDetail;
 }
 
 export interface DirectoryPage {

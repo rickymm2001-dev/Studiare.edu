@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SALES_RANGES, type SalesPoint, type SalesSeries } from '@/data/admin/sales/types';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import {
   bucketLabel,
   bucketName,
@@ -79,7 +80,7 @@ describe('salesView', () => {
 });
 
 describe('lo que se ve en la gráfica', () => {
-  // Cada periodo con el paso que usa la base para él
+  // Cada periodo con el paso que usa la serie de siempre para él
   const STEPS = {
     '1D': 'hour',
     '5D': 'day',
@@ -92,10 +93,13 @@ describe('lo que se ve en la gráfica', () => {
   } as const;
 
   it.each(SALES_RANGES)('en %s lo acumulado termina en el total del periodo', (range) => {
+    // Un día por hora cabe en un solo día. Los demás van con un punto por mes
+    const at = (n: number) =>
+      range === '1D' ? `2026-01-01T0${String(5 + n)}:00:00Z` : `2026-0${String(n)}-01T06:00:00Z`;
     const series = serie(STEPS[range], [
-      point('2026-01-01T06:00:00Z', 10.1),
-      point('2026-02-01T06:00:00Z', 0, 0),
-      point('2026-03-01T06:00:00Z', 20.2, 2),
+      point(at(1), 10.1),
+      point(at(2), 0, 0),
+      point(at(3), 20.2, 2),
     ]);
     const running = salesDots(series, 'running');
     expect(running.map((dot) => dot.value)).toEqual([10.1, 10.1, 30.3]);
@@ -118,6 +122,62 @@ describe('lo que se ve en la gráfica', () => {
   it('sin una sola compra no hay línea', () => {
     const series = serie('day', [point('2026-01-01T06:00:00Z', 0, 0)]);
     expect(salesDots(series, 'running')).toEqual([]);
+  });
+
+  it('el detalle de un punto de dinero dice sus ventas si la base las manda, y el de alumnos no', () => {
+    const series = serie('day', [
+      { ...point('2026-12-16T06:00:00Z', 50), sales: 2 },
+      { ...point('2026-12-17T06:00:00Z', 0, 0), sales: 0 },
+      // Una venta que se devolvió cuenta como venta aunque su ingreso sea cero
+      { ...point('2026-12-18T06:00:00Z', 0), sales: 1 },
+    ]);
+    const details = (view: Parameters<typeof salesDots>[1]) =>
+      salesDots(series, view).map((dot) => dot.fullLabel);
+    const names = series.points.map((item) => bucketName('day', item.start));
+    const say = (counts: readonly number[]) =>
+      counts.map((count, i) => panelDataText.sales.point(names[i] ?? '', count));
+    expect(details('each')).toEqual(say([2, 0, 1]));
+    expect(details('running')).toEqual(say([2, 2, 3]));
+    expect(details('students')).toEqual(names);
+    expect(details('each')).toEqual([
+      '16 de diciembre de 2026, 2 ventas',
+      '17 de diciembre de 2026, sin ventas',
+      '18 de diciembre de 2026, 1 venta',
+    ]);
+    // Con la serie de siempre no hay ventas que decir, y no se ponen en cero
+    expect(salesDots(serie('day', [point('2026-12-16T06:00:00Z', 50)]), 'each')).toMatchObject([
+      { fullLabel: names[0] },
+    ]);
+  });
+
+  it('las horas de varios días llevan su día bajo el eje, y las de un solo día no', () => {
+    const hours = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        point(new Date(Date.parse('2027-01-01T06:00:00Z') + i * 3_600_000).toISOString(), 1),
+      );
+    const labels = (n: number) => salesDots(serie('hour', hours(n)), 'each').map((d) => d.label);
+    expect(labels(24).slice(0, 2)).toEqual(['00:00', '01:00']);
+    const five = labels(120);
+    expect([five[0], five[38], five[119]]).toEqual(['vie 00:00', 'sáb 14:00', 'mar 23:00']);
+    // Cada una es distinta, así se sabe de qué día es
+    expect(new Set(five).size).toBe(120);
+  });
+
+  it('los días y las semanas de más de un año dicen su mes y su año bajo el eje', () => {
+    const labels = (bucket: 'day' | 'week', from: string, n: number, step: number) =>
+      salesDots(
+        serie(
+          bucket,
+          Array.from({ length: n }, (_, i) =>
+            point(new Date(Date.parse(from) + i * step * 86_400_000).toISOString(), 1),
+          ),
+        ),
+        'running',
+      ).map((dot) => dot.label);
+    const year = labels('day', '2026-01-02T06:00:00Z', 366, 1);
+    expect([year[0], year.at(-1)]).toEqual(['2 ene', '2 ene']);
+    const five = labels('week', '2022-01-03T06:00:00Z', 262, 7);
+    expect([five[0], five.at(-1)]).toEqual(['ene 22', 'ene 27']);
   });
 
   it('al empezar el año cuenta los días con los de 1M, desde el 1 de enero', () => {

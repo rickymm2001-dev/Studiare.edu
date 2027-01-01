@@ -12,41 +12,112 @@ function rpcCloud(reply: { data?: unknown; error?: { code?: string; message?: st
   return { cloud: { rpc } as unknown as CourseAdminCloud, rpc };
 }
 
+/** Una base que contesta distinto a cada función. La que no está en la lista no existe, con el código que se pida */
+function baseWith(replies: Record<string, unknown>, missing = 'PGRST202') {
+  const rpc = vi.fn((name: string) =>
+    Promise.resolve(
+      name in replies
+        ? { data: replies[name], error: null }
+        : { data: null, error: { code: missing, message: 'no existe' } },
+    ),
+  );
+  return { cloud: { rpc } as unknown as CourseAdminCloud, rpc };
+}
+
 describe('la gráfica', () => {
-  it('pide el rango y convierte los puntos', async () => {
-    const { cloud, rpc } = rpcCloud({
-      data: {
-        bucket: 'month',
+  const WIRE = {
+    bucket: 'month',
+    points: [
+      { start: '2027-02-01T00:00:00-06:00', income_mxn: 0, students: 0 },
+      { start: '2027-03-01T00:00:00-06:00', income_mxn: 450.5, students: 3 },
+    ],
+    total_mxn: 450.5,
+    previous_mxn: 0,
+  };
+  const SERIES = {
+    bucket: 'month',
+    points: [
+      { start: '2027-02-01T00:00:00-06:00', incomeMxn: 0, students: 0 },
+      { start: '2027-03-01T00:00:00-06:00', incomeMxn: 450.5, students: 3 },
+    ],
+    totalMxn: 450.5,
+    previousMxn: 0,
+  };
+
+  it('con el detalle en la base pide solo ese y trae las ventas y los totales de alumnos', async () => {
+    const { cloud, rpc } = baseWith({
+      admin_sales_series_detail: {
+        bucket: 'hour',
         points: [
-          { start: '2027-02-01T00:00:00-06:00', income_mxn: 0, students: 0 },
-          { start: '2027-03-01T00:00:00-06:00', income_mxn: 450.5, students: 3 },
+          { start: '2027-03-01T10:00:00-06:00', income_mxn: 0, sales: 1, students: 1 },
+          { start: '2027-03-01T11:00:00-06:00', income_mxn: 450.5, sales: 3, students: 2 },
         ],
         total_mxn: 450.5,
-        previous_mxn: 0,
+        previous_mxn: 90,
+        total_sales: 4,
+        previous_sales: 1,
+        total_students: 2,
+        previous_students: 1,
       },
+      admin_sales_series: WIRE,
     });
-    expect(await api.series(cloud, '6M')).toEqual({
+    expect(await api.series(cloud, '5D')).toEqual({
       ok: true,
       value: {
-        bucket: 'month',
+        bucket: 'hour',
         points: [
-          { start: '2027-02-01T00:00:00-06:00', incomeMxn: 0, students: 0 },
-          { start: '2027-03-01T00:00:00-06:00', incomeMxn: 450.5, students: 3 },
+          { start: '2027-03-01T10:00:00-06:00', incomeMxn: 0, sales: 1, students: 1 },
+          { start: '2027-03-01T11:00:00-06:00', incomeMxn: 450.5, sales: 3, students: 2 },
         ],
         totalMxn: 450.5,
-        previousMxn: 0,
+        previousMxn: 90,
+        totalSales: 4,
+        previousSales: 1,
+        totalStudents: 2,
+        previousStudents: 1,
       },
     });
-    expect(rpc).toHaveBeenCalledWith('admin_sales_series', { p_range: '6M' });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('admin_sales_series_detail', { p_range: '5D' });
+  });
+
+  it.each(['PGRST202', '42883'])(
+    'sin el detalle en la base (%s) usa la serie de siempre, sin inventar las ventas',
+    async (code) => {
+      const { cloud, rpc } = baseWith({ admin_sales_series: WIRE }, code);
+      expect(await api.series(cloud, '6M')).toEqual({ ok: true, value: SERIES });
+      expect(rpc.mock.calls).toEqual([
+        ['admin_sales_series_detail', { p_range: '6M' }],
+        ['admin_sales_series', { p_range: '6M' }],
+      ]);
+    },
+  );
+
+  it('una falla del detalle que no es que falte se dice, sin pedir la otra serie', async () => {
+    const { cloud, rpc } = baseWith({ admin_sales_series: WIRE }, '42501');
+    expect(await api.series(cloud, '6M')).toEqual({ ok: false, reason: 'not_admin' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    // Si tampoco está la de siempre, es una falla y no un intento sin fin
+    const empty = baseWith({});
+    expect(await api.series(empty.cloud, '6M')).toEqual({ ok: false, reason: 'unknown' });
+    expect(empty.rpc).toHaveBeenCalledTimes(2);
   });
 
   it('en MAX el rango anterior es null y no cero', async () => {
     const { cloud } = rpcCloud({
-      data: { bucket: 'year', points: [], total_mxn: 0, previous_mxn: null },
+      data: {
+        bucket: 'day',
+        points: [],
+        total_mxn: 0,
+        previous_mxn: null,
+        total_sales: 0,
+        previous_sales: null,
+        total_students: 0,
+        previous_students: null,
+      },
     });
     expect(await api.series(cloud, 'MAX')).toMatchObject({
       ok: true,
-      value: { previousMxn: null },
+      value: { previousMxn: null, previousSales: null, previousStudents: null },
     });
   });
 
