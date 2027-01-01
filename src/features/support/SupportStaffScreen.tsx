@@ -1,6 +1,6 @@
 // Seguimiento por WhatsApp y Meet, del lado del instructor y del admin, con la forma de Cursos y precios. A la izquierda los
 // cursos con su estado, y a la derecha la hoja del curso elegido. Arriba el interruptor Prendido o Apagado, que el
-// instructor cambia con un clic y se guarda solo. Abajo sus datos en tres columnas (WhatsApp, sesión en Meet y grupos) y la
+// instructor cambia con un clic y se guarda solo. Abajo sus datos en dos columnas (WhatsApp y sesión en Meet) y la
 // tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso).
 // Un grupo se renombra, pierde a un integrante o se deshace desde su renglón, con confirmación y una nota para la bitácora
 // Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
@@ -55,7 +55,7 @@ type StaffVoice = Record<
   | 'serviceHours'
   | 'liveUrlHint',
   string
-> & { errors: { needs_whatsapp: string } };
+> & { replyPreview: (window: string) => string; errors: { needs_whatsapp: string } };
 
 const voices: Record<StaffAudience, StaffVoice> = {
   instructor: text,
@@ -123,7 +123,7 @@ export function SupportStaffScreen({
     const rows = state.value.map((row) => ({ ...row, settings: saved[row.id] ?? row.settings }));
     const current = rows.find((row) => row.id === chosen) ?? rows[0];
     body = current ? (
-      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <SupportCourseList
           rows={rows}
           current={current.id}
@@ -190,9 +190,9 @@ function SupportCourseList({
   onPick: (id: string) => void;
 }) {
   return (
-    <nav aria-label={label} className="flex min-w-0 flex-col gap-3">
-      <p className="m-0 text-xl font-semibold tracking-tight">{label}</p>
-      <ul className="m-0 flex list-none gap-3 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+    <nav aria-label={label} className="flex min-w-0 flex-col gap-2">
+      <p className="m-0 text-sm font-semibold text-fg-muted">{label}</p>
+      <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {rows.map((row) => {
           const shown = statusOf(row.settings);
           const selected = row.id === current;
@@ -205,21 +205,21 @@ function SupportCourseList({
                   onPick(row.id);
                 }}
                 className={cn(
-                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-5 py-3 text-left',
+                  'flex min-h-touch w-full flex-col items-start justify-center rounded-md border px-3 py-2 text-left',
                   selected
                     ? 'border-indicator bg-primary-soft'
-                    : 'border-line bg-surface hover:bg-muted',
+                    : 'border-transparent bg-surface hover:bg-muted',
                 )}
               >
                 <span
                   className={cn(
-                    'text-xl font-bold tracking-tight',
+                    'text-sm font-bold break-words',
                     row.settings?.active ? 'text-heading' : 'text-fg-muted',
                   )}
                 >
                   {row.title}
                 </span>
-                <span className={cn('text-sm', shown.tone)}>{shown.text}</span>
+                <span className={cn('text-xs', shown.tone)}>{shown.text}</span>
               </button>
             </li>
           );
@@ -242,8 +242,8 @@ function SupportSwitch({
   onChange: (active: boolean) => void;
 }) {
   const options = [
-    { value: true, label: text.on, Icon: Check, on: 'bg-success text-surface' },
-    { value: false, label: text.off, Icon: Power, on: 'bg-fg-muted text-surface' },
+    { value: true, label: text.on, Icon: Check, on: 'text-success' },
+    { value: false, label: text.off, Icon: Power, on: 'text-fg' },
   ] as const;
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
@@ -260,7 +260,7 @@ function SupportSwitch({
                 if (!on) onChange(option.value);
               }}
               className={cn(
-                segmentedItem(on, 'min-h-touch gap-2 text-base font-bold [&_svg]:size-5'),
+                segmentedItem(on, 'min-h-touch gap-1.5 text-sm font-bold [&_svg]:size-4'),
                 on ? option.on : 'text-fg-muted hover:text-fg',
               )}
             >
@@ -331,7 +331,7 @@ type Note = { ok: boolean; message: string } | null;
 
 function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-fg [&_svg]:size-5 [&_svg]:text-primary-ink">
+    <h4 className="m-0 inline-flex items-center gap-2 text-base font-semibold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink">
       {icon}
       {children}
     </h4>
@@ -414,11 +414,11 @@ function SubjectSheet({
   ];
 
   return (
-    <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
+    <div className="@container min-w-0 lg:border-l lg:border-line lg:pl-4">
+      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h3 id={titleId} className="m-0 text-2xl font-extrabold tracking-tight text-heading">
+            <h3 id={titleId} className="m-0 text-lg font-bold text-heading">
               {subject.title}
             </h3>
             <p className={cn('m-0 text-sm', statusOf(stored).tone)}>{statusOf(stored).text}</p>
@@ -451,8 +451,8 @@ function SubjectSheet({
         ) : null}
 
         <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
-          <div className="grid gap-5 xl:grid-cols-3 xl:gap-0">
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:pr-6">
+          <div className="grid items-start gap-5 @2xl:grid-cols-2">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
               <legend className="sr-only">{text.sections.whatsapp}</legend>
               <ColumnTitle icon={<MessageCircle aria-hidden />}>
                 {text.sections.whatsapp}
@@ -495,6 +495,11 @@ function SubjectSheet({
                   }}
                 />
               </div>
+              <p className="m-0 text-sm text-fg-muted">
+                {voice.replyPreview(
+                  supportLaneText.replyWindow(form.replyHoursMin, form.replyHoursMax),
+                )}
+              </p>
               <TextField
                 label={voice.serviceHours}
                 hint={text.serviceHoursHint}
@@ -506,7 +511,7 @@ function SubjectSheet({
               />
             </fieldset>
 
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:px-6">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
               <legend className="sr-only">{text.sections.live}</legend>
               <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
               <TextField
@@ -551,11 +556,6 @@ function SubjectSheet({
                   }}
                 />
               </div>
-            </fieldset>
-
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:pl-6">
-              <legend className="sr-only">{text.sections.groups}</legend>
-              <ColumnTitle icon={<Users aria-hidden />}>{text.sections.groups}</ColumnTitle>
               <TextField
                 label={text.threshold}
                 hint={text.thresholdHint}
@@ -769,14 +769,20 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
   const [managing, setManaging] = useState<Managing | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   return (
-    <section aria-labelledby={`grupos-${subject.id}`} className="flex flex-col gap-3">
-      <h4
-        id={`grupos-${subject.id}`}
-        className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight [&_svg]:size-5 [&_svg]:text-primary-ink"
-      >
-        <Users aria-hidden />
-        {text.groups.title}
-      </h4>
+    <section
+      aria-labelledby={`grupos-${subject.id}`}
+      className="flex flex-col gap-2 border-t border-line pt-3"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h4
+          id={`grupos-${subject.id}`}
+          className="m-0 inline-flex items-center gap-2 text-base font-semibold [&_svg]:size-4 [&_svg]:text-primary-ink"
+        >
+          <Users aria-hidden />
+          {text.groups.title}
+        </h4>
+        <p className="m-0 text-sm text-fg-muted">{text.groups.ownLiveHint}</p>
+      </div>
       <ActionNote note={outcome === null ? null : { kind: 'ok', text: outcome }} />
       {managing ? (
         <GroupManagePanel
@@ -838,7 +844,6 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
               ))}
             </tbody>
           </table>
-          <p className="mt-2 mb-0 text-sm text-fg-muted">{text.groups.ownLiveHint}</p>
         </div>
       )}
     </section>

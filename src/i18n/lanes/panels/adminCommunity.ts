@@ -7,6 +7,10 @@ export const adminCommunityText = {
     `Se ve en ${address}. No se puede cambiar mientras la entrada esté publicada, porque los enlaces que ya se compartieron dejarían de abrir. Si hace falta cambiarla, regrésala primero a borrador.`,
   alerts: {
     title: 'Avisos',
+    /** Las dos pestañas de Por revisar */
+    tabs: { label: 'Por revisar', alerts: 'Avisos del sistema', notice: 'Aviso para todos' },
+    /** El título del aviso para todos cuando ya está bajo su pestaña, que se llama igual */
+    noticeHeading: 'Una franja arriba de toda la app',
     showResolved: 'Mostrar también los atendidos',
     /** El filtro por grupo de Avisos. Los grupos son los lugares donde se arregla cada aviso */
     groups: {

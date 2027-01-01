@@ -569,6 +569,22 @@ describe('el panel del staff', () => {
     expect(await screen.findByText(text.staffAdmin.noSubjects)).toBeVisible();
   });
 
+  it('dice lo que leerá el alumno con las horas escritas, y con el mismo número a los dos lados dice uno', async () => {
+    render(
+      <SupportStaffScreen
+        audience="admin"
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staffAdmin.replyPreview('4 a 6 horas'))).toBeVisible();
+    fireEvent.change(screen.getByLabelText(text.staffAdmin.replyMin), { target: { value: '6' } });
+    expect(screen.getByText(text.staffAdmin.replyPreview('6 horas'))).toBeVisible();
+  });
+
   it('prendido y sin enlace de Meet avisa que los alumnos no ven la sesión en vivo', async () => {
     const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
     render(

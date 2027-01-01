@@ -358,7 +358,9 @@ describe('el recorrido del prototipo', () => {
     expect(await screen.findByText(text.admin.published(name))).toBeVisible();
     expect(await within(course).findByText(name)).toBeVisible();
     expect(within(course).getByText(text.course.withTeachers('Joss Millet'))).toBeVisible();
-    await user.selectOptions(screen.getByLabelText(text.admin.filterLabel), 'published');
+    await user.click(
+      screen.getByRole('button', { name: new RegExp(`^${text.admin.statuses.published}`) }),
+    );
     await user.click(await screen.findByRole('button', { name: text.admin.removeFor(name) }));
     await user.click(screen.getByRole('button', { name: text.admin.removeConfirm }));
     expect(await screen.findByText(text.admin.removed(name))).toBeVisible();

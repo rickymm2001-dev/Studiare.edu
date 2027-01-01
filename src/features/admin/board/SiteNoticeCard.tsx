@@ -1,4 +1,4 @@
-// Aviso para todos, una tarjeta de Configuración. El texto, el tono y si está prendido de la franja que sale arriba de
+// Aviso para todos, la segunda pestaña de Por revisar. El texto, el tono y si está prendido de la franja que sale arriba de
 // toda la app (migración 20270122000005_opening_tools.sql). Como invitar por correo, va al momento y no espera a Guardar
 // cambios, porque es una acción con su propia confirmación. Prenderlo o cambiar lo que ya se ve pide confirmar. La vista
 // previa usa la misma franja que verán los demás. Mientras el servidor no tenga la función, dice que llega con la
@@ -15,9 +15,12 @@ import {
 import type { SiteNoticeTone } from '@/data/siteNotice';
 import { SiteNoticeStrip } from '@/features/shared/siteNotice/SiteNoticeStrip';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
-import { CheckboxField, SelectField, TextAreaField } from '@/ui/components/field';
+import { TextAreaField } from '@/ui/components/field';
+import { SegmentedControl } from '@/ui/components/segmented';
+import { SwitchField } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../../physician/secondFactor';
 import { ActionNote, ConfirmPanel } from '../CourseAdminShared';
@@ -41,12 +44,19 @@ function failureNote(result: Extract<OpeningResult<unknown>, { ok: false }>): st
   return text.failed;
 }
 
-export function SiteNoticeCard({ api = openingToolsApi }: { api?: OpeningToolsApi }) {
+export function SiteNoticeCard({
+  api = openingToolsApi,
+  heading = copy.title,
+}: {
+  api?: OpeningToolsApi;
+  /** Otro título cuando quien la monta ya dice Aviso para todos */
+  heading?: string;
+}) {
   const { state, reload } = useOpeningLoad(() => api.readNotice(), 'aviso');
   return (
     <Card aria-labelledby="aviso-general-titulo" className="flex flex-col gap-4">
       <CardHeader>
-        <CardTitle id="aviso-general-titulo">{copy.title}</CardTitle>
+        <CardTitle id="aviso-general-titulo">{heading}</CardTitle>
         <CardDescription>{copy.hint}</CardDescription>
       </CardHeader>
       {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}
@@ -121,78 +131,87 @@ function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice
   };
 
   return (
-    <>
-      <p className="m-0 text-sm font-semibold">
-        {saved.enabled ? copy.stateOn : copy.stateOff}
-        {saved.updatedAt ? (
-          <span className="font-normal text-fg-muted">
-            {' '}
-            {copy.savedAt(showDate(saved.updatedAt))}
-          </span>
-        ) : null}
-      </p>
-      <TextAreaField
-        label={copy.textLabel}
-        hint={copy.textHint(Math.max(0, left))}
-        error={error}
-        rows={3}
-        maxLength={NOTICE_MAX_LENGTH}
-        value={draft.text}
-        disabled={busy}
-        onChange={(event) => {
-          edit({ text: event.target.value });
-        }}
-      />
-      <SelectField
-        label={copy.toneLabel}
-        value={draft.tone}
-        disabled={busy}
-        options={TONES.map((value) => ({ value, label: copy.tones[value] }))}
-        onChange={(event) => {
-          edit({ tone: TONES.find((value) => value === event.target.value) ?? 'notice' });
-        }}
-      />
-      <CheckboxField
-        label={copy.enabledLabel}
-        checked={draft.enabled}
-        disabled={busy}
-        onChange={(event) => {
-          edit({ enabled: event.target.checked });
-        }}
-      />
-      <div className="flex flex-col gap-1">
-        <p className="m-0 text-sm font-semibold">{copy.previewLabel}</p>
-        {cleaned === '' ? (
-          <p className="m-0 text-sm text-fg-muted">{copy.previewEmpty}</p>
-        ) : (
-          <SiteNoticeStrip
-            live={false}
-            text={cleaned}
-            tone={draft.tone}
-            className="rounded-md border border-line"
+    <div className="@container">
+      <div className="grid items-start gap-6 @3xl:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-3 @3xl:col-span-7">
+          <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+            <Badge variant={saved.enabled ? 'success' : 'neutral'} className="whitespace-normal">
+              {saved.enabled ? copy.stateOn : copy.stateOff}
+            </Badge>
+            {saved.updatedAt ? (
+              <span className="text-fg-muted">{copy.savedAt(showDate(saved.updatedAt))}</span>
+            ) : null}
+          </p>
+          <TextAreaField
+            label={copy.textLabel}
+            hint={copy.textHint(Math.max(0, left))}
+            error={error}
+            rows={3}
+            maxLength={NOTICE_MAX_LENGTH}
+            value={draft.text}
+            disabled={busy}
+            onChange={(event) => {
+              edit({ text: event.target.value });
+            }}
           />
-        )}
-      </div>
-      <ActionNote note={note} />
-      {confirming ? (
-        <ConfirmPanel
-          tone="primary"
-          title={copy.confirmTitle}
-          body={copy.confirmBody}
-          confirmLabel={busy ? copy.saving : copy.confirm}
-          busy={busy}
-          onConfirm={() => void save()}
-          onCancel={() => {
-            setConfirming(false);
-          }}
-        />
-      ) : (
-        <div>
-          <Button variant="secondary" disabled={busy || !changed} onClick={submit}>
-            {busy ? copy.saving : copy.save}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <span aria-hidden className="font-semibold text-fg">
+              {copy.toneLabel}
+            </span>
+            <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+              <SegmentedControl
+                label={copy.toneLabel}
+                value={draft.tone}
+                options={TONES.map((value) => ({ value, label: copy.tones[value] }))}
+                onChange={(tone) => {
+                  edit({ tone });
+                }}
+              />
+            </fieldset>
+          </div>
+          <SwitchField
+            label={copy.enabledLabel}
+            checked={draft.enabled}
+            disabled={busy}
+            onChange={(enabled) => {
+              edit({ enabled });
+            }}
+          />
+          <ActionNote note={note} />
+          {confirming ? (
+            <ConfirmPanel
+              tone="primary"
+              title={copy.confirmTitle}
+              body={copy.confirmBody}
+              confirmLabel={busy ? copy.saving : copy.confirm}
+              busy={busy}
+              onConfirm={() => void save()}
+              onCancel={() => {
+                setConfirming(false);
+              }}
+            />
+          ) : (
+            <div>
+              <Button disabled={busy || !changed} onClick={submit}>
+                {busy ? copy.saving : copy.save}
+              </Button>
+            </div>
+          )}
         </div>
-      )}
-    </>
+        <div className="flex min-w-0 flex-col gap-2 @3xl:col-span-5 @3xl:border-l @3xl:border-line @3xl:pl-6">
+          <p className="m-0 text-sm font-semibold">{copy.previewLabel}</p>
+          {cleaned === '' ? (
+            <p className="m-0 text-sm text-fg-muted">{copy.previewEmpty}</p>
+          ) : (
+            <SiteNoticeStrip
+              live={false}
+              text={cleaned}
+              tone={draft.tone}
+              className="rounded-md border border-line"
+            />
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

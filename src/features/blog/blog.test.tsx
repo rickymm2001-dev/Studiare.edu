@@ -404,6 +404,11 @@ describe('editor del admin', () => {
       target: { value: 'Resumen de relleno' },
     });
     fireEvent.click(screen.getByRole('button', { name: blogLaneText.admin.form.publish }));
+    // Un clic no basta, porque lo publicado se ve en el sitio
+    expect(api.setStatus).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: blogLaneText.admin.form.publishConfirm.confirm }),
+    );
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith(draft.id, 'published');
     });
@@ -450,6 +455,37 @@ describe('editor del admin', () => {
     await waitFor(() => {
       expect(field(blogLaneText.admin.form.slug)).not.toHaveAttribute('readonly');
     });
+  });
+
+  it('filtra por estado y dice cuando no hay ninguna', async () => {
+    renderAdmin(fakeApi());
+    await screen.findByText('Borrador de prueba');
+    const filters = blogLaneText.admin.filters;
+    fireEvent.click(screen.getByRole('button', { name: filters.published }));
+    expect(screen.queryByText('Borrador de prueba')).toBeNull();
+    expect(screen.getByText(blogLaneText.admin.emptyFilter.published)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: filters.draft }));
+    expect(screen.getByText('Borrador de prueba')).toBeVisible();
+  });
+
+  it('cerrar con cambios sin guardar pregunta, y sin cambios cierra directo', async () => {
+    renderAdmin(fakeApi());
+    const edit = { name: blogLaneText.admin.edit('Borrador de prueba') };
+    const close = { name: blogLaneText.admin.form.cancel };
+    const { discard } = blogLaneText.admin.form;
+    fireEvent.click(await screen.findByRole('button', edit));
+    fireEvent.click(screen.getByRole('button', close));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', edit));
+    fireEvent.change(field(blogLaneText.admin.form.body), { target: { value: 'Otro texto' } });
+    fireEvent.click(screen.getByRole('button', close));
+    fireEvent.click(screen.getByRole('button', { name: discard.stay }));
+    // Seguir escribiendo no envía el formulario
+    expect(screen.getByRole('button', { name: blogLaneText.admin.form.save })).toBeEnabled();
+    expect(field(blogLaneText.admin.form.body)).toHaveValue('Otro texto');
+    fireEvent.click(screen.getByRole('button', close));
+    fireEvent.click(screen.getByRole('button', { name: discard.confirm }));
+    expect(await screen.findByRole('button', edit)).toBeInTheDocument();
   });
 
   it('explica el error de la base por su hint y no pierde lo escrito', async () => {

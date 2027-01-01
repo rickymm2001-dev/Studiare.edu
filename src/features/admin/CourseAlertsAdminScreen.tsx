@@ -1,11 +1,13 @@
-// Avisos (D2) de Administración. Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado,
+// Por revisar de Administración, con dos pestañas, los avisos del sistema y el aviso para todos. Los avisos del servidor para el admin, como cuentas que cambian de dispositivo demasiado,
 // con marcar como atendido y el camino a donde se arregla cada uno. Quien lo atiende y cuándo queda en el aviso mismo y en
-// la bitácora. Sale completo en su apartado, y con limit, los más recientes en la tarjeta de Inicio.
+// la bitácora. Sale completo en su apartado, y con limit, solo
+// la lista de los más recientes.
 // El aviso de consumo raro (playback_binge) dice además cuántas clases de qué curso y en cuántas horas. Su detalle trae
 // solo el id del curso, y el título sale de la lista de cursos del panel, que se lee solo si hay un aviso de esos.
-// Ahí los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
+// En el apartado los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
 // los entrega por páginas, así que el filtro y sus cuentas son de la página que está a la vista, y lo dice
-import { useState } from 'react';
+import { Bell, CircleDollarSign, Percent, UserRound, type LucideIcon } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -15,12 +17,14 @@ import {
   type AdminSubject,
   type CourseAdminResult,
 } from '@/data/admin/courses/courseAdminApi';
+import type { OpeningToolsApi } from '@/data/admin/openingTools';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
 import { FilterChip } from '@/ui/components/filter-chip';
+import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager } from './CourseAdminShared';
 import {
@@ -39,6 +43,10 @@ import {
   type AlertPlace,
 } from './courseAlertKinds';
 import { targetState, type PanelTarget } from './panelTarget';
+
+const SiteNoticeCard = lazy(async () => ({
+  default: (await import('./board/SiteNoticeCard')).SiteNoticeCard,
+}));
 
 const copy = text.alerts;
 const board = adminBoardText.alerts;
@@ -64,6 +72,12 @@ const NO_SUBJECTS: CourseAdminResult<AdminSubject[]> = { ok: true, value: [] };
 type AlertGroup = AlertPlace | 'other';
 const GROUPS: readonly AlertGroup[] = ['sales', 'person', 'commissions', 'other'];
 const groupOf = (kind: string): AlertGroup => alertPlace(kind) ?? 'other';
+const GROUP_ICONS: Record<AlertGroup, LucideIcon> = {
+  sales: CircleDollarSign,
+  person: UserRound,
+  commissions: Percent,
+  other: Bell,
+};
 
 function targetOf(alert: AdminAlert, place: AlertPlace): PanelTarget {
   const orderId = orderIdOf(alert.detail);
@@ -79,14 +93,18 @@ export function CourseAlertsAdminScreen({
   commissions = commissionsApi,
   limit,
   version = 0,
+  notice,
 }: {
   api?: CourseAdminApi;
   commissions?: CommissionsApi;
+  /** El aviso para todos de la segunda pestaña. Se pasa en pruebas */
+  notice?: OpeningToolsApi;
   /** Solo los primeros, con un enlace a los demás, para la tarjeta de Inicio */
   limit?: number;
   /** Cambia cuando algo se atendió en otra parte, para volver a leer */
   version?: number;
 }) {
+  const [tab, setTab] = useState<'alerts' | 'notice'>('alerts');
   const [includeResolved, setIncludeResolved] = useState(false);
   const [page, setPage] = useState(0);
   const alerts = useCourseAdminLoad(
@@ -185,18 +203,10 @@ export function CourseAlertsAdminScreen({
       : [],
   );
 
-  return (
+  const list = (
     <div className="flex flex-col gap-3">
-      <CheckboxField
-        label={copy.showResolved}
-        checked={includeResolved}
-        onChange={(event) => {
-          setIncludeResolved(event.target.checked);
-          setPage(0);
-        }}
-      />
-      {filterable ? (
-        <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {filterable ? (
           <div role="group" aria-label={copy.groups.label} className="flex flex-wrap gap-2">
             <FilterChip
               pressed={active === null}
@@ -220,27 +230,37 @@ export function CourseAlertsAdminScreen({
               </FilterChip>
             ))}
           </div>
-          {ready && ready.total > pageRows.length ? (
-            <p className="m-0 text-xs text-fg-muted">
-              {copy.groups.pageNote(pageRows.length, ready.total)}
-            </p>
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          <CheckboxField
+            label={copy.showResolved}
+            checked={includeResolved}
+            className="items-center text-sm [&_input]:mt-0"
+            onChange={(event) => {
+              setIncludeResolved(event.target.checked);
+              setPage(0);
+            }}
+          />
+          {many.length > 0 && !confirmingMany ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setNote(null);
+                setConfirmingMany(true);
+              }}
+            >
+              {copy.attendMany(many.length)}
+            </Button>
           ) : null}
         </div>
+      </div>
+      {filterable && ready && ready.total > pageRows.length ? (
+        <p className="m-0 text-xs text-fg-muted">
+          {copy.groups.pageNote(pageRows.length, ready.total)}
+        </p>
       ) : null}
       <ActionNote note={note} />
-      {many.length > 0 && !confirmingMany ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            setNote(null);
-            setConfirmingMany(true);
-          }}
-        >
-          {copy.attendMany(many.length)}
-        </Button>
-      ) : null}
       {many.length > 0 && confirmingMany ? (
         <ConfirmPanel
           tone="primary"
@@ -260,19 +280,30 @@ export function CourseAlertsAdminScreen({
       ) : null}
       {ready && rows.length === 0 ? <p className="text-sm text-fg-muted">{copy.empty}</p> : null}
       {rows.length > 0 ? (
-        <ul aria-label={copy.title} className="flex flex-col gap-2">
+        <ul
+          aria-label={copy.title}
+          className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+        >
           {rows.map((alert) => {
             const known = copy.kinds[alert.kind];
             const label = known ?? copy.unknownKind;
             const place = alertPlace(alert.kind);
             const orderId = orderIdOf(alert.detail);
             const binge = playbackBingeOf(alert.kind, alert.detail);
+            const kindGroup = groupOf(alert.kind);
+            const Icon = GROUP_ICONS[kindGroup];
+            const who = [alert.alias, alert.email]
+              .filter((part) => part !== null && part !== '')
+              .join(', ');
             return (
-              <li
-                key={alert.id}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-line p-3"
-              >
-                <span className="flex min-w-0 flex-1 basis-52 flex-col text-sm">
+              <li key={alert.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                <span
+                  aria-hidden
+                  className="grid size-10 shrink-0 place-items-center self-start rounded-md bg-primary-soft text-heading"
+                >
+                  <Icon className="size-5" />
+                </span>
+                <span className="flex min-w-0 flex-1 basis-60 flex-col text-sm">
                   <span className="font-semibold text-fg">{label}</span>
                   {known ? null : <span className="text-xs text-fg-muted">{alert.kind}</span>}
                   {binge ? (
@@ -285,24 +316,22 @@ export function CourseAlertsAdminScreen({
                       )}
                     </span>
                   ) : null}
-                  <span className="break-words text-fg-muted">
-                    {[showDate(alert.createdAt), alert.alias, alert.email]
-                      .filter((part) => part !== null && part !== '')
-                      .join(', ')}
+                  <span className="flex flex-wrap gap-x-4 text-fg-muted">
+                    <span className="font-semibold">{copy.groups.names[kindGroup]}</span>
+                    {who ? <span className="min-w-0 break-all">{who}</span> : null}
+                    <span className="tabular-nums">{showDate(alert.createdAt)}</span>
+                    {alert.resolvedAt ? (
+                      <span>{copy.attendedOn(showDate(alert.resolvedAt))}</span>
+                    ) : null}
                   </span>
-                  {alert.resolvedAt ? (
-                    <span className="text-fg-muted">
-                      {copy.attendedOn(showDate(alert.resolvedAt))}
-                    </span>
-                  ) : null}
                 </span>
                 {alert.resolvedAt ? null : (
-                  <span className="flex flex-wrap items-center gap-2">
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {place ? (
                       <Link
                         to={PATHS[place]}
                         state={targetState(targetOf(alert, place))}
-                        className="inline-flex min-h-touch items-center px-2 text-sm font-semibold text-primary-ink underline underline-offset-2"
+                        className="inline-flex min-h-touch items-center px-2 text-sm font-semibold text-primary-ink underline-offset-4 hover:underline"
                       >
                         {board.fix[place]}
                       </Link>
@@ -319,7 +348,7 @@ export function CourseAlertsAdminScreen({
                       </Button>
                     ) : null}
                     <Button
-                      variant="secondary"
+                      variant="tint"
                       size="sm"
                       disabled={busyId === alert.id || confirmingId === alert.id}
                       aria-label={copy.attendFor(label)}
@@ -366,5 +395,33 @@ export function CourseAlertsAdminScreen({
         </Link>
       ) : null}
     </div>
+  );
+  if (limit !== undefined) return list;
+  // El total cuenta los abiertos solo mientras no se pidan también los atendidos
+  const openTotal = !includeResolved && ready ? ready.total : 0;
+  return (
+    <Tabs
+      label={copy.tabs.label}
+      keepVisited
+      value={tab}
+      onChange={setTab}
+      tabs={[
+        {
+          id: 'alerts',
+          label: copy.tabs.alerts,
+          ...(openTotal > 0 ? { count: openTotal } : {}),
+          panel: list,
+        },
+        {
+          id: 'notice',
+          label: copy.tabs.notice,
+          panel: (
+            <Suspense fallback={<LoadingState />}>
+              <SiteNoticeCard heading={copy.noticeHeading} {...(notice ? { api: notice } : {})} />
+            </Suspense>
+          ),
+        },
+      ]}
+    />
   );
 }

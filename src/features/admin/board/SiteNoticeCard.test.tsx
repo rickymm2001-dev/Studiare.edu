@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Aviso para todos, la tarjeta de Configuración. El texto con su tope, el tono, prender con confirmación, la vista
+// Aviso para todos, la segunda pestaña de Por revisar. El texto con su tope, el tono, prender con confirmación, la vista
 // previa con la misma franja y lo que se dice mientras el servidor no tiene la función. Los textos son de prueba
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -48,7 +48,11 @@ describe('SiteNoticeCard', () => {
     await user.type(screen.getByLabelText(copy.textLabel), 'Mantenimiento hoy a las 10');
     expect(screen.getByText('Mantenimiento hoy a las 10', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText(siteNoticeTexts.title.notice)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(copy.toneLabel), 'urgent');
+    await user.click(screen.getByRole('button', { name: copy.tones.urgent }));
+    expect(screen.getByRole('button', { name: copy.tones.urgent })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByText(siteNoticeTexts.title.urgent)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: siteNoticeTexts.dismissLabel })).toBeNull();
     expect(
@@ -154,6 +158,12 @@ describe('SiteNoticeCard', () => {
     expect(screen.queryByLabelText(copy.textLabel)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/conexión/i)).toBeNull();
+  });
+
+  it('quien la monta puede ponerle otro título', async () => {
+    render(<SiteNoticeCard api={fakeOpeningApi()} heading="Una franja de prueba" />);
+    expect(screen.getByRole('region', { name: 'Una franja de prueba' })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: copy.enabledLabel })).not.toBeChecked();
   });
 
   it('una falla al leer deja reintentar', async () => {
