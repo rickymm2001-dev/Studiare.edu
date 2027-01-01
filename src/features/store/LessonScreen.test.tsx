@@ -1507,7 +1507,8 @@ describe('Tarjetas de la clase', () => {
     await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
     expect(await within(list).findByText('La capital es […]')).toBeVisible();
     expect(within(list).queryByText(/París/)).toBeNull();
-    expect(screen.getByText(lessonLaneText.cards.listTitle(2))).toBeVisible();
+    // La cuenta sale de otra lectura que la lista, y puede llegar un instante después
+    expect(await screen.findByText(lessonLaneText.cards.listTitle(2))).toBeVisible();
   });
 
   it('una tarjeta que salió de los apuntes lleva el minuto de su línea', async () => {

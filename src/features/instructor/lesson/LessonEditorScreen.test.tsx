@@ -446,7 +446,10 @@ describe('la pantalla de una clase', () => {
     await user.clear(await screen.findByLabelText(text.lesson.titleLabel));
     await user.click(tab(text.lessonScreen.tabs.video));
     await user.click(screen.getByRole('button', { name: t.settings.saveChanges }));
-    expect(await screen.findByText(text.lessonScreen.titleNeeded)).toBeVisible();
+    // El aviso se pinta antes de que su pestaña vuelva a abrirse, así que se espera a que se vea
+    await waitFor(() => {
+      expect(screen.getByText(text.lessonScreen.titleNeeded)).toBeVisible();
+    });
     expect(screen.getByLabelText(text.lesson.titleLabel)).toBeInvalid();
     expect(api.updateLesson).not.toHaveBeenCalled();
   });
