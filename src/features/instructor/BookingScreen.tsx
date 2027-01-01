@@ -4,8 +4,9 @@ import { useState, type SyntheticEvent } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
-import { ActionNote, Loaded, Panel } from './InstructorShared';
+import { ActionNote, Loaded } from './InstructorShared';
 import { report, text, useActionNote, useInstructorLoad } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
@@ -14,11 +15,12 @@ const copy = text.booking;
 export function BookingScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const current = useInstructorLoad(() => api.getBookingUrl(), 'booking');
   return (
-    <Panel title={copy.title} description={copy.description}>
+    <Card framed aria-label={copy.title} className="flex max-w-2xl flex-col gap-3">
+      <p className="m-0 text-sm text-fg-muted">{copy.description}</p>
       <Loaded state={current.state} reload={current.reload} label={copy.loadingLabel}>
         {(url) => <BookingForm api={api} initial={url} />}
       </Loaded>
-    </Panel>
+    </Card>
   );
 }
 

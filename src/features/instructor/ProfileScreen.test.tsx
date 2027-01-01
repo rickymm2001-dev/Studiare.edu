@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyProfileLoaded, ProfilePanelApi } from '@/features/instructors/loaders';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { InstructorProfileScreen } from './ProfileScreen';
 
 afterEach(cleanup);
@@ -145,6 +146,38 @@ describe('Mi perfil', () => {
     expect(notice.getByText(copy.requestBio)).toBeVisible();
     expect(notice.getByText(copy.requestPhoto)).toBeVisible();
     expect(screen.getByText(copy.statusNew)).toBeVisible();
+  });
+
+  it('Ver mi página abre lo autorizado, sin pedirlo antes', async () => {
+    const loadPublic = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        instructor: {
+          ...profile,
+          displayName: 'Ana Autorizada',
+          courses: [
+            {
+              subjectSlug: 'fisiologia',
+              subjectTitle: 'Fisiología',
+              blockSlug: 'renal',
+              blockTitle: 'Renal',
+            },
+          ],
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<InstructorProfileScreen enabled api={makeApi()} loadPublic={loadPublic} />);
+    const open = await screen.findByRole('button', { name: profilePreviewText.open });
+    expect(loadPublic).not.toHaveBeenCalled();
+    await user.click(open);
+    const drawer = within(await screen.findByRole('dialog', { name: profilePreviewText.title }));
+    expect(await drawer.findByText('Ana Autorizada')).toBeVisible();
+    expect(drawer.getByText('Fisiología', { selector: 'li' })).toBeVisible();
+    expect(loadPublic).toHaveBeenCalledWith('ana-de-prueba');
+    expect(
+      drawer.getByRole('link', { name: new RegExp(profilePreviewText.openPublic) }),
+    ).toHaveAttribute('href', '/instructores/ana-de-prueba');
   });
 
   it('con la bandera apagada no pide nada', () => {

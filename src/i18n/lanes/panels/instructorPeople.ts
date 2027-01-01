@@ -12,7 +12,12 @@ export const instructorPeopleText = {
     listLabel: 'Alumnos con acceso vigente',
     loadingLabel: 'Cargando los alumnos',
     searchLabel: 'Buscar por alias',
-    searchHint: 'Escribe parte del alias. No importan mayúsculas ni acentos.',
+    searchPlaceholder: 'Alias',
+    /** Cuánto le queda a un acceso que está por terminar */
+    daysLeft: (days: number) =>
+      days === 0 ? 'Termina hoy' : days === 1 ? 'Queda 1 día' : `Quedan ${String(days)} días`,
+    percent: (done: number, total: number) =>
+      `${String(total > 0 ? Math.round((done / total) * 100) : 0)} %`,
     noMatches: 'Ningún alumno coincide con esa búsqueda.',
     count: (shown: number, total: number) =>
       shown === total
@@ -46,6 +51,18 @@ export const instructorPeopleText = {
     title: 'Mis ventas',
     description:
       'Las compras pagadas de tus cursos, con su fecha y su monto, sin datos del comprador.',
+    tabsLabel: 'Secciones de Ventas',
+    tabMonths: 'Por mes',
+    tabPurchases: 'Compras',
+    tabPayouts: 'Pagos',
+    figuresLabel: 'Cifras de tus ventas',
+    figureBalance: (month: string) => `Te toca de ${month}`,
+    figureGross: 'Cobrado con IVA',
+    figureOrders: 'Compras',
+    figurePending: 'Pendiente por pagarte',
+    pickMonth: 'Elige un mes para ver de dónde sale lo que te toca.',
+    detailLabel: (month: string) => `Detalle de ${month}`,
+    paidBar: (pct: number) => `Pagado ${String(pct)} % de lo que te tocó en los meses cerrados`,
     monthsTitle: 'Totales por mes',
     monthsEmpty: 'Todavía no hay ventas en los últimos meses.',
     colMonth: 'Mes',
@@ -89,4 +106,20 @@ export const instructorPeopleText = {
     current: 'Dirección guardada',
     none: 'Todavía no guardas una dirección.',
   },
+} as const;
+
+/** La vista previa de su página pública, en Perfil público */
+export const profilePreviewText = {
+  states: 'Cómo va tu página',
+  open: 'Ver mi página',
+  title: 'Tu página',
+  hint: 'Es lo último que se autorizó. Tus cambios en revisión no salen aquí.',
+  close: 'Cerrar la vista previa',
+  loading: 'Cargando tu página',
+  failed: 'No pudimos cargar tu página. Revisa tu conexión y vuelve a intentar.',
+  retry: 'Intentar de nuevo',
+  unpublished: 'Tu página todavía no se publica. Aparece aquí cuando un administrador la autorice.',
+  courses: 'Sus cursos',
+  openPublic: 'Abrir como la ven los alumnos',
+  newTab: 'se abre en otra pestaña',
 } as const;

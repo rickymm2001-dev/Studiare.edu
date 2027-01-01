@@ -3,6 +3,7 @@
 import { lazy } from 'react';
 import { SectionTabs } from '@/features/shared/panels/SectionTabs';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { OwnFrames } from './AlumnosScreen';
 
 const tabs = panelsNav.instructorTabs.profile;
 
@@ -22,6 +23,13 @@ const SCREENS = {
   [tabs.booking]: BookingScreen,
 };
 
+// WhatsApp y sesión en vivo es de soporte y conserva el marco del panel
+const OWN = [tabs.profile, tabs.booking];
+
 export function PerfilContactoScreen() {
-  return <SectionTabs screens={SCREENS} />;
+  return (
+    <OwnFrames ids={OWN}>
+      <SectionTabs screens={SCREENS} />
+    </OwnFrames>
+  );
 }

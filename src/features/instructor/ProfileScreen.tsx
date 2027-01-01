@@ -4,7 +4,7 @@
 // nacimiento no es pública y no pasa por revisión. La foto se recorta con el mismo
 // recortador de la foto de perfil, se sube a su carpeta y no admite direcciones de otros sitios. Solo con la bandera
 // instructorProfiles prendida. Sin ella el panel no sale en Instructor
-import { ImagePlus, MessageSquareWarning } from 'lucide-react';
+import { Eye, ImagePlus, MessageSquareWarning } from 'lucide-react';
 import { lazy, Suspense, use, useCallback, useRef, useState, type SyntheticEvent } from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type {
@@ -15,7 +15,9 @@ import type {
 } from '@/data/instructor/profiles';
 import { LICENSE_PATTERN, PROFILE_LIMITS, SLUG_PATTERN } from '@/data/instructor/profiles';
 import {
+  defaultLoadInstructor,
   defaultProfilePanelApi,
+  type LoadInstructor,
   type MyProfileView,
   type ProfilePanelApi,
 } from '@/features/instructors/loaders';
@@ -25,13 +27,17 @@ import { useLoaded } from '@/features/store/useLoaded';
 import { sameExtras, type InstructorExtras } from '@/data/instructor/extras';
 import { ExtrasFields } from '@/features/instructors/ExtrasFields';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { t } from '@/i18n/es-MX';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
-import { ActionNote, ConfirmPanel, Panel } from './InstructorShared';
+import { ActionNote, ConfirmPanel } from './InstructorShared';
+import { ProfilePreviewDrawer } from './ProfilePreviewDrawer';
 import { useActionNote } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
@@ -47,9 +53,11 @@ const failureText = (reason: ProfileWriteFailure) => copy.failures[reason];
 
 const STATE_VARIANT = { review: 'warning', approved: 'success', hidden: 'neutral' } as const;
 
+const STATE_ROW = 'flex items-center justify-between gap-3 py-2';
+
 function PartState({ label, state }: { label: string; state: ProfileReviewState }) {
   return (
-    <li className="flex items-center gap-2">
+    <li className={STATE_ROW}>
       <span>{label}</span>
       <Badge variant={STATE_VARIANT[state]}>{copy.states[state]}</Badge>
     </li>
@@ -60,7 +68,7 @@ function PartState({ label, state }: { label: string; state: ProfileReviewState 
 function ProfileStates({ profile }: { profile: Profile | null }) {
   if (profile === null) {
     return (
-      <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+      <p className="m-0 flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
         <span className="font-semibold text-fg">{copy.statusLabel}</span>
         <Badge variant="neutral">{copy.statusNew}</Badge>
       </p>
@@ -69,9 +77,9 @@ function ProfileStates({ profile }: { profile: Profile | null }) {
   return (
     <ul
       aria-label={copy.statusLabel}
-      className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm text-fg"
+      className="m-0 flex list-none flex-col divide-y divide-line p-0 text-sm text-fg"
     >
-      <li className="flex items-center gap-2">
+      <li className={STATE_ROW}>
         <span>{copy.statusPage}</span>
         <Badge variant={profile.published ? 'success' : 'neutral'}>
           {profile.published ? copy.statusPublished : copy.statusUnpublished}
@@ -204,206 +212,232 @@ function ProfileForm({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <ProfileStates profile={initial} />
-      <p className="m-0 text-sm text-fg-muted">{copy.reviewNote}</p>
-
-      <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
-        <TextField
-          label={copy.slugLabel}
-          hint={copy.slugHint}
-          value={slug}
-          maxLength={PROFILE_LIMITS.slugMax}
-          autoCapitalize="none"
-          spellCheck={false}
-          error={error?.field === 'slug' ? error.text : null}
-          onChange={(event) => {
-            setSlug(event.target.value);
-          }}
-        />
-        {slugOk ? (
-          <p className="m-0 text-sm text-fg-muted">
-            {copy.previewLabel} <span className="font-mono">{instructorPath(slugClean)}</span>
-          </p>
-        ) : null}
-        <TextField
-          label={copy.nameLabel}
-          hint={copy.nameHint}
-          value={name}
-          maxLength={PROFILE_LIMITS.name}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-        />
-        <TextField
-          label={copy.taglineLabel}
-          hint={copy.taglineHint(Math.max(PROFILE_LIMITS.tagline - tagline.length, 0))}
-          value={tagline}
-          maxLength={PROFILE_LIMITS.tagline}
-          onChange={(event) => {
-            setTagline(event.target.value);
-          }}
-        />
-        <TextAreaField
-          label={copy.bioLabel}
-          hint={copy.bioHint(Math.max(PROFILE_LIMITS.bio - bio.length, 0))}
-          value={bio}
-          maxLength={PROFILE_LIMITS.bio}
-          rows={8}
-          onChange={(event) => {
-            setBio(event.target.value);
-          }}
-        />
-        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-          <legend className="mb-1 p-0 text-base font-bold text-fg">{copy.factsTitle}</legend>
-          <p className="m-0 text-sm text-fg-muted">{copy.factsNote}</p>
-          <TextField
-            label={copy.disciplineLabel}
-            hint={copy.disciplineHint}
-            value={discipline}
-            maxLength={PROFILE_LIMITS.discipline}
-            onChange={(event) => {
-              setDiscipline(event.target.value);
-            }}
-          />
-          <TextField
-            label={copy.licenseLabel}
-            hint={copy.licenseHint}
-            value={license}
-            inputMode="numeric"
-            maxLength={20}
-            error={error?.field === 'license' ? error.text : null}
-            onChange={(event) => {
-              setLicense(event.target.value);
-            }}
-          />
-          <TextField
-            label={copy.universityLabel}
-            hint={copy.universityHint}
-            value={university}
-            maxLength={PROFILE_LIMITS.university}
-            onChange={(event) => {
-              setUniversity(event.target.value);
-            }}
-          />
-          <TextField
-            label={copy.birthDateLabel}
-            hint={copy.birthDateHint}
-            type="date"
-            autoComplete="bday"
-            value={birthDate}
-            onChange={(event) => {
-              setBirthDate(event.target.value);
-            }}
-          />
-        </fieldset>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-          <legend className="mb-1 p-0 text-base font-bold text-fg">{copy.extrasTitle}</legend>
-          <p className="m-0 text-sm text-fg-muted">{copy.extrasNote}</p>
-          <ExtrasFields value={extras} onChange={setExtras} />
-        </fieldset>
-        <div>
-          <Button type="submit" disabled={busy || name.trim().length < 2}>
-            {busy ? copy.saving : copy.save}
-          </Button>
-        </div>
-      </form>
-
-      <section aria-labelledby="foto-perfil" className="flex flex-col gap-3">
-        <h3 id="foto-perfil" className="m-0 text-base font-bold text-fg">
-          {copy.photoTitle}
-        </h3>
-        {initial === null ? (
-          <p className="m-0 text-sm text-fg-muted">{copy.photoNeedsProfile}</p>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <Avatar
-                name={initial.displayName}
-                src={initial.photoUrl}
-                className="size-20 text-2xl"
-              />
-              <input
-                ref={input}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="peer sr-only"
-                aria-label={copy.photoPick}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (!file) return;
-                  if (!file.type.startsWith('image/')) {
-                    setNote({ kind: 'error', text: copy.photoOpenError });
-                    return;
-                  }
-                  setPending((current) => ({ id: (current?.id ?? 0) + 1, file }));
-                }}
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={photoBusy}
-                className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
-                onClick={() => {
-                  input.current?.click();
-                }}
-              >
-                <ImagePlus aria-hidden />
-                {photoBusy
-                  ? copy.photoSaving
-                  : initial.photoPath
-                    ? copy.photoChange
-                    : copy.photoPick}
-              </Button>
-              {initial.photoPath ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={photoBusy}
-                  onClick={() => {
-                    setConfirmingRemove(true);
-                  }}
-                >
-                  {copy.photoRemove}
-                </Button>
-              ) : null}
-            </div>
-            <p className="m-0 text-sm text-fg-muted">{copy.photoNote}</p>
-            {confirmingRemove && initial.photoPath ? (
-              <ConfirmPanel
-                title={copy.photoRemoveTitle}
-                body={copy.photoRemoveBody}
-                confirmLabel={copy.photoRemoveConfirm}
-                busy={photoBusy}
-                onCancel={() => {
-                  setConfirmingRemove(false);
-                }}
-                onConfirm={() => {
-                  setConfirmingRemove(false);
-                  void remove();
-                }}
-              />
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <Card framed aria-label={copy.tab}>
+        <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <TextField
+              label={copy.nameLabel}
+              hint={copy.nameHint}
+              value={name}
+              maxLength={PROFILE_LIMITS.name}
+              autoComplete="name"
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
+            <TextField
+              label={copy.taglineLabel}
+              hint={copy.taglineHint(Math.max(PROFILE_LIMITS.tagline - tagline.length, 0))}
+              value={tagline}
+              maxLength={PROFILE_LIMITS.tagline}
+              onChange={(event) => {
+                setTagline(event.target.value);
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <TextField
+              label={copy.slugLabel}
+              hint={copy.slugHint}
+              value={slug}
+              maxLength={PROFILE_LIMITS.slugMax}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              error={error?.field === 'slug' ? error.text : null}
+              onChange={(event) => {
+                setSlug(event.target.value);
+              }}
+            />
+            {slugOk ? (
+              <p className="m-0 text-sm break-all text-fg-muted">
+                {copy.previewLabel} <span className="font-mono">{instructorPath(slugClean)}</span>
+              </p>
             ) : null}
-            {pending ? (
-              <Suspense
-                fallback={<p className="text-sm text-fg-muted">{t.account.avatarLoading}</p>}
-              >
-                <AvatarCropper
-                  key={pending.id}
-                  file={pending.file}
-                  onConfirm={(dataUrl) => void upload(dataUrl)}
-                  onCancel={() => {
-                    setPending(null);
+          </div>
+          <TextAreaField
+            label={copy.bioLabel}
+            hint={copy.bioHint(Math.max(PROFILE_LIMITS.bio - bio.length, 0))}
+            value={bio}
+            maxLength={PROFILE_LIMITS.bio}
+            rows={6}
+            onChange={(event) => {
+              setBio(event.target.value);
+            }}
+          />
+          <fieldset className="m-0 min-w-0 border-0 border-t border-line p-0 pt-4">
+            <legend className="float-left mb-1 w-full p-0 text-base font-bold text-fg">
+              {copy.factsTitle}
+            </legend>
+            <div className="clear-left flex flex-col gap-3">
+              <p className="m-0 text-sm text-fg-muted">{copy.factsNote}</p>
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <TextField
+                  label={copy.disciplineLabel}
+                  hint={copy.disciplineHint}
+                  value={discipline}
+                  maxLength={PROFILE_LIMITS.discipline}
+                  onChange={(event) => {
+                    setDiscipline(event.target.value);
                   }}
                 />
-              </Suspense>
-            ) : null}
-          </>
-        )}
-      </section>
+                <TextField
+                  label={copy.licenseLabel}
+                  hint={copy.licenseHint}
+                  value={license}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={20}
+                  error={error?.field === 'license' ? error.text : null}
+                  onChange={(event) => {
+                    setLicense(event.target.value);
+                  }}
+                />
+                <TextField
+                  label={copy.universityLabel}
+                  hint={copy.universityHint}
+                  value={university}
+                  maxLength={PROFILE_LIMITS.university}
+                  onChange={(event) => {
+                    setUniversity(event.target.value);
+                  }}
+                />
+                <TextField
+                  label={copy.birthDateLabel}
+                  hint={copy.birthDateHint}
+                  type="date"
+                  autoComplete="bday"
+                  value={birthDate}
+                  onChange={(event) => {
+                    setBirthDate(event.target.value);
+                  }}
+                />
+              </div>
+            </div>
+          </fieldset>
+          {/* Lo opcional va plegado. Abre solo si ya escribió algo */}
+          <Disclosure
+            title={copy.extrasTitle}
+            defaultOpen={Object.values(initial?.extras ?? {}).some(Boolean)}
+          >
+            <p className="m-0 text-sm text-fg-muted">{copy.extrasNote}</p>
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <ExtrasFields value={extras} onChange={setExtras} />
+            </div>
+          </Disclosure>
+          <div>
+            <Button type="submit" disabled={busy || name.trim().length < 2}>
+              {busy ? copy.saving : copy.save}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card framed aria-labelledby="foto-perfil" className="flex flex-col gap-3">
+          <h2 id="foto-perfil" className="m-0 text-base font-bold text-fg">
+            {copy.photoTitle}
+          </h2>
+          {initial === null ? (
+            <p className="m-0 text-sm text-fg-muted">{copy.photoNeedsProfile}</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <Avatar
+                  name={initial.displayName}
+                  src={initial.photoUrl}
+                  className="size-20 text-2xl"
+                />
+                <input
+                  ref={input}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="peer sr-only"
+                  aria-label={copy.photoPick}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (!file) return;
+                    if (!file.type.startsWith('image/')) {
+                      setNote({ kind: 'error', text: copy.photoOpenError });
+                      return;
+                    }
+                    setPending((current) => ({ id: (current?.id ?? 0) + 1, file }));
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={photoBusy}
+                  className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
+                  onClick={() => {
+                    input.current?.click();
+                  }}
+                >
+                  <ImagePlus aria-hidden />
+                  {photoBusy
+                    ? copy.photoSaving
+                    : initial.photoPath
+                      ? copy.photoChange
+                      : copy.photoPick}
+                </Button>
+                {initial.photoPath ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={photoBusy}
+                    onClick={() => {
+                      setConfirmingRemove(true);
+                    }}
+                  >
+                    {copy.photoRemove}
+                  </Button>
+                ) : null}
+              </div>
+              <p className="m-0 text-sm text-fg-muted">{copy.photoNote}</p>
+              {confirmingRemove && initial.photoPath ? (
+                <ConfirmPanel
+                  title={copy.photoRemoveTitle}
+                  body={copy.photoRemoveBody}
+                  confirmLabel={copy.photoRemoveConfirm}
+                  busy={photoBusy}
+                  onCancel={() => {
+                    setConfirmingRemove(false);
+                  }}
+                  onConfirm={() => {
+                    setConfirmingRemove(false);
+                    void remove();
+                  }}
+                />
+              ) : null}
+              {pending ? (
+                <Suspense
+                  fallback={<p className="text-sm text-fg-muted">{t.account.avatarLoading}</p>}
+                >
+                  <AvatarCropper
+                    key={pending.id}
+                    file={pending.file}
+                    onConfirm={(dataUrl) => void upload(dataUrl)}
+                    onCancel={() => {
+                      setPending(null);
+                    }}
+                  />
+                </Suspense>
+              ) : null}
+            </>
+          )}
+        </Card>
+        <Card framed aria-labelledby="estado-perfil" className="flex flex-col gap-2">
+          <h2 id="estado-perfil" className="m-0 text-base font-bold text-fg">
+            {profilePreviewText.states}
+          </h2>
+          <ProfileStates profile={initial} />
+          <p className="m-0 text-sm text-fg-muted">{copy.reviewNote}</p>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -411,8 +445,11 @@ function ProfileForm({
 export function InstructorProfileScreen({
   api = defaultProfilePanelApi,
   enabled = isFeatureEnabled('instructorProfiles'),
+  loadPublic = defaultLoadInstructor,
 }: {
   api?: ProfilePanelApi;
+  /** La página como la ven los alumnos, para la vista previa */
+  loadPublic?: LoadInstructor;
   /** Se pasa en pruebas. Por omisión lee la bandera instructorProfiles */
   enabled?: boolean;
 }) {
@@ -420,9 +457,36 @@ export function InstructorProfileScreen({
   const { state, retry } = useLoaded(load);
   const { note, setNote } = useActionNote();
   const recount = use(RecountContext);
+  const [previewing, setPreviewing] = useState(false);
   if (!enabled) return null;
+  const savedSlug =
+    state.status === 'ready' && state.value?.ok ? (state.value.profile?.slug ?? null) : null;
   return (
-    <Panel title={copy.title} description={copy.description}>
+    <section aria-label={copy.title} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 min-w-0 flex-1 basis-64 text-sm text-fg-muted">{copy.description}</p>
+        {savedSlug === null ? null : (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setPreviewing(true);
+            }}
+          >
+            <Eye aria-hidden />
+            {profilePreviewText.open}
+          </Button>
+        )}
+      </div>
+      {savedSlug === null ? null : (
+        <ProfilePreviewDrawer
+          open={previewing}
+          onClose={() => {
+            setPreviewing(false);
+          }}
+          slug={savedSlug}
+          load={loadPublic}
+        />
+      )}
       {state.status === 'ready' && state.value?.ok ? (
         <RequestNotice requests={state.value.requests} />
       ) : null}
@@ -457,6 +521,6 @@ export function InstructorProfileScreen({
           }}
         />
       ) : null}
-    </Panel>
+    </section>
   );
 }
