@@ -38,7 +38,7 @@ export const landingLaneText = {
     },
     tour: {
       title: 'Recorre Studiare por dentro',
-      intro: 'Tres pantallas reales, una tras otra. Ponle play o toca la que te interese.',
+      intro: 'Cuatro pantallas reales que pasan solas. Toca la que quieras ver.',
       tabsLabel: 'Pantallas del recorrido',
       play: 'Reproducir el recorrido',
       pause: 'Pausar el recorrido',
@@ -54,6 +54,10 @@ export const landingLaneText = {
         notes: {
           label: 'Apuntes',
           text: 'Escribes en esquema y vuelves tarjeta cualquier línea con una marca.',
+        },
+        calendar: {
+          label: 'Calendario',
+          text: 'Tus clases, tus exámenes y los repasos de cada día, cada materia con su color.',
         },
       },
     },
@@ -133,7 +137,7 @@ export const landingLaneText = {
       },
       refund: {
         title: 'Devolución en los primeros 7 días',
-        text: 'Si viste menos del 10 % de lo que compraste.',
+        text: 'Si viste menos del 10\u00a0% de lo que compraste.',
         link: 'Leer la política de devoluciones',
       },
       /** Solo sale con un curso próximo que anuncie el servidor, y con su nombre */
@@ -166,6 +170,8 @@ export const landingLaneText = {
           title: 'Antes de tu examen',
           hint: 'Los cuestionarios de tus clases y tus fallas.',
           text: 'Contestas los cuestionarios de tus clases, ves cómo te fue y repasas las tarjetas que salieron de tus fallas.',
+          /** Ese momento enseña una parte de la pantalla, así que la descripción de la captura completa no le queda */
+          alt: 'El resultado de un cuestionario de Glucólisis, con lo que salió bien y una falla con su respuesta correcta y su explicación.',
         },
       },
     },
@@ -203,8 +209,7 @@ export const landingLaneText = {
     anywhere: {
       /** Dos renglones */
       titleLines: ['Estudia donde quieras,', 'cuando quieras'],
-      intro:
-        'Entra con tu cuenta desde el navegador de tu teléfono o de tu computadora. No hay nada que instalar.',
+      intro: 'Entra con tu cuenta desde el navegador de tu computadora, tu tableta o tu teléfono.',
       tabsLabel: 'Dispositivos',
       devices: {
         computer: {
@@ -251,7 +256,7 @@ export const landingLaneText = {
     referral: {
       title: 'Estudia con tus amigos y gana créditos',
       intro:
-        'Cuando alguien compra con tu enlace, tú recibes en créditos el 10 % de lo que pagó. Los usas para pagar menos en tu siguiente curso.',
+        'Cuando alguien compra con tu enlace, tú recibes en créditos el 10\u00a0% de lo que pagó. Los usas para pagar menos en tu siguiente curso.',
       cta: 'Crear cuenta e invitar',
       mock: {
         label: 'Ejemplo del saldo de créditos por invitar',

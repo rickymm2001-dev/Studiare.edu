@@ -119,6 +119,11 @@
   padding-top: 0;
 }
 
+/* La que sigue va sobre el mismo fondo y trae su propio aire. Sin esto el hueco sale doble */
+.po-section--open {
+  padding-bottom: 0;
+}
+
 /* Una franja un punto más gris, para dar ritmo. En oscuro tapa las estrellas a propósito, para descansar la vista */
 .po-section--band {
   background: var(--po-band);
@@ -345,7 +350,13 @@ button.po-link {
 }
 
 /* Una pantalla clara en la página oscura encandila. Se baja un punto si no hay captura oscura */
-:root.dark .po-shot:not([data-shot='clase-pc'], [data-shot='inicio-pc']) {
+:root.dark
+  .po-shot:not(
+    [data-shot='clase-pc'],
+    [data-shot='inicio-pc'],
+    [data-shot='clase-tableta'],
+    [data-shot='clase-tel']
+  ) {
   filter: brightness(0.92);
 }
 

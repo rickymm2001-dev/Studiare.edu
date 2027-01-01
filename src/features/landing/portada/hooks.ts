@@ -8,7 +8,8 @@ import { reducedMotion } from '../useReveal';
 
 export { reducedMotion, useActiveSection, useReveal } from '../useReveal';
 
-function useMedia(query: string): boolean {
+/** Si se cumple una media query, y avisa cuando cambia */
+export function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(
     () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
   );

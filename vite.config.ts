@@ -132,11 +132,11 @@ function withoutDemoDecks(env: Record<string, string>): Plugin {
 }
 
 /**
- * Las capturas del diálogo de instalación de la PWA (public/screenshots) muestran la versión de demostración, con su
- * aviso, sus datos simulados y el Alumno de demostración. Están etiquetadas como pide la regla, pero en el dominio de
- * verdad el diálogo de instalación de Chrome las enseñaría como si fueran de Studiare. Por eso, igual que los mazos de
- * la demo, solo van en los builds que no son producción: se quitan del manifest y de la carpeta de salida. Sin ellas
- * el diálogo de instalación sigue funcionando, solo se ve más sencillo
+ * Las capturas del diálogo de instalación de la PWA (public/screenshots) son pantallas reales de la aplicación con datos
+ * de ejemplo. El diálogo de Chrome no deja poner al lado la nota que lo dice, y en el dominio de verdad esos datos
+ * pasarían por los de alguien. Por eso, igual que los mazos de la demo, solo van en los builds que no son producción: se
+ * quitan del manifest y de la carpeta de salida. Sin ellas el diálogo de instalación sigue funcionando, solo se ve más
+ * sencillo
  */
 function withoutDemoScreenshots(env: Record<string, string>): Plugin {
   let outDir = '';

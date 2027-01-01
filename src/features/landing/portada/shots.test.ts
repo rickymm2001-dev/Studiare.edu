@@ -19,6 +19,8 @@ describe('las capturas de la portada', () => {
   it('en oscuro cambia solo la pantalla que también existe en oscuro', () => {
     expect(shotFor('clase-pc', true)).toBe(SHOTS['clase-pc-oscuro']);
     expect(shotFor('clase-pc', false)).toBe(SHOTS['clase-pc']);
+    expect(shotFor('clase-tel', true)).toBe(SHOTS['clase-tel-oscuro']);
+    expect(shotFor('clase-tableta', true)).toBe(SHOTS['clase-tableta-oscuro']);
     expect(shotFor('repaso-pc', true)).toBe(SHOTS['repaso-pc']);
   });
 

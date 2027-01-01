@@ -47,7 +47,7 @@ export function LandingPlans({ load }: { load: LoadLandingPlans }) {
   const { state, retry } = useLoaded(load);
   const offers = state.status === 'ready' ? state.value : [];
   return (
-    <section id="planes" aria-labelledby="planes-titulo" className="po-section">
+    <section id="planes" aria-labelledby="planes-titulo" className="po-section po-section--tight">
       <div className="po-container">
         <SectionHead id="planes-titulo" title={copy.title} intro={copy.intro} />
         <ul aria-label={copy.regionLabel} className="po-plans">

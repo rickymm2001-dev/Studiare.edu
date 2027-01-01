@@ -1,7 +1,7 @@
 // La barra de la portada. El logotipo, los enlaces a las secciones, Entrar, Crear cuenta y el cambio de modo. Al bajar se
 // encoge en una píldora flotante (data-shrunk). Sin ancho para los enlaces, en la tableta y el teléfono, van en un menú que
 // se despliega bajo la barra. Se cierra con Escape, que regresa el foco a su botón, al elegir, al tocar fuera y al salir
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { ThemeToggle } from '@/app/layout/ThemeToggle';
 import logoUrl from '@/assets/brand/studiare-logo.png';
@@ -44,11 +44,13 @@ function BarLinks({
   );
 }
 
+/** Se miran todas, también las que no tienen enlace, para que al volver al inicio ninguna se quede encendida */
+const ALL_SECTIONS: readonly string[] = Object.values(SECTION_IDS);
+
 export function Bar({ links }: { links: readonly PortadaLink[] }) {
   const shrunk = useScrolled();
   const dark = useIsDark();
-  const ids = useMemo(() => links.filter((link) => !link.to).map((link) => link.id), [links]);
-  const active = useActiveSection(ids);
+  const active = useActiveSection(ALL_SECTIONS);
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const body = useRef<HTMLDivElement>(null);

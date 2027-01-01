@@ -1,7 +1,8 @@
 // La imagen del héroe de la portada (D-149). La foto vive en public/landing/portada.webp, ya con el
 // recorte, el duotono marino y el contraste de la diapositiva 1 del Benchmark. El degradado blanco que
 // la cubría se quitó a pedido de Ricardo (D-150). Si la foto no carga, en su lugar van dos capturas
-// reales de la app, que ya llevan dentro su etiqueta de datos de demostración.
+// reales de la app con datos de ejemplo. Desde la versión nueva la etiqueta ya no viene dentro de la
+// captura, y en producción no están (ver withoutDemoScreenshots en vite.config.ts).
 import { useState } from 'react';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';

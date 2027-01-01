@@ -25,8 +25,7 @@
   transform: translate(calc(var(--x) / var(--iw) * -100%), calc(var(--y) / var(--ih) * -100%));
 }
 
-.po-cards__view > .po-cards__phone,
-.po-moments__view > .po-moments__phone {
+.po-cards__view > .po-cards__phone {
   display: none;
 }
 
@@ -418,11 +417,16 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
     flex: none;
     width: 66%;
   }
+
+  /* Su fila es la más alta. Con el recorte un poco más ancho no le queda una franja vacía arriba */
+  .po-cards > li[data-card='noteCards'] .po-cards__stage {
+    width: 70%;
+  }
 }
 
-/* Con el puntero, el recorte que no cabe entero se desliza y enseña lo que falta */
+/* Con el puntero, el recorte que no cabe entero se desliza y enseña lo que falta. Solo esos tres se mueven */
 @media (hover: hover) and (min-width: 900px) {
-  .po-cards__view > .po-shot {
+  .po-cards__view:is([data-view='lesson'], [data-view='review'], [data-view='quiz']) > .po-shot {
     transition: transform 520ms var(--po-ease);
   }
 
@@ -432,11 +436,14 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
   }
 }
 
-@media (min-width: 900px) and (max-width: 1099.98px) {
+/* De dos en dos mientras no caben las anchas */
+@media (min-width: 640px) and (max-width: 1099.98px) {
   .po-cards > li:nth-child(n) {
     grid-column: span 10;
   }
+}
 
+@media (min-width: 900px) and (max-width: 1099.98px) {
   .po-cards__view[data-view='minuteNotes'] {
     --y: 146;
     --rh: 212;
@@ -458,28 +465,8 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
   }
 }
 
+/* En la tableta y el teléfono los recortes se acercan, para que la letra se lea, y todos quedan casi del mismo alto */
 @media (max-width: 899.98px) {
-  .po-cards > li:nth-child(n) {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (min-width: 640px) and (max-width: 899.98px) {
-  .po-cards__item {
-    flex-direction: row;
-  }
-
-  .po-cards__copy {
-    flex: 1;
-  }
-
-  .po-cards__stage {
-    flex: none;
-    width: 62%;
-  }
-}
-
-@media (max-width: 639.98px) {
   .po-cards__copy {
     padding: 20px 20px 16px;
   }
@@ -489,39 +476,35 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
   }
 
   .po-cards__view[data-view='lesson'] {
-    --rw: 386;
+    --rw: 360;
+    --rh: 320;
   }
 
   .po-cards__view[data-view='minuteNotes'] {
-    --y: 146;
-    --rw: 408;
-    --rh: 212;
+    --rw: 380;
   }
 
   .po-cards__view[data-view='noteCards'] {
-    --y: 126;
-    --rw: 410;
-    --rh: 220;
+    --rw: 380;
   }
 
   .po-cards__view[data-view='review'] {
     --iw: 390;
-    --ih: 844;
-    --y: 428;
+    --ih: 408;
+    --y: 0;
     --rw: 390;
-    --rh: 384;
+    --rh: 408;
   }
 
   .po-cards__view[data-view='quiz'] {
-    --rw: 412;
-    --rh: 302;
+    --x: 12;
+    --rw: 400;
+    --rh: 377;
   }
 
   .po-cards__view[data-view='progress'] {
     --x: 30;
-    --y: 64;
-    --rw: 380;
-    --rh: 318;
+    --rw: 400;
   }
 
   .po-cards__view > .po-cards__wide {
@@ -530,6 +513,32 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
 
   .po-cards__view > .po-cards__phone {
     display: block;
+  }
+}
+
+/* En el teléfono van en una fila que se desliza con el dedo, de orilla a orilla y con la siguiente asomada */
+@media (max-width: 639.98px) {
+  .po-cards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(86%, 340px);
+    gap: 12px;
+    margin-inline: calc(-1 * var(--po-gutter));
+    padding-inline: var(--po-gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--po-gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .po-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .po-cards > li:nth-child(n) {
+    grid-column: auto;
+    scroll-snap-align: start;
   }
 }
 
@@ -542,6 +551,14 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
   padding: 32px 0 0;
   border-top: 1px solid var(--po-line);
   list-style: none;
+}
+
+@media (max-width: 639.98px) {
+  .po-benefits {
+    gap: 18px;
+    margin-top: 28px;
+    padding-top: 28px;
+  }
 }
 
 .po-benefits__item {
@@ -736,12 +753,14 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
 }
 
 .po-moments__view[data-view='review'] {
-  --iw: 1440;
-  --ih: 900;
-  --x: 325;
-  --y: 360;
-  --rw: 790;
-  --rh: 498;
+  --iw: 508;
+  --ih: 408;
+  --x: 0;
+  --y: 0;
+  --rw: 508;
+  --rh: 408;
+
+  width: 74%;
 }
 
 .po-moments__view[data-view='decks'] {
@@ -762,6 +781,11 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
   --y: 80;
   --rw: 807;
   --rh: 480;
+}
+
+/* Solo en el teléfono, donde la pestaña no lleva su texto */
+.po-moments__caption {
+  display: none;
 }
 
 @media (min-width: 640px) and (max-width: 999.98px) {
@@ -786,25 +810,43 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
 }
 
 @media (max-width: 639.98px) {
+  .po-moments__grid {
+    gap: 12px;
+  }
+
   .po-moments__tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 
   .po-moments__tab {
-    padding: 13px 18px;
+    min-height: 56px;
+    padding: 8px 14px;
     border-radius: 16px;
   }
 
+  .po-moments__name {
+    font-size: 1rem;
+  }
+
+  .po-moments__swap {
+    display: none;
+  }
+
+  /* Tres renglones siempre, para que nada brinque al cambiar de momento */
+  .po-moments__caption {
+    display: block;
+    min-height: 4.65em;
+  }
+
   .po-moments__panel {
-    justify-items: end;
     padding-top: 16px;
   }
 
   .po-moments__view,
-  .po-moments__view[data-view='decks'] {
-    width: calc(100% - 16px);
-    border-right: 0;
-    border-radius: 14px 0 0;
+  .po-moments__view:is([data-view='review'], [data-view='decks']) {
+    width: calc(100% - 32px);
+    border-radius: 14px 14px 0 0;
   }
 
   .po-moments__view[data-view='video'] {
@@ -816,17 +858,15 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
     --y: 92;
     --rh: 290;
 
-    width: 88%;
-    margin: 96px 0 0;
+    width: 84%;
+    margin: 96px 16px 0 0;
   }
 
   .po-moments__view[data-view='review'] {
-    --iw: 390;
-    --ih: 844;
-    --x: 0;
-    --y: 428;
-    --rw: 390;
-    --rh: 384;
+    --x: 8;
+    --y: 4;
+    --rw: 484;
+    --rh: 404;
   }
 
   .po-moments__view[data-view='decks'] {
@@ -839,15 +879,7 @@ a.po-subjects__item:focus-visible .po-subjects__arrow {
     --x: 145;
     --y: 80;
     --rw: 344;
-    --rh: 330;
-  }
-
-  .po-moments__view > .po-moments__wide {
-    display: none;
-  }
-
-  .po-moments__view > .po-moments__phone {
-    display: block;
+    --rh: 314;
   }
 }
 

@@ -183,7 +183,7 @@ describe.runIf(isPregradoBuild())('aviso de sin conexión dentro del marco', () 
       </DataProvider>,
     );
     expect(
-      await screen.findByRole('heading', { level: 1, name: /^Estudia ciencias básicas/ }, WAIT),
+      await screen.findByRole('heading', { level: 1, name: /^Lo que estudias hoy/ }, WAIT),
     ).toBeVisible();
     expect(screen.queryByText(t.pwa.offlineReady)).toBeNull();
   });

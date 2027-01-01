@@ -11,9 +11,13 @@ html:has(.po-bar) {
 .po-bar {
   --po-bar-pill: calc(560px + var(--po-bar-links, 4) * 92px);
 
-  position: fixed;
-  inset: 0 0 auto;
+  /* No ocupa lugar y se queda arriba al bajar. Empieza debajo de los avisos de la aplicación, que van antes que la portada,
+     para no taparlos */
+  position: sticky;
+  top: 0;
   z-index: 40;
+  height: 12px;
+  margin-bottom: -12px;
   padding-top: 12px;
   pointer-events: none;
 }
@@ -43,12 +47,10 @@ html:has(.po-bar) {
 .po-bar[data-shrunk] .po-bar__body,
 .po-bar[data-open] .po-bar__body {
   border-color: var(--po-line);
-  background: color-mix(in srgb, var(--po-card) 94%, transparent);
+  background: var(--po-card);
   box-shadow:
     0 1px 2px rgb(2 39 94 / 0.06),
     0 16px 36px -18px rgb(2 39 94 / 0.32);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 
 .po-bar[data-shrunk] .po-bar__body {
@@ -256,6 +258,13 @@ html:has(.po-bar) {
   }
 }
 
+/* En la tableta la barra ya trae el cambio de modo y Crear cuenta, así que el menú solo lleva las secciones */
+@media (min-width: 640px) {
+  .po-bar__menu > :not(nav) {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   .po-bar__signup,
   .po-bar__theme {
@@ -281,9 +290,11 @@ html:has(.po-bar) {
   --po-hero-halo-2: rgb(15 150 227 / 0.14);
   --po-hero-glow: rgb(15 150 227 / 0.5);
 
+  --po-hero-foot: clamp(64px, 7vw, 96px);
+
   position: relative;
   isolation: isolate;
-  padding-bottom: clamp(64px, 7vw, 96px);
+  padding-bottom: var(--po-hero-foot);
 }
 
 :root.dark .po-hero {
@@ -411,6 +422,16 @@ html:has(.po-bar) {
   pointer-events: none;
 }
 
+/* La luz se apaga antes de la sección que sigue. Al doblar la esquina de abajo la cola llega más lejos que el pie */
+.po-hero::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--po-hero-foot);
+  background: linear-gradient(transparent, var(--po-page) 88%);
+  content: '';
+  pointer-events: none;
+}
+
 /* El haz. Dos tramos que recorren el borde uno frente al otro, con la punta marino y la cola cielo. Solo se pinta el aro,
    lo demás lo tapa la máscara */
 .po-hero__beam {
@@ -457,8 +478,7 @@ html:has(.po-bar) {
   z-index: -1;
 }
 
-/* Una elipse acostada sobre el borde, que gira con él. No pasa de lo que mide el pie, así no se corta con la sección que
-   sigue */
+/* Una elipse acostada sobre el borde, que gira con él */
 .po-hero__glow > i {
   width: calc(var(--po-hero-beam) * 1.7);
   height: 200px;

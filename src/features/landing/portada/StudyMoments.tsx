@@ -1,7 +1,8 @@
 // Los cuatro momentos de estudio. Son pestañas. El momento elegido cuenta lo suyo y a un lado se ve su pantalla real. El
 // encuadre de cada captura vive en portada-funciones.css con data-view. Las cuatro quedan montadas una sobre otra, así el
 // recuadro no cambia de alto al elegir. La clase lleva dos recortes de la misma pantalla, el video y los apuntes, porque
-// entera quedaría con letra ilegible
+// entera quedaría con letra ilegible. En el teléfono las pestañas solo llevan su nombre, de dos en dos, y lo que cuenta el
+// momento elegido va debajo de su pantalla
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { SectionHead } from './SectionHead';
@@ -11,11 +12,11 @@ import type { ShotName } from './shots';
 const text = landingLaneText.pregrado.moments;
 
 type MomentKey = keyof typeof text.items;
-const MOMENTS: readonly { key: MomentKey; shot: ShotName; sizes?: string; phone?: ShotName }[] = [
+const MOMENTS: readonly { key: MomentKey; shot: ShotName; sizes?: string; alt?: string }[] = [
   { key: 'class', shot: 'clase-tableta', sizes: '1024px' },
-  { key: 'review', shot: 'repaso-pc', sizes: '1340px', phone: 'repaso-tel' },
+  { key: 'review', shot: 'corte-hoy' },
   { key: 'decks', shot: 'corte-mazos' },
-  { key: 'exam', shot: 'cuestionario-pc', sizes: '1300px' },
+  { key: 'exam', shot: 'cuestionario-pc', sizes: '1300px', alt: text.items.exam.alt },
 ];
 
 const tabId = (key: MomentKey) => `momento-${key}`;
@@ -34,6 +35,7 @@ function nextTab(key: string, current: number): number | null {
 export function StudyMoments() {
   const [active, setActive] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = MOMENTS[active];
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const next = nextTab(event.key, index);
     if (next === null) return;
@@ -86,7 +88,7 @@ export function StudyMoments() {
           ))}
         </div>
         <div className="po-moments__stage">
-          {MOMENTS.map(({ key, shot, sizes, phone }, index) => (
+          {MOMENTS.map(({ key, shot, sizes, alt }, index) => (
             <div
               key={key}
               role="tabpanel"
@@ -103,16 +105,12 @@ export function StudyMoments() {
                 </div>
               ) : null}
               <div className="po-moments__view" data-view={key}>
-                <Shot
-                  name={shot}
-                  sizes={sizes}
-                  className={phone ? 'po-moments__wide' : undefined}
-                />
-                {phone ? <Shot name={phone} sizes="350px" className="po-moments__phone" /> : null}
+                <Shot name={shot} sizes={sizes} alt={alt} />
               </div>
             </div>
           ))}
         </div>
+        <p className="po-text po-moments__caption">{current && text.items[current.key].text}</p>
       </div>
     </section>
   );

@@ -16,9 +16,10 @@ export type ShotName =
   | 'inicio-pc-oscuro'
   // Tableta, 1024 por 768
   | 'clase-tableta'
+  | 'clase-tableta-oscuro'
   // Teléfono, 390 por 844
   | 'clase-tel'
-  | 'repaso-tel'
+  | 'clase-tel-oscuro'
   | 'calendario-tel'
   | 'inicio-tel'
   // Recortes de una sola pieza, al doble de densidad
@@ -26,10 +27,12 @@ export type ShotName =
   | 'corte-notas-minuto'
   | 'corte-tarjeta-desde-nota'
   | 'corte-repaso'
+  | 'corte-repaso-tel'
   | 'corte-cuestionario'
   | 'corte-progreso'
   | 'corte-mazos'
-  | 'corte-calendario';
+  | 'corte-calendario'
+  | 'corte-hoy';
 
 export interface ShotImage {
   /** El archivo chico y el grande. En los recortes son el mismo */
@@ -46,6 +49,8 @@ export const SHOTS: Record<ShotName, ShotImage> = shots;
 const DARK_SHOTS: Partial<Record<ShotName, ShotName>> = {
   'clase-pc': 'clase-pc-oscuro',
   'inicio-pc': 'inicio-pc-oscuro',
+  'clase-tableta': 'clase-tableta-oscuro',
+  'clase-tel': 'clase-tel-oscuro',
 };
 
 /** La captura que toca según el modo. Sin versión oscura queda la clara */

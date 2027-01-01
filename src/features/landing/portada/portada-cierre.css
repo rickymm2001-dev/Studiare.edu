@@ -80,7 +80,7 @@
   border-radius: 4.4cqw;
 }
 
-/* La franja de la hora, para que la cámara no tape el logotipo. Blanca, como la cabecera de la captura */
+/* La franja de la hora, para que la cámara no tape el logotipo. Del color de la cabecera de la captura en cada modo */
 .po-phone__screen {
   padding-top: 9cqw;
   border: 3.2cqw solid var(--po-frame);
@@ -89,7 +89,7 @@
 }
 
 :root.dark .po-phone__screen {
-  background: #ebebeb;
+  background: #161c23;
 }
 
 .po-phone__screen::before {

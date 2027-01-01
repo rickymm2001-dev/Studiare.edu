@@ -86,7 +86,7 @@ export function Subjects({
       aria-labelledby="materias-titulo"
       aria-busy={catalog.status === 'loading' || undefined}
       data-subjects={catalog.status}
-      className="po-section po-section--tight"
+      className="po-section po-section--tight po-section--open"
     >
       <div className="po-container">
         <SectionHead id="materias-titulo" title={copy.title} intro={copy.intro} />

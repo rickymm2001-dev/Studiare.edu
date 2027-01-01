@@ -23,10 +23,12 @@ import inicioPcOscuroSmall from './inicio-pc-oscuro-960.webp';
 import inicioPcOscuroLarge from './inicio-pc-oscuro-1920.webp';
 import claseTabletaSmall from './clase-tableta-800.webp';
 import claseTabletaLarge from './clase-tableta-1600.webp';
+import claseTabletaOscuroSmall from './clase-tableta-oscuro-800.webp';
+import claseTabletaOscuroLarge from './clase-tableta-oscuro-1600.webp';
 import claseTelSmall from './clase-tel-390.webp';
 import claseTelLarge from './clase-tel-780.webp';
-import repasoTelSmall from './repaso-tel-390.webp';
-import repasoTelLarge from './repaso-tel-780.webp';
+import claseTelOscuroSmall from './clase-tel-oscuro-390.webp';
+import claseTelOscuroLarge from './clase-tel-oscuro-780.webp';
 import calendarioTelSmall from './calendario-tel-390.webp';
 import calendarioTelLarge from './calendario-tel-780.webp';
 import inicioTelSmall from './inicio-tel-390.webp';
@@ -35,10 +37,12 @@ import corteTemario from './corte-temario.webp';
 import corteNotasMinuto from './corte-notas-minuto.webp';
 import corteTarjetaDesdeNota from './corte-tarjeta-desde-nota.webp';
 import corteRepaso from './corte-repaso.webp';
+import corteRepasoTel from './corte-repaso-tel.webp';
 import corteCuestionario from './corte-cuestionario.webp';
 import corteProgreso from './corte-progreso.webp';
 import corteMazos from './corte-mazos.webp';
 import corteCalendario from './corte-calendario.webp';
+import corteHoy from './corte-hoy.webp';
 
 export const shots = {
   'clase-pc': {
@@ -118,6 +122,13 @@ export const shots = {
     height: 1200,
     alt: 'La clase de Glucólisis en una tableta, con el video a la izquierda y las notas por minuto a la derecha.',
   },
+  'clase-tableta-oscuro': {
+    small: claseTabletaOscuroSmall,
+    large: claseTabletaOscuroLarge,
+    width: 1600,
+    height: 1200,
+    alt: 'La clase de Glucólisis en una tableta y en modo oscuro, con el video a la izquierda y las notas por minuto a la derecha.',
+  },
   'clase-tel': {
     small: claseTelSmall,
     large: claseTelLarge,
@@ -125,12 +136,12 @@ export const shots = {
     height: 1688,
     alt: 'La clase de Glucólisis en el teléfono, con el video arriba, las notas por minuto en medio y el campo para escribir una nota abajo.',
   },
-  'repaso-tel': {
-    small: repasoTelSmall,
-    large: repasoTelLarge,
+  'clase-tel-oscuro': {
+    small: claseTelOscuroSmall,
+    large: claseTelOscuroLarge,
     width: 780,
     height: 1688,
-    alt: 'Una tarjeta de repaso en el teléfono con la respuesta a la vista y los cuatro botones de color para calificarla.',
+    alt: 'La clase de Glucólisis en el teléfono y en modo oscuro, con el video arriba, las notas por minuto en medio y el campo para escribir una nota abajo.',
   },
   'calendario-tel': {
     small: calendarioTelSmall,
@@ -174,6 +185,13 @@ export const shots = {
     height: 762,
     alt: 'Una tarjeta sobre la insulina con la respuesta a la vista y los botones Otra vez, Difícil, Bien y Fácil.',
   },
+  'corte-repaso-tel': {
+    small: corteRepasoTel,
+    large: corteRepasoTel,
+    width: 780,
+    height: 816,
+    alt: 'Una tarjeta de repaso en el teléfono. Pregunta por la insulina, la respuesta está a la vista y abajo están los botones Otra vez, Difícil, Bien y Fácil con los días que faltan para volver a verla.',
+  },
   'corte-cuestionario': {
     small: corteCuestionario,
     large: corteCuestionario,
@@ -201,5 +219,12 @@ export const shots = {
     width: 970,
     height: 728,
     alt: 'Tres semanas del calendario con prácticas, seminarios, pendientes y dos parciales en el color de cada materia.',
+  },
+  'corte-hoy': {
+    small: corteHoy,
+    large: corteHoy,
+    width: 1016,
+    height: 816,
+    alt: 'El repaso del día. Tocan 32 tarjetas en unos 7 minutos, tres nuevas, seis por aprender y 23 por repasar. Abajo empiezan los mazos.',
   },
 } as const;

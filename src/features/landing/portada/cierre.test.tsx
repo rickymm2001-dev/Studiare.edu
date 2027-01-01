@@ -151,7 +151,8 @@ describe('invita y gana', () => {
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAccessibleName(text.referral.cta);
     expect(links[0]).toHaveAttribute('href', accessLaneText.paths.signUp);
-    expect(section.getByText(text.referral.intro)).toBeVisible();
+    // El texto trae un espacio que no se parte en 10 %, y Testing Library lee la página con espacios normales
+    expect(section.getByText(text.referral.intro.replace(/\s+/g, ' '))).toBeVisible();
     for (const [title, description] of text.referral.steps) {
       expect(section.getByRole('heading', { level: 3, name: title })).toBeVisible();
       expect(section.getByText(description)).toBeVisible();

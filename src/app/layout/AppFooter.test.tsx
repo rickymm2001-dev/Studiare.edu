@@ -134,7 +134,7 @@ describe.runIf(isPregradoBuild())('pie de la app en pregrado, dentro del marco',
   it('la portada y las pantallas de entrada no lo llevan, traen su propio marco', async () => {
     renderSignedOut(SCREENS.home.path);
     expect(
-      await screen.findByRole('heading', { level: 1, name: /^Estudia ciencias básicas/ }, WAIT),
+      await screen.findByRole('heading', { level: 1, name: /^Lo que estudias hoy/ }, WAIT),
     ).toBeVisible();
     expect(screen.queryByRole('navigation', { name: text.label })).toBeNull();
     cleanup();
