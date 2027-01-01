@@ -173,9 +173,12 @@ export function LessonSyllabusPanel({
       {nextUnit ? (
         <Link
           to={nextUnit.href}
-          className="inline-flex min-h-11 items-center gap-1 self-start px-2.5 text-sm font-semibold text-primary-ink underline underline-offset-4"
+          // Cierra la lista como un renglón más, con una línea que lo separa de las clases de esta unidad
+          className="-mt-1.5 flex min-h-12 items-center justify-between gap-3 border-t border-line px-2.5 pt-1.5 text-sm font-semibold text-primary-ink hover:underline hover:underline-offset-4"
         >
-          {nextUnit.open ? text.nextUnit(nextUnit.title) : text.nextUnitInCourse(nextUnit.title)}
+          <span className="min-w-0">
+            {nextUnit.open ? text.nextUnit(nextUnit.title) : text.nextUnitInCourse(nextUnit.title)}
+          </span>
           <ChevronRight aria-hidden className="size-4 shrink-0" />
         </Link>
       ) : null}

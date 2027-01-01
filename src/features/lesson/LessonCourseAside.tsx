@@ -1,6 +1,6 @@
 // El temario de la unidad en su tarjeta, para la clase con acceso. Arriba cuánto llevas visto de la unidad, luego sus
-// clases y al pie Repasar tarjetas, que lleva a Repasar con todos los mazos. El repaso de solo las de esta clase está en
-// su pestaña, con su botón. Aquí va como enlace de texto para que no compitan. En computadora va debajo del video, a la derecha del cuestionario, y en el teléfono es la pestaña Temario
+// clases. En el teléfono, al pie, Repasar todos tus mazos. El repaso de solo las de esta clase está en la pestaña Tarjetas,
+// que en computadora queda al lado, así que ahí el enlace no va. En computadora va debajo del video, a la derecha del cuestionario, y en el teléfono es la pestaña Temario
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isLessonDone } from '@/engines/lessonCompletion';
@@ -34,6 +34,7 @@ export function LessonCourseAside({
   courseTitle,
   syllabus,
   nextUnit = null,
+  reviewLink = true,
   className,
 }: {
   courseTitle: string;
@@ -41,6 +42,8 @@ export function LessonCourseAside({
   syllabus: readonly SyllabusEntry[];
   /** La unidad que sigue en el curso, si la hay */
   nextUnit?: NextUnitLink | null;
+  /** Si al pie va el enlace para repasar todos los mazos */
+  reviewLink?: boolean;
   className?: string;
 }) {
   return (
@@ -58,9 +61,11 @@ export function LessonCourseAside({
         scroll
         nextUnit={nextUnit}
       />
-      <Button asChild variant="link" size="sm" className="min-h-touch self-start px-2.5">
-        <Link to={screenPath('review')}>{text.reviewCards}</Link>
-      </Button>
+      {reviewLink ? (
+        <Button asChild variant="link" size="sm" className="min-h-touch self-start px-2.5">
+          <Link to={screenPath('review')}>{text.reviewCards}</Link>
+        </Button>
+      ) : null}
     </aside>
   );
 }

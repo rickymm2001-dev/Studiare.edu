@@ -37,6 +37,7 @@ import {
 } from 'react';
 import { Link, useLocation } from 'react-router';
 import { SideNavSlotContext } from '@/app/layout/sideNavSlot';
+import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { useSession } from '@/app/session';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { useDataApi } from '@/data/context';
@@ -237,6 +238,8 @@ export function LessonWorkspace({
 }: LessonWorkspaceProps) {
   const desktop = useDesktopLayout();
   const besideNav = useContext(SideNavSlotContext) !== null;
+  // Con la barra de la vista el encabezado entero va en ella y aquí no ocupa renglón
+  const barred = useContext(ViewBarSlotContext) !== null;
   const clock = useLessonClock();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLDivElement | null>(null);
@@ -461,7 +464,12 @@ export function LessonWorkspace({
     />
   );
   const courseAside = (
-    <LessonCourseAside syllabus={syllabus} courseTitle={page.blockTitle} nextUnit={nextUnit} />
+    <LessonCourseAside
+      syllabus={syllabus}
+      courseTitle={page.blockTitle}
+      nextUnit={nextUnit}
+      reviewLink={!desktop}
+    />
   );
   // Una clase de muestra se ve sin comprarla, pero sus materiales son de quien la tiene
   const files = page.hasAccess ? <LessonMaterials lessonId={page.id} {...materials} /> : null;
@@ -490,6 +498,8 @@ export function LessonWorkspace({
     <div
       ref={rootRef}
       data-lesson-wide={desktop ? '' : undefined}
+      // El marco le da a la clase más ancho que a las demás pantallas (AppShell y ViewBar)
+      data-lesson-frame={desktop ? '' : undefined}
       className="flex w-full min-w-0 flex-col"
     >
       <LessonHeader
@@ -511,11 +521,17 @@ export function LessonWorkspace({
         }
       />
       {session.status === 'ready' ? (
-        <div className="mt-3 empty:hidden">
+        <div className={cn('empty:hidden', barred ? 'mb-3' : 'mt-3')}>
           <PomodoroNotice session={session} />
         </div>
       ) : null}
-      <div ref={bandRef} className="lesson-band mt-3 scroll-mt-16 lesson-wide:mt-5">
+      <div
+        ref={bandRef}
+        className={cn(
+          'lesson-band mt-3 scroll-mt-16',
+          barred ? 'lesson-wide:mt-0' : 'lesson-wide:mt-5',
+        )}
+      >
         {/* En computadora son tres piezas de una sola rejilla. El video y el panel uno junto al otro, y debajo del video lo
             demás. En el teléfono van en columna y lo de abajo no se monta, vive en las pestañas */}
         <div className={cn('relative flex flex-col gap-3 lesson-wide:grid', DESKTOP_COLUMNS)}>
@@ -569,7 +585,8 @@ export function LessonWorkspace({
             <div className="@container col-start-1 row-start-2 min-w-0">
               <div
                 className={cn(
-                  'grid grid-cols-1 items-start gap-4',
+                  // Las dos columnas cierran a la misma altura que el panel de al lado
+                  'grid h-full grid-cols-1 gap-4',
                   // Sin cuestionario ni materiales el temario ocupa todo el ancho
                   noQuiz && !files
                     ? null
@@ -577,7 +594,7 @@ export function LessonWorkspace({
                 )}
               >
                 {noQuiz && !files ? null : (
-                  <div className="flex min-w-0 flex-col gap-4">
+                  <div className="flex min-w-0 flex-col gap-4 [&>:last-child]:flex-1">
                     {quiz}
                     {files}
                   </div>

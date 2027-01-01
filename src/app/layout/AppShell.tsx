@@ -476,8 +476,9 @@ export function AppShell() {
                 <div
                   className={
                     side
-                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame)
-                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0'
+                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame). La clase, que no
+                        // lleva menú, toma 1440 px con sus márgenes
+                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0 has-data-lesson-frame:max-w-360 has-data-lesson-frame:px-6'
                       : 'contents'
                   }
                 >

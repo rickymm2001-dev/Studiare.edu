@@ -75,7 +75,7 @@ function TopicList({
                       preventScrollReset
                       aria-current={active ? 'true' : undefined}
                       className={cn(
-                        'press flex min-h-touch items-center gap-2 rounded-full border px-3 text-base font-semibold whitespace-nowrap lg:rounded-md',
+                        'press flex min-h-touch lg:pointer-fine:min-h-10 items-center gap-2 rounded-full border px-3 text-base font-semibold whitespace-nowrap lg:rounded-md',
                         active
                           ? 'border-indicator bg-primary-soft text-heading'
                           : 'border-line bg-surface text-fg hover:bg-muted lg:border-transparent',
@@ -246,6 +246,8 @@ function Practice({ userId }: { userId: string }) {
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
         <TextAreaField
           label={practice.label}
+          // El título de la tarjeta ya lo dice. La etiqueta queda para el lector de pantalla
+          className="[&>label]:sr-only"
           hint={practice.hint}
           placeholder={practice.placeholder}
           rows={5}
@@ -260,12 +262,12 @@ function Practice({ userId }: { userId: string }) {
           }}
         />
         <div className="flex flex-col gap-2">
-          <h3 className="font-semibold text-fg">{practice.challenges}</h3>
+          <h3 className="text-base font-semibold text-fg">{practice.challenges}</h3>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {CHALLENGES.map((key) => {
               const met = done.has(key);
               return (
-                <li key={key} className="flex items-start gap-2">
+                <li key={key} className="flex items-start gap-2 text-base">
                   {met ? (
                     <Check aria-hidden className="animate-pop size-5 shrink-0 text-success" />
                   ) : (

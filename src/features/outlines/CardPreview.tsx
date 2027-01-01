@@ -26,7 +26,7 @@ export function CardPreview({
 }: {
   plans: readonly CardPlan[];
   issues: readonly PlanIssue[];
-  /** Renglones con una línea fina entre uno y otro, en lugar de una caja por tarjeta */
+  /** Renglones con una línea fina entre uno y otro, en lugar de una caja por tarjeta, y el conteo en el título */
   plain?: boolean;
 }) {
   const text = t.outlines.preview;
@@ -42,16 +42,32 @@ export function CardPreview({
   }, [issues]);
 
   return (
-    <section aria-labelledby="tarjetas-del-apunte" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id="tarjetas-del-apunte" className="text-base font-semibold">
-          {text.title}
+    <section
+      {...(plain ? { 'aria-label': text.title } : { 'aria-labelledby': 'tarjetas-del-apunte' })}
+      className="flex flex-col gap-3"
+    >
+      {plain ? (
+        // Una sola frase dice el título y cuántas van. Es la misma región viva con tarjetas y sin ellas
+        <h2 className="text-base font-semibold">
+          <span role="status">{total === 0 ? text.title : text.count(total)}</span>
         </h2>
-        <Badge variant="neutral">{total.toLocaleString('es-MX')}</Badge>
-      </div>
-      <p role="status" className="text-sm text-fg-muted">
-        {total === 0 ? text.none : text.count(total)}
-      </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="tarjetas-del-apunte" className="text-base font-semibold">
+            {text.title}
+          </h2>
+          <Badge variant="neutral">{total.toLocaleString('es-MX')}</Badge>
+        </div>
+      )}
+      {plain ? (
+        total === 0 ? (
+          <p className="text-sm text-fg-muted">{text.none}</p>
+        ) : null
+      ) : (
+        <p role="status" className="text-sm text-fg-muted">
+          {total === 0 ? text.none : text.count(total)}
+        </p>
+      )}
       {plans.length > 0 ? (
         // La lista tiene su propio scroll, así que se puede enfocar para recorrerla con el teclado
         <ul

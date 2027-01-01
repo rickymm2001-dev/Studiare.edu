@@ -14,13 +14,52 @@
 }
 
 /* En la página del apunte de pregrado la tarjeta ya es la hoja, así que el recuadro del editor pierde su borde y su
-   relleno y el texto gana ese ancho. El foco se sigue viendo, separado del texto. A la derecha manda el lugar que el
+   relleno y el texto gana ese ancho. A la derecha manda el lugar que el
    editor aparta para los minutos. En la clase y en el ENARM el recuadro sigue igual */
 .outline-plain > div > .rounded-lg {
   border-width: 0;
   /* Lo justo para que el botón de la línea, que cubre la viñeta, no toque el texto */
   padding: 0 0 0 0.25rem;
   outline-offset: 0.25rem;
+}
+
+/* El foco lo enseña la orilla de la hoja y no otro marco adentro. Con colores forzados el contorno transparente sí se pinta.
+   Sin :has, en un navegador viejo, queda el contorno de siempre */
+@supports selector(:has(*)) {
+  .outline-plain > div > .rounded-lg {
+    outline-color: transparent;
+  }
+
+  .outline-page:has(.outline-editor:focus) {
+    border-color: var(--enarm-focus);
+  }
+}
+
+/* Solo Tarjeta lleva contorno. Las demás herramientas son iconos con fondo al pasar, para que no compitan con el texto */
+.outline-plain [role='toolbar'] > button:not(:first-child) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--enarm-fg-muted);
+}
+
+.outline-plain [role='toolbar'] > button:not(:first-child):hover {
+  background: var(--enarm-muted);
+  color: var(--enarm-heading);
+}
+
+/* La leyenda de marcas ya vive en la Guía, que está en la columna del apunte. La ayuda de Esc queda para el lector de
+   pantalla */
+.outline-plain [role='toolbar'] ~ p[role='status'] + p {
+  display: none;
+}
+
+.outline-plain [role='toolbar'] ~ p:last-of-type {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .outline-editor ul {

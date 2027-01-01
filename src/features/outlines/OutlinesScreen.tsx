@@ -24,7 +24,7 @@
 //   - outline_search_used, en useOutlineSearch.ts, con los resultados en rangos, cuando deja de teclear
 //   - paywall_viewed con outlines, en OutlinesLocked.tsx, cuando se ve la vista previa de Gratis
 import { ArrowLeft } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
@@ -102,37 +102,42 @@ function PregradoScreen({
   access?: UseToolsAccessOptions;
 }) {
   const [params] = useSearchParams();
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const guide = params.has('guia');
   // La guía abierta desde un apunte regresa a ese apunte
   const from = params.get('desde');
-  // Con un apunte abierto su título ya dice dónde estás, así que la explicación de la pantalla solo va en la lista
-  const description = guide
-    ? outlinesGuideText.description
-    : params.has('apunte')
-      ? undefined
-      : t.screens.outlines.description;
+  const back = guide ? (
+    <Button asChild variant="ghost" size="sm" className="max-sm:-ml-4">
+      <Link to={from ? outlineHref(from) : screenPath('outlines')}>
+        <ArrowLeft aria-hidden />
+        {from ? outlinesGuideText.backToOutline : outlinesGuideText.back}
+      </Link>
+    </Button>
+  ) : null;
   return (
     <>
       <ScreenHeader
         title={guide ? outlinesGuideText.title : t.screens.outlines.title}
-        {...(description === undefined ? {} : { description })}
+        // La lista no lleva explicación, para que las hojas empiecen más arriba. Sin apuntes la da el aviso de la lista
+        {...(guide ? { description: outlinesGuideText.description } : {})}
       />
-      {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
+      {/* Junto a las pestañas van el regreso de la guía, o el buscador y los botones de la lista, que los pone OutlineShelf */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        {isFeatureEnabled('courseArea') ? <StudyTabs /> : null}
+        {back}
+        <div ref={setBarSlot} className="contents" />
+      </div>
       {guide ? (
-        <>
-          <Button asChild variant="ghost" size="sm" className="self-start">
-            <Link to={from ? outlineHref(from) : screenPath('outlines')}>
-              <ArrowLeft aria-hidden />
-              {from ? outlinesGuideText.backToOutline : outlinesGuideText.back}
-            </Link>
-          </Button>
-          <Suspense fallback={<LoadingState />}>
-            <OutlineGuide userId={session.user.id} />
-          </Suspense>
-        </>
+        <Suspense fallback={<LoadingState />}>
+          <OutlineGuide userId={session.user.id} />
+        </Suspense>
       ) : (
         // Abre con un curso activo y sin él queda en consulta (C2, useToolsMode)
-        <PregradoOutlines session={session} {...(access !== undefined ? { access } : {})} />
+        <PregradoOutlines
+          session={session}
+          barSlot={barSlot}
+          {...(access !== undefined ? { access } : {})}
+        />
       )}
     </>
   );
@@ -141,8 +146,10 @@ function PregradoScreen({
 function PregradoOutlines({
   session,
   access,
+  barSlot,
 }: {
   session: ReadySession;
+  barSlot: HTMLElement | null;
   access?: UseToolsAccessOptions;
 }) {
   const tools = useToolsMode(session.user.id, access, 'pregrado');
@@ -153,7 +160,12 @@ function PregradoOutlines({
   return (
     <>
       <ToolsModeNotice tool="apuntes" state={tools} />
-      <Outlines session={session} audience="pregrado" readOnly={tools.mode !== 'open'} />
+      <Outlines
+        session={session}
+        audience="pregrado"
+        readOnly={tools.mode !== 'open'}
+        barSlot={barSlot}
+      />
     </>
   );
 }
@@ -162,9 +174,11 @@ function Outlines({
   session,
   audience,
   readOnly = false,
+  barSlot = null,
 }: {
   session: ReadySession;
   audience: Audience;
+  barSlot?: HTMLElement | null;
   readOnly?: boolean;
 }) {
   const api = useDataApi();
@@ -216,6 +230,7 @@ function Outlines({
         outlines={data.outlines}
         decks={data.decks}
         readOnly={readOnly}
+        barSlot={barSlot}
       />
     );
   }

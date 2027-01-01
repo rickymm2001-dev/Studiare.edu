@@ -7,18 +7,25 @@ import { Disclosure } from '@/ui/components/disclosure';
 
 export function StudyMethodsCard() {
   const text = t.studyMethods;
+  // En pregrado cada método es un renglón con su línea fina. El ENARM conserva sus cajas
+  const plain = isPregradoBuild();
   return (
     <Card aria-labelledby="metodos-titulo">
       <CardHeader className="mb-3">
         <CardTitle id="metodos-titulo">{text.title}</CardTitle>
         <CardDescription>{text.intro}</CardDescription>
       </CardHeader>
-      <div className="flex flex-col gap-2">
+      <div className={plain ? 'flex flex-col divide-y divide-line' : 'flex flex-col gap-2'}>
         {/* El ritmo de la guía es del ENARM (preguntas y simuladores), en pregrado no se muestra (G1) */}
         {text.methods
-          .filter((method) => !(isPregradoBuild() && method.key === 'rhythm'))
+          .filter((method) => !(plain && method.key === 'rhythm'))
           .map((method) => (
-            <Disclosure key={method.key} title={method.name} summary={method.summary}>
+            <Disclosure
+              key={method.key}
+              title={method.name}
+              summary={method.summary}
+              {...(plain ? { variant: 'row' as const } : {})}
+            >
               <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
                 {method.steps.map((step) => (
                   <li key={step}>{step}</li>

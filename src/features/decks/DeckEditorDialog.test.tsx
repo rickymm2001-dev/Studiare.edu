@@ -224,7 +224,7 @@ describe('editor de tarjetas del mazo', () => {
     ]);
     expect(text.basic).toBe('Básica');
     expect(text.basicReverse).toBe('Básica con tarjeta inversa');
-    expect(text.cloze).toBe('Con huecos (cloze)');
+    expect(text.cloze).toBe('Con huecos');
 
     // La básica es el tipo de entrada y cada tipo explica lo que hace
     expect(screen.getByRole('radio', { name: text.basic })).toBeChecked();

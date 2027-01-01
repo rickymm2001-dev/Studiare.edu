@@ -217,7 +217,7 @@ const sameSpot = (a: LineSpot, b: LineSpot) =>
   a.empty === b.empty;
 
 /** Lado del botón de la línea. Cubre la viñeta y su área de toque llega a 44 px */
-const LINE_BUTTON = 28;
+const LINE_BUTTON = 24;
 
 /**
  * Sigue la línea del cursor y su lugar en pantalla. Se mide después de cada cambio del editor, al
@@ -560,16 +560,16 @@ export function OutlineEditor({
             aria-expanded={openMenu !== null}
             aria-controls={openMenu ? menuId : undefined}
             className={cn(
-              // Se ve de 28 px sobre la viñeta y su área de toque mide 44 px hacia la izquierda,
+              // Se ve de 24 px sobre la viñeta y su área de toque mide 44 px hacia la izquierda,
               // arriba y abajo, nunca sobre el texto de la línea
               'absolute flex items-center justify-center rounded-md border text-primary-ink',
-              "before:absolute before:-inset-y-2 before:right-0 before:-left-4 before:content-['']",
+              "before:absolute before:-inset-y-2.5 before:right-0 before:-left-5 before:content-['']",
               openMenu ? 'border-indicator bg-primary-soft' : 'border-line-strong bg-surface',
             )}
-            // Alineado con el primer renglón de la línea, que mide lo mismo que el botón
+            // Centrado en el primer renglón de la línea, que mide 28 px, y con aire antes del texto
             style={{
-              top: spot.top,
-              left: Math.max(0, spot.left - LINE_BUTTON - 2),
+              top: spot.top + 2,
+              left: Math.max(0, spot.left - LINE_BUTTON - 4),
               width: LINE_BUTTON,
               height: LINE_BUTTON,
             }}

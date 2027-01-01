@@ -157,11 +157,42 @@ describe('Apuntes de una clase', () => {
     expect(await app.api.repos.outlines.list()).toHaveLength(2);
   });
 
+  it('el apunte de hoy que ya existía con su nombre de antes se abre, sin crear otro', async () => {
+    const user = userEvent.setup();
+    const date = new Date().toLocaleDateString('es-MX', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const title = outlinesViewText.folders.todayOldTitle(date);
+    app = await renderApp('/apuntes', {
+      seed: async (api, student) => {
+        await createOutline(api, student, { title });
+      },
+    });
+    await user.click(
+      await screen.findByRole('button', { name: outlinesViewText.folders.today }, WAIT),
+    );
+    const field = await screen.findByLabelText(t.outlines.editor.titleLabel, undefined, WAIT);
+    expect(field).toHaveValue(title);
+    // El título crece si no cabe, pero nunca guarda saltos de línea
+    await user.clear(field);
+    await user.type(field, 'Ciclo{Enter} de Krebs');
+    expect(field).toHaveValue('Ciclo de Krebs');
+    await user.paste('\nparte dos');
+    expect(field).toHaveValue('Ciclo de Krebs parte dos');
+    expect(await app.api.repos.outlines.list()).toHaveLength(1);
+  });
+
   it('sin apuntes también ofrece el de hoy, y abre con el cursor en su primera línea', async () => {
     const user = userEvent.setup();
     const seen: AnalyticsRecord[] = [];
     app = await renderApp('/apuntes');
-    const today = await screen.findByRole('button', { name: outlinesViewText.folders.today }, WAIT);
+    const today = await screen.findByRole(
+      'button',
+      { name: outlinesViewText.folders.todayFirst },
+      WAIT,
+    );
     setAnalyticsSink((record) => seen.push(record));
     setAnalyticsConsent(true);
     await user.click(today);

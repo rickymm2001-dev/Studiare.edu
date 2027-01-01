@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useCloud } from '@/app/cloudState';
+import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { addToCart, readCart, removeFromCart, resetCartMemory } from '@/data/commerce/cartStore';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -13,7 +14,7 @@ import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { resolveLesson, type LessonPage } from '../store/lessonView';
 import { lessonPath } from '../store/paths';
 import { CATALOG, IDS, NOW, TEST_PRICES } from '../store/testFixtures';
-import { LessonPurchase, SampleSignedOut } from './LessonPieces';
+import { LessonHeader, LessonPurchase, SampleSignedOut } from './LessonPieces';
 
 afterEach(() => {
   cleanup();
@@ -55,6 +56,37 @@ const renderInvite = () =>
       </Routes>
     </MemoryRouter>,
   );
+
+describe('LessonHeader con la barra de la vista', () => {
+  const header = (canWatch: boolean) => {
+    const node = document.body.appendChild(document.createElement('div'));
+    const view = render(
+      <MemoryRouter>
+        <ViewBarSlotContext value={{ node }}>
+          <LessonHeader
+            page={{ ...pageOf(IDS.lesson2), canWatch }}
+            tools={<button type="button">Enfoque</button>}
+          />
+        </ViewBarSlotContext>
+      </MemoryRouter>,
+    );
+    return { bar: within(node), rest: within(view.container) };
+  };
+
+  it('con acceso el título y los controles van juntos en la barra, sin otro renglón', () => {
+    const { bar, rest } = header(true);
+    expect(bar.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(bar.getByRole('button', { name: 'Enfoque' })).toBeVisible();
+    expect(rest.queryByRole('button')).toBeNull();
+    expect(rest.queryByRole('navigation')).toBeNull();
+  });
+
+  it('sin acceso los controles se quedan en su renglón', () => {
+    const { bar, rest } = header(false);
+    expect(bar.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(rest.getByRole('button', { name: 'Enfoque' })).toBeVisible();
+  });
+});
 
 describe('SampleSignedOut', () => {
   it('dice que la cuenta es gratis y que no hay que comprar', () => {

@@ -59,17 +59,21 @@ export function OutlineAside({
           <CardPreview plans={plan.plans} issues={plan.issues} plain />
         </Card>
       )}
-      <OutlineStructure nodes={nodes} onJump={onJump} defaultOpen />
+      <OutlineStructure nodes={nodes} onJump={onJump} defaultOpen compact />
       {outline.lesson && moments > 0 ? (
         <Disclosure
-          title={lessonStudyLaneText.outlines.momentsTitle}
+          title={<span className="text-base">{lessonStudyLaneText.outlines.momentsTitle}</span>}
+          className="[&>summary]:px-4"
+          bodyClassName="px-4"
           summary={outlinesViewText.page.moments(moments)}
         >
           <LessonMoments outline={outline} nodes={nodes} />
         </Disclosure>
       ) : null}
       <Disclosure
-        title={t.outlines.links.title}
+        title={<span className="text-base">{t.outlines.links.title}</span>}
+        className="[&>summary]:px-4"
+        bodyClassName="px-4"
         summary={outlinesViewText.page.links(linked, mentions)}
         defaultOpen={linked + mentions > 0}
       >

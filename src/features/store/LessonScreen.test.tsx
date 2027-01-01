@@ -2,7 +2,7 @@
 // Espacio de la clase, con el rediseño de Ricardo (lámina 11 del PPT de vistas del 16 de diciembre de 2026, y la 52
 // del 14 para la clase sin acceso). Con acceso monta el encabezado con las píldoras de clase anterior y siguiente, el
 // reproductor, los apuntes con Guardar duda, las tarjetas, Mis dudas, el cuestionario, los materiales y el temario
-// con Repasar tarjetas. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
+// con el repaso de todos los mazos. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
 // temario con candados y los botones para volver a la materia y al bloque. Las pruebas de la maqueta de teléfono
 // (pestañas) y de computadora (panel) cambian matchMedia, y las de apuntes y tarjetas usan una base real en memoria
 import 'fake-indexeddb/auto';
@@ -631,15 +631,13 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
       ],
     });
 
-  it('van Repasar tarjetas y el temario de la unidad, sin la tarjeta de la clase siguiente', async () => {
+  it('en computadora va el temario de la unidad, sin repasar todos los mazos ni la tarjeta de la clase siguiente', async () => {
     localStorage.clear();
     setDesktop(true);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
     await screen.findByText('Repaso de la clase');
-    expect(screen.getByRole('link', { name: lessonLaneText.reviewCards })).toHaveAttribute(
-      'href',
-      '/repasar',
-    );
+    // Las tarjetas de la clase están en su pestaña, al lado. El enlace a todos los mazos queda en el teléfono
+    expect(screen.queryByRole('link', { name: lessonLaneText.reviewCards })).toBeNull();
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(syllabus).toBeVisible();
     expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
@@ -988,7 +986,7 @@ describe('Pestañas de la clase', () => {
     expect(tabNamed('Tarjetas')).toHaveFocus();
     fireEvent.keyDown(tabNamed('Tarjetas'), { key: 'End' });
     expect(tabNamed('Temario')).toHaveAttribute('aria-selected', 'true');
-    // El temario trae Repasar tarjetas y el avance del curso
+    // El temario trae el enlace para repasar todos los mazos y el avance del curso
     expect(screen.getByRole('tabpanel', { name: 'Temario' })).toHaveTextContent(
       lessonLaneText.reviewCards,
     );

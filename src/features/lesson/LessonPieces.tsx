@@ -60,7 +60,7 @@ function factsOf(page: LessonPage): string {
 
 /**
  * El encabezado de la clase. A la izquierda el título con la duración y el vencimiento, y a la derecha las flechas de
- * clase anterior y siguiente y los controles. En el teléfono bajan a su propio renglón. El h1 recibe el foco al
+ * clase anterior y siguiente y los controles. En el teléfono bajan a su propio renglón, uno solo. El h1 recibe el foco al
  * navegar, como en ScreenHeader, y aquí también se ponen el título de la pestaña y el ancla del recorrido guiado
  */
 export function LessonHeader({
@@ -109,7 +109,37 @@ export function LessonHeader({
       ) : null}
     </>
   );
-  // Con la barra de la vista el título va en ella, y la duración y los controles se quedan en su renglón
+  const controls = (
+    <>
+      <LessonNav page={page} />
+      {tools}
+    </>
+  );
+  // Con acceso y con la barra de la vista todo va en ella, en un solo renglón, y el video empieza más arriba. Las clases
+  // lesson-wide no llegan hasta allá, porque la barra está fuera del espacio de la clase
+  if (bar && page.canWatch) {
+    return (
+      <>
+        <title>{t.app.documentTitle(page.title)}</title>
+        {bar.node
+          ? createPortal(
+              <header
+                data-tour-screen={screenKey}
+                className={cn('animate-rise flex items-center justify-between gap-6', className)}
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  {heading}
+                  {details}
+                </div>
+                <div className="flex shrink-0 items-start gap-2">{controls}</div>
+              </header>,
+              bar.node,
+            )
+          : null}
+      </>
+    );
+  }
+  // Sin acceso el título va en la barra, y la duración y las flechas se quedan en su renglón
   const Row = bar ? 'div' : 'header';
   return (
     <>
@@ -133,9 +163,8 @@ export function LessonHeader({
           {bar ? null : heading}
           {details}
         </div>
-        <div className="flex min-w-0 flex-wrap items-start gap-2 lesson-wide:shrink-0">
-          <LessonNav page={page} />
-          {tools}
+        <div className="flex min-w-0 flex-wrap items-start gap-2 max-sm:gap-1.5 lesson-wide:shrink-0">
+          {controls}
         </div>
       </Row>
     </>
@@ -167,7 +196,7 @@ export function LessonNav({ page }: { page: LessonPage }) {
     );
   };
   return (
-    <nav aria-label={text.navLabel} className="flex shrink-0 gap-2">
+    <nav aria-label={text.navLabel} className="flex shrink-0 gap-2 max-sm:gap-1">
       {previous ? arrow(previous, 'prev', text.previous, <ChevronLeft aria-hidden />) : null}
       {next ? arrow(next, 'next', text.next, <ChevronRight aria-hidden />) : null}
     </nav>

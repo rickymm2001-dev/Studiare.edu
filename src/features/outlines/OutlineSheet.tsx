@@ -1,6 +1,7 @@
 // Un apunte como hoja. Mide lo mismo tenga lo que tenga, 136 px, para que quepan muchas a la vez (comentario de Ricardo del
 // 31 de diciembre de 2026). Enseña su materia, sus dos primeras líneas, cuánto lleva y cuándo se tocó. Lo que no cabe se
 // corta con puntos y no con un desvanecido, porque la app no usa degradados
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { t } from '@/i18n/es-MX';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
@@ -47,7 +48,12 @@ export function OutlineSheet({ row }: { row: OutlineRow }) {
           preview.map((line) => (
             <span key={line.id} className="truncate text-fg">
               {line.strong === '' ? null : <strong className="font-semibold">{line.strong}</strong>}
-              {line.strong !== '' && line.rest !== '' ? text.previewJoin : null}
+              {line.strong !== '' && line.rest !== '' ? (
+                <>
+                  <span className="sr-only">{text.previewJoin}</span>
+                  <ArrowRight aria-hidden className="mx-1 inline size-3 text-fg-muted" />
+                </>
+              ) : null}
               {line.rest}
             </span>
           ))

@@ -79,12 +79,15 @@ export function LessonSeenButton({
         variant="light"
         // Mientras guarda no se apaga con disabled, para que el foco no se pierda. Solo ignora el segundo toque
         aria-disabled={saving || undefined}
+        aria-label={seen ? text.unmark : text.mark}
         title={seen ? text.unmarkHint : text.markHint}
         onClick={toggle}
-        className="min-h-11 self-start [&_svg]:size-4"
+        className="min-h-11 self-start max-sm:gap-1.5 max-sm:px-3 [&_svg]:size-4"
       >
         {seen ? <Check aria-hidden /> : <CircleCheck aria-hidden />}
-        {seen ? text.unmark : text.mark}
+        {/* En el teléfono va más corto, para que quepa junto a las flechas y al reloj. El nombre completo sigue en aria-label */}
+        <span className="max-sm:hidden">{seen ? text.unmark : text.mark}</span>
+        <span className="sm:hidden">{seen ? text.unmarkShort : text.markShort}</span>
       </Button>
       <p role="status" className="m-0 max-w-xs text-xs text-danger empty:hidden">
         {failure ? FAILURE_TEXT[failure] : null}

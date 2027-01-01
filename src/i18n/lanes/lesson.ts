@@ -32,6 +32,9 @@ export const lessonLaneText = {
   seenMark: {
     mark: 'Marcar como vista',
     unmark: 'Desmarcar como vista',
+    /** Lo que se ve en el teléfono. El nombre completo lo lee el lector de pantalla */
+    markShort: 'Marcar vista',
+    unmarkShort: 'Vista',
     markHint: 'Da la clase por terminada en tu temario, aunque no hayas visto todo el video.',
     unmarkHint: 'Quita tu marca. Lo que ya viste del video se conserva.',
     /** En el temario, junto a una clase que marcaste */
@@ -44,7 +47,7 @@ export const lessonLaneText = {
     errorSession: 'Tu sesión terminó. Vuelve a entrar para marcar la clase.',
   },
   /** Al pie del temario. Lleva a Repasar con todos los mazos */
-  reviewCards: 'Repasar tarjetas',
+  reviewCards: 'Repasar todos tus mazos',
   // El temario de la clase trae las clases de su unidad, no las de todo el curso, y así lo dice. Con eso la última
   // clase de una unidad no se lee como el fin del curso
   syllabusSummary: (watched: number, total: number) =>

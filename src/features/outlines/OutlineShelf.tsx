@@ -6,6 +6,7 @@
 // Solo para leer, sin curso activo, la lista, las carpetas y la búsqueda siguen y no se ofrece crear nada
 import { CircleHelp, Plus, Search } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { track } from '@/data/analytics/catalog';
 import { useDataApi } from '@/data/context';
@@ -39,11 +40,14 @@ export function OutlineShelf({
   outlines,
   decks,
   readOnly = false,
+  barSlot,
 }: {
   session: ReadySession;
   outlines: readonly Outline[];
   decks: readonly Deck[];
   readOnly?: boolean;
+  /** El lugar junto a las pestañas de Estudio, donde va el buscador con sus botones. null mientras se monta. Sin él van aquí */
+  barSlot?: HTMLElement | null;
 }) {
   const api = useDataApi();
   const navigate = useNavigate();
@@ -71,8 +75,11 @@ export function OutlineShelf({
       month: 'long',
       year: 'numeric',
     });
-    const title = text.folders.todayTitle(date);
-    const existing = outlines.find((outline) => outline.title === title);
+    // El título es la fecha sola, que cabe en la hoja. Los de antes decían Apunte del y se siguen encontrando
+    const title = date;
+    const existing =
+      outlines.find((outline) => outline.title === title) ??
+      outlines.find((outline) => outline.title === text.folders.todayOldTitle(date));
     if (existing) {
       void navigate(outlineHref(existing.id, { line: resumeLine(existing.nodes) }));
       return;
@@ -134,6 +141,7 @@ export function OutlineShelf({
       <>
         <EmptyState
           title={t.outlines.listTitle}
+          className="[&_p]:text-base"
           description={
             readOnly ? contentLaneText.toolsLock.readOnly.apuntes.empty : t.outlines.empty
           }
@@ -150,11 +158,11 @@ export function OutlineShelf({
                       void openToday();
                     }}
                   >
-                    {text.folders.today}
+                    {text.folders.todayFirst}
                   </Button>
                 </>
               )}
-              <Button asChild variant={readOnly ? 'secondary' : 'ghost'}>
+              <Button asChild variant={readOnly ? 'secondary' : 'link'} className="px-3">
                 <Link to={guideHref()}>{text.guide}</Link>
               </Button>
             </div>
@@ -166,48 +174,53 @@ export function OutlineShelf({
     );
   }
 
-  return (
-    <div className={cn('flex flex-col gap-4', !readOnly && 'max-sm:pb-14')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-fg-muted"
-          />
-          <input
-            type="search"
-            aria-label={t.outlines.search}
-            placeholder={text.searchPlaceholder}
-            value={query}
-            className={cn(fieldControl, 'min-h-touch rounded-full pl-10')}
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-          />
-        </div>
-        {/* Los resultados siempre salen en renglones, así que mientras busca no hay vista que elegir */}
-        {searching ? null : (
-          <SegmentedControl
-            label={text.views.label}
-            value={view}
-            options={[
-              { value: 'sheets', label: text.views.sheets },
-              { value: 'list', label: text.views.list },
-            ]}
-            onChange={(next) => {
-              setView(next);
-              writeSheetView(next);
-            }}
-          />
-        )}
-        {guide}
-        {/* En el teléfono queda fijo abajo a la derecha, encima del menú, a la mano del pulgar */}
-        {readOnly
-          ? null
-          : newButton(
-              'max-sm:fixed max-sm:right-5 max-sm:bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1rem)] max-sm:z-20 max-sm:shadow-raised',
-            )}
+  const toolbar = (
+    <div
+      className={cn(
+        'flex min-w-0 flex-wrap items-center gap-2',
+        // Junto a las pestañas si cabe, con el buscador tomando lo que sobra. Si no, en su propio renglón
+        barSlot === undefined ? null : 'flex-1 basis-[36rem]',
+      )}
+    >
+      <div className="relative min-w-0 flex-1 basis-56 lg:basis-40">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-fg-muted"
+        />
+        <input
+          type="search"
+          aria-label={t.outlines.search}
+          placeholder={text.searchPlaceholder}
+          value={query}
+          className={cn(fieldControl, 'min-h-touch rounded-full pl-10')}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+        />
       </div>
+      {guide}
+      {/* Los resultados siempre salen en renglones, así que mientras busca no hay vista que elegir */}
+      {searching ? null : (
+        <SegmentedControl
+          label={text.views.label}
+          value={view}
+          options={[
+            { value: 'sheets', label: text.views.sheets },
+            { value: 'list', label: text.views.list },
+          ]}
+          onChange={(next) => {
+            setView(next);
+            writeSheetView(next);
+          }}
+        />
+      )}
+      {readOnly ? null : newButton('max-sm:ml-auto')}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {barSlot === undefined ? toolbar : barSlot ? createPortal(toolbar, barSlot) : null}
       {alert}
       <div className="grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         {/* En computadora las carpetas se quedan en su lugar al buscar. La búsqueda recorre todas, y tocar una la suelta */}

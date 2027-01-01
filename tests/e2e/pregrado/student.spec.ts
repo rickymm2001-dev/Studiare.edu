@@ -247,8 +247,8 @@ test.describe('clase de pregrado', () => {
       page.getByRole('navigation', { name: t.lanes.content.lesson.breadcrumbLabel }),
     ).toHaveCount(0);
     if (testInfo.project.name !== 'pregrado-mobile') {
-      // En computadora Repasar tarjetas y el temario van debajo, a la derecha de los cuestionarios
-      await expect(page.getByRole('link', { name: t.lanes.lesson.reviewCards })).toBeVisible();
+      // En computadora el temario va debajo, a la derecha de los cuestionarios, sin el enlace a todos los mazos
+      await expect(page.getByRole('link', { name: t.lanes.lesson.reviewCards })).toHaveCount(0);
       await expect(
         page.getByRole('list', { name: t.lanes.lesson.syllabus.listLabel('Bloque de prueba A') }),
       ).toBeVisible();

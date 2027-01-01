@@ -70,7 +70,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 };
 
 /** Alto de la fila fija de Guardar duda en el teléfono. El editor deja su barra pegada justo debajo */
-const ROW_HEIGHT = '3.5rem';
+const ROW_HEIGHT = '3rem';
 
 /** rail es el panel de computadora, con la columna de botones. bar es el teléfono, con la barra horizontal */
 export type LessonNotesLayout = 'rail' | 'bar';
@@ -338,10 +338,10 @@ function NotesBody({
   ) : null;
   return (
     // En computadora los apuntes llenan el panel, y los botones con la ayuda quedan al pie (lesson.css)
-    <div className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : null)}>
+    <div className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : 'lesson-notes--bar')}>
       {rail ? null : (
         <div
-          className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-surface"
+          className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-canvas"
           style={{ top: stickyBase, height: ROW_HEIGHT }}
         >
           {doubtButton}

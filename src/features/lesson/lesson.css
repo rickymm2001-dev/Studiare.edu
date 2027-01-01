@@ -50,7 +50,7 @@
 }
 
 .lesson-tabs > [role='tab'][aria-selected='true'] {
-  border-color: var(--enarm-line-strong);
+  border-color: var(--enarm-line);
   background: var(--enarm-surface);
   color: var(--enarm-heading);
 }
@@ -85,6 +85,12 @@
 /* El aviso de un tope del apunte no ocupa lugar mientras está vacío */
 .lesson-notes__editor [role='toolbar'] ~ p[role='status']:empty {
   display: none;
+}
+
+/* En el teléfono los apuntes van sobre el fondo de la página, sin el panel blanco de computadora. La barra fija del editor
+   toma ese fondo, igual que la fila de Guardar duda, para que no se lean como dos franjas */
+.lesson-notes--bar .lesson-notes__editor [role='toolbar'] {
+  background: var(--enarm-canvas);
 }
 
 /* Apuntes en el panel de computadora. Sin :has, en un navegador viejo, queda la maqueta apilada de siempre */

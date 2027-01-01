@@ -1117,7 +1117,7 @@ export const featureText = {
       kind: 'Tipo de tarjeta',
       basic: 'Básica',
       basicReverse: 'Básica con tarjeta inversa',
-      cloze: 'Con huecos (cloze)',
+      cloze: isPregradoBuild() ? 'Con huecos' : 'Con huecos (cloze)',
       // Cada tipo con un ejemplo, para que se entienda sin haber usado Anki (V4-B3). Los ejemplos no son
       // de medicina a propósito, porque ningún texto médico sale sin la validación de un médico
       kindHelp: {

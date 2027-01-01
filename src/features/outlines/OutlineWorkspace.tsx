@@ -31,6 +31,7 @@ import { reviewPresetState } from '../review/reviewPreset';
 import { lineBadge } from './lineBadge';
 import { OutlineAside } from './OutlineAside';
 import { LessonLink, LineMoment } from './OutlineLessonLinks';
+import { OutlineTitle } from './OutlineTitle';
 import { folderHref } from './outlineNav';
 import { OutlineSettingsForm } from './OutlineSettings';
 import { RecallSprint } from './RecallSprint';
@@ -228,22 +229,21 @@ export function OutlineWorkspace(props: OutlineViewProps) {
           !classMode && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start',
         )}
       >
-        <Card className="flex min-w-0 flex-col gap-3 p-4 sm:p-5" aria-label={doc.title}>
+        <Card
+          className="outline-page flex min-w-0 flex-col gap-3 p-4 transition-colors sm:p-5"
+          aria-label={doc.title}
+        >
           <div className="flex flex-col gap-1">
             <label htmlFor={titleId} className="sr-only">
               {text.editor.titleLabel}
             </label>
-            <input
+            <OutlineTitle
               id={titleId}
               value={doc.title}
-              maxLength={120}
               readOnly={readOnly}
               aria-invalid={doc.titleError ? true : undefined}
               aria-describedby={doc.titleError ? `${titleId}-error` : undefined}
-              className="min-h-touch w-full min-w-0 rounded-sm bg-transparent px-1 text-title-lg font-extrabold tracking-tight text-heading text-ellipsis"
-              onChange={(event) => {
-                doc.onTitle(event.target.value);
-              }}
+              onTitle={doc.onTitle}
             />
             {doc.titleError ? (
               <p id={`${titleId}-error`} role="alert" className="px-1 text-sm text-danger">

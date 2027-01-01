@@ -11,14 +11,16 @@ export const outlinesViewText = {
   today: 'Hoy',
   yesterday: 'Ayer',
   noText: 'Todavía sin texto',
-  /** Lo que se oye de la pregunta y la respuesta de una línea, que a la vista se separan por el peso de la letra */
+  /** Lo que se oye de la pregunta y la respuesta de una línea, que a la vista se separan con una flecha */
   previewJoin: ', ',
   folders: {
     label: 'Carpetas de tus apuntes',
     all: 'Todos los apuntes',
     hint: 'Cada materia que escribes en un apunte arma su carpeta.',
     today: 'Apunte de hoy',
-    todayTitle: (date: string) => `Apunte del ${date}`,
+    todayFirst: 'Apunte con la fecha de hoy',
+    /** Como se llamaba antes el apunte de hoy. Sirve para encontrar los que ya existen */
+    todayOldTitle: (date: string) => `Apunte del ${date}`,
     todayFailed: 'No se pudo abrir el apunte de hoy. Intenta de nuevo.',
     show: (name: string) => `Ver los apuntes de ${name}`,
     hide: (name: string) => `Ocultar los apuntes de ${name}`,
