@@ -50,6 +50,15 @@ function sorted(rows: readonly LabeledStudent[], sort: DataSort | null): readonl
   );
 }
 
+/** Los mismos órdenes que dan los encabezados de la tabla, para el teléfono, donde no hay encabezados que tocar */
+const SORTS: Readonly<Record<string, DataSort>> = {
+  'progress-asc': { column: 'progress', direction: 'asc' },
+  'progress-desc': { column: 'progress', direction: 'desc' },
+  'until-asc': { column: 'until', direction: 'asc' },
+  'until-desc': { column: 'until', direction: 'desc' },
+};
+const sortKey = (sort: DataSort | null) => (sort ? `${sort.column}-${sort.direction}` : '');
+
 function EndingBadge({ until, now }: { until: string; now: number }) {
   const days = Math.floor((Date.parse(until) - now) / DAY_MS);
   return days >= 0 && days <= ENDING_DAYS ? (
@@ -160,7 +169,7 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
   const subjectFilter =
     subjects.state.status === 'ready' ? (
       <SelectField
-        className={cn('w-full sm:w-56', toolbarField)}
+        className={cn('min-w-0 flex-1 basis-36 sm:w-56 sm:flex-none', toolbarField)}
         labelHidden
         label={copy.subjectFilter}
         value={subjectId}
@@ -185,6 +194,28 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
     (shownPage + 1) * INSTRUCTOR_PAGE_SIZE,
   );
 
+  // Junto al curso, en el mismo renglón. La tabla ancha ya ordena desde sus encabezados
+  const sortFilter =
+    wide || all.length < 2 ? null : (
+      <SelectField
+        className={cn('min-w-0 flex-1 basis-36', toolbarField)}
+        labelHidden
+        label={copy.sortLabel}
+        value={sortKey(sort)}
+        onChange={(event) => {
+          setSort(SORTS[event.target.value] ?? null);
+          setPage(0);
+        }}
+        options={[
+          { value: '', label: copy.sorts.none },
+          { value: 'progress-asc', label: copy.sorts.lessDone },
+          { value: 'progress-desc', label: copy.sorts.moreDone },
+          { value: 'until-asc', label: copy.sorts.endsFirst },
+          { value: 'until-desc', label: copy.sorts.endsLast },
+        ]}
+      />
+    );
+
   const footer = (
     <>
       <p role="status" className="m-0">
@@ -199,6 +230,7 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
       {/* El filtro va fuera de la lectura. Con un curso vacío o con falla sigue ahí, y no pierde el foco */}
       <TabControls>
         {subjectFilter}
+        {sortFilter}
         {all.length === 0 ? null : (
           <>
             <TextField

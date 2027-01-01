@@ -1,5 +1,5 @@
 // Inicio de Administración. Arriba lo que espera a alguien, luego la gráfica de ventas en media pantalla con las cifras al
-// lado, las ventas por instructor y un renglón con lo demás. Cada parte lee por su lado, así que una que falla no se lleva
+// lado, las ventas por instructor y un renglón con lo demás. En el teléfono los ingresos van antes que la gráfica. Cada parte lee por su lado, así que una que falla no se lleva
 // a las otras
 import { useCallback, useState } from 'react';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
@@ -41,18 +41,16 @@ export function AdminHomeSection() {
         lines={lines}
         onRetry={recount}
       />
-      <div className="grid gap-4 @2xl:grid-cols-2 @2xl:grid-rows-[auto_1fr]">
+      <div className="grid gap-4 @2xl:grid-cols-2 @2xl:grid-rows-[auto_auto_1fr]">
+        <IncomeStrip glance={glance} className="@2xl:col-start-2 @2xl:row-start-2" />
         {/* El alto sigue al ancho de su mitad, para que quede cuadrada */}
         <SalesChartCard
           range={range}
           onRange={setRange}
           load={(wanted) => safe(sales.series(wanted))}
-          className="min-h-112 @2xl:row-span-2 @4xl:min-h-[clamp(28rem,49cqw,38rem)]"
+          className="min-h-112 @2xl:col-start-1 @2xl:row-span-3 @2xl:row-start-1 @4xl:min-h-[clamp(28rem,49cqw,38rem)]"
         />
-        <div className="flex min-w-0 flex-col gap-4">
-          <FigureTiles attention={attention} students={students} top={top} pending={pending} />
-          <IncomeStrip glance={glance} />
-        </div>
+        <FigureTiles attention={attention} students={students} top={top} pending={pending} />
         <TopSellersCard top={top} />
       </div>
       <InstructorSalesCard

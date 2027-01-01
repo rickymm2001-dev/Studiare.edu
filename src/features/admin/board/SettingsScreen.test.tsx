@@ -14,6 +14,7 @@ import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { CardNestingContext } from '@/ui/components/cardNesting';
+import { FAILED_EMAILS_PATH } from '../adminPlaces';
 import { SettingsScreen } from './SettingsScreen';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -114,8 +115,9 @@ describe('SettingsScreen', () => {
   it('cuenta los cambios y nada se guarda hasta Guardar cambios', async () => {
     const cloud = fakeCloud();
     const { user, recount } = await show();
-    expect(screen.getByText(text.nothingToSave)).toBeVisible();
-    expect(button(text.save)).toBeDisabled();
+    // Sin cambios no hay barra que estorbe abajo
+    expect(screen.queryByRole('button', { name: text.save })).toBeNull();
+    expect(screen.queryByText(text.nothingToSave)).toBeNull();
     await user.click(button(registration.openAction));
     expect(screen.getByText(text.willOpen)).toBeVisible();
     await user.click(screen.getByRole('switch', { name: emails.switchLabel }));
@@ -128,7 +130,57 @@ describe('SettingsScreen', () => {
       email_delivery: { enabled: true, paused: [] },
     });
     expect(recount).toHaveBeenCalled();
-    expect(button(text.save)).toBeDisabled();
+    // Se queda lo que dice cómo quedó, con el foco, y el botón se va
+    expect(screen.getByText(text.saved)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: text.save })).toBeNull();
+  });
+
+  it('el aviso de guardado no sigue ahí al regresar otro día al apartado', async () => {
+    fakeCloud();
+    const { user, comeBack } = await show();
+    await user.click(button(registration.openAction));
+    await user.click(button(text.save));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    comeBack();
+    await waitFor(() => {
+      expect(screen.queryByText(text.saved)).toBeNull();
+    });
+    expect(screen.queryByText(text.nothingToSave)).toBeNull();
+  });
+
+  it('Correo fallido en Inicio llega a la lista, con desplazamiento y foco, y solo una vez', async () => {
+    fakeCloud();
+    const scrolled = vi.fn<(this: Element) => void>();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) {
+        scrolled.call(this);
+      },
+    });
+    try {
+      const router = createMemoryRouter([{ path: '/admin/*', element: <SettingsScreen /> }], {
+        initialEntries: [FAILED_EMAILS_PATH],
+      });
+      render(<RouterProvider router={router} />);
+      const list = await screen.findByRole('region', {
+        name: adminEngagementText.failedList.title,
+      });
+      await waitFor(() => {
+        expect(list).toHaveFocus();
+      });
+      expect(scrolled.mock.contexts).toEqual([list]);
+      // Cambiar algo después no vuelve a jalar la pantalla
+      const user = userEvent.setup();
+      await user.click(button(registration.openAction));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      cleanup();
+      // Entrar a Configuración por su menú no mueve nada
+      await show();
+      await screen.findByRole('region', { name: adminEngagementText.failedList.title });
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
   it('ir a otro apartado no pierde el borrador. Salir de Administración avisa y, si se sale, no guarda nada', async () => {
@@ -185,7 +237,7 @@ describe('SettingsScreen', () => {
     await waitFor(() => {
       expect(screen.getByRole('switch', { name: emails.switchLabel })).toBeChecked();
     });
-    expect(screen.getByText(text.nothingToSave)).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.save })).toBeNull();
   });
 
   it('dice dónde quedaron la regalía y el aviso para todos, y ya no los trae', async () => {

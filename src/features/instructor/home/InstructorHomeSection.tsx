@@ -2,7 +2,7 @@
 // donde peor les va a sus alumnos, sus reseñas y los exámenes que se acercan. Cada lectura va por su lado y una que falla se
 // queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Las columnas son independientes,
 // para que cada tarjeta mida lo que trae. Sin gráfica, las reseñas y los exámenes toman su lugar en la columna ancha
-import { Star } from 'lucide-react';
+import { ChevronRight, Star, Video } from 'lucide-react';
 import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -10,9 +10,12 @@ import { subjectLook } from '@/features/catalog/next/subjectLook';
 import { Muted } from '@/features/shared/panels/HomeCard';
 import { sectionPath } from '@/features/shared/panels/panelSections';
 import { coursePath } from '@/features/store/paths';
+import { boardsText } from '@/i18n/lanes/boards';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { SubjectTile } from '@/ui/components/subject-tile';
@@ -26,6 +29,7 @@ import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews, HomeStudents } fr
 import { InstructorHomeContext } from './homeContext';
 import { InstructorHeader } from './InstructorHeader';
 import { SummaryCard } from './SummaryCard';
+import { SURFACE } from './surface';
 import { toAttend, type ToAttend } from './toAttend';
 import { ToAttendCard } from './ToAttendCard';
 import { useReading, type ReadingState } from './useReading';
@@ -40,6 +44,7 @@ const ids = panelsNav.instructorPanels;
 const studentTabs = panelsNav.instructorTabs.students;
 const to = (id: string) => sectionPath(panelsNav.paths.instructor, id);
 const studentsTab = (tab: string) => `${to(ids.students)}?${TAB_PARAM}=${tab}`;
+const livePath = `${to(ids.profile)}?${TAB_PARAM}=${panelsNav.instructorTabs.profile.support}`;
 
 /** Cuántos cursos caben en la tarjeta. Los demás están en Mis cursos */
 const COURSES_ON_CARD = 6;
@@ -106,6 +111,7 @@ export function InstructorHomeSection() {
         courses={courses.state.status === 'ready' ? courses.state.value.courses.length : null}
       />
       <Figures students={students} sales={sales} />
+      {isFeatureEnabled('courseSupport') ? <LiveLine /> : null}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
         <ToAttendCard
           reading={{ state: attend, retry: courses.retry }}
@@ -163,6 +169,26 @@ export function InstructorHomeSection() {
         ) : null}
       </div>
     </>
+  );
+}
+
+/** La sesión en vivo no se lee aquí. Solo se dice dónde se cambia, con el nombre que lleva su pestaña */
+function LiveLine() {
+  return (
+    <Link
+      to={livePath}
+      className={cn(
+        SURFACE,
+        'flex min-h-touch items-center gap-3 py-2 hover:bg-muted sm:px-4 sm:py-2',
+      )}
+    >
+      <Video aria-hidden className="size-5 shrink-0 text-primary-ink" />
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-base">
+        <span className="font-semibold text-fg">{boardsText.instructor.tabs.support}</span>
+        <span className="text-sm text-fg-muted">{text.live}</span>
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-primary-ink" />
+    </Link>
   );
 }
 
@@ -295,6 +321,17 @@ function Reviews({ reviews: { latest, partial } }: { reviews: HomeReviews }) {
             </li>
           ))}
         </ul>
+      ) : null}
+      {latest.length > 0 ? (
+        <Muted>
+          {text.reviews.noReply}{' '}
+          <Link
+            to={shellNavText.paths.helpContact}
+            className="font-semibold text-primary-ink underline underline-offset-4"
+          >
+            {text.reviews.report}
+          </Link>
+        </Muted>
       ) : null}
       {partial ? <Muted>{text.reviews.partial}</Muted> : null}
     </>

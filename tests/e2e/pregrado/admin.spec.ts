@@ -3,6 +3,8 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { FAILED_EMAILS_PATH } from '@/features/admin/adminPlaces';
+import { adminEngagementText as emails } from '@/i18n/adminEngagement';
 import { t } from '@/i18n/es-MX';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
@@ -303,6 +305,46 @@ test.describe('tablero de administración', () => {
     await screen.getByRole('button', { name: settings.save }).click();
     await expect(screen.getByText(settings.saved)).toBeVisible();
     await expect(screen.getByText(registration.closed)).toBeVisible();
+  });
+
+  test('un correo fallido en Inicio lleva hasta la lista, no hasta arriba de Ajustes', async ({
+    page,
+    context,
+  }) => {
+    const failed = {
+      id: '00000000-0000-4000-8000-0000000000f7',
+      kind: 'course_purchase',
+      created_at: '2026-12-01T15:00:00.000Z',
+      attempts: 5,
+      last_error: 'Falla de prueba',
+      recipient: 'user',
+      recipient_alias: STUDENT.alias,
+      exhausted: true,
+      total: 1,
+    };
+    await context.route('**/rest/v1/rpc/admin_failed_emails', async (route) => {
+      const request = route.request();
+      if (request.method() !== 'POST') {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'access-control-allow-origin': request.headers().origin ?? '*',
+          'access-control-allow-credentials': 'true',
+          'content-type': 'application/json',
+          vary: 'origin',
+        },
+        body: JSON.stringify([failed]),
+      });
+    });
+    await page.goto(FAILED_EMAILS_PATH);
+    const list = section(page, 'ajustes').getByRole('region', { name: emails.failedList.title });
+    await expect(list).toBeFocused();
+    await expect(list.getByText(emails.failedList.summary(1))).toBeInViewport();
+    // Sin cambios no hay barra de guardar tapando la lista
+    await expect(page.getByRole('button', { name: settings.save })).toHaveCount(0);
   });
 
   test('ajustes, Funciones y Reglas van en dos pestañas y la dirección dice cuál', async ({
@@ -616,6 +658,11 @@ test.describe('tablero de administración', () => {
       page.getByRole('tab', { name: `${board.tabs.approvals} 1`, exact: true }),
     ).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: admin.approvals.approveFor(title) }).click();
+    // Publica, así que antes dice qué es y cuánto cuesta
+    const asked = page.getByRole('alertdialog', { name: admin.approvals.confirm.title(title) });
+    await expect(asked.getByText('Materia de prueba Uno')).toBeVisible();
+    expect(approval.statusOf('lesson', IDS.lessonMain)).toBe('pending');
+    await asked.getByRole('button', { name: admin.approvals.confirm.yes }).click();
     await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
     expect(approval.statusOf('lesson', IDS.lessonMain)).toBe('published');
     await chooseSection(page, board.panelsLabel, panelFrameText.home);
@@ -770,6 +817,10 @@ test.describe('tablero de administración', () => {
     await page.getByRole('link', { name: board.refunds(1) }).click();
     await expect(page.getByRole('heading', { name: refunds.pendingTitle })).toBeVisible();
     await page.getByRole('button', { name: refunds.approve }).click();
+    const asked = page.getByRole('alertdialog', { name: admin.confirms.approveRefund.title });
+    await expect(asked).toBeVisible();
+    expect(courses.refunds[0]?.status).toBe('requested');
+    await asked.getByRole('button', { name: admin.confirms.approveRefund.confirm }).click();
     await expect.poll(() => courses.refunds[0]?.status).toBe('approved');
   });
 
@@ -782,6 +833,9 @@ test.describe('tablero de administración', () => {
     await more.click();
     await page.getByRole('menuitem', { name: coupons.editLabel('PRUEBA10') }).click();
     const form = page.getByRole('form', { name: coupons.form.editTitle('PRUEBA10') });
+    // A qué se aplica se lee completo. Junto a los demás datos quedaba de unos 60 px
+    const targets = form.getByRole('button', { name: new RegExp(`^${coupons.form.targets}`) });
+    await expect.poll(async () => (await targets.boundingBox())?.width ?? 0).toBeGreaterThan(280);
     await form.getByRole('textbox', { name: coupons.form.uses, exact: true }).fill('250');
     await form.getByRole('button', { name: coupons.form.save }).click();
     await expect(page.getByText(coupons.updated('PRUEBA10'))).toBeVisible();

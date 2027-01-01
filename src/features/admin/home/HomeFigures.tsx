@@ -96,7 +96,7 @@ export function FigureTiles({
   const due = pending.result?.ok === true ? pending.result.value : null;
   const broken = [students, pending].filter((reading) => hasFailed(reading.result));
   return (
-    <section aria-label={text.figures.title} className="flex flex-col gap-2">
+    <section aria-label={text.figures.title} className="flex min-w-0 flex-col gap-2">
       <ul className="m-0 grid list-none auto-rows-fr grid-cols-2 gap-3 p-0">
         <Tile
           label={text.figures.active}
@@ -140,17 +140,28 @@ export function FigureTiles({
   );
 }
 
-export function IncomeStrip({ glance }: { glance: Reading<Glance> }) {
+/** Lo de hoy y lo de la semana. Lo del último mes ya lo da la gráfica. En el teléfono va en un renglón, más apretado */
+export function IncomeStrip({
+  glance,
+  className,
+}: {
+  glance: Reading<Glance>;
+  className?: string;
+}) {
   const value = glance.result?.ok === true ? glance.result.value : null;
   return (
-    <HomeBlock title={text.income.title} period={text.income.basis} tint>
+    <HomeBlock
+      title={text.income.title}
+      period={text.income.basis}
+      tint
+      className={cn('gap-1 py-3 @2xl:gap-3 @2xl:py-5', className)}
+    >
       {value ? (
-        <dl className="m-0 grid grid-cols-1 gap-3 min-[26rem]:grid-cols-3">
+        <dl className="m-0 grid grid-cols-2 gap-x-4">
           {(
             [
               [copy.glance.today, value.todayMxn],
               [copy.glance.week, value.weekMxn],
-              [copy.glance.month, value.monthMxn],
             ] as const
           ).map(([label, amount]) => (
             <div key={label} className="min-w-0">

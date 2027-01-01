@@ -1,4 +1,6 @@
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { cn } from '../cn';
 
 /**
@@ -43,6 +45,7 @@ export function StatCell({
   caption,
   phoneIcon = true,
   highlight = false,
+  to,
   children,
 }: {
   icon: ReactNode;
@@ -56,6 +59,8 @@ export function StatCell({
   phoneIcon?: boolean;
   /** La cifra que más importa, en pastel. El StatPanel va con overflow-hidden para que siga sus esquinas */
   highlight?: boolean;
+  /** A dónde lleva la cifra. El enlace es la etiqueta y abarca toda la celda */
+  to?: string | undefined;
   children?: ReactNode;
 }) {
   return (
@@ -63,6 +68,7 @@ export function StatCell({
       className={cn(
         'flex h-full min-w-0 flex-col gap-1 px-3 py-3 sm:px-4 sm:py-3',
         highlight && 'bg-primary-soft text-heading',
+        to !== undefined && 'relative hover:bg-muted',
       )}
     >
       <span
@@ -77,10 +83,23 @@ export function StatCell({
         >
           {icon}
         </span>
-        <span>
-          {label}
-          {srLabel ? <span className="sr-only"> {srLabel}</span> : null}
-        </span>
+        {to === undefined ? (
+          <span>
+            {label}
+            {srLabel ? <span className="sr-only"> {srLabel}</span> : null}
+          </span>
+        ) : (
+          <>
+            <Link
+              to={to}
+              className="text-primary-ink underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline"
+            >
+              {label}
+              {srLabel ? <span className="sr-only"> {srLabel}</span> : null}
+            </Link>
+            <ChevronRight aria-hidden className="-ml-1 size-3.5 shrink-0 text-primary-ink" />
+          </>
+        )}
       </span>
       <span className="text-xl leading-tight font-bold tabular-nums sm:text-2xl">{value}</span>
       {caption ? <span className="text-xs text-fg-muted">{caption}</span> : null}

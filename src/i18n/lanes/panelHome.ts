@@ -9,7 +9,6 @@ export const panelHomeText = {
     glance: {
       today: 'Hoy',
       week: 'Últimos 7 días',
-      month: 'Último mes',
     },
     top: {
       sold: (n: number) => plural(n, 'compra', 'compras'),
@@ -27,6 +26,8 @@ export const panelHomeText = {
     errors: { last: (when: string) => `El último fue el ${when}.` },
   },
   instructor: {
+    // El renglón que lleva a la pestaña de WhatsApp y sesión en vivo
+    live: 'Cambia el día, la hora o el enlace de cada curso.',
     header: {
       label: 'Tu perfil',
       noName: 'Instructor',
@@ -50,6 +51,9 @@ export const panelHomeText = {
       // El mes que corre va a la mitad, así que se dice en cuánto cerró el anterior y no si sube o baja
       closed: (month: string, value: string) =>
         `${month.charAt(0).toUpperCase()}${month.slice(1)} cerró en ${value}`,
+      // Los primeros días del mes manda el que cerró, y el que corre va abajo
+      running: (month: string, value: string) =>
+        `${month.charAt(0).toUpperCase()}${month.slice(1)} va en ${value}`,
       noStudents: 'Todavía no hay alumnos con acceso a tus cursos.',
       noSales: 'Todavía no hay compras este mes.',
       noData: 'Sin dato',
@@ -128,6 +132,8 @@ export const panelHomeText = {
       stars: (n: number) => `${String(n)} de 5`,
       empty: 'Tus cursos todavía no tienen reseñas.',
       partial: 'No pudimos leer las reseñas de todos tus cursos.',
+      noReply: 'Son públicas y aquí no se contestan.',
+      report: 'Avisar de una que no cumple las reglas',
     },
     dates: {
       title: 'Próximos exámenes',

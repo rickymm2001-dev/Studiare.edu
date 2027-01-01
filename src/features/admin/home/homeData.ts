@@ -39,14 +39,13 @@ const TOP_ROWS = 5;
 export interface Glance {
   todayMxn: number;
   weekMxn: number;
-  monthMxn: number;
 }
 
 /** La serie viene por día y termina hoy, así que los periodos cortos salen de sumar sus últimos puntos */
 export function glanceOf(series: SalesSeries): Glance {
   const last = (days: number) =>
     series.points.slice(-days).reduce((sum, point) => sum + point.incomeMxn, 0);
-  return { todayMxn: last(1), weekMxn: last(7), monthMxn: series.totalMxn };
+  return { todayMxn: last(1), weekMxn: last(7) };
 }
 
 export interface PendingOrders {

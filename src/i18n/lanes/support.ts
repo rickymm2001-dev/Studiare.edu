@@ -245,7 +245,9 @@ export const supportLaneText = {
     liveDay: 'Día',
     liveDayNone: 'Sin día fijo',
     liveTime: 'Hora',
-    liveTimeHint: 'La hora es de Ciudad de México, como 20:00.',
+    // Hay un solo día y una sola hora guardados, así que mover la de esta semana mueve todas
+    liveTimeHint:
+      'Hora de Ciudad de México, como 20:00. Se repite todas las semanas, así que cambiar el día o la hora vale para todas, no solo para esta.',
     liveMinutes: 'Minutos',
     groupMax: 'Lugares por grupo',
     save: 'Guardar cambios',

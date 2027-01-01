@@ -6,10 +6,12 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-reac
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type Ref,
   type SyntheticEvent,
 } from 'react';
 import { isPregradoBuild } from '@/config/audience';
@@ -70,14 +72,22 @@ function exportCrop(source: CanvasImageSource, image: ImageSize, frame: Frame): 
   return fitDataUrl((quality) => canvas.toDataURL('image/jpeg', quality));
 }
 
+export interface CropperHandle {
+  /** El recorte como va en este momento, o null si la foto todavía no abre o no se pudo recortar */
+  take: () => string | null;
+}
+
 export function AvatarCropper({
   file,
   onConfirm,
   onCancel,
+  ref,
 }: {
   file: File;
   onConfirm: (dataUrl: string) => void;
   onCancel: () => void;
+  /** Para que un formulario que se guarda con el recorte abierto se lleve también la foto */
+  ref?: Ref<CropperHandle>;
 }) {
   // La foto se lee como dataUrl, que el navegador pinta sin pedir nada a la red. AvatarPicker monta
   // el recortador de nuevo por cada archivo, así que aquí no hay que reiniciar el encuadre
@@ -145,15 +155,17 @@ export function AvatarCropper({
     move(delta[0], delta[1]);
   };
 
-  const confirm = () => {
+  const take = (): string | null => {
     const element = imageRef.current;
-    if (!element || !image) return;
+    if (!element || !image) return null;
     const dataUrl = exportCrop(element, image, frame);
-    if (!dataUrl) {
-      setError(t.account.avatarTooBig);
-      return;
-    }
-    onConfirm(dataUrl);
+    if (!dataUrl) setError(t.account.avatarTooBig);
+    return dataUrl;
+  };
+  useImperativeHandle(ref, () => ({ take }));
+  const confirm = () => {
+    const dataUrl = take();
+    if (dataUrl !== null) onConfirm(dataUrl);
   };
 
   const placed = image ? placement(image, frame) : null;
@@ -168,7 +180,9 @@ export function AvatarCropper({
           {text.hint}
         </p>
       </div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+      {/* Los controles van a un lado si caben, y si no, debajo. Depende del hueco y no de la ventana, porque en una
+          columna angosta quedaban de 40 px junto al círculo */}
+      <div className="flex flex-wrap items-start gap-4">
         {/* El único círculo del rediseño es el de la foto. Es un grupo y no una imagen, porque
             recibe el foco y las flechas del teclado la mueven */}
         <div
@@ -207,7 +221,7 @@ export function AvatarCropper({
             />
           ) : null}
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor={zoomId} className="text-sm font-semibold">
               {text.zoom}

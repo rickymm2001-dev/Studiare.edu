@@ -1,7 +1,7 @@
 // Las solicitudes de devolución que esperan algo, cada una con lo que sigue. Aprobar o rechazar, devolver el dinero o
 // registrar una transferencia. Aprobar no quita ningún acceso. Lo quita la confirmación del reembolso, o registrar la
 // transferencia, por una sola vía
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Button } from '@/ui/components/button';
@@ -15,6 +15,7 @@ import type { RefundRule } from './useRefundRule';
 
 const text = commerceLaneText.refunds.admin;
 const rejectText = adminText.confirms.rejectRefund;
+const approveText = adminText.confirms.approveRefund;
 const desk = adminText.salesDesk;
 
 export interface RequestProps {
@@ -35,43 +36,42 @@ export function PendingRequest({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Rechazar pasa por una confirmación con la nota que se va a mandar, porque aprobar y rechazar comparten el campo
-  const [confirmingReject, setConfirmingReject] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  // Las dos respuestas pasan por una confirmación. Ninguna se deshace con otro toque, y comparten el campo de la nota
+  const [confirming, setConfirming] = useState<'approve' | 'reject' | null>(null);
   const needsNote = row.isException || row.manualReview;
+  // Lo que cubrieron los créditos se resuelve entero al aprobar. Con dinero, el acceso sigue hasta que se devuelve
+  const withCredits = row.chargedMxn === 0;
   const title = titleOf(row);
   const student = text.student(row.studentAlias);
-  const noteMissing = (decision: 'approve' | 'reject') =>
-    (decision === 'reject' || needsNote) && note.trim().length < 3;
-  const askReject = () => {
-    if (noteMissing('reject')) {
-      setError(needsNote ? text.noteRequired : desk.rejectNeedsNote);
+  const ask = (decision: 'approve' | 'reject') => {
+    setError(null);
+    if ((decision === 'reject' || needsNote) && note.trim().length < 3) {
+      setNoteError(needsNote ? text.noteRequired : desk.rejectNeedsNote);
+      noteField.current?.focus();
       return;
     }
-    setError(null);
-    setConfirmingReject(true);
+    setNoteError(null);
+    setConfirming(decision);
   };
   const decide = async (decision: 'approve' | 'reject') => {
-    if (noteMissing(decision)) {
-      setError(text.noteRequired);
-      return;
-    }
-    setError(null);
     setBusy(true);
     const result = await api.resolve(row.requestId, decision, note.trim());
     setBusy(false);
-    setConfirmingReject(false);
+    setConfirming(null);
     const problem = actionError(result);
     setError(problem);
     if (problem !== null) return;
     onDone(
       decision === 'reject'
         ? text.rejectDone
-        : row.chargedMxn === 0
+        : withCredits
           ? text.approveCreditsDone
           : text.approveDone,
     );
   };
-  const off = busy || locked || confirmingReject;
+  const off = busy || locked || confirming !== null;
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
       <RefundHeader row={row} large />
@@ -80,6 +80,7 @@ export function PendingRequest({
       {/* La nota y las dos respuestas en un renglón. La nota crece al escribir */}
       <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
         <TextAreaField
+          ref={noteField}
           compact
           labelHidden
           className="min-w-0 flex-1"
@@ -87,16 +88,20 @@ export function PendingRequest({
           placeholder={needsNote ? desk.noteAlways : desk.noteToReject}
           value={note}
           rows={1}
-          disabled={confirmingReject}
+          error={noteError ?? undefined}
+          disabled={confirming !== null}
           onChange={(event) => {
             setNote(event.target.value);
+            setNoteError(null);
           }}
         />
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={off}
             aria-label={text.approveFor(title, student)}
-            onClick={() => void decide('approve')}
+            onClick={() => {
+              ask('approve');
+            }}
           >
             {text.approve}
           </Button>
@@ -105,7 +110,9 @@ export function PendingRequest({
             className="border border-line-strong"
             disabled={off}
             aria-label={text.rejectFor(title, student)}
-            onClick={askReject}
+            onClick={() => {
+              ask('reject');
+            }}
           >
             {text.reject}
           </Button>
@@ -113,7 +120,24 @@ export function PendingRequest({
       </div>
       <Notice message={error} error />
       <ConfirmDialog
-        open={confirmingReject}
+        open={confirming === 'approve'}
+        danger={withCredits}
+        title={approveText.title}
+        body={
+          withCredits
+            ? approveText.creditsBody(student, title)
+            : approveText.body(student, title, money(row.chargedMxn))
+        }
+        confirmLabel={approveText.confirm}
+        cancelLabel={adminText.cancel}
+        busy={busy}
+        onConfirm={() => void decide('approve')}
+        onCancel={() => {
+          setConfirming(null);
+        }}
+      />
+      <ConfirmDialog
+        open={confirming === 'reject'}
         danger
         title={rejectText.title}
         body={rejectText.body(student, title, note.trim())}
@@ -122,7 +146,7 @@ export function PendingRequest({
         busy={busy}
         onConfirm={() => void decide('reject')}
         onCancel={() => {
-          setConfirmingReject(false);
+          setConfirming(null);
         }}
       />
     </li>

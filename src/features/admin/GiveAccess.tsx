@@ -29,16 +29,20 @@ export interface GivenNote {
 
 const nameOf = (student: Student) => student.alias ?? copy.noAlias;
 
-/** Cómo quedó el correo de un acceso que ya se dio */
-function noticeText(notice: Awaited<ReturnType<CourseAdminApi['notifyAccess']>>): GivenNote {
-  if (notice.ok && notice.value.sent) return { kind: 'ok', text: copy.givenNotified };
+/** Cómo quedó el correo de un acceso que ya se dio. given dice a quién y a qué */
+function noticeText(
+  given: string,
+  notice: Awaited<ReturnType<CourseAdminApi['notifyAccess']>>,
+): GivenNote {
+  if (notice.ok && notice.value.sent) return { kind: 'ok', text: `${given} ${copy.notified}` };
   const reason = notice.ok && !notice.value.sent ? notice.value.reason : 'other';
   return {
     kind: reason === 'already_sent' ? 'ok' : 'error',
-    text:
+    text: `${given} ${
       reason === 'delivery_off' || reason === 'already_sent'
-        ? copy.givenNotNotified[reason]
-        : copy.givenNotNotified.other,
+        ? copy.notNotified[reason]
+        : copy.notNotified.other
+    }`,
   };
 }
 
@@ -127,9 +131,12 @@ function GiveAccessForm({
       setFailed({ kind: 'error', text: failureText(failureOf(result)) });
       return;
     }
+    const what =
+      scope === 'course' ? (target?.title ?? '') : scope === 'tools' ? copy.theTools : copy.theRest;
+    const given = copy.given(nameOf(student), what);
     const done = withEmail
-      ? noticeText(await api.notifyAccess(result.value))
-      : ({ kind: 'ok', text: copy.given } as const);
+      ? noticeText(given, await api.notifyAccess(result.value))
+      : ({ kind: 'ok', text: given } as const);
     setBusy(false);
     onGiven(done);
   };

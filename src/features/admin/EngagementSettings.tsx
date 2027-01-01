@@ -61,17 +61,21 @@ export interface DeliveryDraft {
 export function EngagementSettings({
   sendBrowserTest,
   draft,
+  toFailed = null,
 }: {
   sendBrowserTest?: BrowserAlertTest;
   draft?: DeliveryDraft;
+  /** La llave de la visita que viene a ver los correos fallidos, o null si no viene a eso */
+  toFailed?: string | null;
 }) {
   const linked = useCloud((store) => store.state.status === 'linked');
   // Reintentar un correo fallido cambia los conteos, así que se vuelven a leer
   const [round, setRound] = useState(0);
   const pregrado = isPregradoBuild();
-  const failed = (
+  const failed = (settled: boolean) => (
     <FailedEmails
       plain={pregrado}
+      arrival={settled ? toFailed : null}
       onChanged={() => {
         setRound((value) => value + 1);
       }}
@@ -89,7 +93,7 @@ export function EngagementSettings({
         <>
           <EngagementFields sendBrowserTest={sendBrowserTest} draft={draft} round={round} />
           {/* Los fallidos, uno por uno, debajo de donde se lee cuántos son */}
-          {failed}
+          {failed(true)}
         </>
       ) : (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
@@ -157,7 +161,8 @@ function CourseEmails({
 }: {
   draft: DeliveryDraft | undefined;
   round: number;
-  failed: ReactNode;
+  /** Recibe si ya llegó lo de arriba, para no llevar a la lista mientras todavía se mueve */
+  failed: (settled: boolean) => ReactNode;
 }) {
   const { state, reload } = useEngagement(round);
   const { writing, saved, commit } = useCommit(reload);
@@ -222,7 +227,7 @@ function CourseEmails({
             </>
           ) : null}
         </div>
-        <div className="min-w-0 empty:hidden">{failed}</div>
+        <div className="min-w-0 empty:hidden">{failed(state.status !== 'loading')}</div>
         {loaded && delivery ? (
           <section
             aria-labelledby="correos-tipos-titulo"

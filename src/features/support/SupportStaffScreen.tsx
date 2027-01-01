@@ -552,6 +552,7 @@ function SubjectSheet({
                   <div className="col-span-2 min-w-0 @xs:col-span-1">
                     <SelectField
                       label={text.liveDay}
+                      describedBy={timeHintId}
                       value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
                       options={dayOptions}
                       onChange={(event) => {
@@ -617,7 +618,14 @@ function SubjectSheet({
             </fieldset>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
+          {/* Con algo sin guardar se queda a la vista al bajar, como en Perfil público */}
+          <div
+            className={cn(
+              'flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3',
+              dirty &&
+                'sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 bg-surface pb-3 lg:bottom-0',
+            )}
+          >
             {note ? (
               <p
                 role={note.ok ? 'status' : 'alert'}
@@ -629,7 +637,8 @@ function SubjectSheet({
                 {note.message}
               </p>
             ) : dirty ? (
-              <p className="m-0 min-w-0 flex-1 basis-40 text-sm text-fg-muted">{text.unsaved}</p>
+              // En el teléfono cabe junto al botón, para que la fila fija tape lo menos posible
+              <p className="m-0 min-w-0 flex-1 basis-24 text-sm text-fg-muted">{text.unsaved}</p>
             ) : null}
             <Button type="submit" disabled={busy !== null || !dirty}>
               {busy === 'save' ? text.saving : text.save}

@@ -226,6 +226,14 @@ describe('PanelFrame en angosto', () => {
     });
   });
 
+  it('la fila del Menú solo se queda fija si la ventana tiene altura, para no comerse la pantalla acostada', () => {
+    show('/panel');
+    // jsdom no acomoda nada. Se revisa que lo fijo dependa del alto y que no quede fija sin esa condición
+    const row = button().parentElement;
+    expect(row).toHaveClass('[@media(min-height:30rem)]:sticky');
+    expect(row).not.toHaveClass('sticky');
+  });
+
   it('atrapa el foco, y Escape lo cierra y regresa el foco al botón', async () => {
     const user = userEvent.setup();
     show('/panel');

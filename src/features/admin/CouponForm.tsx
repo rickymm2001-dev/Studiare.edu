@@ -1,4 +1,4 @@
-// El cupón en un solo renglón (lámina 7 de Ricardo). Sirve para crearlo y, sin el código, para editarlo. Los montos y los
+// El cupón en dos renglones, los datos cortos arriba y a qué se aplica abajo, donde cabe el nombre del curso. Sirve para crearlo y, sin el código, para editarlo. Los montos y los
 // porcentajes los teclea el admin, aquí no hay ninguno. La validación de aquí solo ahorra un viaje, la que cuenta es la de la
 // base (admin_create_coupon y admin_update_coupon), y su mensaje en español se muestra tal cual.
 // Lo que se cambia poco (desde cuándo vale, los usos por persona y la nota interna) va plegado debajo del renglón
@@ -226,8 +226,8 @@ export function CouponForm({
         className={cn(
           'grid grid-cols-2 items-start gap-x-5 gap-y-4',
           coupon
-            ? 'lg:grid-cols-[9.5rem_8rem_5.5rem_10rem_minmax(0,1fr)_auto]'
-            : 'lg:grid-cols-[11rem_9.5rem_7rem_5.5rem_10rem_minmax(0,1fr)_auto]',
+            ? 'lg:grid-cols-[minmax(0,9.5fr)_minmax(0,8fr)_minmax(0,5.5fr)_minmax(0,12fr)]'
+            : 'lg:grid-cols-[minmax(0,11fr)_minmax(0,9.5fr)_minmax(0,7fr)_minmax(0,5.5fr)_minmax(0,11fr)]',
         )}
       >
         {coupon ? null : (
@@ -296,14 +296,15 @@ export function CouponForm({
           }}
         />
         <CouponTargetsField
-          className="col-span-2 lg:col-span-1"
+          // El segundo renglón, menos las dos columnas de los botones
+          className="col-span-2 lg:col-[1/-3]"
           panelClassName="col-span-full max-lg:order-none lg:order-last"
           choice={choice}
           onChange={setChoice}
           loadTargets={loadTargets}
           error={errors.targets ?? null}
         />
-        <div className="col-span-2 flex flex-wrap gap-2 lg:col-span-1 lg:pt-7">
+        <div className="col-span-2 flex flex-wrap gap-2 lg:pt-7">
           <Button type="submit" disabled={busy}>
             {busy ? copy.submitting : coupon ? copy.save : copy.submit}
           </Button>

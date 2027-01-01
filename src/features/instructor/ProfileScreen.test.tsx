@@ -1,14 +1,51 @@
 // @vitest-environment jsdom
 // Mi perfil del instructor. Los datos nuevos, cómo va cada parte y lo que le pidió un administrador
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useImperativeHandle, type Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyProfileLoaded, ProfilePanelApi } from '@/features/instructors/loaders';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { InstructorProfileScreen } from './ProfileScreen';
 
-afterEach(cleanup);
+const CROPPED = 'data:image/jpeg;base64,UkVDT1JURQ==';
+const crop = vi.hoisted(() => ({ ready: true }));
+// jsdom no abre imágenes. Se cambia el recortador por uno que ya trae su recorte, con los mismos botones y la misma salida
+vi.mock('@/features/profile/AvatarCropper', () => ({
+  AvatarCropper: ({
+    onConfirm,
+    onCancel,
+    ref,
+  }: {
+    onConfirm: (dataUrl: string) => void;
+    onCancel: () => void;
+    ref?: Ref<{ take: () => string | null }>;
+  }) => {
+    useImperativeHandle(ref, () => ({ take: () => (crop.ready ? CROPPED : null) }));
+    return (
+      <div role="group" aria-label="Recorte">
+        <button
+          type="button"
+          onClick={() => {
+            onConfirm(CROPPED);
+          }}
+        >
+          Usar foto
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancelar foto
+        </button>
+      </div>
+    );
+  },
+}));
+
+afterEach(() => {
+  cleanup();
+  crop.ready = true;
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+});
 
 const copy = instructorsLaneText.panel;
 
@@ -212,6 +249,124 @@ describe('Mi perfil', () => {
     expect(await screen.findByText(copy.failures.unauthorized)).toBeVisible();
     await user.click(screen.getByRole('button', { name: copy.retry }));
     expect(await screen.findByLabelText(copy.nameLabel)).toHaveValue('Ana de Prueba');
+  });
+
+  describe('La foto elegida cuenta como cambio sin guardar', () => {
+    const picture = () => new File(['foto'], 'yo.jpg', { type: 'image/jpeg' });
+    const pick = async (typing: ReturnType<typeof userEvent.setup>) => {
+      await typing.upload(await screen.findByLabelText(copy.photoPick), picture());
+      return screen.findByRole('group', { name: 'Recorte' });
+    };
+    const savePress = (typing: ReturnType<typeof userEvent.setup>) =>
+      typing.click(screen.getByRole('button', { name: copy.save }));
+
+    it('el recorte llega a la vista al abrirse y el botón de guardar lo dice', async () => {
+      const seen: Element[] = [];
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+        seen.push(this);
+      };
+      const typing = userEvent.setup();
+      render(<InstructorProfileScreen enabled api={makeApi()} />);
+      const cropper = await pick(typing);
+      await waitFor(() => {
+        expect(seen.some((element) => element.contains(cropper))).toBe(true);
+      });
+      expect(screen.getByText(copy.unsavedPhoto)).toBeVisible();
+      // Con el recorte abierto no se ofrece quitar la foto
+      expect(screen.queryByRole('button', { name: copy.photoRemove })).toBeNull();
+      await typing.click(screen.getByRole('button', { name: 'Cancelar foto' }));
+      expect(screen.queryByText(copy.unsavedPhoto)).toBeNull();
+    });
+
+    it('Guardar perfil sube la foto junto con lo tecleado, y después vuelve a leer', async () => {
+      const typing = userEvent.setup();
+      const api = makeApi();
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await typing.type(screen.getByLabelText(copy.taglineLabel), ' y docente');
+      await savePress(typing);
+      expect(await screen.findByText(copy.savedReview)).toBeVisible();
+      expect(api.save).toHaveBeenCalledWith(
+        expect.objectContaining({ tagline: 'Fisióloga y docente' }),
+      );
+      expect(api.uploadPhoto).toHaveBeenCalledWith(CROPPED);
+      expect(api.load).toHaveBeenCalledTimes(2);
+    });
+
+    it('si solo cambió la foto, Guardar perfil sube la foto y no manda lo demás a revisión', async () => {
+      const typing = userEvent.setup();
+      const api = makeApi();
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await savePress(typing);
+      expect(await screen.findByText(copy.photoSavedReview)).toBeVisible();
+      expect(api.uploadPhoto).toHaveBeenCalledTimes(1);
+      expect(api.save).not.toHaveBeenCalled();
+    });
+
+    it('si la foto no subió lo dice, conserva el recorte y no repite lo que ya guardó', async () => {
+      const typing = userEvent.setup();
+      const api = makeApi({
+        uploadPhoto: vi
+          .fn<ProfilePanelApi['uploadPhoto']>()
+          .mockResolvedValueOnce({ ok: false, reason: 'photo_upload' })
+          .mockResolvedValue({ ok: true, approved: false }),
+      });
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await typing.type(screen.getByLabelText(copy.taglineLabel), ' y docente');
+      await savePress(typing);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        `${copy.photoFailedRestSaved} ${copy.failures.photo_upload}`,
+      );
+      expect(screen.queryByText(copy.savedReview)).toBeNull();
+      expect(screen.getByRole('group', { name: 'Recorte' })).toBeVisible();
+      expect(api.load).toHaveBeenCalledTimes(1);
+      await savePress(typing);
+      expect(await screen.findByText(copy.photoSavedReview)).toBeVisible();
+      expect(api.save).toHaveBeenCalledTimes(1);
+      expect(api.uploadPhoto).toHaveBeenCalledTimes(2);
+    });
+
+    it('con la foto sin abrir todavía no guarda a medias, y dice qué hacer', async () => {
+      crop.ready = false;
+      const typing = userEvent.setup();
+      const api = makeApi();
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await savePress(typing);
+      expect(await screen.findByRole('alert')).toHaveTextContent(copy.photoNotReady);
+      expect(api.save).not.toHaveBeenCalled();
+      expect(api.uploadPhoto).not.toHaveBeenCalled();
+    });
+
+    it('Usar foto con algo tecleado sube la foto sin borrar lo tecleado', async () => {
+      const typing = userEvent.setup();
+      const api = makeApi();
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await typing.type(screen.getByLabelText(copy.taglineLabel), ' y docente');
+      await typing.click(screen.getByRole('button', { name: 'Usar foto' }));
+      expect(
+        await screen.findByText(`${copy.photoSavedReview} ${copy.photoRestPending}`),
+      ).toBeVisible();
+      expect(screen.getByLabelText(copy.taglineLabel)).toHaveValue('Fisióloga y docente');
+      expect(screen.getByText(copy.unsaved)).toBeVisible();
+      expect(api.load).toHaveBeenCalledTimes(1);
+      expect(api.save).not.toHaveBeenCalled();
+    });
+
+    it('Usar foto que falla conserva el recorte', async () => {
+      const typing = userEvent.setup();
+      const api = makeApi({
+        uploadPhoto: () => Promise.resolve({ ok: false, reason: 'photo_upload' }),
+      });
+      render(<InstructorProfileScreen enabled api={api} />);
+      await pick(typing);
+      await typing.click(screen.getByRole('button', { name: 'Usar foto' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(copy.failures.photo_upload);
+      expect(screen.getByRole('group', { name: 'Recorte' })).toBeVisible();
+    });
   });
 
   it('con la bandera apagada no pide nada', () => {

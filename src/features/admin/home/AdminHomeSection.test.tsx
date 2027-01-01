@@ -19,6 +19,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import type { PanelStatus } from '@/features/shared/panels/panelStatus';
 import { stubViewport } from '@/ui/hooks/stubViewport';
+import { FAILED_EMAILS_PATH } from '../adminPlaces';
 import { NO_ATTENTION, type Attention } from '../attention';
 import { AdminHomeContext } from './homeContext';
 import { AdminHomeSection } from './AdminHomeSection';
@@ -95,8 +96,8 @@ const student = (id: string, days: number): DirectoryRow => ({
 });
 
 describe('cuentas de Inicio', () => {
-  it('hoy, 7 días y el mes salen de sumar los días de la serie', () => {
-    expect(glanceOf(series(32))).toEqual({ todayMxn: 1, weekMxn: 7, monthMxn: 32 });
+  it('hoy y los 7 días salen de sumar los días de la serie', () => {
+    expect(glanceOf(series(32))).toEqual({ todayMxn: 1, weekMxn: 7 });
   });
 
   it('si no llegaron todas las pendientes no da un total corto', () => {
@@ -201,7 +202,7 @@ const ok =
   () =>
     Promise.resolve({ ok: true as const, value });
 const EMPTY: AdminHomeReaders = {
-  glance: ok({ todayMxn: 0, weekMxn: 0, monthMxn: 0 }),
+  glance: ok({ todayMxn: 0, weekMxn: 0 }),
   pending: ok({ total: 0, amountMxn: 0, latest: [] }),
   students: ok({ week: 0, month: 0, weekMore: false, monthMore: false, latest: [] }),
   top: ok({ orders: 0, capped: false, rows: [] }),
@@ -292,7 +293,9 @@ describe('AdminHomeSection', () => {
     );
     const income = card(home.income.title);
     expect(await income.findByText(formatMxn(7))).toBeVisible();
-    expect(income.getByText(formatMxn(32))).toBeVisible();
+    // Lo del último mes es la cifra de la gráfica, así que aquí no se repite
+    expect(income.queryByText(formatMxn(32))).toBeNull();
+    expect(card(adminBoardText.sales.title).getAllByText(formatMxn(32))[0]).toBeVisible();
     expect(tile(home.figures.active)).toHaveTextContent('1,234');
     expect(tile(home.figures.pending)).toHaveTextContent(home.figures.dueAmount(formatMxn(10)));
     // Solo lo que espera a alguien lleva color
@@ -304,6 +307,47 @@ describe('AdminHomeSection', () => {
     expect(rest.queryByText(home.rest.videosOk)).toBeNull();
     expect(rest.getByText(home.rest.errors(4, false))).toBeVisible();
     expect(rest.getByRole('link', { name: home.rest.waitlist('3 personas') })).toBeVisible();
+  });
+
+  it('los ingresos van justo después de Por atender, antes de la gráfica, y se puede publicar un aviso', async () => {
+    show();
+    await card(home.income.title).findByText('Hoy');
+    const order = screen
+      .getAllByRole('region')
+      .map((region) => region.querySelector('h2')?.textContent)
+      .filter(Boolean);
+    expect(order.slice(0, 3)).toEqual([
+      text.attention.title,
+      home.income.title,
+      adminBoardText.sales.title,
+    ]);
+    expect(card(home.rest.title).getByRole('link', { name: home.rest.notice })).toHaveAttribute(
+      'href',
+      '/admin/avisos?tab=aviso',
+    );
+  });
+
+  it('en una ventana de 640 las ventas por instructor van apiladas, con Balance a la vista', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? 99) * 16 <= 640,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const row = {
+      instructorId: 'i1',
+      name: 'Instructora de prueba',
+      students: 2,
+      promoterPct: 0,
+      refundPct: 0,
+      royaltyMxn: 3,
+      balanceMxn: 21,
+    };
+    show({}, { ...sales, byInstructor: () => Promise.resolve({ ok: true, value: [row] }) });
+    const list = card(adminBoardText.byInstructor.title);
+    expect(await list.findByText(formatMxn(21))).toBeVisible();
+    expect(list.getByText(adminBoardText.byInstructor.columns.balance)).toBeVisible();
+    expect(list.queryByRole('table')).toBeNull();
   });
 
   it('las cuentas nuevas dicen aparte las migradas, y sin el dato que pueden ir dentro', async () => {
@@ -405,8 +449,14 @@ describe('Por atender', () => {
       ['Faltan 5 precios', paths.adminCourses],
       [board.profiles(1), paths.adminPeople],
       [home.attention.alumniReviews(2), '/admin/exalumnos'],
-      [board.emails(2), paths.adminSettings],
+      [board.emails(2), FAILED_EMAILS_PATH],
     ]);
+    // La zona dice solo su nombre. Su número sumaba cosas que el menú no cuenta y no cuadraba con él
+    expect(
+      card(text.attention.title)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(Object.values(home.attention.zones));
   });
 
   it('una zona sin nada no sale, y no deber comisiones no espera a nadie', async () => {

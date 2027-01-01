@@ -4,7 +4,7 @@
 // cambios sí pregunta. La regalía se edita en Ventas, en Pagos, y el aviso para todos en Por revisar. Cómo está el
 // registro y el envío ya lo dice el marco junto a las pestañas, así que aquí no se repite
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Link, UNSAFE_DataRouterContext, type Location } from 'react-router';
+import { Link, UNSAFE_DataRouterContext, useLocation, type Location } from 'react-router';
 import { sendBrowserTestAlert } from '@/app/sentrySink';
 import { readEmailDelivery, saveEmailDelivery } from '@/data/cloud/adminEngagement';
 import { loadCloud } from '@/data/cloud/client';
@@ -14,10 +14,11 @@ import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
-import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { ErrorState, LoadingState } from '@/ui/states/states';
+import { asksForFailedEmails, NOTICE_PATH } from '../adminPlaces';
 import { text as adminText } from '../courseAdminState';
 import { EngagementSettings } from '../EngagementSettings';
 import { InvitationsCard } from '../InvitationsCard';
@@ -25,8 +26,6 @@ import { countChanges, samePaused, type Values } from './settingsDraft';
 
 const text = adminBoardText.settings;
 const pointer = adminSettingsText.drawerPointer;
-/** La pestaña del aviso para todos en Por revisar (CourseAlertsAdminScreen) */
-const NOTICE_PATH = `${panelsNav.paths.adminAlerts}?${TAB_PARAM}=aviso`;
 const LINK = 'font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2';
 const UNSAVED = {
   title: text.leaveTitle,
@@ -44,11 +43,17 @@ export function SettingsScreen() {
   );
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<'saved' | 'failed' | null>(null);
+  // Lo que pasó al guardar o al descartar. Vale mientras se está en el apartado, al regresar ya no es noticia
+  const [told, setNote] = useState<{
+    note: 'saved' | 'failed' | 'discarded';
+    visit: number;
+  } | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const recount = useRecount();
   // Al regresar al apartado se vuelve a leer, por si alguien más cambió algo. Con un borrador a medias se queda el borrador
   const visit = useCardNesting()?.visit ?? 0;
+  const note = told?.visit === visit ? told.note : null;
+  const { key, search } = useLocation();
   const blockable = useContext(UNSAFE_DataRouterContext) !== null;
 
   useEffect(() => {
@@ -113,15 +118,16 @@ export function SettingsScreen() {
     // Si no se pudo, puede faltar el código del segundo factor
     if (left > 0) askSecondFactor();
     setState({ saved: now, draft });
-    setNote(left > 0 ? 'failed' : 'saved');
+    setNote({ note: left > 0 ? 'failed' : 'saved', visit });
+    // Ya sin cambios se va el botón, así que el foco pasa a lo que dice cómo quedó
+    if (left === 0) status.current?.focus();
     if (now !== saved) recount();
   };
 
   const discard = () => {
     if (!ready) return;
-    setNote(null);
+    setNote({ note: 'discarded', visit });
     setState({ saved: ready.saved, draft: ready.saved });
-    // El botón se va al quedar sin cambios. El foco pasa a lo que dice cómo quedó
     status.current?.focus();
   };
 
@@ -160,6 +166,7 @@ export function SettingsScreen() {
           />
           <EngagementSettings
             sendBrowserTest={sendBrowserTestAlert}
+            toFailed={asksForFailedEmails(search) ? key : null}
             draft={{
               value: ready.draft.delivery,
               disabled: busy,
@@ -179,37 +186,40 @@ export function SettingsScreen() {
             </Link>
             .
           </p>
-          {/* Fijo abajo, para que Guardar siempre se vea. En el teléfono queda arriba del menú de la app */}
-          <div className="sticky bg-surface bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:-mx-5 sm:px-5 lg:bottom-0">
-            <p
-              ref={status}
-              tabIndex={-1}
-              role={note === 'failed' ? 'alert' : 'status'}
-              className={
-                note === 'failed'
-                  ? 'flex-1 basis-56 text-sm text-danger'
-                  : 'flex-1 basis-40 text-sm text-fg-muted'
-              }
-            >
-              {note === 'failed'
-                ? text.failed
-                : note === 'saved'
-                  ? text.saved
-                  : changes > 0
-                    ? text.pending(changes)
-                    : text.nothingToSave}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Solo con algo sin guardar o algo que decir. Fijo abajo, para que Guardar se vea, y en el teléfono arriba del
+              menú de la app */}
+          {changes > 0 || note !== null ? (
+            <div className="sticky bg-surface bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:-mx-5 sm:px-5 lg:bottom-0">
+              <p
+                ref={status}
+                tabIndex={-1}
+                role={note === 'failed' ? 'alert' : 'status'}
+                className={
+                  note === 'failed'
+                    ? 'flex-1 basis-56 text-sm text-danger'
+                    : 'flex-1 basis-40 text-sm text-fg-muted'
+                }
+              >
+                {note === 'failed'
+                  ? text.failed
+                  : note === 'saved'
+                    ? text.saved
+                    : changes > 0
+                      ? text.pending(changes)
+                      : text.nothingToSave}
+              </p>
               {changes > 0 ? (
-                <Button variant="ghost" disabled={busy} onClick={discard}>
-                  {adminSettingsText.rules.discard}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="ghost" disabled={busy} onClick={discard}>
+                    {adminSettingsText.rules.discard}
+                  </Button>
+                  <Button disabled={busy} onClick={() => void save()}>
+                    {busy ? text.saving : text.save}
+                  </Button>
+                </div>
               ) : null}
-              <Button disabled={busy || changes === 0} onClick={() => void save()}>
-                {busy ? text.saving : text.save}
-              </Button>
             </div>
-          </div>
+          ) : null}
         </>
       ) : null}
     </div>

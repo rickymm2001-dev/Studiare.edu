@@ -11,6 +11,8 @@ import { text, useCourseAdminLoad } from './courseAdminState';
 export interface CourseTarget {
   kind: 'subject' | 'block' | 'lesson';
   id: string;
+  /** Cómo se llama, con su curso si es una parte de él */
+  title: string;
 }
 
 const copy = text.access;
@@ -36,6 +38,8 @@ export function CourseTargetPicker({
   const [subjectId, setSubjectId] = useState('');
   const [blockId, setBlockId] = useState('');
   const [lessonId, setLessonId] = useState('');
+  const [course, setCourse] = useState('');
+  const [unit, setUnit] = useState('');
   const subjects = useCourseAdminLoad(() => api.listSubjects(), 'cursos');
   const blocks = useCourseAdminLoad(
     () => (subjectId ? api.listBlocks(subjectId) : nothing()),
@@ -51,20 +55,23 @@ export function CourseTargetPicker({
     return <FailureNotice failure={subjects.state.failure} onRetry={subjects.reload} />;
   }
 
+  const rows = subjects.state.value;
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-4">
       <SelectField
         className="min-w-0 flex-1 basis-56"
         label={copy.subjectLabel}
         value={subjectId}
-        options={optionsOf(copy.choosePlaceholder, subjects.state.value)}
+        options={optionsOf(copy.choosePlaceholder, rows)}
         error={error ?? null}
         onChange={(event) => {
           const id = event.target.value;
           setSubjectId(id);
           setBlockId('');
           setLessonId('');
-          onChange(id ? { kind: 'subject', id } : null);
+          const title = rows.find((row) => row.id === id)?.title ?? '';
+          setCourse(title);
+          onChange(id ? { kind: 'subject', id, title } : null);
         }}
       />
       {subjectId ? (
@@ -73,10 +80,14 @@ export function CourseTargetPicker({
           label={copy.blockLabel}
           whole={copy.wholeSubject}
           value={blockId}
-          onPick={(id) => {
+          onPick={(id, name) => {
+            const title = copy.partOf(name, course);
             setBlockId(id);
             setLessonId('');
-            onChange(id ? { kind: 'block', id } : { kind: 'subject', id: subjectId });
+            setUnit(title);
+            onChange(
+              id ? { kind: 'block', id, title } : { kind: 'subject', id: subjectId, title: course },
+            );
           }}
         />
       ) : null}
@@ -86,9 +97,13 @@ export function CourseTargetPicker({
           label={copy.lessonLabel}
           whole={copy.wholeBlock}
           value={lessonId}
-          onPick={(id) => {
+          onPick={(id, name) => {
             setLessonId(id);
-            onChange(id ? { kind: 'lesson', id } : { kind: 'block', id: blockId });
+            onChange(
+              id
+                ? { kind: 'lesson', id, title: copy.partOf(name, course) }
+                : { kind: 'block', id: blockId, title: unit },
+            );
           }}
         />
       ) : null}
@@ -108,20 +123,22 @@ function NextStep({
   label: string;
   whole: string;
   value: string;
-  onPick: (id: string) => void;
+  onPick: (id: string, title: string) => void;
 }) {
   if (load.state.status === 'loading') return <LoadingState label={copy.loadingOptions} />;
   if (load.state.status === 'failed') {
     return <FailureNotice failure={load.state.failure} onRetry={load.reload} />;
   }
+  const rows = load.state.value;
   return (
     <SelectField
       className="min-w-0 flex-1 basis-48"
       label={label}
       value={value}
-      options={optionsOf(whole, load.state.value)}
+      options={optionsOf(whole, rows)}
       onChange={(event) => {
-        onPick(event.target.value);
+        const id = event.target.value;
+        onPick(id, rows.find((row) => row.id === id)?.title ?? '');
       }}
     />
   );

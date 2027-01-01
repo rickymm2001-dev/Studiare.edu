@@ -336,7 +336,7 @@ export const commerceLaneText = {
       rejectFor: (title: string, student: string) =>
         `Rechazar la solicitud de ${student} por ${title}`,
       approveDone:
-        'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+        'Solicitud aprobada. Falta devolver el dinero. La tienes aquí en Por resolver, y en Devoluciones con el filtro Falta el dinero.',
       /** Una compra cubierta completa con créditos. No hay dinero que devolver y todo queda hecho al aprobar */
       approveCreditsDone:
         'Solicitud aprobada. Los créditos regresaron al saldo del alumno y ya se quitó su acceso. No hay dinero que devolver.',

@@ -1,5 +1,5 @@
 // Por atender, lo que espera a alguien, por zonas. Cada renglón dice cuánto es y abre el apartado donde se resuelve. Una
-// zona sin nada no sale
+// zona sin nada no sale. La zona no lleva su propio número, que juntaba cosas que el menú no cuenta y nunca cuadraba con él
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -12,6 +12,7 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { FAILED_EMAILS_PATH } from '../adminPlaces';
 import type { Attention } from '../attention';
 import { withQueuePlace } from '../courses/queueAddress';
 import { HomeBlock } from './HomeBlock';
@@ -80,7 +81,6 @@ function zonesOf(
   return [
     {
       title: text.zones.sales,
-      n: attention.refunds + attention.charges + attention.invoices + (promoters ? 1 : 0),
       items: [
         ...counted(
           attention.refunds - toPay,
@@ -96,7 +96,6 @@ function zonesOf(
     },
     {
       title: text.zones.courses,
-      n: attention.approvals + deletions + (prices ? 1 : 0),
       items: [
         ...counted(attention.approvals, board.approvals, paths.adminApprovals),
         ...counted(deletions, board.deletions, DELETIONS_PATH),
@@ -105,7 +104,6 @@ function zonesOf(
     },
     {
       title: text.zones.people,
-      n: attention.profiles + (attention.alumniReviews ?? 0),
       items: [
         ...counted(attention.profiles, board.profiles, paths.adminPeople),
         ...counted(
@@ -117,10 +115,9 @@ function zonesOf(
     },
     {
       title: text.zones.system,
-      n: attention.alerts + attention.emails,
       items: [
         ...alertItems(attention),
-        ...counted(attention.emails, board.emails, paths.adminSettings),
+        ...counted(attention.emails, board.emails, FAILED_EMAILS_PATH),
       ],
     },
   ].filter((zone) => zone.items.length > 0);
@@ -165,14 +162,8 @@ export function AttentionBoard({
           >
             {zones.map((zone) => (
               <div key={zone.title} className="min-w-0">
-                <h3 className="m-0 flex items-center gap-2 border-b border-line pb-2 text-base font-semibold text-fg">
+                <h3 className="m-0 border-b border-line pb-2 text-base font-semibold text-fg">
                   {zone.title}
-                  <span
-                    aria-hidden
-                    className="rounded-full bg-warning-soft px-2 text-sm font-bold text-warning tabular-nums"
-                  >
-                    {zone.n}
-                  </span>
                 </h3>
                 <ul className="m-0 list-none divide-y divide-line p-0">
                   {zone.items.map((item) => (

@@ -23,6 +23,7 @@ import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import type { StatusReaders } from '@/features/shared/panels/panelStatus';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { AdminBoardScreen } from './AdminBoardScreen';
+import { FAILED_EMAILS_PATH } from './adminPlaces';
 import { NO_ATTENTION, type Attention } from './attention';
 import type { AdminHomeReaders } from './home/homeData';
 
@@ -55,7 +56,7 @@ afterEach(() => {
 
 const text = boardsText.admin;
 const top = adminBoardText;
-const { adminSales, adminAlerts, adminCourses, adminPeople, adminSettings } = panelsNav.paths;
+const { adminSales, adminAlerts, adminCourses, adminPeople } = panelsNav.paths;
 const { adminApprovals, adminInvoices, adminOrders, adminPromoters } = panelsNav.paths;
 
 // Los dos apartados que Por atender espera, leídos y sin nada pendiente. Lo que dice cada uno se prueba en adminStatus.test.ts
@@ -280,7 +281,7 @@ describe('AdminBoardScreen', () => {
       [text.approvals(4), adminApprovals],
       [text.profiles(1), adminPeople],
       [text.alerts(1), adminAlerts],
-      [text.emails(2), adminSettings],
+      [text.emails(2), FAILED_EMAILS_PATH],
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     // El menú dice cuánto espera en cada apartado. Ventas junta las tres cosas de dinero

@@ -5,7 +5,17 @@
 // recortador de la foto de perfil, se sube a su carpeta y no admite direcciones de otros sitios. Solo con la bandera
 // instructorProfiles prendida. Sin ella el panel no sale en Instructor
 import { Eye, ImagePlus, MessageSquareWarning } from 'lucide-react';
-import { lazy, Suspense, use, useCallback, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type {
   ProfileRequests,
@@ -23,6 +33,7 @@ import {
 } from '@/features/instructors/loaders';
 import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import { instructorPath } from '@/features/instructors/paths';
+import type { CropperHandle } from '@/features/profile/AvatarCropper';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { TabControls } from '@/features/shared/panels/TabControls';
 import { useLoaded } from '@/features/store/useLoaded';
@@ -32,6 +43,7 @@ import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
+import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -114,6 +126,35 @@ function RequestNotice({ requests }: { requests: ProfileRequests }) {
   );
 }
 
+/** Lleva el recorte a la vista al abrirse. Va dentro del Suspense, para medirlo ya con el recortador puesto */
+function CropInView({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const here = box.current;
+    // jsdom no lo trae
+    if (here && 'scrollIntoView' in here) here.scrollIntoView({ block: 'nearest' });
+  }, []);
+  return (
+    <div ref={box} data-photo-crop>
+      {children}
+    </div>
+  );
+}
+
+/** Por qué no subió la foto, junto al recorte. Guardar perfil queda lejos de aquí, así que se lleva a la vista */
+function PhotoError({ children }: { children: string }) {
+  const box = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const here = box.current;
+    if (here && 'scrollIntoView' in here) here.scrollIntoView({ block: 'nearest' });
+  }, [children]);
+  return (
+    <p ref={box} role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+      {children}
+    </p>
+  );
+}
+
 function ProfileForm({
   api,
   initial,
@@ -140,9 +181,15 @@ function ProfileForm({
   // Quitar la foto la borra de la página pública, así que primero se pregunta
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [error, setError] = useState<{ field: 'slug' | 'license'; text: string } | null>(null);
+  // La foto elegida que todavía se está recortando. Cuenta como cambio sin guardar, y Guardar perfil también la sube
   const [pending, setPending] = useState<{ id: number; file: File } | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  // La foto que se cambió con algo tecleado. Volver a leer el perfil borraría lo tecleado, así que se pinta desde aquí
+  const [photoNow, setPhotoNow] = useState<{ src: string | null } | null>(null);
+  const hasPhoto = photoNow === null ? Boolean(initial?.photoPath) : photoNow.src !== null;
+  const cropper = useRef<CropperHandle>(null);
   const input = useRef<HTMLInputElement>(null);
-  // Lo tecleado contra lo que había al abrir. Al guardar el formulario se vuelve a armar, así que no hace falta más
+  // Lo tecleado contra lo último guardado. Al guardar todo, el formulario se vuelve a armar
   const typed = JSON.stringify([
     slug,
     name,
@@ -154,8 +201,10 @@ function ProfileForm({
     birthDate,
     extras,
   ]);
-  const [opened] = useState(typed);
-  const dirty = typed !== opened;
+  const [savedTyped, setSavedTyped] = useState(typed);
+  const [savedExtras, setSavedExtras] = useState<InstructorExtras>(initial?.extras ?? {});
+  const changed = typed !== savedTyped;
+  const dirty = changed || pending !== null;
   useUnsavedChanges(dirty);
 
   const slugClean = slug.trim().toLowerCase();
@@ -164,13 +213,20 @@ function ProfileForm({
     slugClean.length <= PROFILE_LIMITS.slugMax &&
     SLUG_PATTERN.test(slugClean);
 
-  const finish = (result: SaveProfileResult, done: (approved: boolean) => string) => {
-    if (!result.ok) {
-      setNote({ kind: 'error', text: failureText(result.reason) });
+  const finish = (done: string) => {
+    setNote({ kind: 'ok', text: done });
+    reload();
+  };
+  /** Después de cambiar solo la foto. Con algo tecleado no se vuelve a leer, porque se perdería */
+  const finishPhoto = (done: string, src: string | null) => {
+    setPending(null);
+    if (!changed) {
+      finish(done);
       return;
     }
-    setNote({ kind: 'ok', text: done(result.approved) });
-    reload();
+    setPhotoNow({ src });
+    setNote({ kind: 'ok', text: `${done} ${copy.photoRestPending}` });
+    input.current?.focus();
   };
 
   const save = async (event: SyntheticEvent) => {
@@ -185,8 +241,37 @@ function ProfileForm({
       setError({ field: 'license', text: copy.failures.invalid_license });
       return;
     }
+    const cropped = pending === null ? null : (cropper.current?.take() ?? null);
+    if (pending !== null && cropped === null) {
+      setPhotoError(copy.photoNotReady);
+      return;
+    }
     setError(null);
+    setPhotoError(null);
     setBusy(true);
+    const data = cropped !== null && !changed ? null : await saveData(licenseClean);
+    if (data?.ok === false) {
+      setBusy(false);
+      setNote({ kind: 'error', text: failureText(data.reason) });
+      return;
+    }
+    const photo = cropped === null ? null : await api.uploadPhoto(cropped);
+    setBusy(false);
+    if (photo?.ok === false) {
+      // Lo demás ya quedó. El recorte se conserva para intentarlo otra vez
+      setPhotoError(
+        data === null
+          ? failureText(photo.reason)
+          : `${copy.photoFailedRestSaved} ${failureText(photo.reason)}`,
+      );
+      return;
+    }
+    const approved = (data?.approved ?? true) && (photo?.approved ?? true);
+    if (data === null) finish(approved ? copy.photoSaved : copy.photoSavedReview);
+    else finish(approved ? copy.savedPublished : copy.savedReview);
+  };
+
+  const saveData = async (licenseClean: string): Promise<SaveProfileResult> => {
     const result = await api.save({
       slug: slugClean,
       displayName: name.trim(),
@@ -197,25 +282,31 @@ function ProfileForm({
       university: university.trim(),
       birthDate,
       // Solo viajan si cambiaron, para no mandar a revisión una semblanza que quedó igual
-      ...(sameExtras(extras, initial?.extras ?? {}) ? {} : { extras }),
+      ...(sameExtras(extras, savedExtras) ? {} : { extras }),
     });
-    setBusy(false);
-    finish(result, (approved) => (approved ? copy.savedPublished : copy.savedReview));
+    if (result.ok) {
+      setSavedTyped(typed);
+      setSavedExtras(extras);
+    }
+    return result;
   };
 
   const upload = async (dataUrl: string) => {
-    setPending(null);
+    setPhotoError(null);
     setPhotoBusy(true);
     const result = await api.uploadPhoto(dataUrl);
     setPhotoBusy(false);
-    finish(result, (approved) => (approved ? copy.photoSaved : copy.photoSavedReview));
+    // Si no subió, el recorte se queda como estaba
+    if (result.ok) finishPhoto(result.approved ? copy.photoSaved : copy.photoSavedReview, dataUrl);
+    else setPhotoError(failureText(result.reason));
   };
 
   const remove = async () => {
     setPhotoBusy(true);
     const result = await api.removePhoto();
     setPhotoBusy(false);
-    finish(result, () => copy.photoRemoved);
+    if (result.ok) finishPhoto(copy.photoRemoved, null);
+    else setNote({ kind: 'error', text: failureText(result.reason) });
   };
 
   return (
@@ -339,6 +430,7 @@ function ProfileForm({
           {/* Con algo sin guardar, el botón sigue a la vista sin llegar al final del formulario */}
           <div
             className={cn(
+              'flex flex-wrap items-center gap-x-4 gap-y-1',
               dirty &&
                 'sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-5 -mb-5 rounded-b-lg border-t border-line bg-surface px-5 py-3 lg:bottom-0',
             )}
@@ -346,6 +438,11 @@ function ProfileForm({
             <Button type="submit" disabled={busy || name.trim().length < 2}>
               {busy ? copy.saving : copy.save}
             </Button>
+            {dirty ? (
+              <p className="m-0 text-sm text-fg-muted">
+                {pending === null ? copy.unsaved : copy.unsavedPhoto}
+              </p>
+            ) : null}
           </div>
         </form>
       </Card>
@@ -360,11 +457,19 @@ function ProfileForm({
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <InstructorPhoto
-                  name={initial.displayName}
-                  url={initial.photoUrl}
-                  className="size-20 text-2xl"
-                />
+                {photoNow === null ? (
+                  <InstructorPhoto
+                    name={initial.displayName}
+                    url={initial.photoUrl}
+                    className="size-20 text-2xl"
+                  />
+                ) : (
+                  <Avatar
+                    name={initial.displayName}
+                    src={photoNow.src}
+                    className="size-20 text-2xl"
+                  />
+                )}
                 <input
                   ref={input}
                   type="file"
@@ -379,6 +484,7 @@ function ProfileForm({
                       setNote({ kind: 'error', text: copy.photoOpenError });
                       return;
                     }
+                    setPhotoError(null);
                     setPending((current) => ({ id: (current?.id ?? 0) + 1, file }));
                   }}
                 />
@@ -386,25 +492,22 @@ function ProfileForm({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={photoBusy}
+                  disabled={photoBusy || busy}
                   className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
                   onClick={() => {
                     input.current?.click();
                   }}
                 >
                   <ImagePlus aria-hidden />
-                  {photoBusy
-                    ? copy.photoSaving
-                    : initial.photoPath
-                      ? copy.photoChange
-                      : copy.photoPick}
+                  {photoBusy ? copy.photoSaving : hasPhoto ? copy.photoChange : copy.photoPick}
                 </Button>
-                {initial.photoPath ? (
+                {/* Con un recorte abierto lo que sigue es usarlo o cancelarlo */}
+                {hasPhoto && pending === null ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={photoBusy}
+                    disabled={photoBusy || busy}
                     onClick={() => {
                       setConfirmingRemove(true);
                     }}
@@ -414,7 +517,7 @@ function ProfileForm({
                 ) : null}
               </div>
               <p className="m-0 text-sm text-fg-muted">{copy.photoNote}</p>
-              {confirmingRemove && initial.photoPath ? (
+              {confirmingRemove && hasPhoto ? (
                 <ConfirmPanel
                   title={copy.photoRemoveTitle}
                   body={copy.photoRemoveBody}
@@ -433,16 +536,24 @@ function ProfileForm({
                 <Suspense
                   fallback={<p className="text-sm text-fg-muted">{t.account.avatarLoading}</p>}
                 >
-                  <AvatarCropper
-                    key={pending.id}
-                    file={pending.file}
-                    onConfirm={(dataUrl) => void upload(dataUrl)}
-                    onCancel={() => {
-                      setPending(null);
-                    }}
-                  />
+                  <CropInView key={pending.id}>
+                    {/* Mientras algo sube no se mueve ni se manda dos veces */}
+                    <fieldset disabled={photoBusy || busy} className="m-0 min-w-0 border-0 p-0">
+                      <AvatarCropper
+                        ref={cropper}
+                        file={pending.file}
+                        onConfirm={(dataUrl) => void upload(dataUrl)}
+                        onCancel={() => {
+                          setPending(null);
+                          setPhotoError(null);
+                          input.current?.focus();
+                        }}
+                      />
+                    </fieldset>
+                  </CropInView>
                 </Suspense>
               ) : null}
+              {photoError === null ? null : <PhotoError>{photoError}</PhotoError>}
             </>
           )}
         </Card>
