@@ -323,6 +323,29 @@ function periods(range: string, now: number, firstSale: number) {
   }
 }
 
+/**
+ * Los mismos rangos con los pasos cortos de admin_sales_series_detail (20270215000004_sales_series_detail.sql). Las orillas
+ * y lo que se compara no cambian, así que el total tampoco
+ */
+function shortPeriods(range: string, now: number, firstSale: number) {
+  const { starts, back } = periods(range, now, firstSale);
+  const first = starts[0] ?? 0;
+  const span = now + ZONE - first;
+  const every = (bucket: string, step: number) => ({
+    bucket,
+    starts: Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => first + i * step),
+    back,
+  });
+  if (range === '1D' || range === '5D' || (range === 'YTD' && span < 5 * DAY)) {
+    return every('hour', HOUR);
+  }
+  if (['1M', '6M', 'YTD', '1A'].includes(range) || (range === 'MAX' && span <= 365 * DAY)) {
+    return every('day', DAY);
+  }
+  if (range === '5A' || span <= 1826 * DAY) return every('week', 7 * DAY);
+  return { bucket: 'month', starts, back };
+}
+
 const slugOf = (title: string): string =>
   title
     .normalize('NFD')
@@ -569,26 +592,55 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
   };
   const registered = (slug: unknown): FakeRegistration[] =>
     state.registrations.filter((row) => typeof slug !== 'string' || row.slug === slug);
+  const buyersOf = (rows: FakeSale[]): number => new Set(rows.map((row) => row.buyerId)).size;
+  /** Las ventas de cada periodo, las de todo el rango y las del anterior */
+  const soldIn = ({ starts, back }: { starts: number[]; back: number | null }) => {
+    const until = Date.now() + ZONE;
+    const first = starts[0] ?? 0;
+    return {
+      slots: starts.map((start, i) => ({
+        start: stamp(start),
+        rows: salesSince(start, starts[i + 1] ?? Infinity),
+      })),
+      all: salesSince(first, Infinity),
+      before: back === null ? null : salesSince(first - back, Math.min(until - back, first)),
+    };
+  };
 
   return {
     admin_sales_series: (args) => {
-      const { bucket, starts, back } = windowOf(args.p_range);
-      const until = Date.now() + ZONE;
-      const points = starts.map((start, i) => {
-        const rows = salesSince(start, starts[i + 1] ?? Infinity);
-        return {
-          start: stamp(start),
-          income_mxn: sum(rows.map(net)),
-          students: new Set(rows.map((row) => row.buyerId)).size,
-        };
-      });
-      const first = starts[0] ?? 0;
-      const before = back === null ? null : salesSince(first - back, Math.min(until - back, first));
+      const span = windowOf(args.p_range);
+      const { slots, all, before } = soldIn(span);
       return {
-        bucket,
-        points,
-        total_mxn: sum(points.map((point) => point.income_mxn)),
+        bucket: span.bucket,
+        points: slots.map(({ start, rows }) => ({
+          start,
+          income_mxn: sum(rows.map(net)),
+          students: buyersOf(rows),
+        })),
+        total_mxn: sum(all.map(net)),
         previous_mxn: before === null ? null : sum(before.map(net)),
+      };
+    },
+    admin_sales_series_detail: (args) => {
+      const now = Date.now();
+      const firstSale = Math.min(now, ...state.sales.map(paidAt));
+      const span = shortPeriods(str(args.p_range), now, firstSale);
+      const { slots, all, before } = soldIn(span);
+      return {
+        bucket: span.bucket,
+        points: slots.map(({ start, rows }) => ({
+          start,
+          income_mxn: sum(rows.map(net)),
+          sales: rows.length,
+          students: buyersOf(rows),
+        })),
+        total_mxn: sum(all.map(net)),
+        previous_mxn: before === null ? null : sum(before.map(net)),
+        total_sales: all.length,
+        previous_sales: before === null ? null : before.length,
+        total_students: buyersOf(all),
+        previous_students: before === null ? null : buyersOf(before),
       };
     },
     admin_sales_by_instructor: (args) =>

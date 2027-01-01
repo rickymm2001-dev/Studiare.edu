@@ -16,6 +16,8 @@ export interface ContentServer {
   callsTo: (name: string) => ContentCall[];
   /** De dónde se ve el video de una clase. Una clase que no está aquí no muestra video en el panel */
   videos: Map<string, 'youtube' | 'bunny'>;
+  /** Si el primer video de una clase va en camino. Lo contesta videoServer.ts, que lleva las subidas */
+  videoPending: (lessonId: string) => boolean;
 }
 
 type Scope = 'lesson' | 'block' | 'subject';
@@ -47,6 +49,12 @@ export async function installContentServer(
   const { world } = courses;
   const calls: ContentCall[] = [];
   const videos: ContentServer['videos'] = new Map();
+  const server: ContentServer = {
+    calls,
+    videos,
+    videoPending: () => false,
+    callsTo: (name) => calls.filter((call) => call.name === name),
+  };
   let created = 0;
   const newId = () => {
     created += 1;
@@ -115,6 +123,10 @@ export async function installContentServer(
             duration_seconds: lesson.durationSeconds,
             asset_count: lesson.materials.length,
             quiz_count: quizzes.filter((quiz) => quiz.scopeId === lesson.id).length,
+            // Migración 20270215000003. Solo sí o no, y cuántos archivos
+            has_video: videos.has(lesson.id),
+            video_pending: !videos.has(lesson.id) && server.videoPending(lesson.id),
+            file_count: lesson.materials.length,
           })),
         })),
       };
@@ -358,6 +370,26 @@ export async function installContentServer(
     instr_sales_by_month: () => [
       { month: '2026-12', orders: 1, total_mxn: world.prices[0]?.amountMxn ?? 0 },
     ],
+    // Con un solo alumno la base todavía no dice cuántos estudiaron, así que active va en null
+    instr_weekly_activity: (args) => {
+      const count = typeof args.p_weeks === 'number' ? args.p_weeks : 12;
+      // El lunes de esta semana en la hora del centro de México
+      const here = new Date(Date.now() - 6 * 3_600_000);
+      const monday = here.getUTCDate() - ((here.getUTCDay() + 6) % 7);
+      return {
+        min_students: 5,
+        calibrating: true,
+        weeks: Array.from({ length: count }, (_, i) => ({
+          week_start: new Date(
+            Date.UTC(here.getUTCFullYear(), here.getUTCMonth(), monday - 7 * (count - 1 - i)),
+          )
+            .toISOString()
+            .slice(0, 10),
+          active: null,
+          orders: i === count - 1 ? 1 : 0,
+        })),
+      };
+    },
     instr_my_profile: () => ({ booking_url: booking }),
     instr_set_booking_url: (args) => {
       booking = text(args.p_url) === '' ? null : text(args.p_url);
@@ -393,5 +425,5 @@ export async function installContentServer(
     }
   });
 
-  return { calls, videos, callsTo: (name) => calls.filter((call) => call.name === name) };
+  return server;
 }

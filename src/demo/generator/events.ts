@@ -2,7 +2,7 @@
 // Cada evento sale validado por el mismo esquema que usa la app. Los eventos solo se agregan.
 import {
   AppEventSchema,
-  EVENT_SCHEMA_VERSION,
+  eventVersionOf,
   type AppEvent,
   type EventPayload,
   type EventType,
@@ -53,7 +53,7 @@ function push<T extends EventType>(
     userId: student.userId,
     at: new Date(atMs).toISOString(),
     tz: SIM_TIME_ZONE,
-    schemaVersion: EVENT_SCHEMA_VERSION,
+    schemaVersion: eventVersionOf(type),
     sessionId,
     payload,
   });

@@ -6,14 +6,18 @@ import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
+import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { SCREENS } from '@/app/screens';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { assessmentText as flow } from '@/i18n/lanes/assessment';
 import { boardsText } from '@/i18n/lanes/boards';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
+import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { installBlogServer, seedPost } from '../../e2e/pregrado/support/blogServer';
 import { nextQuestion, openSummary, submitAttempt } from '../../e2e/pregrado/support/attempt';
@@ -33,6 +37,7 @@ import {
   installInstructorServer,
   TEST_INSTRUCTOR,
 } from '../../e2e/pregrado/support/instructorServer';
+import { installStudentDatesServer } from '../../e2e/pregrado/support/studentDatesServer';
 import { CAPTURAS_DIR } from './indice';
 
 const purchase = t.lanes.commerce.purchase;
@@ -712,6 +717,109 @@ test.describe('capturas del panel del instructor', () => {
       page.getByRole('list', { name: t.lanes.panels.instructor.lesson.filesListLabel }),
     ).toBeVisible();
     await page.waitForLoadState('networkidle');
+    await snap();
+  });
+});
+
+// El Calendario con las funciones nuevas de la base (20270215000001), con un examen, un pendiente y un grupo de estudio
+test.describe('capturas del Calendario', () => {
+  const dates = calendarDatesText;
+  const EXAM = 'Parcial de la unidad A';
+  const today = studyDayOf(new Date(), 'America/Merida');
+  // En el teléfono el mes solo lleva la seña y el nombre queda oculto, así que se busca el que se ve
+  const exam = (page: Page) => page.getByText(EXAM).filter({ visible: true }).first();
+  const view = (page: Page, name: string) =>
+    page
+      .getByRole('group', { name: studentCalendarText.view.label })
+      .getByRole('button', { name, exact: true })
+      .click();
+
+  test.beforeEach(async ({ page, context, cloud, courses }) => {
+    await withFlags(page, cloud, { studentDates: true });
+    const server = await installStudentDatesServer(context, cloud, courses, [STUDENT.email]);
+    const base = { email: STUDENT.email, subjectId: IDS.subjectOne, note: '', isPrivate: true };
+    server.dates.push(
+      {
+        ...base,
+        id: 'd1000000-0000-4000-8000-000000000001',
+        kind: 'partial',
+        day: today,
+        title: EXAM,
+        note: 'Temas 1 a 4',
+        startsAt: '09:00',
+        endsAt: '11:00',
+        color: 'aqua',
+      },
+      {
+        ...base,
+        id: 'd1000000-0000-4000-8000-000000000002',
+        kind: 'pending',
+        day: today,
+        title: 'Entregar la práctica',
+        startsAt: '16:00',
+      },
+      {
+        ...base,
+        id: 'd1000000-0000-4000-8000-000000000003',
+        kind: 'other',
+        subjectId: null,
+        day: addDays(today, 1),
+        title: 'Grupo de estudio',
+      },
+    );
+    await signIn(page, cloud, courses, STUDENT);
+    courses.grantAccess(STUDENT.email, {
+      scope: 'block',
+      targetId: IDS.blockA,
+      source: 'purchase',
+    });
+    await page.goto('/calendario');
+    await expect(exam(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  });
+
+  capture(50, 'calendario-mes', 'Calendario, mes', async (_, snap) => {
+    await snap();
+  });
+
+  capture(51, 'calendario-semana', 'Calendario, semana con horas', async ({ page }, snap) => {
+    await view(page, dates.week.view);
+    await expect(page.getByLabel(dates.week.hours)).toBeVisible();
+    await expect(exam(page)).toBeVisible();
+    await snap();
+  });
+
+  capture(52, 'calendario-agenda', 'Calendario, agenda', async ({ page }, snap) => {
+    await view(page, studentCalendarText.view.agenda);
+    await expect(exam(page)).toBeVisible();
+    await snap();
+  });
+
+  capture(53, 'calendario-alta', 'Calendario, agregar una fecha', async ({ page }, snap) => {
+    await page.getByRole('button', { name: dates.add, exact: true }).click();
+    await expect(
+      page.getByRole('dialog', { name: studentDatesText.calendar.form.newTitle }),
+    ).toBeVisible();
+    await snap();
+  });
+
+  capture(54, 'calendario-cajon', 'Calendario, más opciones', async ({ page }, snap) => {
+    await page.getByRole('button', { name: dates.add, exact: true }).click();
+    await page
+      .getByRole('dialog', { name: studentDatesText.calendar.form.newTitle })
+      .getByRole('button', { name: dates.form.more })
+      .click();
+    await expect(page.getByLabel(studentDatesText.calendar.form.note)).toBeVisible();
+    await snap();
+  });
+
+  capture(55, 'calendario-detalle', 'Calendario, detalle de una fecha', async ({ page }, snap) => {
+    await view(page, studentCalendarText.view.agenda);
+    await page
+      .getByRole('button', { name: new RegExp(EXAM) })
+      .first()
+      .click();
+    await expect(page.getByRole('dialog', { name: dates.detail.label })).toBeVisible();
     await snap();
   });
 });

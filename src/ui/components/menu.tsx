@@ -81,7 +81,10 @@ export function MenuItem({
   );
 }
 
-/** Una opción que se elige entre varias o que se prende. La palomita y aria-checked dicen cuál está puesta */
+const choiceClass =
+  'justify-between data-[state=checked]:font-semibold data-[state=checked]:text-heading';
+
+/** Una opción que se prende o se apaga. La palomita y aria-checked dicen si está puesta */
 export function MenuCheckItem({
   className,
   children,
@@ -89,12 +92,7 @@ export function MenuCheckItem({
 }: ComponentProps<typeof DropdownMenu.CheckboxItem>) {
   return (
     <DropdownMenu.CheckboxItem
-      className={cn(
-        itemClass,
-        highlight,
-        'justify-between data-[state=checked]:font-semibold data-[state=checked]:text-heading',
-        className,
-      )}
+      className={cn(itemClass, highlight, choiceClass, className)}
       {...props}
     >
       <span className="flex min-w-0 items-center gap-2.5">{children}</span>
@@ -102,6 +100,29 @@ export function MenuCheckItem({
         <Check aria-hidden />
       </DropdownMenu.ItemIndicator>
     </DropdownMenu.CheckboxItem>
+  );
+}
+
+/** Opciones de las que solo una está puesta. El lector de pantalla las anuncia como un grupo, así que lleva aria-label */
+export function MenuRadioGroup(
+  props: ComponentProps<typeof DropdownMenu.RadioGroup> & { 'aria-label': string },
+) {
+  return <DropdownMenu.RadioGroup {...props} />;
+}
+
+/** Una de esas opciones. Se ve igual que MenuCheckItem */
+export function MenuRadioItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof DropdownMenu.RadioItem>) {
+  return (
+    <DropdownMenu.RadioItem className={cn(itemClass, highlight, choiceClass, className)} {...props}>
+      <span className="flex min-w-0 items-center gap-2.5">{children}</span>
+      <DropdownMenu.ItemIndicator>
+        <Check aria-hidden />
+      </DropdownMenu.ItemIndicator>
+    </DropdownMenu.RadioItem>
   );
 }
 

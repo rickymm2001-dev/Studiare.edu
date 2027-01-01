@@ -2,6 +2,7 @@
 // del admin, y el recorrido de compra completo solo con el teclado
 import { t } from '@/i18n/es-MX';
 import { assessmentText as flow } from '@/i18n/lanes/assessment';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { openSummary } from './support/attempt';
 import { expectNoSeriousViolations } from './support/checks';
@@ -80,8 +81,15 @@ test.describe('axe en pantallas de la alumna', () => {
       page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
     ).toBeVisible();
     await expectNoSeriousViolations(page, 'la clase');
-    // Con la pestaña de Apuntes abierta, que carga el editor
+    // Con la pestaña de Apuntes abierta. Abre por minuto, y Esquema carga el editor
     await page.getByRole('tab', { name: t.lanes.lesson.tabs.notes }).click();
+    await expect(
+      page.getByRole('textbox', { name: lessonStudyPanelText.composer.label }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, 'la clase con los apuntes por minuto');
+    await page
+      .getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true })
+      .click();
     await expect(page.getByRole('textbox', { name: t.outlines.editor.label })).toBeVisible();
     await expectNoSeriousViolations(page, 'la clase con Apuntes abierto');
     await page.goto(`/cuestionario/${IDS.quiz}`);

@@ -131,6 +131,48 @@ describe('PriceLine', () => {
     }
   });
 
+  it('las etiquetas de día con hora van más separadas, para que las dos últimas no se encimen', () => {
+    const gaps = (label: string) => {
+      const points = Array.from({ length: 120 }, (_, i) => ({ ...point(i, i), label }));
+      const { container, unmount } = render(<PriceLine {...props} points={points} />);
+      const xs = [...container.querySelectorAll('svg text')]
+        .filter((item) => item.textContent === label)
+        .map((item) => Number(item.getAttribute('x')));
+      unmount();
+      expect(xs.length).toBeGreaterThan(2);
+      return xs.slice(1).map((x, i) => x - (xs[i] ?? 0));
+    };
+    // dom 14:00 mide 57 px en Inter a 11 px. La última termina en la orilla y la anterior va centrada
+    expect(Math.min(...gaps('dom 14:00'))).toBeGreaterThan(57 * 1.5);
+    // Las cortas siguen igual de juntas que antes
+    expect(Math.min(...gaps('16 dic'))).toBeLessThan(70);
+  });
+
+  it('un año por día se recorre de varios en varios, y la tabla solo lleva los días en que cambia', async () => {
+    const user = userEvent.setup();
+    // Solo hay dos días con ventas
+    const points = Array.from({ length: 366 }, (_, i) =>
+      point(i + 1, i < 100 ? 0 : i < 300 ? 5 : 9),
+    );
+    const { container } = render(<PriceLine {...props} points={points} />);
+    const live = container.querySelector('[aria-live="polite"]');
+    screen.getByRole('img', { name: 'Ventas acumuladas' }).focus();
+    await user.keyboard('{PageDown}');
+    expect(live).toHaveTextContent('37 de enero');
+    await user.keyboard('{PageDown}{PageDown}{PageUp}');
+    expect(live).toHaveTextContent('74 de enero');
+    await user.keyboard('{End}{PageDown}');
+    expect(live).toHaveTextContent('366 de enero');
+    await user.keyboard('{Home}{PageUp}');
+    expect(live).toHaveTextContent('1 de enero');
+    const table = screen.getByRole('table', { name: /^Ventas acumuladas\. Solo salen/ });
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['1 de enero', '101 de enero', '301 de enero', '366 de enero']);
+  });
+
   it('arriba va el último valor y su cambio, y con el teclado los de cada punto', async () => {
     const user = userEvent.setup();
     const { container } = render(

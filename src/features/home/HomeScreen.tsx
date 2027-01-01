@@ -100,7 +100,9 @@ import { useStudentDates } from '../calendar/useStudentDates';
 import { PomodoroFocusCard, PomodoroNotice } from '../pomodoro/Pomodoro';
 import { usePomodoroTimer } from '../pomodoro/timer';
 import { timeSamplesOf } from '../review/dailyLoadData';
+import { arrivingCards, deckStatesOf } from '../review/session/deckStates';
 import { reviewSettingsPath } from '../review/settings/panelParam';
+import { latestCardStates } from '../review/study';
 import { homeStudentLaneText as homeStudentText } from '@/i18n/lanes/homeStudent';
 import { buildSnapshot, type Snapshot } from './snapshot';
 import { dailyQuestions } from '../shared/dailyLimit';
@@ -201,19 +203,22 @@ function Dashboard({ session }: { session: ReadySession }) {
     [user.id],
   );
   // Las tarjetas que tocan hoy, con las nuevas del día. Solo lo usa el tablero de pregrado
-  const forecast = useMemo(
-    () =>
-      pregrado && events && content
-        ? cardsForecast({
-            cards: content.cards,
-            activeCardIds: content.active,
-            events,
-            session,
-            now: new Date(),
-          })
-        : null,
-    [events, content, session],
-  );
+  // Un mazo en pausa no da ninguna y uno en mantenimiento no da nuevas, igual que en Repasar
+  const forecast = useMemo(() => {
+    if (!pregrado || !events || !content) return null;
+    const arriving = arrivingCards(
+      content.cards.filter((card) => content.active.has(card.id)),
+      deckStatesOf(content.decks, events),
+      latestCardStates(events),
+    );
+    return cardsForecast({
+      cards: content.cards,
+      activeCardIds: new Set(arriving.map((card) => card.id)),
+      events,
+      session,
+      now: new Date(),
+    });
+  }, [events, content, session]);
   const groups = useMemo(
     () =>
       content

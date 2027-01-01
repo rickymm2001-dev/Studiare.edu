@@ -7,6 +7,7 @@ import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { SALES_RANGES, type SalesRange, type SalesSeries } from '@/data/admin/sales/types';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { PriceLine } from '@/ui/charts/price-line';
 import { cn } from '@/ui/cn';
 import { SegmentedControl } from '@/ui/components/segmented';
@@ -106,9 +107,16 @@ export function SalesChartCard({
           ? {
               rest: {
                 title: rangeName,
-                // Los alumnos de cada punto no se suman, porque uno puede comprar en varios. Va el último, con su fecha
-                value: people ? text.studentsValue(last.value) : formatMxn(series.totalMxn),
-                note: people ? last.fullLabel : <Comparison series={series} />,
+                // Los alumnos de cada punto no se suman, porque uno puede comprar en varios. Si la base no cuenta a los
+                // distintos de todo el periodo, va el último punto con su fecha
+                value: people
+                  ? text.studentsValue(series.totalStudents ?? last.value)
+                  : formatMxn(series.totalMxn),
+                note: !people ? (
+                  <Comparison series={series} />
+                ) : series.totalStudents === undefined ? (
+                  last.fullLabel
+                ) : null,
               },
             }
           : {})}
@@ -118,7 +126,15 @@ export function SalesChartCard({
       />
       {series && dots.length > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          {`${people ? text.buyers : text.income} ${dots.length === 1 ? text.single : text.point[bucket]}`}
+          {[
+            people ? text.buyers : text.income,
+            dots.length === 1 ? text.single : text.point[bucket],
+            people || series.totalSales === undefined
+              ? null
+              : panelDataText.sales.total(series.totalSales),
+          ]
+            .filter((item) => item !== null)
+            .join(' ')}
         </p>
       ) : null}
     </section>

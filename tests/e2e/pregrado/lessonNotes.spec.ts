@@ -2,6 +2,7 @@
 // que dejaría un segundo dispositivo que creó el apunte de la misma clase sin haber sincronizado
 import type { Page } from '@playwright/test';
 import { t } from '@/i18n/es-MX';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { FAKE_SUPABASE_ANON_KEY, FAKE_SUPABASE_URL } from '../support/fakeSupabaseConfig';
 import { IDS } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
@@ -60,6 +61,8 @@ test('los apuntes se ven al volver y no se pierden cuando llegan otros de la nub
   courses.grantAccess(STUDENT.email, { scope: 'block', targetId: IDS.blockA, source: 'purchase' });
 
   await page.goto(`/clase/${IDS.lessonMain}`);
+  // La clase abre por minuto. Lo elegido se recuerda, así que al recargar sigue en Esquema
+  await page.getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true }).click();
   const editor = page.getByRole('textbox', { name: t.outlines.editor.label });
   await editor.click();
   await page.keyboard.type(MINE);

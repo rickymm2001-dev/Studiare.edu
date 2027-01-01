@@ -13,6 +13,7 @@ import type { ClientErrorRow } from '@/data/cloud/clientErrors';
 import type { AdminDeletions, DeletionRequest } from '@/data/courses/deletion/types';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -586,6 +587,44 @@ describe('La cifra de Ventas', () => {
     expect(head().getByText(copy.studentsValue(1))).toBeVisible();
     expect(head().getByText('10 de febrero de 2027')).toBeVisible();
     expect(within(chart()).queryByText(change)).toBeNull();
+  });
+
+  it('con la serie al detalle, un año con ventas y hoy sin ninguna no dice cero alumnos', async () => {
+    const user = userEvent.setup();
+    const sold = new Set([10, 200]);
+    const points = series(366).points.map((point, i) => ({
+      ...point,
+      incomeMxn: sold.has(i) ? 2 : 0,
+      students: sold.has(i) ? 2 : 0,
+      sales: sold.has(i) ? 4 : 0,
+    }));
+    show({}, {
+      ...sales,
+      series: () =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            bucket: 'day',
+            points,
+            totalMxn: 4,
+            previousMxn: 0,
+            totalSales: 8,
+            previousSales: 0,
+            // Uno de los dos compró en las dos fechas
+            totalStudents: 3,
+            previousStudents: 0,
+          },
+        }),
+    } as unknown as SalesInsightsApi);
+    await within(chart()).findByRole('img');
+    expect(
+      within(chart()).getByText(`${copy.income} ${copy.point.day} ${panelDataText.sales.total(8)}`),
+    ).toBeVisible();
+    await user.click(within(chart()).getByRole('button', { name: copy.students }));
+    expect(head().getByText(copy.studentsValue(3))).toBeVisible();
+    expect(head().queryByText(copy.studentsValue(0))).toBeNull();
+    expect(head().queryByText('10 de febrero de 2027')).toBeNull();
+    expect(within(chart()).getByText(`${copy.buyers} ${copy.point.day}`)).toBeVisible();
   });
 
   it('al recorrer un punto van su valor y su fecha, sin la comparación del periodo', async () => {

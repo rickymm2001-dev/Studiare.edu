@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
 import type { Card, Deck } from '@/data/schemas/decks';
 import type { AppEvent } from '@/data/schemas/events';
 import { makeUser, newId } from '@/data/testing/fixtures';
@@ -51,6 +53,17 @@ const reviewed = (card: Card): AppEvent =>
 describe('carga futura con tarjetas suspendidas', () => {
   const content = { decks: [deck], cards };
   const horizon = LOAD_HORIZONS[0];
+
+  it.runIf(isPregradoBuild())('un mazo en pausa no carga ningún día', () => {
+    writeStoredFlags({ studyHub: true, reviewEventsV2: true });
+    const paused = [
+      ...cards.map(reviewed),
+      event('deck_state_changed', { deckIds: [deck.id], state: 'paused' }, minute(10)),
+    ];
+    const load = renderHook(() => useFutureLoad(session, paused, content, horizon));
+    expect(load.result.current).toBeNull();
+    writeStoredFlags(null);
+  });
 
   it('proyecta con todas las tarjetas y deja fuera las suspendidas', () => {
     const events = cards.map(reviewed);

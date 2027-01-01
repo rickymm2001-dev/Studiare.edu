@@ -1,10 +1,11 @@
 // Servidor simulado de la tabla de personas, sus dispositivos y la ficha del instructor, para las pruebas de punta a
-// punta. Contesta las funciones de 20270110000002 y 20270110000003, las del administrador y las del propio instructor, y
+// punta. Contesta las funciones de 20270110000002, 20270110000003 y 20270215000005, las del administrador y las del propio instructor, y
 // guarda las fotos en memoria. Todo lo demás sigue al servidor de cursos o al de nube (route.fallback). Los nombres, las
 // cédulas y las fechas son inventados y llevan etiqueta de prueba
 import type { BrowserContext, Request } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../support/fakeSupabase';
 import { FAKE_SUPABASE_URL } from '../../support/fakeSupabaseConfig';
+import { GROUP, uuid } from './courseWorld';
 
 export type FakeReviewState = 'review' | 'approved' | 'hidden';
 
@@ -18,6 +19,8 @@ export interface FakePerson {
   promoter: boolean;
   courses: number;
   created_at: string;
+  /** Falta en las cuentas activas */
+  state?: 'active' | 'no_password' | 'suspended';
 }
 
 export interface FakePersonDevice {
@@ -67,6 +70,8 @@ export interface PeopleServer {
   photos: Map<string, Buffer>;
   /** Lo que se le pidió a cada instructor, en orden */
   requests: { userId: string; part: 'bio' | 'photo' }[];
+  /** Contesta que esa función no existe, como una base a la que le falta su migración */
+  forget: (name: string) => void;
 }
 
 const id = (n: number) => `70000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -129,6 +134,7 @@ export const TEST_INSTRUCTOR_FILE: FakeInstructorFile = {
 
 const ADMIN_NAMES = new Set([
   'admin_list_people',
+  'admin_list_people_state',
   'admin_people_counts',
   'admin_user_devices',
   'admin_release_device',
@@ -151,6 +157,8 @@ const OWN_NAMES = new Set([
 
 const PHOTO_OBJECT =
   /^\/storage\/v1\/object\/(public\/)?instructor-photos\/([0-9a-f-]{36}\/photo\.jpg)$/;
+/** Los dos del mundo de prueba (courseWorld.ts), en su orden */
+const COURSE_TITLES = ['Materia de prueba Uno', 'Materia de prueba Dos'];
 const ROLE_ORDER = ['owner', 'admin', 'physician', 'instructor', 'student'];
 /** Quienes administran también pueden dar cursos, sin cambiar de rol */
 const TEACHES: ReadonlySet<string> = new Set(['instructor', 'admin', 'owner']);
@@ -232,6 +240,7 @@ export async function installPeopleServer(
   ]);
   const photos: PeopleServer['photos'] = new Map();
   const requests: PeopleServer['requests'] = [];
+  const forgotten = new Set<string>();
   /** La ruta que la base dio al empezar una foto, por cuenta */
   const started = new Map<string, string>();
 
@@ -368,31 +377,74 @@ export async function installPeopleServer(
     return row;
   };
 
+  // Los cursos por su nombre. La tabla solo guarda cuántos ve cada quien, así que se toman los primeros de prueba
+  const courseOf = (title: string) => ({
+    id: uuid(GROUP.subject, Math.max(COURSE_TITLES.indexOf(title), 0) + 1),
+    slug: fold(title).replace(/[^a-z0-9]+/g, '-'),
+    title,
+  });
+  const detailOf = (row: FakePerson) => {
+    const taught = TEACHES.has(row.role) ? (files.get(row.user_id)?.courses ?? []) : [];
+    const allCourses = row.role === 'admin' || row.role === 'owner';
+    return {
+      state: row.state ?? 'active',
+      all_courses: allCourses,
+      course_list: allCourses ? [] : COURSE_TITLES.slice(0, row.courses).map(courseOf),
+      teaches: taught.map((title) => ({ ...courseOf(title), status: 'published' })),
+      teaches_total: taught.length,
+    };
+  };
+  /** La página de la tabla. Con extra, cada renglón lleva además lo suyo */
+  const pageOf = (
+    args: Record<string, unknown>,
+    filter: string,
+    keep: (row: FakePerson) => boolean = () => true,
+    extra: (row: FakePerson) => object = () => ({}),
+  ) => {
+    const query = fold(text(args.p_query));
+    const found = people
+      .filter(keep)
+      .filter(
+        (row) =>
+          filter === 'all' ||
+          (filter === 'promoter' && row.promoter) ||
+          (filter === 'admin' && (row.role === 'admin' || row.role === 'owner')) ||
+          (filter === 'instructor' && TEACHES.has(row.role) && files.has(row.user_id)) ||
+          row.role === filter,
+      )
+      .filter((row) =>
+        [row.alias, row.full_name, row.email].some((value) => fold(value).includes(query)),
+      )
+      .sort(
+        (a, b) =>
+          ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
+          b.created_at.localeCompare(a.created_at),
+      );
+    const offset = Number(args.p_offset ?? 0);
+    return found
+      .slice(offset, offset + Number(args.p_limit ?? 25))
+      .map(({ state: _, ...row }) => ({ ...row, ...extra(row), total: found.length }));
+  };
+
   const admin: Record<string, (args: Record<string, unknown>) => unknown> = {
-    admin_list_people: (args) => {
-      const query = fold(text(args.p_query));
-      const filter = text(args.p_filter) || 'all';
-      const found = people
-        .filter(
-          (row) =>
-            filter === 'all' ||
-            (filter === 'promoter' && row.promoter) ||
-            (filter === 'admin' && (row.role === 'admin' || row.role === 'owner')) ||
-            (filter === 'instructor' && TEACHES.has(row.role) && files.has(row.user_id)) ||
-            row.role === filter,
-        )
-        .filter((row) =>
-          [row.alias, row.full_name, row.email].some((value) => fold(value).includes(query)),
-        )
-        .sort(
-          (a, b) =>
-            ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
-            b.created_at.localeCompare(a.created_at),
-        );
-      const offset = Number(args.p_offset ?? 0);
-      return found
-        .slice(offset, offset + Number(args.p_limit ?? 25))
-        .map((row) => ({ ...row, total: found.length }));
+    admin_list_people: (args) => pageOf(args, text(args.p_filter) || 'all'),
+    admin_list_people_state: (args) => {
+      const state = text(args.p_state) || 'all';
+      const subject = text(args.p_subject);
+      return pageOf(
+        args,
+        text(args.p_role) || 'all',
+        (row) => {
+          const detail = detailOf(row);
+          return (
+            (state === 'all' || detail.state === state) &&
+            (subject === '' ||
+              detail.all_courses ||
+              [...detail.course_list, ...detail.teaches].some((course) => course.id === subject))
+          );
+        },
+        detailOf,
+      );
     },
     admin_people_counts: () => ({
       active_students: people.filter((row) => row.role === 'student' && row.courses > 0).length,
@@ -504,6 +556,14 @@ export async function installPeopleServer(
     }
     calls.push({ name, args });
     const headers = { ...cors(request), 'content-type': 'application/json' };
+    if (forgotten.has(name)) {
+      await route.fulfill({
+        status: 404,
+        headers,
+        body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }),
+      });
+      return;
+    }
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, headers, body: JSON.stringify(body) });
     const refuse = (code: string, message: string, hint: string | null, status: number) =>
@@ -565,5 +625,8 @@ export async function installPeopleServer(
     files,
     photos,
     requests,
+    forget: (name) => {
+      forgotten.add(name);
+    },
   };
 }

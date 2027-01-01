@@ -12,6 +12,7 @@ import { suspendedCardIds } from '@/engines/suspension';
 import { followedDeckIds } from '../decks/followed';
 import { buildSnapshot } from '../home/snapshot';
 import { schedulerConfig } from '../review/schedulerConfig';
+import { arrivingCards, deckStatesOf } from '../review/session/deckStates';
 import { latestCardStates, reviewedToday } from '../review/study';
 import type { QuotaInfo } from '@/data/bank/contracts';
 import { dailyQuestions } from '../shared/dailyLimit';
@@ -64,8 +65,13 @@ export function buildWeekPlan(input: {
   const followed = followedDeckIds(session, input.decks);
   // Las tarjetas suspendidas no cuentan para la carga ni para el plan (D-085)
   const suspended = suspendedCardIds(events);
-  const cards = input.cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id));
   const states = latestCardStates(events);
+  // Tampoco las de un mazo en pausa, ni las nuevas de uno en mantenimiento
+  const cards = arrivingCards(
+    input.cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id)),
+    deckStatesOf(input.decks, events),
+    states,
+  );
   const noteOfCard = new Map(cards.map((card) => [card.id, card.noteId]));
   // El plan Gratis solo deja 20 preguntas al día, así que el bloque de práctica no pasa de ahí
   const daily = dailyQuestions({

@@ -6,7 +6,15 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog, Dialog } from './dialog';
-import { Bubble, Menu, MenuCheckItem, MenuItem, MenuSeparator } from './menu';
+import {
+  Bubble,
+  Menu,
+  MenuCheckItem,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+} from './menu';
 import { Toaster } from './toast';
 import { dismissToast, showToast, TOAST_EXIT_MS, TOAST_MS, useToasts } from './toastStore';
 
@@ -199,6 +207,24 @@ describe('Menu', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'Por nombre' })).toBeChecked();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Por fecha' }));
     expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('entre varias, solo una está puesta y el grupo tiene nombre', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Menu trigger={<button type="button">Ordenar</button>}>
+        <MenuRadioGroup aria-label="Orden" value="nombre" onValueChange={onChange}>
+          <MenuRadioItem value="nombre">Por nombre</MenuRadioItem>
+          <MenuRadioItem value="fecha">Por fecha</MenuRadioItem>
+        </MenuRadioGroup>
+      </Menu>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Ordenar' }));
+    expect(screen.getByRole('group', { name: 'Orden' })).toBeVisible();
+    expect(screen.getByRole('menuitemradio', { name: 'Por nombre' })).toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Por fecha' }));
+    expect(onChange).toHaveBeenCalledWith('fecha');
   });
 });
 

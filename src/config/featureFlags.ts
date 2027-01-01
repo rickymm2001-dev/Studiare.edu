@@ -368,9 +368,17 @@ export const FEATURE_FLAGS = {
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },
-  // La versión que sigue de los eventos de repaso, con deshacer la última calificación. Pide su migración antes de prenderse
+  // Los eventos de repaso de la versión 2. Prende deshacer la última calificación y, si studyHub también está prendida, el
+  // estado de los mazos. Es solo de la app, el servidor no la lee. Antes de prenderla hacen falta cuatro cosas
+  // 1. Aplicar 20270215000006_review_events_v2.sql
+  // 2. Que useUserEvents.ts y dueSnapshot.ts ya quiten lo deshecho, y que Inicio y Progreso ya respeten el estado de los
+  //    mazos. Si no, Repasar dice una cosa y las demás pantallas y el correo de recordatorio dicen otra
+  // 3. Que recordEvent guarde los eventos de la versión 2 que bajan de la nube aunque la bandera esté apagada. Una página
+  //    sin eso deja de sincronizar en cuanto otro dispositivo los usa
+  // 4. Que lo del punto 3 lleve por lo menos unos días publicado, junto con la pausa de la bajada que tienen las páginas de
+  //    la versión 1, para que casi nadie siga en una de antes
   reviewEventsV2: {
-    description: 'Eventos de repaso con deshacer',
+    description: 'Deshacer al repasar y estado de los mazos',
     defaults: { development: false, demo: false, production: false },
     audience: 'pregrado',
   },

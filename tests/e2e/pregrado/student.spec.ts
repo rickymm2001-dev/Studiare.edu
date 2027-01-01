@@ -3,6 +3,7 @@
 // simulado decide quién tiene acceso, y la prueba solo le da o le quita accesos como lo haría una compra o el admin
 import { t } from '@/i18n/es-MX';
 import { assessmentText as flow } from '@/i18n/lanes/assessment';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { nextQuestion, openSummary, submitAttempt } from './support/attempt';
 import { IDS } from './support/courseWorld';
@@ -226,7 +227,10 @@ test.describe('clase de pregrado', () => {
         t.lanes.lesson.tabs.cards,
         t.lanes.lesson.tabs.doubts,
       ]);
-      // Crear tarjeta y Guardar duda van juntos debajo del recuadro de apuntes
+      // En Esquema, Crear tarjeta y Guardar duda van juntos debajo del recuadro de apuntes
+      await panel
+        .getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true })
+        .click();
       await expect(
         panel.getByRole('button', { name: t.lanes.lesson.notes.saveDoubt }),
       ).toBeVisible();
@@ -274,6 +278,9 @@ test.describe('clase de pregrado', () => {
     const player = page.getByRole('region', { name: t.lanes.content.video.regionLabel });
     await expect(player.frameLocator('iframe').getByText('YouTube simulado')).toBeVisible();
     await expect(player.locator('iframe')).toHaveAttribute('src', /enablejsapi=1/);
+    await page
+      .getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true })
+      .click();
     // El reloj de la clase se enciende con los avisos de YouTube, así la duda se guarda con su minuto
     const editor = page.getByRole('textbox', { name: t.outlines.editor.label });
     await editor.click();

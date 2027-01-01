@@ -27,6 +27,13 @@ export function labelEvery(count: number, width: number, minGap: number): number
 }
 
 /**
+ * Cuánto lugar pide una etiqueta bajo un eje de 11 px, según la más larga. Una letra mide unos 6.4 px. La última va pegada a
+ * la orilla y la anterior centrada en su punto, así que entre las dos cabe una y media. Las cortas van cada 64, como siempre
+ */
+export const labelGap = (labels: readonly string[]): number =>
+  Math.max(64, Math.max(0, ...labels.map((label) => label.length)) * 6.4 * 1.5 + 6);
+
+/**
  * Marcas de un eje que no empieza en cero, para una línea que muestra cómo se movió un valor. Cubren del mínimo al
  * máximo con pasos redondos. Un valor que nunca es negativo no abre marcas bajo cero
  */

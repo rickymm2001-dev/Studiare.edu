@@ -8,6 +8,8 @@ export const panelDataText = {
     /** El punto de la gráfica con cuántas ventas lleva, como 16 de diciembre de 2026, 2 ventas */
     point: (name: string, sales: number) =>
       `${name}, ${sales === 0 ? 'sin ventas' : plural(sales, 'venta', 'ventas')}`,
+    /** Un cobro por curso. Uno que se devolvió sigue contando */
+    total: (sales: number) => `${plural(sales, 'venta', 'ventas')} en el periodo.`,
   },
   people: {
     column: 'Estado',
@@ -21,6 +23,15 @@ export const panelDataText = {
     courses: 'Cursos',
     /** Antes de los cursos que da, para no confundirlos con los que puede ver */
     teaches: 'Imparte',
+    /** Los filtros que solo se ofrecen si la base sabe filtrar por ellos */
+    states: 'Todos los estados',
+    stateFilter: {
+      active: 'Activas',
+      no_password: 'Sin contraseña',
+      suspended: 'Suspendidas',
+    },
+    course: 'Curso',
+    anyCourse: 'Todos los cursos',
     more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
   },
 } as const;

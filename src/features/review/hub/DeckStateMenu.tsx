@@ -6,7 +6,7 @@ import { DECK_STATES, type DeckState } from '@/engines/deckState';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { Menu, MenuCheckItem, MenuLabel } from '@/ui/components/menu';
+import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from '@/ui/components/menu';
 
 const text = studyHubText.states;
 
@@ -101,17 +101,17 @@ export function DeckStateOptions({
   brief?: boolean;
 }) {
   return (
-    <>
+    <MenuRadioGroup
+      aria-label={text.menu}
+      value={state}
+      onValueChange={(value) => {
+        const next = DECK_STATES.find((option) => option === value);
+        if (next && next !== state) onChange(next);
+      }}
+    >
       <MenuLabel>{text.menu}</MenuLabel>
       {DECK_STATES.map((option) => (
-        <MenuCheckItem
-          key={option}
-          checked={option === state}
-          className={brief ? undefined : 'py-2'}
-          onSelect={() => {
-            if (option !== state) onChange(option);
-          }}
-        >
+        <MenuRadioItem key={option} value={option} className={brief ? undefined : 'py-2'}>
           <DeckStateIcon state={option} />
           <span className="flex min-w-0 flex-col">
             {text.names[option]}
@@ -119,8 +119,8 @@ export function DeckStateOptions({
               <span className="text-sm font-normal text-fg-muted">{text.meaning[option]}</span>
             )}
           </span>
-        </MenuCheckItem>
+        </MenuRadioItem>
       ))}
-    </>
+    </MenuRadioGroup>
   );
 }

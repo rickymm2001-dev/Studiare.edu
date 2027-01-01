@@ -130,7 +130,7 @@ test.describe('cambiar el video de una clase publicada', () => {
       .getByLabel(editor.videoFileLabel, { exact: true })
       .setInputFiles({ name: 'clase.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(64, 1) });
     await page.getByRole('button', { name: editor.videoUpload }).click();
-    await expect(page.getByText(editor.videoSwap.processing(1, 40))).toBeVisible();
+    await expect(page.getByText(editor.firstVideo.processing(40))).toBeVisible();
     await expect(page.getByText(editor.videoDone)).toBeVisible();
     // Se va a otra pantalla. Bunny termina y el reloj del servidor hace el cambio sin que nadie vuelva al panel
     await page.goto(classPath);

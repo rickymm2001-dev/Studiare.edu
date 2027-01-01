@@ -97,8 +97,6 @@ export const courseDeletionText = {
     restored: (title: string) => `${title} regresó como estaba.`,
   },
   instructor: {
-    title: 'Eliminar este curso',
-    intro: 'Lo pides aquí y un administrador lo autoriza. Mientras tanto el curso sigue igual.',
     button: 'Solicitar eliminación',
     confirmTitle: (title: string) => `Solicitar que se elimine ${title}`,
     confirmBody:

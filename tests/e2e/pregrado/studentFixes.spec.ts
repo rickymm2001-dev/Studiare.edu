@@ -9,6 +9,7 @@ import { assessmentText } from '@/i18n/lanes/assessment';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { tourTexts } from '@/i18n/tour';
@@ -56,6 +57,7 @@ async function readableLines(page: Page) {
 
 async function openLesson(page: Page) {
   await page.goto(`/clase/${IDS.lessonMain}`);
+  await page.getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true }).click();
   const editor = page.getByRole('textbox', { name: editorText.label });
   await expect(editor).toBeVisible();
   return editor;
@@ -198,7 +200,7 @@ test.describe('de Inicio a la primera tarjeta', () => {
   });
 });
 
-test('Repasar las de la clase abre la sesión con ellas, y Atrás regresa a la clase', async ({
+test('Repasar las de la clase las practica en el panel, sin salir de la clase', async ({
   page,
   cloud,
   courses,
@@ -212,11 +214,11 @@ test('Repasar las de la clase abre la sesión con ellas, y Atrás regresa a la c
   await quick.getByLabel(t.decks.editor.back, { exact: true }).fill('Respuesta de la clase');
   await quick.getByRole('button', { name: lessonLaneText.cards.save }).click();
   await page.getByRole('button', { name: lessonLaneText.cards.review }).click();
-  await expect(page).toHaveURL(new RegExp(`${shellNavText.paths.reviewSession}$`));
-  await expect(page.getByText('Pregunta de la clase')).toBeVisible();
-  await page.goBack();
-  await expect(page.getByRole('tab', { name: lessonLaneText.tabs.cards })).toBeVisible();
+  const practice = page.getByRole('region', { name: lessonStudyPanelText.practice.title });
+  await expect(practice.getByText('Pregunta de la clase')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(`/clase/${IDS.lessonMain}`);
+  await practice.getByRole('button', { name: lessonStudyPanelText.practice.close }).click();
+  await expect(page.getByRole('tab', { name: lessonLaneText.tabs.cards })).toBeVisible();
 });
 
 test.describe('Inicio con sesión en vivo', () => {

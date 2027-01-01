@@ -94,7 +94,7 @@ export function DeckMenuItems({
         </MenuItem>
       ) : null}
       {state && canEdit ? (
-        <div role="group" aria-label={studyHubText.states.menu} className="xl:hidden">
+        <div className="xl:hidden">
           <MenuSeparator />
           <DeckStateOptions
             brief

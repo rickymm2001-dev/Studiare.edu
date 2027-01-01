@@ -12,14 +12,17 @@ import type {
   DirectoryApi,
   DirectoryFilter,
   DirectoryRow,
+  PersonState,
 } from '@/data/admin/people/directoryTypes';
 import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools';
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
 import { SideDrawer } from '@/ui/components/side-drawer';
@@ -27,6 +30,7 @@ import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
 import { GiveAccessDrawer } from '../GiveAccess';
 import { SearchSubmit } from '../SearchSubmit';
+import { useCourseAdminLoad } from '../courseAdminState';
 import { usePanelTarget } from '../panelTarget';
 import { TablePages } from '../TablePages';
 import { FIRST_SIZE } from '../pageList';
@@ -43,6 +47,7 @@ import { personName } from './personText';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
+const more = panelDataText.people;
 
 /** De dónde se vino a nombrar a alguien, para regresar ahí */
 const CAME_FROM: Record<Naming, string> = {
@@ -51,10 +56,15 @@ const CAME_FROM: Record<Naming, string> = {
 };
 
 const FILTERS = ['all', 'student', 'instructor', 'admin', 'promoter', 'suspended'] as const;
+const STATES = ['active', 'no_password', 'suspended'] as const satisfies readonly PersonState[];
 
 interface Query {
   words: string;
   filter: DirectoryFilter;
+  /** null son todos. Solo se usa si la base sabe filtrar por estado, y ahí las suspendidas van aquí y no en filter */
+  state: PersonState | null;
+  /** Vacío son todos los cursos */
+  subjectId: string;
   page: number;
   size: number;
 }
@@ -62,7 +72,14 @@ interface Query {
 /** Lo que se espera a que se deje de escribir para buscar. Enter y la lupa no esperan */
 const TYPING_MS = 350;
 
-const EVERYONE: Query = { words: '', filter: 'all', page: 0, size: FIRST_SIZE };
+const EVERYONE: Query = {
+  words: '',
+  filter: 'all',
+  state: null,
+  subjectId: '',
+  page: 0,
+  size: FIRST_SIZE,
+};
 
 export function PeoplePanel({
   api = peopleApi,
@@ -129,11 +146,26 @@ export function PeoplePanel({
       directory.list({
         query: query.words,
         filter: query.filter,
+        ...(query.state ? { state: query.state } : {}),
+        ...(query.subjectId ? { subjectId: query.subjectId } : {}),
         page: query.page,
         pageSize: query.size,
       }),
     JSON.stringify(query),
   );
+  // Si la base sabe filtrar por estado y por curso. Una búsqueda que falla no lo cambia, para poder quitar el filtro
+  const [detailed, setDetailed] = useState(false);
+  if (state.status === 'ready' && (state.value.detailed === true) !== detailed) {
+    setDetailed(!detailed);
+    if (!detailed && query.filter === 'suspended') {
+      setQuery({ ...query, filter: 'all', state: 'suspended' });
+    }
+  }
+  const subjects = useCourseAdminLoad(
+    () => (detailed ? courses.listSubjects() : Promise.resolve({ ok: true, value: [] })),
+    detailed ? 'cursos' : '',
+  );
+  const courseList = subjects.state.status === 'ready' ? subjects.state.value : [];
   const rows = state.status === 'ready' ? state.value.rows : [];
   const total = state.status === 'ready' ? state.value.total : 0;
   const open =
@@ -194,8 +226,22 @@ export function PeoplePanel({
   const pickCount = (filter: DirectoryFilter) => {
     setOpenId(null);
     setDraft('');
-    ask({ ...EVERYONE, filter, size: query.size });
+    ask({
+      ...EVERYONE,
+      ...(detailed && filter === 'suspended' ? { state: 'suspended' } : { filter }),
+      size: query.size,
+    });
   };
+
+  // La cifra marcada es la que cuenta justo lo que se ve
+  const counted: DirectoryFilter =
+    query.subjectId !== ''
+      ? 'all'
+      : query.state === null
+        ? query.filter
+        : query.state === 'suspended' && query.filter === 'all'
+          ? 'suspended'
+          : 'all';
 
   const changed = () => {
     refresh();
@@ -203,7 +249,8 @@ export function PeoplePanel({
     setVersion((value) => value + 1);
   };
 
-  const filtered = query.words !== '' || query.filter !== 'all';
+  const filtered =
+    query.words !== '' || query.filter !== 'all' || query.state !== null || query.subjectId !== '';
   const callerRole = caller?.role ?? 'student';
 
   return (
@@ -227,7 +274,7 @@ export function PeoplePanel({
           <PeopleCounts
             directory={directory}
             opening={opening}
-            filter={query.filter}
+            filter={counted}
             onFilter={pickCount}
             onOpenPending={() => {
               setTool('pending');
@@ -254,7 +301,11 @@ export function PeoplePanel({
                   noValidate
                   role="search"
                   onSubmit={submit}
-                  className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-104"
+                  className={cn(
+                    'flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2',
+                    // Con los tres filtros el renglón es solo para buscar, y los botones van abajo
+                    !detailed && 'sm:basis-104',
+                  )}
                 >
                   <TextField
                     labelHidden
@@ -273,19 +324,60 @@ export function PeoplePanel({
                   />
                   <SelectField
                     labelHidden
-                    className="min-w-0 flex-1 sm:flex-none sm:basis-44"
-                    label={text.search.filterLabel}
+                    className={cn(
+                      'min-w-0 flex-1 sm:flex-none sm:basis-44',
+                      detailed && 'basis-full',
+                    )}
+                    label={detailed ? text.table.columns.role : text.search.filterLabel}
                     value={query.filter}
-                    options={FILTERS.map((value) => ({
-                      value,
-                      label: text.search.filters[value],
-                    }))}
+                    options={FILTERS.filter((value) => !detailed || value !== 'suspended').map(
+                      (value) => ({ value, label: text.search.filters[value] }),
+                    )}
                     onChange={(event) => {
                       pick(FILTERS.find((value) => value === event.target.value) ?? 'all');
                     }}
                   />
+                  {detailed ? (
+                    <SelectField
+                      labelHidden
+                      className="min-w-0 flex-1 sm:flex-none sm:basis-44"
+                      label={more.column}
+                      value={query.state ?? ''}
+                      options={[
+                        { value: '', label: more.states },
+                        ...STATES.map((value) => ({ value, label: more.stateFilter[value] })),
+                      ]}
+                      onChange={(event) => {
+                        setOpenId(null);
+                        ask({
+                          ...query,
+                          state: STATES.find((value) => value === event.target.value) ?? null,
+                          page: 0,
+                        });
+                      }}
+                    />
+                  ) : null}
+                  {/* Si los cursos no se pudieron leer, el filtro no sale */}
+                  {detailed && courseList.length > 0 ? (
+                    <SelectField
+                      labelHidden
+                      className="min-w-0 flex-1 sm:flex-none sm:basis-52"
+                      label={more.course}
+                      value={query.subjectId}
+                      options={[
+                        { value: '', label: more.anyCourse },
+                        ...courseList.map(({ id, title }) => ({ value: id, label: title })),
+                      ]}
+                      onChange={(event) => {
+                        setOpenId(null);
+                        ask({ ...query, subjectId: event.target.value, page: 0 });
+                      }}
+                    />
+                  ) : null}
                   {filtered ? (
                     <Button
+                      // Sin esto también manda el formulario, que vuelve a pedir los filtros que se acaban de quitar
+                      type="button"
                       variant="quiet"
                       onClick={() => {
                         setDraft('');

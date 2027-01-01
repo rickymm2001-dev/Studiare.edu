@@ -11,6 +11,7 @@ import type { InstructorFile } from '@/data/admin/people/instructorFileTypes';
 import type { PersonLogEntry } from '@/data/admin/people/peopleApi';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
@@ -288,6 +289,87 @@ describe('PeoplePanel. La tabla', () => {
     expect(alert).not.toHaveTextContent('conexión');
     await user.click(screen.getByRole('button', { name: text.retry }));
     expect(await screen.findByText(text.search.none)).toBeInTheDocument();
+  });
+});
+
+describe('PeoplePanel. Con el estado en la base', () => {
+  const more = panelDataText.people;
+  const SUBJECT = '00000000-0000-4000-8000-0000000000aa';
+  const course = (id: string, title: string) => ({ id, slug: title.toLowerCase(), title });
+  const world = () => {
+    const w = fakeWorld();
+    const row = person({
+      role: 'instructor',
+      detail: {
+        state: 'no_password',
+        allCourses: false,
+        sees: [course('a', 'Uno'), course('b', 'Dos'), course('c', 'Tres')],
+        teaches: [course('d', 'Propio')],
+        teachesTotal: 1,
+      },
+    });
+    w.directory.list.mockImplementation(() =>
+      Promise.resolve(ok({ rows: [row], total: 1, detailed: true })),
+    );
+    w.courses.listSubjects.mockResolvedValue(
+      coursesOk([
+        {
+          id: SUBJECT,
+          title: 'Curso de prueba',
+          status: 'published',
+          instructorId: null,
+          instructorAlias: null,
+        },
+      ]),
+    );
+    return w;
+  };
+
+  it('rol, estado y curso son tres filtros que se juntan, y se quitan de una vez', async () => {
+    const w = world();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    const base = { query: '', filter: 'all', page: 0, pageSize: 10 };
+    // Con la base de antes no saldrían, así que al llegar no se piden
+    expect(w.directory.list).toHaveBeenCalledWith(base);
+    const role = await screen.findByLabelText(text.table.columns.role);
+    expect(within(role).queryByRole('option', { name: text.search.filters.suspended })).toBeNull();
+    await user.selectOptions(screen.getByLabelText(more.column), 'no_password');
+    expect(w.directory.list).toHaveBeenLastCalledWith({ ...base, state: 'no_password' });
+    await user.selectOptions(await screen.findByLabelText(more.course), SUBJECT);
+    await user.selectOptions(role, 'instructor');
+    expect(w.directory.list).toHaveBeenLastCalledWith({
+      ...base,
+      filter: 'instructor',
+      state: 'no_password',
+      subjectId: SUBJECT,
+    });
+    await user.click(screen.getByRole('button', { name: text.search.clear }));
+    expect(w.directory.list).toHaveBeenLastCalledWith(base);
+    expect(screen.getByLabelText(more.column)).toHaveValue('');
+  });
+
+  it('sin el estado en la base hay un solo filtro y no se piden los cursos', async () => {
+    const w = fakeWorld();
+    show(w);
+    await nameButton();
+    expect(screen.getByLabelText(text.search.filterLabel)).toBeInTheDocument();
+    expect(screen.queryByLabelText(more.column)).toBeNull();
+    expect(screen.queryByLabelText(more.course)).toBeNull();
+    expect(w.courses.listSubjects).not.toHaveBeenCalled();
+  });
+
+  it('la vista rápida repite el estado y dice por su nombre lo que imparte y lo que puede ver', async () => {
+    const user = userEvent.setup();
+    show(world());
+    await user.click(await nameButton());
+    const drawer = within(screen.getByRole('dialog', { name: NAME }));
+    expect(drawer.getByText(more.state.no_password)).toBeVisible();
+    expect(drawer.getByText(more.teaches)).toBeVisible();
+    for (const title of ['Propio', 'Uno', 'Dos', 'Tres']) {
+      expect(drawer.getByText(title)).toBeVisible();
+    }
   });
 });
 

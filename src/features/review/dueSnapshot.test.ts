@@ -2,6 +2,7 @@
 // La foto de tarjetas vencidas para el recordatorio por correo (B15, 3.3): qué cuenta y cuándo sube
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { DueSnapshotSchema, type ReminderPrefs } from '@/data/cloud/engagementContracts';
 import { createEvent } from '@/data/events/createEvent';
@@ -69,6 +70,59 @@ describe('buildDueSnapshot', () => {
     expect(snapshot?.newAvailable).toBe(0);
     expect(snapshot?.days[0]?.due).toBe(3);
   });
+
+  it('un repaso deshecho no cuenta, y la tarjeta vuelve a estar vencida', async () => {
+    const { api, user } = await setup({ overdue: 2 });
+    const ctx = { userId: user.id, tz: user.timeZone };
+    const [first] = await api.repos.events.query({ userId: user.id, types: ['card_reviewed'] });
+    if (first?.type !== 'card_reviewed') throw new Error('Falta el repaso');
+    const { cardId, stateAfter } = first.payload;
+    const again = await api.recordEvent(
+      createEvent(
+        'card_reviewed',
+        {
+          ...first.payload,
+          stateBefore: stateAfter,
+          stateAfter: {
+            ...stateAfter,
+            due: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+          },
+        },
+        ctx,
+      ),
+    );
+    const due = async () => (await buildDueSnapshot(api, user.id, ZONE, new Date()))?.days[0]?.due;
+    expect(await due()).toBe(1);
+    await api.recordEvent(createEvent('card_review_undone', { cardId, undoes: again.id }, ctx));
+    expect(await due()).toBe(2);
+  });
+
+  it.runIf(isPregradoBuild())(
+    'sigue el estado del mazo, y un mazo en pausa no avisa de nada',
+    async () => {
+      writeStoredFlags({ studyHub: true, reviewEventsV2: true });
+      const { api, user } = await setup({ overdue: 3, unseen: 2 });
+      const [deck] = await api.repos.decks.list();
+      if (!deck) throw new Error('Falta el mazo');
+      const counts = async () => {
+        const snapshot = await buildDueSnapshot(api, user.id, ZONE, new Date());
+        return [snapshot?.days[0]?.due, snapshot?.newAvailable];
+      };
+      const change = (state: 'maintenance' | 'paused') =>
+        api.recordEvent(
+          createEvent(
+            'deck_state_changed',
+            { deckIds: [deck.id], state },
+            { userId: user.id, tz: user.timeZone },
+          ),
+        );
+      expect(await counts()).toEqual([3, 2]);
+      await change('maintenance');
+      expect(await counts()).toEqual([3, 0]);
+      await change('paused');
+      expect(await counts()).toEqual([0, 0]);
+    },
+  );
 
   it('solo lleva fechas y números: nada de ids, textos ni correos', async () => {
     const { api, user } = await setup({ overdue: 4, unseen: 2 });

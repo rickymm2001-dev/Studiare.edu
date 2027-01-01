@@ -66,6 +66,10 @@ export async function installVideoServer(
   let receivedBytes = 0;
   let finished: number | null = null;
 
+  // Mientras se procesa o espera que alguien confirme su duración, el curso dice que ya viene
+  content.videoPending = (lessonId) =>
+    job?.lessonId === lessonId && (job.state === 'processing' || job.state === 'review');
+
   const show = (lessonId: string, source: 'youtube' | 'bunny') => {
     content.videos.set(lessonId, source);
     if (source === 'bunny') courses.useBunny(lessonId);

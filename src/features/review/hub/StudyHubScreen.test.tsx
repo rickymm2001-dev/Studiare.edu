@@ -487,7 +487,10 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     const user = userEvent.setup();
     await open(twoDecks);
     const list = await decksList();
-    expect(screen.getAllByRole('button', { name: text.today.start(2) })).toHaveLength(1);
+    // El total de hoy llega un poco después que la lista de mazos
+    expect(await screen.findAllByRole('button', { name: text.today.start(2) }, WAIT)).toHaveLength(
+      1,
+    );
     await user.click(list.getByRole('button', { name: rowButton('Histología') }));
     const sheet = within(screen.getByRole('dialog', { name: text.deck.label('Histología') }));
     expect(sheet.getByRole('button', { name: text.decks.review })).toBeVisible();

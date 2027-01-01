@@ -2,6 +2,7 @@
 // El servidor simulado guarda lo que se crea, así que cada paso se comprueba en pantalla y en lo que recibió
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
+import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { installContentServer, type ContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -33,6 +34,11 @@ test.describe('panel del instructor', () => {
     await page.goto(panelsNav.paths.instructor);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
+    // Con menos de cinco alumnos la gráfica dice qué falta, y los productos sí se ven
+    const activity = panelHomeText.instructor.activity;
+    await expect(page.getByText(activity.calibrating(5))).toBeVisible();
+    await page.getByRole('button', { name: activity.orders }).click();
+    await expect(page.getByRole('img', { name: new RegExp(`^${activity.title}`) })).toBeVisible();
     await chooseSection(page, board.panelsLabel, board.sections.students.title);
     await expect(page).toHaveURL(/\/instructor\/alumnos$/);
     await expect(page.getByText('Alumna Prueba').first()).toBeVisible();
@@ -126,7 +132,7 @@ test.describe('panel del instructor', () => {
     // Esconder una clase publicada pregunta antes, porque la saca de la vitrina
     await expect(page.getByText(text.hideLessonConfirmTitle)).toBeVisible();
     await page.getByRole('button', { name: text.hideConfirm, exact: true }).click();
-    await expect(page.getByText(text.hidden)).toBeVisible();
+    await expect(page.getByText(text.statusSaid.lesson.hidden)).toBeVisible();
     expect(courses.world.lessons.find((row) => row.id === IDS.lessonMain)?.status).toBe('hidden');
   });
 });

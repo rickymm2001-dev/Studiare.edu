@@ -1,16 +1,19 @@
 // La vista rápida de una persona, en un cajón al lado de la tabla. Dice quién es, deja mandarle su enlace y abre su ficha
-// completa. Lo que cambia cosas vive en la ficha
+// completa. Si la base manda el detalle, lleva el mismo estado del renglón y sus cursos por su nombre. Lo que cambia cosas
+// vive en la ficha
 import { UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { OpeningToolsApi } from '@/data/admin/openingTools';
 import type { AppRole } from '@/engines/roles';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { showDate } from '../courseAdminDates';
+import { NamedCourses, StateBadge } from './PeopleTable';
 import { PersonPasswordLink } from './PersonPasswordLink';
 import type { PasswordLinkSender } from './passwordLink';
 import { RoleChips } from './RoleChips';
@@ -20,6 +23,7 @@ import { useOpeningLoad } from './useOpeningLoad';
 
 const text = peopleLaneText;
 const cols = text.table.columns;
+const more = panelDataText.people;
 const signInText = openingToolsText.signIn;
 
 export function PersonDrawer({
@@ -46,10 +50,40 @@ export function PersonDrawer({
   const signIn = useOpeningLoad(() => opening.signIn(person.userId), person.userId);
   const info = signIn.state.status === 'ready' ? signIn.state.value : null;
 
+  const { detail } = person;
+  const staff = person.role === 'admin' || person.role === 'owner';
   const facts: readonly (readonly [string, ReactNode])[] = [
     [cols.role, <RoleChips key="role" person={person} />],
+    ...(detail ? [[more.column, <StateBadge key="state" state={detail.state} />] as const] : []),
     [cols.university, person.university ?? text.table.noData],
-    [cols.courses, coursesText(person)],
+    ...(detail && detail.teachesTotal > 0
+      ? [
+          [
+            more.teaches,
+            <NamedCourses
+              key="teaches"
+              courses={detail.teaches}
+              total={detail.teachesTotal}
+              className="max-w-full min-[105rem]:max-w-full"
+            />,
+          ] as const,
+        ]
+      : []),
+    [
+      cols.courses,
+      detail && !staff && !detail.allCourses && person.courses > 0 ? (
+        <NamedCourses
+          key="courses"
+          courses={detail.sees}
+          total={person.courses}
+          className="max-w-full min-[105rem]:max-w-full"
+        />
+      ) : detail?.allCourses ? (
+        text.table.allCourses
+      ) : (
+        coursesText(person)
+      ),
+    ],
     [cols.since, longDay(person.createdAt)],
   ];
 

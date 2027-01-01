@@ -15,10 +15,12 @@ import { fetchReminderPrefs, putDueSnapshot } from '@/data/cloud/reminders';
 import type { DueSnapshot } from '@/data/cloud/engagementContracts';
 import type { DataApi } from '@/data/context';
 import { forecastDue } from '@/engines/dueForecast';
+import { effectiveEvents } from '@/engines/reviewUndo';
 import { studyDayOf } from '@/engines/studyDay';
 import { suspendedCardIds } from '@/engines/suspension';
 import { followedDeckIds } from '../decks/followed';
 import { schedulerConfig } from './schedulerConfig';
+import { arrivingCards, deckStatesOf } from './session/deckStates';
 import { latestCardStates, reviewedToday } from './study';
 
 /** Cuánto espera entre una foto y la siguiente cuando el alumno no ha terminado ningún repaso */
@@ -39,21 +41,24 @@ export async function buildDueSnapshot(
   const { repos } = api;
   const user = await repos.users.get(userId);
   if (!user) return null;
-  const [decks, cards, events] = await Promise.all([
+  const [decks, cards, stored] = await Promise.all([
     repos.decks.list(),
     repos.cards.list(),
-    // Solo lo que cambia el estado o la suspensión de una tarjeta, no toda la bitácora
+    // Solo lo que cambia el estado o la suspensión de una tarjeta, o el estado de su mazo, no toda la bitácora
     repos.events.query({
       userId,
       types: [
         'card_reviewed',
+        'card_review_undone',
         'cards_rescheduled',
         'cards_reset',
         'cards_suspended',
         'cards_unsuspended',
+        'deck_state_changed',
       ],
     }),
   ]);
+  const events = effectiveEvents(stored);
   const followed = followedDeckIds({ isDemo: false, user, settings: user.settings }, decks);
   const suspended = suspendedCardIds(events);
   const states = latestCardStates(events);
@@ -62,13 +67,15 @@ export async function buildDueSnapshot(
   const noteOfCard = new Map(cards.map((card) => [card.id, card.noteId]));
   const done = reviewedToday(events, studyDayOf(now, timeZone), noteOfCard);
   const forecast = forecastDue({
-    cards: cards
-      .filter((card) => followed.has(card.deckId) && !suspended.has(card.id))
-      .map((card) => ({
-        cardId: card.id,
-        noteId: card.noteId,
-        state: states.get(card.id) ?? null,
-      })),
+    cards: arrivingCards(
+      cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id)),
+      deckStatesOf(decks, events),
+      states,
+    ).map((card) => ({
+      cardId: card.id,
+      noteId: card.noteId,
+      state: states.get(card.id) ?? null,
+    })),
     now,
     config,
     reviewedToday: done,

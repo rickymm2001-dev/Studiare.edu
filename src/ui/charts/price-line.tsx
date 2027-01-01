@@ -7,7 +7,7 @@ import { useId, useRef, type ReactNode } from 'react';
 import { uiText } from '@/i18n/lanes/ui';
 import { cn } from '@/ui/cn';
 import { useElementSize } from '@/ui/hooks/use-element-size';
-import { coord, labelEvery, spanTicks } from './axisTicks';
+import { coord, labelEvery, labelGap, spanTicks } from './axisTicks';
 import { PRICE_RANGES, type PriceRange } from './priceRanges';
 import { useChartCursor } from './useChartCursor';
 
@@ -22,6 +22,15 @@ export interface PricePoint {
 const FALLBACK = { width: 560, height: 300 };
 const PAD = { top: 14, right: 12, bottom: 26, left: 12 };
 const INTERVALS = 3;
+/** Con más puntos que estos la tabla para lector de pantalla y la ayuda del teclado cambian, para no oír cientos de renglones */
+const MANY = 60;
+
+/** Los puntos en que el valor cambia, con el primero y el último. Entre uno y otro no hay nada distinto que decir */
+const changesOf = (points: readonly PricePoint[]): readonly PricePoint[] =>
+  points.filter(
+    (point, index) =>
+      index === 0 || index === points.length - 1 || point.value !== points[index - 1]?.value,
+  );
 
 export function PriceLine({
   title,
@@ -91,7 +100,8 @@ export function PriceLine({
   const line = points
     .map((point, index) => `${index === 0 ? 'M' : 'L'}${coord(x(index))} ${coord(y(point.value))}`)
     .join('');
-  const every = labelEvery(points.length, x1 - x0, 64);
+  const many = points.length > MANY;
+  const every = labelEvery(points.length, x1 - x0, labelGap(points.map((point) => point.label)));
 
   return (
     <section
@@ -247,7 +257,7 @@ export function PriceLine({
       </div>
 
       <p id={`${id}-ayuda`} className="sr-only">
-        {uiText.chart.hint}
+        {many ? uiText.chart.longHint : uiText.chart.hint}
       </p>
       <p aria-live="polite" className="sr-only">
         {detail ? `${detail.fullLabel}. ${value(detail.value)}` : ''}
@@ -255,9 +265,9 @@ export function PriceLine({
       {points.length > 0 ? (
         <div className="sr-only">
           <table>
-            <caption>{caption}</caption>
+            <caption>{many ? `${caption}. ${uiText.chart.changesOnly}` : caption}</caption>
             <tbody>
-              {points.map((point, index) => (
+              {(many ? changesOf(points) : points).map((point, index) => (
                 <tr key={index}>
                   <th scope="row">{point.fullLabel}</th>
                   <td>{value(point.value)}</td>

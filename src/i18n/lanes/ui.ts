@@ -14,6 +14,11 @@ export const uiText = {
   },
   chart: {
     hint: 'Con las flechas del teclado recorres cada punto.',
+    /** Con muchos puntos, como un año por día */
+    longHint:
+      'Con las flechas del teclado recorres cada punto, y con AvPág y RePág avanzas de varios en varios.',
+    /** Al final del nombre de la tabla para lector de pantalla, cuando no lleva todos los puntos */
+    changesOnly: 'Solo salen los momentos en que cambia',
     noValue: 'Sin dato',
     ranges: 'Periodo de la gráfica',
     /** Lo que sigue al texto del botón en su nombre, por ejemplo 1D, últimas 24 horas */

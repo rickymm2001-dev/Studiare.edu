@@ -8,6 +8,7 @@ import { studyDayOf } from '@/engines/studyDay';
 import { suspendedCardIds } from '@/engines/suspension';
 import { followedDeckIds } from '../decks/followed';
 import { schedulerConfig } from '../review/schedulerConfig';
+import { arrivingCards, deckStatesOf } from '../review/session/deckStates';
 import { latestCardStates, reviewedToday } from '../review/study';
 import type { ReadySession } from '../shared/RequireSession';
 import { futureLoad, type FutureLoad, type FutureLoadInput, type LoadHorizon } from './futureLoad';
@@ -23,12 +24,15 @@ export function useFutureLoad(
   return useMemo(() => {
     const followed = followedDeckIds(session, content.decks);
     const suspended = suspendedCardIds(events);
-    const cards = content.cards.filter(
-      (card) => followed.has(card.deckId) && !suspended.has(card.id),
+    const states = latestCardStates(events);
+    // Un mazo en pausa no carga ningún día y uno en mantenimiento no da nuevas
+    const cards = arrivingCards(
+      content.cards.filter((card) => followed.has(card.deckId) && !suspended.has(card.id)),
+      deckStatesOf(content.decks, events),
+      states,
     );
     if (cards.length === 0) return null;
     const now = new Date();
-    const states = latestCardStates(events);
     return project({
       now,
       config: schedulerConfig(session),

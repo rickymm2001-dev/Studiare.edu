@@ -9,6 +9,7 @@ import { t } from '@/i18n/es-MX';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { cartLaneText } from '@/i18n/lanes/cart';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText as people } from '@/i18n/lanes/people';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
@@ -316,7 +317,11 @@ test.describe('tablero de administración', () => {
     await expect(page.getByRole('img', { name: new RegExp(`^${sales.title}`) })).toBeVisible();
     await half.check();
     await expect(half).toBeChecked();
-    await expect.poll(() => money.callsTo('admin_sales_series').at(-1)?.args.p_range).toBe('6M');
+    await expect
+      .poll(() => money.callsTo('admin_sales_series_detail').at(-1)?.args.p_range)
+      .toBe('6M');
+    // Con la función nueva la de antes ya no se pide
+    expect(money.callsTo('admin_sales_series')).toHaveLength(0);
     await expect
       .poll(() => money.callsTo('admin_sales_by_instructor').at(-1)?.args.p_range)
       .toBe('6M');
@@ -324,6 +329,23 @@ test.describe('tablero de administración', () => {
     await expect(
       page.getByRole('region', { name: byInstructor.title }).getByText(/^Instructora de prueba/),
     ).toBeVisible();
+  });
+
+  test('si a la base le faltan las funciones nuevas, las ventas y Personas siguen como antes', async ({
+    page,
+    adminServers: { money, people: directory },
+  }) => {
+    money.fail('admin_sales_series_detail', { code: 'PGRST202', message: 'panel simulado' });
+    directory.forget('admin_list_people_state');
+    await page.goto(paths.admin);
+    await expect(page.getByRole('img', { name: new RegExp(`^${sales.title}`) })).toBeVisible();
+    await expect.poll(() => money.callsTo('admin_sales_series').at(-1)?.args.p_range).toBe('1M');
+    await page.goto(paths.adminPeople);
+    await expect(
+      page.getByRole('button', { name: people.table.open(nameOf(PUPIL)) }),
+    ).toBeVisible();
+    await expect(page.getByText(panelDataText.people.state.active)).toHaveCount(0);
+    expect(directory.callsTo('admin_list_people').length).toBeGreaterThan(0);
   });
 
   test('configuración tiene su apartado y guarda el registro al final', async ({ page }) => {

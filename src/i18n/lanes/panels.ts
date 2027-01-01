@@ -150,18 +150,10 @@ export const panelsLaneText = {
     hide: 'Esconder',
     publishFor: (what: string) => `Publicar ${what}`,
     // Un curso, una unidad o una clase que nunca se ha aprobado no se publica, se envía al administrador
-    submit: 'Enviar a aprobación',
-    submitNoun: (noun: string) => `Enviar ${noun} a aprobación`,
-    submitFor: (what: string) => `Enviar a aprobación ${what}`,
     submitted: 'Quedó pendiente de aprobación. Se publica cuando el administrador lo apruebe.',
     // Lo que se envió a aprobación se puede retirar mientras el administrador no lo apruebe. Vuelve a borrador
     withdraw: 'Retirar de aprobación',
     withdrawNoun: (noun: string) => `Retirar ${noun} de aprobación`,
-    withdrawn:
-      'Quedó otra vez como borrador. Lo puedes cambiar y volver a enviarlo cuando quieras.',
-    // Retirar una unidad o un curso regresa también lo que tenía dentro en espera de aprobación
-    withdrawnWithin:
-      'Quedó otra vez como borrador, junto con lo que tenía dentro en espera de aprobación. Lo puedes cambiar y volver a enviarlo cuando quieras.',
     withdrawUpdateNeeded:
       'Retirar de aprobación estará disponible cuando se aplique la actualización del servidor. Mientras tanto, pídele al administrador que no lo apruebe todavía.',
     published: 'Quedó publicado.',

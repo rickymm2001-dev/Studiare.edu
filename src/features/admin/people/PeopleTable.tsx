@@ -37,23 +37,27 @@ const STATE_TONES = {
 
 const isStaff = (person: DirectoryRow) => person.role === 'admin' || person.role === 'owner';
 
-const StateBadge = ({ state }: { state: PersonState }) => (
+export const StateBadge = ({ state }: { state: PersonState }) => (
   <Badge dot variant={STATE_TONES[state]}>
     {more.state[state]}
   </Badge>
 );
 
 /** Los primeros por su nombre, cada uno con el tono de su materia, y cuántos más hay */
-function NamedCourses({
+export function NamedCourses({
   label,
   courses,
   total,
-  named,
+  named = courses.length,
+  className,
 }: {
   label?: string;
   courses: readonly PersonCourse[];
   total: number;
-  named: number;
+  /** Cuántos van por su nombre. Sin él, todos los que mandó la base */
+  named?: number;
+  /** El de cada curso, para donde hay más lugar */
+  className?: string;
 }) {
   const shown = courses.slice(0, named);
   return (
@@ -67,6 +71,7 @@ function NamedCourses({
             // 7.5rem deja leer Biología celular, y con él el renglón cabe en una línea desde 80rem
             'max-w-30 border-transparent min-[105rem]:max-w-48',
             SUBJECT_TONE_CLASSES[subjectTone(course.slug)].chip,
+            className,
           )}
         >
           <span className="truncate">{course.title}</span>

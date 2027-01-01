@@ -134,9 +134,9 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
     await user.click(
       within(active).getByRole('button', { name: states.of('Embriología', states.names.active) }),
     );
-    const chosen = await screen.findByRole('menuitemcheckbox', { name: /^Activo/ });
+    const chosen = await screen.findByRole('menuitemradio', { name: /^Activo/ });
     expect(chosen).toBeChecked();
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^En pausa/ }));
+    await user.click(screen.getByRole('menuitemradio', { name: /^En pausa/ }));
 
     const paused = await group('paused');
     expect(row(paused, 'Embriología')).toHaveTextContent(text.decks.held(4));
@@ -202,7 +202,7 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
     await user.click(
       within(paused).getByRole('button', { name: states.of('Morfología', states.names.paused) }),
     );
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Sin prioridad/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Sin prioridad/ }));
     await group('low');
     expect((await changes()).at(-1)).toEqual({ deckIds: [ids.embryology], state: 'low' });
     await user.click(
@@ -232,7 +232,7 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
     await user.click(
       within(paused).getByRole('button', { name: states.of('Morfología', states.names.paused) }),
     );
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Sin prioridad/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Sin prioridad/ }));
     const low = await group('low');
     await waitFor(() => {
       expect(row(low, 'Morfología')).toHaveAttribute('aria-pressed', 'true');
@@ -249,8 +249,8 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
       within(await group('active')).getByRole('button', { name: text.decks.more('Histología') }),
     );
     const options = within(await screen.findByRole('group', { name: states.menu }));
-    expect(options.getByRole('menuitemcheckbox', { name: states.names.active })).toBeChecked();
-    await user.click(options.getByRole('menuitemcheckbox', { name: states.names.maintenance }));
+    expect(options.getByRole('menuitemradio', { name: states.names.active })).toBeChecked();
+    await user.click(options.getByRole('menuitemradio', { name: states.names.maintenance }));
     expect(row(await group('maintenance'), 'Histología')).toBeVisible();
     expect(await changes()).toEqual([{ deckIds: [ids.histology], state: 'maintenance' }]);
   });
@@ -362,7 +362,7 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
     await user.click(
       sheet.getByRole('button', { name: states.of('Histología', states.names.paused) }),
     );
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Activo/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Activo/ }));
     await today(2);
     expect((await changes()).at(-1)).toEqual({ deckIds: [ids.histology], state: 'active' });
     expect(
