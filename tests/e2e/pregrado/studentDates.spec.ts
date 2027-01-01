@@ -8,10 +8,14 @@ import { FLAGS_KEY } from '@/config/featureFlags';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { STUDENT_DATES_KEY } from '@/data/catalog/studentDatesLocal';
 import { addDays, studyDayOf } from '@/engines/studyDay';
+import { platformToday } from '@/features/instructor/studentDates';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
+import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { isPhone } from '../support/navigation';
 import { chooseSection } from './support/panelMenu';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -164,21 +168,34 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   await chooseSection(
     page,
     boardsText.instructor.panelsLabel,
-    boardsText.instructor.panels.dates.title,
+    boardsText.instructor.sections.students.title,
   );
+  await page.getByRole('tab', { name: boardsText.instructor.tabs.dates }).click();
   const upcoming = page.getByRole('list', { name: panel.upcomingLabel });
   const title = studentDatesText.dayAndTitle(
-    studentDatesText.dayLabel(inTen, today),
+    // El panel cuenta los días con el calendario y no con el día de estudio, que cambia a las cuatro de la mañana. En la
+    // madrugada del 1 de enero los dos caen en años distintos, y el año solo sale cuando no es el de hoy
+    studentDatesText.dayLabel(inTen, platformToday(new Date())),
     studentDatesText.dateTitle('partial', SUBJECT),
   );
   await expect(upcoming.getByText(title)).toBeVisible();
   await expect(upcoming.getByText(panel.students(2))).toBeVisible();
   await expect(upcoming.getByText(FULL_NAME)).toBeHidden();
-  await upcoming.getByText(title).click();
-  await expect(upcoming.getByText(FULL_NAME)).toBeVisible();
-  await expect(upcoming.getByText(NO_NAME.alias)).toBeVisible();
-  await expect(upcoming.getByText(STUDENT.alias)).toHaveCount(0);
-  await expect(upcoming.getByText('Temas <b>1</b> a 4')).toBeVisible();
+  if (isPhone(page)) await upcoming.getByText(title).click();
+  else {
+    // Desde 1280 van dos columnas. El más cercano ya viene elegido y sus nombres salen a un lado, no en la lista
+    await expect(upcoming.getByRole('button', { name: title })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+  const names = isPhone(page)
+    ? upcoming
+    : page.getByRole('region', { name: chosenDateLabel(title) });
+  await expect(names.getByText(FULL_NAME)).toBeVisible();
+  await expect(names.getByText(NO_NAME.alias)).toBeVisible();
+  await expect(names.getByText(STUDENT.alias)).toHaveCount(0);
+  await expect(names.getByText('Temas <b>1</b> a 4')).toBeVisible();
 
   // Solo esos dos. Ni la privada, ni la de otra materia, ni la de quien no tiene acceso, ni el correo
   for (const hidden of [
@@ -295,11 +312,6 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
 
   await page.goto(`${SCREENS.settings.path}#privacidad`);
-  // El principio del aviso de pregrado, escrito aquí. El trabajo e2e del CI define la audiencia del ENARM para
-  // el proceso que corre las pruebas, y ahí t.settings.deleteCloudNote trae el otro texto
-  await expect(
-    page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
-  ).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: t.settings.export, exact: true }).click(),
@@ -312,6 +324,12 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
     data: [{ kind: 'partial', day: inTen, note: 'Nota del archivo', isPrivate: true }],
   });
 
+  await page.getByRole('button', { name: settingsTabsText.privacy.erase, exact: true }).click();
+  // El principio del aviso de pregrado, escrito aquí. El trabajo e2e del CI define la audiencia del ENARM para
+  // el proceso que corre las pruebas, y ahí t.settings.deleteCloudNote trae el otro texto
+  await expect(
+    page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
+  ).toBeVisible();
   await page.getByRole('button', { name: t.settings.delete, exact: true }).click();
   await page.getByRole('button', { name: t.settings.deleteConfirm, exact: true }).click();
   await expect.poll(() => cloud.rpcCalls('delete_my_data').length).toBe(1);

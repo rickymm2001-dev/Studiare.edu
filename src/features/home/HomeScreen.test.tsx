@@ -2,9 +2,11 @@
 // Inicio con sesión en pregrado, montado en la app completa y sin cuenta de la nube. Es el tablero del alumno, con
 // un solo h1, y funciona sin nube. En la construcción del ENARM esta prueba no corre, porque su Inicio es otro
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPregradoBuild } from '@/config/audience';
+import { usePomodoroTimer } from '@/features/pomodoro/timer';
+import { t } from '@/i18n/es-MX';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
@@ -40,13 +42,7 @@ describe.runIf(isPregradoBuild())('Inicio del alumno de pregrado', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      text.classes.title,
-      text.study.title,
-      text.dates.title,
-      text.constancy.title,
-      text.constancy.map,
-    ]);
+    ).toEqual([text.classes.emptyTitle, text.study.title, text.dates.title]);
     // Sin sesión de la nube no hay error que mostrar
     expect(screen.queryByRole('alert')).toBeNull();
     const study = within(screen.getByRole('region', { name: text.study.title }));
@@ -54,7 +50,21 @@ describe.runIf(isPregradoBuild())('Inicio del alumno de pregrado', () => {
       'href',
       '/repasar',
     );
-    expect(study.getByRole('heading', { level: 3, name: text.focus.title })).toBeVisible();
-    expect(study.getByRole('button', { name: text.focus.start })).toBeVisible();
+    // El Pomodoro solo sale mientras hay uno andando. Se arranca en Repasar y en la clase
+    expect(screen.queryByText(text.focus.title)).toBeNull();
+  }, 30_000);
+
+  it('con un Pomodoro andando salen sus controles, y Personalizar conserva su nombre', async () => {
+    app = await renderApp('/');
+    await screen.findByRole('heading', { level: 2, name: text.study.title });
+    expect(screen.getByRole('link', { name: t.home.customize })).toBeInTheDocument();
+    const userId = app.user.id;
+    act(() => {
+      usePomodoroTimer.setState({ status: 'running', userId });
+    });
+    expect(await screen.findByText(text.focus.title)).toBeVisible();
+    act(() => {
+      usePomodoroTimer.setState({ status: 'idle', userId: null });
+    });
   }, 30_000);
 });

@@ -1,18 +1,21 @@
-// La ficha de una persona en Personas, debajo de la tabla. La de un alumno lleva sus cursos abiertos, sus dispositivos y su
-// historial (lámina 4). La de un instructor empieza con su semblanza y su foto, y lo demás queda cerrado abajo (lámina 5).
-// Un administrador también puede dar cursos, así que la suya lleva esa misma ficha de instructor en un apartado cerrado
-import { useEffect, useRef, useState } from 'react';
+// La ficha de una persona, dentro de Personas y en lugar de la tabla. A un lado quién es, su rol y su comisión. Al otro,
+// en pestañas, sus accesos, sus compras, su historial y su cuenta. La de un instructor abre en su semblanza y su foto. Un
+// administrador también puede dar cursos, así que la suya lleva esa misma ficha de instructor en una pestaña
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { DirectoryApi, DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
 import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools';
+import { orderSearchApi } from '@/data/admin/orders/api';
+import type { OrderSearchApi } from '@/data/admin/orders/types';
 import type { PeopleApi, PeopleResult, SanctionState } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
+import { Tabs, type TabOption } from '@/ui/components/tabs';
 import { StudentAccess } from '../StudentAccess';
 import { showDate } from '../courseAdminDates';
 import { InstructorFilePanel } from './InstructorFilePanel';
@@ -20,15 +23,23 @@ import { PersonDelete } from './PersonDelete';
 import { PersonDevices } from './PersonDevices';
 import { PersonLog } from './PersonLog';
 import { PersonPasswordLink } from './PersonPasswordLink';
+import { PersonPurchases } from './PersonPurchases';
 import { PersonSanction } from './PersonSanction';
 import { PersonTeaches } from './PersonTeaches';
+import { RoleControls } from './RoleControls';
 import type { PasswordLinkSender } from './passwordLink';
 import { canBeSanctioned, longDay, personName } from './personText';
+import { roleLook } from './roleLook';
 import { useOpeningLoad } from './useOpeningLoad';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
 const signInText = openingToolsText.signIn;
+
+type TabId = 'profile' | 'access' | 'teach' | 'purchases' | 'log' | 'account';
+
+// Lo que en la ficha no trae caja propia
+const SURFACE = 'rounded-lg border border-line bg-surface p-4';
 
 /** Lo que se muestra de una cuenta que no se sanciona, la propia o la de alguien del equipo, sin preguntarle al servidor */
 const NO_SANCTION: PeopleResult<SanctionState> = {
@@ -47,7 +58,9 @@ export function PersonCard({
   isSelf,
   fileFirst = false,
   sendPasswordLink,
+  orders = orderSearchApi,
   onChanged,
+  onPersonChanged,
   onDeleted,
   onClose,
 }: {
@@ -64,8 +77,12 @@ export function PersonCard({
   fileFirst?: boolean;
   /** Se pasa en pruebas. Por omisión el botón manda el correo de Olvidé mi contraseña */
   sendPasswordLink?: PasswordLinkSender;
+  /** El buscador de compras de Ventas, para la pestaña Compras */
+  orders?: OrderSearchApi;
   /** Cambió algo que la tabla o los conteos muestran */
   onChanged: () => void;
+  /** Cambió su rol o su comisión. Trae a la persona como quedó y el aviso */
+  onPersonChanged?: (person: DirectoryRow, note: string) => void;
   /** La cuenta se eliminó. Trae el aviso para decirlo arriba de la tabla */
   onDeleted: (note: string) => void;
   onClose: () => void;
@@ -74,6 +91,7 @@ export function PersonCard({
   const instructor = person.role === 'instructor';
   const staff = person.role === 'admin' || person.role === 'owner';
   const [logKey, setLogKey] = useState(0);
+  const [tab, setTab] = useState<TabId>(instructor || (staff && fileFirst) ? 'profile' : 'access');
   const heading = useRef<HTMLHeadingElement>(null);
   const sanctionable = canBeSanctioned(person, isSelf);
   const sanction = usePeopleLoad(
@@ -95,129 +113,69 @@ export function PersonCard({
     onChanged();
   };
 
-  const devices = (
-    <PersonDevices
-      api={directory}
-      person={person}
-      canResetMfa={callerRole === 'owner' && !isSelf}
-      onChanged={() => {
-        setLogKey((value) => value + 1);
-      }}
-    />
-  );
-  const bigTitle = (title: string) => <span className="text-xl">{title}</span>;
-
-  return (
-    <section aria-labelledby="persona-titulo" className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {instructor ? null : <Avatar name={name} className="size-12 shrink-0" />}
-          <div className="min-w-0">
-            <h3
-              id="persona-titulo"
-              ref={heading}
-              tabIndex={-1}
-              className="scroll-mt-24 text-xl font-bold break-words text-fg outline-none"
-            >
-              {name}
-            </h3>
-            <p className="text-sm break-all text-fg-muted">{person.email ?? text.table.noEmail}</p>
-            <p className="text-sm text-fg-muted">
-              {text.card.since(longDay(person.createdAt))}
-              {isSelf ? `. ${text.card.you}` : ''}
-            </p>
-            {signInInfo ? (
-              <p className="text-sm text-fg-muted">
-                {signInInfo.hasPassword ? signInText.hasPassword : signInText.noPassword}{' '}
-                {signInInfo.lastSignInAt
-                  ? signInText.lastIn(showDate(signInInfo.lastSignInAt))
-                  : signInText.neverIn}
-              </p>
-            ) : null}
-            {suspended ? (
-              <p className="text-sm font-bold text-danger">{text.sanction.badge}</p>
-            ) : null}
-          </div>
-        </div>
-        <Button variant="secondary" aria-label={text.card.closeLabel(name)} onClick={onClose}>
-          {text.card.close}
-        </Button>
-      </div>
-
-      {/* Reenviar el enlace para crear o cambiar la contraseña. Solo lo ve un administrador */}
-      <PersonPasswordLink
-        person={person}
-        callerRole={callerRole}
-        hasPassword={signInInfo ? signInInfo.hasPassword : null}
-        {...(sendPasswordLink ? { send: sendPasswordLink } : {})}
+  const file = <InstructorFilePanel api={files} person={person} onChanged={changed} />;
+  const tabs: TabOption<TabId>[] = [];
+  const add = (id: TabId, label: string, panel: ReactNode) => tabs.push({ id, label, panel });
+  if (instructor) add('profile', text.card.tabs.profile, file);
+  add(
+    'access',
+    text.card.tabs.access,
+    <div className={SURFACE}>
+      <StudentAccess
+        api={courses}
+        student={{ userId: person.userId, alias: name }}
+        onChanged={changed}
+        {...(sanctionable && sanctionState?.purchaseRevokeEnabled
+          ? {
+              sanctionRevoke: (grantId: string, reason: string) =>
+                api.revokePurchasedAccess(grantId, reason),
+            }
+          : {})}
       />
-
-      {instructor ? <InstructorFilePanel api={files} person={person} onChanged={changed} /> : null}
-      {staff ? (
-        <Disclosure
-          lazy
-          defaultOpen={fileFirst}
-          title={bigTitle(text.card.staffFile)}
-          summary={text.card.staffFileHint}
-        >
-          <InstructorFilePanel api={files} person={person} onChanged={changed} />
-        </Disclosure>
-      ) : null}
-
-      {instructor || staff ? (
-        <Disclosure lazy title={bigTitle(text.teach.title)} summary={text.teach.hint}>
-          <PersonTeaches api={courses} person={person} staff={staff} onChanged={changed} />
-        </Disclosure>
-      ) : null}
-
-      <Disclosure
-        lazy
-        defaultOpen={!instructor}
-        title={bigTitle(text.card.access)}
-        summary={text.card.accessHint}
-      >
-        <StudentAccess
-          api={courses}
-          student={{ userId: person.userId, alias: name }}
-          onChanged={changed}
-          {...(sanctionable && sanctionState?.purchaseRevokeEnabled
-            ? {
-                sanctionRevoke: (grantId: string, reason: string) =>
-                  api.revokePurchasedAccess(grantId, reason),
-              }
-            : {})}
+    </div>,
+  );
+  if (instructor || staff) {
+    add(
+      'teach',
+      text.teach.title,
+      <div className={SURFACE}>
+        <PersonTeaches api={courses} person={person} staff={staff} onChanged={changed} />
+      </div>,
+    );
+  }
+  if (staff) add('profile', text.card.staffFile, file);
+  add(
+    'purchases',
+    text.card.tabs.purchases,
+    <div className={SURFACE}>
+      <PersonPurchases api={orders} person={person} />
+    </div>,
+  );
+  add(
+    'log',
+    text.card.tabs.log,
+    <div className={SURFACE}>
+      <PersonLog api={api} userId={person.userId} refreshKey={logKey} />
+    </div>,
+  );
+  add(
+    'account',
+    text.card.tabs.account,
+    // Una sola caja con sus tres partes separadas por una línea
+    <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+      <section aria-labelledby="persona-dispositivo" className="pb-2">
+        <h4 id="persona-dispositivo" className="px-4 pt-4 pb-1 text-lg font-semibold text-fg">
+          {text.device.title}
+        </h4>
+        <PersonDevices
+          api={directory}
+          person={person}
+          canResetMfa={callerRole === 'owner' && !isSelf}
+          onChanged={() => {
+            setLogKey((value) => value + 1);
+          }}
         />
-      </Disclosure>
-
-      {instructor ? (
-        <>
-          <Disclosure lazy title={bigTitle(text.device.title)} bodyClassName="p-0">
-            {devices}
-          </Disclosure>
-          <Disclosure lazy title={bigTitle(text.log.title)}>
-            <PersonLog api={api} userId={person.userId} refreshKey={logKey} />
-          </Disclosure>
-        </>
-      ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <section
-            aria-labelledby="persona-dispositivo"
-            className="rounded-lg border border-line bg-surface"
-          >
-            <h4
-              id="persona-dispositivo"
-              className="border-b border-line px-3 py-2.5 text-xl font-semibold text-fg"
-            >
-              {text.device.title}
-            </h4>
-            {devices}
-          </section>
-          <Disclosure defaultOpen title={bigTitle(text.log.title)}>
-            <PersonLog api={api} userId={person.userId} refreshKey={logKey} />
-          </Disclosure>
-        </div>
-      )}
-
+      </section>
       <PersonSanction
         api={api}
         person={person}
@@ -229,13 +187,90 @@ export function PersonCard({
           changed();
         }}
       />
-
       <PersonDelete
         api={api}
         person={person}
         callerRole={callerRole}
         isSelf={isSelf}
         onDeleted={onDeleted}
+      />
+    </div>,
+  );
+
+  return (
+    <section
+      aria-labelledby="persona-titulo"
+      className="grid items-start gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
+    >
+      <div className="flex min-w-0 flex-col gap-3 xl:gap-5">
+        {/* A la altura de las pestañas y con su texto en la orilla de la caja */}
+        <Button
+          variant="ghost"
+          className="-ml-5 self-start"
+          aria-label={text.card.closeLabel(name)}
+          onClick={onClose}
+        >
+          <ArrowLeft aria-hidden className="size-4" />
+          {text.card.close}
+        </Button>
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={name} className={`size-12 shrink-0 ${roleLook(person.role).tone}`} />
+            <div className="min-w-0">
+              <h3
+                id="persona-titulo"
+                ref={heading}
+                tabIndex={-1}
+                className="scroll-mt-24 text-lg font-bold break-words text-fg outline-none"
+              >
+                {name}
+              </h3>
+              <p className="text-sm break-all text-fg-muted">
+                {person.email ?? text.table.noEmail}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1 text-sm text-fg-muted">
+            <p>
+              {text.card.since(longDay(person.createdAt))}
+              {isSelf ? `. ${text.card.you}` : ''}
+            </p>
+            <p>{person.university ?? text.table.noData}</p>
+            {signInInfo ? (
+              <p>
+                {signInInfo.hasPassword ? signInText.hasPassword : signInText.noPassword}{' '}
+                {signInInfo.lastSignInAt
+                  ? signInText.lastIn(showDate(signInInfo.lastSignInAt))
+                  : signInText.neverIn}
+              </p>
+            ) : null}
+            {suspended ? <p className="font-bold text-danger">{text.sanction.badge}</p> : null}
+          </div>
+          <RoleControls
+            api={api}
+            person={person}
+            callerRole={callerRole}
+            isSelf={isSelf}
+            onChanged={(updated, note) => {
+              changed();
+              onPersonChanged?.(updated, note);
+            }}
+          />
+          {/* Reenviar el enlace para crear o cambiar la contraseña. Solo lo ve un administrador */}
+          <PersonPasswordLink
+            person={person}
+            callerRole={callerRole}
+            hasPassword={signInInfo ? signInInfo.hasPassword : null}
+            {...(sendPasswordLink ? { send: sendPasswordLink } : {})}
+          />
+        </div>
+      </div>
+      <Tabs
+        label={text.card.tabs.label(name)}
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+        keepVisited
       />
     </section>
   );

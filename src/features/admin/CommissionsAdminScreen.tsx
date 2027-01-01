@@ -1,8 +1,9 @@
-// Promotores y comisiones, un panel de Administración (lámina 8 de Ricardo). Los promotores con sus dos comisiones y su saldo,
-// los pagos de cada mes y, plegados, de dónde llegó cada alumno, el libro renglón por renglón y las compras sin comisión. El corte de cada mes lo arma solo
-// el servidor el día 1, y al abrir este panel se pone al corriente por si hiciera falta. Nunca se guardan cuentas bancarias,
-// solo la referencia del pago
-import { useRef, useState } from 'react';
+// Lo de los promotores en Pagos. Su saldo y su pago, los cortes de cada mes y, cada cosa en su cajón, de dónde llegó cada
+// alumno, los créditos, el libro renglón por renglón y las compras sin comisión. El corte de cada mes lo arma solo el
+// servidor el día 1, y al abrir esto se pone al corriente por si hiciera falta. Nunca se guardan cuentas bancarias, solo la
+// referencia del pago
+import { BookOpenText, CircleSlash, Coins, Waypoints, type LucideIcon } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { listPromoters } from '@/data/attribution/attribution';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
@@ -12,11 +13,12 @@ import { peopleApi } from '@/data/admin/people/api';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { boardsText } from '@/i18n/lanes/boards';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
 import { ResultTable } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
 import { AttributionList } from './AttributionList';
 import { monthLabel } from './commissionMonths';
@@ -28,11 +30,15 @@ import { PromotersTable } from './commissions/PromotersTable';
 import { showDate } from './courseAdminDates';
 import { ActionNote, FailureNotice, Pager } from './CourseAdminShared';
 import { text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import { AccessList, AccessRow } from './payments/AccessList';
+import { PaymentsSection } from './payments/PaymentsSection';
 import { useAdminQuery } from './useAdminQuery';
 
 const copy = text.commissions;
 const attribution = referralsLaneText.admin;
 const ledger = adminSettingsText.ledger;
+const heading = boardsText.admin.panels.commissions;
+const money = { align: 'right', className: 'align-middle whitespace-nowrap tabular-nums' } as const;
 
 const STATUS_VARIANT = {
   draft: 'warning',
@@ -81,48 +87,46 @@ export function CommissionsAdminScreen({
   const selectedCut = months.find((cut) => cut.id === selected?.cutId) ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <ActionNote note={note} />
-      {balances.state.status === 'loading' ? <LoadingState /> : null}
-      {balances.state.status === 'failed' ? (
-        <FailureNotice failure={balances.state.failure} onRetry={balances.reload} />
-      ) : null}
-      {balances.state.status === 'ready' && rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.balancesEmpty}</p>
-      ) : null}
-      {rows.length > 0 ? (
-        <PromotersTable
-          rows={rows}
-          students={students}
-          callerId={callerId}
-          pay={api.payBalance}
-          saveRates={people.savePromoter}
-          onOpenCut={(row) => {
-            const [latest] = months;
-            if (latest) {
-              setNote(null);
-              setSelected({ cutId: latest.id, promoterId: row.promoterId });
-            } else {
-              setNote({ kind: 'ok', text: copy.noCutYet });
-            }
-          }}
-          onDone={(message) => {
-            setNote({ kind: 'ok', text: message });
-            balances.refresh();
-            cuts.refresh();
-            recount();
-          }}
-          onProblem={(message) => {
-            setNote({ kind: 'error', text: message });
-          }}
-        />
-      ) : null}
-      {rows.length > 0 ? <p className="text-sm text-fg-muted">{copy.balanceNote}</p> : null}
+    <div className="flex flex-col gap-7">
+      <PaymentsSection besideSwitch title={heading.title} hint={heading.hint}>
+        <ActionNote note={note} />
+        {balances.state.status === 'loading' ? <LoadingState /> : null}
+        {balances.state.status === 'failed' ? (
+          <FailureNotice failure={balances.state.failure} onRetry={balances.reload} />
+        ) : null}
+        {balances.state.status === 'ready' && rows.length === 0 ? (
+          <p className="text-sm text-fg-muted">{copy.balancesEmpty}</p>
+        ) : null}
+        {rows.length > 0 ? (
+          <PromotersTable
+            rows={rows}
+            students={students}
+            callerId={callerId}
+            pay={api.payBalance}
+            saveRates={people.savePromoter}
+            onOpenCut={(row) => {
+              const [latest] = months;
+              if (latest) {
+                setNote(null);
+                setSelected({ cutId: latest.id, promoterId: row.promoterId });
+              } else {
+                setNote({ kind: 'ok', text: copy.noCutYet });
+              }
+            }}
+            onDone={(message) => {
+              setNote({ kind: 'ok', text: message });
+              balances.refresh();
+              cuts.refresh();
+              recount();
+            }}
+          />
+        ) : null}
+        {rows.length > 0 ? (
+          <p className="m-0 max-w-prose text-sm text-fg-muted">{copy.balanceNote}</p>
+        ) : null}
+      </PaymentsSection>
 
-      <section aria-labelledby="pagos-de-cada-mes" className="flex flex-col gap-3">
-        <h3 id="pagos-de-cada-mes" className="text-base font-bold">
-          {copy.cutsTitle}
-        </h3>
+      <PaymentsSection title={copy.cutsTitle} hint={copy.cutsHint}>
         {cuts.state.status === 'loading' ? <LoadingState /> : null}
         {cuts.state.status === 'failed' ? (
           <FailureNotice failure={cuts.state.failure} onRetry={cuts.reload} />
@@ -132,6 +136,7 @@ export function CommissionsAdminScreen({
         ) : null}
         {months.length > 0 ? (
           <ResultTable
+            flat
             caption={copy.cutsTitle}
             rows={months}
             rowKey={(cut) => cut.id}
@@ -140,26 +145,45 @@ export function CommissionsAdminScreen({
                 id: 'month',
                 header: copy.colMonth,
                 title: true,
+                className: 'align-middle',
                 cell: (cut) => monthLabel(cut.month),
               },
               {
                 id: 'status',
                 header: copy.colStatus,
+                className: 'align-middle',
                 cell: (cut) => (
                   <Badge variant={STATUS_VARIANT[cut.status]}>{copy.cutStatuses[cut.status]}</Badge>
                 ),
               },
-              { id: 'promoters', header: copy.colPromoters, cell: (cut) => cut.promoters },
-              { id: 'total', header: copy.colTotal, cell: (cut) => formatMxn(cut.payableMxn) },
-              { id: 'paidTotal', header: copy.colPaidTotal, cell: (cut) => formatMxn(cut.paidMxn) },
+              {
+                id: 'promoters',
+                header: copy.colPromoters,
+                ...money,
+                cell: (cut) => cut.promoters,
+              },
+              {
+                id: 'total',
+                header: copy.colTotal,
+                ...money,
+                cell: (cut) => formatMxn(cut.payableMxn),
+              },
+              {
+                id: 'paidTotal',
+                header: copy.colPaidTotal,
+                ...money,
+                cell: (cut) => formatMxn(cut.paidMxn),
+              },
               {
                 id: 'actions',
                 header: copy.colActions,
                 actions: true,
+                className: 'align-middle',
                 cell: (cut) => (
                   <Button
-                    variant="secondary"
+                    variant="tint"
                     size="sm"
+                    className="min-h-touch sm:min-h-9"
                     aria-label={copy.openFor(monthLabel(cut.month))}
                     onClick={() => {
                       setNote(null);
@@ -173,7 +197,7 @@ export function CommissionsAdminScreen({
             ]}
           />
         ) : null}
-      </section>
+      </PaymentsSection>
 
       {selectedCut ? (
         <CutDetail
@@ -181,54 +205,114 @@ export function CommissionsAdminScreen({
           cut={selectedCut}
           balances={rows}
           promoterId={selected?.promoterId ?? null}
+          onClose={() => {
+            setSelected(null);
+          }}
         />
       ) : null}
 
-      <Disclosure lazy title={attribution.attributionTitle} summary={copy.attributionHint}>
-        <AttributionList
-          promoters={promoters.state.status === 'ready' ? promoters.state.value : []}
-        />
-      </Disclosure>
-      <Disclosure lazy title={copy.credits.title} summary={copy.credits.hint}>
-        <CreditBalances api={api} />
-      </Disclosure>
-      <Disclosure lazy title={ledger.title} summary={ledger.hint}>
-        <CommissionLedger api={api} />
-      </Disclosure>
-      <Disclosure title={copy.skippedTitle} summary={copy.skippedHint}>
-        {skipped.state.status === 'loading' ? <LoadingState /> : null}
-        {skipped.state.status === 'failed' ? (
-          <FailureNotice failure={skipped.state.failure} onRetry={skipped.reload} />
-        ) : null}
-        {skipped.state.status === 'ready' && skipped.state.value.rows.length === 0 ? (
-          <p className="text-sm text-fg-muted">{copy.skippedEmpty}</p>
-        ) : null}
-        {skipped.state.status === 'ready' && skipped.state.value.rows.length > 0 ? (
-          <>
-            <ul aria-label={copy.skippedTitle} className="flex flex-col gap-2">
-              {skipped.state.value.rows.map((row) => (
-                <li
-                  key={row.orderId}
-                  className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
-                >
-                  <span className="font-semibold">
-                    {copy.skippedReasons[row.reason] ?? row.reason}
-                  </span>
-                  <span className="text-fg-muted">
-                    {showDate(row.createdAt)}. {nameOf(row)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Pager
-              page={skipPage}
-              total={skipped.state.value.total}
-              pageSize={COMMISSIONS_PAGE_SIZE}
-              onPage={setSkipPage}
-            />
-          </>
-        ) : null}
-      </Disclosure>
+      <AccessList label={text.payments.promotersMore}>
+        <AccessDrawer
+          icon={Waypoints}
+          title={attribution.attributionTitle}
+          hint={copy.attributionHint}
+          size="wide"
+        >
+          <AttributionList
+            promoters={promoters.state.status === 'ready' ? promoters.state.value : []}
+          />
+        </AccessDrawer>
+        <AccessDrawer icon={Coins} title={copy.credits.title} hint={copy.credits.hint}>
+          <CreditBalances api={api} />
+        </AccessDrawer>
+        <AccessDrawer icon={BookOpenText} title={ledger.title} hint={ledger.hint}>
+          <CommissionLedger api={api} />
+        </AccessDrawer>
+        <AccessDrawer
+          icon={CircleSlash}
+          title={copy.skippedTitle}
+          hint={copy.skippedHint}
+          note={skipped.state.status === 'ready' ? copy.purchases(skipped.state.value.total) : null}
+        >
+          {skipped.state.status === 'loading' ? <LoadingState /> : null}
+          {skipped.state.status === 'failed' ? (
+            <FailureNotice failure={skipped.state.failure} onRetry={skipped.reload} />
+          ) : null}
+          {skipped.state.status === 'ready' && skipped.state.value.rows.length === 0 ? (
+            <p className="text-sm text-fg-muted">{copy.skippedEmpty}</p>
+          ) : null}
+          {skipped.state.status === 'ready' && skipped.state.value.rows.length > 0 ? (
+            <>
+              <ul aria-label={copy.skippedTitle} className="flex flex-col gap-2">
+                {skipped.state.value.rows.map((row) => (
+                  <li
+                    key={row.orderId}
+                    className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
+                  >
+                    <span className="font-semibold">
+                      {copy.skippedReasons[row.reason] ?? row.reason}
+                    </span>
+                    <span className="text-fg-muted">
+                      {showDate(row.createdAt)}. {nameOf(row)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Pager
+                page={skipPage}
+                total={skipped.state.value.total}
+                pageSize={COMMISSIONS_PAGE_SIZE}
+                onPage={setSkipPage}
+              />
+            </>
+          ) : null}
+        </AccessDrawer>
+      </AccessList>
     </div>
+  );
+}
+
+/** Un renglón de acceso con su cajón. Lo de adentro se arma hasta que se abre, así no se lee lo que nadie ha pedido */
+function AccessDrawer({
+  icon,
+  title,
+  hint,
+  note,
+  size = 'normal',
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  hint: string;
+  /** Cómo va. Sin el dato, el renglón lleva la pista */
+  note?: string | null;
+  size?: 'normal' | 'wide';
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <AccessRow
+        icon={icon}
+        title={title}
+        note={note ?? hint}
+        onOpen={() => {
+          setOpen(true);
+        }}
+      />
+      <SideDrawer
+        open={open}
+        onClose={() => {
+          setOpen(false);
+        }}
+        title={title}
+        hint={hint}
+        icon={icon}
+        size={size}
+        closeLabel={text.payments.close}
+      >
+        <div className="flex flex-col gap-3">{children}</div>
+      </SideDrawer>
+    </>
   );
 }

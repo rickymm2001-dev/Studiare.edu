@@ -42,6 +42,7 @@ export function StatCell({
   value,
   caption,
   phoneIcon = true,
+  highlight = false,
   children,
 }: {
   icon: ReactNode;
@@ -53,11 +54,23 @@ export function StatCell({
   caption?: ReactNode;
   /** false oculta el ícono en el teléfono, cuando las celdas son muchas y angostas */
   phoneIcon?: boolean;
+  /** La cifra que más importa, en pastel. El StatPanel va con overflow-hidden para que siga sus esquinas */
+  highlight?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex h-full min-w-0 flex-col gap-1 px-3 py-3 sm:px-4 sm:py-3">
-      <span className="flex items-center gap-1.5 text-xs leading-tight font-medium text-fg-muted">
+    <div
+      className={cn(
+        'flex h-full min-w-0 flex-col gap-1 px-3 py-3 sm:px-4 sm:py-3',
+        highlight && 'bg-primary-soft text-heading',
+      )}
+    >
+      <span
+        className={cn(
+          'flex items-center gap-1.5 text-xs leading-tight font-medium',
+          !highlight && 'text-fg-muted',
+        )}
+      >
         <span
           aria-hidden
           className={cn('shrink-0 [&_svg]:size-3.5', !phoneIcon && 'hidden sm:inline')}

@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDataApi, type DataApi } from '@/data/context';
@@ -50,10 +51,12 @@ function api(): DataApi {
 /** Un alumno con la sesión abierta y un mazo propio */
 async function start(options: { cloud: boolean; sync?: 'ok' | 'offline' }) {
   render(
-    <DataProvider kind="real">
-      <Page />
-      <SignOutLauncher />
-    </DataProvider>,
+    <MemoryRouter>
+      <DataProvider kind="real">
+        <Page />
+        <SignOutLauncher signedOut={false} />
+      </DataProvider>
+    </MemoryRouter>,
   );
   await waitFor(() => {
     expect(captured.api).toBeDefined();
@@ -99,7 +102,7 @@ const press = (name: string) => userEvent.setup().click(screen.getByRole('button
 
 beforeEach(() => {
   localStorage.clear();
-  useSignOutPhase.setState({ phase: 'idle' });
+  useSignOutPhase.setState({ phase: 'idle', left: false });
 });
 
 afterEach(async () => {

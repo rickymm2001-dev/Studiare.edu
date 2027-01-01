@@ -2,12 +2,13 @@
 // Las fallas de un cuestionario se vuelven tarjetas de su clase también cuando se contesta desde Mis calificaciones
 // o con un enlace directo, donde el contexto de la clase no viene en el estado de la ruta. Aquí se mira qué contexto
 // le llega al componente de las tarjetas, que tiene sus propias pruebas en QuizMistakeCards.test.tsx
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OpenedQuiz, QuizGrades, QuizOverview, QuizResult } from '@/data/catalog/quizzes';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
 import type { LoadCatalog } from '@/features/store/loaders';
+import { assessmentText } from '@/i18n/lanes/assessment';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { CATALOG, IDS } from '../store/testFixtures';
 import { lessonContextState } from './lessonContext';
@@ -135,7 +136,14 @@ function renderAt(
 async function failAndReadContext(): Promise<LessonContext | null> {
   fireEvent.click(await screen.findByRole('button', { name: text.intro.start }));
   fireEvent.click(await screen.findByRole('radio', { name: /Opción uno/ }));
-  fireEvent.click(screen.getByRole('button', { name: text.submit }));
+  // Es la única pregunta, así que al pie está Terminar intento. Luego el resumen y la confirmación
+  fireEvent.click(screen.getByRole('button', { name: assessmentText.navigation.finish }));
+  fireEvent.click(screen.getByRole('button', { name: assessmentText.summary.submit }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: assessmentText.summary.submit,
+    }),
+  );
   await screen.findByRole('heading', { name: text.resultTitle });
   const cards = screen.queryByTestId('tarjetas-de-fallas');
   return cards ? (JSON.parse(cards.textContent) as LessonContext) : null;

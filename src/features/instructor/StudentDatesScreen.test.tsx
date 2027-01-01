@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { StudentDateRow } from '@/data/instructor/instructorApi';
+import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { StudentDatesScreen } from './StudentDatesScreen';
 
 const copy = studentDatesText.instructor;
@@ -28,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('Fechas de mis alumnos', () => {
@@ -37,14 +40,42 @@ describe('Fechas de mis alumnos', () => {
       <StudentDatesScreen api={apiWith([row(), row({ name: 'Beto', note: '<b>Temas</b>' })])} />,
     );
     const list = await screen.findByRole('list', { name: copy.upcomingLabel });
-    expect(within(list).getByText('3 de febrero, parcial de Bioquímica')).toBeVisible();
+    // A la vista, el examen. La fecha larga la oye el lector de pantalla y la ve quien mira la hoja
+    const title = within(list).getByText('parcial de Bioquímica');
+    expect(title.parentElement).toHaveTextContent('3 de febrero, parcial de Bioquímica');
+    expect(within(list).getByText('3 de febrero,')).toHaveClass('sr-only');
     expect(within(list).getByText(copy.students(2))).toBeVisible();
     expect(within(list).getByText('Ana')).not.toBeVisible();
-    await user.click(within(list).getByText('3 de febrero, parcial de Bioquímica'));
+    await user.click(title);
     expect(within(list).getByText('Ana')).toBeVisible();
     expect(within(list).getByText('Beto')).toBeVisible();
     expect(within(list).getByText('<b>Temas</b>')).toBeVisible();
     expect(container.querySelector('b')).toBeNull();
+  });
+
+  it('en una pantalla ancha los alumnos del examen elegido van a un lado, y empieza en el más cercano', async () => {
+    stubViewport('wide');
+    const user = userEvent.setup();
+    render(
+      <StudentDatesScreen
+        api={apiWith([row(), row({ name: 'Beto', day: '2027-02-10', note: 'Temas 1 a 4' })])}
+      />,
+    );
+    const list = await screen.findByRole('list', { name: copy.upcomingLabel });
+    const [first, second] = within(list).getAllByRole('button');
+    const detail = (day: string) =>
+      within(
+        screen.getByRole('region', { name: chosenDateLabel(`${day}, parcial de Bioquímica`) }),
+      );
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    expect(detail('3 de febrero').getByText('Ana')).toBeVisible();
+    expect(screen.queryByText('Beto')).toBeNull();
+    await user.click(second as HTMLElement);
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+    expect(first).toHaveAttribute('aria-pressed', 'false');
+    expect(detail('10 de febrero').getByText('Beto')).toBeVisible();
+    expect(detail('10 de febrero').getByText('Temas 1 a 4')).toBeVisible();
+    expect(screen.queryByText('Ana')).toBeNull();
   });
 
   it('lo que ya pasó queda aparte', async () => {

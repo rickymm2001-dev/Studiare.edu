@@ -81,13 +81,9 @@ describe('PendingSlip', () => {
     expect(screen.queryByText(new RegExp(text.noSlip))).toBeNull();
   });
 
-  it('sin enlace dice dónde están los datos y lleva a Mis compras, sin botón de ficha', async () => {
+  it('sin enlace dice dónde están los datos, sin botón de ficha', async () => {
     mount(() => Promise.resolve(found([slip({ orderId: OTHER })])), []);
     expect(await screen.findByText(new RegExp(text.noSlip))).toBeVisible();
-    expect(screen.getByRole('link', { name: text.noSlipLink })).toHaveAttribute(
-      'href',
-      '/cuenta/compras',
-    );
     expect(screen.queryByRole('link', { name: new RegExp(text.openSlip.oxxo) })).toBeNull();
   });
 

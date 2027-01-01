@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { FsrsCardState } from '@/data/schemas/common';
 import { scheduleReview, type QueueCard, type SchedulerConfig } from '@/engines/fsrs';
-import { futureLoad } from './futureLoad';
+import { futureLoad, studentLoad } from './futureLoad';
 
 const NOW = new Date('2026-10-06T15:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -39,6 +39,43 @@ const fresh = (count: number): QueueCard[] =>
 
 const load = (cards: QueueCard[], horizon: 30 | 60 = 30) =>
   futureLoad({ now: NOW, config, cards, reviewedToday: nothingDone, horizon });
+
+describe('la carga de pregrado, con el mismo hoy que Repasar', () => {
+  const input = (cards: QueueCard[], noteIds: string[] = []) => ({
+    now: NOW,
+    config,
+    cards,
+    reviewedToday: { newCount: 0, reviewCount: noteIds.length, noteIds },
+    horizon: 30 as const,
+  });
+
+  it('una estudiada hoy que vence hoy mismo no cuenta en hoy, cuenta en mañana', () => {
+    const cards = [seen(1, -1), seen(2, 0.01)];
+    const pending = studentLoad(input(cards));
+    expect(pending.days[0]?.reviews).toBe(2);
+    const studied = studentLoad(input(cards, ['n2']));
+    expect(studied.days[0]?.reviews).toBe(1);
+    expect(studied.days[1]?.reviews).toBe(1);
+  });
+
+  it('hoy no junta dos tarjetas de la misma nota, igual que Repasar', () => {
+    const [first, second] = [seen(1, -1), { ...seen(2, -1), noteId: 'n1' }];
+    expect(studentLoad(input([first, second])).days[0]?.reviews).toBe(1);
+  });
+
+  it('el total, las semanas y el día más cargado salen de los mismos días que se ven', () => {
+    const result = studentLoad(input([seen(1, -1), seen(2, 3), ...fresh(7)], ['n9']));
+    const sum = (key: 'reviews' | 'newCards') =>
+      result.days.reduce((total, day) => total + day[key], 0);
+    expect(result.totalReviews).toBe(sum('reviews'));
+    expect(result.totalNew).toBe(sum('newCards'));
+    expect(result.weeks.reduce((total, week) => total + week.reviews, 0)).toBe(sum('reviews'));
+    expect((result.peak?.reviews ?? 0) + (result.peak?.newCards ?? 0)).toBe(
+      Math.max(...result.days.map((day) => day.reviews + day.newCards)),
+    );
+    expect(result.cardCount).toBe(9);
+  });
+});
 
 describe('carga futura en Progreso (7.1)', () => {
   it('sin tarjetas no hay nada que proyectar', () => {

@@ -5,6 +5,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../cn';
+import { useReturnFocus } from '../hooks/use-return-focus';
 
 export function SideDrawer({
   open,
@@ -12,9 +13,12 @@ export function SideDrawer({
   title,
   hint,
   icon: Icon,
+  mark,
   closeLabel,
   footer,
   side = 'right',
+  size = 'normal',
+  tone = 'surface',
   onCloseAutoFocus,
   children,
 }: {
@@ -24,14 +28,21 @@ export function SideDrawer({
   /** Una línea bajo el título */
   hint?: string | null;
   icon: LucideIcon;
+  /** En lugar del ícono, como las iniciales de una persona */
+  mark?: ReactNode;
   closeLabel: string;
   footer?: ReactNode;
   /** De qué lado entra */
   side?: 'left' | 'right';
+  /** El ancho del que entra por la derecha. wide es para una lista con varias columnas */
+  size?: 'normal' | 'wide';
+  /** El fondo del contenido, de orilla a orilla. menu es el azul del menú de los paneles */
+  tone?: 'surface' | 'menu';
   /** Para mandar el foco a otra parte al cerrar */
   onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
+  const returnFocus = useReturnFocus();
   return (
     <Dialog.Root
       open={open}
@@ -40,24 +51,33 @@ export function SideDrawer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Overlay className="animate-veil fixed inset-0 z-40 bg-black/50" />
         <Dialog.Content
           {...(hint ? {} : { 'aria-describedby': undefined })}
-          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
+          onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+          onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) onCloseAutoFocus(event);
+            else returnFocus.onCloseAutoFocus(event);
+          }}
           className={cn(
             'fixed inset-y-0 z-50 flex flex-col border-line bg-surface shadow-raised outline-none',
             side === 'right'
-              ? 'animate-drawer right-0 w-full max-w-xl border-l sm:rounded-l-[1.3rem]'
+              ? cn(
+                  'animate-drawer right-0 w-full border-l sm:rounded-l-[1.3rem]',
+                  size === 'wide' ? 'max-w-3xl' : 'max-w-xl',
+                )
               : 'animate-drawer-left left-0 w-[calc(100%-3rem)] max-w-xs rounded-r-[1.3rem] border-r',
           )}
         >
           <div className="flex items-center gap-4 border-b border-line px-5 py-4">
-            <span
-              aria-hidden
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-fg"
-            >
-              <Icon strokeWidth={2} className="size-5" />
-            </span>
+            {mark ?? (
+              <span
+                aria-hidden
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-heading"
+              >
+                <Icon strokeWidth={2} className="size-5" />
+              </span>
+            )}
             <div className="flex min-w-0 flex-1 flex-col">
               <Dialog.Title className="m-0 text-xl font-extrabold tracking-tight text-heading">
                 {title}
@@ -73,7 +93,14 @@ export function SideDrawer({
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+          <div
+            className={cn(
+              'flex-1 overflow-y-auto py-5 text-base',
+              tone === 'menu' ? 'rounded-br-[1.3rem] bg-menu px-3 text-menu-fg' : 'px-5',
+            )}
+          >
+            {children}
+          </div>
           {footer ? (
             <div className="border-t border-line px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
               {footer}

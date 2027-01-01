@@ -134,11 +134,11 @@ export function SupportPerks({
           <li
             data-tier="group"
             className={cn(
-              'relative flex flex-col gap-1.5 rounded-[0.875rem] border-2 border-primary bg-surface p-4',
-              tier === 'group' && 'shadow-[inset_0_3px_0_var(--color-primary)]',
+              'relative flex flex-col gap-1.5 rounded-[0.875rem] border-2 border-indicator p-4',
+              tier === 'group' ? 'bg-primary-soft' : 'bg-surface',
             )}
           >
-            <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-primary bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-fg">
+            <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1 rounded-full border border-indicator bg-surface px-2.5 py-0.5 text-xs font-bold text-heading">
               <Sparkles aria-hidden className="size-3" />
               {text.tiers.group.ribbon}
             </span>

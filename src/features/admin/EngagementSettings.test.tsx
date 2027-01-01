@@ -147,7 +147,6 @@ const open = (title: string) => {
   const summary = screen.getByText(title).closest('summary') as HTMLElement;
   return userEvent.click(summary);
 };
-const openKinds = () => open(text.delivery.byKind);
 /** El botón del error de prueba, que está guardado en Pruebas técnicas */
 const alertButton = async () => {
   await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
@@ -162,23 +161,33 @@ describe('Correos y alertas, sin la nube', () => {
     render(<EngagementSettings />);
     expect(screen.getByRole('heading', { name: text.title })).toBeVisible();
     expect(screen.getByText(text.needsCloud)).toBeVisible();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: text.alerts.button })).not.toBeInTheDocument();
   });
 });
 
 describe('Correos y alertas, envío de correos', () => {
   it('cada tipo dice qué pasa con él en pausa, y el que no pasa por la cola no se ofrece', async () => {
-    fakeCloud();
+    fakeCloud({
+      settings: {
+        email_delivery: {
+          enabled: true,
+          paused: ['course_purchase', 'invoice_requested', 'tipo_nuevo'],
+        },
+      },
+    });
     render(<EngagementSettings />);
-    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
-    await openKinds();
+    await screen.findByRole('switch', { name: text.delivery.switchLabel });
     expect(
       within(row(text.kinds.course_purchase as string)).getByText(text.pauseEffect.lost),
     ).toBeVisible();
     expect(
       within(row(text.kinds.invoice_requested as string)).getByText(text.pauseEffect.waits),
     ).toBeVisible();
+    // El que no está en pausa no lo repite
+    const sending = within(row(text.kinds.daily_review_reminder as string));
+    for (const effect of Object.values(text.pauseEffect))
+      expect(sending.queryByText(effect)).toBeNull();
     // Uno que la app no conoce sale con su nombre técnico y sin decir nada que no se sabe
     const unknown = within(row('tipo_nuevo'));
     for (const effect of Object.values(text.pauseEffect))
@@ -189,22 +198,33 @@ describe('Correos y alertas, envío de correos', () => {
 
   it('muestra el interruptor apagado de fábrica y los conteos por tipo y estado', async () => {
     const state = fakeCloud({
-      overview: { daily_review_reminder: { queued: 3, sent: 40, skipped: 5, failed: 2 } },
+      overview: {
+        daily_review_reminder: { queued: 3, sent: 40, skipped: 5, failed: 2 },
+        course_purchase: { queued: 0, sent: 1, skipped: 0, failed: 0 },
+        // Del ENARM, que no cuenta en los totales
+        trial_ending: { queued: 9, sent: 9, skipped: 9, failed: 9 },
+      },
     });
     render(<EngagementSettings />);
     expect(
-      await screen.findByRole('checkbox', { name: text.delivery.switchLabel }),
+      await screen.findByRole('switch', { name: text.delivery.switchLabel }),
     ).not.toBeChecked();
-    // Lo que se usa poco está guardado, con lo que salió y lo que falló a la vista
-    expect(screen.getByText(text.delivery.byKindSummary(40, 2, 7))).toBeVisible();
-    expect(screen.getByText(text.counts.caption(7))).not.toBeVisible();
-    await openKinds();
+    // Los totales de todos los tipos juntos, y lo de cada uno en su renglón sin los ceros
     expect(screen.getByText(text.counts.caption(7))).toBeVisible();
-    const reminder = within(row(text.kinds.daily_review_reminder as string));
-    expect(reminder.getByText(text.counts.queued).nextSibling).toHaveTextContent('3');
-    expect(reminder.getByText(text.counts.sent).nextSibling).toHaveTextContent('40');
-    expect(reminder.getByText(text.counts.skipped).nextSibling).toHaveTextContent('5');
-    expect(reminder.getByText(text.counts.failed).nextSibling).toHaveTextContent('2');
+    for (const [status, total] of [
+      ['queued', '3'],
+      ['sent', '41'],
+      ['skipped', '5'],
+      ['failed', '2'],
+    ] as const) {
+      expect(screen.getByText(text.counts[status]).nextSibling).toHaveTextContent(total);
+    }
+    expect(
+      within(row(text.kinds.daily_review_reminder as string)).getByText(
+        '40 mandados, 3 en cola, 5 saltados, 2 fallidos',
+      ),
+    ).toBeVisible();
+    expect(within(row(text.kinds.course_purchase as string)).getByText('1 mandado')).toBeVisible();
     // Todos los tipos, también los que están en cero, y ninguno con un destinatario
     for (const kind of COURSE_KINDS) {
       expect(screen.getByText(text.kinds[kind] as string)).toBeVisible();
@@ -222,13 +242,13 @@ describe('Correos y alertas, envío de correos', () => {
     const state = fakeCloud();
     const typing = userEvent.setup();
     render(<EngagementSettings />);
-    await typing.click(await screen.findByRole('checkbox', { name: text.delivery.switchLabel }));
+    await typing.click(await screen.findByRole('switch', { name: text.delivery.switchLabel }));
     expect(await screen.findByText(text.saved)).toBeVisible();
     expect(state.upserts).toEqual([
       { key: 'email_delivery', value: { enabled: true, paused: [] } },
     ]);
     await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: text.delivery.switchLabel })).toBeChecked(),
+      expect(screen.getByRole('switch', { name: text.delivery.switchLabel })).toBeChecked(),
     );
     expect(state.rpc.length).toBeGreaterThanOrEqual(2);
   });
@@ -239,29 +259,17 @@ describe('Correos y alertas, envío de correos', () => {
     });
     const typing = userEvent.setup();
     render(<EngagementSettings />);
-    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
-    await openKinds();
-    expect(
-      within(row(text.kinds.invoice_requested as string)).getByText(text.delivery.paused),
-    ).toBeVisible();
-    expect(
-      within(row(text.kinds.daily_review_reminder as string)).queryByText(text.delivery.paused),
-    ).not.toBeInTheDocument();
-    await typing.click(
-      screen.getByRole('button', {
-        name: text.pauseLabel(text.kinds.daily_review_reminder as string),
-      }),
-    );
+    await screen.findByRole('switch', { name: text.delivery.switchLabel });
+    const kind = (name: string) => screen.getByRole('switch', { name: text.kinds[name] as string });
+    expect(kind('invoice_requested')).not.toBeChecked();
+    expect(kind('daily_review_reminder')).toBeChecked();
+    await typing.click(kind('daily_review_reminder'));
     await screen.findByText(text.saved);
     expect(state.upserts.at(-1)).toEqual({
       key: 'email_delivery',
       value: { enabled: true, paused: ['invoice_requested', 'daily_review_reminder'] },
     });
-    await typing.click(
-      await screen.findByRole('button', {
-        name: text.resumeLabel(text.kinds.invoice_requested as string),
-      }),
-    );
+    await typing.click(kind('invoice_requested'));
     await waitFor(() => {
       expect(state.upserts.at(-1)).toEqual({
         key: 'email_delivery',
@@ -282,29 +290,49 @@ describe('Correos y alertas, envío de correos', () => {
     expect(state.upserts).toEqual([{ key: 'analytics', value: { enabled: true } }]);
   });
 
+  it('en el ENARM las pausas siguen guardadas, con su botón y sus conteos', async () => {
+    audience.pregrado = false;
+    const state = fakeCloud({
+      overview: { trial_ending: { queued: 1, sent: 2, skipped: 0, failed: 0 } },
+    });
+    const typing = userEvent.setup();
+    render(<EngagementSettings />);
+    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    expect(screen.getByText(text.counts.caption(7))).not.toBeVisible();
+    await open(text.delivery.byKind);
+    const label = text.kinds.trial_ending as string;
+    expect(within(row(label)).getByText(text.counts.sent).nextSibling).toHaveTextContent('2');
+    await typing.click(screen.getByRole('button', { name: text.pauseLabel(label) }));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    expect(state.upserts.at(-1)).toEqual({
+      key: 'email_delivery',
+      value: { enabled: false, paused: ['trial_ending'] },
+    });
+  });
+
   it('si la base rechaza el cambio lo dice y no finge que se guardó', async () => {
     const state = fakeCloud({ failUpserts: true });
     const typing = userEvent.setup();
     render(<EngagementSettings />);
-    await typing.click(await screen.findByRole('checkbox', { name: text.delivery.switchLabel }));
+    await typing.click(await screen.findByRole('switch', { name: text.delivery.switchLabel }));
     expect(await screen.findByText(text.saveFailed)).toBeVisible();
     expect(screen.queryByText(text.saved)).not.toBeInTheDocument();
     expect(state.upserts).toHaveLength(1);
-    expect(screen.getByRole('checkbox', { name: text.delivery.switchLabel })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: text.delivery.switchLabel })).not.toBeChecked();
   });
 
   it('si no se pueden leer los interruptores no los muestra apagados', async () => {
     fakeCloud({ failRead: true });
     render(<EngagementSettings />);
     expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('si la base no deja leer los conteos (otro rol o falta la migración) muestra el error', async () => {
     fakeCloud({ overviewError: '42501' });
     render(<EngagementSettings />);
     expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });
 
@@ -429,8 +457,9 @@ describe('Correos fallidos', () => {
       exhausted: false,
     }),
   ];
+  const listBox = () => screen.getByRole('region', { name: list.title });
   const item = (label: string) => {
-    const box = screen.getByText(list.title).closest('details') as HTMLElement;
+    const box = listBox();
     return within(within(box).getByText(label).closest('li') as HTMLElement);
   };
   const overviewReads = (state: FakeState) =>
@@ -440,7 +469,7 @@ describe('Correos fallidos', () => {
   it('mientras el servidor no tiene la lista, no se pinta y lo demás sigue igual', async () => {
     fakeCloud();
     render(<EngagementSettings />);
-    await screen.findByRole('checkbox', { name: text.delivery.switchLabel });
+    await screen.findByRole('switch', { name: text.delivery.switchLabel });
     expect(screen.queryByText(list.title)).toBeNull();
     expect(screen.getByText(text.delivery.byKind)).toBeVisible();
   });
@@ -450,7 +479,6 @@ describe('Correos fallidos', () => {
     const { container } = render(<EngagementSettings />);
     await screen.findByText(list.title);
     expect(screen.getByText(list.summary(2))).toBeVisible();
-    await open(list.title);
     const purchase = item(text.kinds.course_purchase as string);
     expect(purchase.getByText(list.exhausted)).toBeVisible();
     expect(purchase.getByText(/5 intentos\. Para Alumna Uno\./)).toBeVisible();
@@ -467,7 +495,6 @@ describe('Correos fallidos', () => {
     render(<EngagementSettings />);
     await screen.findByText(list.title);
     expect(screen.getByText(list.summary(0))).toBeVisible();
-    await open(list.title);
     expect(screen.getByText(list.empty)).toBeVisible();
   });
 
@@ -475,15 +502,38 @@ describe('Correos fallidos', () => {
     fakeCloud({ failedEmails: [{ data: [failedRow({ total: 80 })], error: null }] });
     render(<EngagementSettings />);
     await screen.findByText(list.title);
-    await open(list.title);
     expect(screen.getByText(list.more(1, 80))).toBeVisible();
+  });
+
+  it('con muchos enseña los primeros y los demás al pedirlos', async () => {
+    const many = Array.from({ length: 6 }, (_, index) =>
+      failedRow({ id: `0e000000-0000-4000-8000-00000000001${String(index)}`, total: 6 }),
+    );
+    fakeCloud({ failedEmails: [{ data: many, error: null }] });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    const rows = () => within(listBox()).getAllByRole('listitem').length;
+    expect(rows()).toBe(4);
+    await userEvent.click(screen.getByRole('button', { name: list.showAll(6) }));
+    expect(rows()).toBe(6);
+    await userEvent.click(screen.getByRole('button', { name: list.showLess }));
+    expect(rows()).toBe(4);
+  });
+
+  it('en el ENARM la lista sigue plegada', async () => {
+    audience.pregrado = false;
+    fakeCloud({ failedEmails: [{ data: TWO, error: null }] });
+    render(<EngagementSettings />);
+    await screen.findByText(list.title);
+    expect(screen.getByText(list.caption)).not.toBeVisible();
+    await open(list.title);
+    expect(screen.getByText(list.caption)).toBeVisible();
   });
 
   it('volver a intentar pide confirmar, y cancelar no manda nada', async () => {
     const state = fakeCloud({ failedEmails: [{ data: TWO, error: null }] });
     render(<EngagementSettings />);
     await screen.findByText(list.title);
-    await open(list.title);
     const purchase = item(text.kinds.course_purchase as string);
     await userEvent.click(purchase.getByRole('button', { name: /^Volver a intentar/ }));
     const dialog = screen.getByRole('alertdialog', { name: list.confirmTitle });
@@ -506,7 +556,6 @@ describe('Correos fallidos', () => {
     });
     render(<EngagementSettings />);
     await screen.findByText(list.title);
-    await open(list.title);
     const before = overviewReads(state);
     await userEvent.click(
       item(text.kinds.course_purchase as string).getByRole('button', {
@@ -521,7 +570,7 @@ describe('Correos fallidos', () => {
     await waitFor(() => {
       expect(screen.getByText(list.summary(1))).toBeVisible();
     });
-    const box = screen.getByText(list.title).closest('details') as HTMLElement;
+    const box = listBox();
     expect(within(box).queryByText(text.kinds.course_purchase as string)).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // La nota sigue a la vista después de volver a leer
@@ -541,7 +590,6 @@ describe('Correos fallidos', () => {
     });
     render(<EngagementSettings />);
     await screen.findByText(list.title);
-    await open(list.title);
     await userEvent.click(
       item(text.kinds.course_purchase as string).getByRole('button', {
         name: /^Volver a intentar/,
@@ -561,7 +609,6 @@ describe('Correos fallidos', () => {
     });
     render(<EngagementSettings />);
     await screen.findByText(list.title);
-    await open(list.title);
     await userEvent.click(
       item(text.kinds.course_purchase as string).getByRole('button', {
         name: /^Volver a intentar/,
@@ -586,7 +633,6 @@ describe('Correos fallidos', () => {
     render(<EngagementSettings />);
     await screen.findByText(list.title);
     expect(screen.getByText(list.loadFailedSummary)).toBeVisible();
-    await open(list.title);
     await userEvent.click(screen.getByRole('button', { name: list.retryLoad }));
     expect(await screen.findByText(list.empty)).toBeVisible();
   });

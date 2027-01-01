@@ -19,12 +19,22 @@ import { longDate } from '@/features/billing/planState';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import {
   defaultLoadPaymentInstructions,
   type LoadPaymentInstructions,
 } from '@/features/store/loaders';
+import { InviteLine } from '@/features/purchase/InviteLine';
 import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
+import {
+  PendingKeep,
+  PendingSteps,
+  ResultCard,
+  ResultItem,
+  ResultItems,
+  type ResultTone,
+} from '@/features/purchase/ResultCard';
 import { SignedOutAction } from '@/features/shared/RequireSession';
 import {
   loadCheckoutWithCloud,
@@ -107,6 +117,14 @@ function itemLabel(
   }
   return copy.itemInactive;
 }
+
+/** El color de la etiqueta. Verde con acceso, ámbar mientras se espera y gris en lo demás */
+const itemVariant = (label: string) =>
+  label === copy.itemActive
+    ? ('success' as const)
+    : label === copy.itemWaiting || label === copy.itemActivating
+      ? ('warning' as const)
+      : ('neutral' as const);
 
 export function CartResultView({
   checkoutId,
@@ -277,24 +295,85 @@ export function CartResultView({
   const dueAt =
     view.kind === 'checkout' && waiting && checkout.method !== 'mercadopago' ? view.dueAt : null;
 
-  // El bloque va al centro de la pantalla, a lo ancho y a lo alto, y cada renglón centrado (láminas 29 a 31 del
-  // rediseño de Ricardo). Un texto de dos renglones conserva su margen izquierdo dentro del bloque
+  const tone: ResultTone =
+    view.kind === 'loading'
+      ? 'loading'
+      : checkout === null
+        ? 'notice'
+        : checkout.status === 'paid'
+          ? 'paid'
+          : checkout.status === 'pending' && !canceled
+            ? 'waiting'
+            : 'closed';
+  // Los pasos solo salen cuando de verdad hay una ficha o una transferencia por pagar
+  const firstStep =
+    view.kind === 'checkout' && waiting && view.awaiting
+      ? checkout.method === 'oxxo'
+        ? text.steps.slip
+        : checkout.method === 'spei'
+          ? text.steps.transfer
+          : text.steps.pay
+      : null;
+
   return (
-    <section
-      aria-label={text.regionLabel}
-      className="mx-auto flex min-h-[calc(100dvh-15.625rem)] max-w-xl flex-col justify-center gap-3 p-4"
+    <ResultCard
+      tone={tone}
+      title={title}
+      message={
+        <>
+          {body ? <p className="m-0">{body}</p> : null}
+          {dueAt ? (
+            <p className="m-0 text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p>
+          ) : null}
+          {unfinished ? <p className="m-0 text-sm text-fg-muted">{copy.unfinished}</p> : null}
+          {creditsBack ? <p className="m-0 text-sm text-fg-muted">{copy.creditsBack}</p> : null}
+        </>
+      }
+      actions={
+        <>
+          {action === 'retry' ? (
+            <Button type="button" size="lg" onClick={retry}>
+              {text.retry}
+            </Button>
+          ) : null}
+          {action === 'courses' ? (
+            <>
+              <Button asChild size="lg">
+                <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+              </Button>
+              <Button asChild variant="link" size="sm" className="max-lg:min-h-touch">
+                <Link to={shellNavText.paths.purchases}>{text.receipt}</Link>
+              </Button>
+            </>
+          ) : null}
+          {action === 'cart' ? (
+            <Button asChild size="lg">
+              <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
+            </Button>
+          ) : null}
+          {unfinished ? (
+            <Button asChild variant="secondary">
+              <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
+            </Button>
+          ) : null}
+          {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
+          {action === null &&
+          !unfinished &&
+          view.kind !== 'loading' &&
+          view.kind !== 'signed_out' &&
+          checkout?.status !== 'paid' ? (
+            <Button asChild variant="secondary">
+              <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
+            </Button>
+          ) : null}
+        </>
+      }
+      // Invitar solo se ofrece con el pago ya hecho
+      after={checkout?.status === 'paid' ? <InviteLine /> : null}
     >
-      <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
-        <h1 tabIndex={-1} className="text-xl font-bold text-fg outline-none">
-          {title}
-        </h1>
-        {body ? <p>{body}</p> : null}
-        {dueAt ? <p className="text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p> : null}
-        {waiting ? <p className="text-sm text-fg-muted">{text.pendingKeep}</p> : null}
-        {unfinished ? <p className="text-sm text-fg-muted">{copy.unfinished}</p> : null}
-        {creditsBack ? <p className="text-sm text-fg-muted">{copy.creditsBack}</p> : null}
-      </div>
-      {/* La ficha, si el servidor guardó su enlace. Una compra con carrito hoy no lo guarda y entonces se dice */}
+      {firstStep ? <PendingSteps first={firstStep} /> : null}
+      {/* La ficha, si el servidor guardó su enlace. Una compra con carrito hoy no lo guarda y entonces se dice.
+          Va antes de lo comprado, porque es lo que el alumno tiene que hacer */}
       {waiting && hasHostedInstructions(checkout.method) ? (
         <PendingSlip
           orderIds={checkout.items.map((item) => item.orderId)}
@@ -302,85 +381,50 @@ export function CartResultView({
         />
       ) : null}
       {checkout !== null && checkout.items.length > 0 ? (
-        <section
-          aria-label={copy.itemsLabel}
-          className="flex flex-col gap-3 rounded-[10px] border border-line bg-surface p-4"
+        <ResultItems
+          label={copy.itemsLabel}
+          footer={
+            <>
+              {checkout.discountMxn > 0 && checkout.couponCode ? (
+                <p className="m-0 flex justify-between gap-3 text-sm text-success">
+                  <span>{copy.couponLine(checkout.couponCode)}</span>
+                  <span className="tabular-nums">−{price(checkout.discountMxn)}</span>
+                </p>
+              ) : null}
+              {creditsMxn > 0 ? (
+                <p className="m-0 flex justify-between gap-3 text-sm text-success">
+                  <span>{copy.creditsLine}</span>
+                  <span className="tabular-nums">−{price(creditsMxn)}</span>
+                </p>
+              ) : null}
+              <p className="m-0 flex items-baseline justify-between gap-3 font-bold text-fg">
+                <span>{copy.totalLabel}</span>
+                <span className="text-xl tabular-nums">{price(checkout.chargedMxn)}</span>
+              </p>
+            </>
+          }
         >
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {checkout.items.map((item) => (
-              <li key={item.orderId} className="flex items-start justify-between gap-3">
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-semibold break-words">{item.title ?? ''}</span>
-                  <span className="text-sm text-fg-muted">
-                    {itemLabel(item, checkout.status, canceled, checkout.chargedMxn === 0)}
-                  </span>
-                </span>
-                <span className="shrink-0 tabular-nums">{price(item.chargedMxn)}</span>
-              </li>
-            ))}
-          </ul>
-          {checkout.discountMxn > 0 && checkout.couponCode ? (
-            <p className="m-0 flex justify-between gap-3 text-sm text-success">
-              <span>{copy.couponLine(checkout.couponCode)}</span>
-              <span className="tabular-nums">−{price(checkout.discountMxn)}</span>
-            </p>
-          ) : null}
-          {creditsMxn > 0 ? (
-            <p className="m-0 flex justify-between gap-3 text-sm text-success">
-              <span>{copy.creditsLine}</span>
-              <span className="tabular-nums">−{price(creditsMxn)}</span>
-            </p>
-          ) : null}
-          <p className="m-0 flex items-baseline justify-between gap-3 border-t border-line pt-3 font-bold">
-            <span>{copy.totalLabel}</span>
-            <span className="font-display text-xl tabular-nums">{price(checkout.chargedMxn)}</span>
-          </p>
-        </section>
+          {checkout.items.map((item) => {
+            const label = itemLabel(item, checkout.status, canceled, checkout.chargedMxn === 0);
+            return (
+              <ResultItem
+                key={item.orderId}
+                title={item.title ?? ''}
+                status={<Badge variant={itemVariant(label)}>{label}</Badge>}
+                amount={price(item.chargedMxn)}
+              />
+            );
+          })}
+        </ResultItems>
       ) : null}
+      {waiting ? <PendingKeep /> : null}
       {view.kind === 'checkout' && view.awaiting && !canceled ? (
         <DiscardVoucherAction
           checkoutId={view.checkout.id}
           productIds={view.checkout.items.map((item) => item.productId)}
+          className="items-center text-center"
         />
       ) : null}
-      {action === 'retry' ? (
-        <Button type="button" onClick={retry}>
-          {text.retry}
-        </Button>
-      ) : null}
-      {action === 'courses' ? (
-        <Button asChild>
-          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
-        </Button>
-      ) : null}
-      {action === 'courses' ? (
-        <Link
-          to={shellNavText.paths.purchases}
-          className="self-center text-sm font-semibold text-primary-ink underline underline-offset-4"
-        >
-          {text.receipt}
-        </Link>
-      ) : null}
-      {action === 'cart' ? (
-        <Button asChild>
-          <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
-        </Button>
-      ) : null}
-      {unfinished ? (
-        <Button asChild variant="secondary" className="self-center">
-          <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
-        </Button>
-      ) : null}
-      {view.kind === 'signed_out' ? <SignedOutAction className="self-center" /> : null}
-      {action === null &&
-      !unfinished &&
-      view.kind !== 'loading' &&
-      view.kind !== 'signed_out' &&
-      checkout?.status !== 'paid' ? (
-        <Button asChild variant="secondary" className="self-center">
-          <Link to={contentLaneText.paths.myCourses}>{text.goToCourses}</Link>
-        </Button>
-      ) : null}
-    </section>
+    </ResultCard>
   );
 }

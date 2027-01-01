@@ -6,7 +6,7 @@
 // interruptores son píldoras marinas cuando están prendidos y el tema y el tamaño del texto van como
 // segmentados en píldora, como en el diseño de Configuración.
 import { Monitor, Moon, PartyPopper, Sun } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { usePreferences } from '@/app/preferences';
 import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
@@ -23,6 +23,7 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { SaveBar } from '@/ui/components/save-bar';
+import { SwitchField } from '@/ui/components/switch';
 import { applyTheme, resolveTheme, useApplyTheme, type ThemePreference } from '@/ui/theme';
 
 const THEME_OPTIONS = [
@@ -59,64 +60,6 @@ function ChoiceButton({
     >
       {children}
     </button>
-  );
-}
-
-/**
- * Interruptor en píldora, marino cuando está prendido y con la perilla blanca (D-150). Es un botón
- * con role switch, su etiqueta visible y su ayuda, como el CheckboxField que reemplaza
- */
-function SwitchField({
-  label,
-  hint,
-  checked,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  const hintId = hint ? `${id}-ayuda` : undefined;
-  return (
-    <div className="flex min-h-touch items-center justify-between gap-4">
-      <span className={cn('flex min-w-0 flex-col gap-0.5', disabled && 'opacity-50')}>
-        <span id={id} className="font-semibold text-fg">
-          {label}
-        </span>
-        {hint ? (
-          <span id={hintId} className="text-sm text-fg-muted">
-            {hint}
-          </span>
-        ) : null}
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-labelledby={id}
-        aria-describedby={hintId}
-        disabled={disabled}
-        onClick={() => {
-          onChange(!checked);
-        }}
-        className={cn(
-          'inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.75 transition-colors disabled:opacity-50',
-          checked ? 'bg-primary' : 'bg-line-strong',
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'size-5.5 rounded-full bg-primary-fg shadow-card transition-transform',
-            checked && 'translate-x-5',
-          )}
-        />
-      </button>
-    </div>
   );
 }
 

@@ -7,11 +7,12 @@ import { BookOpen, House, Receipt } from 'lucide-react';
 import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screenPath } from '@/app/screens';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { PanelFrame } from './PanelFrame';
-import { redirectOf, type PanelGroup } from './panelSections';
+import { redirectOf, visiblePlaces, type PanelGroup, type PanelPlace } from './panelSections';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -61,7 +62,15 @@ const GROUPS: readonly PanelGroup[] = [
   },
 ];
 
-function show(at: string, props: { keepVisited?: boolean; pending?: Record<string, number> } = {}) {
+function show(
+  at: string,
+  props: {
+    keepVisited?: boolean;
+    pending?: Record<string, number>;
+    groups?: readonly PanelGroup[];
+    lines?: Record<string, { status: string; alert?: boolean }>;
+  } = {},
+) {
   const router = createMemoryRouter(
     [
       {
@@ -108,9 +117,37 @@ describe('PanelFrame en computadora', () => {
     expect(screen.queryByRole('button', { name: panelFrameText.menu })).toBeNull();
   });
 
+  it('un apartado que solo avisa calla sus cuentas y su pista, y dice lo que está pendiente', () => {
+    const groups: readonly PanelGroup[] = [
+      {
+        title: null,
+        sections: [
+          {
+            id: 'personas',
+            title: 'Personas',
+            hint: 'Quién tiene cuenta',
+            icon: House,
+            alertOnly: true,
+            Content: () => <p>La tabla</p>,
+          },
+        ],
+      },
+    ];
+    show('/panel/personas', { groups, lines: { personas: { status: '9 alumnos' } } });
+    expect(screen.getByText('La tabla')).toBeVisible();
+    expect(screen.queryByText('9 alumnos')).toBeNull();
+    expect(screen.queryByText('Quién tiene cuenta')).toBeNull();
+    cleanup();
+    show('/panel/personas', { groups, lines: { personas: { status: '2 perfiles', alert: true } } });
+    expect(screen.getByText('2 perfiles')).toBeVisible();
+  });
+
   it('con el teclado se recorre el menú y Enter abre', async () => {
     const user = userEvent.setup();
     const router = show('/panel');
+    await user.tab();
+    // La salida a la app va primero
+    expect(entry(panelFrameText.backToApp)).toHaveFocus();
     await user.tab();
     expect(entry('Inicio')).toHaveFocus();
     await user.tab();
@@ -144,6 +181,14 @@ describe('PanelFrame en computadora', () => {
     await user.click(entry('Cursos'));
     expect(screen.getByLabelText('Borrador')).toHaveValue('a medias');
     expect(screen.getByText('visita 2')).toBeVisible();
+  });
+
+  it('la salida a la app va arriba de los apartados y lleva a Inicio de la app', () => {
+    show('/panel/cursos');
+    const [first] = within(menu()).getAllByRole('link');
+    expect(first).toBe(entry(panelFrameText.backToApp));
+    expect(first).toHaveAttribute('href', screenPath('home'));
+    expect(first).not.toHaveAttribute('aria-current');
   });
 
   it('dice cuánto espera en cada apartado, también a quien lo oye', () => {
@@ -199,17 +244,60 @@ describe('PanelFrame en angosto', () => {
 });
 
 describe('redirectOf', () => {
-  const all = GROUPS.flatMap((group) => group.sections);
-  const visible = all.filter((section) => section.id !== 'ventas');
+  const places: readonly PanelPlace[] = [
+    { id: '', title: 'Inicio', icon: House },
+    {
+      id: 'cursos',
+      title: 'Cursos',
+      icon: BookOpen,
+      also: ['materias'],
+      tabs: [
+        { id: 'precios', label: 'Precios', title: 'Precios', was: 'cursos' },
+        { id: 'cupones', label: 'Cupones', title: 'Cupones' },
+        { id: 'proximos', label: 'Próximos', title: 'Próximos', was: 'encuestas' },
+        { id: 'apagada', label: 'Apagada', title: 'Apagada', flag: 'blog' },
+      ],
+    },
+    { id: 'ventas', title: 'Ventas', icon: Receipt, flag: 'blog' },
+    {
+      id: 'comunidad',
+      title: 'Comunidad',
+      icon: Receipt,
+      tabs: [{ id: 'resenas', label: 'Reseñas', title: 'Reseñas', flag: 'blog' }],
+    },
+  ];
+  const visible = visiblePlaces(places, () => false);
+  const at = (address: string) => {
+    const { pathname, search, hash } = new URL(address, 'https://prueba.invalid');
+    const to = redirectOf('/panel', { pathname, search, hash }, places, visible);
+    return to && `${to.pathname}${to.search}`;
+  };
+
+  it('un apartado sin ninguna pestaña prendida no sale', () => {
+    expect(visible.map((place) => place.id)).toEqual(['', 'cursos']);
+  });
+
   it.each([
-    ['/panel', '', null],
-    ['/panel', '#otra-cosa', null],
-    ['/panel', '#cursos', '/panel/cursos'],
-    ['/panel', '#ventas', '/panel'],
-    ['/panel/cursos', '#seccion', null],
-    ['/panel/ventas', '', '/panel'],
-    ['/panel/materias/uno', '#clase-dos', null],
-  ])('%s%s', (pathname, hash, to) => {
-    expect(redirectOf('/panel', pathname, hash, all, visible)).toBe(to);
+    ['/panel', null],
+    ['/panel#otra-cosa', null],
+    ['/panel#cursos', '/panel/cursos'],
+    ['/panel#ventas', '/panel'],
+    ['/panel/cursos#seccion', null],
+    ['/panel/ventas', '/panel'],
+    ['/panel/materias/uno#clase-dos', null],
+    // Lo que antes era un apartado y hoy es una pestaña
+    ['/panel/cupones?q=ana', '/panel/cursos?q=ana&tab=cupones'],
+    ['/panel#cupones', '/panel/cursos?tab=cupones'],
+    ['/panel/encuestas', '/panel/cursos?tab=proximos'],
+    ['/panel/precios', '/panel/cursos'],
+    ['/panel/resenas', '/panel'],
+    ['/panel/comunidad?tab=resenas&q=ana', '/panel?q=ana'],
+    // Una pestaña apagada o que no existe deja en la primera, y una buena se queda
+    ['/panel/apagada', '/panel/cursos'],
+    ['/panel/cursos?tab=apagada', '/panel/cursos'],
+    ['/panel/cursos?tab=nada&q=ana', '/panel/cursos?q=ana'],
+    ['/panel/cursos?tab=cupones', null],
+  ])('%s', (address, to) => {
+    expect(at(address)).toBe(to);
   });
 });

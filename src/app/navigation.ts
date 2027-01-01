@@ -34,9 +34,10 @@ import {
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
+import { commercePaths } from '@/i18n/lanes/commercePaths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
-import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { screenPath } from './screens';
@@ -55,6 +56,8 @@ export interface NavItem {
   flag?: FeatureFlag;
   /** Se esconde cuando esta bandera está prendida. Repasar y Apuntes dan su lugar a Estudio en pregrado */
   hiddenBy?: FeatureFlag;
+  /** Con esa bandera prendida lleva este otro nombre */
+  labelWith?: { flag: FeatureFlag; label: string };
 }
 
 /** Sección de arriba del riel. Solo estas pueden ir en la barra del teléfono */
@@ -100,14 +103,12 @@ const settings: NavItem = {
  * las compras son una pestaña de Mis cursos (rediseño de Ricardo del 28 de diciembre de 2026, lámina 4). En la
  * construcción del ENARM la bandera lo esconde
  */
-const accountItems: readonly NavItem[] = [
-  {
-    path: referralsLaneText.paths.invite,
-    label: referralsLaneText.nav.invite,
-    icon: UserPlus,
-    flag: 'inviteArea',
-  },
-];
+const invite: NavItem = {
+  path: shellNavText.paths.invite,
+  label: shellNavText.side.invite,
+  icon: UserPlus,
+  flag: 'inviteArea',
+};
 
 /**
  * Ayuda, al final del menú de Cuenta, después de Configuración. Las preguntas frecuentes y el contacto. Solo en
@@ -121,8 +122,17 @@ const help: NavItem = {
   flag: 'courseArea',
 };
 
-/** Lo fijo del alumno, del instructor y del admin. En el ENARM las banderas dejan solo Configuración */
-const studentPinned: readonly NavItem[] = [...accountItems, settings, help];
+/** Lo fijo del alumno. Si invitar da créditos, el renglón lo dice. En el ENARM las banderas dejan solo Configuración */
+const studentPinned: readonly NavItem[] = [
+  {
+    ...invite,
+    labelWith: { flag: 'referralRewards', label: shellNavText.account.inviteRewards },
+  },
+  settings,
+  help,
+];
+/** Lo fijo del instructor y del admin, que tienen Invitar sin la promesa de créditos */
+const staffPinned: readonly NavItem[] = [invite, settings, help];
 
 const bank: NavItem = {
   path: screenPath('questionBank'),
@@ -148,6 +158,58 @@ export function isCatalogPath(pathname: string): boolean {
   );
 }
 
+const lessonPrefix = contentLaneText.paths.lesson.replace(':lessonId', '');
+
+/** Si la ruta es la de una clase */
+export function isLessonPath(pathname: string): boolean {
+  return pathname.startsWith(lessonPrefix);
+}
+
+/** A dónde se sale de una pantalla en el marco de enfoque */
+export interface FocusExit {
+  to: string;
+  /** El nombre del lugar, para el texto de la flecha */
+  place: string;
+}
+
+const toMyCourses: FocusExit = { to: contentLaneText.paths.myCourses, place: courseNav.myCourses };
+const toStudy: FocusExit = { to: screenPath('review'), place: shellNavText.nav.study };
+const FOCUS_EXITS: readonly (readonly [prefix: string, exit: FocusExit])[] = [
+  [contentLaneText.paths.lesson, toMyCourses],
+  [contentLaneText.paths.quiz, toMyCourses],
+  [examPaths.block, { to: examPaths.index, place: shellNavText.focus.exam }],
+  [shellNavText.paths.reviewSession, toStudy],
+  [shellNavText.paths.cardEditor, toStudy],
+];
+
+/** El cuestionario que se abrió desde una clase lleva su identificador, para regresar a ella y no a Mis cursos */
+const LESSON_PARAM = 'clase';
+const quizPrefix = contentLaneText.paths.quiz.split(':')[0] ?? contentLaneText.paths.quiz;
+
+/**
+ * Las pantallas donde se estudia sin distracciones, la clase, el cuestionario, el examen, la sesión de repaso y el editor
+ * de tarjeta. Van sin menú lateral ni dock, con una flecha para salir. Null en las demás. Solo en pregrado
+ */
+export function focusExitOf(pathname: string, search = ''): FocusExit | null {
+  const match = FOCUS_EXITS.find(([pattern]) => {
+    const start = pattern.split(':')[0] ?? pattern;
+    return pattern.includes(':')
+      ? pathname.startsWith(start) && pathname.length > start.length
+      : pathname === pattern;
+  });
+  if (!match) return null;
+  const lessonId = pathname.startsWith(quizPrefix)
+    ? new URLSearchParams(search).get(LESSON_PARAM)
+    : null;
+  if (lessonId) {
+    return {
+      to: contentLaneText.paths.lesson.replace(':lessonId', encodeURIComponent(lessonId)),
+      place: shellNavText.focus.lesson,
+    };
+  }
+  return match[1];
+}
+
 const studentMain: readonly MainNavItem[] = [
   { path: screenPath('home'), label: t.navItems.home, icon: House, end: true, bar: true },
   // Tienda, el catálogo público, y Mis cursos. Solo en pregrado, en la barra del teléfono (replanteo)
@@ -156,6 +218,12 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.catalog,
     icon: LibraryBig,
     bar: true,
+    // El carrito, el resultado del pago y el perfil de un instructor son parte de la compra
+    alsoActive: [
+      shellNavText.paths.cart,
+      commercePaths.purchaseResult,
+      shellNavText.paths.instructors,
+    ],
     flag: 'courseArea',
   },
   {
@@ -163,8 +231,11 @@ const studentMain: readonly MainNavItem[] = [
     label: courseNav.myCourses,
     icon: GraduationCap,
     bar: true,
-    // El historial de compras es la segunda pestaña de Mis cursos
-    alsoActive: [shellNavText.paths.purchases],
+    // El historial de compras es la segunda pestaña de Mis cursos, y las calificaciones se abren desde cada curso
+    alsoActive: [
+      shellNavText.paths.purchases,
+      contentLaneText.paths.quizGrades.replace('/:blockId', ''),
+    ],
     flag: 'courseArea',
   },
   // Repasar y Mazos son una sola sección con pestañas (D-087). Apuntes ya tiene su lugar en el menú
@@ -183,12 +254,13 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.study,
     icon: BookOpenCheck,
     bar: true,
-    // El simulador de parcial es una pestaña más de Estudio
+    // El simulador de parcial y Tarjetas desde tus archivos son pestañas de Estudio
     alsoActive: [
       screenPath('decks'),
       screenPath('explore'),
       screenPath('outlines'),
       examPaths.index,
+      fileCardsPaths.index,
     ],
     flag: 'courseArea',
   },
@@ -345,13 +417,13 @@ const studentNav: RoleNav = { main: studentMain, groups: [], pinned: studentPinn
 const instructorNav: RoleNav = {
   main: studentMain,
   groups: [instructorGroup],
-  pinned: studentPinned,
+  pinned: staffPinned,
 };
 const adminNav: RoleNav = {
   main: studentMain,
   // Un administrador y el dueño también dan cursos, sin cambiar de rol (20270112000001_admin_as_instructor.sql)
   groups: [adminGroup, instructorGroup],
-  pinned: studentPinned,
+  pinned: staffPinned,
 };
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {
@@ -501,11 +573,17 @@ export function navForRole(
   enabled: (flag: FeatureFlag) => boolean = (flag) => isFeatureEnabled(flag),
 ): RoleNav {
   const visible = <T extends NavItem>(items: readonly T[]) =>
-    items.filter(
-      (item) =>
-        (item.flag === undefined || enabled(item.flag)) &&
-        (item.hiddenBy === undefined || !enabled(item.hiddenBy)),
-    );
+    items
+      .filter(
+        (item) =>
+          (item.flag === undefined || enabled(item.flag)) &&
+          (item.hiddenBy === undefined || !enabled(item.hiddenBy)),
+      )
+      .map((item) =>
+        item.labelWith && enabled(item.labelWith.flag)
+          ? { ...item, label: item.labelWith.label }
+          : item,
+      );
   const nav = NAV_BY_ROLE[role];
   return {
     main: visible(nav.main),

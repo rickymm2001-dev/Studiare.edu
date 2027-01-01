@@ -6,7 +6,8 @@ import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
-import { supportLaneText } from '@/i18n/lanes/support';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { supportPaths } from '@/i18n/lanes/supportPaths';
 
 const { paths } = contentLaneText;
 
@@ -47,7 +48,7 @@ export const storeRoutes: RouteObject[] = [
   },
   // Invitación a un grupo de estudio del seguimiento por WhatsApp y Meet. Sin la bandera courseSupport lleva a Mis cursos
   {
-    path: supportLaneText.join.path,
+    path: supportPaths.join,
     lazy: async () => ({
       Component: (await import('@/features/support/JoinGroupScreen')).JoinGroupScreen,
     }),
@@ -96,9 +97,25 @@ export const fileCardsRoutes: RouteObject[] = [
   },
 ];
 
+// La sesión de repaso y el editor de tarjeta en su propia dirección, dentro del marco de enfoque (AppShell).
+export const studyRoutes: RouteObject[] = [
+  {
+    path: shellNavText.paths.reviewSession,
+    lazy: async () => ({
+      Component: (await import('@/features/review/session/ReviewSessionRoute')).ReviewSessionRoute,
+    }),
+  },
+  {
+    path: shellNavText.paths.cardEditor,
+    lazy: async () => ({
+      Component: (await import('@/features/decks/CardEditorRoute')).CardEditorRoute,
+    }),
+  },
+];
+
 export const contentRoutes: RouteObject[] = [
   ...(isPregradoBuild()
-    ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes, ...fileCardsRoutes]
+    ? [...legacyStoreRoutes, ...storeRoutes, ...examRoutes, ...fileCardsRoutes, ...studyRoutes]
     : []),
   // C1. El reproductor con datos de demostración, para verlo en pantalla. No se publica en producción. La página de
   // clase de verdad es de C2

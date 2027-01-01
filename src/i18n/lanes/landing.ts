@@ -14,7 +14,12 @@ export const landingLaneText = {
       'Aprende mejor en menos tiempo.\nDomina las ciencias básicas con un método diseñado para que comprendas a fondo y el conocimiento se quede contigo.',
     catalogCta: 'Ver cursos y precios',
     cta: 'Crear cuenta gratis',
-    facts: ['Pago único por curso', 'En tu teléfono y en tu computadora', 'Acceso por 12 meses'],
+    // Cuánto dura el acceso lo dice la tarjeta de cada curso (catalog.cardAccess), con el dato de la base
+    facts: [
+      'Pago único por curso',
+      'En tu teléfono y en tu computadora',
+      'Tu acceso se activa solo',
+    ],
     factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
@@ -276,7 +281,7 @@ export const landingLaneText = {
     faq: [
       [
         '¿Cuánto tiempo tengo acceso?',
-        'Doce meses desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
+        'Cada curso dice cuánto dura antes de que pagues, y se cuenta desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
       ],
       [
         '¿Cómo pago?',
@@ -309,15 +314,6 @@ export const landingLaneText = {
       account: 'Tu cuenta',
       refunds: 'Política de devoluciones',
     },
-  },
-  /** Inicio del alumno en pregrado, sin simuladores ni preguntas del ENARM */
-  home: {
-    lead: (due: number) =>
-      due === 0
-        ? 'Vas al día con tus repasos. Hoy es buen momento para avanzar con tu siguiente clase.'
-        : due === 1
-          ? 'Hoy te toca 1 tarjeta. Unos minutos y sigues con tu clase.'
-          : `Hoy te tocan ${due.toLocaleString('es-MX')} tarjetas. Unos minutos y sigues con tu clase.`,
   },
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */
   calendar: {
@@ -362,8 +358,6 @@ export const landingLaneText = {
   },
   /** Progreso del alumno en pregrado */
   progress: {
-    description:
-      'Tus días seguidos de estudio, cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
     /**
      * Los días seguidos de estudio de pregrado. Un día cuenta con cualquiera de tres cosas. A la vista no se le dice
      * racha, palabra que en pregrado sigue reservada a lo del ENARM (tests/e2e/pregrado/sinEnarm.spec.ts)
@@ -379,8 +373,8 @@ export const landingLaneText = {
       deviceNote:
         'Las clases que viste en otro dispositivo se suman al abrir esta pantalla. Los cuestionarios cuentan en el dispositivo donde los envías.',
       todayTitle: 'Hoy',
-      todayDone: 'Hoy ya cuenta.',
-      todayPending: 'Hoy todavía no cuenta. Te falta una de las tres cosas.',
+      todayDone: 'Hoy ya cuenta',
+      todayPending: 'Todavía no cuenta. Te falta una de las tres cosas.',
       items: {
         cards: 'Repasar tarjetas',
         lesson: 'Ver una clase',

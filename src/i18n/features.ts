@@ -303,7 +303,9 @@ export const featureText = {
       metric: 'Métrica',
       metrics: { cards: 'Tarjetas', questions: 'Preguntas', focusMinutes: 'Minutos de estudio' },
       summary: (active: number, total: number, sum: number, metric: string) =>
-        `${active} de ${total} días con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
+        active === 0 && isPregradoBuild()
+          ? 'Todavía no hay actividad.'
+          : `${active} de ${total} ${total === 1 ? 'día' : 'días'} con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
       cell: (day: string, value: number, metric: string) => `${day}, ${value} ${metric}`,
       /** El detalle de un día que se toca (V4-B3) */
       detail: (day: string, cards: number, questions: number, minutes: number) =>
@@ -1117,7 +1119,7 @@ export const featureText = {
       kind: 'Tipo de tarjeta',
       basic: 'Básica',
       basicReverse: 'Básica con tarjeta inversa',
-      cloze: 'Con huecos (cloze)',
+      cloze: isPregradoBuild() ? 'Con huecos' : 'Con huecos (cloze)',
       // Cada tipo con un ejemplo, para que se entienda sin haber usado Anki (V4-B3). Los ejemplos no son
       // de medicina a propósito, porque ningún texto médico sale sin la validación de un médico
       kindHelp: {
@@ -1148,7 +1150,8 @@ export const featureText = {
       delete: 'Borrar',
       editNote: (preview: string) => `Editar la tarjeta ${preview}`,
       deleteNote: (preview: string) => `Borrar la tarjeta ${preview}`,
-      cards: (n: number) => (n === 1 ? '1 carta' : `${n} cartas`),
+      cards: (n: number) =>
+        isPregradoBuild() ? plural(n, 'tarjeta', 'tarjetas') : n === 1 ? '1 carta' : `${n} cartas`,
       errors: {
         empty_front: 'Escribe la pregunta.',
         empty_back: 'Escribe la respuesta.',
@@ -2009,7 +2012,8 @@ export const featureText = {
     review: 'En repaso',
     mature: 'Maduras',
     matureHint: 'En repaso con 21 días o más de intervalo',
-    dueToday: 'Tocan hoy',
+    // En Repasar también tocan hoy las nuevas, que aquí van aparte
+    dueToday: isPregradoBuild() ? 'Por repasar hoy' : 'Tocan hoy',
     overdue: 'Atrasadas',
     retention: 'Retención estimada',
     retentionValue: (value: number) => `${Math.round(value * 100)}%`,
@@ -2257,7 +2261,7 @@ export const featureText = {
         'Tu cuenta llegó al límite de lo que se guarda en la nube. Tus cambios siguen en este navegador. Borra mazos o apuntes que ya no uses, o escribe a soporte, para seguir sincronizando.',
       clockSkew: (minutes: number) =>
         `La hora de este dispositivo difiere ${String(minutes)} minutos de la de la nube. Activa la fecha y hora automáticas para poder sincronizar.`,
-      lastWas: (when: string) => `La última sincronización buena fue ${when}.`,
+      lastWas: (when: string) => `La última sincronización buena fue ${when.replace(/\.$/, '')}.`,
       syncNow: 'Sincronizar ahora',
     },
   },

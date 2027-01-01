@@ -22,10 +22,11 @@ export const cartLaneText = {
   },
   screen: {
     title: 'Tu carrito',
-    /** De la lámina 8 del 28 de diciembre de 2026. Ricardo aprobó decir que el acceso llega al confirmarse el pago */
+    /** De la maqueta de interiores. Ricardo aprobó decir que el acceso llega al confirmarse el pago */
     introTitle: 'Estás a un paso de empezar a estudiar',
-    intro:
-      'Tu compra es un pago único, 100 % seguro y sin suscripciones ni cargos ocultos. Tus cursos se activan en tu cuenta en cuanto se confirme tu pago.',
+    intro: 'Pago único, sin mensualidades.',
+    /** Sigue al de arriba. En el teléfono no va, para que las formas de pago y el botón quepan sin bajar */
+    introAccess: 'Tu acceso se activa en cuanto se confirma tu pago.',
     linesLabel: 'Productos en tu carrito',
     summaryLabel: 'Resumen de tu compra',
     loading: 'Calculando tu total',
@@ -49,6 +50,13 @@ export const cartLaneText = {
     removeLabel: (title: string) => `Quitar ${title} del carrito`,
     removed: (title: string) => `Quitaste ${title} de tu carrito.`,
     unknownProduct: 'Un producto de tu carrito',
+    /** Bajo el nombre de cada cosa, qué es y de qué curso */
+    about: {
+      course: 'Curso completo',
+      unit: (course: string) => `Unidad de ${course}`,
+      lesson: (course: string) => `Clase de ${course}`,
+    },
+    includesTitle: 'Incluye',
     kinds: { lesson: 'Clase', block: 'Curso', subject: 'Materia' },
     flags: {
       already_owned: 'Ya tienes acceso. No se cobra y no entra en el total.',
@@ -128,6 +136,8 @@ export const cartLaneText = {
   },
   pay: {
     methodsLabel: 'Elige tu método de pago',
+    /** Junto a las marcas de lo que hoy se acepta. Un medio apagado no sale */
+    acceptedLabel: 'Puedes pagar con',
     oxxoOver: (max: string) => `OXXO acepta hasta ${max} por compra y tu total lo pasa.`,
     submit: 'Ir a pagar',
     submitting: 'Preparando tu pago',

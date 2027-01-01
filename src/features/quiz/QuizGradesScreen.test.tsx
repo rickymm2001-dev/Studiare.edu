@@ -8,9 +8,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QuizAttemptSummary, QuizGradeItem, QuizGrades } from '@/data/catalog/quizzes';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { quizGradesText as table } from '@/i18n/lanes/myCourses';
 import type { LoadQuizGradesFn } from './loaders';
 import { QuizGradesScreen } from './QuizGradesScreen';
-import { dayDate } from './quizHistory';
 
 afterEach(cleanup);
 
@@ -89,10 +89,9 @@ describe('Mis calificaciones', () => {
     );
     renderGrades(load);
     expect(screen.getByRole('status')).toHaveTextContent(grades.loading);
-    expect(await screen.findByText(grades.lead('Tórax'))).toBeVisible();
+    expect(await screen.findByText('Anatomía, Tórax')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: grades.title })).toBeVisible();
     expect(load).toHaveBeenCalledWith(BLOCK);
-    expect(screen.getByText('Anatomía')).toBeVisible();
     expect(screen.getByText(grades.summary(1, 2))).toBeVisible();
 
     const cards = within(screen.getByRole('list', { name: grades.listLabel })).getAllByRole(
@@ -104,28 +103,43 @@ describe('Mis calificaciones', () => {
       'Repaso del bloque',
     ]);
 
+    // El encabezado de la tabla. Es solo para la vista, los rótulos de cada dato siguen en su renglón
+    const head = document.querySelector('[data-grades-head]');
+    expect(head).toHaveAttribute('aria-hidden', 'true');
+    expect([...(head?.children ?? [])].map((cell) => cell.textContent)).toEqual([
+      table.columns.quiz,
+      table.columns.questions,
+      grades.bestLabel,
+      grades.lastLabel,
+      table.columns.attempts,
+      '',
+    ]);
+
     // El contestado. Mejor, último, cuántos intentos y cada uno con su fecha
     const done = within(cards[0]?.closest('li') as HTMLElement);
-    expect(done.getByText(`Pleura y pulmones. ${text.questions(10)}`)).toBeVisible();
+    expect(done.getByText(table.ofLesson('Pleura y pulmones'))).toBeVisible();
+    expect(done.getByText(text.questions(10))).toBeVisible();
     expect(done.getByText(grades.bestLabel).nextElementSibling).toHaveTextContent(text.score('90'));
     expect(done.getByText(grades.lastLabel).nextElementSibling).toHaveTextContent(text.score('70'));
+    const toggle = done.getByRole('button', {
+      name: table.seeAttemptsFor(2, 'Cuestionario de pleura'),
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(done.getByText(text.history.row(7, 10))).not.toBeVisible();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(done.getByText(text.history.row(7, 10))).toBeVisible();
+    expect(done.getByText(text.history.row(9, 10))).toBeVisible();
     expect(
-      done.getByText(`${grades.attempts(2)}. ${grades.lastDate(dayDate('2027-01-20T16:00:00Z'))}`),
-    ).toBeVisible();
-    expect(done.getByText(grades.seeAttempts)).toBeVisible();
-    expect(done.getByText(text.history.row(7, 10))).toBeInTheDocument();
-    expect(done.getByText(text.history.row(9, 10))).toBeInTheDocument();
-    expect(
-      done.getByRole('link', { name: text.retryFor('Cuestionario de pleura') }),
+      done.getByRole('link', { name: table.againFor('Cuestionario de pleura') }),
     ).toHaveAttribute('href', `/cuestionario/${QUIZ_A}?clase=${LESSON}`);
 
     // El que falta. Dice que no se ha contestado y lleva a contestarlo
     const pending = within(cards[1]?.closest('li') as HTMLElement);
-    expect(
-      pending.getByText(`${text.scopeBlock}. ${text.questions(10)}. ${text.timeLimit(10)}`),
-    ).toBeVisible();
+    expect(pending.getByText(text.scopeBlock)).toBeVisible();
+    expect(pending.getByText(`${text.questions(10)}, ${table.minutes(10)}`)).toBeVisible();
     expect(pending.getByText(grades.notTaken)).toBeVisible();
-    expect(pending.queryByText(grades.seeAttempts)).toBeNull();
+    expect(pending.queryByRole('button')).toBeNull();
     expect(pending.getByRole('link', { name: text.startFor('Repaso del bloque') })).toHaveAttribute(
       'href',
       `/cuestionario/${QUIZ_B}`,
@@ -151,11 +165,12 @@ describe('Mis calificaciones', () => {
       ]),
     );
     expect(await screen.findByText(grades.noLongerOpen)).toBeVisible();
-    expect(screen.getByText(grades.bestLabel).nextElementSibling).toHaveTextContent(
-      text.score('80'),
-    );
-    expect(screen.getByText(text.scopeSubject, { exact: false })).toBeVisible();
-    expect(screen.queryByRole('link', { name: text.retryFor('Cuestionario retirado') })).toBeNull();
+    const row = within(screen.getByRole('listitem'));
+    expect(row.getByText(grades.bestLabel).nextElementSibling).toHaveTextContent(text.score('80'));
+    expect(row.getByText(text.scopeSubject)).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: table.againFor('Cuestionario retirado') }),
+    ).toBeNull();
     expect(screen.queryByRole('link', { name: text.startFor('Cuestionario retirado') })).toBeNull();
   });
 
@@ -186,9 +201,10 @@ describe('Mis calificaciones', () => {
         }),
       ]),
     );
-    const best = (await screen.findByText(grades.bestLabel)).nextElementSibling;
+    const row = within(await screen.findByRole('listitem'));
+    const best = row.getByText(grades.bestLabel).nextElementSibling;
     expect(best).toHaveTextContent(text.intro.noScoreValue);
-    expect(screen.getByText(grades.attempts(1))).toBeVisible();
+    expect(row.getByText(table.seeAttempts(1))).toBeVisible();
   });
 
   it('vuelve a la clase de la que se llegó, y los cuestionarios sin clase regresan a ella', async () => {

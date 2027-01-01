@@ -29,13 +29,15 @@ export const examLaneText = {
   setup: {
     loading: 'Preparando tu simulador',
     countLegend: '¿Cuántas preguntas?',
+    /** Cuando solo hay una cantidad posible y no se elige */
+    countLabel: 'Preguntas',
     countOption: (count: number) => `${n(count)} preguntas`,
     countAll: (count: number) => `Todas (${n(count)})`,
-    countAllHint: 'Todas las disponibles, con el tope del simulador',
+    countAllHint: 'Todas las disponibles',
     timeRule: (seconds: number) =>
-      `Tienes ${n(seconds)} segundos por pregunta. El reloj corre aunque cierres la pantalla y al terminar el tiempo se entrega solo.`,
-    totalTime: (clock: string) => `Tiempo total ${clock}`,
-    noFeedback: 'No verás si acertaste hasta que entregues.',
+      `Tienes ${n(seconds)} segundos por pregunta. El reloj corre aunque cierres la pantalla y al terminar el tiempo se envía solo.`,
+    totalLabel: 'Tiempo total',
+    noFeedback: 'No verás si acertaste hasta que envíes tu intento.',
     start: 'Empezar',
     starting: 'Armando tu simulador',
     resume: 'Seguir con mi simulador',
@@ -53,42 +55,25 @@ export const examLaneText = {
     row: (correct: number, total: number) => `${n(correct)} de ${n(total)} correctas`,
     questions: (count: number) => `${n(count)} ${plural(count, 'pregunta', 'preguntas')}`,
     expired: 'Se acabó el tiempo',
-    submitted: 'Entregado',
+    submitted: 'Enviado',
   },
+  // Lo demás del intento (navegación, resumen, envío y reloj) es el texto común de assessment.ts
   player: {
-    clockLabel: 'Tiempo restante',
-    lowTime: 'Queda poco tiempo',
-    progressLabel: 'Preguntas contestadas',
-    summary: (answered: number, total: number, flagged: number) =>
-      `${n(answered)} de ${n(total)} contestadas · ${n(flagged)} ${plural(flagged, 'marcada', 'marcadas')} para revisar`,
-    navLabel: 'Ir a una pregunta',
-    navItem: (number: number, answered: boolean, flagged: boolean) =>
-      `Pregunta ${n(number)}${answered ? ', contestada' : ', sin contestar'}${flagged ? ', marcada para revisar' : ''}`,
-    previous: 'Anterior',
-    next: 'Siguiente',
-    nextUnanswered: 'Siguiente sin contestar',
-    flag: 'Marcar para revisar',
-    unflag: 'Quitar la marca',
-    submit: 'Entregar',
-    confirmTitle: '¿Entregar ahora?',
-    confirmBody: (unanswered: number) =>
-      unanswered === 0
-        ? 'Ya contestaste todas. Al entregar ya no podrás cambiar tus respuestas.'
-        : `Te ${plural(unanswered, 'falta', 'faltan')} ${n(unanswered)} sin contestar y ${plural(unanswered, 'contará', 'contarán')} como no contestadas. Al entregar ya no podrás cambiar tus respuestas.`,
-    confirm: 'Sí, entregar',
-    cancel: 'Seguir contestando',
-    submitting: 'Entregando',
-    timeUp: 'Se acabó el tiempo. Estamos entregando tus respuestas.',
-    submitFailed: 'No pudimos entregar. Tus respuestas siguen aquí, intenta de nuevo.',
-    retrySubmit: 'Entregar de nuevo',
+    navTitle: 'Navegación por el simulador',
+    timeUp: 'Se acabó el tiempo. Estamos enviando tus respuestas.',
+    submitFailed: 'No pudimos enviar tu intento. Tus respuestas siguen aquí, intenta de nuevo.',
+    retrySubmit: 'Enviar de nuevo',
     resumedNotice:
       'Retomaste tu simulador y el reloj siguió corriendo. Tus respuestas se guardan solo en este navegador.',
   },
   result: {
     title: 'Resultado de este intento',
-    expiredNotice:
-      'Se acabó el tiempo antes de entregar, así que este intento quedó sin respuestas.',
+    expiredNotice: 'Se acabó el tiempo antes de enviar, así que este intento quedó sin respuestas.',
     score: (correct: number, graded: number) => `${n(correct)} de ${n(graded)} correctas`,
+    /** Lo que acompaña a la cifra grande de aciertos */
+    scoreRest: (graded: number) => `de ${n(graded)} correctas`,
+    stripLabel: 'Ir a una pregunta',
+    stripItem: (number: number, status: string) => `Pregunta ${n(number)}, ${status.toLowerCase()}`,
     percent: (value: number) => `${n(value)} % de aciertos en este intento`,
     noGraded: 'Este intento no tuvo preguntas calificadas.',
     byLessonTitle: 'Por clase',
@@ -97,13 +82,13 @@ export const examLaneText = {
     reviewTitle: 'Revisa cada pregunta',
     questionNumber: (number: number) => `Pregunta ${n(number)}`,
     yourAnswer: 'Tu respuesta',
-    noAnswer: 'Sin contestar',
+    noAnswer: 'Sin responder',
     correctAnswer: 'Respuesta correcta',
     correctAnswers: 'Respuestas correctas',
     explanation: 'Explicación',
     statusCorrect: 'Correcta',
     statusIncorrect: 'Incorrecta',
-    statusUnanswered: 'Sin contestar',
+    statusUnanswered: 'Sin responder',
     statusOpen: 'Abierta',
     again: 'Hacer otro simulador',
     backToList: 'Volver al simulador',
@@ -112,7 +97,7 @@ export const examLaneText = {
     title: 'Repasa lo que fallaste',
     sourceTitle: (block: string) => `Simulador de parcial de ${block}`,
     body: (count: number) =>
-      `${n(count)} ${plural(count, 'pregunta salió mal o quedó', 'preguntas salieron mal o quedaron')} sin contestar. Puedes volverlas tarjetas de su clase.`,
+      `${n(count)} ${plural(count, 'pregunta salió mal o quedó', 'preguntas salieron mal o quedaron')} sin responder. Puedes volverlas tarjetas de su clase.`,
     send: 'Mandar a mis tarjetas',
     sending: 'Creando tus tarjetas',
     sent: (count: number) =>
@@ -123,6 +108,7 @@ export const examLaneText = {
     failed: 'No pudimos crear las tarjetas. Intenta de nuevo.',
     off: 'Las tarjetas de tus fallas están apagadas en tu configuración.',
     closed: 'Para crear tarjetas necesitas tener abiertas las herramientas de estudio.',
+    review: 'Ir a repasar',
     undo: 'Deshacer',
     undoing: 'Quitando',
     undone: 'Listo, quitamos esas tarjetas',
@@ -133,7 +119,8 @@ export const examLaneText = {
     body: 'Revisa tu conexión e intenta de nuevo.',
     retry: 'Intentar de nuevo',
     missingTitle: 'El simulador todavía no está listo',
-    missingBody: 'Estamos terminando de prepararlo. Mientras tanto puedes practicar con los cuestionarios de cada clase.',
+    missingBody:
+      'Estamos terminando de prepararlo. Mientras tanto puedes practicar con los cuestionarios de cada clase.',
     noAccessTitle: 'No tienes este curso activo',
     noAccessBody: 'El simulador usa las preguntas de los cursos que tienes activos.',
     deviceTitle: 'Abre el simulador desde tu dispositivo activo',

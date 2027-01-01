@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
-// Funciones y reglas. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
+// Funciones y Reglas, en sus dos pestañas de Ajustes. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
 // que cambió y dentro de su rango, lo de dinero solo se lee y, si el servidor no tiene las funciones, todo queda en lectura
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readStoredFlags, writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import type { AdminSettingsApi, SettingsResult, SettingValues } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
-import { SettingsPanel } from './SettingsPanel';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { AdminPlace } from '../placeFixture';
+import { AdminSettingsPanel } from './AdminSettingsPanel';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
@@ -71,6 +75,28 @@ function fakeApi(
   } satisfies AdminSettingsApi;
 }
 
+const tabPath = (tab: string) => `${panelsNav.paths.adminSettings}?tab=${tab}`;
+const tabs = boardsText.admin.tabs;
+
+/** Ajustes en su dirección, como lo abre el marco */
+const show = (api: AdminSettingsApi, at = tabPath(panelsNav.adminTabs.settings.features)) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: panelsNav.paths.adminSettings,
+        element: (
+          <AdminPlace id={panelsNav.adminDrawers.settings}>
+            <AdminSettingsPanel api={api} />
+          </AdminPlace>
+        ),
+      },
+    ],
+    { initialEntries: [at] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+};
+
 const rowOf = (name: string) => {
   const row = screen.getByText(name, { selector: 'span' }).closest('li');
   if (!row) throw new Error(`No está la función ${name}`);
@@ -78,42 +104,53 @@ const rowOf = (name: string) => {
 };
 
 const openRules = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole('button', { name: copy.sections.rules }));
+  await user.click(screen.getByRole('tab', { name: tabs.rules }));
   await screen.findByText(rules.intro);
 };
 
 /** Abre una regla y regresa lo que hay dentro */
 const openRule = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-  const summary = screen.getByText(title, { selector: 'summary span' });
-  await user.click(summary);
-  const box = summary.closest('details');
-  if (!box) throw new Error(`No está la regla ${title}`);
-  return within(box);
+  const list = within(screen.getByRole('list', { name: rules.pick }));
+  await user.click(list.getByRole('button', { name: new RegExp(`^${title}`) }));
+  return within(screen.getByRole('region', { name: title }));
 };
+
+const switchOf = (name: string) => screen.getByRole('switch', { name });
 
 describe('Funciones', () => {
   it('lista cada función con su nombre, lo que hace y cómo está', async () => {
-    render(<SettingsPanel api={fakeApi()} />);
+    const user = userEvent.setup();
+    show(fakeApi());
     expect(await screen.findByText(blog.name)).toBeVisible();
+    expect(switchOf(blog.name)).not.toBeChecked();
+    expect(switchOf(cart.name)).toBeChecked();
+    // Lo que hace se abre con su botón, y el interruptor lo describe aunque esté guardado
+    expect(rowOf(blog.name).getByText(blog.what)).not.toBeVisible();
+    expect(switchOf(blog.name)).toHaveAccessibleDescription(blog.what);
+    await user.click(screen.getByRole('button', { name: flags.about(blog.name) }));
     expect(rowOf(blog.name).getByText(blog.what)).toBeVisible();
-    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
-    expect(rowOf(cart.name).getByText(flags.on)).toBeVisible();
     // Sin valor guardado en el servidor lo dice
-    expect(rowOf(flags.items.partialExam.name).getByText(flags.factory)).toBeVisible();
-    expect(rowOf(blog.name).queryByText(flags.factory)).toBeNull();
+    const partial = flags.items.partialExam;
+    expect(switchOf(partial.name)).toHaveAccessibleDescription(`${partial.what} ${flags.factory}.`);
   });
 
   it('una que el servidor lee por su cuenta y no está guardada lo dice, y lo que ofrece es prenderla', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     const rewards = flags.items.referralRewards;
     await screen.findByText(rewards.name);
     const row = rowOf(rewards.name);
-    expect(row.getByText(flags.serverUnsaved)).toBeVisible();
-    expect(row.queryByText(flags.on)).toBeNull();
-    expect(row.queryByText(flags.factory)).toBeNull();
-    await user.click(row.getByRole('button', { name: flags.turnOnFor(rewards.name) }));
+    // Se lee al abrir lo que hace, no en la lista, donde parecía una alarma
+    const saidOff = () => row.getByText((text) => text.includes(flags.serverUnsaved));
+    expect(saidOff()).not.toBeVisible();
+    await user.click(row.getByRole('button', { name: flags.about(rewards.name) }));
+    expect(saidOff()).toBeVisible();
+    expect(switchOf(rewards.name)).not.toBeChecked();
+    expect(switchOf(rewards.name)).toHaveAccessibleDescription(
+      `${rewards.what} ${flags.serverUnsaved}.`,
+    );
+    await user.click(switchOf(rewards.name));
     await user.click(
       within(
         screen.getByRole('alertdialog', { name: flags.confirmOnTitle(rewards.name) }),
@@ -121,25 +158,30 @@ describe('Funciones', () => {
     );
     expect(api.setFlag).toHaveBeenCalledWith('referralRewards', true);
     await waitFor(() => {
-      expect(rowOf(rewards.name).queryByText(flags.serverUnsaved)).toBeNull();
+      expect(
+        rowOf(rewards.name).queryByText((text) => text.includes(flags.serverUnsaved)),
+      ).toBeNull();
     });
-    expect(rowOf(rewards.name).getByText(flags.on)).toBeVisible();
+    expect(switchOf(rewards.name)).toBeChecked();
   });
 
   it('no muestra el segundo factor ni las banderas del ENARM', async () => {
-    render(<SettingsPanel api={fakeApi()} />);
+    const user = userEvent.setup();
+    show(fakeApi());
     await screen.findByText(blog.name);
     expect(screen.queryByText(/segundo factor obligatorio$/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: /ENARM/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /ENARM|segundo factor/i })).toBeNull();
+    expect(screen.getByText(flags.hiddenNote)).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: flags.aboutHidden }));
     expect(screen.getByText(flags.hiddenNote)).toBeVisible();
   });
 
   it('prender pide confirmar y hasta entonces no guarda', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
-    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(switchOf(blog.name));
     const dialog = screen.getByRole('alertdialog', { name: flags.confirmOnTitle(blog.name) });
     expect(api.setFlag).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: flags.turnOn }));
@@ -147,7 +189,7 @@ describe('Funciones', () => {
     expect(
       await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`),
     ).toBeVisible();
-    expect(rowOf(blog.name).getByText(flags.on)).toBeVisible();
+    expect(switchOf(blog.name)).toBeChecked();
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -155,10 +197,10 @@ describe('Funciones', () => {
     const user = userEvent.setup();
     // La copia de antes decía otra cosa, como cuando el admin abrió la app antes del cambio
     writeStoredFlags({ blog: false });
-    render(<SettingsPanel api={fakeApi()} />);
+    show(fakeApi());
     await screen.findByText(blog.name);
     expect(readStoredFlags()).toEqual({ blog: false });
-    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(switchOf(blog.name));
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
     );
@@ -172,9 +214,9 @@ describe('Funciones', () => {
     const api = fakeApi({
       setFlag: vi.fn(() => Promise.resolve({ ok: false as const, reason: 'network' as const })),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
-    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(switchOf(blog.name));
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
     );
@@ -185,9 +227,9 @@ describe('Funciones', () => {
   it('cancelar deja todo como estaba', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(cart.name);
-    await user.click(screen.getByRole('button', { name: flags.turnOffFor(cart.name) }));
+    await user.click(switchOf(cart.name));
     const dialog = screen.getByRole('alertdialog', { name: flags.confirmOffTitle(cart.name) });
     // Las que tocan cobros avisan antes
     expect(within(dialog).getByText(cart.warning)).toBeVisible();
@@ -195,7 +237,7 @@ describe('Funciones', () => {
       within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
     );
     expect(api.setFlag).not.toHaveBeenCalled();
-    expect(rowOf(cart.name).getByText(flags.on)).toBeVisible();
+    expect(switchOf(cart.name)).toBeChecked();
   });
 
   it('si la base rechaza el cambio lo dice y no cambia el estado', async () => {
@@ -205,9 +247,9 @@ describe('Funciones', () => {
         Promise.resolve({ ok: false, reason: 'not_admin' } as SettingsResult<StoredFlags>),
       ),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
-    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(switchOf(blog.name));
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
     );
@@ -216,45 +258,160 @@ describe('Funciones', () => {
         panelsLaneText.courseAdmin.failed.not_admin,
       ),
     ).toBeVisible();
-    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
+    expect(switchOf(blog.name)).not.toBeChecked();
   });
 
   it('si el servidor todavía no tiene la función, queda en lectura y lo dice', async () => {
     const user = userEvent.setup();
     const api = fakeApi({ setFlag: vi.fn(() => Promise.resolve(UNAVAILABLE)) });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
-    await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+    await user.click(switchOf(blog.name));
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
     );
     expect(await screen.findByText(copy.readOnly)).toBeVisible();
-    // Se sigue viendo cómo está cada una, sin botones para cambiarla
-    expect(rowOf(blog.name).getByText(flags.off)).toBeVisible();
-    expect(screen.queryByRole('button', { name: flags.turnOnFor(blog.name) })).toBeNull();
+    // Se sigue viendo cómo está cada una, sin poder cambiarla
+    expect(switchOf(blog.name)).not.toBeChecked();
+    expect(switchOf(blog.name)).toBeDisabled();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // Y Reglas también queda en lectura
     await openRules(user);
-    expect(screen.getByText(copy.readOnly)).toBeVisible();
+    const open = within(screen.getByRole('tabpanel', { name: tabs.rules }));
+    expect(open.getByText(copy.readOnly)).toBeVisible();
     expect(screen.queryByRole('button', { name: rules.save })).toBeNull();
     const form = await openRule(user, device.title);
     expect(form.getByLabelText(device.fields.windowHours.label)).toBeDisabled();
+  });
+
+  it('busca por nombre o por lo que hace, sin acentos, y filtra por prendidas y apagadas', async () => {
+    const user = userEvent.setup();
+    show(fakeApi());
+    await screen.findByText(blog.name);
+    const total = screen.getAllByRole('switch').length;
+    const search = screen.getByRole('searchbox', { name: flags.search });
+    await user.type(search, 'RESENAS');
+    expect(switchOf(flags.items.courseReviews.name)).toBeVisible();
+    expect(screen.queryByRole('switch', { name: blog.name })).toBeNull();
+    await user.clear(search);
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${flags.onOnes}`) }));
+    const on = screen.getAllByRole('switch');
+    for (const item of on) expect(item).toBeChecked();
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${flags.offOnes}`) }));
+    const off = screen.getAllByRole('switch');
+    for (const item of off) expect(item).not.toBeChecked();
+    // Entre las dos están todas
+    expect(on.length + off.length).toBe(total);
+    await user.type(search, 'xyzxyz');
+    expect(screen.getByText(flags.noneTitle)).toBeVisible();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('el interruptor no se mueve hasta confirmar, y buscar otra cosa deja atrás la confirmación', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    show(api);
+    await screen.findByText(cart.name);
+    await user.click(switchOf(cart.name));
+    expect(switchOf(cart.name)).toBeChecked();
+    // Mientras se confirma se lee qué hace
+    expect(rowOf(cart.name).getByText(cart.what)).toBeVisible();
+    await user.type(screen.getByRole('searchbox', { name: flags.search }), 'carrito');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.setFlag).not.toHaveBeenCalled();
+  });
+
+  it('con un filtro puesto, el renglón guardado sale de la lista y el foco pasa al aviso', async () => {
+    const user = userEvent.setup();
+    show(fakeApi());
+    await screen.findByText(blog.name);
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${flags.offOnes}`) }));
+    await user.click(switchOf(blog.name));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    const note = await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`);
+    expect(screen.queryByRole('switch', { name: blog.name })).toBeNull();
+    await waitFor(() => {
+      expect(note.parentElement).toHaveFocus();
+    });
+  });
+
+  it('sin filtro, al guardar el foco regresa al interruptor', async () => {
+    const user = userEvent.setup();
+    show(fakeApi());
+    await screen.findByText(blog.name);
+    await user.click(switchOf(blog.name));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    await screen.findByText(`${flags.turnedOn(blog.name)} ${flags.reloadHint}`);
+    await waitFor(() => {
+      expect(switchOf(blog.name)).toHaveFocus();
+    });
+  });
+
+  it('mientras se guarda no se puede buscar ni filtrar, y el error sale en su renglón', async () => {
+    const user = userEvent.setup();
+    let fail: () => void = () => undefined;
+    const setFlag = vi.fn(
+      () =>
+        new Promise<SettingsResult<StoredFlags>>((resolve) => {
+          fail = () => {
+            resolve({ ok: false, reason: 'network' });
+          };
+        }),
+    );
+    show(fakeApi({ setFlag }));
+    await screen.findByText(blog.name);
+    await user.click(switchOf(blog.name));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
+    );
+    const search = screen.getByRole('searchbox', { name: flags.search });
+    const chip = screen.getByRole('button', { name: new RegExp(`^${flags.onOnes}`) });
+    expect(search).toBeDisabled();
+    expect(chip).toBeDisabled();
+    fail();
+    expect(
+      await rowOf(blog.name).findByText(panelsLaneText.courseAdmin.failed.network),
+    ).toBeVisible();
+    expect(search).toBeEnabled();
+    expect(chip).toBeEnabled();
   });
 
   it('si no se pudieron leer las funciones, lo dice con su reintento', async () => {
     const api = fakeApi({
       readFlags: vi.fn(() => Promise.resolve({ ok: false, reason: 'network' } as const)),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     expect(await screen.findByText(panelsLaneText.courseAdmin.failed.network)).toBeVisible();
     expect(screen.getByRole('button', { name: panelsLaneText.courseAdmin.retry })).toBeVisible();
   });
 });
 
 describe('Reglas', () => {
+  it('es una pestaña con su dirección, y un enlace o atrás la abren', async () => {
+    const user = userEvent.setup();
+    const router = show(fakeApi());
+    await screen.findByText(blog.name);
+    await openRules(user);
+    expect(router.state.location.search).toBe('?tab=reglas');
+    expect(screen.getByText(blog.name)).not.toBeVisible();
+    await act(() => router.navigate(-1));
+    expect(switchOf(blog.name)).toBeVisible();
+    expect(screen.getByText(rules.intro)).not.toBeVisible();
+    cleanup();
+    const api = fakeApi();
+    show(api, tabPath(panelsNav.adminTabs.settings.rules));
+    expect(await screen.findByText(rules.intro)).toBeVisible();
+    // Las funciones no se leen si nadie las abre
+    expect(api.readFlags).not.toHaveBeenCalled();
+  });
+
   it('muestra cada regla con lo guardado, o con el respaldo si no hay nada guardado', async () => {
     const user = userEvent.setup();
-    render(<SettingsPanel api={fakeApi()} />);
+    show(fakeApi());
     await screen.findByText(blog.name);
     await openRules(user);
     const form = await openRule(user, device.title);
@@ -267,10 +424,47 @@ describe('Reglas', () => {
     expect(bingeForm.getByLabelText(binge.fields.ratioPercent.label)).toHaveValue('60');
   });
 
+  it('cambiar de regla o ir a Funciones no pierde lo tecleado, y la lista dice cuál falta guardar', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    show(api);
+    await screen.findByText(blog.name);
+    // Las reglas se leen hasta que se abren
+    expect(api.readSettings).not.toHaveBeenCalled();
+    await openRules(user);
+    const form = await openRule(user, device.title);
+    const hours = form.getByLabelText(device.fields.windowHours.label);
+    await user.clear(hours);
+    await user.type(hours, '48');
+    await openRule(user, rules.items.course_refunds.title);
+    expect(hours).not.toBeVisible();
+    await user.click(screen.getByRole('tab', { name: tabs.features }));
+    expect(switchOf(blog.name)).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: tabs.rules }));
+    const list = within(screen.getByRole('list', { name: rules.pick }));
+    expect(list.getAllByText(rules.unsaved)).toHaveLength(1);
+    const back = await openRule(user, device.title);
+    expect(back.getByLabelText(device.fields.windowHours.label)).toHaveValue('48');
+    await user.click(back.getByRole('button', { name: rules.discard }));
+    expect(back.getByLabelText(device.fields.windowHours.label)).toHaveValue('24');
+    expect(list.queryByText(rules.unsaved)).toBeNull();
+    expect(api.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('en el teléfono la regla se elige en un selector', async () => {
+    const user = userEvent.setup();
+    show(fakeApi());
+    await screen.findByText(blog.name);
+    await openRules(user);
+    await user.selectOptions(screen.getByRole('combobox', { name: rules.pick }), copy.money.title);
+    expect(screen.getByRole('region', { name: copy.money.title })).toBeVisible();
+    expect(screen.queryByRole('region', { name: device.title })).toBeNull();
+  });
+
   it('guardar pide confirmar con lo que cambia y manda solo eso', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const form = await openRule(user, device.title);
@@ -294,7 +488,7 @@ describe('Reglas', () => {
   it('un valor fuera de rango se dice junto a su campo y no se manda', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const form = await openRule(user, device.title);
@@ -315,7 +509,7 @@ describe('Reglas', () => {
         Promise.resolve({ ok: false, reason: 'invalid', message } as SettingsResult<never>),
       ),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const form = await openRule(user, device.title);
@@ -329,7 +523,7 @@ describe('Reglas', () => {
 
   it('la devolución avisa que los textos legales dicen lo mismo', async () => {
     const user = userEvent.setup();
-    render(<SettingsPanel api={fakeApi()} />);
+    show(fakeApi());
     await screen.findByText(blog.name);
     await openRules(user);
     const refunds = rules.items.course_refunds;
@@ -345,7 +539,7 @@ describe('Reglas', () => {
     const api = fakeApi({
       readSettings: vi.fn(() => Promise.resolve(ok({ ...SETTINGS, course_refunds: null }))),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const refunds = rules.items.course_refunds;
@@ -362,7 +556,7 @@ describe('Reglas', () => {
         Promise.resolve(ok({ ...SETTINGS, course_cart: { maxItems: 8, minChargeMxn: null } })),
       ),
     });
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const cartRule = rules.items.course_cart;
@@ -390,7 +584,7 @@ describe('Reglas', () => {
 
     it('nace apagado y dice a la vista que manda correos a alumnos', async () => {
       const user = userEvent.setup();
-      render(<SettingsPanel api={fakeApi()} />);
+      show(fakeApi());
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, expiry.title);
@@ -402,7 +596,7 @@ describe('Reglas', () => {
     it('prenderlo pide una confirmación que dice que se mandan correos, y cancelar no guarda', async () => {
       const user = userEvent.setup();
       const api = fakeApi();
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, expiry.title);
@@ -443,7 +637,7 @@ describe('Reglas', () => {
           ),
         ),
       });
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, expiry.title);
@@ -464,7 +658,7 @@ describe('Reglas', () => {
           ),
         ),
       });
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, expiry.title);
@@ -480,7 +674,7 @@ describe('Reglas', () => {
     it('apagado, marcar solo a los migrados no manda nada y se confirma normal', async () => {
       const user = userEvent.setup();
       const api = fakeApi();
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, expiry.title);
@@ -494,10 +688,10 @@ describe('Reglas', () => {
     it('si el servidor todavía no tiene la función, no deja marcarlo', async () => {
       const user = userEvent.setup();
       const api = fakeApi({ setFlag: vi.fn(() => Promise.resolve(UNAVAILABLE)) });
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       // Una escritura que el servidor no conoce deja todo el panel en lectura
-      await user.click(screen.getByRole('button', { name: flags.turnOnFor(blog.name) }));
+      await user.click(switchOf(blog.name));
       await user.click(
         within(screen.getByRole('alertdialog')).getByRole('button', { name: flags.turnOn }),
       );
@@ -514,7 +708,7 @@ describe('Reglas', () => {
 
     it('nace apagado y explica a la vista qué se pierde', async () => {
       const user = userEvent.setup();
-      render(<SettingsPanel api={fakeApi()} />);
+      show(fakeApi());
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, video.title);
@@ -526,7 +720,7 @@ describe('Reglas', () => {
     it('prenderlo pide una confirmación aparte, y cancelar no guarda', async () => {
       const user = userEvent.setup();
       const api = fakeApi();
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, video.title);
@@ -561,7 +755,7 @@ describe('Reglas', () => {
           Promise.resolve(ok({ ...SETTINGS, video_force_youtube: { enabled: true } })),
         ),
       });
-      render(<SettingsPanel api={api} />);
+      show(api);
       await screen.findByText(blog.name);
       await openRules(user);
       const form = await openRule(user, video.title);
@@ -578,7 +772,7 @@ describe('Reglas', () => {
   it('las reglas de dinero solo se leen', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<SettingsPanel api={api} />);
+    show(api);
     await screen.findByText(blog.name);
     await openRules(user);
     const box = await openRule(user, copy.money.title);

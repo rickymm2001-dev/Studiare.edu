@@ -60,19 +60,19 @@ function IndexBody({ loadBlocks }: { loadBlocks: LoadExamBlocksFn }) {
         />
       ) : (
         <section aria-label={text.listLabel}>
-          <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
+          <ul className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
             {reply.items.map((item) => (
               <li key={item.blockId}>
-                <Card lift={false} className="flex h-full flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-sm text-fg-muted">{item.subjectTitle}</span>
+                <Card className="flex h-full flex-wrap items-center gap-x-4 gap-y-3">
+                  <div className="flex min-w-48 flex-1 flex-col">
                     <CardTitle>{item.title}</CardTitle>
+                    <span className="text-sm text-fg-muted">{item.subjectTitle}</span>
                     <span className="text-sm text-fg-muted">
                       {item.available > 0 ? text.available(item.available) : text.noQuestions}
                     </span>
                   </div>
                   {item.available > 0 ? (
-                    <Button asChild variant="secondary" className="self-start">
+                    <Button asChild variant="tint">
                       <Link to={examBlockPath(item.blockId)}>{text.open}</Link>
                     </Button>
                   ) : null}

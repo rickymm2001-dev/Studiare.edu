@@ -48,7 +48,7 @@ const topics: readonly HelpTopic[] = [
     id: 'devolucion',
     question: '¿Cómo pido una devolución?',
     answer: [
-      'Entra a Mis compras. En la sección Devoluciones salen tus compras que todavía se pueden devolver, cada una con su botón para pedirla. Escribes el motivo y ahí mismo ves cómo va tu solicitud.',
+      'Entra a Mis compras. Cada compra que todavía se puede devolver trae el botón Pedir devolución. Escribes el motivo y ahí mismo ves cómo va tu solicitud.',
       'Los plazos y las condiciones están en la política de devoluciones.',
     ],
     links: [
@@ -90,9 +90,14 @@ const topics: readonly HelpTopic[] = [
 
 export const helpLaneText = {
   title: 'Ayuda',
-  description: 'Lo que más nos preguntan, con el camino a cada pantalla.',
   topicsLabel: 'Preguntas frecuentes',
   topics,
+  /** Solo para quien ya entró. No dice cuántas paradas son, eso lo cuenta el recorrido */
+  tour: {
+    title: 'Recorrido por Studiare',
+    body: 'Te enseña dónde está cada cosa. Sales cuando quieras y puedes volver a verlo desde aquí.',
+    button: 'Ver el recorrido',
+  },
   contact: {
     title: 'Contacto',
     intro: 'Si no encontraste lo que buscabas, escríbenos y te ayudamos.',

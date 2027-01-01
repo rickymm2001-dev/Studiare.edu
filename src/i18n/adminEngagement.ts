@@ -18,7 +18,7 @@ export const adminEngagementText = {
     'No se pudo guardar. Revisa tu conexión y que tu cuenta sea admin con su segundo factor, y vuelve a intentar.',
   delivery: {
     title: 'Envío de correos',
-    switchLabel: pregrado ? 'Mandar los correos automáticos' : 'Mandar los correos de la cola',
+    switchLabel: pregrado ? 'Mandarlos' : 'Mandar los correos de la cola',
     switchHint: pregrado
       ? 'Apagado, no sale ninguno. Los de compras y recordatorios de ese tiempo tampoco se mandan después.'
       : 'Apagado, no sale ningún correo (recordatorios, fin de la prueba, pase por vencer, facturas ni reportes) y los recordatorios ni se encolan. Al prenderlo no se manda lo viejo, un recordatorio de más de 6 horas o una prueba que ya terminó se descarta.',
@@ -26,9 +26,13 @@ export const adminEngagementText = {
     off: 'Apagado',
     paused: 'En pausa',
     byKind: 'Pausar un tipo de correo',
+    byKindHint: 'Apaga el que no quieras mandar.',
+    byKindOff: 'Ninguno sale mientras los correos estén apagados.',
     byKindSummary: (sent: number, failed: number, days: number) =>
       `${plural(sent, 'mandado', 'mandados')} y ${plural(failed, 'fallido', 'fallidos')} en ${plural(days, 'día', 'días')}`,
   },
+  /** Uno que el servidor mande y esta versión todavía no conozca */
+  otherKind: 'Otro correo automático',
   kinds: {
     trial_ending: 'Fin de la prueba gratis',
     pass_expiring: 'Pase por vencer',
@@ -57,6 +61,16 @@ export const adminEngagementText = {
     sent: 'Mandados',
     skipped: 'Saltados',
     failed: 'Fallidos',
+    /** Lo de un tipo, sin los ceros. Vacío si no tuvo ninguno */
+    line: (row: { queued: number; sent: number; skipped: number; failed: number }) =>
+      [
+        row.sent > 0 ? plural(row.sent, 'mandado', 'mandados') : '',
+        row.queued > 0 ? `${String(row.queued)} en cola` : '',
+        row.skipped > 0 ? plural(row.skipped, 'saltado', 'saltados') : '',
+        row.failed > 0 ? plural(row.failed, 'fallido', 'fallidos') : '',
+      ]
+        .filter((part) => part !== '')
+        .join(', '),
   },
   /** Qué pasa con un tipo mientras está en pausa, junto a su nombre (emailPauseEffect.ts) */
   pauseEffect: {
@@ -70,7 +84,10 @@ export const adminEngagementText = {
   failedList: {
     title: 'Correos fallidos',
     summary: (total: number) =>
-      total === 0 ? 'Ninguno' : plural(total, 'correo sin salir', 'correos sin salir'),
+      // Las cifras de al lado son de los últimos días y esta lista los trae todos, así que lo dice
+      total === 0
+        ? 'Ninguno'
+        : `${plural(total, 'correo sin salir', 'correos sin salir')}, de cualquier fecha`,
     caption:
       'Los que la cola dio por fallidos, del más nuevo al más viejo. No se muestra la dirección de nadie.',
     empty: 'No hay correos fallidos.',
@@ -95,6 +112,8 @@ export const adminEngagementText = {
     gone: 'Ese correo ya no estaba fallido. La lista se actualizó.',
     more: (shown: number, total: number) =>
       `Se muestran los ${String(shown)} más recientes de ${String(total)}.`,
+    showAll: (n: number) => `Ver los ${String(n)}`,
+    showLess: 'Ver menos',
     loadFailedSummary: 'No se pudo leer',
     loadFailed: 'No se pudo leer la lista de correos fallidos.',
     retryLoad: 'Reintentar',

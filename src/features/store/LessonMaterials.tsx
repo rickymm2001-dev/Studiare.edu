@@ -1,5 +1,6 @@
 // Materiales de la clase, PDF e imágenes. Un botón por archivo lo baja con la sesión del alumno (la política del
 // bucket vuelve a revisar el acceso) y lo entrega como descarga. Nunca se arma una dirección a mano
+import { Download, FileText, Image as ImageIcon, LoaderCircle } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import type { LessonMaterial } from '@/data/catalog/lessonMaterials';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -88,27 +89,39 @@ export function LessonMaterials({
     body = <p className="text-sm text-fg-muted">{text.materialsEmpty}</p>;
   } else {
     body = (
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
         {state.value.items.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3"
-          >
+          <li key={item.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+            <span
+              aria-hidden
+              className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink [&_svg]:size-5"
+            >
+              {item.kind === 'image' ? (
+                <ImageIcon strokeWidth={1.75} />
+              ) : (
+                <FileText strokeWidth={1.75} />
+              )}
+            </span>
             {/* Un nombre de archivo largo y sin espacios se parte en vez de salirse de la pantalla del teléfono */}
-            <span className="min-w-0 text-sm wrap-anywhere">
+            <span className="min-w-0 flex-1 text-sm wrap-anywhere">
               <span className="font-semibold text-fg">{item.title}</span>{' '}
               <span className="text-fg-muted">({text.materialKind[item.kind]})</span>
             </span>
             <Button
-              variant="secondary"
-              size="sm"
-              // En el teléfono mide los 44 px de un dedo
-              className="max-lg:min-h-11"
+              variant="light"
+              // Redondo, de los 44 px de un dedo
+              size="icon"
               disabled={busy !== null}
+              aria-busy={busy === item.id}
               aria-label={text.download(item.title)}
+              title={busy === item.id ? text.downloading : text.downloadShort}
               onClick={() => void download(item)}
             >
-              {busy === item.id ? text.downloading : text.downloadShort}
+              {busy === item.id ? (
+                <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
+              ) : (
+                <Download aria-hidden />
+              )}
             </Button>
           </li>
         ))}
@@ -117,12 +130,15 @@ export function LessonMaterials({
   }
 
   return (
-    <section aria-labelledby="materiales-clase" className="flex flex-col gap-2.5">
-      <h2 id="materiales-clase" className="text-lg font-bold text-fg">
+    <section
+      aria-labelledby="materiales-clase"
+      className="rounded-lg border border-line bg-surface p-4"
+    >
+      <h2 id="materiales-clase" className="mb-2.5 text-base font-bold text-heading">
         {text.materialsTitle}
       </h2>
       {body}
-      <p role="alert" aria-live="assertive" className="min-h-5 text-sm text-danger">
+      <p role="alert" aria-live="assertive" className="mt-2 text-sm text-danger empty:mt-0">
         {failure}
       </p>
     </section>

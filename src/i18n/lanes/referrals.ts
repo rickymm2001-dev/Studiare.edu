@@ -1,6 +1,7 @@
 // Textos del carril Referidos. Enlaces, comisiones y créditos (bloques E). Registrado en es-MX.ts bajo t.lanes.referrals,
 // para que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú.
 // Las cifras de los créditos (porcentaje, días, meses y tope) las manda el servidor, aquí no van escritas
+import { shellNavText } from './shellNav';
 
 const creditNumber = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 
@@ -8,14 +9,16 @@ const creditNumber = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }
 export const formatCredits = (amount: number): string =>
   amount === 1 ? '1 crédito' : `${creditNumber.format(amount)} créditos`;
 
+const monthsOf = (months: number): string => (months === 1 ? '1 mes' : `${String(months)} meses`);
+
 export const referralsLaneText = {
   paths: {
-    // E1. La pantalla Invitar del alumno y el enlace que se comparte. El token es aleatorio y no es dato personal
-    invite: '/invitar',
-    inviteLanding: '/i/:token',
+    // E1. La pantalla Invitar del alumno y el enlace que se comparte. Se escriben en shellNav.ts
+    invite: shellNavText.paths.invite,
+    inviteLanding: shellNavText.paths.inviteLanding,
   },
   nav: {
-    invite: 'Invitar',
+    invite: shellNavText.side.invite,
   },
   // E1. Pantalla Invitar
   invite: {
@@ -23,6 +26,9 @@ export const referralsLaneText = {
     description:
       'Comparte tu enlace con quien quiera estudiar contigo. Cuando alguien crea su cuenta desde tu enlace, aquí ves cuántas personas llegaron.',
     linkLabel: 'Tu enlace',
+    /** El enlace ya está, pero faltó lo que va junto a él */
+    restFailed: 'No pudimos cargar todo lo de esta página.',
+    restLoading: 'Cargando lo que falta',
     copy: 'Copiar enlace',
     copied: 'Enlace copiado',
     copyFailed: 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.',
@@ -43,6 +49,23 @@ export const referralsLaneText = {
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
     retry: 'Volver a cargar',
     needsAccount: 'Para tener tu enlace necesitas una cuenta conectada.',
+  },
+  // Los tres pasos de la pantalla Invitar (HowCreditsWork.tsx)
+  how: {
+    title: 'Cómo ganas créditos',
+    share: { title: 'Compartes tu enlace', body: 'Alguien crea su cuenta desde ahí.' },
+    buy: {
+      title: 'Esa persona compra un curso',
+      body: (percent: number) =>
+        `Te toca en créditos el ${String(percent)}\u00a0% de lo que pague, en cada compra.`,
+    },
+    arrive: {
+      title: 'Te llegan tus créditos',
+      body: (days: number) =>
+        days <= 0
+          ? 'Al terminar el día de su compra, si no la devuelve.'
+          : `Cuando ${days === 1 ? 'pasa 1 día completo' : `pasan ${String(days)} días completos`} de su compra, si no la devuelve.`,
+    },
   },
   // E2. Mis comisiones, solo para quien es promotor. Sin nada de quien compró
   commissions: {
@@ -88,20 +111,20 @@ export const referralsLaneText = {
   // E3. Mis créditos. Las cifras vienen del servidor
   credits: {
     title: 'Mis créditos',
-    description: (percent: number, days: number) =>
-      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)} % de lo que pagó, cuando pasan ${String(days)} días completos de su compra.`,
+    worth: '1 crédito vale 1 peso',
     available: (amount: string) => `Tienes ${amount} para usar`,
-    pending: (amount: string) => `${amount} por llegar.`,
+    pending: (amount: string) => `${amount} por llegar`,
     nextExpiry: (amount: string, date: string) => `${amount} vencen el ${date}.`,
     // Sin withCoupon el servidor todavía tiene la regla de antes, y se dice esa
     rules: (share: number, months: number, withCoupon: boolean) =>
       !withCoupon
-        ? `1 crédito vale 1 peso. Los usas en tu carrito para cubrir hasta el ${String(share)} % de un curso y duran ${String(months)} meses.`
+        ? `Los usas en tu carrito para cubrir hasta el ${String(share)}\u00a0% de un curso y duran ${monthsOf(months)}.`
         : share >= 100
-          ? `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, y pueden cubrir toda tu compra. Duran ${String(months)} meses y no se cambian por dinero.`
-          : `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, para cubrir hasta el ${String(share)} % de lo que queda por pagar. Duran ${String(months)} meses y no se cambian por dinero.`,
+          ? `Los usas en tu carrito, también junto con un cupón, y pueden cubrir toda tu compra. Duran ${monthsOf(months)} y no se cambian por dinero.`
+          : `Los usas en tu carrito, también junto con un cupón, para cubrir hasta el ${String(share)}\u00a0% de lo que queda por pagar. Duran ${monthsOf(months)} y no se cambian por dinero.`,
     historyTitle: 'Movimientos de créditos',
     empty: 'Todavía no tienes créditos. Comparte tu enlace para empezar.',
+    historyClose: 'Cerrar',
     colDate: 'Fecha',
     colConcept: 'Concepto',
     colStatus: 'Estado',
@@ -124,6 +147,27 @@ export const referralsLaneText = {
     moreFailed: 'No pudimos cargar más movimientos. Intenta de nuevo.',
     loadFailedTitle: 'No pudimos cargar tus créditos',
     loadFailedBody: 'Revisa tu conexión e inténtalo de nuevo.',
+  },
+  // El aviso para invitar que ponen varias pantallas (InviteNudge.tsx). Las cifras llegan de useReferralSummary
+  nudge: {
+    label: 'Invita y gana créditos',
+    title: 'Invita y gana créditos para más cursos',
+    // El espacio antes de % es duro, para que la cifra no quede sola al final del renglón
+    body: (percent: number) =>
+      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)}\u00a0% de lo que pague. Úsalos para pagar tu siguiente curso.`,
+    rules: (days: number, months: number, share: number) =>
+      `1 crédito vale 1 peso. Llegan ${days === 1 ? '1 día' : `${String(days)} días`} después de la compra, duran ${months === 1 ? '1 mes' : `${String(months)} meses`} y ${share >= 100 ? 'pueden cubrir toda tu compra' : `cubren hasta el ${String(share)}\u00a0% de tu compra`}.`,
+    balance: (amount: string) => `Tienes ${amount} para tu siguiente curso`,
+    line: (percent: number) =>
+      `Invita y gana créditos para más cursos. Recibes el ${String(percent)}\u00a0% de lo que pague cada persona que compre con tu enlace.`,
+    copy: 'Copiar enlace',
+    copying: 'Copiando enlace',
+    how: 'Cómo funciona',
+    store: 'Ver la tienda',
+    dismiss: 'Ahora no',
+    failed: 'No pudimos obtener tu enlace. Intenta de nuevo.',
+    /** El navegador no dejó copiarlo solo */
+    manual: 'Selecciona tu enlace y cópialo a mano.',
   },
   // E1. Quien abre el enlace de un compañero
   landing: {

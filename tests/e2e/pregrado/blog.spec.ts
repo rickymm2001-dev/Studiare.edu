@@ -131,6 +131,10 @@ test.describe('editor del blog', () => {
       .getByLabel(blogLaneText.admin.form.body)
       .fill('Texto de relleno, solo de **prueba**.');
     await page.getByRole('button', { name: blogLaneText.admin.form.publish }).click();
+    // Publicar lo ve cualquiera, así que pide confirmar
+    await page
+      .getByRole('button', { name: blogLaneText.admin.form.publishConfirm.confirm })
+      .click();
     await expect(
       page.getByText(blogLaneText.admin.form.published('Entrada nueva de prueba')),
     ).toBeVisible();

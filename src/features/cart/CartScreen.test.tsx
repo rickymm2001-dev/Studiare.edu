@@ -45,6 +45,9 @@ beforeEach(() => {
 const copy = t.lanes.cart;
 const detail = courseDetailLaneText.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
+/** El total de la cuenta. En el teléfono se repite junto al botón, oculto para el lector de pantalla */
+const total = (summary: HTMLElement, mxn: number): HTMLElement =>
+  within(summary).getByText(price(mxn), { ignore: '[aria-hidden]' });
 
 function Where() {
   const location = useLocation();
@@ -127,7 +130,7 @@ describe('el carrito con cursos', () => {
     const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
     expect(within(summary).getAllByText(price(160)).length).toBeGreaterThan(0);
     expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
-    expect(within(summary).getByText(price(150))).toBeVisible();
+    expect(total(summary, 150)).toBeVisible();
     expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
   });
 
@@ -196,7 +199,11 @@ describe('cupones', () => {
     expect((await screen.findAllByText(copy.coupon.applied('AHORRO5'))).length).toBeGreaterThan(0);
     expect(quote).toHaveBeenLastCalledWith([A, B], 'AHORRO5', null);
     expect(screen.getByText(`−${price(12)}`)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: copy.coupon.remove }));
+    // En una tableta también se toca con el dedo. Solo se encoge en computadora
+    const removeCoupon = screen.getByRole('button', { name: copy.coupon.remove });
+    expect(removeCoupon).toHaveClass('max-lg:min-h-touch');
+    expect(removeCoupon.className).not.toMatch(/(^|\s)sm:min-h/);
+    fireEvent.click(removeCoupon);
     await waitFor(() => {
       expect(quote).toHaveBeenLastCalledWith([A, B], null, null);
     });
@@ -421,7 +428,7 @@ describe('pagar', () => {
       expect(within(summary).getByText(copy.summary.discount('PRUEBA'))).toBeVisible();
       expect(within(summary).getByText(`−${price(10)}`)).toBeVisible();
       expect(within(summary).getByText(`−${price(30)}`)).toBeVisible();
-      expect(within(summary).getByText(price(20))).toBeVisible();
+      expect(total(summary, 20)).toBeVisible();
     });
 
     it('con la base de antes dice la regla de antes, con y sin cupón', async () => {
@@ -726,6 +733,20 @@ describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
     expect(within(group).getByRole('radio', { name: 'Google Pay' })).not.toBeChecked();
   });
 
+  it('Ir a pagar va en su lugar, debajo de las formas de pago, sin quedarse fijo encima de ellas', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      wallets: () => true,
+    });
+    await findLines();
+    const pay = screen.getByRole('button', { name: copy.pay.submit });
+    const last = screen.getByRole('radio', { name: 'Google Pay' });
+    expect(last.compareDocumentPosition(pay)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(pay.closest('.sticky, .fixed')).toBeNull();
+  });
+
   it.each(['Apple Pay', 'Google Pay'])(
     'con la página de Stripe, %s manda card y sale a ella sin montar botones',
     async (name) => {
@@ -937,7 +958,7 @@ describe('cursos que no se pueden cobrar', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ productIds: [B] }));
   });
 
-  it('la caja Tu carrito solo trae lo que se cobra, así suma lo mismo que el total', async () => {
+  it('la cuenta solo suma lo que se cobra y no repite la lista', async () => {
     fill(A, B);
     const offer = (productId: string, priceMxn: number) => ({
       productId,
@@ -984,14 +1005,11 @@ describe('cursos que no se pueden cobrar', () => {
     });
     expect(await screen.findByText(copy.screen.flags.already_owned)).toBeVisible();
     const summary = screen.getByRole('complementary', { name: copy.screen.summaryLabel });
-    const row = await waitFor(() => {
-      const found = summary.querySelector('[data-cart-row="s1:unit"]');
-      if (!found) throw new Error('sin renglón');
-      return found;
-    });
-    expect(row).toHaveTextContent(price(60));
+    expect((await within(summary).findAllByText(price(60))).length).toBeGreaterThan(0);
     expect(within(summary).queryByText(price(160))).toBeNull();
-    expect(summary.querySelectorAll('[data-cart-row]')).toHaveLength(1);
+    expect(within(summary).queryByText('Fisiología renal')).toBeNull();
+    // Cada renglón de la lista dice qué es y de qué curso
+    expect(await screen.findAllByText(copy.screen.about.unit('Materia'))).toHaveLength(2);
   });
 
   it('junto al botón de pagar dice en qué cuenta queda el acceso', async () => {
@@ -1166,12 +1184,33 @@ describe('cuánto se ahorra', () => {
     // Todo va en una sola tarjeta, con el nombre de la forma de pago de la lámina 8
     expect(within(summary).getByText(t.lanes.cart.pay.refundNote)).toBeVisible();
     expect(within(summary).getByRole('heading', { name: detail.title })).toBeVisible();
-    expect(within(summary).getByText(detail.includesTitle)).toBeVisible();
+    // Lo que incluye va en su propia tarjeta, fuera de la cuenta
+    const includes = screen.getByRole('region', { name: copy.screen.includesTitle });
+    expect(includes).toBeVisible();
+    expect(summary).not.toContainElement(includes);
     expect(within(summary).getByText(detail.taxes)).toBeVisible();
     // El total sigue siendo el del servidor
     expect(within(summary).getAllByText(price(400)).length).toBeGreaterThan(0);
     expect(screen.queryByText(save.total(price(600)))).toBeNull();
     expect(note()).toBeNull();
+  });
+
+  it('el plazo del acceso sale del producto, y sin el catálogo no se dice ninguno', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 450)])),
+      loadCatalog: unitAt(450, 500),
+    });
+    const includes = await screen.findByRole('region', { name: copy.screen.includesTitle });
+    expect(await within(includes).findByText('Acceso por 6 meses')).toBeVisible();
+    cleanup();
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 450)])),
+      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    const bare = await screen.findByRole('region', { name: copy.screen.includesTitle });
+    expect(bare).toHaveTextContent('Sistema integrado de apuntes');
+    expect(bare).not.toHaveTextContent(/mes/);
   });
 
   it('sin ahorro no sale nada', async () => {

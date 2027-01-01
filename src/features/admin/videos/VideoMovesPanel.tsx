@@ -1,7 +1,8 @@
-// Pasar los videos a Bunny, en Cursos y precios. Se eligen los originales, se reconocen por su título y se suben uno por
+// Pasar los videos a Bunny, desde un enlace al pie de la lista de Cursos y precios que abre un cajón. Se eligen los originales, se reconocen por su título y se suben uno por
 // uno del navegador a Bunny. Cada clase conserva su video de YouTube hasta que el nuevo está listo, y se puede regresar.
 // Los archivos y la lista se leen en este navegador. La lista nunca se sube
-import { useId, useState } from 'react';
+import { Clapperboard } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { videoMovesApi, type VideoMovesApi } from '@/data/admin/videoMoves';
 import { parseVideoList } from '@/engines/videoMatch';
 import { MAX_LESSON_SECONDS } from '@/engines/courseFacts';
@@ -9,11 +10,11 @@ import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { videoMovesText } from '@/i18n/lanes/videoMoves';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
 import { SelectField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
 import { useVideoMoves, type MoveRow, type MovesEnd, type MoveState } from './useVideoMoves';
@@ -54,19 +55,46 @@ function endNote(end: MovesEnd): { kind: 'ok' | 'error'; text: string } {
 }
 
 export function VideoMovesPanel(props: { api?: VideoMovesApi; retryDelay?: number }) {
+  const [open, setOpen] = useState(false);
+  // No se pregunta nada hasta abrirlo. Después se queda puesto, para que cerrar el cajón no corte lo que va subiendo
+  const [used, setUsed] = useState(false);
   return (
-    <Disclosure lazy title={text.title} summary={text.summary}>
-      <VideoMoves {...props} />
-    </Disclosure>
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-3 self-start px-3 max-sm:min-h-touch"
+        onClick={() => {
+          setUsed(true);
+          setOpen(true);
+        }}
+      >
+        <Clapperboard aria-hidden />
+        {text.title}
+      </Button>
+      {used ? (
+        <VideoMoves
+          {...props}
+          open={open}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
 function VideoMoves({
   api = videoMovesApi,
   retryDelay,
+  open,
+  onClose,
 }: {
   api?: VideoMovesApi;
   retryDelay?: number;
+  open: boolean;
+  onClose: () => void;
 }) {
   const id = useId();
   const moves = useVideoMoves(api, retryDelay);
@@ -79,10 +107,33 @@ function VideoMoves({
   // Cerrar la página a media subida corta el archivo que va. El navegador pregunta antes
   useLeaveGuard(running);
 
-  if (moves.load.status === 'loading') return <LoadingState label={text.loading} />;
+  const drawer = (children: ReactNode) => (
+    <>
+      {/* Con el cajón cerrado, lo que va subiendo se sigue viendo junto a su enlace */}
+      {!open && moves.progress ? (
+        <p role="status" className="m-0 px-4 text-sm text-fg-muted">
+          {text.running(moves.progress.current, moves.progress.total, moves.progress.percent)}
+        </p>
+      ) : null}
+      <SideDrawer
+        open={open}
+        onClose={onClose}
+        size="wide"
+        icon={Clapperboard}
+        title={text.title}
+        hint={text.summary}
+        closeLabel={text.close}
+      >
+        <div className="flex flex-col gap-3 text-base">{children}</div>
+      </SideDrawer>
+    </>
+  );
+
+  if (moves.load.status === 'loading') return drawer(<LoadingState label={text.loading} />);
   if (moves.load.status === 'failed') {
-    if (moves.load.reason === 'unavailable') return <p className="text-sm">{text.unavailable}</p>;
-    return (
+    if (moves.load.reason === 'unavailable')
+      return drawer(<p className="text-sm">{text.unavailable}</p>);
+    return drawer(
       <div className="flex flex-col items-start gap-2">
         <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
           {moves.load.reason === 'forbidden' ? text.forbidden : text.failed}
@@ -90,7 +141,7 @@ function VideoMoves({
         <Button variant="secondary" size="sm" onClick={moves.retryLoad}>
           {text.retry}
         </Button>
-      </div>
+      </div>,
     );
   }
 
@@ -230,7 +281,7 @@ function VideoMoves({
     },
   ];
 
-  return (
+  return drawer(
     <>
       <p className="text-sm text-fg-muted">{text.intro}</p>
       <p className="font-semibold">
@@ -351,6 +402,6 @@ function VideoMoves({
           columns={columns}
         />
       )}
-    </>
+    </>,
   );
 }

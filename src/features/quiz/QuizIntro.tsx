@@ -29,13 +29,18 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Tu mejor y tu último resultado del servidor. Si no se pudieron leer, el último de este dispositivo */
+/**
+ * Tu mejor y tu último resultado del servidor. Si no se pudieron leer, el último de este dispositivo. Con un intento a
+ * medias no dice que todavía no lo respondes, porque el aviso de abajo dice cuántas respuestas ya lleva
+ */
 function Results({
   overview,
   localScore,
+  started,
 }: {
   overview: QuizOverview;
   localScore: LocalQuizScore | null;
+  started: boolean;
 }) {
   const last = overview.attempts[0];
   if (overview.historyLoaded && last) {
@@ -60,7 +65,8 @@ function Results({
       </div>
     );
   }
-  return <p className="text-fg-muted">{text.intro.neverTaken}</p>;
+  if (started) return null;
+  return <p className="text-base text-fg-muted">{text.intro.neverTaken}</p>;
 }
 
 /**
@@ -142,18 +148,36 @@ export function QuizIntro({
   }
   const canRestart =
     !expired && (resume.kind === 'answers' || (resume.kind === 'running' && resume.savedCount > 0));
+  // Sin intentos la tarjeta de al lado solo repetiría que no hay. El enlace a calificaciones pasa bajo los botones
+  const showHistory = !overview.historyLoaded || overview.attempts.length > 0;
+  const gradesLink =
+    gradesHref !== null ? (
+      <Link
+        to={gradesHref}
+        className="inline-flex min-h-touch items-center self-start text-base font-semibold text-primary-ink underline underline-offset-4"
+      >
+        {text.history.gradesLink}
+      </Link>
+    ) : null;
   return (
-    <div className="flex flex-col gap-6">
-      <Card lift={false} className="flex flex-col gap-5">
+    // En computadora los datos y tus intentos van lado a lado, con el mismo ancho del intento
+    <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <Card lift={false} className="flex min-w-0 flex-col gap-4">
         {facts.length > 0 ? (
-          <p className="text-lg font-semibold text-fg">{facts.join('. ')}</p>
+          <p className="text-xl font-bold text-heading">{facts.join('. ')}</p>
         ) : null}
         {quiz !== null ? (
-          <p className="text-fg-muted">{timed ? text.intro.timedRule : text.intro.untimedRule}</p>
+          <p className="text-base text-fg-muted">
+            {timed ? text.intro.timedRule : text.intro.untimedRule}
+          </p>
         ) : null}
-        <Results overview={overview} localScore={localScore} />
+        <Results
+          overview={overview}
+          localScore={localScore}
+          started={resume.kind === 'answers' || resume.kind === 'running'}
+        />
         {resume.kind !== 'none' ? (
-          <div role="status" className="flex flex-col gap-1 rounded-lg bg-cream px-4 py-3">
+          <div role="status" className="flex flex-col gap-1 rounded-lg bg-primary-soft px-4 py-3">
             {resume.kind === 'answers' ? (
               <p className="font-semibold text-fg">
                 {text.intro.savedAnswers(resume.count, dayDate(resume.savedAt))}
@@ -210,27 +234,25 @@ export function QuizIntro({
             {backLabel}
           </Button>
         </div>
+        {showHistory ? null : gradesLink}
       </Card>
-      <section aria-labelledby="cuestionario-intentos" className="flex flex-col gap-3">
-        <h2 id="cuestionario-intentos" className="text-xl font-bold text-heading">
-          {text.history.title}
-        </h2>
-        {!overview.historyLoaded ? (
-          <p className="text-fg-muted">{text.history.unavailable}</p>
-        ) : overview.attempts.length === 0 ? (
-          <p className="text-fg-muted">{text.history.empty}</p>
-        ) : (
-          <QuizAttemptList attempts={overview.attempts} total={overview.attemptCount} />
-        )}
-        {gradesHref !== null ? (
-          <Link
-            to={gradesHref}
-            className="inline-flex min-h-touch items-center self-start font-semibold text-primary-ink underline underline-offset-4"
-          >
-            {text.history.gradesLink}
-          </Link>
-        ) : null}
-      </section>
+      {showHistory ? (
+        <Card
+          lift={false}
+          aria-labelledby="cuestionario-intentos"
+          className="flex min-w-0 flex-col gap-3"
+        >
+          <h2 id="cuestionario-intentos" className="text-xl font-bold text-heading">
+            {text.history.title}
+          </h2>
+          {!overview.historyLoaded ? (
+            <p className="text-base text-fg-muted">{text.history.unavailable}</p>
+          ) : (
+            <QuizAttemptList attempts={overview.attempts} total={overview.attemptCount} />
+          )}
+          {gradesLink}
+        </Card>
+      ) : null}
     </div>
   );
 }

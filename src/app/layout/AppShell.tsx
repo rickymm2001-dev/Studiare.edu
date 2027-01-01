@@ -1,7 +1,14 @@
 // Marco de la app. Salto al contenido, encabezado, aviso sin conexión, contenido y navegación.
 import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useMatches,
+  useNavigate,
+  useNavigationType,
+} from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -14,11 +21,12 @@ import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { useApplyAppearance } from '@/ui/appearance';
 import { useApplyTheme } from '@/ui/theme';
+import { useToasts } from '@/ui/components/toastStore';
 import { ThemeToggle } from './ThemeToggle';
 import { useBankNotice } from '@/features/shared/bankNotice';
 import { useQuestionSourceKind } from '@/features/shared/questionSourceKind';
 import { TourLauncher } from '@/features/tour/TourLauncher';
-import { HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
+import { focusExitOf, HOME_BY_ROLE, isCatalogPath, isLessonPath, navForRole } from '../navigation';
 import { isPublicScreenPath, screenPath } from '../screens';
 import { useSession } from '../session';
 import { usePreferences } from '../preferences';
@@ -50,7 +58,7 @@ import { HeaderStats } from './HeaderStats';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
-import { ViewBar } from './ViewBar';
+import { FocusBack, SearchLauncher, ViewBar } from './ViewBar';
 import { ViewBarSlotContext } from './viewBarSlot';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
@@ -71,6 +79,13 @@ const PomodoroClock = lazy(() =>
 );
 // El pie de pregrado, con la Ayuda y los textos legales. Va al final de la pantalla, así que se baja aparte
 const AppFooter = lazy(async () => ({ default: (await import('./AppFooter')).AppFooter }));
+// Los avisos breves de showToast. Baja con el primero, y si su archivo no llega la pantalla sigue
+const Toaster = lazy<ComponentType>(() =>
+  import('@/ui/components/toast').then(
+    (module) => ({ default: module.Toaster }),
+    () => ({ default: () => null }),
+  ),
+);
 const BankNoticeBanner = lazy(() =>
   import('@/features/shared/BankNoticeBanner').then(
     (module) => ({ default: module.BankNoticeBanner }),
@@ -89,6 +104,9 @@ const ENTRY_PATHS: readonly string[] = [
 // En el teléfono la barra del visitante lleva Blog, Cursos, el carrito, Entrar y Crear cuenta. Para que quepan sin
 // encimarse, ahí el logotipo se recorta a su isotipo, que es el primer cuadro de la imagen
 const guestLogoMark = 'max-sm:w-[1.55rem] max-sm:object-cover max-sm:object-left';
+// Con sesión se recorta igual, pero solo mientras corre un Pomodoro, que es cuando no cabe junto al buscador y el carrito
+const timerLogoMark =
+  'max-sm:group-has-[[data-pomodoro-short]]/bar:w-[1.55rem] max-sm:group-has-[[data-pomodoro-short]]/bar:object-cover max-sm:group-has-[[data-pomodoro-short]]/bar:object-left';
 
 export function AppShell() {
   const theme = usePreferences((state) => state.theme);
@@ -101,7 +119,7 @@ export function AppShell() {
   const navigate = useNavigate();
   useFocusHeadingOnNavigation();
   // La bienvenida es una página aparte, sin navegación ni riel lateral
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const session = useSession();
   // Sin sesión, el aviso de privacidad, los términos y la baja de los recordatorios (B15) también van sin
   // navegación. La lista de pantallas públicas vive en screens.ts
@@ -133,19 +151,28 @@ export function AppShell() {
   // Quien ya tiene su perfil abierto no pasa por la barra del visitante mientras se lee su sesión
   const sessionUserId = usePreferences((state) => state.sessionUserId);
   const opening = session.status === 'loading' && sessionUserId !== null;
+  // La clase de muestra también, mientras no haya sesión. Ahí siguen a la vista Entrar y Crear cuenta
   const guestCatalog =
-    light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready' && !opening;
+    light &&
+    (isCatalogPath(pathname) || isLessonPath(pathname) || notFound) &&
+    session.status !== 'ready' &&
+    !opening;
   // En pregrado y en computadora, con sesión, no hay barra de arriba de lado a lado. Van el menú lateral, el mismo para
   // cada rol, y junto a él la barra del título de la vista (ViewBar).
   // El teléfono, las pantallas de entrada, la portada y quien no ha entrado siguen con su barra, y el ENARM con la suya
   const wide = useMediaQuery(DESKTOP_QUERY);
   const signedIn = session.status === 'ready' || session.status === 'demo-empty' || opening;
   const side = isFeatureEnabled('courseArea') && wide && signedIn && !bare && !entry;
+  // La clase, el cuestionario, el examen, la sesión de repaso y el editor de tarjeta van en el marco de enfoque, sin menú
+  // lateral ni dock y con una flecha para salir
+  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname, search) : null;
   const navCollapsed = usePreferences((state) => state.navCollapsed);
+  const focused = focusExit !== null;
   const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
   const slot = useMemo(
-    () => (side ? { node: slotNode, collapsed: navCollapsed } : null),
-    [side, slotNode, navCollapsed],
+    // En el marco de enfoque no hay menú que ocupe lugar, así que la clase cabe como con el menú abatido
+    () => (side ? { node: slotNode, collapsed: navCollapsed || focused } : null),
+    [side, slotNode, navCollapsed, focused],
   );
   const [barNode, setBarNode] = useState<HTMLElement | null>(null);
   const viewBar = useMemo(() => (side ? { node: barNode } : null), [side, barNode]);
@@ -153,7 +180,7 @@ export function AppShell() {
   // en el catálogo, el carrito, el blog y el perfil del instructor. La portada trae su propio pie y las pantallas de
   // entrada y las que van sin navegación no llevan ninguno. Junto al menú lateral tampoco va, porque esos enlaces se abren
   // desde el perfil (lámina 4)
-  const footer = light && (!bare || guestCatalog) && !landing && !entry && !side;
+  const footer = light && (!bare || guestCatalog) && !landing && !entry && !side && !focused;
   // Cuando la primera copia de banderas del servidor llega a este navegador, la pantalla abierta se vuelve a montar con
   // ellas, sin aviso ni recarga. Leerla aquí también vuelve a pintar el marco, que lee sus propias banderas
   const screensRevision = useConfigUpdate((store) => store.screensRevision);
@@ -171,9 +198,16 @@ export function AppShell() {
   const sourceKind = useQuestionSourceKind();
   const demoBank = isFeatureEnabled('demoBank') && sourceKind === 'local' && !guestCatalog;
   const bankNotice = useBankNotice((state) => state.notice !== null);
+  // Una vez que baja se queda montado, para que la región donde se leen los avisos ya exista con el que sigue
+  const hasToasts = useToasts((state) => state.toasts.length > 0);
+  const [toasterOn, setToasterOn] = useState(false);
+  if (hasToasts && !toasterOn) setToasterOn(true);
 
   return (
-    <div className={cn('min-h-dvh text-fg', side && 'flex')}>
+    <div
+      data-focus-frame={focused || undefined}
+      className={cn('min-h-dvh text-fg', side && 'flex')}
+    >
       <a
         href="#contenido"
         className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -181,7 +215,9 @@ export function AppShell() {
         {t.app.skipToContent}
       </a>
 
-      {side ? <SideNav nav={nav} home={HOME_BY_ROLE[role]} slotRef={setSlotNode} /> : null}
+      {side && !focused ? (
+        <SideNav nav={nav} home={HOME_BY_ROLE[role]} slotRef={setSlotNode} />
+      ) : null}
 
       {/* La barra pizarra de la portada, por dentro (D-150). El logo blanco, el buscador que lleva a
           Buscar tarjetas, las secciones en línea con Más, la racha y el chip del alumno. En el
@@ -199,10 +235,11 @@ export function AppShell() {
           <div
             className={cn(
               // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
-              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
+              'group/bar mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
               !bare && 'lg:min-h-topbar',
             )}
           >
+            {focusExit ? <FocusBack exit={focusExit} className="-ml-3" /> : null}
             <Link to={HOME_BY_ROLE[role]} className="shrink-0 rounded-sm">
               {/* Sobre la pizarra va siempre la versión con letras blancas. En la barra clara de pregrado
                   va la de letras marino y, en tema oscuro, la blanca */}
@@ -213,7 +250,10 @@ export function AppShell() {
                     alt={t.app.logoAlt}
                     width={148}
                     height={32}
-                    className={cn('h-6 w-auto sm:h-7 dark:hidden', guestCatalog && guestLogoMark)}
+                    className={cn(
+                      'h-6 w-auto sm:h-7 dark:hidden',
+                      guestCatalog ? guestLogoMark : timerLogoMark,
+                    )}
                   />
                   <img
                     src={logoDarkUrl}
@@ -222,7 +262,7 @@ export function AppShell() {
                     height={32}
                     className={cn(
                       'hidden h-6 w-auto sm:h-7 dark:block',
-                      guestCatalog && guestLogoMark,
+                      guestCatalog ? guestLogoMark : timerLogoMark,
                     )}
                   />
                 </>
@@ -238,7 +278,7 @@ export function AppShell() {
             </Link>
             {guestCatalog ? (
               <GuestNav lost={notFound} />
-            ) : bare ? (
+            ) : bare || focused ? (
               <div className="ml-auto flex shrink-0 items-center">
                 {/* La barra clara lleva su propio botón de tema */}
                 <ThemeToggle tone={light ? 'light' : 'slate'} />
@@ -287,6 +327,8 @@ export function AppShell() {
                       <PomodoroPill userId={session.user.id} light={light} />
                     </Suspense>
                   ) : null}
+                  {/* En computadora el buscador va en la barra del título o en el campo de al lado */}
+                  {light && !wide && signedIn ? <SearchLauncher nav={nav} /> : null}
                   <ThemeToggle tone={light ? 'light' : 'slate'} />
                   <HeaderStats
                     light={light}
@@ -428,6 +470,7 @@ export function AppShell() {
                 nav={nav}
                 user={session.status === 'ready' ? session.user : null}
                 slotRef={setBarNode}
+                exit={focusExit}
                 extra={
                   session.status === 'ready' ? (
                     <Suspense fallback={null}>
@@ -444,8 +487,9 @@ export function AppShell() {
                 <div
                   className={
                     side
-                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame)
-                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0'
+                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame). La clase, que no
+                        // lleva menú, toma 1440 px con sus márgenes
+                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0 has-data-lesson-frame:max-w-360 has-data-lesson-frame:px-6'
                       : 'contents'
                   }
                 >
@@ -456,8 +500,6 @@ export function AppShell() {
               </ViewBarSlotContext>
             </SideNavSlotContext>
           </main>
-          {/* La franja que cierra la vista abajo, a la altura de la marino del menú */}
-          {side ? <div aria-hidden className="h-2 shrink-0 bg-view-end print:hidden" /> : null}
           {footer ? (
             // En los paneles el pie va dentro del contenido. Aquí abajo empujaría el menú, que no se debe mover
             <div className="group-has-data-panel-frame/page:hidden">
@@ -469,30 +511,70 @@ export function AppShell() {
         </div>
       </div>
 
-      {bare || guestCatalog || side ? null : (
+      {bare || guestCatalog || side || focused ? null : (
         <BottomNav nav={nav} user={session.status === 'ready' ? session.user : null} />
       )}
       {/* Que la app ya abre sin conexión solo se le dice a quien ya está dentro. A quien visita la portada o la tienda
           sin cuenta no le sirve */}
       <PwaUpdatePrompt offlineReadyNotice={session.status === 'ready'} />
+      {toasterOn ? (
+        <Suspense fallback={null}>
+          <Toaster />
+        </Suspense>
+      ) : null}
       <SyncVersionNotice />
-      <SignOutLauncher />
+      <SignOutLauncher signedOut={pregradoBuild && session.status === 'signed-out'} />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}
       <TourLauncher userId={session.status === 'ready' ? session.user.id : null} />
     </div>
   );
 }
 
-/** Al cambiar de pantalla mueve el foco al título, para teclado y lector de pantalla (4.8) */
+/** Lo que tarda en asentarse una pantalla que lee sus datos */
+const HEADING_WAIT_MS = 3_000;
+
+/**
+ * Al cambiar de pantalla sube la página y mueve el foco al título, para teclado y lector de pantalla (4.8). Con Atrás y
+ * Adelante la posición es la que devuelve el navegador, y con un ancla la que pide el enlace. En pregrado lo sigue un momento,
+ * porque la pantalla que lee sus datos pinta su título después o lo cambia por otro al terminar, y ahí el foco se perdía.
+ * Deja de hacerlo en cuanto la persona lleva el foco a otra parte
+ */
 function useFocusHeadingOnNavigation() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const back = (useNavigationType() as string) === 'POP';
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
     }
-    const heading = document.querySelector<HTMLElement>('#contenido h1');
-    heading?.focus({ preventScroll: false });
+    const findHeading = () => document.querySelector<HTMLElement>('#contenido h1');
+    if (!back && !hash) document.documentElement.scrollTop = 0;
+    findHeading()?.focus({ preventScroll: !hash });
+    const content = document.getElementById('contenido');
+    if (!pregradoBuild || !content) return;
+    let expected = document.activeElement;
+    const observer = new MutationObserver(() => {
+      const now = document.activeElement;
+      // Si el título con el foco se quitó, el foco cae en el body
+      if (now !== expected && now !== document.body) {
+        observer.disconnect();
+        return;
+      }
+      const heading = findHeading();
+      if (!heading || heading === now) return;
+      heading.focus({ preventScroll: true });
+      expected = document.activeElement;
+    });
+    observer.observe(content, { childList: true, subtree: true });
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+    }, HEADING_WAIT_MS);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+    // Solo al cambiar de pantalla. Un cambio de parámetros o de ancla en la misma no mueve nada
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- back y hash se leen del cambio de pathname
   }, [pathname]);
 }

@@ -4,9 +4,11 @@ import { SCREENS } from '@/app/screens';
 import {
   INVOICES_ANCHOR,
   invoicesPath,
+  leavesSettingsTab,
   legacyRedirect,
   requestedCard,
   requestedSection,
+  requestedTab,
   scrollTarget,
   settingsPath,
 } from './sections';
@@ -48,6 +50,24 @@ describe('secciones de Configuración', () => {
     expect(scrollTarget(page(false), INVOICES_ANCHOR, 'perfil')).toBe(section);
     expect(scrollTarget(page(true), null, 'perfil')).toBe(section);
     expect(scrollTarget(page(true), null, null)).toBeNull();
+  });
+
+  it('en pregrado cada ancla abre su pestaña, y Carga diaria y Facturas están en Perfil', () => {
+    expect(requestedTab('', null)).toBe('perfil');
+    expect(requestedTab('#carga', null)).toBe('perfil');
+    expect(requestedTab('#facturas', null)).toBe('perfil');
+    expect(requestedTab('#otra', 'nada')).toBe('perfil');
+    expect(requestedTab('#privacidad', null)).toBe('privacidad');
+    expect(requestedTab('', 'appearance')).toBe('apariencia');
+  });
+
+  it('dejar la pestaña es cambiar de pantalla o de pestaña, no ir a una tarjeta de la misma', () => {
+    const at = (pathname: string, hash = '', search = '') => ({ pathname, hash, search });
+    const path = SCREENS.settings.path;
+    expect(leavesSettingsTab(at(path), at(path, '#facturas'))).toBe(false);
+    expect(leavesSettingsTab(at(path), at(path, '#privacidad'))).toBe(true);
+    expect(leavesSettingsTab(at(path), at(path, '', '?seccion=privacy'))).toBe(true);
+    expect(leavesSettingsTab(at(path), at('/'))).toBe(true);
   });
 
   it('Estudio manda a Ajustes del repaso, Pomodoro a su parte del panel y lo demás se queda', () => {

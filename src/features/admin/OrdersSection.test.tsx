@@ -2,8 +2,10 @@
 // Compras (D2), dentro del panel Ventas. El buscador por correo, fechas, estado, forma de pago e identificador, sin
 // botones de dinero, y el historial de avisos de pago, que se lee hasta que se abre. El detalle, el CSV y la lista de
 // antes cuando el servidor todavía no tiene el buscador están en OrderDetail.test.tsx
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render as renderAlone, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { NO_ORDER_FILTERS } from '@/data/admin/orders/types';
@@ -13,6 +15,8 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { OrdersSection, PaymentLog } from './OrdersSection';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { AT, FIRST_PAGE, FOUND, O1, ORDER, fakeSearch, listing } from './orderSearchFakes';
+
+const render = (ui: ReactElement) => renderAlone(ui, { wrapper: MemoryRouter });
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -26,7 +30,6 @@ afterEach(() => {
 const admin = panelsLaneText.courseAdmin;
 const copy = admin.orders;
 const search = copy.search;
-const labels = copy.detail;
 
 describe('OrdersSection', () => {
   it('una compra pendiente dice Por cobrar con el precio de lista, no $0.00', async () => {
@@ -66,12 +69,14 @@ describe('OrdersSection', () => {
     expect(within(row('Con ficha')).queryByText(copy.unfinished)).not.toBeInTheDocument();
   });
 
-  it('en el teléfono cada compra es una tarjeta', async () => {
+  it('en el teléfono cada compra es un renglón corto que se toca entero', async () => {
     stubViewport('narrow');
     render(<OrdersSection api={fakeApi()} searchApi={listing([FOUND({ status: 'paid' })])} />);
     const list = await screen.findByRole('list', { name: copy.title });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(within(list).getByText(copy.colAmount)).toBeInTheDocument();
+    // El monto va junto al nombre, sin su etiqueta
+    expect(within(list).getByText(/2\.50/)).toBeInTheDocument();
+    expect(within(list).queryByText(copy.colAmount)).toBeNull();
     expect(within(list).getByText(copy.statuses.paid)).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: /^Ver el detalle/ })).toBeInTheDocument();
   });
@@ -92,8 +97,19 @@ describe('OrdersSection', () => {
     expect(screen.getByText(search.found(2))).toBeInTheDocument();
     // Las devoluciones y las comisiones se atienden en otro lado. Aquí solo se lee
     const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(screen.getByRole('button', { name: search.submit })).toBeInTheDocument();
     expect(new Set(names)).toEqual(
-      new Set([search.submit, search.clear, copy.exportCsv.button, labels.open]),
+      new Set([
+        // El de buscar es un icono
+        '',
+        search.periods.today,
+        search.periods.week,
+        search.periods.month,
+        search.more,
+        copy.exportCsv.button,
+        // El nombre de cada compra abre su detalle
+        'Anatomía',
+      ]),
     );
     // Con el buscador en el servidor no se pide la lista de antes
     expect(api.listOrders).not.toHaveBeenCalled();
@@ -154,6 +170,12 @@ describe('OrdersSection', () => {
         FIRST_PAGE,
       );
     });
+    // Están plegados hasta abrir Más filtros, que dice cuántos hay puestos
+    const more = screen.getByRole('button', { name: new RegExp(`^${search.more}`) });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveTextContent('2');
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
     const methods = within(screen.getByLabelText(search.methodLabel)).getAllByRole('option');
     expect(methods.map((option) => option.textContent)).toEqual([
       search.methodAll,
@@ -162,6 +184,34 @@ describe('OrdersSection', () => {
       copy.methods.spei,
       copy.methods.mercadopago,
     ]);
+  });
+
+  it('Hoy, 7 días y Este mes buscan al oprimirse, y oprimirlo otra vez lo quita', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-10T18:00:00Z'), toFake: ['Date'] });
+    try {
+      const found = fakeSearch();
+      const user = userEvent.setup();
+      render(<OrdersSection api={fakeApi()} searchApi={found} />);
+      await screen.findByText(copy.emptyAll);
+      for (const [period, from] of [
+        ['today', '2027-03-10'],
+        ['week', '2027-03-04'],
+        ['month', '2027-03-01'],
+      ] as const) {
+        await user.click(screen.getByRole('button', { name: search.periods[period] }));
+        await waitFor(() => {
+          expect(found.search).toHaveBeenLastCalledWith({ ...NO_ORDER_FILTERS, from }, FIRST_PAGE);
+        });
+      }
+      const month = screen.getByRole('button', { name: search.periods.month });
+      expect(month).toHaveAttribute('aria-pressed', 'true');
+      await user.click(month);
+      await waitFor(() => {
+        expect(found.search).toHaveBeenLastCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('un filtro mal escrito se dice junto a su campo y no busca', async () => {
@@ -175,7 +225,8 @@ describe('OrdersSection', () => {
     await user.type(screen.getByLabelText(search.toLabel), '2027-03-01');
     await user.click(screen.getByRole('button', { name: search.submit }));
     expect(screen.getByText(search.emailShort)).toBeInTheDocument();
-    expect(screen.getByText(search.referenceShort)).toBeInTheDocument();
+    // Lo mal escrito nunca queda plegado
+    expect(screen.getByText(search.referenceShort)).toBeVisible();
     expect(screen.getByText(search.datesOrder)).toBeInTheDocument();
     expect(screen.getByLabelText(search.emailLabel)).toBeInvalid();
     expect(found.search).toHaveBeenCalledTimes(1);
@@ -186,7 +237,7 @@ describe('OrdersSection', () => {
     const user = userEvent.setup();
     render(<OrdersSection api={fakeApi()} searchApi={found} />);
     await screen.findByText(copy.emptyAll);
-    expect(screen.getByRole('button', { name: search.clear })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: search.clear })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(search.emailLabel), 'ana@ejemplo.mx{Enter}');
     await screen.findByText(search.empty);
     await user.click(screen.getByRole('button', { name: search.clear }));
@@ -194,6 +245,8 @@ describe('OrdersSection', () => {
       expect(found.search).toHaveBeenLastCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
     });
     expect(screen.getByLabelText(search.emailLabel)).toHaveValue('');
+    expect(screen.getByLabelText(search.emailLabel)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: search.clear })).not.toBeInTheDocument();
   });
 
   it('buscar otra vez lo mismo vuelve a leer', async () => {

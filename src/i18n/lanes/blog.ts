@@ -55,8 +55,18 @@ export const blogLaneText = {
     empty: 'Todavía no hay entradas. Crea la primera.',
     retry: 'Intentar de nuevo',
     newPost: 'Nueva entrada',
+    filters: {
+      label: 'Ver las entradas',
+      all: 'Todas',
+      published: 'Publicadas',
+      draft: 'Borradores',
+    },
+    emptyFilter: {
+      published: 'Todavía no hay entradas publicadas.',
+      draft: 'No hay borradores.',
+    },
     edit: (title: string) => `Editar ${title}`,
-    columns: { title: 'Entrada', status: 'Estado', date: 'Fecha' },
+    columns: { title: 'Entrada', status: 'Estado', date: 'Fecha', actions: 'Acciones' },
     status: { draft: 'Borrador', published: 'Publicada' },
     publishedOn: (date: string) => `Publicada el ${date}`,
     changedOn: (date: string) => `Cambiada el ${date}`,
@@ -93,6 +103,17 @@ export const blogLaneText = {
       unpublished: (title: string) => `${title} volvió a borrador y ya no se ve en el sitio.`,
       saveFirst: 'Guarda la entrada antes de publicarla.',
       publishNeedsSave: 'Hay cambios sin guardar. Se guardarán antes de publicar.',
+      publishConfirm: {
+        title: '¿Publicar esta entrada?',
+        body: 'Se guarda lo que ves en el editor y cualquiera que abra el blog podrá leerla.',
+        confirm: 'Sí, publicar',
+      },
+      discard: {
+        title: '¿Cerrar sin guardar?',
+        body: 'Se pierde lo que escribiste desde la última vez que guardaste.',
+        confirm: 'Sí, cerrar sin guardar',
+        stay: 'Seguir escribiendo',
+      },
     },
     // Lo que dice la base cuando algo no cuadra, por su hint
     hints: {

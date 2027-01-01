@@ -56,6 +56,8 @@ export interface TourStoredState {
   handled: string[];
   autoOffer: boolean;
   pending?: string[];
+  /** Lo visto y dónde retomar de cada alumno en el recorrido por capítulos. Lo entiende chapters.ts */
+  chapters?: object;
 }
 
 /**
@@ -91,6 +93,7 @@ export function parseTourState(raw: unknown): TourStoredState {
   };
   const pending = idsOf(value.pending);
   if (pending.length > 0) state.pending = pending;
+  if (typeof value.chapters === 'object' && value.chapters) state.chapters = value.chapters;
   return state;
 }
 

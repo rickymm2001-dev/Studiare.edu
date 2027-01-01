@@ -7,19 +7,24 @@ import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { SCREENS } from '@/app/screens';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { assessmentText as flow } from '@/i18n/lanes/assessment';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { installBlogServer, seedPost } from '../../e2e/pregrado/support/blogServer';
-import { IDS } from '../../e2e/pregrado/support/courseWorld';
+import { nextQuestion, openSummary, submitAttempt } from '../../e2e/pregrado/support/attempt';
+import { addExampleSubject, IDS } from '../../e2e/pregrado/support/courseWorld';
 import { installContentServer } from '../../e2e/pregrado/support/contentServer';
 import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseServer';
 import {
   ADMIN,
   expect,
   INSTRUCTOR,
+  setFlags,
   signIn,
   STUDENT,
   test,
@@ -82,6 +87,7 @@ const capture = (
   run: (args: Args, snap: () => Promise<void>) => Promise<void>,
 ): void => {
   test(`${String(number).padStart(2, '0')} ${title}`, async ({ page, cloud, courses }, info) => {
+    addExampleSubject(courses.world);
     await run({ page, cloud, courses }, () => shot(page, info, number, slug, title));
   });
 };
@@ -276,7 +282,7 @@ test.describe('capturas de la alumna', () => {
       });
       await page.goto(`/cuestionario/${IDS.quiz}`);
       await page.getByRole('button', { name: quiz.intro.start }).click();
-      await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
+      await expect(page.getByRole('button', { name: flow.navigation.next })).toBeVisible();
       await snap();
     },
   );
@@ -293,15 +299,48 @@ test.describe('capturas de la alumna', () => {
       await page.goto(`/cuestionario/${IDS.quiz}`);
       await page.getByRole('button', { name: quiz.intro.start }).click();
       await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+      await nextQuestion(page);
       await page.getByRole('checkbox', { name: /Casilla de prueba uno/ }).check();
       await page.getByRole('checkbox', { name: /Casilla de prueba tres/ }).check();
+      await nextQuestion(page);
       await page.getByRole('radio', { name: /Verdadero/ }).check();
+      await nextQuestion(page);
       await page.getByRole('textbox', { name: quiz.fillLabel }).fill('Respuesta de prueba');
-      await page.getByRole('button', { name: quiz.submit }).click();
+      await submitAttempt(page);
       await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
       await snap();
     },
   );
+  capture(
+    60,
+    'cuestionario-resumen',
+    'Resumen del intento, antes de enviar',
+    async ({ page, courses }, snap) => {
+      courses.grantAccess(STUDENT.email, {
+        scope: 'block',
+        targetId: IDS.blockA,
+        source: 'purchase',
+      });
+      await page.goto(`/cuestionario/${IDS.quiz}`);
+      await page.getByRole('button', { name: quiz.intro.start }).click();
+      await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+      await openSummary(page);
+      await snap();
+    },
+  );
+  for (const [number, tab] of [
+    [61, 'perfil'],
+    [62, 'apariencia'],
+    [63, 'privacidad'],
+  ] as const) {
+    const name = settingsTabsText.tabs[tab];
+    capture(number, `configuracion-${tab}`, `Configuración, ${name}`, async ({ page }, snap) => {
+      await page.goto(`${SCREENS.settings.path}#${tab}`);
+      await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      await page.waitForLoadState('networkidle');
+      await snap();
+    });
+  }
   capture(17, 'devolucion', 'Pedir una devolución', async ({ page, courses }, snap) => {
     courses.createOrder(STUDENT.email, {
       productId: IDS.productBlockA,
@@ -314,12 +353,23 @@ test.describe('capturas de la alumna', () => {
     await expect(page.getByRole('form', { name: refunds.confirmTitle })).toBeVisible();
     await snap();
   });
-  capture(18, 'invitar', 'Invitar', async ({ page }, snap) => {
-    await page.goto('/invitar');
-    await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
-    await expect(page.getByTestId('invite-link')).toBeVisible();
-    await snap();
-  });
+  // Con los créditos prendidos en el servidor, que es lo que ve el alumno. Una con saldo y otra en cero
+  for (const [number, slug, title, credits] of [
+    [18, 'invitar', 'Invitar, con créditos', 120],
+    [64, 'invitar-sin-saldo', 'Invitar, todavía sin créditos', 0],
+  ] as const) {
+    capture(number, slug, title, async ({ page, courses }, snap) => {
+      courses.setCredits(credits);
+      await page.goto('/invitar');
+      await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
+      await expect(page.getByTestId('invite-link')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: t.lanes.referrals.nudge.title }),
+      ).toBeVisible();
+      await expect(page.getByTestId('credits-available')).toBeVisible();
+      await snap();
+    });
+  }
   capture(27, 'inicio-alumno', 'Inicio del alumno', async ({ page, courses }, snap) => {
     courses.grantAccess(STUDENT.email, {
       scope: 'block',
@@ -332,7 +382,7 @@ test.describe('capturas de la alumna', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: new RegExp(home.classes.cta) })).toBeVisible();
     await expect(page.getByRole('region', { name: home.dates.title })).toBeVisible();
-    await expect(page.getByRole('region', { name: home.constancy.title })).toBeVisible();
+    await expect(page.getByRole('region', { name: home.courses.title })).toBeVisible();
     await snap();
   });
 });
@@ -374,23 +424,41 @@ test.describe('capturas del panel de administración', () => {
       requestedAt: new Date().toISOString(),
     });
     pushAlert(courses, 'device_switching', { detalle: 'Aviso de prueba' });
+    // Con el carrito apagado no hay pestaña de Cupones y su dirección lleva a Precios
+    await setFlags(page, cloud, { courseCart: true });
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
-  // Inicio y después cada apartado del menú
+  // Inicio, cada apartado del menú y las pestañas que tienen su propia dirección
+  const { admin } = panelsNav.paths;
   const sections = [
-    [20, 'admin-tablero', '', 'Inicio'],
-    [21, 'admin-ventas', panelsNav.adminPanels.sales, board.panels.sales.title],
-    [22, 'admin-cursos', panelsNav.adminPanels.courses, board.panels.courses.title],
-    [23, 'admin-cupones', panelsNav.adminPanels.coupons, board.panels.coupons.title],
-    [24, 'admin-comisiones', panelsNav.adminPanels.commissions, board.panels.commissions.title],
-    [25, 'admin-avisos', panelsNav.adminDrawers.alerts, adminBoardText.alerts.title],
-    [26, 'admin-ajustes', panelsNav.adminDrawers.settings, adminBoardText.settings.title],
-    [44, 'admin-encuestas', panelsNav.adminPanels.waitlist, board.panels.waitlist.title],
+    [20, 'admin-tablero', admin, 'Inicio'],
+    [21, 'admin-ventas', panelsNav.paths.adminSales, board.panels.sales.title],
+    [22, 'admin-cursos', panelsNav.paths.adminCourses, board.panels.courses.title],
+    [23, 'admin-cupones', `${admin}/${panelsNav.adminPanels.coupons}`, board.panels.coupons.title],
+    [24, 'admin-comisiones', panelsNav.paths.adminPromoters, board.panels.commissions.title],
+    [25, 'admin-avisos', panelsNav.paths.adminAlerts, adminBoardText.alerts.title],
+    [26, 'admin-ajustes', panelsNav.paths.adminSettings, adminBoardText.settings.title],
+    [
+      44,
+      'admin-encuestas',
+      `${admin}/${panelsNav.adminPanels.waitlist}`,
+      board.panels.waitlist.title,
+    ],
+    [45, 'admin-compras', panelsNav.paths.adminOrders, 'Ventas, Compras'],
+    [46, 'admin-devoluciones', `${admin}/ventas?ver=devoluciones`, 'Ventas, Devoluciones'],
+    [47, 'admin-facturas', panelsNav.paths.adminInvoices, 'Ventas, Facturas'],
+    [48, 'admin-aprobar', panelsNav.paths.adminApprovals, 'Cursos, Por aprobar'],
+    [
+      49,
+      'admin-reglas',
+      `${admin}/ajustes?tab=${panelsNav.adminTabs.settings.rules}`,
+      'Ajustes, Reglas',
+    ],
   ] as const;
-  for (const [number, slug, panel, label] of sections) {
+  for (const [number, slug, address, label] of sections) {
     capture(number, slug, `Administración, ${label}`, async ({ page }, snap) => {
-      await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}/${panel}`);
+      await page.goto(address);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
@@ -436,6 +504,8 @@ test.describe('capturas del panel de administración', () => {
       await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
       await page.getByRole('button', { name: people.search.button, exact: true }).click();
       await page.getByRole('button', { name: people.table.open(STUDENT.alias) }).click();
+      await page.getByRole('button', { name: people.drawer.openFile }).click();
+      await page.getByRole('tab', { name: people.card.tabs.log }).click();
       await expect(page.getByText(people.log.promoterAdd(ADMIN.alias, 20, 10))).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
@@ -521,8 +591,7 @@ test.describe('capturas del simulador de parcial', () => {
     await page.getByRole('button', { name: exam.setup.start }).click();
     await expect(page.getByRole('timer')).toBeVisible();
     await page.getByRole('radio', { name: /Opción de prueba dos/ }).click();
-    await page.getByRole('button', { name: exam.player.submit }).click();
-    await page.getByRole('button', { name: exam.player.confirm }).click();
+    await submitAttempt(page);
     await expect(page.getByRole('heading', { name: exam.result.title })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await snap();

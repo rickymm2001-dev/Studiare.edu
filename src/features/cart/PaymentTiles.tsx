@@ -1,4 +1,4 @@
-// Cómo quieres pagar, con un botón por forma de pago. Mercado Pago, Apple Pay y Google Pay, cada uno con su marca y su
+// Cómo quieres pagar, con un renglón por forma de pago. Mercado Pago, Apple Pay y Google Pay, cada uno con su marca y su
 // nombre, sin explicación debajo (lo pidió Ricardo el 22 de diciembre de 2026). Lo usan el carrito y la compra de un solo
 // curso. Apple Pay y Google Pay se cobran los dos con Stripe, así que para el servidor son el mismo método, card
 import type { CartMethod } from '@/data/commerce/cartCheckout';
@@ -7,6 +7,7 @@ import { ApplePayMark, GooglePayMark, MercadoPagoMark } from '@/ui/components/pa
 import { RadioCards, type RadioCardOption } from '@/ui/components/radio-cards';
 
 export type WalletBrand = 'applePay' | 'googlePay';
+
 type PaymentTile = 'mercadopago' | WalletBrand;
 
 export function PaymentTiles({
@@ -27,24 +28,48 @@ export function PaymentTiles({
   wallets: boolean;
 }) {
   const methods = t.lanes.commerce.purchase.methods;
+  // Las marcas miden distinto de ancho. En un hueco igual los nombres quedan alineados
+  const slot = 'flex w-11 justify-center';
   const options: RadioCardOption<PaymentTile>[] = [];
   if (mercadoPago) {
     options.push({
       value: 'mercadopago',
       label: methods.mercadopago.label,
-      icon: <MercadoPagoMark className="h-6" />,
+      icon: (
+        <span className={slot}>
+          <MercadoPagoMark className="h-6" />
+        </span>
+      ),
     });
   }
   if (wallets) {
     options.push(
-      { value: 'applePay', label: methods.applePay.label, icon: <ApplePayMark /> },
-      { value: 'googlePay', label: methods.googlePay.label, icon: <GooglePayMark /> },
+      {
+        value: 'applePay',
+        label: methods.applePay.label,
+        icon: (
+          <span className={slot}>
+            <ApplePayMark />
+          </span>
+        ),
+      },
+      {
+        value: 'googlePay',
+        label: methods.googlePay.label,
+        icon: (
+          <span className={slot}>
+            <GooglePayMark />
+          </span>
+        ),
+      },
     );
   }
   return (
     <RadioCards<PaymentTile>
       legend={legend}
-      layout="tiles"
+      tone="soft"
+      // En el teléfono cada renglón mide lo justo para tocarlo, para que las tres formas y el botón quepan juntos
+      className="max-sm:[&_[role=radio]]:py-2"
       value={method === 'card' ? brand : 'mercadopago'}
       onValueChange={(next) => {
         if (next === 'mercadopago') onChange('mercadopago');

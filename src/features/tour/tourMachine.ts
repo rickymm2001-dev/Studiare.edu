@@ -6,12 +6,19 @@ import { screenPath, type ScreenKey } from '@/app/screens';
 import type { AnalyticsEvent, PropsOf } from '@/data/analytics/catalog';
 import type { Role } from '@/data/schemas/common';
 import {
+  NAV_MENU_ANCHOR,
   NAV_MORE_ANCHOR,
   NAV_TOP_MORE_ANCHOR,
   pregradoPathOf,
   type TourScreenKey,
 } from './anchors';
-import { TOUR_STEPS, type PregradoTourStep, type TourStep, type TourStepKey } from './steps';
+import {
+  TOUR_STEPS,
+  type PregradoTourStep,
+  type TourAudience,
+  type TourStep,
+  type TourStepKey,
+} from './steps';
 
 /** Cómo empezó el recorrido. auto es al terminar el registro y settings es Ver el recorrido de Configuración */
 export type TourTrigger = PropsOf<'tour_started'>['trigger'];
@@ -95,7 +102,10 @@ export function anchorOf(
   step: TourStepKey,
   layout: NavLayout,
   role: Role = 'student',
+  audience: TourAudience = 'enarm',
 ): string | null {
+  // El primer paso de pregrado habla del menú, así que lo señala entero
+  if (audience === 'pregrado' && step === 'welcome') return NAV_MENU_ANCHOR;
   return ROLES_WITH_STUDENT_MENU.includes(role) ? ALL_SPECS[step].anchor[layout] : null;
 }
 

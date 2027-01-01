@@ -7,6 +7,7 @@ import { SCREENS } from '@/app/screens';
 import { consentTexts } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { expect, expectNoSeriousA11yViolations, signUp, test } from './support/fixtures';
+import { localYear } from './support/localYear';
 
 const text = t.settings.privacy;
 const section = `${SCREENS.settings.path}#privacidad`;
@@ -42,7 +43,7 @@ test('el puntaje oficial se guarda en Progreso, sobrevive a recargar y se borra 
 
   await card.getByLabel(text.score, { exact: true }).fill('72.5');
   await card.getByRole('button', { name: text.saveScore }).click();
-  const year = new Date().getFullYear();
+  const year = localYear();
   await expect(card.getByText(text.current(year, 72.5))).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 

@@ -14,11 +14,11 @@ import type {
 import type { PeopleResult } from '@/data/admin/people/peopleApi';
 import { EXTRA_KEYS, sameExtras, type ExtraKey } from '@/data/instructor/extras';
 import { ExtrasFields } from '@/features/instructors/ExtrasFields';
+import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import { instructorPath } from '@/features/instructors/paths';
 import { t } from '@/i18n/es-MX';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { peopleLaneText } from '@/i18n/lanes/people';
-import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
@@ -102,9 +102,10 @@ export function InstructorFilePanel({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    // Se acomoda según el ancho que le toca dentro de la ficha, no según el de la ventana
+    <div className="@container flex flex-col gap-4">
       <ActionNote note={note} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <PartCard
           title={copy.bio.title}
           badge={written ? <StateBadge state={file.bioState} /> : <Badge>{copy.noBio}</Badge>}
@@ -123,7 +124,7 @@ export function InstructorFilePanel({
               }}
             />
           ) : (
-            <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12.5rem]">
+            <div className="flex flex-col gap-4">
               <div className="flex min-w-0 flex-col items-start gap-3 text-sm text-fg-muted">
                 {written ? <Facts file={file} /> : <p>{copy.bio.none}</p>}
                 {file?.bioRequestedAt ? (
@@ -140,7 +141,7 @@ export function InstructorFilePanel({
                   {written ? copy.bio.edit : copy.bio.write}
                 </button>
               </div>
-              <PartButtons {...part('bio')} state={written ? file.bioState : null} />
+              <PartButtons row {...part('bio')} state={written ? file.bioState : null} />
             </div>
           )}
         </PartCard>
@@ -153,9 +154,9 @@ export function InstructorFilePanel({
         >
           <div className="flex flex-wrap items-start gap-5">
             <div className="flex flex-1 basis-36 flex-col items-center gap-2 text-sm text-fg-muted">
-              <Avatar
+              <InstructorPhoto
                 name={written ? file.displayName : personName(person)}
-                src={file?.photoUrl ?? null}
+                url={file?.photoUrl}
                 className="size-36 text-lg"
               />
               {file?.photoRequestedAt ? (
@@ -229,10 +230,10 @@ function PartCard({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5 sm:p-6"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface p-4 sm:p-5"
     >
       <div className="flex items-center justify-between gap-3">
-        <h4 className="text-xl font-semibold text-fg">{title}</h4>
+        <h4 className="text-lg font-semibold text-fg">{title}</h4>
         {badge}
       </div>
       {children}
@@ -248,7 +249,10 @@ function PartButtons({
   onRequest,
   onApprove,
   onHide,
+  row = false,
 }: {
+  /** En fila bajo lo que revisan, en vez de uno sobre otro */
+  row?: boolean;
   words: {
     request: string;
     approve: string;
@@ -263,7 +267,7 @@ function PartButtons({
   onHide: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className={row ? 'flex flex-wrap items-center gap-2' : 'flex flex-col gap-2'}>
       <Button variant="secondary" className="px-3" disabled={busy} onClick={onRequest}>
         {words.request}
       </Button>
@@ -284,7 +288,7 @@ function PartButtons({
         {words.hide}
       </Button>
       {state === null || state === 'approved' ? (
-        <p className="text-xs text-fg-muted">
+        <p className={row ? 'basis-full text-xs text-fg-muted' : 'text-xs text-fg-muted'}>
           {state === null ? words.nothingYet : words.alreadyApproved}
         </p>
       ) : null}
@@ -395,7 +399,7 @@ function FileForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+    <form noValidate onSubmit={submit} className="grid gap-4 @md:grid-cols-2">
       <TextField
         label={form.name}
         maxLength={80}
@@ -455,7 +459,7 @@ function FileForm({
         }}
       />
       <TextAreaField
-        className="sm:col-span-2"
+        className="@md:col-span-2"
         label={form.bio}
         hint={form.bioHint}
         rows={6}
@@ -466,13 +470,13 @@ function FileForm({
         }}
       />
       <ExtrasFields
-        className="sm:col-span-2"
+        className="@md:col-span-2"
         value={input.extras ?? {}}
         onChange={(extras) => {
           set({ extras });
         }}
       />
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
+      <div className="flex flex-wrap gap-2 @md:col-span-2">
         <Button type="submit" disabled={busy}>
           {busy ? form.saving : form.save}
         </Button>

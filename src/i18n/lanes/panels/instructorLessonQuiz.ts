@@ -1,0 +1,319 @@
+// Textos de la clase y el cuestionario del instructor, con los resultados del grupo.
+// panels.ts los compone, así que se leen igual que antes desde t.lanes.panels.instructor
+import { rateLimitedText } from '../rateLimited';
+
+export const instructorLessonQuizText = {
+  lesson: {
+    loadingLabel: 'Cargando la clase',
+    noun: 'la clase',
+    titleLabel: 'Nombre de la clase',
+    dataTitle: 'Nombre, descripción y duración',
+    dataHint: 'Lo que lee el alumno en la clase',
+    minutesLabel: 'Duración en minutos',
+    minutesHint:
+      'Opcional. Cuando subes un video se llena sola con la suma de los videos de la clase, si cada uno tiene su duración. Si a alguno le falta, escribe tú el total.',
+    sample: 'Es una clase de muestra, los alumnos la ven sin pagar.',
+    // Eliminar una clase que ya se publicó. Se archiva y su historia se queda
+    remove: 'Eliminar clase',
+    removeFor: (title: string) => `Eliminar la clase ${title}`,
+    removeChecking: 'Revisando la clase',
+    removeTitle: 'Eliminar esta clase',
+    removeBody: (title: string) =>
+      `Vas a eliminar ${title}. Los alumnos dejan de verla, también quienes ya la tenían en su curso, y su video y sus archivos ya no se le entregan a nadie. Sale del catálogo y de este panel y deja de venderse.`,
+    // Cuenta a quien la ve hoy por la clase, por su unidad, por su curso o por un plan con todos los cursos
+    removeStudents: (count: number) =>
+      count === 1
+        ? '1 alumno la puede ver hoy, por la clase, su unidad, su curso o su plan, y la dejará de ver aunque ya la haya pagado.'
+        : `${String(count)} alumnos la pueden ver hoy, por la clase, su unidad, su curso o su plan, y la dejarán de ver aunque ya la hayan pagado.`,
+    removeStudentsNow: (count: number) =>
+      count === 1 ? 'Hoy es 1 alumno.' : `Hoy son ${String(count)} alumnos.`,
+    removeKeeps:
+      'El historial de los alumnos queda guardado, con sus intentos de cuestionario, su avance, sus compras y sus accesos. No se puede deshacer desde el panel. Solo el equipo de Studiare puede recuperarla.',
+    removeConfirm: 'Sí, eliminar clase',
+    removeBlockedTitle: 'Esta clase no se puede eliminar todavía',
+    removeHide: 'Esconder la clase',
+    removeUnderstood: 'Entendido',
+    // Eliminar la clase a media subida cortaría la subida y dejaría un video a medias
+    removeUploading:
+      'Hay un video de esta clase subiendo. Podrás eliminarla cuando termine la subida o si la cancelas.',
+    videoTitle: 'Video',
+    videoEmpty: 'Esta clase todavía no tiene video.',
+    videoListLabel: 'Videos de la clase',
+    videoPart: (part: number) => `Video ${part}`,
+    videoFallback: 'Todavía en YouTube. Falta subir el original',
+    // Cuando la subida no está disponible no se pide subir nada
+    videoFallbackPlain: 'En YouTube',
+    videoUnavailable:
+      'La subida de video todavía no está lista en el servidor, así que por ahora no se puede subir desde aquí. Avísale al administrador.',
+    videoReady: 'Video cargado',
+    videoView: 'Ver video',
+    videoViewFor: (part: number) => `Ver el Video ${part}`,
+    videoViewClose: 'Cerrar el video',
+    videoViewCloseFor: (part: number) => `Cerrar el Video ${part}`,
+    videoViewLabel: (part: number) => `Vista del Video ${part}`,
+    videoViewLoading: 'Cargando el reproductor',
+    videoViewHint:
+      'Así lo ve el alumno. Si acabas de subir uno nuevo, aquí sigue el anterior hasta que el nuevo esté listo.',
+    partLabel: 'Qué hacer con el video que subas',
+    partNew: (part: number) => `Agregarlo como Video ${part}`,
+    partReplace: (part: number) => `Cambiar el Video ${part} por este`,
+    // Cortos, para que se lean completos en la lista de un teléfono. El motivo ya lo dice la etiqueta del video
+    partOriginal: (part: number) => `Subir el original del Video ${part}`,
+    partRetry: (part: number) => `Volver a subir el Video ${part}`,
+    partReplaceHint:
+      'Los alumnos siguen viendo la versión de ahora hasta que la nueva termine de subirse y de procesarse. Entonces se cambia sola.',
+    videoFileLabel: 'Archivo de video',
+    videoChoose: 'Elegir video',
+    videoNone: 'Ningún video elegido',
+    videoLength: (seconds: number) => {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      return h > 0 ? `${h} h ${m} min ${s} s` : `${m} min ${s} s`;
+    },
+    videoFileDuration: (length: string) => `Este archivo dura ${length}.`,
+    videoFileDurationUnknown:
+      'No se pudo leer la duración de este archivo. Se puede subir igual, y se mide al procesarlo.',
+    videoLimits: (size: string, types: string) =>
+      `Hasta ${size} por video, en ${types}. Si la subida se corta, puedes seguirla el mismo día donde iba.`,
+    videoTooLarge: (file: string, size: string) =>
+      `Ese video pesa ${file} y el máximo es ${size}. Expórtalo con menos calidad o pártelo en dos videos.`,
+    videoWrongType: (types: string) =>
+      `Ese archivo no es un video de los que se aceptan. Usa ${types}.`,
+    videoUpload: 'Subir video',
+    videoContinue: 'Seguir la subida',
+    videoUploading: 'Subiendo el video',
+    videoCancel: 'Cancelar la subida',
+    videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
+    videoDone:
+      'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',
+    videoDurationManual:
+      'Otro video de esta clase no tiene su duración guardada, así que el total no se suma solo. Revísalo en Nombre, descripción y duración.',
+    videoDurationOver:
+      'Con este, los videos de la clase pasan de 600 minutos, lo más que acepta la duración, así que el total no se pone solo. Revísalo en Nombre, descripción y duración.',
+    videoFailed: {
+      forbidden: 'No puedes subir video a esta clase.',
+      not_configured: 'La subida de video todavía no está configurada. Avísale al admin.',
+      unauthorized: 'Tu sesión terminó. Entra otra vez.',
+      provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
+      rate_limited: rateLimitedText,
+      failed: 'No se pudo subir el video. Revisa tu internet e inténtalo de nuevo.',
+      too_large:
+        'Ese video pesa más de lo permitido. Expórtalo con menos calidad o pártelo en dos videos.',
+      type: 'Ese archivo no es un video de los que se aceptan. Prueba con uno en MP4.',
+      cannot_resume:
+        'La subida que se cortó ya no se puede seguir, porque pasó mucho tiempo o alguien la canceló. Vuelve a presionar Subir video y empieza desde cero.',
+      aborted: 'Se canceló la subida.',
+    },
+    videoIncompleteAfter: {
+      aborted: (part: number) =>
+        `Se canceló la subida del Video ${part}. La clase sigue como estaba.`,
+      failed: (part: number) =>
+        `La subida del Video ${part} se cortó. La clase sigue como estaba. Revisa tu internet y vuelve a intentarlo. Si es el mismo archivo, sigue donde iba.`,
+    },
+    videoSwap: {
+      listLabel: 'Videos nuevos en camino',
+      // El servidor todavía no sabe cambiar un video sin quitarle a la clase el que tiene
+      closedMissing:
+        'Por ahora no se puede subir ni cambiar video desde aquí, porque falta una parte en el servidor. La clase sigue como está y los alumnos la ven igual.',
+      closedUnknown:
+        'No se pudo revisar si ya se puede subir video, así que por ahora no se ofrece. La clase sigue como está y los alumnos la ven igual.',
+      waiting: (part: number) =>
+        `Video ${part}. El archivo nuevo no ha terminado de subir. Si ya no se está subiendo, súbelo otra vez.`,
+      waitingKept: (part: number, percent: number, file: string) =>
+        `Video ${part}. La subida se quedó en ${percent} por ciento. Elige otra vez el archivo ${file} y sigue donde iba.`,
+      keptOther: (file: string) =>
+        `Este no es el archivo de la subida que se cortó, que era ${file}. Si subes este, empieza desde cero.`,
+      processing: (part: number, percent: number | null) =>
+        percent === null
+          ? `Video ${part}. El nuevo se está procesando.`
+          : `Video ${part}. El nuevo se está procesando, ${Math.round(percent)} por ciento.`,
+      review: (part: number, measured: string, expected: string) =>
+        `Video ${part}. El nuevo está listo, pero dura ${measured} y el de antes duraba ${expected}. Revisa que sea el correcto.`,
+      reviewUnknown: (part: number) =>
+        `Video ${part}. El nuevo está listo, pero todavía no se sabe cuánto dura y sin eso no se puede poner. Revisa en unos minutos o súbelo otra vez.`,
+      failed: (part: number) =>
+        `Video ${part}. El nuevo no se pudo procesar. Súbelo otra vez o prueba con otro archivo.`,
+      reverted: (part: number) => `Video ${part}. Se ve el anterior. El otro sigue guardado.`,
+      live: (part: number) => `Video ${part}. Ya se ve el nuevo.`,
+      confirm: (part: number) => `Sí es el correcto, poner el nuevo Video ${part}`,
+      cancel: (part: number) => `Dejar el Video ${part} como está`,
+      again: (part: number) => `Volver a poner el nuevo Video ${part}`,
+      restore: (part: number) => `Regresar al Video ${part} anterior`,
+      youtube: (part: number) => `Regresar el Video ${part} a YouTube`,
+      check: 'Revisar ahora',
+      checking: 'Revisando',
+      checkFailed:
+        'No se pudo revisar en qué va el video nuevo. Los alumnos siguen viendo el que ya estaba.',
+      actionFailed: {
+        unavailable: 'Esto todavía no está listo en el servidor. Avísale al administrador.',
+        not_configured:
+          'El servicio de video todavía no está configurado. Avísale al administrador.',
+        forbidden: 'No puedes cambiar el video de esta clase.',
+        unauthorized: 'Tu sesión terminó. Entra otra vez.',
+        provider: 'El servicio de video no contestó. Inténtalo en unos minutos.',
+        rate_limited: rateLimitedText,
+        conflict: 'Ese video cambió mientras tanto. Revisa otra vez en qué va.',
+        no_duration:
+          'Todavía no se sabe cuánto dura ese video, así que no se puso. Revisa en unos minutos o súbelo otra vez.',
+        previous_gone:
+          'El video anterior ya no está guardado, así que no se cambió nada. Si aparece la opción, regresa a YouTube.',
+        failed: 'No se pudo hacer el cambio. Revisa tu internet e inténtalo de nuevo.',
+      },
+    },
+    filesTitle: 'Archivos',
+    filesHint:
+      'PDF de hasta 25 MB e imágenes PNG, JPG o WebP de hasta 8 MB. Los alumnos con acceso los descargan.',
+    filesEmpty: 'Esta clase todavía no tiene archivos.',
+    filesListLabel: 'Archivos de la clase',
+    fileKinds: { pdf: 'PDF', image: 'Imagen' } as Record<string, string>,
+    fileNameLabel: 'Nombre que verá el alumno',
+    fileChooseLabel: 'Archivo',
+    fileChoose: 'Elegir archivo',
+    fileNone: 'Ningún archivo elegido',
+    fileUpload: 'Subir archivo',
+    fileUploading: 'Subiendo el archivo',
+    fileUploaded: 'El archivo quedó subido.',
+    fileRemove: 'Quitar',
+    fileRemoveFor: (name: string) => `Quitar el archivo ${name}`,
+    fileRemoveTitle: 'Quitar este archivo',
+    fileRemoveBody: (name: string) =>
+      `Los alumnos dejarán de ver ${name}. El archivo se borra del servidor y no se puede deshacer.`,
+    fileRemoveConfirm: 'Sí, quitar archivo',
+    fileRemoved: 'El archivo se quitó.',
+    noName: 'Sin nombre',
+    fileFailed: {
+      forbidden: 'No puedes subir archivos a esta clase.',
+      too_large: 'El archivo es muy grande. Los PDF llegan a 25 MB y las imágenes a 8 MB.',
+      type: 'Solo se aceptan PDF e imágenes PNG, JPG o WebP.',
+      rejected: 'No se pudo guardar el archivo. Revisa que la clase no tenga ya demasiados.',
+      unauthorized: 'Tu sesión terminó. Entra otra vez.',
+      unavailable: 'El servidor no pudo guardar el archivo. Inténtalo en unos minutos.',
+      rate_limited: rateLimitedText,
+      failed: 'No se pudo subir el archivo. Revisa tu internet e inténtalo de nuevo.',
+    },
+    quizzesTitle: 'Cuestionarios de la clase',
+  },
+  quizzes: {
+    listLabel: 'Cuestionarios',
+    empty: 'Todavía no hay cuestionarios aquí.',
+    questions: (n: number) => `${n} ${n === 1 ? 'pregunta' : 'preguntas'}`,
+    limit: (minutes: number) => `${minutes} min`,
+    noLimit: 'Sin tiempo límite',
+    open: (title: string) => `Editar el cuestionario ${title}`,
+    noun: 'el cuestionario',
+    createTitle: 'Nombre del cuestionario nuevo',
+    titleLabel: 'Nombre del cuestionario',
+    limitHint: 'Opcional, de 1 a 240. Vacío es sin tiempo límite.',
+    createButton: 'Crear cuestionario',
+    created: 'El cuestionario quedó creado. Agrega sus preguntas.',
+    close: 'Cerrar',
+    closeFor: (title: string) => `Cerrar el cuestionario ${title}`,
+    loadingLabel: 'Cargando el cuestionario',
+    attemptsNote:
+      'Este cuestionario ya tiene intentos de alumnos. Puedes corregir el texto y la respuesta de una pregunta, pero no cambiarle el tipo, y el cuestionario no se borra.',
+    questionsTitle: 'Preguntas',
+    questionsEmpty: 'Todavía no tiene preguntas.',
+    questionsLabel: 'Preguntas del cuestionario',
+    editQuestion: (n: number) => `Editar la pregunta ${n}`,
+    deleteQuestion: (n: number) => `Borrar la pregunta ${n}`,
+    questionWord: (n: number) => `pregunta ${n}`,
+    questionDeleted: 'La pregunta se borró.',
+    questionDeleteTitle: 'Borrar esta pregunta',
+    questionDeleteBody:
+      'Los intentos que ya se hicieron se conservan. Quien conteste ahora ya no la verá.',
+    questionDeleteConfirm: 'Sí, borrar pregunta',
+    kinds: {
+      single: 'Una correcta',
+      multiple: 'Varias correctas',
+      true_false: 'Verdadero o falso',
+      fill_blank: 'Completar',
+    } as Record<string, string>,
+    openQuestion: 'Pregunta abierta, no se califica',
+    newQuestion: 'Agregar una pregunta',
+    editingQuestion: (n: number) => `Editando la pregunta ${n}`,
+    kindLabel: 'Tipo de pregunta',
+    promptLabel: 'Enunciado',
+    optionsLabel: 'Opciones',
+    optionLabel: (n: number) => `Texto de la opción ${n}`,
+    optionCorrect: (n: number) => `La opción ${n} es correcta`,
+    optionRemove: (n: number) => `Quitar la opción ${n}`,
+    optionAdd: 'Agregar opción',
+    trueFalseLabel: 'La respuesta correcta es',
+    trueLabel: 'Verdadero',
+    falseLabel: 'Falso',
+    acceptedLabel: 'Respuestas aceptadas',
+    acceptedHint:
+      'Una por línea. No importan mayúsculas, acentos ni espacios de más. Si la dejas vacía, la pregunta queda abierta y no se califica.',
+    explanationLabel: 'Explicación',
+    explanationHint: 'La ve el alumno después de enviar. Opcional.',
+    biasLabel: 'Etiquetas de sesgo',
+    biasHint: 'Las propuso la IA. Corrígelas o quítalas.',
+    biasTagLabel: (n: number) => `Etiqueta de sesgo ${n}`,
+    biasAi: 'Generada por IA',
+    biasReviewed: (n: number) => `Ya revisé la etiqueta ${n}`,
+    biasRemove: (n: number) => `Quitar la etiqueta ${n}`,
+    saveQuestion: 'Guardar pregunta',
+    questionSaved: 'La pregunta quedó guardada.',
+    cancelEdit: 'Cancelar edición',
+    needCorrect: 'Marca al menos una respuesta correcta.',
+    needSingle: 'Marca solo una respuesta correcta.',
+    needOptions: 'Escribe al menos dos opciones con texto.',
+    needPrompt: 'Escribe el enunciado.',
+    needTrueFalse: 'Elige si es verdadero o falso.',
+    publishNote:
+      'Al publicarlo lo ven los alumnos que ya tienen acceso. Al esconderlo ya no lo pueden empezar, y conservan sus calificaciones.',
+    // Un cuestionario escondido no es como un curso escondido. El alumno deja de poder contestarlo. Quien ya lo había
+    // abierto lo termina, con tiempo límite dentro de ese tiempo y sin él hasta 24 horas después (20270209000002)
+    hidden:
+      'Quedó escondido. Los alumnos ya no lo pueden empezar y conservan sus calificaciones. Quien iba a la mitad de un intento lo puede terminar. Si el cuestionario tiene tiempo límite, dentro de ese tiempo, y si no, hasta 24 horas después de abrirlo.',
+    dataTitle: 'Nombre y tiempo límite',
+    dataHint: 'Sin tiempo límite si lo dejas vacío',
+    timeLabel: 'Tiempo límite en minutos',
+  },
+  results: {
+    note: 'Solo números del grupo, sin nombrar a nadie. Lo que llega fuera de tiempo no cuenta para el promedio.',
+    loadingLabel: 'Cargando los resultados',
+    subjectFilter: 'Curso',
+    allSubjects: 'Todos mis cursos',
+    empty: 'Todavía no tienes cuestionarios publicados.',
+    listLabel: 'Resultados por cuestionario',
+    where: {
+      lesson: (lesson: string, unit: string) => `Clase ${lesson}, unidad ${unit}`,
+      block: (unit: string) => `Unidad ${unit}`,
+      subject: 'Todo el curso',
+    },
+    hiddenBadge: 'Escondido',
+    attempts: (n: number) => `${String(n)} ${n === 1 ? 'intento' : 'intentos'}`,
+    students: (n: number) => `${String(n)} ${n === 1 ? 'alumno' : 'alumnos'}`,
+    late: (n: number) => `${String(n)} fuera de tiempo`,
+    averageLabel: 'Promedio',
+    // Un decimal como mucho, con el punto decimal de México
+    average: (value: number) =>
+      `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} de 100`,
+    calibrating: 'Calibrando',
+    calibratingHint: (have: number, need: number) =>
+      `Lleva ${String(have)} intentos dentro de tiempo. El promedio y las preguntas más falladas salen cuando lo contestan ${String(need)} alumnos distintos.`,
+    noAttempts: 'Todavía nadie lo contesta.',
+    open: 'Ver preguntas',
+    close: 'Cerrar preguntas',
+    openFor: (title: string) => `Ver las preguntas de ${title}`,
+    detailLoading: 'Cargando las preguntas',
+    detailLabel: (title: string) => `Preguntas de ${title}, de la más fallada a la menos`,
+    detailHint: 'De la más fallada a la menos. Una pregunta sin contestar cuenta como fallada.',
+    detailEmpty: 'Este cuestionario no tiene preguntas.',
+    colQuestion: 'Pregunta',
+    colCorrect: 'Acierto',
+    colAnswers: 'Respuestas',
+    questionNumber: (n: number) => `Pregunta ${String(n)}`,
+    correctPct: (value: number) =>
+      `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} %`,
+    correctOf: (correct: number, graded: number) =>
+      `${String(correct)} de ${String(graded)} correctas`,
+    unanswered: (n: number) => `${String(n)} sin contestar`,
+    questionCalibrating: 'Calibrando',
+    questionOpen: 'Abierta, no se califica',
+    updateNeeded:
+      'Los resultados de tus cuestionarios estarán disponibles cuando se aplique la actualización del servidor.',
+  },
+} as const;

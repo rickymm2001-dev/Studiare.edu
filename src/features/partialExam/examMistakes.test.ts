@@ -71,11 +71,26 @@ describe('fallas del simulador por clase', () => {
   it('agrupa las fallas por clase, en el orden de las clases, con su contexto', () => {
     const groups = mistakesByLesson(result, block);
     expect(groups.map((group) => group.context)).toEqual([
-      { lessonId: L1, blockId: 'b1', courseTitle: 'Renal', lessonTitle: 'Glomérulo', subjectName: 'Fisiología' },
-      { lessonId: L2, blockId: 'b1', courseTitle: 'Renal', lessonTitle: 'Túbulo', subjectName: 'Fisiología' },
+      {
+        lessonId: L1,
+        blockId: 'b1',
+        courseTitle: 'Renal',
+        lessonTitle: 'Glomérulo',
+        subjectName: 'Fisiología',
+      },
+      {
+        lessonId: L2,
+        blockId: 'b1',
+        courseTitle: 'Renal',
+        lessonTitle: 'Túbulo',
+        subjectName: 'Fisiología',
+      },
     ]);
     expect(groups[0]?.mistakes.map((mistake) => mistake.questionId)).toEqual(['q1', 'q3']);
-    expect(groups[0]?.mistakes[0]).toMatchObject({ correctText: 'A. Glomérulo', explanation: 'Porque filtra.' });
+    expect(groups[0]?.mistakes[0]).toMatchObject({
+      correctText: 'A. Glomérulo',
+      explanation: 'Porque filtra.',
+    });
     expect(groups[1]?.mistakes[0]).toMatchObject({ correctText: 'Núcleo', options: [] });
     expect(countMistakes(groups)).toBe(3);
   });
@@ -108,7 +123,10 @@ describe('borrador del simulador en el navegador', () => {
       `${EXAM_DRAFT_PREFIX}raro`,
       JSON.stringify({ answers: { q1: 5, q2: ['a'], ajena: 'x' }, flagged: ['ajena', 'q1', 3] }),
     );
-    expect(readExamDraft('raro', questions, storage)).toEqual({ answers: { q2: ['a'] }, flagged: ['q1'] });
+    expect(readExamDraft('raro', questions, storage)).toEqual({
+      answers: { q2: ['a'] },
+      flagged: ['q1'],
+    });
     storage.setItem(`${EXAM_DRAFT_PREFIX}roto`, '{no es json');
     expect(readExamDraft('roto', questions, storage)).toEqual({ answers: {}, flagged: [] });
     expect(readExamDraft('nada', questions, null)).toEqual({ answers: {}, flagged: [] });

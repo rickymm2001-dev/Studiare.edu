@@ -32,10 +32,13 @@ export const lessonLaneText = {
   seenMark: {
     mark: 'Marcar como vista',
     unmark: 'Desmarcar como vista',
+    /** Lo que se ve en el teléfono. El nombre completo lo lee el lector de pantalla */
+    markShort: 'Marcar vista',
+    unmarkShort: 'Vista',
     markHint: 'Da la clase por terminada en tu temario, aunque no hayas visto todo el video.',
     unmarkHint: 'Quita tu marca. Lo que ya viste del video se conserva.',
     /** En el temario, junto a una clase que marcaste */
-    badge: 'Marcada como vista',
+    badge: 'Vista',
     errorFailed: 'No pudimos guardar tu marca. Revisa tu conexión e intenta de nuevo.',
     errorUnavailable: 'Las marcas todavía no están disponibles. Intenta más tarde.',
     errorNoAccess: 'Ya no tienes acceso a esta clase, así que no se puede marcar.',
@@ -43,8 +46,21 @@ export const lessonLaneText = {
     errorDevice: 'Tu cuenta está activa en otro dispositivo. Actívala aquí para marcar la clase.',
     errorSession: 'Tu sesión terminó. Vuelve a entrar para marcar la clase.',
   },
-  /** El botón azul sobre el temario (lámina 11) */
-  reviewCards: 'Repasar tarjetas',
+  /** La flecha del encabezado, con palabras. El nombre del enlace lleva además el de la clase */
+  nextLesson: 'Siguiente clase',
+  /** Lo mismo en el teléfono, donde va en un renglón con los demás botones */
+  nextLessonShort: 'Siguiente',
+  /** Lo que se ofrece al marcar como vista la última clase de la unidad */
+  afterUnit: {
+    nextUnit: 'Siguiente unidad',
+    nextUnitName: (unit: string) => `Siguiente unidad ${unit}`,
+    review: 'Repasar tarjetas',
+    /** Lo anuncia el lector de pantalla, porque el botón aparece junto al que se acaba de pulsar */
+    announceUnit: (unit: string) => `Ya puedes seguir con la unidad ${unit}.`,
+    announceReview: 'Ya puedes repasar tus tarjetas.',
+  },
+  /** Al pie del temario. Lleva a Repasar con todos los mazos */
+  reviewCards: 'Repasar todos tus mazos',
   // El temario de la clase trae las clases de su unidad, no las de todo el curso, y así lo dice. Con eso la última
   // clase de una unidad no se lee como el fin del curso
   syllabusSummary: (watched: number, total: number) =>
@@ -109,7 +125,7 @@ export const lessonLaneText = {
     marksHelp: {
       toggle: '¿Cómo hago tarjetas mientras escribo?',
       intro:
-        'Lo más fácil es el botón Crear tarjeta, el del cuadro con un signo de más. También puedes escribir una marca en la línea y esa línea se vuelve tarjeta, sin salir de tus apuntes. Tus tarjetas quedan en la pestaña Tarjetas.',
+        'Lo más fácil es el botón de tarjeta, el del cuadro con un signo de más. También puedes escribir una marca en la línea y esa línea se vuelve tarjeta, sin salir de tus apuntes. Tus tarjetas quedan en la pestaña Tarjetas.',
       example: 'Ejemplo',
       // Las primeras cuatro marcas hacen tarjetas. Las dos últimas solo ordenan los apuntes
       cardsTitle: 'Marcas que hacen tarjeta',
@@ -119,7 +135,7 @@ export const lessonLaneText = {
         {
           mark: '>>',
           what: 'Pregunta y respuesta',
-          example: 'Capital de Francia >> París',
+          example: 'Unidad funcional del riñón >> Nefrona',
           result: 'Te pregunta lo de la izquierda y contestas lo de la derecha.',
         },
         {
@@ -131,7 +147,7 @@ export const lessonLaneText = {
         {
           mark: '{{ }}',
           what: 'Con hueco',
-          example: 'La capital de Francia es {{París}}',
+          example: 'La unidad funcional del riñón es la {{nefrona}}',
           result: 'Esconde lo que va entre llaves.',
         },
         {
@@ -214,10 +230,9 @@ export const lessonLaneText = {
   },
   cards: {
     quickTitle: 'Tarjeta rápida',
-    quickHint: 'Se guarda en el mazo de esta clase y aparece en Repasar.',
     save: 'Guardar tarjeta',
     saving: 'Guardando',
-    withMoment: 'Guardar con el minuto actual',
+    withMoment: 'Con el minuto actual',
     withMomentUnavailable:
       'Este video no avisa en qué minuto va, así que la tarjeta se guarda sin minuto.',
     saved: 'Tarjeta guardada',
@@ -227,10 +242,11 @@ export const lessonLaneText = {
       count === 1
         ? '1 tarjeta de esta clase'
         : `${count.toLocaleString('es-MX')} tarjetas de esta clase`,
-    empty: 'Todavía no tienes tarjetas de esta clase. Crea la primera arriba.',
+    empty:
+      'Todavía no tienes tarjetas de esta clase. La primera que guardes queda en su mazo y aparece en Repasar.',
     loading: 'Cargando tus tarjetas',
     goToMoment: (clock: string, preview: string) => `Ir al minuto ${clock}, ${preview}`,
-    review: 'Repasar este mazo',
+    review: 'Repasar las de esta clase',
     editAll: 'Editar todo',
   },
   // La pestaña Transcripción, tras la bandera lessonTranscript (docs/TRANSCRIPCION.md)

@@ -1,8 +1,8 @@
 // Piezas de la página de clase que no cambian entre computadora y teléfono (rediseño de Ricardo, lámina 11 del PPT de
 // vistas del 16 de diciembre de 2026). El encabezado con el título, la duración con el vencimiento y, a la derecha,
-// tres píldoras sueltas (Enfoque, clase anterior y clase siguiente), y lo que se ve sin acceso. El mensaje centrado,
+// las flechas de clase anterior y siguiente con los controles de la clase, y lo que se ve sin acceso. El mensaje centrado,
 // la compra de la clase sola, el aviso de otro dispositivo y los dos botones para volver a la materia y al bloque
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
@@ -26,6 +26,9 @@ import { LessonCartBuy } from './LessonCartBuy';
 
 const text = contentLaneText.lesson;
 const store = contentLaneText.store;
+
+/** Los botones con palabras del encabezado. En el teléfono más angostos, para que quepan en un renglón a 360 px */
+export const HEADER_BUTTON = 'min-h-11 max-sm:gap-1 max-sm:px-2.5 [&_svg]:size-4';
 
 const CRUMB = 'inline-flex min-h-11 items-center underline underline-offset-4';
 
@@ -59,17 +62,20 @@ function factsOf(page: LessonPage): string {
 }
 
 /**
- * El encabezado de la clase. A la izquierda el título con la duración y el vencimiento, y a la derecha Enfoque, clase
- * anterior y clase siguiente, cada una en su píldora. En el teléfono bajan a todo el ancho. El h1 recibe el foco al
+ * El encabezado de la clase. A la izquierda el título con la duración y el vencimiento, y a la derecha las flechas de
+ * clase anterior y siguiente y los controles. En el teléfono bajan a su propio renglón, uno solo. El h1 recibe el foco al
  * navegar, como en ScreenHeader, y aquí también se ponen el título de la pestaña y el ancla del recorrido guiado
  */
 export function LessonHeader({
   page,
+  unitStep = null,
   tools,
   className,
 }: {
   page: LessonPage;
-  /** Lo que va antes de las píldoras de las clases, que es el reloj de Enfoque */
+  /** Lo que sigue al terminar la unidad. Si lleva a la misma clase que la flecha, la reemplaza */
+  unitStep?: UnitStep | null;
+  /** Lo que va después de las flechas de las clases, Marcar como vista y el reloj de Enfoque */
   tools?: ReactNode;
   className?: string;
 }) {
@@ -109,7 +115,37 @@ export function LessonHeader({
       ) : null}
     </>
   );
-  // Con la barra de la vista el título va en ella, y la duración y los controles se quedan en su renglón
+  const controls = (
+    <>
+      <LessonNav page={page} unitStep={unitStep} />
+      {tools}
+    </>
+  );
+  // Con acceso y con la barra de la vista todo va en ella, en un solo renglón, y el video empieza más arriba. Las clases
+  // lesson-wide no llegan hasta allá, porque la barra está fuera del espacio de la clase
+  if (bar && page.canWatch) {
+    return (
+      <>
+        <title>{t.app.documentTitle(page.title)}</title>
+        {bar.node
+          ? createPortal(
+              <header
+                data-tour-screen={screenKey}
+                className={cn('animate-rise flex items-center justify-between gap-6', className)}
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  {heading}
+                  {details}
+                </div>
+                <div className="flex shrink-0 items-start gap-2">{controls}</div>
+              </header>,
+              bar.node,
+            )
+          : null}
+      </>
+    );
+  }
+  // Sin acceso el título va en la barra, y la duración y las flechas se quedan en su renglón
   const Row = bar ? 'div' : 'header';
   return (
     <>
@@ -133,54 +169,87 @@ export function LessonHeader({
           {bar ? null : heading}
           {details}
         </div>
-        <div className="flex min-w-0 flex-col gap-2 lesson-wide:shrink-0 lesson-wide:flex-row lesson-wide:items-center">
-          {tools}
-          <LessonNav page={page} />
+        <div className="flex min-w-0 flex-wrap items-start gap-2 max-sm:gap-1.5 lesson-wide:shrink-0">
+          {controls}
         </div>
       </Row>
     </>
   );
 }
 
-// Con el borde, cada píldora mide los 44 px de un botón
-const NAV_PILL =
-  'flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-full border-[1.5px] border-indicator bg-surface py-1 text-primary-ink transition-colors hover:bg-primary-soft lesson-wide:max-w-[20rem] lesson-wide:min-w-[15.6875rem] lesson-wide:flex-none';
-const NAV_LABEL = 'text-xs leading-[1.2] font-normal text-fg-muted';
-const NAV_TITLE =
-  'line-clamp-2 text-[0.9375rem] leading-[1.25] font-medium break-words lesson-wide:line-clamp-1';
+/** Lo que sigue al marcar como vista la última clase de la unidad. La unidad que viene si está abierta, o repasar */
+export interface UnitStep {
+  label: string;
+  /** El nombre completo del enlace, con el de la unidad */
+  name: string;
+  href: string;
+  /** Lo que lleva el enlace a repasar, para empezar de una vez */
+  state?: unknown;
+  /** Lo que anuncia el lector de pantalla cuando aparece */
+  announce: string;
+}
 
 /**
- * Clase anterior y siguiente, cada una en su píldora (lámina 11). Si falta una, la otra queda sola. Sin ninguna de
- * las dos no se pinta
+ * Clase anterior y siguiente. La anterior es una flecha y la siguiente lleva además sus palabras, porque es la que dice por
+ * dónde seguir. El nombre de la clase va en el nombre del enlace y en su ayuda al pasar el ratón, porque a la vista ya está
+ * en el temario. Si falta una, la otra queda sola. Sin ninguna de las dos no se pinta
  */
-export function LessonNav({ page }: { page: LessonPage }) {
-  const { previous, next } = page;
+export function LessonNav({
+  page,
+  unitStep = null,
+}: {
+  page: LessonPage;
+  unitStep?: UnitStep | null;
+}) {
+  const { previous } = page;
+  // Al terminar la unidad el botón de lo que sigue lleva a la misma clase, y dos botones iguales confunden
+  const next = page.next && unitStep?.href === lessonPath(page.next.id) ? null : page.next;
   if (!previous && !next) return null;
+  // La ayuda es idéntica al nombre. Si difieren en algo, el lector de pantalla lee las dos
+  const previousName = previous ? `${text.previous} ${previous.title}` : '';
+  const nextName = next ? `${lessonLaneText.nextLesson} ${next.title}` : '';
   return (
-    <nav
-      aria-label={text.navLabel}
-      className="flex w-full min-w-0 gap-2 lesson-wide:w-auto lesson-wide:shrink-0"
-    >
+    <nav aria-label={text.navLabel} className="flex shrink-0 gap-2 max-sm:gap-1">
       {previous ? (
-        <Link to={lessonPath(previous.id)} rel="prev" className={cn(NAV_PILL, 'pr-5 pl-4')}>
-          <ArrowLeft aria-hidden className="size-4 shrink-0" />
-          <span className="flex min-w-0 flex-col items-end text-right">
-            {/* El espacio no se pinta entre renglones, y separa las dos partes del nombre que se lee */}
-            <span className={NAV_LABEL}>{text.previous}</span>{' '}
-            <span className={NAV_TITLE}>{previous.title}</span>
-          </span>
-        </Link>
+        <Button asChild variant="light" size="icon">
+          <Link
+            to={lessonPath(previous.id)}
+            rel="prev"
+            aria-label={previousName}
+            title={previousName}
+          >
+            <ChevronLeft aria-hidden />
+          </Link>
+        </Button>
       ) : null}
       {next ? (
-        <Link to={lessonPath(next.id)} rel="next" className={cn(NAV_PILL, 'pr-4 pl-5')}>
-          <span className="flex min-w-0 flex-col items-start text-left">
-            <span className={NAV_LABEL}>{text.next}</span>{' '}
-            <span className={NAV_TITLE}>{next.title}</span>
-          </span>
-          <ArrowRight aria-hidden className="size-4 shrink-0" />
-        </Link>
+        <Button asChild variant="light" size="sm" className={HEADER_BUTTON}>
+          <Link to={lessonPath(next.id)} rel="next" aria-label={nextName} title={nextName}>
+            {/* En el teléfono va más corto, para que los botones sigan en un solo renglón */}
+            <span className="max-sm:hidden">{lessonLaneText.nextLesson}</span>
+            <span className="sm:hidden">{lessonLaneText.nextLessonShort}</span>
+            <ChevronRight aria-hidden />
+          </Link>
+        </Button>
       ) : null}
     </nav>
+  );
+}
+
+/** El botón de lo que sigue, lleno porque es la acción del momento. Va después de Vista, así el que se pulsó no se mueve */
+export function UnitStepLink({ step }: { step: UnitStep }) {
+  return (
+    <>
+      <Button asChild size="sm" className={HEADER_BUTTON}>
+        <Link to={step.href} state={step.state} aria-label={step.name} title={step.name}>
+          {step.label}
+          <ChevronRight aria-hidden className="max-sm:hidden" />
+        </Link>
+      </Button>
+      <span role="status" className="sr-only">
+        {step.announce}
+      </span>
+    </>
   );
 }
 

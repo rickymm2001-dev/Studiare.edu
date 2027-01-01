@@ -9,6 +9,7 @@ import { IDS } from './support/courseWorld';
 import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
 
 const { admin, instructor, student, reasonLabel } = courseDeletionText;
+const { prices } = panelsLaneText.courseAdmin;
 const TITLE = 'Materia de prueba Uno';
 
 test('el instructor solicita eliminar su curso y puede cancelar', async ({
@@ -51,7 +52,8 @@ test('el administrador elimina un curso, sale de la tienda y lo restaura', async
   const inStore = page.getByRole('link', { name: 'Bloque de prueba A' });
   const other = page.getByRole('link', { name: 'Bloque de prueba C' });
   await page.goto(panelsNav.paths.adminCourses);
-  await page.getByRole('button', { name: admin.button }).click();
+  await page.getByRole('button', { name: prices.courseMenu(TITLE) }).click();
+  await page.getByRole('menuitem', { name: admin.button }).click();
   const dialog = page.getByRole('alertdialog');
   await dialog.getByRole('textbox', { name: reasonLabel }).fill('Ya no se da');
   const confirm = dialog.getByRole('button', { name: admin.confirm });
@@ -64,6 +66,7 @@ test('el administrador elimina un curso, sale de la tienda y lo restaura', async
   await expect(inStore).toHaveCount(0);
 
   await page.goto(panelsNav.paths.adminCourses);
+  await page.getByRole('button', { name: prices.removedOpen(1) }).click();
   await page.getByRole('button', { name: admin.restoreFor(TITLE) }).click();
   await page.getByRole('button', { name: admin.restoreConfirm }).click();
   await expect(page.getByText(admin.restored(TITLE))).toBeVisible();

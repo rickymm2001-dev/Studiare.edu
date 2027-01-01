@@ -24,7 +24,7 @@ export function ProgressBar({ value, max, label, className, tone = 'primary' }: 
       max={safeMax}
       aria-label={label}
       getValueLabel={() => label}
-      className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-muted', className)}
+      className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-line', className)}
     >
       <Progress.Indicator
         className={cn(

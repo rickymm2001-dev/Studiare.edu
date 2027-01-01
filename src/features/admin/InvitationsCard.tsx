@@ -50,6 +50,7 @@ export interface RegistrationDraft {
 
 export function InvitationsCard({ draft: registrationDraft }: { draft?: RegistrationDraft }) {
   const text = t.accounts.admin.invitations;
+  const wide = registrationDraft !== undefined;
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [readOpen, setOpen] = useState<boolean | null>(null);
   const open = registrationDraft ? registrationDraft.saved : readOpen;
@@ -281,95 +282,113 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
         <CardTitle id="invitaciones-titulo">{text.title}</CardTitle>
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
-      <div className="flex flex-col gap-4">
-        <section aria-label={text.registration.label} className="flex flex-col gap-2">
-          <p className="text-sm font-semibold">
-            {open === null
-              ? text.registration.unknown
-              : open
-                ? text.registration.open
-                : text.registration.closed}
-          </p>
-          {registrationDraft ? (
-            <>
-              {registrationDraft.note ? (
-                <p role="status" className="text-sm font-semibold text-warning">
-                  {registrationDraft.note}
-                </p>
-              ) : null}
+      {/* En Configuración van a dos columnas, el registro a la izquierda y las invitaciones a la derecha */}
+      <div className={wide ? '@container' : undefined}>
+        <div
+          className={
+            wide ? 'grid items-start gap-x-8 gap-y-4 @3xl:grid-cols-2' : 'flex flex-col gap-4'
+          }
+        >
+          <section aria-label={text.registration.label} className="flex flex-col gap-2">
+            <p className="text-sm font-semibold">
+              {open === null
+                ? text.registration.unknown
+                : open
+                  ? text.registration.open
+                  : text.registration.closed}
+            </p>
+            {registrationDraft ? (
+              <>
+                {registrationDraft.note ? (
+                  <p role="status" className="text-sm font-semibold text-warning">
+                    {registrationDraft.note}
+                  </p>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="self-start"
+                  disabled={registrationDraft.disabled}
+                  onClick={() => {
+                    registrationDraft.onChange(!registrationDraft.open);
+                  }}
+                >
+                  {registrationDraft.open
+                    ? text.registration.closeAction
+                    : text.registration.openAction}
+                </Button>
+              </>
+            ) : confirmOpen ? (
+              <div
+                role="group"
+                aria-label={text.registration.confirmOpen}
+                className="flex flex-col gap-2"
+              >
+                <p className="text-sm">{text.registration.confirmOpen}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => void changeRegistration(true)}>
+                    {text.registration.confirm}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setConfirmOpen(false);
+                    }}
+                  >
+                    {text.registration.cancel}
+                  </Button>
+                </div>
+              </div>
+            ) : open === null ? null : (
               <Button
                 size="sm"
                 variant="secondary"
                 className="self-start"
-                disabled={registrationDraft.disabled}
                 onClick={() => {
-                  registrationDraft.onChange(!registrationDraft.open);
+                  if (open) void changeRegistration(false);
+                  else setConfirmOpen(true);
                 }}
               >
-                {registrationDraft.open
-                  ? text.registration.closeAction
-                  : text.registration.openAction}
+                {open ? text.registration.closeAction : text.registration.openAction}
               </Button>
-            </>
-          ) : confirmOpen ? (
-            <div
-              role="group"
-              aria-label={text.registration.confirmOpen}
-              className="flex flex-col gap-2"
-            >
-              <p className="text-sm">{text.registration.confirmOpen}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => void changeRegistration(true)}>
-                  {text.registration.confirm}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setConfirmOpen(false);
-                  }}
-                >
-                  {text.registration.cancel}
-                </Button>
-              </div>
-            </div>
-          ) : open === null ? null : (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="self-start"
-              onClick={() => {
-                if (open) void changeRegistration(false);
-                else setConfirmOpen(true);
-              }}
-            >
-              {open ? text.registration.closeAction : text.registration.openAction}
-            </Button>
-          )}
-        </section>
-
-        {/* Con el registro abierto nadie necesita invitación, así que se guarda */}
-        {list.status === 'loading' ? (
-          <LoadingState label={text.loading} />
-        ) : open === true ? (
-          <Disclosure
-            title={text.listTitle}
-            summary={
-              list.status === 'ready' && list.invitations.length > 0
-                ? text.listCount(list.invitations.length)
-                : text.listSummary
-            }
-          >
-            {invitations}
-          </Disclosure>
-        ) : (
-          <section
-            aria-label={text.listTitle}
-            className="flex flex-col gap-4 border-t border-line pt-4"
-          >
-            {invitations}
+            )}
           </section>
-        )}
+
+          {/* Con el registro abierto nadie necesita invitación, así que se guarda */}
+          {list.status === 'loading' ? (
+            <LoadingState label={text.loading} />
+          ) : open === true ? (
+            <Disclosure
+              title={text.listTitle}
+              // Sin borde ni relleno a los lados, para que caiga en la misma línea que lo demás
+              {...(wide
+                ? {
+                    className:
+                      '-mt-2.5 rounded-none border-0 bg-transparent *:px-0 [&>summary]:hover:bg-transparent',
+                  }
+                : {})}
+              summary={
+                list.status === 'ready' && list.invitations.length > 0
+                  ? text.listCount(list.invitations.length)
+                  : text.listSummary
+              }
+            >
+              {invitations}
+            </Disclosure>
+          ) : (
+            <section
+              aria-label={text.listTitle}
+              className={
+                wide
+                  ? 'flex min-w-0 flex-col gap-4 border-t border-line pt-4 @3xl:border-t-0 @3xl:pt-0'
+                  : 'flex flex-col gap-4 border-t border-line pt-4'
+              }
+            >
+              {invitations}
+            </section>
+          )}
+        </div>
       </div>
     </Card>
   );

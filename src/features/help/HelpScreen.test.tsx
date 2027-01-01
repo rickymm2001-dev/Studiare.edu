@@ -1,23 +1,42 @@
 // @vitest-environment jsdom
 // La página de Ayuda. Cada pregunta lleva a una pantalla que ya existe, y el contacto solo muestra lo que está
 // configurado. Sin correo ni WhatsApp no inventa ninguno
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePreferences } from '@/app/preferences';
 import { routes } from '@/app/router';
 import { isPublicScreenPath } from '@/app/screens';
+import { useTourRequest } from '@/features/tour/tourRequest';
+import { tourAvailable } from '@/features/tour/tourState';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { helpLaneText } from '@/i18n/lanes/help';
 import { HelpScreen, type HelpScreenProps } from './HelpScreen';
 import { HELP_PATHS } from './paths';
 
 const text = helpLaneText;
 
-afterEach(cleanup);
+vi.mock('@/features/tour/tourState', () => ({ tourAvailable: vi.fn(() => true) }));
 
-function open(props: HelpScreenProps = { email: null, whatsapp: null }) {
+afterEach(() => {
+  cleanup();
+  usePreferences.setState({ sessionUserId: null, role: 'student' });
+  useTourRequest.getState().clear();
+  vi.mocked(tourAvailable).mockReturnValue(true);
+});
+
+/** El renglón plegable de una pregunta */
+function question(name: string): HTMLDetailsElement {
+  const row = screen.getByRole('heading', { level: 3, name }).closest('details');
+  if (!row) throw new Error(`Sin renglón para ${name}`);
+  return row;
+}
+
+function open(props: HelpScreenProps = { email: null, whatsapp: null }, path = '/ayuda') {
   const router = createMemoryRouter([{ path: '*', element: <HelpScreen {...props} /> }], {
-    initialEntries: ['/ayuda'],
+    initialEntries: [path],
   });
   render(<RouterProvider router={router} />);
 }
@@ -45,9 +64,12 @@ describe('página de Ayuda', () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: text.title })).toBeVisible();
     const questions = screen
-      .getAllByRole('heading', { level: 2 })
+      .getAllByRole('heading', { level: 3 })
       .map((heading) => heading.textContent);
-    expect(questions).toEqual([...text.topics.map((topic) => topic.question), text.contact.title]);
+    expect(questions).toEqual(text.topics.map((topic) => topic.question));
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([text.topicsLabel, text.contact.title]);
     expect(text.topics.map((topic) => topic.id)).toEqual([
       'clase',
       'otra-persona',
@@ -58,10 +80,52 @@ describe('página de Ayuda', () => {
     ]);
   });
 
+  it('empieza con la primera pregunta abierta y las demás plegadas en el mismo grupo', () => {
+    open();
+    const rows = text.topics.map((topic) => question(topic.question));
+    expect(rows.map((row) => row.open)).toEqual(text.topics.map((_, index) => index === 0));
+    // El mismo nombre es lo que hace que el navegador cierre la que estaba abierta
+    expect(new Set(rows.map((row) => row.getAttribute('name')))).toEqual(new Set(['ayuda']));
+  });
+
+  it('un enlace a una pregunta la abre', async () => {
+    open(undefined, '/ayuda#factura');
+    const factura = text.topics.find((topic) => topic.id === 'factura');
+    await waitFor(() => {
+      expect(question(factura?.question ?? '').open).toBe(true);
+    });
+  });
+
+  it('la devolución nombra el botón que sale en cada compra de Mis compras', () => {
+    const answer = text.topics.find((topic) => topic.id === 'devolucion')?.answer.join(' ');
+    expect(answer).toContain(commerceLaneText.refunds.ask);
+    expect(answer).not.toContain('sección');
+  });
+
+  it('con sesión ofrece ver el recorrido otra vez y lo pide', async () => {
+    usePreferences.setState({ sessionUserId: 'alumno-1', role: 'student' });
+    open();
+    const card = within(screen.getByRole('region', { name: text.tour.title }));
+    await userEvent.click(card.getByRole('button', { name: text.tour.button }));
+    expect(useTourRequest.getState().trigger).toBe('settings');
+  });
+
+  it('sin sesión, o si el recorrido no existe para ese rol, no lo ofrece', () => {
+    open();
+    expect(screen.queryByRole('button', { name: text.tour.button })).toBeNull();
+    cleanup();
+    vi.mocked(tourAvailable).mockReturnValue(false);
+    usePreferences.setState({ sessionUserId: 'alumno-1' });
+    open();
+    expect(screen.queryByRole('button', { name: text.tour.button })).toBeNull();
+  });
+
   it('cada respuesta enlaza a su pantalla', () => {
     open();
     for (const topic of text.topics) {
-      const card = within(screen.getByRole('region', { name: topic.question }));
+      const row = question(topic.question);
+      row.open = true;
+      const card = within(row);
       for (const paragraph of topic.answer) expect(card.getByText(paragraph)).toBeVisible();
       for (const link of topic.links) {
         expect(card.getByRole('link', { name: link.label })).toHaveAttribute(
@@ -146,13 +210,13 @@ describe('textos de la Ayuda', () => {
   it('van sin dos puntos ni signos de exclamación, y sin correos ni teléfonos escritos', () => {
     const all = [
       text.title,
-      text.description,
       text.topicsLabel,
       ...text.topics.flatMap((topic) => [
         topic.question,
         ...topic.answer,
         ...topic.links.map((link) => link.label),
       ]),
+      ...Object.values(text.tour),
       ...Object.values(text.contact).filter((value) => typeof value === 'string'),
     ];
     for (const value of all) {

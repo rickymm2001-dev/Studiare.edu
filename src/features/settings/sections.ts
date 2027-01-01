@@ -9,6 +9,13 @@ import { reviewSettingsPath, type ReviewSettingsFocus } from '../review/settings
 export const SETTINGS_SECTIONS = ['perfil', 'carga', 'apariencia', 'privacidad'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
+/**
+ * Las pestañas de Configuración en pregrado. Carga diaria es una tarjeta de Perfil, así que su ancla abre esa pestaña. El
+ * ENARM sigue con las cuatro secciones en una sola página
+ */
+export const SETTINGS_TABS = ['perfil', 'apariencia', 'privacidad'] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 /** Las pestañas de antes y la sección donde quedó lo que tenían */
 const LEGACY_SECTIONS: ReadonlyMap<string, SettingsSection> = new Map([
   ['account', 'perfil'],
@@ -79,4 +86,23 @@ export function requestedSection(hash: string, seccion: string | null): Settings
   const home = CARD_ANCHORS.get(anchor);
   if (home) return home;
   return seccion === null ? null : (LEGACY_SECTIONS.get(seccion) ?? null);
+}
+
+/** La pestaña que abre la dirección. Sin ancla, o con una que no existe, es Perfil */
+export function requestedTab(hash: string, seccion: string | null): SettingsTab {
+  const section = requestedSection(hash, seccion);
+  return section === null || section === 'carga' ? 'perfil' : section;
+}
+
+interface SettingsLocation {
+  pathname: string;
+  search: string;
+  hash: string;
+}
+
+/** Si un cambio de dirección deja la pestaña abierta, por ejemplo con el botón de atrás. Lo pregunta el aviso de Editar perfil */
+export function leavesSettingsTab(current: SettingsLocation, next: SettingsLocation): boolean {
+  const tab = ({ hash, search }: SettingsLocation) =>
+    requestedTab(hash, new URLSearchParams(search).get('seccion'));
+  return current.pathname !== next.pathname || tab(current) !== tab(next);
 }

@@ -41,6 +41,15 @@ async function open(props: Partial<TourOverlayProps> = {}) {
 }
 
 describe('el globo es un diálogo accesible', () => {
+  it('con letra grande o poca altura solo se desplaza el texto, y los botones se quedan al pie', async () => {
+    const { dialog } = await open({ index: 3 });
+    const scroller = dialog.querySelector('.overflow-y-auto');
+    expect(scroller).toContainElement(screen.getByRole('heading', { name: /Paso 4 de 8/ }));
+    for (const name of [tourTexts.skip, tourTexts.back, tourTexts.next]) {
+      expect(scroller).not.toContainElement(screen.getByRole('button', { name }));
+    }
+  });
+
   it('es un diálogo modal con el contador y el título como nombre y el texto como descripción', async () => {
     const { dialog } = await open({ index: 2 });
     expect(dialog).toHaveAttribute('aria-modal', 'true');

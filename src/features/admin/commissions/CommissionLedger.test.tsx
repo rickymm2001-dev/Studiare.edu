@@ -87,7 +87,7 @@ describe('CommissionLedger', () => {
       Promise.resolve(ok({ rows: [payout, reversal, accrual], total: 3 })),
     );
     render(<CommissionLedger api={{ listLedger }} />);
-    const table = within(await screen.findByRole('table', { name: copy.title }));
+    const table = within(await screen.findByRole('list', { name: copy.title }));
     expect(listLedger).toHaveBeenCalledWith(0);
     expect(table.getByText(copy.kinds.accrual)).toBeVisible();
     expect(table.getByText(copy.kinds.reversal)).toBeVisible();
@@ -108,7 +108,7 @@ describe('CommissionLedger', () => {
       Promise.resolve(ok({ rows: [accrual], total: COMMISSIONS_PAGE_SIZE + 1 })),
     );
     render(<CommissionLedger api={{ listLedger }} />);
-    await screen.findByRole('table', { name: copy.title });
+    await screen.findByRole('list', { name: copy.title });
     await user.click(screen.getByRole('button', { name: panelsLaneText.courseAdmin.next }));
     await waitFor(() => {
       expect(listLedger).toHaveBeenLastCalledWith(1);

@@ -14,7 +14,6 @@ import { makeUser } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isCatalogPath, navForRole } from '../navigation';
 import { usePreferences } from '../preferences';
@@ -86,7 +85,8 @@ describe('menú de Cuenta desde la barra', () => {
     expect(items).toEqual([
       t.navItems.progress,
       t.navItems.calendar,
-      referralsLaneText.nav.invite,
+      // Sin saber si gana créditos no se ofrecen
+      shellNavText.side.invite,
       t.navItems.settings,
       shellNavText.nav.help,
     ]);
@@ -94,6 +94,8 @@ describe('menú de Cuenta desde la barra', () => {
       'href',
       shellNavText.paths.help,
     );
+    // El recorrido se puede volver a ver desde aquí
+    expect(screen.getByRole('button', { name: shellNavText.account.tour })).toBeVisible();
     expect(screen.getByRole('button', { name: t.accounts.access.signOut })).toBeVisible();
     // Escape lo cierra y el foco vuelve al botón
     await person.keyboard('{Escape}');
@@ -186,9 +188,10 @@ describe('Cuenta en el teléfono', () => {
     for (const label of [
       t.navItems.progress,
       t.navItems.calendar,
-      referralsLaneText.nav.invite,
+      shellNavText.side.invite,
       t.navItems.settings,
       shellNavText.nav.help,
+      shellNavText.account.tour,
       t.accounts.access.signOut,
     ]) {
       expect(within(sheet).getByText(label)).toBeVisible();

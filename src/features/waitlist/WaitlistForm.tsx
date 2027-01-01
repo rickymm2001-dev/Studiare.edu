@@ -148,13 +148,13 @@ export function WaitlistForm({
         ref={doneRef}
         tabIndex={-1}
         role="status"
-        className="flex flex-col gap-2 rounded-lg border border-line bg-panel/60 p-5"
+        className="flex flex-col gap-2 rounded-lg bg-primary-soft p-5 outline-none"
       >
-        <h2 className="m-0 text-lg font-bold text-fg">{text.done.title}</h2>
+        <h2 className="m-0 text-lg font-bold text-heading">{text.done.title}</h2>
         <p className="m-0 text-fg">{text.done.body}</p>
         {codeByEmail ? <p className="m-0 text-fg">{text.done.codeNote}</p> : null}
         {/* Sin este botón el registro terminaba en una pantalla sin salida */}
-        <Button asChild variant="secondary" className="mt-1 self-start">
+        <Button asChild variant="light" className="mt-1 self-start">
           <Link to={storePath}>{text.done.seeCourses}</Link>
         </Button>
       </div>
@@ -178,57 +178,64 @@ export function WaitlistForm({
           {form.errorSummary}
         </p>
       ) : null}
-      <TextField
-        ref={nameRef}
-        label={form.name}
-        name="name"
-        autoComplete="name"
-        aria-required
-        maxLength={240}
-        value={name}
-        error={errorText('name')}
-        onChange={(event) => {
-          setEditedName(event.target.value);
-        }}
-      />
-      <TextField
-        ref={emailRef}
-        label={form.email}
-        name="email"
-        type="email"
-        autoComplete="email"
-        inputMode="email"
-        aria-required
-        maxLength={300}
-        value={email}
-        error={errorText('email')}
-        onChange={(event) => {
-          setEditedEmail(event.target.value);
-        }}
-      />
+      <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+        <TextField
+          ref={nameRef}
+          label={form.name}
+          name="name"
+          autoComplete="name"
+          aria-required
+          maxLength={240}
+          value={name}
+          error={errorText('name')}
+          onChange={(event) => {
+            setEditedName(event.target.value);
+          }}
+        />
+        <TextField
+          ref={emailRef}
+          label={form.email}
+          name="email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          aria-required
+          maxLength={300}
+          value={email}
+          error={errorText('email')}
+          onChange={(event) => {
+            setEditedEmail(event.target.value);
+          }}
+        />
+      </div>
       <fieldset
         className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
         aria-describedby={interestError ? `${interestId}-error` : undefined}
         aria-required
       >
         <legend className="mb-1 p-0 font-semibold text-fg">{form.interestLegend}</legend>
-        {WAITLIST_INTERESTS.map((value, index) => (
-          <label key={value} className="flex min-h-touch cursor-pointer items-center gap-3 text-fg">
-            <input
-              ref={index === 0 ? firstRadioRef : undefined}
-              type="radio"
-              name="interest"
-              value={value}
-              checked={interest === value}
-              aria-invalid={interestError ? true : undefined}
-              className="size-5 shrink-0 accent-[var(--color-indicator)]"
-              onChange={() => {
-                setInterest(value);
-              }}
-            />
-            {text.interests[value]}
-          </label>
-        ))}
+        <div className="flex flex-wrap gap-2">
+          {WAITLIST_INTERESTS.map((value, index) => (
+            <label
+              key={value}
+              className="press relative inline-flex min-h-touch cursor-pointer items-center rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-fg hover:border-indicator has-[:checked]:border-indicator has-[:checked]:bg-primary-soft has-[:checked]:text-heading has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
+            >
+              <input
+                ref={index === 0 ? firstRadioRef : undefined}
+                type="radio"
+                name="interest"
+                value={value}
+                checked={interest === value}
+                aria-invalid={interestError ? true : undefined}
+                className="sr-only"
+                onChange={() => {
+                  setInterest(value);
+                }}
+              />
+              {text.interests[value]}
+            </label>
+          ))}
+        </div>
         {interestError ? (
           <p id={`${interestId}-error`} className="m-0 text-sm text-danger">
             {interestError}

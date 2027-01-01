@@ -19,6 +19,7 @@ export function OutlineLinks({
   backlinks,
   busy,
   onCreate,
+  titled = true,
 }: {
   targets: readonly LinkTarget[];
   missing: readonly string[];
@@ -26,15 +27,22 @@ export function OutlineLinks({
   busy: boolean;
   /** Crea el apunte que falta con ese título. Sin él, por ejemplo solo para leer, no se ofrece crearlo */
   onCreate?: (title: string) => void;
+  /** Sin su título, cuando ya lo dice el plegable donde vive */
+  titled?: boolean;
 }) {
   const text = t.outlines.links;
   // Un apunte que menciona a este en varias líneas sale una sola vez
   const mentions = [...new Map(backlinks.map((entry) => [entry.outlineId, entry])).values()];
   return (
-    <section aria-labelledby="enlaces-del-apunte" className="flex flex-col gap-3">
-      <h2 id="enlaces-del-apunte" className="text-base font-semibold">
-        {text.title}
-      </h2>
+    <section
+      {...(titled ? { 'aria-labelledby': 'enlaces-del-apunte' } : {})}
+      className="flex flex-col gap-3"
+    >
+      {titled ? (
+        <h2 id="enlaces-del-apunte" className="text-base font-semibold">
+          {text.title}
+        </h2>
+      ) : null}
       {targets.length > 0 || missing.length > 0 ? (
         <div className="flex flex-col gap-1 text-sm">
           <p className="font-semibold text-fg-muted">{text.goesTo}</p>

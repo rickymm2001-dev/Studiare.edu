@@ -37,7 +37,9 @@ describe('ReviewsAdminScreen', () => {
     const api = fakeApi({ listReviews: () => Promise.resolve(ok({ rows: [REVIEW()], total: 1 })) });
     renderScreen(api);
     expect(await screen.findByText('Comentario de prueba')).toBeInTheDocument();
-    expect(screen.getByText(/Materia de prueba\. 2 de 5/)).toBeInTheDocument();
+    expect(screen.getByText('Materia de prueba')).toBeInTheDocument();
+    expect(screen.getByText('2 de 5')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '2 estrellas' })).toBeInTheDocument();
     expect(screen.getByText(/Ana, /)).toBeInTheDocument();
     expect(api.listReviews).toHaveBeenCalledWith({ status: 'all', page: 0 });
   });
@@ -100,7 +102,7 @@ describe('ReviewsAdminScreen', () => {
     const user = userEvent.setup();
     renderScreen(api);
     await screen.findByText('No hay reseñas en esta lista.');
-    await user.selectOptions(screen.getByLabelText('Qué reseñas ver'), 'hidden');
+    await user.click(screen.getByRole('button', { name: 'Escondidas' }));
     await waitFor(() => {
       expect(api.listReviews).toHaveBeenLastCalledWith({ status: 'hidden', page: 0 });
     });

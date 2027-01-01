@@ -14,9 +14,12 @@
 //
 // Dos maquetas. En el panel de computadora, rail, el recuadro va arriba con los botones del editor en una columna a
 // su derecha, y debajo un renglón con Crear tarjeta, Guardar duda y WhatsApp. Crear tarjeta es el botón del editor,
-// que lo pinta en el hueco que se le pasa. En el teléfono, bar, Guardar duda y WhatsApp van en la fila fija bajo el
-// video y la barra del editor sigue horizontal debajo. Las ayudas que no se ven siguen para el lector de pantalla,
-// atadas con aria-describedby
+// que lo pinta en el hueco que se le pasa. En el teléfono, bar, hay una sola fila fija, la barra del editor, con Tarjeta,
+// Guardar duda y WhatsApp primero, y debajo un renglón delgado con el estado del apunte o el aviso de la duda. Antes eran
+// dos filas y con el teclado abierto no quedaba lugar para leer lo escrito. Las ayudas que no se ven siguen para el lector
+// de pantalla, atadas con aria-describedby
+//
+// Sin internet el apunte se guarda en este dispositivo y así lo dice, para que nadie crea que ya está en su cuenta
 //
 // El tiempo del video nunca llega aquí como estado. El panel solo se vuelve a pintar cuando el reloj se enciende o se
 // apaga, y va memoizado, así el editor no se entera de los timeupdate
@@ -43,6 +46,7 @@ import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { lineBadge } from '../outlines/lineBadge';
 import { useOutlineAutosave, type SaveStatus } from '../outlines/useOutlineAutosave';
@@ -69,8 +73,10 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   error: t.outlines.editor.saveFailed,
 };
 
-/** Alto de la fila fija de Guardar duda en el teléfono. El editor deja su barra pegada justo debajo */
-const ROW_HEIGHT = '3.5rem';
+/** Dónde va el renglón del estado en el teléfono, bajo los botones de la barra fija. La barra le deja el lugar (lesson.css) */
+const NOTE_TOP = '3.125rem';
+/** Lo que mide la barra fija del teléfono con ese renglón */
+const BAR_HEIGHT = '4.375rem';
 
 /** rail es el panel de computadora, con la columna de botones. bar es el teléfono, con la barra horizontal */
 export type LessonNotesLayout = 'rail' | 'bar';
@@ -253,21 +259,22 @@ function NotesBody({
   );
 
   const rail = layout === 'rail';
+  const online = useOnlineStatus();
+  const statusText =
+    status === 'saved' && !online ? t.outlines.editor.savedOffline : STATUS_TEXT[status];
   const saveStatus = (
     <p
       role="status"
       className={cn(
         'lesson-notes__status min-w-0',
         status === 'error'
-          ? 'text-sm font-medium text-danger'
-          : rail
-            ? 'text-xs text-fg-muted'
-            : 'truncate text-sm text-fg-muted',
+          ? cn('font-medium text-danger', rail ? 'text-sm' : 'text-xs')
+          : 'text-xs text-fg-muted',
         // Sobre el recuadro, el aviso de que no se guardó lleva fondo para leerse encima del texto
         rail && status === 'error' ? 'rounded-md bg-surface px-2 py-1' : null,
       )}
     >
-      {STATUS_TEXT[status]}
+      {statusText}
     </p>
   );
   // Región viva de la duda guardada. Siempre está en la página, así el lector de pantalla la anuncia. En el panel de
@@ -280,7 +287,7 @@ function NotesBody({
         'lesson-notes__feedback text-sm font-medium text-fg',
         rail
           ? 'absolute right-[3.25rem] bottom-[calc(100%+0.5rem)] left-0 z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
-          : 'min-w-0 flex-1 text-xs leading-tight empty:hidden',
+          : 'min-w-0 text-xs empty:hidden',
       )}
     >
       {announcement}
@@ -293,9 +300,11 @@ function NotesBody({
   const doubtButton = (
     <Button
       type="button"
+      // En el teléfono va junto a Tarjeta y las dos pesan lo mismo. Lo principal ahí es escribir
+      variant={rail ? 'primary' : 'secondary'}
       disabled={busy}
       aria-describedby={HINT_ID}
-      className={rail ? 'min-w-0 flex-1 px-3' : 'shrink-0'}
+      className={rail ? 'min-w-0 flex-1 px-3' : 'shrink-0 px-3 max-sm:gap-1.5 max-sm:text-sm'}
       // Sin mousedown el botón le quita el foco al editor y la línea donde escribías deja de ser la activa
       onMouseDown={(event) => {
         event.preventDefault();
@@ -337,19 +346,8 @@ function NotesBody({
     </button>
   ) : null;
   return (
-    <div className="lesson-notes flex flex-col gap-2">
-      {rail ? null : (
-        <div
-          className="lesson-notes__top sticky z-20 flex items-center gap-2 bg-surface"
-          style={{ top: stickyBase, height: ROW_HEIGHT }}
-        >
-          {doubtButton}
-          {whatsapp}
-          {/* El aviso de la duda va en la fila fija, a la vista. Mientras está, cede su lugar el estado del apunte */}
-          {feedback}
-          {announcement === '' ? saveStatus : null}
-        </div>
-      )}
+    // En computadora los apuntes llenan el panel, y los botones con la ayuda quedan al pie (lesson.css)
+    <div className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : 'lesson-notes--bar')}>
       <div aria-live="polite">
         {merged ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-fg">
@@ -383,16 +381,38 @@ function NotesBody({
           se vuelva a montar al girar la pantalla */}
       <div className={rail ? 'lesson-notes--rail' : 'contents'}>
         <div className="lesson-notes__editor">
+          {/* El estado del apunte va bajo los botones, fijo con ellos. Mientras hay un aviso de la duda le cede su lugar. No
+              ocupa alto propio, lo aparta la barra, y un aviso de dos renglones cae sobre la orilla del recuadro */}
+          {rail ? null : (
+            <div className="pointer-events-none sticky z-20 h-0" style={{ top: stickyBase }}>
+              <div
+                className="lesson-notes__note absolute inset-x-0 min-h-5 bg-canvas"
+                style={{ top: NOTE_TOP }}
+              >
+                {feedback}
+                {announcement === '' ? saveStatus : null}
+              </div>
+            </div>
+          )}
           <Suspense fallback={<LoadingState label={text.loading} />}>
             <OutlineEditor
               nodes={initialNodes}
               onChange={onChange}
               badgeOf={lineBadge}
-              stickyTop={rail ? stickyBase : `calc(${stickyBase} + ${ROW_HEIGHT})`}
+              stickyTop={stickyBase}
               onActiveLine={onActiveLine}
               lineAside={lineAside}
               onReady={describeEditor}
-              {...(rail ? { cardSlot, cardText: text.createCard } : {})}
+              {...(rail
+                ? { cardSlot, cardText: text.createCard }
+                : {
+                    toolbarExtra: (
+                      <>
+                        {doubtButton}
+                        {whatsapp}
+                      </>
+                    ),
+                  })}
             />
           </Suspense>
         </div>
@@ -406,7 +426,7 @@ function NotesBody({
           {feedback}
         </div>
       ) : null}
-      <MarksHelp {...(rail ? {} : { scrollMargin: `calc(${stickyBase} + ${ROW_HEIGHT})` })} />
+      <MarksHelp {...(rail ? {} : { scrollMargin: `calc(${stickyBase} + ${BAR_HEIGHT})` })} />
     </div>
   );
 }
@@ -422,7 +442,7 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
   userId: string;
   /** Debe ser estable entre pinturas, si no el apunte se abre otra vez */
   context: LessonContext;
-  /** Dónde queda pegada la fila fija, un valor de CSS. El borde de arriba del panel, o debajo del video en el teléfono */
+  /** Dónde queda pegada la barra fija, un valor de CSS. El borde de arriba del panel, o debajo del video en el teléfono */
   stickyBase: string;
   layout?: LessonNotesLayout;
   /** El curso y la clase de las dudas que se guardan aquí. Debe ser estable entre pinturas */

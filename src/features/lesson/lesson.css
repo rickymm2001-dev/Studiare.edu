@@ -29,6 +29,41 @@
 }
 
 /*
+  Cada pestaña en píldora, con la elegida en blanco sobre la barra gris, igual que las de src/ui/components/tabs.tsx. Van
+  aquí porque la pieza del catálogo solo deja vestir la barra y el panel. En el teléfono son la navegación de la clase y
+  miden los 44 px de un dedo. En computadora bajan a 40
+*/
+.lesson-tabs > [role='tab'] {
+  min-height: 2.75rem;
+  margin-bottom: 0;
+  padding-inline: 1rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: var(--enarm-fg-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  outline-offset: -2px;
+}
+
+.lesson-tabs > [role='tab']:hover {
+  color: var(--enarm-fg);
+}
+
+.lesson-tabs > [role='tab'][aria-selected='true'] {
+  border-color: var(--enarm-line);
+  background: var(--enarm-surface);
+  color: var(--enarm-heading);
+}
+
+/* En computadora se reparten el ancho del panel */
+[data-lesson-wide] .lesson-tabs > [role='tab'] {
+  flex: 1 0 auto;
+  min-height: 2.5rem;
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+
+/*
   Las piezas del editor de apuntes (OutlineEditor) se acomodan desde aquí, ancladas en su barra de herramientas, que es
   lo único suyo con rol. Después de la barra vienen el recuadro, el aviso de tope, la leyenda de marcas y la ayuda de
   Esc. Si el editor cambia su marcado, la prueba «la maqueta de apuntes conoce las piezas del editor» de
@@ -52,6 +87,22 @@
   display: none;
 }
 
+/* En el teléfono los apuntes van sobre el fondo de la página, sin el panel blanco de computadora. La barra fija del editor
+   toma ese fondo y abajo aparta el renglón del estado del apunte, que pinta LessonNotesPanel (NOTE_TOP y BAR_HEIGHT) */
+.lesson-notes--bar .lesson-notes__editor [role='toolbar'] {
+  padding-bottom: 1.375rem;
+  background: var(--enarm-canvas);
+}
+
+/* La barra se recorre de lado con el dedo. La orilla donde asoma el botón que sigue es la pista, sin pintar barra */
+.lesson-notes--bar .lesson-notes__editor [role='toolbar'] {
+  scrollbar-width: none;
+}
+
+.lesson-notes--bar .lesson-notes__editor [role='toolbar']::-webkit-scrollbar {
+  display: none;
+}
+
 /* Apuntes en el panel de computadora. Sin :has, en un navegador viejo, queda la maqueta apilada de siempre */
 .lesson-notes--rail {
   display: flex;
@@ -64,7 +115,8 @@
   la derecha, que va fija mientras el recuadro esté a la vista. El envoltorio del editor y su raíz se vuelven
   transparentes para la rejilla (display contents). Debajo de la rejilla, fuera de ella, van el renglón de Crear
   tarjeta, Guardar duda y WhatsApp, que mide lo mismo que la columna y por eso queda debajo de ella, y la ayuda de
-  las marcas
+  las marcas. La rejilla toma el alto que le sobra al panel y se lo da al recuadro, así el renglón y la ayuda quedan al
+  pie. Con unos apuntes largos crece con ellos y corre el panel
 */
 @supports selector(:has(*)) {
   .lesson-notes--rail {
@@ -73,6 +125,8 @@
     /* El relleno de arriba del panel de la clase (lg:pt-4 y DESKTOP_STICKY en LessonWorkspace) */
     --lesson-panel-pad: 1rem;
     display: grid;
+    flex: 1 0 auto;
+    grid-template-rows: 1fr;
     grid-template-columns: minmax(0, 1fr) var(--lesson-rail-button);
     grid-auto-rows: auto;
     gap: 0 0.5rem;

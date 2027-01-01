@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Seguimiento por WhatsApp y Meet, del lado del alumno y del staff, con la API inyectada y sin red
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -336,6 +337,8 @@ describe('Tu instructor en Mis cursos', () => {
     expect(decodeURIComponent(invite.getAttribute('href') ?? '')).toContain(
       'https://studiare.test/grupo/ABCD2345',
     );
+    // En lo angosto el grupo empieza plegado
+    fireEvent.click(screen.getByText(text.mine.group.title));
     expect(screen.getByText(text.mine.group.members(2, 3))).toBeVisible();
     expect(screen.getByText(text.mine.live.pending)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: text.mine.group.leave }));
@@ -536,8 +539,6 @@ describe('el panel del staff', () => {
     expect(screen.queryByRole('navigation', { name: text.staff.coursesLabel })).toBeNull();
     expect(screen.getByText(text.staffAdmin.offHint)).toBeVisible();
     // El formulario tampoco le habla como si él contestara las dudas
-    expect(screen.getByLabelText(text.staffAdmin.replyMin)).toBeVisible();
-    expect(screen.queryByLabelText(text.staff.replyMin)).toBeNull();
     expect(screen.getByLabelText(text.staffAdmin.serviceHours)).toBeVisible();
     expect(screen.queryByLabelText(text.staff.serviceHours)).toBeNull();
     expect(screen.getByText(text.staffAdmin.credentialHint)).toBeVisible();
@@ -567,6 +568,28 @@ describe('el panel del staff', () => {
       />,
     );
     expect(await screen.findByText(text.staffAdmin.noSubjects)).toBeVisible();
+  });
+
+  it('dice lo que leerá el alumno con las horas escritas, y con el mismo número a los dos lados dice uno', async () => {
+    render(
+      <SupportStaffScreen
+        audience="admin"
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(text.staffAdmin.replyPreview('4 a 6 horas'))).toBeVisible();
+    const min = screen.getByLabelText(text.staff.replyMin);
+    fireEvent.change(min, { target: { value: '6' } });
+    expect(screen.getByText(text.staffAdmin.replyPreview('6 horas'))).toBeVisible();
+    // Un plazo que no se puede guardar no se enseña, ni al revés ni fuera de 1 a 72
+    for (const value of ['8', '0']) {
+      fireEvent.change(min, { target: { value } });
+      expect(screen.queryByText(/Recibe respuesta en/)).toBeNull();
+    }
   });
 
   it('prendido y sin enlace de Meet avisa que los alumnos no ven la sesión en vivo', async () => {
@@ -663,6 +686,15 @@ describe('el equipo corrige un grupo', () => {
     return { loadGroups };
   }
 
+  /** Las tres acciones viven en el menú de tres puntos del grupo. El cuadro se abre cuando el menú ya cerró */
+  const choose = async (name: string) => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: manage.menuFor('Los Mitocondrios') }),
+    );
+    await userEvent.click(await screen.findByRole('menuitem', { name }));
+    return screen.findByRole('alertdialog');
+  };
+
   const typeNote = (dialog: HTMLElement, value: string) => {
     fireEvent.change(within(dialog).getByLabelText(manage.noteLabel), { target: { value } });
   };
@@ -674,12 +706,9 @@ describe('el equipo corrige un grupo', () => {
       .mockResolvedValue({ ok: true, changed: true });
     const loadGroupMembers = vi.fn<CourseSupportApi['loadGroupMembers']>();
     const { loadGroups } = staffWith({ renameGroup, loadGroupMembers });
-    fireEvent.click(
-      await screen.findByRole('button', { name: manage.renameFor('Los Mitocondrios') }),
-    );
-    const dialog = screen.getByRole('alertdialog', {
-      name: manage.renameTitle('Los Mitocondrios'),
-    });
+    const dialog = await choose(manage.renameFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.renameTitle('Los Mitocondrios'));
+    expect(dialog).toHaveFocus();
     const name = within(dialog).getByLabelText(manage.nameLabel);
     expect(name).toHaveValue('Los Mitocondrios');
     // Sin nota no sale nada a la base
@@ -721,14 +750,10 @@ describe('el equipo corrige un grupo', () => {
       .fn<CourseSupportApi['removeGroupMember']>()
       .mockResolvedValue({ ok: true, removed: true });
     const { loadGroups } = staffWith({ loadGroupMembers, removeGroupMember });
-    const open = await screen.findByRole('button', {
-      name: manage.removeFor('Los Mitocondrios'),
-    });
+    await screen.findByRole('button', { name: manage.menuFor('Los Mitocondrios') });
     expect(loadGroupMembers).not.toHaveBeenCalled();
-    fireEvent.click(open);
-    const dialog = screen.getByRole('alertdialog', {
-      name: manage.removeTitle('Los Mitocondrios'),
-    });
+    const dialog = await choose(manage.removeFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.removeTitle('Los Mitocondrios'));
     const member = await within(dialog).findByLabelText(manage.memberLabel);
     expect(loadGroupMembers).toHaveBeenCalledWith(staffGroup.id);
     expect(
@@ -753,19 +778,15 @@ describe('el equipo corrige un grupo', () => {
       .fn<CourseSupportApi['dissolveGroup']>()
       .mockResolvedValue({ ok: true, members: 2 });
     const { loadGroups } = staffWith({ dissolveGroup });
-    const open = await screen.findByRole('button', {
-      name: manage.dissolveFor('Los Mitocondrios'),
-    });
-    fireEvent.click(open);
-    let dialog = screen.getByRole('alertdialog', {
-      name: manage.dissolveTitle('Los Mitocondrios'),
-    });
+    let dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.dissolveTitle('Los Mitocondrios'));
     expect(within(dialog).getByText(manage.dissolveBody(2))).toBeVisible();
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(dissolveGroup).not.toHaveBeenCalled();
-    fireEvent.click(open);
-    dialog = screen.getByRole('alertdialog', { name: manage.dissolveTitle('Los Mitocondrios') });
+    // El foco vuelve a los tres puntos
+    expect(screen.getByRole('button', { name: manage.menuFor('Los Mitocondrios') })).toHaveFocus();
+    dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
     typeNote(dialog, '  Grupo duplicado  ');
     fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
     expect(await screen.findByText(manage.dissolved('Los Mitocondrios'))).toBeVisible();
@@ -783,18 +804,14 @@ describe('el equipo corrige un grupo', () => {
       loadGroupMembers: unavailable,
       dissolveGroup: unavailable,
     });
-    fireEvent.click(
-      await screen.findByRole('button', { name: manage.dissolveFor('Los Mitocondrios') }),
-    );
-    let dialog = screen.getByRole('alertdialog');
+    let dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
     typeNote(dialog, 'Grupo duplicado');
     fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
     expect(manage.errors.unavailable).toContain('próxima actualización del servidor');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     // La lista de integrantes tampoco existe todavía
-    fireEvent.click(screen.getByRole('button', { name: manage.removeFor('Los Mitocondrios') }));
-    dialog = screen.getByRole('alertdialog');
+    dialog = await choose(manage.removeFor('Los Mitocondrios'));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
     expect(within(dialog).queryByLabelText(manage.memberLabel)).toBeNull();
     // Nada cambió, así que los grupos no se vuelven a leer

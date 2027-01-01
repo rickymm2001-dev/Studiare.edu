@@ -98,17 +98,40 @@ export function PersonSanction({
   const suspension = state?.suspension ?? null;
   // Con una suspensión vigente el servidor contesta que ya está suspendida, y eso no es un freno que explicar
   const blocker = suspension === null ? (state?.blocker ?? null) : null;
+  const ready = known === null && state !== null && asking === null;
+  const action =
+    ready && suspension !== null ? (
+      <Button
+        variant="secondary"
+        aria-label={copy.liftFor(name)}
+        onClick={() => {
+          open('lift');
+        }}
+      >
+        {copy.lift}
+      </Button>
+    ) : ready && blocker === null ? (
+      <Button
+        variant="secondary"
+        aria-label={copy.buttonFor(name)}
+        onClick={() => {
+          open('suspend');
+        }}
+      >
+        {copy.button}
+      </Button>
+    ) : null;
 
   return (
-    <section
-      aria-labelledby="persona-sancion"
-      className="flex flex-col gap-3 rounded-lg border border-line p-4"
-    >
-      <div>
-        <h4 id="persona-sancion" className="text-xl font-semibold text-fg">
-          {copy.title}
-        </h4>
-        <p className="text-sm text-fg-muted">{copy.hint}</p>
+    <section aria-labelledby="persona-sancion" className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h4 id="persona-sancion" className="text-lg font-semibold text-fg">
+            {copy.title}
+          </h4>
+          <p className="text-sm text-fg-muted">{copy.hint}</p>
+        </div>
+        {action}
       </div>
       <ActionNote note={note} />
       {known !== null ? <p className="text-sm text-fg-muted">{known}</p> : null}
@@ -198,32 +221,6 @@ export function PersonSanction({
                 }}
               />
             </ConfirmPanel>
-          ) : null}
-          {asking === null && suspension !== null ? (
-            <div>
-              <Button
-                variant="secondary"
-                aria-label={copy.liftFor(name)}
-                onClick={() => {
-                  open('lift');
-                }}
-              >
-                {copy.lift}
-              </Button>
-            </div>
-          ) : null}
-          {asking === null && suspension === null && blocker === null ? (
-            <div>
-              <Button
-                variant="danger"
-                aria-label={copy.buttonFor(name)}
-                onClick={() => {
-                  open('suspend');
-                }}
-              >
-                {copy.button}
-              </Button>
-            </div>
           ) : null}
         </>
       ) : null}

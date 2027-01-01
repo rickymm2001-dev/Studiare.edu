@@ -1,6 +1,7 @@
 // Reseñas (G3). Lista sencilla de las reseñas de los alumnos para esconderlas con motivo o mostrarlas otra vez. Cada
 // cambio queda en la bitácora del panel. Solo con la bandera courseReviews prendida. Sin ella el panel no sale
 // en Administración
+import { EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import {
@@ -9,10 +10,13 @@ import {
   type ReviewFilter,
 } from '@/data/admin/courses/courseAdminApi';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { Stars } from '@/features/alumniReviews/Stars';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { SelectField, TextAreaField } from '@/ui/components/field';
+import { TextAreaField } from '@/ui/components/field';
+import { FilterChip } from '@/ui/components/filter-chip';
 import { LoadingState } from '@/ui/states/states';
-import { ActionNote, ConfirmPanel, FailureNotice, Pager, Panel } from './CourseAdminShared';
+import { ActionNote, ConfirmPanel, FailureNotice, Pager } from './CourseAdminShared';
 import { showDate } from './courseAdminDates';
 import {
   failureOf,
@@ -77,77 +81,74 @@ function ReviewsList({ api }: { api: CourseAdminApi }) {
     finish(result.value, copy.shown);
   };
 
+  const ready = reviews.state.status === 'ready' ? reviews.state.value : null;
+
   return (
-    <Panel title={copy.title} description={copy.description}>
-      <SelectField
-        label={copy.filterLabel}
-        value={status}
-        options={FILTERS.map((value) => ({ value, label: copy.filters[value] }))}
-        onChange={(event) => {
-          setStatus(event.target.value as ReviewFilter);
-          setPage(0);
-        }}
-      />
-      <ActionNote note={note} />
-      {hiding ? (
-        <ConfirmPanel
-          title={copy.hideTitle}
-          body={copy.hideBody}
-          confirmLabel={copy.hideConfirm}
-          busy={busy}
-          error={error}
-          onConfirm={() => void hide()}
-          onCancel={() => {
-            setHiding(null);
-            setReason('');
-            setError(null);
-          }}
-        >
-          <TextAreaField
-            label={copy.reasonLabel}
-            hint={copy.reasonHint}
-            value={reason}
-            maxLength={300}
-            onChange={(event) => {
-              setReason(event.target.value);
+    <section aria-label={copy.title} className="flex flex-col gap-3">
+      <div role="group" aria-label={copy.filterLabel} className="flex flex-wrap gap-2">
+        {FILTERS.map((value) => (
+          <FilterChip
+            key={value}
+            pressed={status === value}
+            onPressedChange={() => {
+              if (status === value) return;
+              setStatus(value);
+              setPage(0);
+              setHiding(null);
+              setReason('');
+              setError(null);
             }}
-          />
-        </ConfirmPanel>
-      ) : null}
+          >
+            {copy.filters[value]}
+          </FilterChip>
+        ))}
+      </div>
+      <p className="m-0 max-w-[75ch] text-sm text-fg-muted">{copy.description}</p>
+      <ActionNote note={note} />
       {reviews.state.status === 'loading' ? <LoadingState /> : null}
       {reviews.state.status === 'failed' ? (
         <FailureNotice failure={reviews.state.failure} onRetry={reviews.reload} />
       ) : null}
-      {reviews.state.status === 'ready' && reviews.state.value.rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.empty}</p>
-      ) : null}
-      {reviews.state.status === 'ready' && reviews.state.value.rows.length > 0 ? (
+      {ready?.rows.length === 0 ? <p className="text-sm text-fg-muted">{copy.empty}</p> : null}
+      {ready && ready.rows.length > 0 ? (
         <>
-          <ul aria-label={copy.title} className="m-0 flex list-none flex-col gap-2 p-0">
-            {reviews.state.value.rows.map((review) => (
-              <li
-                key={review.id}
-                className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line p-3"
-              >
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                  <span className="font-semibold">
-                    {review.subjectTitle}. {copy.rating(review.rating)}
+          <ul
+            aria-label={copy.title}
+            className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+          >
+            {ready.rows.map((review) => (
+              <li key={review.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
+                <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-semibold text-fg">{review.subjectTitle}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Stars rating={review.rating} />
+                      <span aria-hidden className="text-fg-muted tabular-nums">
+                        {copy.rating(review.rating)}
+                      </span>
+                    </span>
+                  </div>
+                  <span
+                    className={cn(
+                      'max-w-[75ch] break-words whitespace-pre-line',
+                      review.hiddenAt ? 'text-fg-muted' : 'text-fg',
+                    )}
+                  >
+                    {review.body || copy.noBody}
                   </span>
                   <span className="text-fg-muted">
                     {copy.by(alias(review), showDate(review.createdAt))}
                   </span>
-                  <span className="whitespace-pre-line break-words">
-                    {review.body || copy.noBody}
-                  </span>
                   {review.hiddenAt && review.hiddenReason ? (
-                    <span className="text-fg-muted">
+                    <span className="inline-flex items-start gap-1.5 font-semibold text-fg-muted">
+                      <EyeOff aria-hidden className="mt-0.5 size-4 shrink-0" />
                       {copy.hiddenOn(showDate(review.hiddenAt), review.hiddenReason)}
                     </span>
                   ) : null}
                 </div>
                 {review.hiddenAt ? (
                   <Button
-                    variant="secondary"
+                    variant="tint"
                     size="sm"
                     disabled={busy}
                     aria-label={copy.showFor(review.subjectTitle, alias(review))}
@@ -159,7 +160,7 @@ function ReviewsList({ api }: { api: CourseAdminApi }) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || hiding?.id === review.id}
                     aria-label={copy.hideFor(review.subjectTitle, alias(review))}
                     onClick={() => {
                       setHiding(review);
@@ -170,18 +171,45 @@ function ReviewsList({ api }: { api: CourseAdminApi }) {
                     {copy.hide}
                   </Button>
                 )}
+                {hiding?.id === review.id ? (
+                  <div className="basis-full">
+                    <ConfirmPanel
+                      title={copy.hideTitle}
+                      body={copy.hideBody}
+                      confirmLabel={copy.hideConfirm}
+                      busy={busy}
+                      error={error}
+                      onConfirm={() => void hide()}
+                      onCancel={() => {
+                        setHiding(null);
+                        setReason('');
+                        setError(null);
+                      }}
+                    >
+                      <TextAreaField
+                        label={copy.reasonLabel}
+                        hint={copy.reasonHint}
+                        value={reason}
+                        maxLength={300}
+                        onChange={(event) => {
+                          setReason(event.target.value);
+                        }}
+                      />
+                    </ConfirmPanel>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
           <Pager
             page={page}
-            total={reviews.state.value.total}
+            total={ready.total}
             pageSize={COURSE_ADMIN_PAGE_SIZE}
             onPage={setPage}
           />
         </>
       ) : null}
-    </Panel>
+    </section>
   );
 }
 

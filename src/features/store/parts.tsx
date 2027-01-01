@@ -1,5 +1,5 @@
 // Piezas que comparten las pantallas de la tienda, del catálogo y de Mis cursos
-import { Check } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { longDate } from '@/features/billing/planState';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -8,7 +8,7 @@ import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { ErrorState } from '@/ui/states/states';
 import { Button } from '@/ui/components/button';
-import { myCoursesPath, storePath } from './paths';
+import { catalogPath, myCoursesPath, storePath } from './paths';
 
 const store = contentLaneText.store;
 
@@ -72,8 +72,8 @@ export function CheckList({ label, items }: { label: string; items: readonly str
   );
 }
 
-/** Lo que trae cualquier compra, junto al panel de compra */
-export function PurchaseIncludes() {
+/** Lo que trae cualquier compra, junto al panel de compra, con el plazo de lo que se vende ahí */
+export function PurchaseIncludes({ accessMonths }: { accessMonths: number | null }) {
   return (
     <section
       aria-labelledby="con-tu-compra"
@@ -82,7 +82,7 @@ export function PurchaseIncludes() {
       <h2 id="con-tu-compra" className="m-0 text-base font-bold text-fg">
         {store.includesTitle}
       </h2>
-      <CheckList label={store.includesTitle} items={store.includes} />
+      <CheckList label={store.includesTitle} items={store.includes(accessMonths)} />
     </section>
   );
 }
@@ -104,5 +104,21 @@ export function BackToStore({ label = contentLaneText.subject.backToStore }: { l
     <Button asChild variant="secondary" className="self-start">
       <Link to={storePath}>{label}</Link>
     </Button>
+  );
+}
+
+/** Regresa a la tienda sin usar el navegador, desde el carrito y el perfil de un instructor */
+export function StoreBackLink({ className }: { className?: string }) {
+  return (
+    <Link
+      to={catalogPath}
+      className={cn(
+        '-ml-1 inline-flex min-h-touch items-center gap-1.5 rounded-sm px-1 text-sm font-semibold text-primary-ink hover:underline lg:min-h-8',
+        className,
+      )}
+    >
+      <ArrowLeft aria-hidden className="size-4" />
+      {contentLaneText.subject.backToStore}
+    </Link>
   );
 }

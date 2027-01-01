@@ -14,6 +14,18 @@ export function outlineHref(
   return `${screenPath('outlines')}?${params.toString()}`;
 }
 
+/** La lista con una carpeta elegida. Sin carpeta salen todos */
+export function folderHref(folder: string | null): string {
+  const base = screenPath('outlines');
+  return folder === null ? base : `${base}?${new URLSearchParams({ carpeta: folder }).toString()}`;
+}
+
+/** La guía de apuntes. Vive en la misma dirección y con un tema abre en él. from es el apunte al que regresa */
+export function guideHref(topic = '', from: string | null = null): string {
+  const back = from ? `&${new URLSearchParams({ desde: from }).toString()}` : '';
+  return `${screenPath('outlines')}?guia${topic === '' ? '' : `=${encodeURIComponent(topic)}`}${back}`;
+}
+
 /** Los mazos que el alumno puede elegir para las tarjetas de un apunte, con su ruta */
 export function ownDeckOptions(
   decks: readonly Deck[],

@@ -1,6 +1,7 @@
-// Cómo se escriben las ventas del tablero. Los ejes cortos, el nombre de cada punto y cuánto cambió contra el periodo
-// anterior. Funciones puras. Las fechas van en la hora de la app, igual que las agrupa la base
-import type { SalesBucket, SalesSeries } from '@/data/admin/sales/types';
+// Cómo se cuentan y se escriben las ventas del tablero. Lo que se ve en la gráfica, el eje corto, el nombre de cada punto
+// y cuánto cambió contra el periodo anterior. Funciones puras. Las fechas van en la hora de la app, igual que las agrupa la base
+import { formatMxn } from '@/data/admin/courses/money';
+import type { SalesBucket, SalesPoint, SalesSeries } from '@/data/admin/sales/types';
 
 const ZONE = 'America/Merida';
 const part = (options: Intl.DateTimeFormatOptions) =>
@@ -19,7 +20,7 @@ const formats = {
 
 const bare = (text: string) => text.replace(/\./g, '').replace(/\p{Zs}/gu, ' ');
 
-/** Bajo el eje, como abr-26 */
+/** Bajo el eje, como 16 dic, o dic 26 si cada punto es un mes */
 export function bucketLabel(bucket: SalesBucket, iso: string): string {
   const at = new Date(iso);
   switch (bucket) {
@@ -27,9 +28,9 @@ export function bucketLabel(bucket: SalesBucket, iso: string): string {
       return formats.hour.format(at);
     case 'day':
     case 'week':
-      return bare(formats.day.format(at)).replace(' ', '-');
+      return bare(formats.day.format(at));
     case 'month':
-      return `${bare(formats.month.format(at)).slice(0, 3)}-${formats.year2.format(at)}`;
+      return `${bare(formats.month.format(at)).slice(0, 3)} ${formats.year2.format(at)}`;
     case 'year':
       return formats.year.format(at);
   }
@@ -60,21 +61,11 @@ export function moneyTick(value: number): string {
   return `$${short(value)}`;
 }
 
-const whole = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
 const pctFormat = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 });
 
-/** Con su signo, como +6,500 */
-export const signedMoney = (value: number): string => {
-  const rounded = Math.round(value);
-  return `${rounded < 0 ? '−' : '+'}${whole.format(Math.abs(rounded))}`;
-};
-
-/** El balance de un instructor, como + 15,000 MXN */
-export const balanceText = (value: number): string => {
-  const rounded = Math.round(value);
-  if (rounded === 0) return '0 MXN';
-  return `${rounded < 0 ? '−' : '+'} ${whole.format(Math.abs(rounded))} MXN`;
-};
+/** Con su signo y como se escribe todo el dinero, por ejemplo +$6,500.00 */
+export const signedMoney = (value: number): string =>
+  `${value < 0 ? '−' : '+'}${formatMxn(Math.abs(value))}`;
 
 export const percentText = (value: number): string => `${pctFormat.format(value)}%`;
 
@@ -98,4 +89,44 @@ export function salesChange(series: Pick<SalesSeries, 'totalMxn' | 'previousMxn'
     pct: percentText(Math.abs((diff / previousMxn) * 100)),
     amount: signedMoney(diff),
   };
+}
+
+/** running suma desde el principio del periodo, each es lo de cada punto y students, cuántos compraron en él */
+export type SalesView = 'running' | 'each' | 'students';
+
+export interface SalesDot {
+  label: string;
+  fullLabel: string;
+  value: number;
+}
+
+/** Los puntos de la gráfica. Sin una sola compra no hay línea que ver, así que va vacía */
+export function salesDots(series: SalesSeries, view: SalesView): SalesDot[] {
+  if (series.points.every((point) => point.incomeMxn === 0 && point.students === 0)) return [];
+  // En centavos, para que la suma termine justo en el total
+  let cents = 0;
+  return series.points.map((point) => {
+    cents += Math.round(point.incomeMxn * 100);
+    return {
+      label: bucketLabel(series.bucket, point.start),
+      fullLabel: bucketName(series.bucket, point.start),
+      value: view === 'students' ? point.students : view === 'each' ? point.incomeMxn : cents / 100,
+    };
+  });
+}
+
+/** Con tan pocos meses, los del año todavía no dicen nada y los días del último mes alcanzan para contarlo */
+export const needsDays = (year: SalesSeries): boolean =>
+  year.bucket === 'month' && year.points.length <= 2;
+
+/**
+ * El año por día en lugar de por mes, mientras el último mes lo cubra completo. Los días salen de la misma lectura de la
+ * base que usa 1M. null si no lo cubren
+ */
+export function yearByDay(year: SalesSeries, month: SalesSeries): SalesSeries | null {
+  const from = Date.parse(year.points[0]?.start ?? '');
+  const covered = Date.parse(month.points[0]?.start ?? '');
+  if (month.bucket !== 'day' || !(covered <= from)) return null;
+  const points: SalesPoint[] = month.points.filter((point) => Date.parse(point.start) >= from);
+  return points.length > year.points.length ? { ...year, bucket: 'day', points } : null;
 }

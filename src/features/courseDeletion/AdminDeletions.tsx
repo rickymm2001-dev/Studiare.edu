@@ -1,5 +1,5 @@
-// Eliminar cursos en Cursos y precios. El botón del curso elegido, con el conteo de a quién toca, el motivo y su nombre
-// escrito, las solicitudes de los instructores y los cursos eliminados con Restaurar
+// Eliminar cursos en Administración. La confirmación del curso elegido, con el conteo de a quién toca, el motivo y su nombre
+// escrito, la solicitud de un instructor, que se resuelve en la cola Por aprobar, y los cursos eliminados con Restaurar
 import { useEffect, useState } from 'react';
 import type {
   AdminDeletions,
@@ -41,55 +41,7 @@ function useAction() {
 }
 
 /** Eliminar el curso elegido. Pide el motivo y escribir su nombre, y dice a cuántos alumnos toca antes de confirmar */
-export function CourseDeleteButton({
-  api,
-  subjectId,
-  title,
-  onDone,
-}: {
-  api: CourseDeletionApi;
-  subjectId: string;
-  title: string;
-  onDone: OnDone;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section
-      aria-label={copy.button}
-      className="flex flex-col items-start gap-2 border-t border-line pt-4"
-    >
-      {open ? (
-        <DeleteConfirm
-          api={api}
-          subjectId={subjectId}
-          title={title}
-          onCancel={() => {
-            setOpen(false);
-          }}
-          onDone={(message) => {
-            setOpen(false);
-            onDone(message);
-          }}
-        />
-      ) : (
-        <>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => {
-              setOpen(true);
-            }}
-          >
-            {copy.button}
-          </Button>
-          <p className="text-sm text-fg-muted">{copy.buttonHint}</p>
-        </>
-      )}
-    </section>
-  );
-}
-
-function DeleteConfirm({
+export function DeleteConfirm({
   api,
   subjectId,
   title,
@@ -143,7 +95,7 @@ function DeleteConfirm({
           {impact.hasRequest ? <p>{copy.hasRequest}</p> : null}
         </div>
       ) : failed ? (
-        <Failed
+        <DeletionsFailed
           message={failed}
           onRetry={() => {
             setFailed(null);
@@ -176,7 +128,7 @@ function DeleteConfirm({
   );
 }
 
-function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function DeletionsFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-start gap-2">
       <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
@@ -196,32 +148,8 @@ interface SectionProps {
   onDone: OnDone;
 }
 
-/** Lo que piden los instructores, con a quién toca, para autorizarlo o rechazarlo con una nota */
-export function DeletionRequests({ api, state, onRetry, onDone }: SectionProps) {
-  if (state.status === 'off') return null;
-  return (
-    <Panel title={copy.requestsTitle} description={copy.requestsIntro}>
-      {state.status === 'loading' ? (
-        <LoadingState label={courseDeletionText.loading} />
-      ) : state.status === 'failed' ? (
-        <Failed message={state.message} onRetry={onRetry} />
-      ) : state.value.pending.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.requestsEmpty}</p>
-      ) : (
-        <ul
-          aria-label={copy.requestsTitle}
-          className="m-0 flex list-none flex-col divide-y divide-line p-0"
-        >
-          {state.value.pending.map((request) => (
-            <RequestItem key={request.id} api={api} request={request} onDone={onDone} />
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
-function RequestItem({
+/** Lo que pide un instructor, con a quién toca, para autorizarlo o rechazarlo con una nota */
+export function DeletionRequestDetail({
   api,
   request,
   onDone,
@@ -241,8 +169,8 @@ function RequestItem({
   };
   const approving = asking === 'approve';
   return (
-    <li className="flex flex-col gap-2 py-3">
-      <p className="font-bold">{title}</p>
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-fg-muted">{copy.requestsIntro}</p>
       <p className="text-sm text-fg-muted">
         {copy.askedBy(request.requestedBy ?? copy.unknownPerson, showDate(request.createdAt))}
       </p>
@@ -309,7 +237,7 @@ function RequestItem({
           </Button>
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -320,7 +248,7 @@ export function RemovedCourses({ api, state, onRetry, onDone }: SectionProps) {
       {state.status === 'loading' ? (
         <LoadingState label={courseDeletionText.loading} />
       ) : state.status === 'failed' ? (
-        <Failed message={state.message} onRetry={onRetry} />
+        <DeletionsFailed message={state.message} onRetry={onRetry} />
       ) : state.value.removed.length === 0 ? (
         <p className="text-sm text-fg-muted">{copy.removedEmpty}</p>
       ) : (

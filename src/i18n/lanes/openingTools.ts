@@ -113,7 +113,7 @@ export const openingToolsText = {
   },
   notice: {
     title: 'Aviso para todos',
-    hint: 'Una franja arriba de toda la app, para un mantenimiento o un aviso que todos deben leer. La ve cualquiera que abra Studiare, con sesión o sin ella, así que no escribas datos de nadie.',
+    hint: 'La ve cualquiera que abra Studiare, con sesión o sin ella, así que no escribas datos de nadie.',
     textLabel: 'Texto del aviso',
     textHint: (left: number) =>
       left === 1 ? 'Te queda 1 letra de 280.' : `Te quedan ${String(left)} letras de 280.`,

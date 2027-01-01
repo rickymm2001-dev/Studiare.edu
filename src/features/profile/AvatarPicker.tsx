@@ -5,6 +5,7 @@ import { ImagePlus } from 'lucide-react';
 import { lazy, Suspense, useRef, useState } from 'react';
 import type { Account } from '@/data/schemas/people';
 import { t } from '@/i18n/es-MX';
+import { isPregradoBuild } from '@/config/audience';
 import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
@@ -75,7 +76,10 @@ export function AvatarPicker({
           type="button"
           variant="secondary"
           size="sm"
-          className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
+          className={cn(
+            'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
+            isPregradoBuild() && 'max-lg:min-h-touch',
+          )}
           onClick={() => {
             input.current?.click();
           }}

@@ -5,8 +5,9 @@
 // Más, que abre una hoja con las demás (4.28). En computadora no se ve, ahí el menú va en línea en la
 // barra superior (TopNav.tsx).
 import { CircleUserRound, Ellipsis, type LucideIcon } from 'lucide-react';
+import { Dialog } from 'radix-ui';
 import { Link, useLocation } from 'react-router';
-import { navAnchorOfPath } from '@/features/tour/anchors';
+import { NAV_MENU_ANCHOR, navAnchorOfPath } from '@/features/tour/anchors';
 import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -21,8 +22,9 @@ import {
   type NavItem,
   type RoleNav,
 } from '../navigation';
-import { AccountSignOutButton, AccountSummary } from './AccountMenu';
+import { AccountSignOutButton, AccountSummary, AccountTourButton } from './AccountMenu';
 import { MoreSheet } from './MoreSheet';
+import { sectionsFor, useInviteWithoutCredits } from './useInviteWithoutCredits';
 
 /** Para que el marco diga qué controla la navegación */
 export const NAV_ID = 'menu-principal';
@@ -71,7 +73,8 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   const { pathname } = useLocation();
   // En pregrado el quinto lugar es Cuenta, con lo fijo y los grupos de rol, y no Más
   const account = nav.accountMenu === true;
-  const more = account ? accountSections(nav) : moreSections(nav);
+  const withoutCredits = useInviteWithoutCredits(nav);
+  const more = account ? sectionsFor(accountSections(nav), withoutCredits) : moreSections(nav);
   const items = phoneBarItems(nav);
   const columns = items.length + (more.length > 0 ? 1 : 0);
   const moreActive = account ? isAccountActive(nav, pathname) : isMoreActive(nav, pathname);
@@ -79,6 +82,8 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   return (
     <nav
       id={NAV_ID}
+      data-phone-dock
+      data-tour={account ? NAV_MENU_ANCHOR : undefined}
       aria-label={t.nav.label}
       // El cristal toma como superficie la misma que la barra de arriba, pizarra en el ENARM y clara en pregrado
       className={cn(
@@ -107,7 +112,19 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
               header={
                 account && user ? <AccountSummary user={user} className="px-3 pb-1" /> : undefined
               }
-              footer={account ? <AccountSignOutButton /> : undefined}
+              footer={
+                account ? (
+                  <>
+                    {/* Los dos cierran la hoja antes de empezar. Si no, al salir se queda abierta y sin nombre */}
+                    <Dialog.Close asChild>
+                      <AccountTourButton />
+                    </Dialog.Close>
+                    <Dialog.Close asChild>
+                      <AccountSignOutButton />
+                    </Dialog.Close>
+                  </>
+                ) : undefined
+              }
               triggerClassName={cn(itemClass(moreActive, account), 'w-full')}
               trigger={
                 <>

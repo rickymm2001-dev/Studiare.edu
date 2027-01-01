@@ -10,7 +10,7 @@ import {
   type RoyaltyReportApi,
   type RoyaltySteps,
 } from '@/data/admin/royalty/royaltyReport';
-import type { PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
+import type { PayoutLedger, PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { downloadTextFile } from '../downloadTextFile';
 import { monthLabel } from '../commissionMonths';
@@ -18,6 +18,12 @@ import { buildRoyaltyCsv, comingMonths, recentMonths } from './royaltyReportView
 import { RoyaltyReportCard } from './RoyaltyReportCard';
 
 vi.setConfig({ testTimeout: 30_000 });
+vi.mock('@/data/admin/sales/api', () => ({
+  salesInsightsApi: {
+    royalty: () => Promise.resolve({ ok: true, value: [] }),
+    saveRoyalty: () => Promise.resolve({ ok: true, value: true }),
+  },
+}));
 const asked = vi.hoisted(() => ({ secondFactor: vi.fn() }));
 vi.mock('@/features/physician/secondFactor', () => ({ askSecondFactor: asked.secondFactor }));
 vi.mock('../downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
@@ -116,11 +122,21 @@ const fakeApi = (patch: Partial<RoyaltyReport> = {}) => ({
 const cards = async () =>
   within(await screen.findByRole('list', { name: text.title })).getAllByRole('listitem');
 
+const openTaxes = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: tax.title }));
+};
+
 describe('RoyaltyReportCard', () => {
   it('enseña cada paso de la cuenta, el renglón sin instructor y el total', async () => {
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi()} />);
     const [first, instructors, nobody, total] = await cards();
     expect(first).toHaveTextContent('Instructor de prueba');
+    // Cerrado enseña cuatro montos. El resto de la cuenta sale al abrir el renglón
+    expect(first).toHaveTextContent('$1,000.00');
+    expect(first).not.toHaveTextContent('$137.93');
+    await user.click(screen.getByRole('button', { name: 'Instructor de prueba' }));
+    expect(screen.getByRole('img', { name: text.split('Instructor de prueba') })).toBeVisible();
     for (const amount of [
       '$1,000.00',
       '$137.93',
@@ -140,10 +156,11 @@ describe('RoyaltyReportCard', () => {
     expect(total).toHaveTextContent('$2,000.00');
     expect(total).toHaveTextContent('$595.86');
     expect(screen.getByText(text.applied(16, null))).toBeVisible();
-    expect(screen.getByText(text.how(16))).toBeVisible();
-    expect(screen.getByText(text.withholdingNote)).toBeVisible();
-    expect(screen.getByText(text.unassignedMoney('$862.07'))).toBeVisible();
-    expect(screen.getByText(text.unassignedCourses(['Curso B', 'Curso C']))).toBeVisible();
+    expect(screen.getByText(text.nobody('$862.07', ['Curso B', 'Curso C']))).toBeVisible();
+    // Las retenciones se explican en el cajón de las tasas
+    expect(screen.queryByText(tax.withholdingNote)).toBeNull();
+    await openTaxes(user);
+    expect(screen.getByText(tax.withholdingNote)).toBeVisible();
   });
 
   it('cambia de mes y baja el archivo del que se ve', async () => {
@@ -177,6 +194,7 @@ describe('RoyaltyReportCard', () => {
     const api = fakeApi();
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     const save = () => screen.getByRole('button', { name: tax.save });
     expect(save()).toBeDisabled();
     const iva = screen.getByLabelText(tax.iva);
@@ -205,6 +223,7 @@ describe('RoyaltyReportCard', () => {
     });
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     const save = () => screen.getByRole('button', { name: tax.save });
     // Este mes ya tiene 16. El que sigue tiene 8, así que ahí 16 sí es un cambio
     expect(save()).toBeDisabled();
@@ -220,7 +239,9 @@ describe('RoyaltyReportCard', () => {
 
   it('el historial dice desde cuándo vale cada cambio y quién lo guardó', async () => {
     const change = { ...INITIAL, ivaPct: 8, since: '2027-03-01', changedBy: 'Admin de prueba' };
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi({ history: [change, INITIAL] })} />);
+    await openTaxes(user);
     const list = await screen.findByRole('list', { name: tax.history });
     const [first, last] = within(list).getAllByRole('listitem');
     expect(first).toHaveTextContent(tax.since(monthLabel('2027-03-01')));
@@ -248,10 +269,12 @@ describe('RoyaltyReportCard', () => {
       since: null,
       configured: false,
     };
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi({ taxes, history: [] })} />);
     expect(await screen.findByText(text.notConfigured)).toBeVisible();
     expect(screen.queryByRole('list', { name: text.title })).toBeNull();
     expect(screen.getByRole('button', { name: text.csv })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: text.setRate }));
     expect(screen.getByRole('button', { name: tax.save })).toBeEnabled();
   });
 
@@ -261,6 +284,7 @@ describe('RoyaltyReportCard', () => {
     api.saveTaxes.mockResolvedValue({ ok: false, reason: 'not_admin' });
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
     await user.click(screen.getByRole('button', { name: tax.save }));
     await user.click(screen.getByRole('button', { name: tax.confirm }));
@@ -271,7 +295,109 @@ describe('RoyaltyReportCard', () => {
     expect(api.report).toHaveBeenCalledTimes(1);
   });
 
-  it('abajo van los pagos a instructores, con el mes que se ve para cerrarlo', async () => {
+  it('la falla de un intento no sale al volver a pedir la confirmación', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    api.saveTaxes.mockResolvedValue({ ok: false, reason: 'network' });
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    await openTaxes(user);
+    await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    await user.click(screen.getByRole('button', { name: tax.confirm }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cierra el mes, anota un pago y anula otro, y cada vez vuelve a leer el saldo', async () => {
+    const user = userEvent.setup();
+    const [month = ''] = recentMonths(1);
+    const [, before = ''] = recentMonths(2);
+    const name = 'Instructora de prueba';
+    const value: PayoutLedger = {
+      currentMonth: '2099-01-01',
+      closedThrough: before,
+      nextMonth: month,
+      closes: [
+        {
+          month: before,
+          closedAt: '2027-01-01T15:00:00Z',
+          closedBy: null,
+          owedMxn: 500,
+          adjustmentsMxn: 0,
+        },
+      ],
+      rows: [{ instructorId: 'i1', name, owedMxn: 500, paidMxn: 100, pendingMxn: 400 }],
+      unassignedMxn: 0,
+      payouts: [
+        {
+          id: 7,
+          instructorId: 'i1',
+          name,
+          month: before,
+          amountMxn: 100,
+          paidOn: '2027-01-02',
+          reference: 'SPEI 0001',
+          receiptPath: null,
+          note: null,
+          correctsId: null,
+          voided: false,
+          createdAt: '2027-01-02T18:00:00Z',
+          createdBy: null,
+        },
+      ],
+    };
+    const ledgerApi = {
+      balance: vi.fn<PayoutLedgerApi['balance']>(() => Promise.resolve({ ok: true, value })),
+      closeMonth: vi.fn<PayoutLedgerApi['closeMonth']>((closed) =>
+        Promise.resolve({ ok: true, value: closed }),
+      ),
+      recordPayout: vi.fn<PayoutLedgerApi['recordPayout']>(() =>
+        Promise.resolve({ ok: true, value: 8 }),
+      ),
+      voidPayout: vi.fn<PayoutLedgerApi['voidPayout']>(() =>
+        Promise.resolve({ ok: true, value: 9 }),
+      ),
+    };
+    const reads = (times: number) =>
+      waitFor(() => {
+        expect(ledgerApi.balance).toHaveBeenCalledTimes(times);
+      });
+    render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
+
+    await user.click(await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }));
+    await user.click(screen.getByRole('button', { name: ledger.closeConfirm }));
+    expect(ledgerApi.closeMonth).toHaveBeenCalledWith(month);
+    expect(await screen.findByText(ledger.closed(monthLabel(month)))).toBeVisible();
+    await reads(2);
+
+    await user.click(screen.getByRole('button', { name: ledger.payFor(name) }));
+    await user.type(screen.getByLabelText(ledger.reference), 'SPEI 0002');
+    await user.click(screen.getByRole('button', { name: ledger.payConfirm }));
+    expect(ledgerApi.recordPayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructorId: 'i1',
+        month: before,
+        amountMxn: 400,
+        reference: 'SPEI 0002',
+      }),
+    );
+    expect(await screen.findByText(ledger.paid)).toBeVisible();
+    await reads(3);
+
+    await user.click(screen.getByRole('button', { name: ledger.payoutsTitle }));
+    await user.click(screen.getByRole('button', { name: ledger.voidFor(name, '$100.00') }));
+    await user.type(screen.getByLabelText(ledger.reason), 'Monto equivocado');
+    await user.click(screen.getByRole('button', { name: ledger.voidConfirm }));
+    expect(ledgerApi.voidPayout).toHaveBeenCalledWith(7, 'Monto equivocado');
+    expect(await screen.findByText(ledger.voidDone)).toBeVisible();
+    await reads(4);
+  });
+
+  it('trae el saldo de los instructores, con el mes que se ve para cerrarlo', async () => {
     const ledgerApi = {
       balance: vi.fn<PayoutLedgerApi['balance']>(() =>
         Promise.resolve({
@@ -293,18 +419,63 @@ describe('RoyaltyReportCard', () => {
     };
     render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
     const [month = ''] = recentMonths(1);
-    expect(await screen.findByRole('heading', { name: ledger.title })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: ledger.balanceTitle })).toBeVisible();
     expect(
       await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }),
     ).toBeEnabled();
     expect(ledgerApi.balance).toHaveBeenCalledTimes(1);
   });
 
+  it('un mes que no termina no se cierra, y la razón va junto a cómo está', async () => {
+    const [month = ''] = recentMonths(1);
+    const ledgerApi = {
+      balance: vi.fn<PayoutLedgerApi['balance']>(() =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            currentMonth: month,
+            closedThrough: null,
+            nextMonth: null,
+            closes: [],
+            rows: [],
+            unassignedMxn: 0,
+            payouts: [],
+          },
+        }),
+      ),
+      closeMonth: vi.fn<PayoutLedgerApi['closeMonth']>(),
+      recordPayout: vi.fn<PayoutLedgerApi['recordPayout']>(),
+      voidPayout: vi.fn<PayoutLedgerApi['voidPayout']>(),
+    };
+    render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
+    expect(
+      await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }),
+    ).toBeDisabled();
+    const why = screen.getByText(ledger.notYet);
+    expect(why).toBeVisible();
+    expect(why.parentElement).toContainElement(screen.getByText(text.monthOpen));
+  });
+
+  it('con la confirmación de las tasas a la vista, Escape regresa a los campos y no cierra', async () => {
+    const user = userEvent.setup();
+    render(<RoyaltyReportCard api={fakeApi()} />);
+    await cards();
+    await openTaxes(user);
+    await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByLabelText(tax.isrWithholding)).toHaveValue('0.5');
+  });
+
   it('mientras el servidor no tiene la función, lo dice sin un error', async () => {
     const api = fakeApi();
     api.report.mockResolvedValue({ ok: false, reason: 'unknown', message: SERVER_UPDATE_NEEDED });
     render(<RoyaltyReportCard api={api} />);
-    expect(await screen.findByText(text.unavailable)).toBeVisible();
+    expect(await screen.findByText(text.unavailable)).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('alert')).toBeNull();
+    // Sin reporte no hay archivo, cierre ni tasas que ofrecer
+    expect(screen.queryByRole('button', { name: text.csv })).toBeNull();
+    expect(screen.queryByRole('button', { name: tax.title })).toBeNull();
   });
 });

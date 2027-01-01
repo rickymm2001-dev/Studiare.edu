@@ -8,6 +8,8 @@ export const EXAM_DRAFT_PREFIX = 'studiare.partial-exam.v1.';
 export interface ExamDraft {
   answers: Record<string, ExamAnswer>;
   flagged: string[];
+  /** La página donde se quedó. Falta en un borrador viejo */
+  page?: number;
 }
 
 const EMPTY: ExamDraft = { answers: {}, flagged: [] };
@@ -41,7 +43,7 @@ export function readExamDraft(
     if (raw === null) return EMPTY;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return EMPTY;
-    const record = parsed as { answers?: unknown; flagged?: unknown };
+    const record = parsed as { answers?: unknown; flagged?: unknown; page?: unknown };
     const ids = new Set(questions.map((question) => question.id));
     const answers: Record<string, ExamAnswer> = {};
     if (typeof record.answers === 'object' && record.answers !== null) {
@@ -52,13 +54,20 @@ export function readExamDraft(
     const flagged = Array.isArray(record.flagged)
       ? record.flagged.filter((id): id is string => typeof id === 'string' && ids.has(id))
       : [];
-    return { answers, flagged };
+    const page = record.page;
+    const known =
+      typeof page === 'number' && Number.isInteger(page) && page > 0 && page < questions.length;
+    return { answers, flagged, ...(known ? { page } : {}) };
   } catch {
     return EMPTY;
   }
 }
 
-export function writeExamDraft(attemptId: string, draft: ExamDraft, storage?: Storage | null): void {
+export function writeExamDraft(
+  attemptId: string,
+  draft: ExamDraft,
+  storage?: Storage | null,
+): void {
   const store = storageOf(storage);
   if (!store) return;
   try {

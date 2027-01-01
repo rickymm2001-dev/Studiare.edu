@@ -1,12 +1,9 @@
 // El borrador de Configuración. Lo guardado, lo que se está cambiando y cuántas cosas faltan por guardar
 import type { EmailDelivery } from '@/data/cloud/engagementContracts';
-import { royaltyChanged, type RoyaltyRow } from './royaltyDraft';
 
 export interface Values {
   open: boolean;
   delivery: EmailDelivery;
-  /** null es que no se pudo leer. Lo demás se puede cambiar igual */
-  royalty: RoyaltyRow[] | null;
 }
 
 export const samePaused = (a: readonly string[], b: readonly string[]) =>
@@ -21,7 +18,6 @@ export function countChanges(saved: Values, draft: Values): number {
   return (
     Number(saved.open !== draft.open) +
     Number(saved.delivery.enabled !== draft.delivery.enabled) +
-    Number(royaltyChanged(saved.royalty ?? [], draft.royalty ?? [])) +
     kinds.length
   );
 }

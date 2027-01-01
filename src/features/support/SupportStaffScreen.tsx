@@ -1,12 +1,12 @@
 // Seguimiento por WhatsApp y Meet, del lado del instructor y del admin, con la forma de Cursos y precios. A la izquierda los
 // cursos con su estado, y a la derecha la hoja del curso elegido. Arriba el interruptor Prendido o Apagado, que el
-// instructor cambia con un clic y se guarda solo. Abajo sus datos en tres columnas (WhatsApp, sesión en Meet y grupos) y la
+// instructor cambia con un clic y se guarda solo. Abajo sus datos en dos columnas (WhatsApp y sesión en Meet) y la
 // tabla de los grupos que arman los alumnos. La base decide quién puede cambiar qué (el admin o el instructor del curso).
 // Un grupo se renombra, pierde a un integrante o se deshace desde su renglón, con confirmación y una nota para la bitácora
 // Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
 // cambios pregunta antes, porque la hoja se vuelve a montar con el curso nuevo y lo escrito se perdería
-import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Check, MessageCircle, Pencil, Power, Trash2, UserMinus, Users, Video } from 'lucide-react';
+import { useCallback, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   CourseSupportApi,
   SaveSupportFailure,
@@ -16,8 +16,8 @@ import type {
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
 import { ActionNote, ConfirmPanel, Panel } from '@/features/admin/CourseAdminShared';
-import { RowAction, RowActions } from '@/features/admin/RowAction';
-import { statusTone, tableStyle } from '@/features/admin/tableStyles';
+import { MoreButton } from '@/features/admin/prices/MoreButton';
+import { statusTone } from '@/features/admin/tableStyles';
 import { UnsavedScope } from '@/features/instructor/unsavedChanges';
 import { useUnsavedChanges } from '@/features/instructor/useUnsavedChanges';
 import { UnsavedChangesAlert } from '@/features/shared/UnsavedChangesAlert';
@@ -27,11 +27,16 @@ import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
 import { LoadingState } from '@/ui/states/states';
 import { defaultCourseSupportApi } from './api';
 
 const text = supportLaneText.staff;
+
+/** Los campos más bajos y con letra de 12 px en la computadora. En el teléfono conservan el alto que pide el dedo */
+const compactFields =
+  '[&_label]:text-sm [&_input]:min-h-10 [&_select]:min-h-10 max-sm:[&_input]:min-h-touch max-sm:[&_select]:min-h-touch';
 
 /** Quién abre el panel. El instructor da el seguimiento de sus cursos y el admin lo prende o lo apaga en todos */
 export type StaffAudience = 'instructor' | 'admin';
@@ -51,11 +56,10 @@ type StaffVoice = Record<
   | 'noLiveNotice'
   | 'saved'
   | 'credentialHint'
-  | 'replyMin'
   | 'serviceHours'
   | 'liveUrlHint',
   string
-> & { errors: { needs_whatsapp: string } };
+> & { replyPreview: (window: string) => string; errors: { needs_whatsapp: string } };
 
 const voices: Record<StaffAudience, StaffVoice> = {
   instructor: text,
@@ -123,7 +127,7 @@ export function SupportStaffScreen({
     const rows = state.value.map((row) => ({ ...row, settings: saved[row.id] ?? row.settings }));
     const current = rows.find((row) => row.id === chosen) ?? rows[0];
     body = current ? (
-      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <SupportCourseList
           rows={rows}
           current={current.id}
@@ -190,9 +194,9 @@ function SupportCourseList({
   onPick: (id: string) => void;
 }) {
   return (
-    <nav aria-label={label} className="flex min-w-0 flex-col gap-3">
-      <p className="m-0 text-xl font-semibold tracking-tight">{label}</p>
-      <ul className="m-0 flex list-none gap-3 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+    <nav aria-label={label} className="flex min-w-0 flex-col gap-2">
+      <p className="m-0 text-sm font-semibold text-fg-muted">{label}</p>
+      <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {rows.map((row) => {
           const shown = statusOf(row.settings);
           const selected = row.id === current;
@@ -205,19 +209,25 @@ function SupportCourseList({
                   onPick(row.id);
                 }}
                 className={cn(
-                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-r-[1.1rem] border border-line-strong bg-surface py-3 pr-4 pl-5 text-left hover:bg-muted',
-                  selected && 'shadow-[inset_7px_0_0_var(--color-primary)]',
+                  // Con relative, el texto que solo oye el lector de pantalla no se sale de la lista ni ensancha la página
+                  'relative flex min-h-touch w-full flex-col items-start justify-center rounded-md border px-3 py-2 text-left',
+                  selected
+                    ? 'border-indicator bg-primary-soft'
+                    : 'border-transparent bg-surface hover:bg-muted',
                 )}
               >
                 <span
                   className={cn(
-                    'text-xl font-bold tracking-tight',
+                    'text-sm font-bold break-words',
                     row.settings?.active ? 'text-heading' : 'text-fg-muted',
                   )}
                 >
                   {row.title}
                 </span>
-                <span className={cn('text-sm', shown.tone)}>{shown.text}</span>
+                {/* Prendido es lo normal, así que se marca solo lo que no lo está */}
+                <span className={row.settings?.active ? 'sr-only' : cn('text-xs', shown.tone)}>
+                  {shown.text}
+                </span>
               </button>
             </li>
           );
@@ -240,8 +250,8 @@ function SupportSwitch({
   onChange: (active: boolean) => void;
 }) {
   const options = [
-    { value: true, label: text.on, Icon: Check, on: 'bg-success text-surface' },
-    { value: false, label: text.off, Icon: Power, on: 'bg-fg-muted text-surface' },
+    { value: true, label: text.on, Icon: Check, on: 'text-success' },
+    { value: false, label: text.off, Icon: Power, on: 'text-fg' },
   ] as const;
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
@@ -258,7 +268,7 @@ function SupportSwitch({
                 if (!on) onChange(option.value);
               }}
               className={cn(
-                segmentedItem(on, 'min-h-touch gap-2 text-base font-bold [&_svg]:size-5'),
+                segmentedItem(on, 'min-h-touch gap-1.5 text-sm font-bold [&_svg]:size-4'),
                 on ? option.on : 'text-fg-muted hover:text-fg',
               )}
             >
@@ -301,6 +311,9 @@ function HoursField({
   );
 }
 
+/** Solo un plazo que se puede guardar se enseña como lo leerá el alumno */
+const validReplyWindow = (min: number, max: number): boolean => min >= 1 && max <= 72 && min <= max;
+
 const numberOr = (raw: string, fallback: number): number => {
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) ? value : fallback;
@@ -329,7 +342,7 @@ type Note = { ok: boolean; message: string } | null;
 
 function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-fg [&_svg]:size-5 [&_svg]:text-primary-ink">
+    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-bold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink">
       {icon}
       {children}
     </h4>
@@ -356,6 +369,8 @@ function SubjectSheet({
   const [switchNote, setSwitchNote] = useState<Note>(null);
   const [note, setNote] = useState<Note>(null);
   const titleId = `seguimiento-${subject.id}`;
+  const timeHintId = useId();
+  const thresholdHintId = useId();
   const dirty = !sameSettings(trimmed({ ...form, active: stored.active }), stored);
   useUnsavedChanges(dirty);
 
@@ -412,15 +427,13 @@ function SubjectSheet({
   ];
 
   return (
-    <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h3 id={titleId} className="m-0 text-2xl font-extrabold tracking-tight text-heading">
-              {subject.title}
-            </h3>
-            <p className={cn('m-0 text-sm', statusOf(stored).tone)}>{statusOf(stored).text}</p>
-          </div>
+    <div className="@container min-w-0 lg:border-l lg:border-line lg:pl-4">
+      <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          {/* Si está prendido ya lo dicen la lista de cursos y el interruptor de al lado */}
+          <h3 id={titleId} className="m-0 min-w-0 text-xl font-bold break-words text-heading">
+            {subject.title}
+          </h3>
           <SupportSwitch
             course={subject.title}
             active={stored.active}
@@ -448,137 +461,163 @@ function SubjectSheet({
           </p>
         ) : null}
 
-        <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
-          <div className="grid gap-5 xl:grid-cols-3 xl:gap-0">
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:pr-6">
+        <form
+          className={cn('flex flex-col gap-3', compactFields)}
+          onSubmit={(event) => void save(event)}
+        >
+          {/* Cada columna se acomoda según su propio ancho, con lo corto en el mismo renglón */}
+          <div className="grid items-start gap-5 @2xl:grid-cols-2">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="sr-only">{text.sections.whatsapp}</legend>
-              <ColumnTitle icon={<MessageCircle aria-hidden />}>
-                {text.sections.whatsapp}
-              </ColumnTitle>
-              <TextField
-                label={text.whatsapp}
-                hint={text.whatsappHint}
-                type="tel"
-                inputMode="tel"
-                autoComplete="off"
-                placeholder="+52"
-                value={form.whatsapp}
-                maxLength={20}
-                onChange={(event) => {
-                  set('whatsapp', event.target.value);
-                }}
-              />
-              <TextField
-                label={text.credential}
-                hint={voice.credentialHint}
-                value={form.instructorCredential}
-                maxLength={120}
-                onChange={(event) => {
-                  set('instructorCredential', event.target.value);
-                }}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <HoursField
-                  label={voice.replyMin}
-                  value={form.replyHoursMin}
-                  onValue={(value) => {
-                    set('replyHoursMin', value);
+              <div className="@container flex flex-col gap-3">
+                <ColumnTitle icon={<MessageCircle aria-hidden />}>
+                  {text.sections.whatsapp}
+                </ColumnTitle>
+                <div className="grid items-start gap-3 @sm:grid-cols-2">
+                  <TextField
+                    label={text.whatsapp}
+                    hint={text.whatsappHint}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="+52"
+                    value={form.whatsapp}
+                    maxLength={20}
+                    onChange={(event) => {
+                      set('whatsapp', event.target.value);
+                    }}
+                  />
+                  <TextField
+                    label={voice.serviceHours}
+                    hint={text.serviceHoursHint}
+                    value={form.serviceHours}
+                    maxLength={60}
+                    onChange={(event) => {
+                      set('serviceHours', event.target.value);
+                    }}
+                  />
+                </div>
+                {/* Admite 120 letras, así que va a todo lo ancho */}
+                <TextField
+                  label={text.credential}
+                  hint={voice.credentialHint}
+                  value={form.instructorCredential}
+                  maxLength={120}
+                  onChange={(event) => {
+                    set('instructorCredential', event.target.value);
                   }}
                 />
-                <HoursField
-                  label={text.replyMax}
-                  value={form.replyHoursMax}
-                  onValue={(value) => {
-                    set('replyHoursMax', value);
-                  }}
-                />
+                <div className="grid grid-cols-2 items-start gap-3">
+                  <HoursField
+                    label={text.replyMin}
+                    value={form.replyHoursMin}
+                    onValue={(value) => {
+                      set('replyHoursMin', value);
+                    }}
+                  />
+                  <HoursField
+                    label={text.replyMax}
+                    value={form.replyHoursMax}
+                    onValue={(value) => {
+                      set('replyHoursMax', value);
+                    }}
+                  />
+                </div>
+                {validReplyWindow(form.replyHoursMin, form.replyHoursMax) ? (
+                  <p className="m-0 text-sm text-fg-muted">
+                    {voice.replyPreview(
+                      supportLaneText.replyWindow(form.replyHoursMin, form.replyHoursMax),
+                    )}
+                  </p>
+                ) : null}
               </div>
-              <TextField
-                label={voice.serviceHours}
-                hint={text.serviceHoursHint}
-                value={form.serviceHours}
-                maxLength={60}
-                onChange={(event) => {
-                  set('serviceHours', event.target.value);
-                }}
-              />
             </fieldset>
 
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:px-6">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="sr-only">{text.sections.live}</legend>
-              <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
-              <TextField
-                label={text.liveUrl}
-                hint={voice.liveUrlHint}
-                type="url"
-                placeholder="https://meet.google.com/abc-defg-hij"
-                value={form.liveUrl}
-                maxLength={300}
-                onChange={(event) => {
-                  set('liveUrl', event.target.value);
-                }}
-              />
-              <SelectField
-                label={text.liveDay}
-                value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
-                options={dayOptions}
-                onChange={(event) => {
-                  set('liveWeekday', event.target.value === '' ? null : Number(event.target.value));
-                }}
-              />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="@container flex flex-col gap-3">
+                <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
                 <TextField
-                  label={text.liveTime}
-                  hint={text.liveTimeHint}
-                  inputMode="numeric"
-                  placeholder="20:00"
-                  value={form.liveTime}
-                  maxLength={5}
+                  label={text.liveUrl}
+                  hint={voice.liveUrlHint}
+                  type="url"
+                  placeholder="https://meet.google.com/abc-defg-hij"
+                  value={form.liveUrl}
+                  maxLength={300}
                   onChange={(event) => {
-                    set('liveTime', event.target.value);
+                    set('liveUrl', event.target.value);
                   }}
                 />
-                <TextField
-                  label={text.liveMinutes}
-                  type="number"
-                  min={15}
-                  max={240}
-                  value={String(form.liveMinutes)}
-                  onChange={(event) => {
-                    set('liveMinutes', numberOr(event.target.value, form.liveMinutes));
-                  }}
-                />
+                <div className="grid grid-cols-2 items-start gap-3 @xs:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]">
+                  <div className="col-span-2 min-w-0 @xs:col-span-1">
+                    <SelectField
+                      label={text.liveDay}
+                      value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
+                      options={dayOptions}
+                      onChange={(event) => {
+                        set(
+                          'liveWeekday',
+                          event.target.value === '' ? null : Number(event.target.value),
+                        );
+                      }}
+                    />
+                  </div>
+                  <TextField
+                    label={text.liveTime}
+                    describedBy={timeHintId}
+                    inputMode="numeric"
+                    placeholder="20:00"
+                    value={form.liveTime}
+                    maxLength={5}
+                    onChange={(event) => {
+                      set('liveTime', event.target.value);
+                    }}
+                  />
+                  <TextField
+                    label={text.liveMinutes}
+                    type="number"
+                    min={15}
+                    max={240}
+                    value={String(form.liveMinutes)}
+                    onChange={(event) => {
+                      set('liveMinutes', numberOr(event.target.value, form.liveMinutes));
+                    }}
+                  />
+                </div>
+                <p id={timeHintId} className="m-0 -mt-2 text-sm text-fg-muted">
+                  {text.liveTimeHint}
+                </p>
+                <div className="grid grid-cols-2 items-start gap-3">
+                  <TextField
+                    label={text.threshold}
+                    describedBy={thresholdHintId}
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={String(form.liveThresholdPct)}
+                    onChange={(event) => {
+                      set('liveThresholdPct', numberOr(event.target.value, form.liveThresholdPct));
+                    }}
+                  />
+                  <TextField
+                    label={text.groupMax}
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={String(form.groupMax)}
+                    onChange={(event) => {
+                      set('groupMax', numberOr(event.target.value, form.groupMax));
+                    }}
+                  />
+                </div>
+                <p id={thresholdHintId} className="m-0 -mt-2 text-sm text-fg-muted">
+                  {text.thresholdHint}
+                </p>
               </div>
-            </fieldset>
-
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 xl:border-l xl:border-line xl:pl-6">
-              <legend className="sr-only">{text.sections.groups}</legend>
-              <ColumnTitle icon={<Users aria-hidden />}>{text.sections.groups}</ColumnTitle>
-              <TextField
-                label={text.threshold}
-                hint={text.thresholdHint}
-                type="number"
-                min={1}
-                max={100}
-                value={String(form.liveThresholdPct)}
-                onChange={(event) => {
-                  set('liveThresholdPct', numberOr(event.target.value, form.liveThresholdPct));
-                }}
-              />
-              <TextField
-                label={text.groupMax}
-                type="number"
-                min={2}
-                max={30}
-                value={String(form.groupMax)}
-                onChange={(event) => {
-                  set('groupMax', numberOr(event.target.value, form.groupMax));
-                }}
-              />
             </fieldset>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
             {note ? (
               <p
                 role={note.ok ? 'status' : 'alert'}
@@ -761,20 +800,35 @@ function GroupManagePanel({
   );
 }
 
+/**
+ * Las columnas de un grupo con espacio. El encabezado y los renglones llevan las mismas. A media anchura, como en una
+ * laptop, el nombre va arriba y todo lo demás en un solo renglón
+ */
+const groupGrid =
+  'grid gap-x-3 @min-[40rem]:grid-cols-[minmax(0,1fr)_8rem_4.5rem_12.5rem] @min-[40rem]:items-end @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_8rem_4.5rem_12.5rem] @3xl:items-center';
+/** La etiqueta se ve cuando no hay encabezado de columna que lo diga */
+const groupField = '@3xl:[&>label]:sr-only';
+
 function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSupportApi }) {
   const load = useCallback(() => api.loadGroups(subject.id), [api, subject.id]);
   const { state, retry } = useLoaded(load);
   const [managing, setManaging] = useState<Managing | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   return (
-    <section aria-labelledby={`grupos-${subject.id}`} className="flex flex-col gap-3">
-      <h4
-        id={`grupos-${subject.id}`}
-        className="m-0 inline-flex items-center gap-2 text-lg font-semibold tracking-tight [&_svg]:size-5 [&_svg]:text-primary-ink"
-      >
-        <Users aria-hidden />
-        {text.groups.title}
-      </h4>
+    <section
+      aria-labelledby={`grupos-${subject.id}`}
+      className="flex flex-col gap-2 border-t border-line pt-3"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h4
+          id={`grupos-${subject.id}`}
+          className="m-0 inline-flex items-center gap-2 text-lg font-bold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink"
+        >
+          <Users aria-hidden />
+          {text.groups.title}
+        </h4>
+        <p className="m-0 text-sm text-fg-muted">{text.groups.ownLiveHint}</p>
+      </div>
       <ActionNote note={outcome === null ? null : { kind: 'ok', text: outcome }} />
       {managing ? (
         <GroupManagePanel
@@ -800,44 +854,40 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
       ) : state.value.groups.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">{text.groups.empty}</p>
       ) : (
-        <div className={tableStyle.wrap}>
-          <table className={tableStyle.table}>
-            <caption className="sr-only">{text.groups.caption(subject.title)}</caption>
-            <thead className={tableStyle.head}>
-              <tr>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.group}
+        // Es una tabla con su propia rejilla. Con espacio lleva encabezado y un grupo por renglón. Angosta, cada grupo se
+        // apila y sus campos dicen su nombre, para que nada quede fuera de la pantalla. Los papeles van escritos porque el
+        // navegador los quita cuando una tabla deja de pintarse como tabla
+        <table role="table" className="block text-left text-sm">
+          <caption className="sr-only">{text.groups.caption(subject.title)}</caption>
+          <thead role="rowgroup" className="hidden @3xl:block">
+            <tr role="row" className={cn(groupGrid, 'border-b border-line py-2 text-fg-muted')}>
+              {[
+                text.groups.columns.group,
+                text.groups.columns.meet,
+                text.groups.columns.day,
+                text.groups.columns.time,
+              ].map((column) => (
+                <th key={column} role="columnheader" scope="col" className="font-semibold">
+                  {column}
                 </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.meet}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.day}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.time}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  <span className="sr-only">{text.groups.save}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className={tableStyle.body}>
-              {state.value.groups.map((group) => (
-                <GroupRow
-                  key={group.id}
-                  group={group}
-                  api={api}
-                  onManage={(kind) => {
-                    setOutcome(null);
-                    setManaging({ kind, group });
-                  }}
-                />
               ))}
-            </tbody>
-          </table>
-          <p className="mt-2 mb-0 text-sm text-fg-muted">{text.groups.ownLiveHint}</p>
-        </div>
+              <th role="columnheader" scope="col">
+                <span className="sr-only">{text.groups.save}</span>
+              </th>
+            </tr>
+          </thead>
+          {state.value.groups.map((group) => (
+            <GroupRow
+              key={group.id}
+              group={group}
+              api={api}
+              onManage={(kind) => {
+                setOutcome(null);
+                setManaging({ kind, group });
+              }}
+            />
+          ))}
+        </table>
       )}
     </section>
   );
@@ -863,6 +913,8 @@ function GroupRow({
   });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const chosen = useRef<ManageKind | null>(null);
   const formId = `grupo-${group.id}`;
   useUnsavedChanges(
     url.trim() !== stored.url || weekday !== stored.weekday || time.trim() !== stored.time,
@@ -886,107 +938,143 @@ function GroupRow({
     );
   };
 
+  const actions = [
+    { kind: 'rename', label: manage.rename, name: manage.renameFor(group.name), Icon: Pencil },
+    { kind: 'remove', label: manage.remove, name: manage.removeFor(group.name), Icon: UserMinus },
+    {
+      kind: 'dissolve',
+      label: manage.dissolve,
+      name: manage.dissolveFor(group.name),
+      Icon: Trash2,
+    },
+  ] as const;
+
   return (
-    <tr className="align-top">
-      <th scope="row" className={cn(tableStyle.td, 'min-w-40 text-left font-normal')}>
-        <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
-        <span className="block font-bold text-fg">{group.name}</span>
-        <span className="block text-fg-muted">{text.groups.members(group.members)}</span>
-        <span className="block font-mono text-xs text-fg-muted">
-          {text.groups.code(group.code)}
-        </span>
-        <RowActions>
-          <RowAction
-            aria-label={manage.renameFor(group.name)}
-            onClick={() => {
-              onManage('rename');
-            }}
-          >
-            {manage.rename}
-          </RowAction>
-          <RowAction
-            aria-label={manage.removeFor(group.name)}
-            onClick={() => {
-              onManage('remove');
-            }}
-          >
-            {manage.remove}
-          </RowAction>
-          <RowAction
-            aria-label={manage.dissolveFor(group.name)}
-            onClick={() => {
-              onManage('dissolve');
-            }}
-          >
-            {manage.dissolve}
-          </RowAction>
-        </RowActions>
-      </th>
-      <td className={cn(tableStyle.td, 'min-w-56')}>
-        <TextField
-          form={formId}
-          label={text.groups.ownLive}
-          labelHidden
-          type="url"
-          placeholder="https://meet.google.com/…"
-          value={url}
-          maxLength={300}
-          onChange={(event) => {
-            setUrl(event.target.value);
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'min-w-36')}>
-        <SelectField
-          form={formId}
-          label={text.liveDay}
-          labelHidden
-          value={weekday === null ? '' : String(weekday)}
-          options={[
-            { value: '', label: text.liveDayNone },
-            ...supportLaneText.weekdays.map((day, index) => ({ value: String(index), label: day })),
-          ]}
-          onChange={(event) => {
-            setWeekday(event.target.value === '' ? null : Number(event.target.value));
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'min-w-24')}>
-        <TextField
-          form={formId}
-          label={text.liveTime}
-          labelHidden
-          placeholder="20:00"
-          value={time}
-          maxLength={5}
-          onChange={(event) => {
-            setTime(event.target.value);
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'whitespace-nowrap')}>
-        <Button
-          type="submit"
-          form={formId}
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          aria-label={text.groups.saveFor(group.name)}
+    <tbody
+      role="rowgroup"
+      className={cn('block border-b border-line py-2.5 last:border-b-0 last:pb-0', compactFields)}
+    >
+      <tr role="row" className={cn(groupGrid, 'grid-cols-2 gap-y-2')}>
+        <th
+          role="rowheader"
+          scope="row"
+          className="col-span-full min-w-0 text-left font-normal @3xl:col-span-1"
         >
-          {text.groups.save}
-        </Button>
-        {note ? (
-          <p
-            role={note.ok ? 'status' : 'alert'}
-            className={cn('m-0 pt-1 text-sm', note.ok ? 'text-success' : 'text-danger')}
+          <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
+          <span className="block text-base font-bold break-words text-fg">{group.name}</span>
+          <span className="block break-words text-fg-muted">
+            {text.groups.members(group.members)}
+          </span>
+          <span className="block font-mono text-xs text-fg-muted">
+            {text.groups.code(group.code)}
+          </span>
+        </th>
+        <td role="cell" className="col-span-2 min-w-0 @min-[40rem]:col-span-1">
+          <TextField
+            form={formId}
+            label={text.groups.ownLive}
+            className={groupField}
+            type="url"
+            placeholder="https://meet.google.com/…"
+            value={url}
+            maxLength={300}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              setNote(null);
+            }}
+          />
+        </td>
+        <td role="cell" className="min-w-0">
+          <SelectField
+            form={formId}
+            label={text.liveDay}
+            className={groupField}
+            value={weekday === null ? '' : String(weekday)}
+            options={[
+              { value: '', label: text.liveDayNone },
+              ...supportLaneText.weekdays.map((day, index) => ({
+                value: String(index),
+                label: day,
+              })),
+            ]}
+            onChange={(event) => {
+              setWeekday(event.target.value === '' ? null : Number(event.target.value));
+              setNote(null);
+            }}
+          />
+        </td>
+        <td role="cell" className="min-w-0">
+          <TextField
+            form={formId}
+            label={text.liveTime}
+            className={groupField}
+            placeholder="20:00"
+            value={time}
+            maxLength={5}
+            onChange={(event) => {
+              setTime(event.target.value);
+              setNote(null);
+            }}
+          />
+        </td>
+        <td
+          role="cell"
+          className="col-span-2 flex flex-wrap items-center gap-x-2 @min-[40rem]:col-span-1 @min-[40rem]:min-h-10"
+        >
+          <Button
+            type="submit"
+            form={formId}
+            size="sm"
+            variant="secondary"
+            className="max-lg:min-h-touch"
+            disabled={busy}
+            aria-label={text.groups.saveFor(group.name)}
           >
-            {note.message}
-          </p>
-        ) : null}
-      </td>
-    </tr>
+            {text.groups.save}
+          </Button>
+          <Menu
+            trigger={
+              <MoreButton
+                ref={more}
+                label={manage.menuFor(group.name)}
+                busy={false}
+                className="ml-auto"
+              />
+            }
+            onCloseAutoFocus={(event) => {
+              const kind = chosen.current;
+              if (kind === null) return;
+              // El cuadro se abre con el menú ya cerrado, así toma el foco y al cerrarse lo devuelve a los tres puntos
+              event.preventDefault();
+              chosen.current = null;
+              more.current?.focus();
+              onManage(kind);
+            }}
+          >
+            {actions.map(({ kind, label, name, Icon }) => (
+              <MenuItem
+                key={kind}
+                aria-label={name}
+                danger={kind === 'dissolve'}
+                onSelect={() => {
+                  chosen.current = kind;
+                }}
+              >
+                <Icon aria-hidden />
+                {label}
+              </MenuItem>
+            ))}
+          </Menu>
+          {note ? (
+            <p
+              role={note.ok ? 'status' : 'alert'}
+              className={cn('m-0 basis-full text-sm', note.ok ? 'text-success' : 'text-danger')}
+            >
+              {note.message}
+            </p>
+          ) : null}
+        </td>
+      </tr>
+    </tbody>
   );
 }

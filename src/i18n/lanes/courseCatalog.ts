@@ -4,8 +4,8 @@
 // por la vitrina y el descuento del registro anticipado llega del servidor
 export const courseCatalogLaneText = {
   title: 'Tienda',
-  /** De la lámina 4 del 28 de diciembre de 2026. Ricardo aprobó decir cuándo llega el acceso, que con OXXO o SPEI tarda */
-  lead: 'Elige exactamente los cursos o clases que necesitas, paga de forma protegida y sin suscripciones, y empieza a estudiar en cuanto se confirme tu pago.',
+  /** Corta, porque el pago seguro y cuándo llega el acceso los dice la franja del pie (trust) */
+  lead: 'Elige el curso completo, una unidad o solo las clases que necesitas. Pagas una vez, sin suscripciones.',
   /** Títulos de las dos zonas, solo para el lector de pantalla */
   treeTitle: 'Temario de los cursos',
   listTitle: 'Cursos disponibles',
@@ -23,6 +23,18 @@ export const courseCatalogLaneText = {
     lessonsListOf: (unit: string) => `Clases de ${unit}`,
     noLessons: 'Todavía sin clases publicadas',
     soon: 'Próximamente…',
+    /** Bajo el título de cada curso, cuando no va su precio */
+    owned: 'Ya lo tienes',
+    ownedUnits: (n: number) => (n === 1 ? 'Tienes 1 unidad' : `Tienes ${String(n)} unidades`),
+    loose: 'Por unidad o por clase',
+    notForSale: 'Sin venta por ahora',
+  },
+  /** La franja al pie. No promete acceso inmediato, porque un pago en efectivo tarda en confirmarse */
+  trust: {
+    label: 'Tu compra',
+    secure: 'Pago seguro',
+    access: 'Acceso en cuanto se confirma tu pago',
+    methods: 'Medios de pago',
   },
   card: {
     units: (n: number) => (n === 1 ? '1 unidad' : `${String(n)} unidades`),

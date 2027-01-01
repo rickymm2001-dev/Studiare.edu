@@ -34,6 +34,15 @@ function rule(block: string, selector: string): string {
 
 const phone = mediaBlock(lessonCss, '(width < 64rem)');
 
+describe('apuntes en el panel de computadora', () => {
+  it('la rejilla del recuadro toma el alto que sobra, con el renglón de botones al pie', () => {
+    const supported = lessonCss.slice(lessonCss.indexOf('@supports selector(:has(*)) {'));
+    const rail = rule(supported, '.lesson-notes--rail');
+    expect(rail).toMatch(/flex:\s*1 0 auto/);
+    expect(rail).toMatch(/grid-template-rows:\s*1fr/);
+  });
+});
+
 describe('pestañas de la clase en el teléfono', () => {
   it('solo cambian debajo de lg, donde la clase usa las pestañas del teléfono', () => {
     expect(phone).not.toBe('');
@@ -41,6 +50,17 @@ describe('pestañas de la clase en el teléfono', () => {
     const outside = lessonCss.replace(phone, '');
     expect(outside).not.toMatch(/scroll-padding[\w-]*:/);
     expect(outside).not.toMatch(/\.lesson-tabs\[data-overflow/);
+  });
+
+  it('miden los 44 px de un dedo, y solo con el panel de computadora bajan a 40', () => {
+    // Van sin capa y le ganan a min-h-11 de la pieza del catálogo, así que la clase no basta para saberlo
+    const start = lessonCss.indexOf("\n.lesson-tabs > [role='tab'] {");
+    expect(rule(lessonCss.slice(start), ".lesson-tabs > [role='tab']")).toMatch(
+      /min-height:\s*2\.75rem/,
+    );
+    expect(rule(lessonCss, "[data-lesson-wide] .lesson-tabs > [role='tab']")).toMatch(
+      /min-height:\s*2\.5rem/,
+    );
   });
 
   it('la pista de que hay más no es un degradado (D-150)', () => {

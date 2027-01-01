@@ -4,14 +4,12 @@
 // y en el detalle de Mis compras. Si no hay enlace guardado el botón no sale y cada pantalla lo dice, sin inventarlo
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { instructionsOfOrders, type PaymentInstructions } from '@/data/catalog/paymentInstructions';
 import {
   defaultLoadPaymentInstructions,
   type LoadPaymentInstructions,
 } from '@/features/store/loaders';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
-import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 
 const text = commerceLaneText.result;
@@ -19,14 +17,16 @@ const text = commerceLaneText.result;
 export function PaymentSlipLink({
   slip,
   variant = 'primary',
+  size = 'md',
   className,
 }: {
   slip: PaymentInstructions;
   variant?: 'primary' | 'secondary';
+  size?: 'md' | 'lg';
   className?: string;
 }) {
   return (
-    <Button asChild variant={variant} className={className}>
+    <Button asChild variant={variant} size={size} className={className}>
       <a href={slip.url} target="_blank" rel="noopener noreferrer">
         <ExternalLink aria-hidden />
         {text.openSlip[slip.kind]}
@@ -48,8 +48,7 @@ type SlipState =
 
 /**
  * Lo que se le dice de su ficha a quien espera un pago con OXXO o SPEI en la pantalla de resultado. Con enlace
- * guardado, el botón que lo abre. Sin él, que pague con los datos que vio al terminar su compra y que el estado se
- * ve en Mis compras. No promete mostrar aquí una ficha que la app no tiene
+ * guardado, el botón que lo abre. Sin él, que la busque en su correo. No promete mostrar aquí una ficha que la app no tiene
  */
 export function PendingSlip({
   orderIds,
@@ -90,16 +89,15 @@ export function PendingSlip({
   }, [key, load, retryMs]);
 
   if (state.kind === 'loading') return null;
-  if (state.kind === 'ready') return <PaymentSlipLink slip={state.slip} className="self-center" />;
-  return (
-    <p className="m-0 text-center text-sm text-fg-muted">
-      {text.noSlip}{' '}
-      <Link
-        to={shellNavText.paths.purchases}
-        className="font-semibold text-primary-ink underline underline-offset-4"
-      >
-        {text.noSlipLink}
-      </Link>
-    </p>
-  );
+  if (state.kind === 'ready') {
+    // En el teléfono ocupa todo el ancho y un nombre largo baja de renglón en vez de salirse
+    return (
+      <PaymentSlipLink
+        slip={state.slip}
+        size="lg"
+        className="self-center py-2 text-center max-sm:w-full max-sm:px-4 max-sm:whitespace-normal"
+      />
+    );
+  }
+  return <p className="m-0 text-center text-sm text-fg-muted">{text.noSlip}</p>;
 }

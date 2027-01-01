@@ -1,6 +1,7 @@
 // Textos del seguimiento del instructor por WhatsApp y sesión semanal en Google Meet (pedido de Ricardo del 16 de
 // diciembre de 2026). Se importa directo, sin pasar por es-MX.ts. Español de México con trato de tú y sin dos puntos.
 // Ningún precio va aquí. El número de WhatsApp, los enlaces y la formación del instructor salen de la base
+import { supportPaths } from './supportPaths';
 
 const WEEKDAYS = [
   'domingo',
@@ -88,9 +89,9 @@ export const supportLaneText = {
   mine: {
     regionLabel: 'Tu instructor',
     title: 'Tu instructor, a un mensaje',
-    intro: 'Pregunta lo que no te quedó claro. Mientras más pronto, menos se te acumula.',
+    /** Con esto el buscador también encuentra Mis cursos, donde viven el grupo y la sesión. No se muestra */
+    searchWords: 'grupo de estudio en vivo',
     loading: 'Cargando tu seguimiento',
-    coverage: (pct: number) => `Tienes ${pct} % del curso`,
     whatsapp: 'Escribir por WhatsApp',
     whatsappLabel: (instructor: string, subject: string) =>
       `Escribir por WhatsApp a ${instructor}, dudas de ${subject}`,
@@ -99,7 +100,6 @@ export const supportLaneText = {
     // En Mis cursos va corto, como en la lámina 10
     hours: (hours: string) => `Contesta ${hours}`,
     doubts: '¿Tienes dudas?',
-    doubtsContact: 'Contacta a tu instructor',
     upsell: (missing: number) =>
       `Te faltan ${missing} % del curso para entrar a la sesión semanal en vivo con tu grupo.`,
     upsellLink: 'Completar mi curso',
@@ -120,14 +120,14 @@ export const supportLaneText = {
     },
     group: {
       title: 'Tu grupo de estudio',
+      /** El renglón plegado de quien todavía no tiene grupo. Dice lo que se hace al abrirlo */
+      titleNone: 'Arma tu grupo de estudio o únete a uno',
       none: 'Arma tu grupo con tus amigos y entren juntos a la sesión de cada semana.',
       nameLabel: 'Nombre del grupo',
       namePlaceholder: 'Por ejemplo, Los de la 3B',
-      nameHint: 'De 3 a 40 letras. Lo ven tus compañeros y tu instructor.',
       create: 'Crear grupo',
       creating: 'Creando',
       joinTitle: '¿Te invitaron a un grupo?',
-      codeLabel: 'Código del grupo',
       join: 'Entrar',
       members: (count: number, max: number) => `${count} de ${max} lugares`,
       membersLabel: 'Integrantes',
@@ -178,7 +178,7 @@ export const supportLaneText = {
 
   // ------------------------------------------------------------------------------- Invitación a un grupo
   join: {
-    path: '/grupo/:code',
+    path: supportPaths.join,
     title: 'Te invitaron a un grupo de estudio',
     loading: 'Buscando el grupo',
     signIn: 'Entra o crea tu cuenta para unirte',
@@ -228,23 +228,24 @@ export const supportLaneText = {
     },
     active: 'Seguimiento prendido',
     whatsapp: 'WhatsApp para dudas',
-    whatsappHint: 'Con + y lada, por ejemplo +52 y los diez dígitos.',
+    whatsappHint: 'Con + y lada, como +52.',
     credential: 'Quién contesta',
-    credentialHint: 'Se ve en la ficha del curso. Por ejemplo tu formación. Máximo 120 letras.',
-    replyMin: 'Respondes en, mínimo de horas',
+    credentialHint: 'Se ve en la ficha del curso, como tu formación.',
+    replyMin: 'Mínimo de horas',
     replyMax: 'Máximo de horas',
     serviceHours: 'Horario en que contestas',
+    /** Lo que lee el alumno con las horas que están escritas, con la misma forma que la ficha */
+    replyPreview: (window: string) => `Así lo leerán tus alumnos, «Recibe respuesta en ${window}».`,
     serviceHoursHint: 'Por ejemplo, de 8 a 22 h.',
-    threshold: 'Porcentaje para la sesión en vivo',
+    threshold: 'Porcentaje mínimo',
     thresholdHint:
       'Quien tiene este porcentaje del curso o más entra a la sesión y puede armar grupo.',
     liveUrl: 'Enlace de Google Meet',
-    liveUrlHint:
-      'Crea en tu Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    liveUrlHint: 'El de una reunión de tu Google Calendar que se repita cada semana.',
     liveDay: 'Día',
     liveDayNone: 'Sin día fijo',
     liveTime: 'Hora',
-    liveTimeHint: 'De Ciudad de México, como 20:00.',
+    liveTimeHint: 'La hora es de Ciudad de México, como 20:00.',
     liveMinutes: 'Minutos',
     groupMax: 'Lugares por grupo',
     save: 'Guardar cambios',
@@ -280,10 +281,11 @@ export const supportLaneText = {
       saveFor: (group: string) => `Guardar el Meet de ${group}`,
       ownLive: 'Enlace de Meet propio del grupo',
       ownLiveHint: 'Vacío usa la sesión general del curso.',
-      save: 'Guardar enlace',
+      save: 'Guardar',
       saved: 'Listo',
       // Renombrar, sacar a un integrante y deshacer. Cada una se confirma con una nota que queda en la bitácora
       manage: {
+        menuFor: (group: string) => `Más acciones del grupo ${group}`,
         rename: 'Renombrar',
         renameFor: (group: string) => `Renombrar el grupo ${group}`,
         remove: 'Sacar integrante',
@@ -333,7 +335,7 @@ export const supportLaneText = {
   staffAdmin: {
     title: 'Seguimiento por WhatsApp y Meet',
     description:
-      'Prende o apaga el seguimiento de cada curso y revisa sus grupos. Prendido, los alumnos del curso escriben al WhatsApp guardado y, desde el porcentaje que se elija, entran a la sesión semanal en Google Meet.',
+      'Prendido, los alumnos escriben al WhatsApp guardado y, desde el porcentaje elegido, entran a la sesión semanal en Meet.',
     coursesLabel: 'Cursos',
     noSubjects: 'Todavía no hay cursos.',
     turnedOn: 'Prendido. Los alumnos del curso ya ven el seguimiento en la ficha y en Mis cursos.',
@@ -344,12 +346,10 @@ export const supportLaneText = {
       'Este curso no tiene enlace de Google Meet guardado. Mientras no se guarde, los alumnos no ven la sesión en vivo. La ficha, el carrito y Mis cursos solo les ofrecen el WhatsApp.',
     saved: 'Guardado. Así lo ven los alumnos desde ahora.',
     // Los campos del formulario que al instructor le hablan de sus datos. El admin los llena por quien contesta
-    credentialHint:
-      'Se ve en la ficha del curso. Por ejemplo, la formación de quien contesta. Máximo 120 letras.',
-    replyMin: 'Se responde en, mínimo de horas',
+    credentialHint: 'Se ve en la ficha del curso, como la formación de quien contesta.',
     serviceHours: 'Horario en que se contesta',
-    liveUrlHint:
-      'Crea en Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    replyPreview: (window: string) => `Así lo leerán los alumnos, «Recibe respuesta en ${window}».`,
+    liveUrlHint: 'El de una reunión de Google Calendar que se repita cada semana.',
     errors: {
       needs_whatsapp: 'Para prenderlo, primero escribe el WhatsApp de dudas y guarda.',
     },

@@ -1,42 +1,47 @@
-// Textos de los dos paneles con los que el administrador opera sin SQL, Funciones y reglas y Bitácora, y del libro de
-// comisiones dentro de Promotores y comisiones. Viven aparte de panels.ts para no chocar con las otras pantallas del panel
+// Textos de lo que el administrador opera sin SQL, Funciones, Reglas y Bitácora, y del libro de comisiones dentro de
+// Pagos, del lado de los promotores. Viven aparte de panels.ts para no chocar con las otras pantallas del panel
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 export const adminSettingsText = {
-  // En Configuración, para que quien busque las funciones sepa dónde quedaron
-  drawerPointer:
-    'Las funciones y las reglas de la plataforma se cambian en Funciones y reglas. Lo que cada quien cambió queda en Bitácora.',
+  // En Configuración, para que quien busque lo que antes estaba ahí sepa dónde quedó
+  drawerPointer: {
+    royalty: 'La regalía se cambia en',
+    royaltyLink: 'Ventas, en Pagos',
+    notice: 'El aviso para todos, en',
+    noticeLink: 'Por revisar',
+  },
   panels: {
     settings: {
-      title: 'Funciones y reglas',
-      hint: 'Prende o apaga funciones y cambia las reglas de la plataforma',
+      title: 'Funciones',
+      hint: 'Cada cambio vale para todos los alumnos cuando abran o recarguen la app',
+    },
+    rules: {
+      title: 'Reglas',
+      hint: 'Cambia las reglas de la plataforma, cada una con su rango',
     },
     log: {
       title: 'Bitácora',
       hint: 'Quién cambió qué y cuándo',
     },
   },
-  sections: {
-    label: 'Qué quieres cambiar',
-    flags: 'Funciones',
-    rules: 'Reglas',
-  },
   /** El servidor todavía no tiene las funciones de la migración. Todo queda en lectura */
   readOnly:
     'Aquí puedes ver cómo está todo, pero todavía no se puede guardar. Falta una actualización del servidor, que aplica Ricardo. En cuanto esté, esta pantalla guarda sin hacer nada más.',
   flags: {
-    intro:
-      'Cada función se prende o se apaga para todos los alumnos. Lo ven la próxima vez que abran o recarguen la app. Cada cambio queda en la bitácora.',
-    on: 'Prendida',
-    off: 'Apagada',
+    search: 'Buscar función',
+    filter: 'Cuáles se muestran',
+    all: 'Todas',
+    onOnes: 'Prendidas',
+    offOnes: 'Apagadas',
+    about: (name: string) => `Qué hace ${name}`,
+    noneTitle: 'Ninguna función coincide',
+    noneHint: 'Prueba con otra palabra o elige Todas.',
     /** El servidor no tiene un valor guardado y vale el de la app */
     factory: 'Valor de fábrica',
     /** Una que el servidor lee por su cuenta y no tiene guardada. Para él está apagada, diga lo que diga la app */
     serverUnsaved: 'Sin guardar. El servidor la toma como apagada',
     turnOn: 'Prender',
     turnOff: 'Apagar',
-    turnOnFor: (name: string) => `Prender ${name}`,
-    turnOffFor: (name: string) => `Apagar ${name}`,
     confirmOnTitle: (name: string) => `¿Prender ${name}?`,
     confirmOffTitle: (name: string) => `¿Apagar ${name}?`,
     confirmOn: 'Queda prendida para todos los alumnos en cuanto abran o recarguen la app.',
@@ -45,6 +50,7 @@ export const adminSettingsText = {
     turnedOff: (name: string) => `Listo. ${name} quedó apagada.`,
     /** Va después de turnedOn o turnedOff. Lo ya abierto en esta pestaña sigue como estaba hasta recargar */
     reloadHint: 'Recarga la página para verlo en tu propia sesión.',
+    aboutHidden: 'Cuáles no salen aquí',
     hiddenNote:
       'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones de la edición que está en pausa.',
     groups: {
@@ -183,8 +189,9 @@ export const adminSettingsText = {
     },
   },
   rules: {
-    intro:
-      'Cada regla acepta solo valores dentro de su rango, y el servidor los revisa otra vez al guardar. Cada cambio queda en la bitácora.',
+    intro: 'Cada cambio vale para todos en cuanto lo guardas y queda en la bitácora.',
+    pick: 'Regla',
+    unsaved: 'Sin guardar',
     save: 'Guardar',
     discard: 'Descartar cambios',
     confirmTitle: (title: string) => `¿Guardar ${title}?`,
@@ -375,7 +382,7 @@ export const adminSettingsText = {
   money: {
     title: 'Reglas de dinero',
     hint: 'Solo lectura',
-    note: 'Estas reglas mueven cobros, comisiones o créditos, así que se cambian con Ricardo y no desde aquí. La regalía y los porcentajes de cada promotor sí se cambian en el panel, en Configuración y en Promotores y comisiones.',
+    note: 'Estas reglas mueven cobros, comisiones o créditos, así que se cambian con Ricardo y no desde aquí. La regalía y los porcentajes de cada promotor sí se cambian en el panel, en Ventas, en Pagos.',
     empty: 'Sin valor guardado. Vale el del servidor.',
     items: {
       commissions: 'Comisiones de promotores',
@@ -396,7 +403,7 @@ export const adminSettingsText = {
   },
   log: {
     intro:
-      'Lo que han hecho los administradores y los instructores, de lo más reciente a lo más antiguo. Solo se lee. Nada de aquí se edita ni se borra.',
+      'Lo que han hecho los administradores y los instructores. Nada de aquí se edita ni se borra.',
     unavailable:
       'La bitácora completa llega con una actualización del servidor, que aplica Ricardo. Mientras tanto, lo de cada persona sigue en su ficha, en Personas.',
     filters: 'Filtros de la bitácora',
@@ -420,7 +427,7 @@ export const adminSettingsText = {
     system: 'El sistema',
     noTarget: 'Sin detalle',
     priceHistory: 'Ver precios',
-    hidePriceHistory: 'Ocultar precios',
+    closePriceHistory: 'Cerrar los precios',
     priceHistoryFor: (label: string) => `Ver el historial de precios de ${label}`,
     groups: {
       prices: 'Precios y productos',

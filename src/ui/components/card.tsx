@@ -1,29 +1,30 @@
-// Tarjeta base. Esquinas de 20 px, borde fino y sube con sombra suave al pasar el puntero, como las
-// de la portada (D-150). Con tone cambia el tinte, crema para repasos, panel para análisis, salvia
-// para Party y marino para la destacada, que lleva texto blanco.
+// Tarjeta base. Esquinas de 20 px y borde fino, quieta y sin sombra. Con tone cambia el tinte, crema para repasos,
+// panel para análisis, salvia para Party y soft, en pastel plano, para la que resalta. navy queda solo para la rama
+// del ENARM de Inicio y de la bienvenida. En pregrado ningún recuadro del contenido va en azul oscuro.
 import type { ComponentProps } from 'react';
 import { cn } from '@/ui/cn';
 import { useCardNesting } from './cardNesting';
 
-export type CardTone = 'surface' | 'cream' | 'panel' | 'sage' | 'navy';
+export type CardTone = 'surface' | 'cream' | 'panel' | 'sage' | 'soft' | 'navy';
 
 const TONES: Record<CardTone, string> = {
   surface: 'border-line bg-surface',
   cream: 'border-line bg-cream',
   panel: 'border-line bg-panel',
   sage: 'border-line bg-sage',
+  soft: 'border-transparent bg-primary-soft text-fg',
   navy: 'border-primary bg-primary text-primary-fg shadow-navy',
 };
 
 export function Card({
   className,
   tone = 'surface',
-  lift = true,
+  lift = false,
   framed = false,
   ...props
 }: ComponentProps<'section'> & {
   tone?: CardTone;
-  /** false deja la tarjeta quieta al pasar el puntero, para formularios y tablas largas */
+  /** true la sube al pasar el puntero, solo cuando la tarjeta entera se toca */
   lift?: boolean;
   /** true conserva el marco dentro de un panel de un tablero, para los renglones de una lista */
   framed?: boolean;

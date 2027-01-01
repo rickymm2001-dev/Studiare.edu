@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyProfileLoaded, ProfilePanelApi } from '@/features/instructors/loaders';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
+import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { InstructorProfileScreen } from './ProfileScreen';
 
 afterEach(cleanup);
@@ -145,6 +146,72 @@ describe('Mi perfil', () => {
     expect(notice.getByText(copy.requestBio)).toBeVisible();
     expect(notice.getByText(copy.requestPhoto)).toBeVisible();
     expect(screen.getByText(copy.statusNew)).toBeVisible();
+  });
+
+  it('Ver mi página abre lo autorizado, sin pedirlo antes', async () => {
+    const loadPublic = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        instructor: {
+          ...profile,
+          displayName: 'Ana Autorizada',
+          university: 'Universidad de Prueba',
+          extras: { education: 'Medicina, de prueba' },
+          courses: [
+            {
+              subjectSlug: 'fisiologia',
+              subjectTitle: 'Fisiología',
+              blockSlug: 'renal',
+              blockTitle: 'Renal',
+            },
+          ],
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<InstructorProfileScreen enabled api={makeApi()} loadPublic={loadPublic} />);
+    const open = await screen.findByRole('button', { name: profilePreviewText.open });
+    expect(loadPublic).not.toHaveBeenCalled();
+    await user.click(open);
+    const drawer = within(await screen.findByRole('dialog', { name: profilePreviewText.title }));
+    expect(await drawer.findByText('Ana Autorizada')).toBeVisible();
+    // Los mismos títulos y los mismos datos que la página pública
+    const { aboutTitle, factsTitle, coursesTitle } = instructorsLaneText.page;
+    for (const name of [aboutTitle, factsTitle, coursesTitle]) {
+      expect(drawer.getByRole('heading', { name })).toBeVisible();
+    }
+    expect(drawer.getByRole('img', { name: instructorsLaneText.verified })).toBeVisible();
+    const facts = drawer.getAllByRole('definition').map((item) => item.textContent);
+    expect(facts).toEqual([
+      'Medicina, de prueba',
+      'Fisiología',
+      '12345678',
+      'Universidad de Prueba',
+    ]);
+    expect(drawer.getByText('Renal', { selector: 'li' })).toBeVisible();
+    // La línea no sale en esa página, así que se dice dónde se ve
+    expect(drawer.getByText(profilePreviewText.taglineWhere)).toBeVisible();
+    expect(loadPublic).toHaveBeenCalledWith('ana-de-prueba');
+    expect(
+      drawer.getByRole('link', { name: new RegExp(profilePreviewText.openPublic) }),
+    ).toHaveAttribute('href', '/instructores/ana-de-prueba');
+  });
+
+  it('si no se puede leer el perfil lo dice así, sin hablar de guardar, y deja intentar otra vez', async () => {
+    const user = userEvent.setup();
+    const load = vi
+      .fn<ProfilePanelApi['load']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValueOnce({ ok: false, reason: 'unauthorized' })
+      .mockResolvedValue(loaded());
+    render(<InstructorProfileScreen enabled api={makeApi({ load })} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.loadFailed);
+    expect(screen.queryByText(copy.failures.failed)).toBeNull();
+    await user.click(screen.getByRole('button', { name: copy.retry }));
+    // Los fallos con nombre siguen diciendo el suyo
+    expect(await screen.findByText(copy.failures.unauthorized)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: copy.retry }));
+    expect(await screen.findByLabelText(copy.nameLabel)).toHaveValue('Ana de Prueba');
   });
 
   it('con la bandera apagada no pide nada', () => {

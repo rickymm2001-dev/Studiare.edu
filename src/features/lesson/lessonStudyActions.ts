@@ -73,13 +73,17 @@ export function useLessonStudyActions(
   const { lessonId, blockId, courseTitle, lessonTitle, subjectName } = context;
   return useMemo(
     () =>
-      createLessonStudyActions({ repos }, { id: user.id }, {
-        lessonId,
-        blockId,
-        courseTitle,
-        lessonTitle,
-        subjectName,
-      }),
+      createLessonStudyActions(
+        { repos },
+        { id: user.id },
+        {
+          lessonId,
+          blockId,
+          courseTitle,
+          lessonTitle,
+          subjectName,
+        },
+      ),
     [repos, user.id, lessonId, blockId, courseTitle, lessonTitle, subjectName],
   );
 }

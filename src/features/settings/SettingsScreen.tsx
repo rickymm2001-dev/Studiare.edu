@@ -8,7 +8,8 @@
 // Costos de IA (5.4). Sin sesión o con la demostración vacía quedan el aviso de las demás pantallas y
 // Apariencia. En Perfil también va la tarjeta Invita y gana un mes de los referidos, abierta en
 // cualquier plan (4.3 del plan del cambio, B7), y desde B10 Facturas, justo después de Tu plan, solo
-// con la cuenta de la nube conectada.
+// con la cuenta de la nube conectada. Todo eso es del ENARM. En pregrado son tres pestañas (SettingsTabs.tsx) y aquí solo
+// quedan lo común, que es la carga, el aviso sin sesión y los enlaces viejos.
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
@@ -34,8 +35,9 @@ import { DemoEmptyCard } from '../shared/DemoEmptyCard';
 import { SignedOutAction, type ReadySession } from '../shared/RequireSession';
 import { useAccount } from '../shared/useAccount';
 import { AppearanceSettings } from './AppearanceSettings';
-import { AccessSettingsCard } from '../access/AccessSettingsCard';
+import { AppearanceTab } from './AppearanceTab';
 import { PrivacySection } from './PrivacySection';
+import { SettingsTabs } from './SettingsTabs';
 import {
   legacyRedirect,
   requestedCard,
@@ -52,7 +54,10 @@ export function SettingsScreen() {
   const seccion = params.get('seccion');
   const redirect = legacyRedirect(seccion);
   // El héroe del diseño. El kicker dice la pantalla y el título de la pestaña sigue siendo Configuración
-  const header = (
+  const pregrado = isPregradoBuild();
+  const header = pregrado ? (
+    <ScreenHeader title={t.screens.settings.title} />
+  ) : (
     <ScreenHeader
       kicker={t.screens.settings.title}
       title={t.settings.heroTitle}
@@ -87,7 +92,7 @@ export function SettingsScreen() {
           </Card>
         )}
         <SettingsSectionBlock id="apariencia" title={t.settingsPage.sections.appearance}>
-          <AppearanceSettings />
+          {pregrado ? <AppearanceTab /> : <AppearanceSettings />}
         </SettingsSectionBlock>
         <ScrollToSection target={target === 'apariencia' ? target : null} />
       </>
@@ -96,7 +101,11 @@ export function SettingsScreen() {
   return (
     <>
       {header}
-      <ReadySettings session={session} target={target} card={requestedCard(hash)} />
+      {pregrado ? (
+        <SettingsTabs session={session} />
+      ) : (
+        <ReadySettings session={session} target={target} card={requestedCard(hash)} />
+      )}
     </>
   );
 }
@@ -131,11 +140,9 @@ function ReadySettings({
       <div className="flex min-w-0 flex-[999_1_32rem] flex-col gap-6">
         {/* Primero el plan, después tus datos y al final tu sesión (comentarios 5 y 6) */}
         <SettingsSectionBlock id="perfil" title={text.profile} columns>
-          {/* La suscripción del ENARM y su mes gratis por invitar no existen en pregrado. Ahí los planes y los créditos viven en Mis compras y en Invitar */}
-          {isPregradoBuild() ? null : <PlanCard subscription={subscription} />}
-          {isPregradoBuild() ? null : <ReferralCard headingAs="h3" />}
+          <PlanCard subscription={subscription} />
+          <ReferralCard headingAs="h3" />
           <AccountDataCard session={session} account={account} />
-          <AccessSettingsCard />
           {authId ? (
             <InvoiceRequestCard authId={authId} accountEmail={account?.email ?? null} />
           ) : null}
@@ -211,9 +218,7 @@ function SectionIndex() {
 function DailyLoadCard({ session }: { session: ReadySession }) {
   const { settings } = session;
   const text = t.settings.dailyLoadCard;
-  // Las preguntas al día y su tope son del simulador del ENARM. En pregrado solo cuentan las tarjetas
-  const pregrado = isPregradoBuild();
-  const freeLimit = pregrado ? null : PLANS.free.access.dailyQuestions;
+  const freeLimit = PLANS.free.access.dailyQuestions;
   const rows = [
     { label: text.reviews, value: settings.reviewsPerDay.toLocaleString('es-MX') },
     {
@@ -222,15 +227,13 @@ function DailyLoadCard({ session }: { session: ReadySession }) {
         ? text.unlimited
         : settings.newCardsPerDay.toLocaleString('es-MX'),
     },
-    ...(pregrado
-      ? []
-      : [{ label: text.questions, value: settings.questionsPerDay.toLocaleString('es-MX') }]),
+    { label: text.questions, value: settings.questionsPerDay.toLocaleString('es-MX') },
   ];
   return (
     // Sin etiqueta propia. La sección Carga diaria ya es la región que la nombra
     <Card tone="cream" lift={false}>
       <div className="flex flex-col gap-4">
-        <dl className={cn('grid gap-3', pregrado ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+        <dl className="grid gap-3 sm:grid-cols-3">
           {rows.map((row) => (
             <div
               key={row.label}

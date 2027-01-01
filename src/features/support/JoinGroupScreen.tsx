@@ -124,7 +124,7 @@ function JoinGroupBody({
     body = (
       <article className="flex max-w-xl flex-col gap-4 rounded-xl border border-line bg-surface p-5 shadow-card">
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-fg">
+          <span className="inline-flex size-11 items-center justify-center rounded-full bg-primary-soft text-heading">
             <Users aria-hidden className="size-5" />
           </span>
           <div className="flex flex-col">

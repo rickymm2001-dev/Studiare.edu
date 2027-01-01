@@ -2,6 +2,7 @@
 // red. Con el cliente de la nube sin bajar todavía, lo bajan. Sin servidor configurado devuelven un fallo
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { whenSessionChecked } from '@/app/cloudState';
+import { usePreferences } from '@/app/preferences';
 import { getCloud, loadCloud } from '@/data/cloud/client';
 import {
   loadMyAccess,
@@ -40,6 +41,7 @@ import {
   loadMyPaymentInstructions,
   type PaymentInstructionsResult,
 } from '@/data/catalog/paymentInstructions';
+import type { QuizGradesResult } from '@/data/catalog/quizzes';
 import { loadStoreCatalog, type StoreCatalogResult } from '@/data/catalog/storeCatalog';
 import { loadMyRemovedCourses } from '@/data/courses/deletion/deletionApi';
 import {
@@ -102,9 +104,30 @@ export const defaultLoadAccess: LoadAccess = async () => {
   const cloud = await cloudWithSession();
   return cloud ? loadMyAccess(cloud) : { ok: false, reason: 'unauthorized' };
 };
+/**
+ * La última respuesta buena de my_course_lessons, para que al perder la red la clase y el Inicio sigan a la vista. Vive
+ * solo en la memoria de esta pestaña, es de una sola cuenta y se olvida al cerrar la sesión
+ */
+let lastCourses: {
+  userId: string;
+  reply: Extract<MyCourseLessonsResult, { ok: true }>;
+} | null = null;
+usePreferences.subscribe(({ sessionUserId }) => {
+  if (lastCourses?.userId !== sessionUserId) lastCourses = null;
+});
+
 export const defaultLoadCourseLessons: LoadCourseLessons = async () => {
+  const userId = usePreferences.getState().sessionUserId;
   const cloud = await cloudWithSession();
-  return cloud ? loadMyCourseLessons(cloud) : { ok: false, reason: 'unauthorized' };
+  const reply: MyCourseLessonsResult = cloud
+    ? await loadMyCourseLessons(cloud)
+    : { ok: false, reason: 'unauthorized' };
+  // Si la cuenta cambió mientras contestaba, no se recuerda ni se presta nada
+  if (userId === null || userId !== usePreferences.getState().sessionUserId) return reply;
+  if (reply.ok) lastCourses = { userId, reply };
+  // Solo cuando la petición falló. Sin sesión, o con la cuenta abierta en otro dispositivo, también se olvida
+  else if (reply.reason !== 'failed') lastCourses = null;
+  return reply.ok ? reply : (lastCourses?.reply ?? reply);
 };
 /** Pone o quita la marca de clase vista del alumno */
 export const defaultSetLessonSeen = async (
@@ -117,6 +140,15 @@ export const defaultSetLessonSeen = async (
 export const defaultLoadExpiredAccess: LoadExpiredAccess = async () => {
   const cloud = await cloudWithSession();
   return cloud ? loadMyExpiredAccess(cloud) : { ok: false, reason: 'unauthorized' };
+};
+/** Los cuestionarios de una unidad con lo que el alumno lleva en cada uno. Mis cursos lo pide una vez por unidad */
+export type LoadUnitGrades = (blockId: string) => Promise<QuizGradesResult>;
+export const defaultLoadUnitGrades: LoadUnitGrades = async (blockId) => {
+  const cloud = await cloudWithSession();
+  if (!cloud) return { ok: false, reason: 'unauthorized' };
+  // Se baja aparte. Este archivo lo usan pantallas que no tienen cuestionarios
+  const { loadQuizGrades } = await import('@/data/catalog/quizzes');
+  return loadQuizGrades(cloud, blockId);
 };
 export const defaultLoadOrders: LoadOrders = async () => {
   const cloud = await cloudWithSession();

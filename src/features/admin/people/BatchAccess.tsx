@@ -18,7 +18,6 @@ import {
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { askSecondFactor } from '../../physician/secondFactor';
@@ -56,19 +55,10 @@ export function BatchAccess({
   /** Se dio al menos un acceso, así que lo que la página muestra de las cuentas pudo cambiar */
   onGiven?: () => void;
 }) {
-  return (
-    <Disclosure
-      lazy
-      title={copy.title}
-      summary={available ? copy.summary : text.unavailableSummary}
-      bodyClassName="flex flex-col gap-3"
-    >
-      {available ? (
-        <BatchForm api={api} courses={courses} onGiven={onGiven} />
-      ) : (
-        <p className="m-0 text-sm">{text.unavailable}</p>
-      )}
-    </Disclosure>
+  return available ? (
+    <BatchForm api={api} courses={courses} onGiven={onGiven} />
+  ) : (
+    <p className="m-0 text-sm">{text.unavailable}</p>
   );
 }
 

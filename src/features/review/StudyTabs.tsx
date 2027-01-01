@@ -4,12 +4,13 @@
 // forma de las pestañas de toda la app (H01 de la revisión de diseño de B2) y siguen siendo enlaces
 // con aria-current. En el ENARM Apuntes tiene su lugar en el menú (comentario 12, B3). En pregrado el menú
 // solo trae Estudio y Apuntes vuelve a ser la cuarta pestaña (replanteo).
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
-import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
+import { segmentedItem, segmentedList, segmentedScroll } from '@/ui/components/segmented-classes';
 
 const TABS = [
   { key: 'review', path: screenPath('review'), label: t.studyTabs.review },
@@ -42,8 +43,20 @@ export function StudyTabs() {
   const base = isFeatureEnabled('courseArea') ? [...TABS, OUTLINES_TAB] : TABS;
   const withExam = isFeatureEnabled('partialExam') ? [...base, EXAM_TAB] : base;
   const tabs = isFeatureEnabled('fileCards') ? [...withExam, FILE_CARDS_TAB] : withExam;
+  const navRef = useRef<HTMLElement>(null);
+  // Si la fila no cabe en el teléfono, la pestaña abierta queda a la vista. Solo se mueve la fila, nunca la página
+  useEffect(() => {
+    const row = navRef.current;
+    const current = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !current) return;
+    row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
   return (
-    <nav aria-label={t.studyTabs.label} className={cn(segmentedList, 'w-fit')}>
+    <nav
+      ref={navRef}
+      aria-label={t.studyTabs.label}
+      className={cn(segmentedList, segmentedScroll, 'w-fit')}
+    >
       {tabs.map((tab) => {
         const active = pathname === tab.path;
         return (

@@ -236,9 +236,11 @@ export const adminText = {
     title: 'Errores del navegador',
     description:
       'Fallas que la app detectó en los navegadores de alumnos que dieron el permiso Mejora con tus datos sin nombre. No traen nombres, correos ni ids. Se guardan 14 días y hay un tope de 500 distintos por día.',
+    about: 'Qué errores salen aquí',
     needsCloud: 'Para verlos, conecta la cuenta de la nube de un admin.',
     refresh: 'Actualizar',
     loading: 'Cargando los errores…',
+    emptyShort: 'Sin errores en los últimos 14 días.',
     empty:
       'No hay errores registrados. Puede ser que todo vaya bien o que todavía nadie dé el permiso Mejora con tus datos sin nombre.',
     failed:

@@ -1,15 +1,16 @@
 // Accesos a mano (D2), dentro de la ficha de una persona, como en la lámina 4 de Ricardo. Muestra sus accesos con su origen y
-// su estado, da un acceso a un curso, una unidad, una clase, las herramientas o todos los cursos con fecha de fin, y lo quita
-// con motivo. Quitar es marcar, nunca borrar. Cada acción queda en la bitácora con quién y cuándo. Solo lo ve el admin.
-// Al dar un acceso se le puede avisar por correo, con una casilla apagada de fábrica y una confirmación antes de mandar
-import { useState, type SyntheticEvent } from 'react';
+// su estado, y los quita con motivo. Quitar es marcar, nunca borrar. Dar uno se hace en un cajón (GiveAccess.tsx). Cada
+// acción queda en la bitácora con quién y cuándo. Solo lo ve el admin
+import { KeyRound } from 'lucide-react';
+import { useState } from 'react';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
-import type { AdminAccess, GiveAccessInput, StudentHit } from '@/data/admin/courses/courseAdminApi';
+import type { AdminAccess } from '@/data/admin/courses/courseAdminApi';
 import type { PeopleResult } from '@/data/admin/people/peopleApi';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { ResultTable } from '@/ui/components/result-table';
-import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
+import { TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import {
@@ -19,27 +20,19 @@ import {
   useActionNote,
   useCourseAdminLoad,
 } from './courseAdminState';
-import { endOfDayIso, isAllowedEnd, showDay, usualEnd } from './courseAdminDates';
-import { CourseTargetPicker, type CourseTarget } from './CourseTargetPicker';
+import { showDay } from './courseAdminDates';
+import { GiveAccessDrawer, type Student } from './GiveAccess';
 import { failureText as peopleFailureText } from './people/failureText';
-import { statusTone } from './tableStyles';
 
 const copy = text.access;
 const sanctionCopy = peopleLaneText.sanction.revoke;
 
 const STATE_TONE = {
-  active: statusTone.ok,
-  upcoming: statusTone.warn,
-  expired: statusTone.off,
-  revoked: statusTone.bad,
+  active: 'success',
+  upcoming: 'warning',
+  expired: 'neutral',
+  revoked: 'danger',
 } as const;
-
-/** Lo primero que se elige. Con el curso se decide después si es entero, una unidad o una clase */
-const SCOPES = ['course', 'tools', 'all_courses'] as const;
-type Scope = (typeof SCOPES)[number];
-
-/** De la persona solo hace falta su cuenta y cómo se llama */
-type Student = Pick<StudentHit, 'userId' | 'alias'>;
 
 const nameOf = (student: Student) => student.alias ?? copy.noAlias;
 
@@ -50,7 +43,7 @@ function whatOf(grant: AdminAccess): string {
   return `${text.scopes[grant.scope]} ${grant.title ?? ''}`.trim();
 }
 
-/** Los accesos de una persona, con su origen y su estado, y el formulario para darle uno */
+/** Los accesos de una persona, con su origen y su estado, y el botón para darle uno */
 export function StudentAccess({
   api,
   student,
@@ -82,6 +75,7 @@ export function StudentAccess({
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [giving, setGiving] = useState(false);
   const { note, setNote } = useActionNote();
 
   const revoke = async () => {
@@ -129,16 +123,36 @@ export function StudentAccess({
   return (
     <>
       <section aria-label={copy.grantsTitle} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-sm text-fg-muted tabular-nums">
+            {state.status === 'ready'
+              ? state.value.length === 0
+                ? copy.grantsEmpty
+                : copy.grantsCount(state.value.length)
+              : ''}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="pointer-coarse:min-h-touch"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setNote(null);
+              setGiving(true);
+            }}
+          >
+            <KeyRound aria-hidden className="size-4" />
+            {copy.giveTitle}
+          </Button>
+        </div>
         <ActionNote note={note} />
         {state.status === 'loading' ? <LoadingState /> : null}
         {state.status === 'failed' ? (
           <FailureNotice failure={state.failure} onRetry={reloadList} />
         ) : null}
-        {state.status === 'ready' && state.value.length === 0 ? (
-          <p className="text-sm text-fg-muted">{copy.grantsEmpty}</p>
-        ) : null}
         {state.status === 'ready' && state.value.length > 0 ? (
           <ResultTable
+            flat
             caption={copy.grantsTitle}
             rows={state.value}
             rowKey={(grant) => grant.id}
@@ -150,9 +164,9 @@ export function StudentAccess({
                 header: copy.colState,
                 cell: (grant) => (
                   <>
-                    <span className={STATE_TONE[grant.state]}>
+                    <Badge variant={STATE_TONE[grant.state]}>
                       {text.accessStates[grant.state]}
-                    </span>
+                    </Badge>
                     {grant.revokedAt ? (
                       <p className="mt-1 text-xs text-fg-muted">
                         {copy.revokedOn(showDay(grant.revokedAt), null)}
@@ -161,13 +175,23 @@ export function StudentAccess({
                   </>
                 ),
               },
-              { id: 'ends', header: copy.colEnds, cell: (grant) => showDay(grant.endsAt) },
               {
-                id: 'note',
-                header: copy.colNote,
-                className: 'text-fg-muted',
-                cell: (grant) => grant.note ?? '',
+                id: 'ends',
+                header: copy.colEnds,
+                className: 'whitespace-nowrap',
+                cell: (grant) => showDay(grant.endsAt),
               },
+              // Sin ninguna nota, la columna solo quita lugar
+              ...(state.value.some((grant) => grant.note)
+                ? [
+                    {
+                      id: 'note',
+                      header: copy.colNote,
+                      className: 'text-fg-muted',
+                      cell: (grant: AdminAccess) => grant.note ?? '',
+                    },
+                  ]
+                : []),
               {
                 id: 'actions',
                 header: copy.colActions,
@@ -260,173 +284,19 @@ export function StudentAccess({
           </ConfirmPanel>
         ) : null}
       </section>
-      <GiveAccess api={api} student={student} onGiven={reload} setNote={setNote} />
-    </>
-  );
-}
-
-function GiveAccess({
-  api,
-  student,
-  onGiven,
-  setNote,
-}: {
-  api: CourseAdminApi;
-  student: Student;
-  onGiven: () => void;
-  setNote: (note: { kind: 'ok' | 'error'; text: string }) => void;
-}) {
-  const [scope, setScope] = useState<Scope>('course');
-  const [target, setTarget] = useState<CourseTarget | null>(null);
-  const [date, setDate] = useState(usualEnd);
-  const [note, setNoteText] = useState('');
-  const [errors, setErrors] = useState<{ target?: string; date?: string }>({});
-  const [busy, setBusy] = useState(false);
-  // Avisarle por correo. Apagado de fábrica, y vuelve a apagarse después de cada acceso
-  const [notify, setNotify] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-
-  /** Lo que se va a mandar, o null si falta algo. Deja los errores a la vista */
-  const read = (): GiveAccessInput | null => {
-    const nextErrors: { target?: string; date?: string } = {};
-    if (scope === 'course' && !target) nextErrors.target = copy.targetNeeded;
-    const endsAt = endOfDayIso(date);
-    if (!endsAt || !isAllowedEnd(endsAt)) nextErrors.date = copy.endsNeeded;
-    setErrors(nextErrors);
-    if (nextErrors.target || nextErrors.date || !endsAt) return null;
-    return {
-      userId: student.userId,
-      scope: scope === 'course' ? (target?.kind ?? 'subject') : scope,
-      targetId: scope === 'course' ? (target?.id ?? null) : null,
-      endsAt,
-      note,
-    };
-  };
-
-  /** Da el acceso y, solo si se pidió y se confirmó, encola su correo. El acceso queda dado aunque el correo no salga */
-  const give = async (input: GiveAccessInput, withEmail: boolean) => {
-    setBusy(true);
-    const result = await api.giveAccess(input);
-    if (!result.ok) {
-      setBusy(false);
-      setNote({ kind: 'error', text: failureText(failureOf(result)) });
-      return;
-    }
-    if (withEmail) {
-      const notice = await api.notifyAccess(result.value);
-      if (notice.ok && notice.value.sent) {
-        setNote({ kind: 'ok', text: copy.givenNotified });
-      } else {
-        const reason = notice.ok && !notice.value.sent ? notice.value.reason : 'other';
-        setNote({
-          kind: reason === 'already_sent' ? 'ok' : 'error',
-          text:
-            reason === 'delivery_off' || reason === 'already_sent'
-              ? copy.givenNotNotified[reason]
-              : copy.givenNotNotified.other,
-        });
-      }
-    } else {
-      setNote({ kind: 'ok', text: copy.given });
-    }
-    setBusy(false);
-    setConfirming(false);
-    setNotify(false);
-    setNoteText('');
-    setDate(usualEnd());
-    onGiven();
-  };
-
-  const submit = (event: SyntheticEvent) => {
-    event.preventDefault();
-    const input = read();
-    if (!input) return;
-    // Con el aviso marcado no se hace nada todavía. Primero se confirma que se manda un correo
-    if (notify) setConfirming(true);
-    else void give(input, false);
-  };
-
-  const confirm = () => {
-    const input = read();
-    if (!input) {
-      setConfirming(false);
-      return;
-    }
-    void give(input, true);
-  };
-
-  return (
-    <section aria-label={copy.giveTitle} className="flex flex-col gap-3 pt-2">
-      <h5 className="text-xl font-semibold text-fg">{copy.giveTitle}</h5>
-      {/* Dos renglones en la computadora, como en la lámina. Qué se abre, el curso y la fecha, y abajo la nota y el botón */}
-      <form
-        noValidate
-        onSubmit={submit}
-        className="grid items-start gap-x-5 gap-y-4 lg:grid-cols-[12.75rem_minmax(0,1fr)_12.75rem]"
-      >
-        <SelectField
-          label={copy.scopeLabel}
-          value={scope}
-          options={SCOPES.map((value) => ({ value, label: copy.scopeOptions[value] }))}
-          onChange={(event) => {
-            setScope(SCOPES.find((value) => value === event.target.value) ?? 'course');
-            setTarget(null);
+      {giving ? (
+        <GiveAccessDrawer
+          api={api}
+          student={student}
+          onClose={() => {
+            setGiving(false);
           }}
-        />
-        {scope === 'course' ? (
-          <CourseTargetPicker api={api} onChange={setTarget} error={errors.target ?? null} />
-        ) : (
-          <span className="hidden lg:block" />
-        )}
-        <TextField
-          label={copy.endsLabel}
-          hint={date === usualEnd() ? copy.endsUsual : copy.endsHint}
-          type="date"
-          value={date}
-          error={errors.date ?? null}
-          onChange={(event) => {
-            setDate(event.target.value);
-          }}
-        />
-        <TextField
-          className="lg:col-span-2"
-          label={copy.noteLabel}
-          placeholder={copy.noteHint}
-          maxLength={500}
-          autoComplete="off"
-          value={note}
-          onChange={(event) => {
-            setNoteText(event.target.value);
-          }}
-        />
-        {/* En la computadora va bajo la nota, y el botón se queda en su lugar */}
-        <CheckboxField
-          className="lg:col-span-2 lg:row-start-3"
-          label={copy.notifyLabel}
-          hint={copy.notifyHint}
-          checked={notify}
-          disabled={busy || confirming}
-          onChange={(event) => {
-            setNotify(event.target.checked);
-          }}
-        />
-        <Button type="submit" disabled={busy || confirming} className="lg:mt-6">
-          {busy ? copy.giving : copy.giveButton}
-        </Button>
-      </form>
-      {confirming ? (
-        <ConfirmPanel
-          tone="primary"
-          title={copy.notifyConfirmTitle}
-          body={copy.notifyConfirmBody(nameOf(student))}
-          confirmLabel={copy.notifyConfirm}
-          busy={busy}
-          onConfirm={confirm}
-          onCancel={() => {
-            setConfirming(false);
+          onGiven={(done) => {
+            setNote(done);
+            reload();
           }}
         />
       ) : null}
-    </section>
+    </>
   );
 }

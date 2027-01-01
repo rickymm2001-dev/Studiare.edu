@@ -2,8 +2,9 @@
 // de todas sus clases y sus meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una
 // confirmación que enseña qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente
 // de la base
-import { EyeOff } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { EyeOff, Trash2, UserRound } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { ApprovalApi, DraftRow } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type {
@@ -13,15 +14,25 @@ import type {
 } from '@/data/admin/courses/courseAdminApi';
 import { parseMoneyInput } from '@/data/admin/courses/money';
 import { t } from '@/i18n/es-MX';
+import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { CardTitle } from '@/ui/components/card';
+import { Menu, MenuItem } from '@/ui/components/menu';
+import { TABLE_QUERY } from '@/ui/components/result-table';
+import { SubjectTile } from '@/ui/components/subject-tile';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { showDate } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureOf, failureText, text, useActionNote, type LoadState } from '../courseAdminState';
+import { targetState } from '../panelTarget';
 import { SubjectOwner } from '../SubjectOwner';
+import { afterMenu } from './afterMenu';
+import { courseIcon } from './courseIcon';
 import { CourseVisibility } from './CourseVisibility';
+import { MoreButton } from './MoreButton';
 import { PriceTable } from './PriceTable';
 import {
   courseMonths,
@@ -31,6 +42,7 @@ import {
   initialEdits,
   lessonPrice,
   moneyText,
+  restingMoney,
   parseMonths,
   pricedLessons,
   reviewSheet,
@@ -41,13 +53,18 @@ import {
   type PriceChange,
   type PriceRow,
 } from './pricesModel';
-import { rowName } from './priceText';
+import { approvalNote, rowName } from './priceText';
 import { QuickSetting } from './QuickSetting';
 import { ReviewChanges } from './ReviewChanges';
 
 const copy = text.prices;
 const owners = text.instructors;
 const mxn = (value: number) => t.billing.price(value);
+
+/** Lo que pide algo del admin, aprobarse o su precio. En el teléfono su unidad empieza abierta para que se vea */
+const needsAttention = (row: PriceRow) =>
+  row.status === 'pending' || (row.status === 'published' && !row.free && row.currentMxn === null);
+
 const NOTHING: ReadonlySet<string> = new Set();
 
 type Edits = Record<string, string>;
@@ -114,6 +131,8 @@ export function CourseSheetPanel({
   onFocused,
   next,
   onNext,
+  onDelete,
+  deleting,
 }: {
   api: CourseAdminApi;
   approval: ApprovalApi;
@@ -132,6 +151,10 @@ export function CourseSheetPanel({
   /** El siguiente curso con precios pendientes, si hay */
   next: CourseStatus | null;
   onNext: () => void;
+  /** Abre la confirmación de eliminar. Sin ella no se ofrece en el menú del curso */
+  onDelete?: (() => void) | undefined;
+  /** La confirmación de eliminar, debajo del encabezado */
+  deleting?: ReactNode;
 }) {
   // Solo lo tecleado. Lo demás sale de la hoja, así una lectura nueva no borra ni pisa un cambio a medias
   const [typed, setTyped] = useState<Edits>({});
@@ -145,6 +168,28 @@ export function CourseSheetPanel({
   const [saved, setSaved] = useState<number | null>(null);
   const { note, setNote } = useActionNote();
   const box = useRef<HTMLDivElement>(null);
+  // En el teléfono las unidades empiezan cerradas, porque un curso entero no cabe en la pantalla, menos las que piden algo
+  const wide = useMediaQuery(TABLE_QUERY);
+  const unitKeys = sheet.rows.filter((row) => row.kind === 'block').map((row) => row.key);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    if (wide) return NOTHING;
+    const asking = new Set(sheet.rows.filter(needsAttention).map((row) => row.blockKey));
+    return new Set(unitKeys.filter((key) => !asking.has(key)));
+  });
+  // Los renglones de un borrador recuperado. Sus unidades se abren para que se vea lo que se va a guardar
+  const [recovered, setRecovered] = useState<readonly string[]>([]);
+  if (recovered.length > 0) {
+    const units = new Set(
+      sheet.rows.filter((row) => recovered.includes(row.key)).map((row) => row.blockKey),
+    );
+    setRecovered([]);
+    setFolded(new Set([...folded].filter((key) => !units.has(key))));
+  }
+  // Lo que se busca puede estar en una unidad cerrada. Se abre antes de llevar el foco a su casilla
+  const wanted = focusKey ? sheet.rows.find((row) => row.key === focusKey)?.blockKey : null;
+  if (wanted && folded.has(wanted)) {
+    setFolded(new Set([...folded].filter((key) => key !== wanted)));
+  }
 
   const original = useMemo(() => initialEdits(sheet), [sheet]);
   const prices = useMemo(() => ({ ...original, ...typed }), [original, typed]);
@@ -185,6 +230,7 @@ export function CourseSheetPanel({
       setTyped((before) => ({ ...amounts, ...before }));
       setTypedMonths((before) => ({ ...spans, ...before }));
       setDraftAt(draft.savedAt);
+      setRecovered(draft.rows.map((row) => row.key));
     });
     return () => {
       stopped = true;
@@ -351,17 +397,7 @@ export function CourseSheetPanel({
   const approve = async (row: PriceRow) => {
     const reply = await run(() => approval.approve(row.kind, row.targetId));
     if (!reply) return;
-    const missing = reply.missingPrice.map((lesson) => lesson.title);
-    const done = reply.approved > 0 || missing.length === 0;
-    setNote({
-      kind: missing.length > 0 ? 'error' : 'ok',
-      text: [
-        done ? copy.approved(rowName(row), reply.approved) : null,
-        missing.length > 0 ? copy.approveMissing(missing) : null,
-      ]
-        .filter(Boolean)
-        .join(' '),
-    });
+    setNote(approvalNote(rowName(row), reply));
     onCatalogChanged();
   };
 
@@ -423,23 +459,43 @@ export function CourseSheetPanel({
     onSaved();
   };
 
+  // A quién se le crea su perfil desde el menú. Es quien ya da el curso
+  const ownerId = subject?.instructorId ?? null;
+  const person =
+    instructors.status === 'ready'
+      ? instructors.value.find((item) => item.userId === ownerId)
+      : undefined;
+  const owner =
+    ownerId === null
+      ? null
+      : {
+          userId: ownerId,
+          email: person?.email ?? null,
+          alias: person?.alias ?? subject?.instructorAlias ?? null,
+        };
+
   return (
-    <div className="min-w-0 lg:border-l lg:border-line lg:pl-5" ref={box}>
-      <section aria-labelledby="curso-abierto" className="flex min-w-0 flex-col gap-5">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <CardTitle
-              id="curso-abierto"
-              className="text-2xl font-extrabold tracking-tight text-heading"
-            >
-              {sheet.title}
-            </CardTitle>
-            <p className="text-sm text-fg-muted">{copy.counts(sheet.units, sheet.lessons)}</p>
+    <div className="min-w-0 xl:border-l xl:border-line xl:pl-4" ref={box}>
+      <section aria-labelledby="curso-abierto" className="flex min-w-0 flex-col gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <SubjectTile {...courseIcon(sheet.title)} />
+            <div className="flex min-w-0 flex-col">
+              <CardTitle
+                id="curso-abierto"
+                className="m-0 text-xl font-extrabold tracking-tight text-heading"
+              >
+                {sheet.title}
+              </CardTitle>
+              <p className="m-0 text-sm text-fg-muted">{copy.counts(sheet.units, sheet.lessons)}</p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {pending && subjectRow ? (
               <Button
-                className="bg-success text-surface hover:bg-success"
+                variant="tint"
+                size="sm"
+                className="max-sm:min-h-touch"
                 disabled={busy}
                 onClick={() => void approve(subjectRow)}
               >
@@ -449,7 +505,6 @@ export function CourseSheetPanel({
             {/* Un borrador y lo que espera su primera aprobación no se esconden, todavía nadie los ve */}
             {subjectRow?.status === 'published' || subjectRow?.status === 'hidden' ? (
               <CourseVisibility
-                course={sheet.title}
                 visible={subjectRow.status === 'published'}
                 busy={busy}
                 onChange={(visible) => {
@@ -462,11 +517,47 @@ export function CourseSheetPanel({
                 }}
               />
             ) : null}
+            {onDelete || owner ? (
+              <Menu
+                trigger={
+                  <MoreButton
+                    label={copy.courseMenu(sheet.title)}
+                    busy={busy}
+                    className="sm:size-9"
+                  />
+                }
+              >
+                {owner ? (
+                  <MenuItem asChild>
+                    <Link
+                      to={panelsNav.paths.adminPeople}
+                      state={targetState({ person: owner, instructorFile: true })}
+                    >
+                      <UserRound aria-hidden />
+                      {owners.createProfile}
+                    </Link>
+                  </MenuItem>
+                ) : null}
+                {onDelete ? (
+                  <MenuItem
+                    danger
+                    onSelect={() => {
+                      touch();
+                      afterMenu(onDelete);
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                    {courseDeletionText.admin.button}
+                  </MenuItem>
+                ) : null}
+              </Menu>
+            ) : null}
           </div>
         </header>
+        {deleting}
 
         {subjectRow?.status === 'hidden' ? (
-          <p className="rounded-lg bg-muted px-4 py-3 text-sm">{copy.visibility.hiddenHint}</p>
+          <p className="m-0 rounded-md bg-muted px-3 py-2 text-sm">{copy.visibility.hiddenHint}</p>
         ) : null}
         {ask?.kind === 'hide' ? (
           <ConfirmPanel
@@ -480,11 +571,12 @@ export function CourseSheetPanel({
           />
         ) : null}
 
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] xl:gap-0">
+        {/* Una sola línea desde la tableta. Guardar sale al lado de su casilla cuando se cambia */}
+        <div className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
           {subject ? (
             instructors.status === 'ready' ? (
               <SubjectOwner
-                className="sm:col-span-2 xl:col-span-1 xl:pr-6"
+                className="sm:col-span-2 md:col-span-1"
                 api={api}
                 subject={subject}
                 instructors={instructors.value}
@@ -492,8 +584,8 @@ export function CourseSheetPanel({
               />
             ) : (
               // Sin la lista no se puede cambiar, pero se dice quién lo da hoy
-              <div className="flex flex-col gap-2 sm:col-span-2 xl:col-span-1 xl:pr-6">
-                <p className="text-xl font-semibold tracking-tight">{owners.ownerLabel}</p>
+              <div className="flex flex-col gap-2 sm:col-span-2 md:col-span-1">
+                <p className="m-0 text-sm font-semibold">{owners.ownerLabel}</p>
                 <p className="text-sm">
                   {subject.instructorId === null
                     ? owners.noOwner
@@ -506,7 +598,6 @@ export function CourseSheetPanel({
             )
           ) : null}
           <QuickSetting
-            className="xl:border-l xl:border-line xl:px-6"
             title={copy.quick.priceTitle}
             label={copy.quick.priceLabel(sheet.title)}
             unit={copy.currency}
@@ -514,14 +605,13 @@ export function CourseSheetPanel({
             placeholder={commonPrice === 'mixed' ? copy.quick.mixed : copy.noPrice}
             inputMode="decimal"
             parse={parseMoneyInput}
+            atRest={restingMoney}
             invalid={copy.invalid}
             busy={busy || pricedLessons(sheet) === 0}
             saveLabel={copy.quick.savePrice(sheet.title)}
-            editLabel={copy.quick.editPrice(sheet.title)}
             onSave={applyPrice}
           />
           <QuickSetting
-            className="xl:border-l xl:border-line xl:pl-6"
             title={copy.quick.monthsTitle}
             label={copy.quick.monthsLabel(sheet.title)}
             unit={copy.quick.monthsUnit}
@@ -532,7 +622,6 @@ export function CourseSheetPanel({
             invalid={copy.monthsInvalid}
             busy={busy}
             saveLabel={copy.quick.saveMonths(sheet.title)}
-            editLabel={copy.quick.editMonths(sheet.title)}
             onSave={applyMonths}
           />
         </div>
@@ -580,9 +669,28 @@ export function CourseSheetPanel({
         ) : null}
 
         <div className="flex flex-col gap-2">
-          {pending ? <p className="text-sm text-fg-muted">{copy.pendingHint}</p> : null}
+          {pending || unitKeys.length > 1 ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              {pending ? (
+                <p className="m-0 min-w-0 flex-1 basis-60 text-sm text-fg-muted">
+                  {copy.pendingHint}
+                </p>
+              ) : null}
+              {unitKeys.length > 1 ? (
+                <button
+                  type="button"
+                  className="ml-auto min-h-touch cursor-pointer text-sm font-semibold text-primary-ink underline-offset-4 hover:underline sm:min-h-6"
+                  onClick={() => {
+                    setFolded(new Set(folded.size === 0 ? unitKeys : []));
+                  }}
+                >
+                  {folded.size === 0 ? copy.units.closeAll : copy.units.openAll}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {outOfSight > 0 ? (
-            <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-4 py-3 text-sm">
+            <p className="m-0 flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm">
               <EyeOff aria-hidden className="mt-px size-5 shrink-0 text-warning" />
               <span>
                 <strong className="font-bold">{copy.status.hiddenLessons(outOfSight)}.</strong>{' '}
@@ -590,35 +698,90 @@ export function CourseSheetPanel({
               </span>
             </p>
           ) : null}
-          <PriceTable
-            sheet={sheet}
-            prices={prices}
-            months={months}
-            changed={changed}
-            invalid={showInvalid ? review.invalid : NOTHING}
-            busy={busy}
-            onPrice={(key, value) => {
-              setTyped((before) => ({ ...before, [key]: value }));
-              touch();
-            }}
-            onMonths={(key, value) => {
-              setTypedMonths((before) => ({ ...before, [key]: value }));
-              touch();
-            }}
-            onSample={(row, on) => {
-              if (row.kind === 'subject') {
-                touch();
-                setAsk({ kind: 'sample', row, on });
-              } else void setSample(row, on);
-            }}
-            onApprove={(row) => void approve(row)}
-            onShow={(row) => void showInStore(row)}
-            onStopSelling={(row) => {
-              touch();
-              setAsk({ kind: 'unsell', row });
-            }}
-            onVisible={(row, visible) => void setRowVisible(row, visible)}
-          />
+          {/* La tabla se recorre por dentro. Con cambios, la barra de guardar se pega al borde de la ventana mientras la tabla
+              siga a la vista, porque en una laptop su final queda más abajo. No lleva caja, porque ya va dentro de la tarjeta, y en
+              el teléfono llega hasta sus orillas */}
+          <div className="min-w-0 overflow-x-clip max-sm:-mx-4">
+            <div className="relative overflow-x-auto sm:max-h-[min(70vh,42rem)] sm:overflow-y-auto">
+              <PriceTable
+                sheet={sheet}
+                prices={prices}
+                months={months}
+                changed={changed}
+                invalid={showInvalid ? review.invalid : NOTHING}
+                folded={folded}
+                busy={busy}
+                onFold={(key) => {
+                  const open = new Set(folded);
+                  if (!open.delete(key)) open.add(key);
+                  setFolded(open);
+                }}
+                onPrice={(key, value) => {
+                  setTyped((before) => ({ ...before, [key]: value }));
+                  touch();
+                }}
+                onMonths={(key, value) => {
+                  setTypedMonths((before) => ({ ...before, [key]: value }));
+                  touch();
+                }}
+                onSample={(row, on) => {
+                  if (row.kind === 'subject') {
+                    touch();
+                    setAsk({ kind: 'sample', row, on });
+                  } else void setSample(row, on);
+                }}
+                onApprove={(row) => void approve(row)}
+                onShow={(row) => void showInStore(row)}
+                onStopSelling={(row) => {
+                  touch();
+                  setAsk({ kind: 'unsell', row });
+                }}
+                onVisible={(row, visible) => void setRowVisible(row, visible)}
+              />
+            </div>
+            <div
+              className={cn(
+                'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-2 sm:px-0',
+                count > 0 && 'sticky bottom-0 z-10',
+              )}
+            >
+              <p className="m-0 min-w-0 flex-1 basis-40 text-sm text-fg-muted">
+                {progress
+                  ? copy.saving(progress.done, progress.total)
+                  : draftAt !== null
+                    ? copy.draft.since(showDate(draftAt))
+                    : null}
+              </p>
+              {!nothing || draftAt !== null ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="max-sm:min-h-touch"
+                  disabled={busy}
+                  onClick={undo}
+                >
+                  {draftAt !== null ? copy.draft.discard : copy.undo}
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                size="sm"
+                className="max-sm:min-h-touch"
+                disabled={busy || nothing}
+                onClick={() => void saveDraft()}
+              >
+                {copy.draft.save}
+              </Button>
+              <Button
+                size="sm"
+                className="max-sm:min-h-touch"
+                disabled={busy || nothing}
+                onClick={askSave}
+              >
+                {count === 0 ? copy.nothing : copy.save(count)}
+              </Button>
+            </div>
+          </div>
           {showInvalid && review.invalid.size > 0 ? (
             <p role="alert" className="text-sm text-danger">
               {copy.fixInvalid}
@@ -626,57 +789,29 @@ export function CourseSheetPanel({
           ) : null}
         </div>
 
-        {/* Con cambios por guardar la barra se queda a la vista al bajar por un curso largo */}
-        <div
-          className={cn(
-            'flex flex-col gap-3 bg-surface',
-            count > 0 && 'sticky bottom-0 z-10 border-t border-line pt-3 pb-3',
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <p className="min-w-0 flex-1 basis-40 text-sm text-fg-muted">
-              {progress
-                ? copy.saving(progress.done, progress.total)
-                : draftAt !== null
-                  ? copy.draft.since(showDate(draftAt))
-                  : null}
-            </p>
-            {!nothing || draftAt !== null ? (
-              <Button variant="ghost" disabled={busy} onClick={undo}>
-                {draftAt !== null ? copy.draft.discard : copy.undo}
-              </Button>
-            ) : null}
-            <Button disabled={busy || nothing} onClick={askSave}>
-              {count === 0 ? copy.nothing : copy.save(count)}
-            </Button>
-            <Button variant="secondary" disabled={busy || nothing} onClick={() => void saveDraft()}>
-              {copy.draft.save}
-            </Button>
-          </div>
-          <div role="status" className={saved === null ? 'sr-only' : 'flex flex-col gap-2'}>
-            {saved !== null ? (
-              <>
-                <p className="rounded-lg bg-success-soft p-3 text-sm text-success">
-                  {copy.saved(saved)}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <a
-                    href={shellNavText.paths.catalog}
-                    target="_blank"
-                    rel="noopener"
-                    className="text-sm font-semibold text-primary-ink underline underline-offset-4"
-                  >
-                    {copy.viewStore}
-                  </a>
-                  {next ? (
-                    <Button variant="secondary" size="sm" onClick={onNext}>
-                      {copy.nextCourse(next.title)}
-                    </Button>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
-          </div>
+        <div role="status" className={saved === null ? 'sr-only' : 'flex flex-col gap-2'}>
+          {saved !== null ? (
+            <>
+              <p className="rounded-lg bg-success-soft p-3 text-sm text-success">
+                {copy.saved(saved)}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                  href={shellNavText.paths.catalog}
+                  target="_blank"
+                  rel="noopener"
+                  className="text-sm font-semibold text-primary-ink underline underline-offset-4"
+                >
+                  {copy.viewStore}
+                </a>
+                {next ? (
+                  <Button variant="secondary" size="sm" onClick={onNext}>
+                    {copy.nextCourse(next.title)}
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </div>
 
         {ask?.kind === 'table' && count > 0 ? (

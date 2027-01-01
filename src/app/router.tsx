@@ -6,6 +6,7 @@ import { AppShell } from './layout/AppShell';
 import { InitialLoadingScreen, NotFoundScreen, RouteErrorScreen } from './layout/RouteFallbacks';
 import { NOT_FOUND_ROUTE_ID } from './layout/notFoundRoute';
 import { isEnarmBuild } from '@/config/audience';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { laneRoutes } from './routes';
 import { adminSectionRoutes } from './routes/panels';
 import { isScreenAvailable } from './screenAudience';
@@ -21,7 +22,12 @@ const BUILT_SCREENS: Partial<Record<ScreenKey, () => Promise<ComponentType>>> = 
   onboarding: () =>
     import('@/features/onboarding/OnboardingScreen').then((module) => module.OnboardingScreen),
   home: () => import('@/features/home/HomeScreen').then((module) => module.HomeScreen),
-  review: () => import('@/features/review/ReviewScreen').then((module) => module.ReviewScreen),
+  // Con la bandera studyHub, Repasar y Mazos van en una sola pantalla. Se elige aquí y no al pintar, para que baje un solo
+  // archivo y la pantalla cambie ya lista. Si la bandera llega del servidor con la app abierta, vale desde la siguiente carga
+  review: () =>
+    isFeatureEnabled('studyHub')
+      ? import('@/features/review/hub/StudyHubScreen').then((module) => module.StudyHubScreen)
+      : import('@/features/review/ReviewScreen').then((module) => module.ReviewScreen),
   question: () =>
     import('@/features/simulator/QuestionScreen').then((module) => module.QuestionScreen),
   feedback: () =>

@@ -1,4 +1,4 @@
-// El historial de precios de un producto, debajo de su renglón en la bitácora. Solo se lee. Los precios salen de la base,
+// El historial de precios de un producto, en el cajón que abre su renglón de la bitácora. Solo se lee. Los precios salen de la base,
 // ninguno vive en el código
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -23,11 +23,7 @@ export function PriceHistory({
 }) {
   const history = useCourseAdminLoad(() => load(productId), productId);
   return (
-    <section
-      aria-label={copy.title(label)}
-      className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3"
-    >
-      <h4 className="m-0 text-sm font-bold">{copy.title(label)}</h4>
+    <section aria-label={copy.title(label)} className="flex flex-col gap-2">
       {history.state.status === 'loading' ? <LoadingState /> : null}
       {history.state.status === 'failed' ? (
         <FailureNotice failure={history.state.failure} onRetry={history.reload} />
@@ -37,6 +33,7 @@ export function PriceHistory({
       ) : null}
       {history.state.status === 'ready' && history.state.value.length > 0 ? (
         <ResultTable
+          flat
           caption={copy.title(label)}
           rows={history.state.value}
           rowKey={(price) => price.id}

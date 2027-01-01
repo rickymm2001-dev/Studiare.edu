@@ -1,5 +1,6 @@
 // Campos de formulario accesibles con etiqueta visible, ayuda y error asociados (4.8). De 48 px con
 // radio de 12 px y borde de 1.5 px, como los de la bienvenida del diseño (D-150).
+import { Check, ChevronDown } from 'lucide-react';
 import { Fragment, useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
@@ -41,7 +42,7 @@ export function FieldShellView({
   const describedBy = [hintId, errorId, also].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <label htmlFor={id} className={labelHidden ? 'sr-only' : 'font-semibold text-fg'}>
+      <label htmlFor={id} className={labelHidden ? 'sr-only' : 'text-base font-semibold text-fg'}>
         {label}
       </label>
       {children(describedBy)}
@@ -67,8 +68,79 @@ export function TextField({
   className,
   labelHidden = false,
   describedBy,
+  icon,
+  iconButton,
   ...props
-}: FieldShell & Omit<ComponentProps<'input'>, 'className'>) {
+}: FieldShell &
+  Omit<ComponentProps<'input'>, 'className'> & {
+    /** Adorno dentro del campo, a la izquierda, como la lupa de un buscador */
+    icon?: ReactNode;
+    /** Un botón en el lugar del adorno, como la lupa que manda la búsqueda */
+    iconButton?: ReactNode;
+  }) {
+  const id = useId();
+  return (
+    <FieldShellView
+      id={id}
+      label={label}
+      hint={hint}
+      hintClassName={hintClassName}
+      error={error}
+      className={className}
+      labelHidden={labelHidden}
+      describedBy={describedBy}
+    >
+      {(describedBy) => {
+        const input = (
+          <input
+            id={id}
+            className={cn(fieldControl, icon && 'pl-10', iconButton && 'pl-11')}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          />
+        );
+        if (iconButton) {
+          return (
+            <div className="relative">
+              <span className="absolute top-1/2 left-1 flex -translate-y-1/2">{iconButton}</span>
+              {input}
+            </div>
+          );
+        }
+        return icon ? (
+          <div className="relative">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-fg-muted [&_svg]:size-4"
+            >
+              {icon}
+            </span>
+            {input}
+          </div>
+        ) : (
+          input
+        );
+      }}
+    </FieldShellView>
+  );
+}
+
+export function TextAreaField({
+  label,
+  hint,
+  hintClassName,
+  error,
+  className,
+  labelHidden = false,
+  describedBy,
+  compact = false,
+  ...props
+}: FieldShell &
+  Omit<ComponentProps<'textarea'>, 'className'> & {
+    /** Empieza de un renglón y crece al escribir, para una nota junto a sus botones */
+    compact?: boolean;
+  }) {
   const id = useId();
   return (
     <FieldShellView
@@ -82,42 +154,14 @@ export function TextField({
       describedBy={describedBy}
     >
       {(describedBy) => (
-        <input
-          id={id}
-          className={fieldControl}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...props}
-        />
-      )}
-    </FieldShellView>
-  );
-}
-
-export function TextAreaField({
-  label,
-  hint,
-  hintClassName,
-  error,
-  className,
-  describedBy,
-  ...props
-}: FieldShell & Omit<ComponentProps<'textarea'>, 'className'>) {
-  const id = useId();
-  return (
-    <FieldShellView
-      id={id}
-      label={label}
-      hint={hint}
-      hintClassName={hintClassName}
-      error={error}
-      className={className}
-      describedBy={describedBy}
-    >
-      {(describedBy) => (
         <textarea
           id={id}
-          className={cn(fieldControl, 'min-h-24 py-2 leading-relaxed')}
+          className={cn(
+            fieldControl,
+            compact
+              ? 'field-sizing-content max-h-48 resize-none py-2.5'
+              : 'min-h-24 py-2 leading-relaxed',
+          )}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           {...props}
@@ -178,25 +222,50 @@ export function SelectField({
       {...(labelHidden === undefined ? {} : { labelHidden })}
     >
       {(describedBy) => (
-        <select
-          id={id}
-          className={fieldControl}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...props}
-        >
-          {groupOptions(options).map((block, index) =>
-            block.group === undefined ? (
-              <Fragment key={`sueltas-${String(index)}`}>{block.options.map(optionOf)}</Fragment>
-            ) : (
-              <optgroup key={`grupo-${String(index)}`} label={block.group}>
-                {block.options.map(optionOf)}
-              </optgroup>
-            ),
-          )}
-        </select>
+        // La flecha propia, con el mismo margen que el texto. La del navegador queda pegada al borde
+        <div className="relative">
+          <select
+            id={id}
+            className={cn(fieldControl, 'appearance-none pr-10')}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          >
+            {groupOptions(options).map((block, index) =>
+              block.group === undefined ? (
+                <Fragment key={`sueltas-${String(index)}`}>{block.options.map(optionOf)}</Fragment>
+              ) : (
+                <optgroup key={`grupo-${String(index)}`} label={block.group}>
+                  {block.options.map(optionOf)}
+                </optgroup>
+              ),
+            )}
+          </select>
+          <ChevronDown
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-fg-muted"
+          />
+        </div>
       )}
     </FieldShellView>
+  );
+}
+
+/** La casilla sola. Sin marcar lleva el fondo y el borde del tema, que en oscuro el navegador la pinta blanca */
+export function CheckboxInput({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
+  return (
+    <span className={cn('relative grid size-5 shrink-0 place-items-center', className)}>
+      <input
+        type="checkbox"
+        className="peer col-start-1 row-start-1 m-0 size-5 appearance-none rounded border-[1.5px] border-line-strong bg-surface checked:border-indicator checked:bg-indicator disabled:opacity-50 forced-colors:appearance-auto"
+        {...props}
+      />
+      <Check
+        aria-hidden
+        strokeWidth={3}
+        className="pointer-events-none col-start-1 row-start-1 size-3.5 text-surface opacity-0 peer-checked:opacity-100 forced-colors:hidden"
+      />
+    </span>
   );
 }
 
@@ -211,15 +280,14 @@ export function CheckboxField({
   const hintId = hint ? `${id}-ayuda` : undefined;
   return (
     <div className={cn('flex items-start gap-3', className)}>
-      <input
+      <CheckboxInput
         id={id}
-        type="checkbox"
-        className="mt-1 size-5 shrink-0 accent-[var(--color-indicator)]"
+        className="mt-1"
         aria-describedby={[hintId, describedBy].filter(Boolean).join(' ') || undefined}
         {...props}
       />
       <div className="flex flex-col">
-        <label htmlFor={id} className="font-semibold text-fg">
+        <label htmlFor={id} className="text-base font-semibold text-fg">
           {label}
         </label>
         {hint ? (

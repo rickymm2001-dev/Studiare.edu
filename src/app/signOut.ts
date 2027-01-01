@@ -11,14 +11,16 @@ import { usePreferences } from './preferences';
 
 export type SignOutPhase = 'idle' | 'working' | 'pending' | 'failed';
 
-/** Dialog es el aviso, que llega junto con el trabajo de signOutStart.ts */
-export const useSignOutPhase = create<{ phase: SignOutPhase; Dialog: ComponentType | null }>()(
-  () => ({ phase: 'idle', Dialog: null }),
-);
+/** Dialog es el aviso, que llega junto con el trabajo de signOutStart.ts, y left dice que falta llevarlo a la portada */
+export const useSignOutPhase = create<{
+  phase: SignOutPhase;
+  Dialog: ComponentType | null;
+  left: boolean;
+}>()(() => ({ phase: 'idle', Dialog: null, left: false }));
 
 /** Cierra la sesión sin borrar nada del navegador */
 export function leaveKeepingData(): void {
-  useSignOutPhase.setState({ phase: 'idle' });
+  useSignOutPhase.setState({ phase: 'idle', left: true });
   usePreferences.getState().signOut();
 }
 

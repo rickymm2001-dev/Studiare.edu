@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // La petición de un botón de Mazos a Repasar (V4-B3). Viaja en el estado de la ruta, vive mientras Repasar
 // está abierto y no pisa la selección que el alumno tenía guardada.
-import { cleanup, render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, cleanup, render } from '@testing-library/react';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   activeReviewPreset,
@@ -11,6 +12,8 @@ import {
   reviewPresetState,
   setReviewPreset,
   useReviewPresetFromRoute,
+  useStartRequest,
+  type ReviewPreset,
 } from './reviewPreset';
 import { loadSelection, saveSelection, type ReviewSelection } from './selection';
 
@@ -52,6 +55,18 @@ describe('presetFromRouteState', () => {
     expect(presetFromRouteState(reviewPresetState(preset))).toEqual(preset);
   });
 
+  it('empezar ya puede ir sin mazo, que es con todos, y abrir Repasar con una elección no', () => {
+    const all = { mode: 'today' as const, unitId: null, start: true as const };
+    expect(presetFromRouteState(reviewPresetState(all))).toEqual(all);
+    const one = { mode: 'today' as const, unitId: 'deck-a', start: true as const };
+    expect(presetFromRouteState(reviewPresetState(one))).toEqual(one);
+    expect(presetFromRouteState({ reviewPreset: { mode: 'today', unitId: null } })).toBeNull();
+    // Solo true cuenta
+    expect(
+      presetFromRouteState({ reviewPreset: { mode: 'today', unitId: 'a', start: 'si' } }),
+    ).toEqual({ mode: 'today', unitId: 'a' });
+  });
+
   it('ignora lo que no es una petición válida', () => {
     for (const state of [
       null,
@@ -81,6 +96,37 @@ describe('useReviewPresetFromRoute', () => {
   it('abrir Repasar sin petición, como desde el menú, no deja ninguna', () => {
     renderAt(undefined);
     expect(activeReviewPreset()).toBeNull();
+  });
+});
+
+describe('useStartRequest', () => {
+  it('pide empezar al llegar con un botón, y no al regresar con Atrás', async () => {
+    const seen: (ReviewPreset | null)[] = [];
+    function Probe() {
+      seen.push(useStartRequest());
+      return null;
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/', element: null },
+        { path: '/repasar', element: <Probe /> },
+        { path: '/otra', element: null },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(<RouterProvider router={router} />);
+    const start = { mode: 'today' as const, unitId: null, start: true as const };
+    await act(() => router.navigate('/repasar', { state: reviewPresetState(start) }));
+    expect(seen.at(-1)).toEqual(start);
+    await act(() => router.navigate('/otra'));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/repasar');
+    expect(seen.at(-1)).toBeNull();
+    // Una elección sin empezar ya tampoco arranca nada
+    await act(() =>
+      router.navigate('/repasar', { state: reviewPresetState({ mode: 'today', unitId: 'a' }) }),
+    );
+    expect(seen.at(-1)).toBeNull();
   });
 });
 

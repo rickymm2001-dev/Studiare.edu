@@ -25,3 +25,23 @@ export function labelEvery(count: number, width: number, minGap: number): number
   if (count <= 1 || width <= 0) return 1;
   return Math.max(1, Math.ceil((count * minGap) / width));
 }
+
+/**
+ * Marcas de un eje que no empieza en cero, para una línea que muestra cómo se movió un valor. Cubren del mínimo al
+ * máximo con pasos redondos. Un valor que nunca es negativo no abre marcas bajo cero
+ */
+export function spanTicks(min: number, max: number, intervals: number): number[] {
+  if (max <= min) {
+    // Una línea plana va a media altura, con una marca arriba y otra abajo
+    const step = niceStep(Math.abs(max) / 2 || 1, 1);
+    const low = min >= 0 ? Math.max(0, min - step) : min - step;
+    return [low, max + step];
+  }
+  const step = niceStep(max - min, intervals);
+  const first = Math.floor(min / step + 1e-9);
+  const last = Math.ceil(max / step - 1e-9);
+  return Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step);
+}
+
+/** Un número para una coordenada, con un decimal */
+export const coord = (value: number): string => String(Math.round(value * 10) / 10);

@@ -75,14 +75,14 @@ export function PersonDevices({
         </div>
       ) : null}
       {state.status === 'ready' && state.value.length === 0 ? (
-        <p className="px-3 py-3 text-sm text-fg-muted">{copy.none}</p>
+        <p className="px-4 pb-2 text-sm text-fg-muted">{copy.none}</p>
       ) : null}
       {state.status === 'ready' && state.value.length > 0 ? (
         <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
           {state.value.map((device) => (
             <li key={device.id} className="flex items-center justify-between gap-3 px-4 py-1">
               <span
-                className="min-w-0 break-words text-fg-muted"
+                className="min-w-0 text-base break-words text-fg-muted"
                 title={device.lastSeenAt ? copy.lastSeen(longDay(device.lastSeenAt)) : undefined}
               >
                 {labelOf(device)}

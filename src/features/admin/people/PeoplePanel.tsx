@@ -1,6 +1,8 @@
-// Personas, un panel de Administración, como en las láminas 4 y 5 de Ricardo. Una tabla con todas las cuentas, que se filtra
-// o se busca, con el rol y la comisión a la mano. Al abrir a alguien su ficha sale debajo. Las reglas de quién puede mover
+// Personas, un panel de Administración. Las cifras y una tabla con todas las cuentas, que se filtra o se busca. La lista de
+// cuentas sin contraseña y dar acceso a varios se abren en cajones, para que la tabla quede arriba. Al tocar a
+// alguien sale su vista rápida y desde ahí su ficha completa, en lugar de la tabla y sin cambiar la dirección. Las reglas de quién puede mover
 // a quién las aplica el servidor. El correo buscado viaja en el cuerpo de la consulta y nunca en la dirección
+import { LockKeyhole, UserPlus, UsersRound } from 'lucide-react';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useCloud } from '@/app/cloudState';
@@ -15,22 +17,29 @@ import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
+import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
+import { GiveAccessDrawer } from '../GiveAccess';
+import { SearchSubmit } from '../SearchSubmit';
 import { usePanelTarget } from '../panelTarget';
 import { TablePages } from '../TablePages';
 import { FIRST_SIZE } from '../pageList';
 import { failureText } from './failureText';
 import { namingOf, type Naming } from './naming';
+import { PeopleCounts } from './PeopleCounts';
 import { PeopleTable } from './PeopleTable';
 import { BatchAccess } from './BatchAccess';
 import { PendingPasswords } from './PendingPasswords';
 import { PersonCard } from './PersonCard';
+import { PersonDrawer } from './PersonDrawer';
 import { RetryNotice } from './RetryNotice';
+import { personName } from './personText';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
@@ -38,7 +47,7 @@ const text = peopleLaneText;
 /** De dónde se vino a nombrar a alguien, para regresar ahí */
 const CAME_FROM: Record<Naming, string> = {
   instructor: panelsNav.paths.adminCourses,
-  promoter: panelsNav.paths.adminCommissions,
+  promoter: panelsNav.paths.adminPromoters,
 };
 
 const FILTERS = ['all', 'student', 'instructor', 'admin', 'promoter', 'suspended'] as const;
@@ -78,6 +87,15 @@ export function PeoplePanel({
   const [openId, setOpenId] = useState<string | null>(null);
   const [kept, setKept] = useState<DirectoryRow | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // La vista rápida de un renglón, antes de abrir la ficha completa
+  const [preview, setPreview] = useState<DirectoryRow | null>(null);
+  // A quién se le da un acceso desde su vista rápida, sin pasar por la ficha
+  const [giving, setGiving] = useState<DirectoryRow | null>(null);
+  const toFile = useRef(false);
+  // Sube cuando algo cambió las cifras de arriba
+  const [version, setVersion] = useState(0);
+  // La herramienta abierta en su cajón
+  const [tool, setTool] = useState<'pending' | 'batch' | null>(null);
   // false cuando el servidor todavía no tiene las herramientas de la apertura
   const [toolsReady, setToolsReady] = useState(true);
   const table = useRef<HTMLDivElement>(null);
@@ -87,6 +105,8 @@ export function PeoplePanel({
   const [seen, setSeen] = useState<string | null>(null);
   if (seen !== key) {
     setSeen(key);
+    setPreview(null);
+    setTool(null);
     if (wanted) {
       const words = wanted.email ?? wanted.alias ?? '';
       setDraft(words);
@@ -129,14 +149,46 @@ export function PeoplePanel({
     ask({ ...query, words: draft.trim(), page: 0 });
   };
 
-  const close = () => {
-    const id = openId;
-    setOpenId(null);
-    // El foco regresa al nombre que la abrió
+  /** El foco regresa al nombre que abrió la vista rápida o la ficha */
+  const focusName = (id: string | null) => {
     requestAnimationFrame(() => {
       table.current?.querySelector<HTMLElement>(`[data-person="${id ?? ''}"]`)?.focus();
     });
   };
+
+  const close = () => {
+    const id = openId;
+    setOpenId(null);
+    focusName(id);
+  };
+
+  const openFile = (person: DirectoryRow) => {
+    setNote(null);
+    setKept(person);
+    setOpenId(person.userId);
+    setPreview(null);
+  };
+
+  const pick = (filter: DirectoryFilter) => {
+    setOpenId(null);
+    ask({ ...query, filter, page: 0 });
+  };
+
+  // Tocar una cifra muestra justo las que cuenta, así que se suelta lo que estaba buscado
+  const pickCount = (filter: DirectoryFilter) => {
+    setOpenId(null);
+    setDraft('');
+    ask({ ...EVERYONE, filter, size: query.size });
+  };
+
+  const changed = () => {
+    refresh();
+    recount();
+    setVersion((value) => value + 1);
+  };
+
+  const filtered = query.words !== '' || query.filter !== 'all';
+  const callerRole = caller?.role ?? 'student';
 
   return (
     <div className="flex flex-col gap-4">
@@ -151,110 +203,225 @@ export function PeoplePanel({
           </Link>
         </div>
       ) : null}
-      <form
-        noValidate
-        role="search"
-        onSubmit={submit}
-        className="flex flex-wrap items-end gap-3 border-b border-line pb-4"
-      >
-        <TextField
-          label={text.search.label}
-          placeholder={text.search.placeholder}
-          className="min-w-0 flex-1 basis-64"
-          type="text"
-          inputMode="email"
-          autoComplete="off"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-          }}
-        />
-        <SelectField
-          className="basis-44"
-          label={text.search.filterLabel}
-          value={query.filter}
-          options={FILTERS.map((value) => ({ value, label: text.search.filters[value] }))}
-          onChange={(event) => {
-            const filter = FILTERS.find((value) => value === event.target.value) ?? 'all';
-            setOpenId(null);
-            ask({ ...query, filter, page: 0 });
-          }}
-        />
-        <Button type="submit" variant="secondary">
-          {text.search.button}
-        </Button>
-      </form>
-
-      {/* Las herramientas de la apertura. Cerradas no estorban a la tabla, y al nombrar a alguien no salen */}
-      {naming ? null : (
-        <div className="flex flex-col gap-2">
-          <PendingPasswords api={opening} onLoaded={setToolsReady} />
-          <BatchAccess
-            api={opening}
-            courses={courses}
-            available={toolsReady}
-            onGiven={() => {
-              refresh();
-              recount();
-            }}
-          />
-        </div>
-      )}
-
       <ActionNote note={note === null ? null : { kind: 'ok', text: note }} />
-      <p aria-live="polite" className="sr-only">
-        {busy ? text.search.searching : state.status === 'ready' ? text.search.count(total) : ''}
-      </p>
-      {state.status === 'loading' ? <LoadingState label={text.search.searching} /> : null}
-      {state.status === 'failed' ? (
-        <RetryNotice
-          title={text.search.failed}
-          description={
-            // Con el servidor de antes el filtro de suspendidas no existe y la base contesta que el filtro no vale
-            query.filter === 'suspended' && state.reason === 'invalid'
-              ? text.search.suspendedUnavailable
-              : failureText(state.reason)
-          }
-          onRetry={reload}
-        />
-      ) : null}
-      {state.status === 'ready' && rows.length === 0 ? (
-        <EmptyState title={text.search.none} description="" />
-      ) : null}
-      {state.status === 'ready' && rows.length > 0 ? (
-        <div ref={table} className="flex flex-col gap-3 border-b border-line pb-5">
-          <PeopleTable
-            api={api}
-            rows={rows}
-            callerRole={caller?.role ?? 'student'}
-            callerId={caller?.authId ?? null}
-            openId={openId}
-            busy={busy}
-            onOpen={(person) => {
-              setNote(null);
-              setKept(person);
-              setOpenId(person.userId);
+
+      {/* Con una ficha abierta la lista sigue puesta, escondida, para volver a la misma página y el mismo filtro */}
+      <div hidden={open !== null} className={open === null ? 'flex flex-col gap-4' : undefined}>
+        {naming ? null : (
+          <PeopleCounts
+            directory={directory}
+            opening={opening}
+            filter={query.filter}
+            onFilter={pickCount}
+            onOpenPending={() => {
+              setTool('pending');
             }}
-            onChanged={(person, done) => {
-              setNote(done);
-              setKept((before) => (before?.userId === person.userId ? person : before));
-              refresh();
-              recount();
-            }}
+            onToolsReady={setToolsReady}
+            version={version}
           />
-          <TablePages
-            page={query.page}
-            size={query.size}
-            total={total}
-            disabled={busy}
-            onPage={(page) => {
-              ask({ ...query, page });
+        )}
+
+        <div ref={table} aria-busy={busy} className={busy ? 'opacity-60' : undefined}>
+          <PeopleTable
+            rows={rows}
+            openId={preview?.userId ?? null}
+            opensDrawer={!naming}
+            suspended={query.filter === 'suspended'}
+            onOpen={(person) => {
+              // Quien viene a nombrar a alguien va directo a la ficha, donde están el rol y la comisión
+              if (naming) openFile(person);
+              else setPreview(person);
             }}
-            onSize={(size) => {
-              ask({ ...query, size, page: 0 });
-            }}
+            toolbar={
+              <>
+                <form
+                  noValidate
+                  role="search"
+                  onSubmit={submit}
+                  className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-104"
+                >
+                  <TextField
+                    labelHidden
+                    label={text.search.label}
+                    placeholder={text.search.label}
+                    className="min-w-0 flex-1 basis-full sm:basis-56"
+                    iconButton={<SearchSubmit label={text.search.button} />}
+                    type="text"
+                    inputMode="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={draft}
+                    onChange={(event) => {
+                      setDraft(event.target.value);
+                    }}
+                  />
+                  <SelectField
+                    labelHidden
+                    className="min-w-0 flex-1 sm:flex-none sm:basis-44"
+                    label={text.search.filterLabel}
+                    value={query.filter}
+                    options={FILTERS.map((value) => ({
+                      value,
+                      label: text.search.filters[value],
+                    }))}
+                    onChange={(event) => {
+                      pick(FILTERS.find((value) => value === event.target.value) ?? 'all');
+                    }}
+                  />
+                  {filtered ? (
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        setDraft('');
+                        ask({ ...EVERYONE, size: query.size });
+                      }}
+                    >
+                      {text.search.clear}
+                    </Button>
+                  ) : null}
+                </form>
+                {/* Al nombrar a alguien no salen, para no estorbar a lo que se vino a hacer */}
+                {naming ? null : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        setTool('batch');
+                      }}
+                    >
+                      <UserPlus aria-hidden className="size-4" />
+                      {openingToolsText.batch.title}
+                    </Button>
+                    <Button asChild variant="ghost">
+                      <Link to={panelsNav.paths.adminSettings}>{text.tools.invite}</Link>
+                    </Button>
+                  </div>
+                )}
+                <p aria-live="polite" className="text-sm text-fg-muted tabular-nums">
+                  {busy
+                    ? text.search.searching
+                    : state.status === 'ready'
+                      ? text.search.count(total)
+                      : ''}
+                </p>
+              </>
+            }
+            empty={
+              state.status === 'loading' ? (
+                <LoadingState label={text.search.searching} />
+              ) : state.status === 'failed' ? (
+                <RetryNotice
+                  title={text.search.failed}
+                  description={
+                    // Con el servidor de antes el filtro de suspendidas no existe y la base contesta que no vale
+                    query.filter === 'suspended' && state.reason === 'invalid'
+                      ? text.search.suspendedUnavailable
+                      : failureText(state.reason)
+                  }
+                  onRetry={reload}
+                />
+              ) : (
+                <EmptyState title={text.search.none} description="" />
+              )
+            }
+            footer={
+              rows.length > 0 ? (
+                <TablePages
+                  page={query.page}
+                  size={query.size}
+                  total={total}
+                  disabled={busy}
+                  onPage={(page) => {
+                    ask({ ...query, page });
+                  }}
+                  onSize={(size) => {
+                    ask({ ...query, size, page: 0 });
+                  }}
+                />
+              ) : undefined
+            }
           />
         </div>
+      </div>
+
+      {tool === 'pending' ? (
+        <SideDrawer
+          open
+          onClose={() => {
+            setTool(null);
+          }}
+          title={openingToolsText.pending.title}
+          icon={LockKeyhole}
+          closeLabel={text.tools.close}
+        >
+          <div className="flex flex-col gap-3">
+            <PendingPasswords api={opening} />
+          </div>
+        </SideDrawer>
+      ) : null}
+
+      {tool === 'batch' ? (
+        <SideDrawer
+          open
+          onClose={() => {
+            setTool(null);
+          }}
+          title={openingToolsText.batch.title}
+          hint={openingToolsText.batch.summary}
+          icon={UsersRound}
+          closeLabel={text.tools.close}
+        >
+          <div className="flex flex-col gap-3">
+            <BatchAccess api={opening} courses={courses} available={toolsReady} onGiven={changed} />
+          </div>
+        </SideDrawer>
+      ) : null}
+
+      {preview ? (
+        <PersonDrawer
+          key={preview.userId}
+          person={preview}
+          opening={opening}
+          callerRole={callerRole}
+          onGive={() => {
+            toFile.current = true;
+            setNote(null);
+            setGiving(preview);
+            setPreview(null);
+          }}
+          onOpenFile={() => {
+            toFile.current = true;
+            openFile(preview);
+          }}
+          onClose={() => {
+            setPreview(null);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            // Hacia la ficha, el foco ya lo tomó su título
+            if (toFile.current) toFile.current = false;
+            else focusName(preview.userId);
+          }}
+        />
+      ) : null}
+
+      {giving ? (
+        <GiveAccessDrawer
+          api={courses}
+          student={{ userId: giving.userId, alias: personName(giving) }}
+          onClose={() => {
+            setGiving(null);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusName(giving.userId);
+          }}
+          onGiven={(done) => {
+            setNote(done.text);
+            changed();
+          }}
+        />
       ) : null}
 
       {open ? (
@@ -267,20 +434,20 @@ export function PeoplePanel({
           courses={courses}
           opening={opening}
           person={open}
-          callerRole={caller?.role ?? 'student'}
+          callerRole={callerRole}
           isSelf={open.userId === (caller?.authId ?? null)}
           fileFirst={target?.instructorFile === true && open.userId === wanted?.userId}
-          onChanged={() => {
-            refresh();
-            recount();
+          onChanged={changed}
+          onPersonChanged={(person, done) => {
+            setNote(done);
+            setKept(person);
           }}
           onDeleted={(done) => {
             // La ficha se cierra, porque esa persona ya no existe, y la tabla se lee otra vez sin ella
             setOpenId(null);
             setKept(null);
             setNote(done);
-            refresh();
-            recount();
+            changed();
           }}
           onClose={close}
         />

@@ -2,8 +2,11 @@
 // completa, una unidad es un bloque y una clase es una clase. Arma las tarjetas por materia con sus conteos y sus
 // precios, en el orden del catálogo. Ningún precio se escribe aquí, todos salen
 // del catálogo con el mismo cálculo de la portada (subjectPrices)
+import { coveringAccess } from '@/data/catalog/coverage';
+import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { StoreCatalog, StoreSubject } from '@/data/catalog/storeCatalog';
 import { subjectPrices } from '@/features/landing/landingData';
+import { catalogPath } from '@/features/store/paths';
 
 export type CoursePrices = ReturnType<typeof subjectPrices>;
 
@@ -69,4 +72,34 @@ export function listCatalogCourses(
         prices,
       };
     });
+}
+
+/** La dirección de un curso próximo dentro de la tienda. Su página propia, /proximamente/:slug, sigue viva */
+export const UPCOMING_PARAM = 'proximo';
+export const upcomingPath = (slug: string): string =>
+  `${catalogPath}?${UPCOMING_PARAM}=${encodeURIComponent(slug)}`;
+
+/** Lo que el alumno ya tiene de un curso. El curso completo o cuántas de sus unidades */
+export interface CourseHolding {
+  course: boolean;
+  units: number;
+}
+
+export function courseHoldings(
+  courses: readonly CatalogCourse[],
+  access: readonly AccessEntry[],
+  now: Date,
+): Map<string, CourseHolding> {
+  return new Map(
+    courses.map(({ subject }) => [
+      subject.id,
+      {
+        course: coveringAccess(access, { subjectId: subject.id }, now) !== null,
+        units: subject.blocks.filter(
+          (block) =>
+            coveringAccess(access, { subjectId: subject.id, blockId: block.id }, now) !== null,
+        ).length,
+      },
+    ]),
+  );
 }

@@ -145,13 +145,8 @@ export const waitlistLaneText = {
     openEntries: (n: number, title: string) =>
       `${plural(n, 'registro', 'registros')}, ver quiénes se registraron en ${title}`,
     entriesTitle: (title: string) => `Registros de ${title}`,
-    closeEntries: 'Cerrar la lista',
-    activate: 'Activar',
-    deactivate: 'Apagar',
     edit: 'Editar',
     removeSurvey: 'Eliminar',
-    activateLabel: (title: string) => `Activar la encuesta de ${title}`,
-    deactivateLabel: (title: string) => `Apagar la encuesta de ${title}`,
     editLabel: (title: string) => `Editar la encuesta de ${title}`,
     removeSurveyLabel: (title: string) => `Eliminar la encuesta de ${title}`,
     activated: (title: string) => `La encuesta de ${title} ya se ve en la página.`,

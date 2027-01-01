@@ -1,279 +1,236 @@
-// Inicio del Panel del instructor. Sus cursos con lo que les falta, sus alumnos, lo que vendió y lo que le toca este mes,
-// sus cuestionarios, sus reseñas, los exámenes que se acercan y los accesos directos. Cada tarjeta lee por su lado, dice
-// de qué periodo es y enlaza al apartado donde se resuelve
-import { BookOpen, CalendarDays, ChartColumn, Receipt, Star, Users } from 'lucide-react';
-import { use } from 'react';
+// Resumen del Panel del instructor. Su encabezado, sus cifras, lo que tiene por atender, la actividad por semana, sus cursos,
+// donde peor les va a sus alumnos, sus reseñas y los exámenes que se acercan. Cada lectura va por su lado y una que falla se
+// queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Las columnas son independientes,
+// para que cada tarjeta mida lo que trae. Sin gráfica, las reseñas y los exámenes toman su lugar en la columna ancha
+import { Star } from 'lucide-react';
+import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { formatMxn } from '@/data/admin/courses/money';
-import { Figure, Headline, HomeCard, Muted, Rows } from '@/features/shared/panels/HomeCard';
+import { subjectLook } from '@/features/catalog/next/subjectLook';
+import { Muted } from '@/features/shared/panels/HomeCard';
 import { sectionPath } from '@/features/shared/panels/panelSections';
-import { ShortcutsCard } from '@/features/shared/panels/ShortcutsCard';
 import { coursePath } from '@/features/store/paths';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
-import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
+import { SubjectTile } from '@/ui/components/subject-tile';
 import { CalibratingNote } from '@/ui/states/states';
+import { openCourseForm } from '../courseList';
 import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
-import { type HomeCourse, type HomeQuizzes, type HomeSales } from './homeData';
+import { Figures } from './Figures';
+import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews, HomeStudents } from './homeData';
 import { InstructorHomeContext } from './homeContext';
+import { InstructorHeader } from './InstructorHeader';
+import { SummaryCard } from './SummaryCard';
+import { toAttend, type ToAttend } from './toAttend';
+import { ToAttendCard } from './ToAttendCard';
+import { useReading, type ReadingState } from './useReading';
+
+// La gráfica solo se descarga cuando hay de dónde leer la actividad
+const ActivityChart = lazy(async () => ({
+  default: (await import('./ActivityChart')).ActivityChart,
+}));
 
 const text = panelHomeText.instructor;
 const ids = panelsNav.instructorPanels;
+const studentTabs = panelsNav.instructorTabs.students;
 const to = (id: string) => sectionPath(panelsNav.paths.instructor, id);
+const studentsTab = (tab: string) => `${to(ids.students)}?${TAB_PARAM}=${tab}`;
+
+/** Cuántos cursos caben en la tarjeta. Los demás están en Mis cursos */
+const COURSES_ON_CARD = 6;
 
 export function InstructorHomeSection() {
-  const { lines, sections, readers } = use(InstructorHomeContext);
+  const readers = use(InstructorHomeContext);
   const visit = useCardNesting()?.visit ?? 0;
+  const withProfile = isFeatureEnabled('instructorProfiles');
+  const withDates = isFeatureEnabled('studentDates');
+  const withReviews = isFeatureEnabled('courseReviews');
+  const courses = useReading(readers.courses, visit);
+  const students = useReading(readers.students, visit);
+  const sales = useReading(readers.sales, visit);
+  const quizzes = useReading(readers.quizzes, visit);
+  const profile = useReading(withProfile ? readers.profile : undefined, visit);
+  const reviews = useReading(withReviews ? readers.reviews : undefined, visit);
+  const dates = useReading(withDates ? readers.dates : undefined, visit);
+  const activity = useReading(readers.activity, visit);
+
+  // Mientras carga por primera vez no sale, para no aparecer y luego irse si falta la función. Al reintentar se queda
+  const [hasChart, setHasChart] = useState(false);
+  const charted =
+    activity.state.status === 'loading' ? hasChart : activity.state.status !== 'missing';
+  if (charted !== hasChart) setHasChart(charted);
+
+  // Espera también al perfil, para que la lista no crezca después de leerla. Si el perfil falla, salen los cursos
+  const attend: ReadingState<ToAttend> =
+    courses.state.status !== 'ready'
+      ? courses.state
+      : profile.state.status === 'loading'
+        ? { status: 'loading' }
+        : {
+            status: 'ready',
+            value: toAttend(
+              courses.state.value,
+              profile.state.status === 'ready' ? profile.state.value : null,
+            ),
+          };
+
+  const reviewsCard = withReviews ? (
+    <SummaryCard title={text.reviews.title} reading={reviews}>
+      {(value) => <Reviews reviews={value} />}
+    </SummaryCard>
+  ) : null;
+  const datesCard = withDates ? (
+    <SummaryCard
+      title={text.dates.title}
+      note={text.dates.period}
+      link={{
+        to: studentsTab(studentTabs.dates),
+        label: text.dates.link,
+        fullLabel: text.dates.linkLabel,
+      }}
+      reading={dates}
+    >
+      {(value) => <Dates dates={value} />}
+    </SummaryCard>
+  ) : null;
+
   return (
     <>
-      <HomeCard
-        title={text.courses.title}
-        period={text.courses.period}
-        icon={BookOpen}
-        link={{ to: to(ids.courses), label: text.courses.link }}
-        load={readers.courses}
-        version={visit}
-      >
-        {({ courses, pricesUnread }) =>
-          courses.length === 0 ? (
-            <>
-              <Muted>{text.courses.empty}</Muted>
-              <Button asChild className="self-start">
-                <Link to={to(ids.courses)}>{text.courses.create}</Link>
-              </Button>
-            </>
-          ) : (
-            <>
-              <ul
-                aria-label={text.courses.title}
-                className="m-0 flex list-none flex-col divide-y divide-line p-0"
+      <InstructorHeader
+        state={profile.state}
+        courses={courses.state.status === 'ready' ? courses.state.value.courses.length : null}
+      />
+      <Figures students={students} sales={sales} />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
+        <ToAttendCard
+          reading={{ state: attend, retry: courses.retry }}
+          pricesUnread={courses.state.status === 'ready' && courses.state.value.pricesUnread}
+          onRetryProfile={profile.state.status === 'failed' ? profile.retry : undefined}
+          className="xl:col-start-2 xl:row-start-1"
+        />
+        <div className="flex min-w-0 flex-col gap-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {hasChart ? (
+            <Suspense fallback={null}>
+              <ActivityChart reading={activity} />
+            </Suspense>
+          ) : null}
+          <div className="grid items-start gap-5 md:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-5">
+              <SummaryCard
+                title={text.courses.title}
+                link={{
+                  to: to(ids.courses),
+                  label: text.courses.link,
+                  fullLabel: text.courses.linkLabel,
+                }}
+                reading={courses}
               >
-                {courses.map((course) => (
-                  <CourseRow key={course.id} course={course} />
-                ))}
-              </ul>
-              {pricesUnread ? <Muted>{text.courses.pricesUnread}</Muted> : null}
-            </>
-          )
-        }
-      </HomeCard>
-      <div className="grid gap-5 md:grid-cols-2">
-        <HomeCard
-          title={text.students.title}
-          period={text.students.period}
-          icon={Users}
-          link={{ to: to(ids.students), label: text.students.link }}
-          load={readers.students}
-          version={visit}
-        >
-          {(students) =>
-            students.total === 0 ? (
-              <Muted>{text.students.empty}</Muted>
-            ) : (
-              <>
-                <div>
-                  <Headline>{text.students.total(students.total, students.more)}</Headline>
-                  {students.ending > 0 ? (
-                    <Muted>{text.students.ending(students.ending)}</Muted>
-                  ) : null}
-                </div>
-                <Rows
-                  label={text.students.title}
-                  rows={students.byCourse.map((course) => ({
-                    key: course.id,
-                    name: course.title,
-                    value: text.students.total(course.students, false),
-                  }))}
-                />
-              </>
-            )
-          }
-        </HomeCard>
-        <HomeCard
-          title={text.sales.title}
-          period={text.sales.period}
-          icon={Receipt}
-          link={{ to: to(ids.sales), label: text.sales.link }}
-          load={readers.sales}
-          version={visit}
-        >
-          {(sales) => <Sales sales={sales} />}
-        </HomeCard>
-        <HomeCard
-          title={text.quizzes.title}
-          period={text.quizzes.period}
-          icon={ChartColumn}
-          link={{ to: to(ids.results), label: text.quizzes.link }}
-          load={readers.quizzes}
-          version={visit}
-        >
-          {(quizzes) => <Quizzes quizzes={quizzes} />}
-        </HomeCard>
-        {isFeatureEnabled('studentDates') ? (
-          <HomeCard
-            title={text.dates.title}
-            period={text.dates.period}
-            icon={CalendarDays}
-            link={{ to: to(ids.dates), label: text.dates.link }}
-            load={readers.dates}
-            version={visit}
-          >
-            {({ groups, today }) =>
-              groups.length === 0 ? (
-                <Muted>{text.dates.empty}</Muted>
-              ) : (
-                <Rows
-                  label={text.dates.title}
-                  rows={groups.map((group) => ({
-                    key: group.key,
-                    name: studentDatesText.dayAndTitle(
-                      studentDatesText.dayLabel(group.day, today),
-                      group.title,
-                    ),
-                    value: group.other
-                      ? studentDatesText.instructor.dates(group.students)
-                      : studentDatesText.instructor.students(group.students),
-                  }))}
-                />
-              )
-            }
-          </HomeCard>
-        ) : null}
-        {isFeatureEnabled('courseReviews') ? (
-          <HomeCard
-            title={text.reviews.title}
-            period={text.reviews.period}
-            icon={Star}
-            load={readers.reviews}
-            version={visit}
-          >
-            {({ latest, partial }) => (
-              <>
-                {latest.length === 0 && !partial ? <Muted>{text.reviews.empty}</Muted> : null}
-                {latest.length > 0 ? (
-                  <ul
-                    aria-label={text.reviews.title}
-                    className="m-0 flex list-none flex-col divide-y divide-line p-0 text-sm"
-                  >
-                    {latest.map((review) => (
-                      <li key={review.key} className="flex flex-col gap-1 py-2">
-                        <span className="flex items-baseline justify-between gap-3">
-                          <Link
-                            to={coursePath(review.slug)}
-                            className="min-w-0 font-semibold text-primary-ink underline underline-offset-4"
-                          >
-                            {review.course}
-                          </Link>
-                          <span className="shrink-0 font-semibold">
-                            {text.reviews.stars(review.rating)}
-                          </span>
-                        </span>
-                        {review.body === '' ? null : (
-                          <span className="line-clamp-3 break-words">{review.body}</span>
-                        )}
-                        <span className="text-fg-muted">{review.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {partial ? <Muted>{text.reviews.partial}</Muted> : null}
-              </>
-            )}
-          </HomeCard>
+                {(value) => (
+                  <Courses
+                    courses={value.courses}
+                    students={students.state.status === 'ready' ? students.state.value : null}
+                  />
+                )}
+              </SummaryCard>
+              {hasChart ? null : reviewsCard}
+            </div>
+            <div className="flex min-w-0 flex-col gap-5">
+              <SummaryCard
+                title={text.quizzes.title}
+                link={{
+                  to: studentsTab(studentTabs.results),
+                  label: text.quizzes.link,
+                  fullLabel: text.quizzes.linkLabel,
+                }}
+                reading={quizzes}
+              >
+                {(value) => <Quizzes quizzes={value} />}
+              </SummaryCard>
+              {hasChart ? null : datesCard}
+            </div>
+          </div>
+        </div>
+        {hasChart && (reviewsCard ?? datesCard) ? (
+          <div className="grid items-start gap-5 md:grid-cols-2 xl:col-start-2 xl:row-start-2 xl:grid-cols-1">
+            {reviewsCard}
+            {datesCard}
+          </div>
         ) : null}
       </div>
-      <ShortcutsCard
-        title={text.shortcuts.title}
-        period={text.shortcuts.period}
-        base={panelsNav.paths.instructor}
-        sections={sections}
-        lines={lines}
-      />
     </>
   );
 }
 
-/** Lo que le falta a un curso. Con todo en orden lo dice */
-function pendingOf({ lessons, noPrice }: HomeCourse): { items: string[]; alert: boolean } {
-  const copy = text.courses;
-  const items = [
-    noPrice ? copy.noPrice : null,
-    lessons === null
-      ? copy.unread
-      : lessons.total === 0
-        ? copy.noLessons
-        : lessons.noMaterial > 0
-          ? copy.noMaterial(lessons.noMaterial)
-          : null,
-    lessons !== null && lessons.drafts > 0 ? copy.drafts(lessons.drafts) : null,
-    lessons !== null && lessons.waiting > 0 ? copy.waiting(lessons.waiting) : null,
-  ].filter((item) => item !== null);
-  return items.length > 0 ? { items, alert: true } : { items: [copy.complete], alert: false };
+/** Cuánto tiene un curso y cuántos entran. Lo que le falta ya lo dice Por atender, y aquí no se repite */
+function sizeOf({ id, status, lessons }: HomeCourse, students: HomeStudents | null): string {
+  if (lessons === null) return text.courses.unread;
+  const size = lessons.total === 0 ? text.courses.noLessons : text.courses.lessons(lessons.total);
+  if (!students) return size;
+  const accesses = students.byCourse.find((course) => course.id === id)?.students ?? 0;
+  // Uno que no se vende casi nunca tiene accesos. Con la lista cortada, cero no es un dato
+  const known = accesses > 0 || (status === 'published' && !students.more);
+  return known ? `${size}, ${text.courses.accesses(accesses, students.more)}` : size;
 }
 
-function CourseRow({ course }: { course: HomeCourse }) {
-  const { items, alert } = pendingOf(course);
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-fg">{course.title}</span>
-          <StatusBadge status={course.status} masculine />
-        </span>
-        {items.map((item) => (
-          <span
-            key={item}
-            className={alert ? 'text-sm font-semibold text-warning' : 'text-sm text-fg-muted'}
-          >
-            {item}
-          </span>
-        ))}
-      </div>
-      <Button asChild variant="secondary" size="sm">
-        <Link
-          to={panelText.subjectPath(course.id)}
-          state={fromInstructor}
-          aria-label={text.courses.editFor(course.title)}
-        >
-          {text.courses.edit}
-        </Link>
-      </Button>
-    </li>
-  );
-}
-
-function Sales({ sales }: { sales: HomeSales }) {
-  if (sales.orders === 0 && sales.grossMxn === 0) return <Muted>{text.sales.empty}</Muted>;
-  const { share } = sales;
+function Courses({
+  courses,
+  students,
+}: {
+  courses: readonly HomeCourse[];
+  /** null mientras no se sabe cuántos entran */
+  students: HomeStudents | null;
+}) {
+  if (courses.length === 0) {
+    return (
+      <>
+        <Muted>{text.courses.empty}</Muted>
+        <Button asChild className="self-start">
+          <Link to={to(ids.courses)} state={openCourseForm}>
+            {text.header.createFirst}
+          </Link>
+        </Button>
+      </>
+    );
+  }
+  const rest = courses.length - COURSES_ON_CARD;
   return (
     <>
-      <Headline>{text.sales.orders(sales.orders)}</Headline>
-      <dl className="m-0 grid grid-cols-2 gap-4">
-        <Figure label={text.sales.gross} value={formatMxn(sales.grossMxn)} />
-        {typeof share === 'object' ? (
-          <Figure label={text.sales.balance} value={formatMxn(share.balanceMxn)} />
-        ) : null}
-      </dl>
-      {typeof share === 'object' ? (
-        <Muted>{`${text.sales.royalty}, ${formatMxn(share.royaltyMxn)}`}</Muted>
-      ) : (
-        <Muted>{share === 'pending' ? text.sales.pending : text.sales.onlyGross}</Muted>
-      )}
+      <ul aria-label={text.courses.title} className="m-0 flex list-none flex-col gap-1 p-0">
+        {courses.slice(0, COURSES_ON_CARD).map((course) => (
+          <li
+            key={course.id}
+            className="relative -mx-2 flex min-h-touch items-center gap-3 rounded-md px-2 py-1 hover:bg-muted"
+          >
+            <SubjectTile {...subjectLook(course.slug)} size="sm" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <Link
+                to={panelText.subjectPath(course.id)}
+                state={fromInstructor}
+                className="text-base font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
+              >
+                {course.title}
+              </Link>
+              <Muted>{sizeOf(course, students)}</Muted>
+            </span>
+            <StatusBadge status={course.status} masculine />
+          </li>
+        ))}
+      </ul>
+      {rest > 0 ? <Muted>{text.courses.more(rest)}</Muted> : null}
     </>
   );
 }
 
 function Quizzes({ quizzes }: { quizzes: HomeQuizzes }) {
-  if (quizzes.quizzes === 0) return <Muted>{text.quizzes.empty}</Muted>;
+  if (quizzes.quizzes === 0) return <Muted>{text.quizzes.noQuizzes}</Muted>;
   if (quizzes.attempts === 0) return <Muted>{text.quizzes.noAttempts}</Muted>;
   return (
     <>
-      <Headline>{text.quizzes.attempts(quizzes.attempts)}</Headline>
       {quizzes.hardest.length === 0 ? (
         <CalibratingNote
           current={quizzes.closest}
@@ -281,18 +238,102 @@ function Quizzes({ quizzes }: { quizzes: HomeQuizzes }) {
           unit={text.quizzes.unit}
         />
       ) : (
-        <div className="flex flex-col gap-1">
-          <p className="m-0 text-sm font-semibold text-fg-muted">{text.quizzes.hardest}</p>
-          <Rows
-            label={text.quizzes.hardest}
-            rows={quizzes.hardest.map((quiz) => ({
-              key: quiz.id,
-              name: quiz.title,
-              value: text.quizzes.average(quiz.average),
-            }))}
-          />
-        </div>
+        <ul aria-label={text.quizzes.title} className="m-0 flex list-none flex-col gap-3 p-0">
+          {quizzes.hardest.map((quiz) => (
+            <li key={quiz.id} className="flex flex-col gap-1.5">
+              <span className="text-base font-semibold break-words text-fg">{quiz.title}</span>
+              <span className="flex items-center gap-3">
+                {/* El porcentaje va escrito a un lado, así que la barra es adorno */}
+                <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span
+                    className="block h-full rounded-full bg-indicator"
+                    style={{ width: `${String(Math.min(100, Math.max(0, quiz.average)))}%` }}
+                  />
+                </span>
+                <span className="shrink-0 text-sm text-fg-muted tabular-nums">
+                  {text.quizzes.average(quiz.average)}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
+      <Muted>{text.quizzes.attempts(quizzes.attempts)}</Muted>
     </>
+  );
+}
+
+function Reviews({ reviews: { latest, partial } }: { reviews: HomeReviews }) {
+  return (
+    <>
+      {latest.length === 0 && !partial ? <Muted>{text.reviews.empty}</Muted> : null}
+      {latest.length > 0 ? (
+        <ul
+          aria-label={text.reviews.title}
+          className="m-0 flex list-none flex-col divide-y divide-line p-0"
+        >
+          {latest.map((review) => (
+            <li key={review.key} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+              <span className="flex items-start justify-between gap-3 text-sm">
+                <span className="min-w-0 break-words text-fg-muted">
+                  {text.reviews.by(review.name)}{' '}
+                  <Link
+                    to={coursePath(review.slug)}
+                    className="font-semibold text-primary-ink underline-offset-4 hover:underline"
+                  >
+                    {review.course}
+                  </Link>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-fg tabular-nums">
+                  <Star aria-hidden className="size-3.5 fill-indicator stroke-indicator" />
+                  {text.reviews.stars(review.rating)}
+                </span>
+              </span>
+              {review.body === '' ? null : (
+                <span className="line-clamp-3 text-base break-words text-fg">{review.body}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {partial ? <Muted>{text.reviews.partial}</Muted> : null}
+    </>
+  );
+}
+
+const shortMonth = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
+
+function Dates({ dates: { groups, today } }: { dates: HomeDates }) {
+  if (groups.length === 0) return <Muted>{text.dates.empty}</Muted>;
+  return (
+    <ul aria-label={text.dates.title} className="m-0 flex list-none flex-col gap-2.5 p-0">
+      {groups.map((group) => (
+        <li key={group.key} className="flex items-center gap-3">
+          {/* La hoja de calendario, como en Fechas. El día completo se lee antes del título */}
+          <span
+            aria-hidden
+            className="grid size-11 shrink-0 place-content-center rounded-md bg-primary-soft text-center leading-none text-heading"
+          >
+            <span className="text-lg font-extrabold tabular-nums">
+              {Number(group.day.slice(8, 10))}
+            </span>
+            <span className="text-xs font-semibold">
+              {shortMonth.format(new Date(`${group.day}T12:00:00Z`))}
+            </span>
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="text-base font-semibold break-words text-fg">
+              <span className="sr-only">{`${studentDatesText.dayLabel(group.day, today)}, `}</span>
+              {group.title}
+            </span>
+            <span className="text-sm text-fg-muted">
+              {group.other
+                ? studentDatesText.instructor.dates(group.students)
+                : studentDatesText.instructor.students(group.students)}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

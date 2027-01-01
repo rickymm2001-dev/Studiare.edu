@@ -1,159 +1,152 @@
-// Ventas por instructor, del mismo periodo que la gráfica, con lo que se queda la plataforma y lo que cobra cada quien. Se
-// pliega con la flecha
-import { ChevronDown } from 'lucide-react';
+// Ventas por instructor, del mismo periodo que la gráfica, con lo que se queda la plataforma y lo que cobra cada quien
 import { useId, useState } from 'react';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { InstructorSales, RoyaltyAmount, SalesRange } from '@/data/admin/sales/types';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { LoadingState } from '@/ui/states/states';
 import { FailureNotice } from '../CourseAdminShared';
 import { useCourseAdminLoad } from '../courseAdminState';
-import { BoardCard } from './BoardCard';
-import { balanceText, percentText } from './salesView';
+import { percentText } from './salesView';
 
 const text = adminBoardText.byInstructor;
-/** En el teléfono estas columnas van en un renglón bajo el nombre */
-const wideOnly = 'hidden sm:table-cell';
+
+const nameOf = (row: InstructorSales) =>
+  row.instructorId === null ? text.noInstructor : (row.name ?? text.noName);
+
+const COLUMNS: readonly DataColumn<InstructorSales>[] = [
+  { id: 'instructor', header: text.columns.instructor, title: true, cell: nameOf },
+  {
+    id: 'students',
+    header: text.columns.students,
+    align: 'right',
+    className: 'tabular-nums',
+    cell: (row) => row.students,
+  },
+  {
+    id: 'promoter',
+    header: text.columns.promoter,
+    align: 'right',
+    className: 'tabular-nums',
+    cell: (row) => percentText(row.promoterPct),
+  },
+  {
+    id: 'refunds',
+    header: text.columns.refunds,
+    align: 'right',
+    className: 'tabular-nums',
+    cell: (row) => percentText(row.refundPct),
+  },
+  {
+    id: 'royalty',
+    header: text.columns.royalty,
+    align: 'right',
+    className: 'tabular-nums',
+    cell: (row) => formatMxn(row.royaltyMxn),
+  },
+  {
+    id: 'balance',
+    header: text.columns.balance,
+    align: 'right',
+    className: 'tabular-nums',
+    cell: (row) => (
+      <span className={cn('font-semibold', row.balanceMxn < 0 ? 'text-danger' : 'text-fg')}>
+        {formatMxn(row.balanceMxn)}
+      </span>
+    ),
+  },
+];
+
+/** Lo leído con su periodo, para no ponerle a lo anterior el nombre de lo que viene en camino */
+async function tagged<T>(range: SalesRange, reading: Promise<CourseAdminResult<T>>) {
+  const found = await reading;
+  return found.ok ? { ok: true as const, value: { range, data: found.value } } : found;
+}
 
 export function InstructorSalesCard({
   range,
-  pending,
   load,
   loadSplit,
 }: {
   range: SalesRange;
-  /** Clases de instructores que esperan aprobación */
-  pending: number;
   load: (range: SalesRange) => Promise<CourseAdminResult<InstructorSales[]>>;
   /** Lo que le toca a cada parte de la regalía en el periodo */
   loadSplit: (range: SalesRange) => Promise<CourseAdminResult<RoyaltyAmount[]>>;
 }) {
-  const [open, setOpen] = useState(true);
-  const bodyId = useId();
-  const { state, reload } = useCourseAdminLoad(() => load(range), range);
-  const split = useCourseAdminLoad(() => loadSplit(range), range);
-  const columns = text.columns;
+  const [explained, setExplained] = useState(false);
+  const noteId = useId();
+  const { state, reload } = useCourseAdminLoad(() => tagged(range, load(range)), range);
+  const split = useCourseAdminLoad(() => tagged(range, loadSplit(range)), range).state;
+  const shown = state.status === 'ready' ? state.value : null;
+  // La regalía y la tabla llegan por su lado. Solo van juntas si son del mismo periodo
+  const parts =
+    split.status === 'ready' && split.value.range === shown?.range ? split.value.data : null;
+  const rows = shown?.data ?? [];
   return (
-    <BoardCard
-      id="tablero-instructores"
-      title={text.title}
-      icon="$"
-      line={pending > 0 ? text.toReview(pending) : null}
-      lineTone={pending > 0 ? 'warning' : 'muted'}
-      actions={
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          aria-label={open ? text.close : text.open}
-          onClick={() => {
-            setOpen((value) => !value);
-          }}
-          className="grid size-touch place-items-center rounded-full text-fg-muted hover:bg-muted"
-        >
-          <ChevronDown
-            aria-hidden
-            className={cn('size-5 transition-transform', open && 'rotate-180')}
-          />
-        </button>
-      }
+    <section
+      aria-labelledby="tablero-instructores"
+      aria-busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
     >
-      <div id={bodyId} hidden={!open} className="mt-4">
-        {/* El periodo lo manda la gráfica de al lado, así que aquí se dice cuál es */}
-        <p className="mb-2 text-sm text-fg-muted">
-          {text.period(adminBoardText.sales.rangeNames[range])}
-        </p>
-        {state.status === 'loading' ? <LoadingState /> : null}
-        {state.status === 'failed' ? (
-          <FailureNotice failure={state.failure} onRetry={reload} />
-        ) : null}
-        {state.status === 'ready' && state.value.length === 0 ? (
-          <p className="text-sm text-fg-muted">{text.empty}</p>
-        ) : null}
-        {state.status === 'ready' && state.value.length > 0 ? (
+      <DataTable
+        caption={text.title}
+        rows={rows}
+        rowKey={(row) => row.instructorId ?? 'ninguno'}
+        columns={COLUMNS}
+        toolbar={
           <>
-            {/* Con muchos instructores se recorre por dentro y la tarjeta no empuja lo demás */}
-            <div
-              tabIndex={0}
-              role="group"
-              aria-labelledby="tablero-instructores"
-              className="max-h-72 overflow-auto"
+            <h2 id="tablero-instructores" className="m-0 text-xl font-bold text-fg">
+              {text.title}
+            </h2>
+            <span className="text-sm text-fg-muted">
+              {text.period(adminBoardText.sales.rangeNames[shown?.range ?? range])}
+            </span>
+            <Button
+              variant="link"
+              size="sm"
+              className="px-0 pointer-coarse:min-h-touch sm:ml-auto"
+              aria-expanded={explained}
+              aria-controls={noteId}
+              onClick={() => {
+                setExplained((value) => !value);
+              }}
             >
-              <table className="w-full border-y border-primary text-sm">
-                <thead className="bg-panel text-fg-muted">
-                  <tr className="border-b border-fg">
-                    <th scope="col" className="px-2.5 py-3.5 text-left font-semibold">
-                      {columns.instructor}
-                    </th>
-                    {[
-                      { name: columns.students, className: wideOnly },
-                      { name: columns.promoter, className: wideOnly },
-                      { name: columns.refunds, className: wideOnly },
-                      { name: columns.royalty },
-                      { name: columns.balance },
-                    ].map((column) => (
-                      <th
-                        key={column.name}
-                        scope="col"
-                        className={cn('px-2 py-3.5 text-center font-semibold', column.className)}
-                      >
-                        {column.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {state.value.map((row) => (
-                    <tr key={row.instructorId ?? 'ninguno'}>
-                      <th scope="row" className="px-2.5 py-2 text-left font-normal text-fg">
-                        {row.instructorId === null ? text.noInstructor : (row.name ?? text.noName)}
-                        <span className="block text-xs text-fg-muted sm:hidden">
-                          {text.short(
-                            row.students,
-                            percentText(row.promoterPct),
-                            percentText(row.refundPct),
-                          )}
-                        </span>
-                      </th>
-                      <td className={cn('px-2 py-2 text-center', wideOnly)}>{row.students}</td>
-                      <td className={cn('px-2 py-2 text-center', wideOnly)}>
-                        {percentText(row.promoterPct)}
-                      </td>
-                      <td className={cn('px-2 py-2 text-center', wideOnly)}>
-                        {percentText(row.refundPct)}
-                      </td>
-                      <td className="px-2 py-2 text-center whitespace-nowrap">
-                        {formatMxn(row.royaltyMxn)}
-                      </td>
-                      <td
-                        className={cn(
-                          'px-2 py-2 text-center whitespace-nowrap',
-                          row.balanceMxn > 0 && 'text-success',
-                          row.balanceMxn < 0 && 'text-danger',
-                        )}
-                      >
-                        {balanceText(row.balanceMxn)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {split.state.status === 'ready' ? (
-              <p className="mt-2 text-sm text-fg">
-                {split.state.value.length > 0
-                  ? text.split(
-                      split.state.value.map((part) => `${part.label} ${formatMxn(part.amountMxn)}`),
-                    )
-                  : text.noRoyalty}
-              </p>
-            ) : null}
-            <p className="mt-2 text-xs text-fg-muted">{text.note}</p>
+              {text.how}
+            </Button>
+            <p
+              id={noteId}
+              hidden={!explained}
+              className="m-0 w-full max-w-reading text-sm leading-relaxed text-fg-muted"
+            >
+              {text.note}
+            </p>
           </>
-        ) : null}
-      </div>
-    </BoardCard>
+        }
+        empty={
+          state.status === 'loading' ? (
+            <LoadingState label={text.loading} />
+          ) : state.status === 'failed' ? (
+            <div className="flex justify-center">
+              <FailureNotice failure={state.failure} onRetry={reload} />
+            </div>
+          ) : (
+            text.empty
+          )
+        }
+        {...(rows.length > 0 && parts
+          ? {
+              footer: (
+                <span>
+                  {parts.length > 0
+                    ? text.split(parts.map((part) => `${part.label} ${formatMxn(part.amountMxn)}`))
+                    : text.noRoyalty}
+                </span>
+              ),
+            }
+          : {})}
+      />
+    </section>
   );
 }

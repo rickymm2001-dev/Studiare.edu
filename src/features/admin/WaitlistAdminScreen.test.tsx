@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Encuestas sobre próximos cursos (lámina 9). Los conteos en el renglón de cada curso, la lista de registros que abre su
-// número, la baja con confirmación, la descarga del CSV, y crear, editar, apagar y eliminar una encuesta
+// Encuestas sobre próximos cursos (lámina 9). Los conteos de la encuesta elegida, la lista de sus registros con su buscador, la
+// baja con confirmación, la descarga del CSV, y crear, editar, apagar y eliminar una encuesta
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -89,9 +89,18 @@ const mount = (
   );
   return { surveys, entries, coupons, user: userEvent.setup() };
 };
-const table = async () => within(await screen.findByRole('table', { name: copy.surveysLabel }));
+const listCopy = panelsLaneText.courseAdmin.surveys;
+const table = async () => within(await screen.findByRole('list', { name: copy.surveysLabel }));
+const activeSwitch = () =>
+  screen.findByRole('switch', { name: listCopy.activeFor('Investigación') });
+const choose = async (user: ReturnType<typeof userEvent.setup>, action: string) => {
+  await user.click(
+    (await table()).getByRole('button', { name: listCopy.menuFor('Investigación') }),
+  );
+  await user.click(screen.getByRole('menuitem', { name: action }));
+};
 
-describe('la tabla de encuestas', () => {
+describe('la lista de encuestas', () => {
   it('dice los registros, los conteos por interés y por etapa, y la oferta', async () => {
     mount();
     const rows = await table();
@@ -147,22 +156,21 @@ describe('la tabla de encuestas', () => {
 
   it('apaga y vuelve a activar', async () => {
     const { surveys, user } = mount();
-    await user.click(
-      (await table()).getByRole('button', { name: copy.deactivateLabel('Investigación') }),
-    );
+    expect(await activeSwitch()).toBeChecked();
+    await user.click(await activeSwitch());
     expect(await screen.findByText(copy.deactivated('Investigación'))).toBeVisible();
     expect(surveys.setActive).toHaveBeenCalledWith(survey().id, false);
     expect(await screen.findByText(copy.hidden)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: copy.activateLabel('Investigación') }));
+    await user.click(await activeSwitch());
     expect(await screen.findByText(copy.activated('Investigación'))).toBeVisible();
   });
 
-  it('eliminar pide confirmar y la quita de la tabla', async () => {
+  it('eliminar pide confirmar y la quita de la lista', async () => {
     const { surveys, user } = mount();
-    await user.click(
-      (await table()).getByRole('button', { name: copy.removeSurveyLabel('Investigación') }),
-    );
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(copy.removeSurveyBody);
+    await choose(user, copy.removeSurveyLabel('Investigación'));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(copy.removeSurveyBody);
+    // El menú no le quita el foco a la confirmación
+    expect(screen.getByRole('alertdialog')).toHaveFocus();
     expect(surveys.remove).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: copy.removeSurveyConfirm }));
     expect(await screen.findByText(copy.surveyRemoved('Investigación'))).toBeVisible();
@@ -299,19 +307,17 @@ describe('avisar que el curso ya abrió', () => {
 });
 
 describe('los registros de una encuesta', () => {
-  const openEntries = async () => {
-    const view = mount();
-    await view.user.click(
-      (await table()).getByRole('button', { name: copy.openEntries(2, 'Investigación') }),
-    );
+  const openEntries = async (surveys = fakeSurveys()) => {
+    const view = mount(surveys);
     return {
       ...view,
       box: within(await screen.findByRole('region', { name: copy.entriesTitle('Investigación') })),
     };
   };
 
-  it('el número abre la lista de ese curso y se puede cerrar', async () => {
-    const { entries, box, user } = await openEntries();
+  it('salen los de la encuesta elegida, y al elegir otra cambian', async () => {
+    const ultrasound = survey({ id: 'otra', slug: 'ultrasonido', title: 'Ultrasonido' });
+    const { entries, box, user } = await openEntries(fakeSurveys([survey(), ultrasound]));
     expect(await box.findByText('p1@ejemplo.mx')).toBeVisible();
     expect(entries.list).toHaveBeenCalledWith('investigacion', 0);
     expect(box.getByText('Congreso')).toBeVisible();
@@ -321,10 +327,34 @@ describe('los registros de una encuesta', () => {
     // Quien llegó desde la encuesta de Noé lleva su marca en «Viene de», además de la nota del interés
     expect(box.getByRole('columnheader', { name: copy.cols.origin })).toBeVisible();
     expect(box.getAllByText(copy.origins.noe)).toHaveLength(1);
-    await user.click(box.getByRole('button', { name: copy.closeEntries }));
+    await user.click(screen.getByRole('button', { name: copy.openEntries(2, 'Ultrasonido') }));
+    expect(
+      await screen.findByRole('region', { name: copy.entriesTitle('Ultrasonido') }),
+    ).toBeVisible();
     expect(
       screen.queryByRole('region', { name: copy.entriesTitle('Investigación') }),
     ).not.toBeInTheDocument();
+    expect(entries.list).toHaveBeenLastCalledWith('ultrasonido', 0);
+  });
+
+  it('el buscador lee la lista completa una sola vez y busca por nombre o correo', async () => {
+    const { entries, box, user } = await openEntries();
+    entries.listAll.mockResolvedValue({
+      ok: true,
+      value: [entry(1), entry(7, { name: 'María Núñez', email: 'maria@ejemplo.mx' })],
+    });
+    await box.findByText('p1@ejemplo.mx');
+    expect(entries.listAll).not.toHaveBeenCalled();
+    const search = box.getByRole('searchbox', { name: listCopy.searchLabel });
+    await user.type(search, 'nunez');
+    expect(await box.findByText('maria@ejemplo.mx')).toBeVisible();
+    expect(box.queryByText('p1@ejemplo.mx')).toBeNull();
+    expect(box.getByText(listCopy.found(1, 1))).toBeVisible();
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(await box.findByText(listCopy.searchEmpty)).toBeVisible();
+    await user.clear(search);
+    expect(box.getByText('p1@ejemplo.mx')).toBeVisible();
   });
 
   it('dar de baja pide confirmación, borra y pone al día el conteo', async () => {
@@ -357,6 +387,23 @@ describe('los registros de una encuesta', () => {
 });
 
 describe('crear y editar una encuesta', () => {
+  it('al abrirse lleva el foco al formulario, y al crear no salen los registros de otra', async () => {
+    const { user } = mount();
+    const entriesBox = () =>
+      screen.queryByRole('region', { name: copy.entriesTitle('Investigación') });
+    await table();
+    expect(entriesBox()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: copy.newSurvey }));
+    expect(screen.getByRole('form', { name: form.newTitle })).toHaveFocus();
+    expect(entriesBox()).toBeNull();
+    await user.click(screen.getByRole('button', { name: panelsLaneText.courseAdmin.cancel }));
+    expect(entriesBox()).toBeInTheDocument();
+    await choose(user, copy.editLabel('Investigación'));
+    await waitFor(() => {
+      expect(screen.getByRole('form', { name: form.editTitle('Investigación') })).toHaveFocus();
+    });
+  });
+
   it('crea una, que nace apagada', async () => {
     const { surveys, user } = mount(fakeSurveys([]));
     await user.click(await screen.findByRole('button', { name: copy.newSurvey }));
@@ -406,10 +453,8 @@ describe('crear y editar una encuesta', () => {
       reason: 'invalid',
       message: 'Ese código ya es de otra encuesta',
     });
-    await user.click(
-      (await table()).getByRole('button', { name: copy.editLabel('Investigación') }),
-    );
-    const box = within(screen.getByRole('form', { name: form.editTitle('Investigación') }));
+    await choose(user, copy.editLabel('Investigación'));
+    const box = within(await screen.findByRole('form', { name: form.editTitle('Investigación') }));
     expect(box.getByLabelText(form.code)).toHaveValue('PRUEBA20');
     expect(box.getByLabelText(form.limit)).toHaveValue('100');
     await user.clear(box.getByLabelText(form.pct));

@@ -7,7 +7,9 @@ import type { LessonContext, QuizMistake } from '@/data/usecases/lessonStudy';
 import { mistakesOf } from '@/features/quiz/quizMistakes';
 
 /** Una pregunta del simulador con la forma de una de cuestionario. Las abiertas no entran al simulador */
-export function asQuizQuestion(question: Pick<ExamQuestion, 'id' | 'kind' | 'prompt' | 'options'>): QuizQuestion {
+export function asQuizQuestion(
+  question: Pick<ExamQuestion, 'id' | 'kind' | 'prompt' | 'options'>,
+): QuizQuestion {
   return {
     id: question.id,
     kind: question.kind,

@@ -13,6 +13,7 @@ import { currentConsents } from '@/data/usecases/profile';
 import { consentTexts, privacyHint } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { studentSyncTexts } from '@/i18n/studentSync';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -29,7 +30,7 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
   it('no muestra el plan del ENARM ni su mes gratis por invitar, y sí los datos de la cuenta', async () => {
     app = await renderApp(SCREENS.settings.path);
     expect(
-      await screen.findByRole('heading', { name: t.settingsPage.sections.profile }, WAIT),
+      await screen.findByRole('tab', { name: settingsTabsText.tabs.perfil }, WAIT),
     ).toBeVisible();
     expect(screen.queryByRole('region', { name: t.settingsPage.plan.title })).toBeNull();
     expect(screen.queryByRole('region', { name: t.b7.referral.title })).toBeNull();
@@ -40,7 +41,7 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
 
   it('sin sesión invita a entrar a la cuenta, no a la bienvenida del ENARM', async () => {
     app = await renderApp(SCREENS.settings.path);
-    await screen.findByRole('heading', { name: t.settingsPage.sections.profile }, WAIT);
+    await screen.findByRole('tab', { name: settingsTabsText.tabs.perfil }, WAIT);
     act(() => {
       usePreferences.setState({ sessionUserId: null });
     });
@@ -55,13 +56,10 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
     const card = within(
       await screen.findByRole('region', { name: t.settings.privacy.consentsTitle }, WAIT),
     );
-    const shown = card
-      .getAllByRole<HTMLInputElement>('checkbox')
-      .map((box) => box.labels?.[0]?.textContent);
-    expect(shown).toEqual([
-      consentTexts.purposes.anonymized_improvement[0],
-      consentTexts.purposes.product_analytics[0],
-    ]);
+    const [improvement, analytics, ...others] = card.getAllByRole('switch');
+    expect(improvement).toHaveAccessibleName(consentTexts.purposes.anonymized_improvement[0]);
+    expect(analytics).toHaveAccessibleName(consentTexts.purposes.product_analytics[0]);
+    expect(others).toEqual([]);
     expect(card.getByText(privacyHint('anonymized_improvement'))).toBeVisible();
     expect(card.queryByText(studentSyncTexts.officialScoreStaysHere)).toBeNull();
     expect(card.queryByRole('link', { name: t.settingsPage.privacy.goToProgress })).toBeNull();
@@ -72,7 +70,7 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
     app = await renderApp(`${SCREENS.settings.path}#privacidad`);
     const { api, user: student } = app;
     const name = consentTexts.purposes.product_analytics[0];
-    const box = await screen.findByRole('checkbox', { name }, WAIT);
+    const box = await screen.findByRole('switch', { name }, WAIT);
     // Nace deshabilitada mientras se leen los permisos de la base
     await waitFor(() => {
       expect(box).toBeEnabled();
@@ -83,9 +81,43 @@ describe.runIf(isPregradoBuild())('Configuración en pregrado', () => {
     await waitFor(async () => {
       expect((await currentConsents(api, student.id)).product_analytics).toBe(!before);
     }, WAIT);
-    await user.click(screen.getByRole('checkbox', { name }));
+    await user.click(screen.getByRole('switch', { name }));
     await waitFor(async () => {
       expect((await currentConsents(api, student.id)).product_analytics).toBe(before);
     }, WAIT);
+  });
+
+  it.each([
+    ['', 'perfil'],
+    ['#perfil', 'perfil'],
+    ['#carga', 'perfil'],
+    ['#facturas', 'perfil'],
+    ['#apariencia', 'apariencia'],
+    ['#privacidad', 'privacidad'],
+    ['?seccion=privacy', 'privacidad'],
+    ['?seccion=appearance', 'apariencia'],
+  ] as const)('la dirección con "%s" abre la pestaña %s', async (suffix, tab) => {
+    app = await renderApp(`${SCREENS.settings.path}${suffix}`);
+    expect(
+      await screen.findByRole('tab', { name: settingsTabsText.tabs[tab] }, WAIT),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(screen.getByRole('tabpanel', { name: settingsTabsText.tabs[tab] })).toBeVisible();
+  });
+
+  it('cambiar de pestaña cambia el ancla sin sumar entradas al historial ni quitar el foco', async () => {
+    const user = userEvent.setup();
+    app = await renderApp(SCREENS.settings.path);
+    await user.click(
+      await screen.findByRole('tab', { name: settingsTabsText.tabs.privacidad }, WAIT),
+    );
+    expect(app.router.state.location.hash).toBe('#privacidad');
+    expect(app.router.state.historyAction).toBe('REPLACE');
+    expect(
+      await screen.findByRole('region', { name: t.settings.privacy.consentsTitle }, WAIT),
+    ).toBeVisible();
+    await user.keyboard('{ArrowLeft}');
+    expect(app.router.state.location.hash).toBe('#apariencia');
+    expect(screen.getByRole('tab', { name: settingsTabsText.tabs.apariencia })).toHaveFocus();
   });
 });

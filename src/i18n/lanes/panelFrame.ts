@@ -4,6 +4,12 @@ export const panelFrameText = {
   menu: 'Menú',
   closeMenu: 'Cerrar el menú',
   home: 'Inicio',
+  /** Sale del panel a la app del alumno */
+  backToApp: 'Volver a la app',
+  /** El nombre de la fila de pestañas, para quien usa lector de pantalla */
+  tabs: (section: string) => `Pestañas de ${section}`,
+  /** En el buscador, para no confundir las Ventas de un panel con las del otro */
+  searchEntry: (panel: string, place: string) => `${panel}, ${place}`,
   /** Va junto al nombre de un apartado, para quien usa lector de pantalla */
   pending: (n: number) => `${String(n)} por atender`,
   card: {

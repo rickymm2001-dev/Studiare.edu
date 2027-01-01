@@ -4,9 +4,11 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { longDate } from '@/features/billing/planState';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { InvoiceRequestCard } from './InvoiceRequestCard';
 
 const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
@@ -96,6 +98,8 @@ describe('Facturas en Perfil', () => {
     show();
     expect(await screen.findByText(text.noPayments)).toBeVisible();
     expect(screen.queryByRole('button', { name: text.request })).toBeNull();
+    // En pregrado basta esa línea. La explicación sale cuando ya hay algo que facturar
+    expect(screen.queryAllByText(text.description)).toHaveLength(isPregradoBuild() ? 0 : 1);
   });
 
   it('lista sus solicitudes con su pago y su estado', async () => {
@@ -234,4 +238,29 @@ describe('Facturas en Perfil', () => {
     expect(screen.queryByLabelText(text.form.rfc)).toBeNull();
     expect(server.rpcCalls).toEqual([]);
   });
+
+  // El cajón es de pregrado. En el ENARM el formulario se abre dentro de la tarjeta
+  it.runIf(isPregradoBuild())(
+    'cerrar el cajón con datos escritos pregunta antes de perderlos',
+    async () => {
+      const server = fakeCloud();
+      const typing = userEvent.setup();
+      const unsaved = settingsTabsText.invoices.unsaved;
+      show();
+      await typing.click(await screen.findByRole('button', { name: text.request }));
+      await typing.type(screen.getByLabelText(text.form.rfc), 'XAXX');
+      await typing.keyboard('{Escape}');
+      let alert = await screen.findByRole('alertdialog', { name: unsaved.title });
+      await typing.click(within(alert).getByRole('button', { name: unsaved.stay }));
+      expect(screen.getByLabelText(text.form.rfc)).toHaveValue('XAXX');
+      await typing.keyboard('{Escape}');
+      alert = await screen.findByRole('alertdialog', { name: unsaved.title });
+      await typing.click(within(alert).getByRole('button', { name: unsaved.leave }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(screen.getByRole('button', { name: text.request })).toHaveFocus();
+      expect(server.rpcCalls).toEqual([]);
+    },
+  );
 });

@@ -4,14 +4,11 @@ import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { daysBetween } from '@/engines/studyDay';
-import {
-  firstUnfinishedLesson,
-  subjectFirstEnd,
-  subjectLessons,
-} from '@/features/store/myCoursesView';
+import { nextLessonToWatch, subjectFirstEnd, subjectLessons } from '@/features/store/myCoursesView';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { subjectTone, type SubjectTone } from '@/ui/tones';
 
-/** Cuántas clases salen en Tus clases y cuántas fechas en Tus fechas importantes (lámina 9 del 28 de diciembre) */
+/** Cuántos cursos salen en Inicio y cuántas fechas en Lo que sigue. Los demás están en Mis cursos y en el Calendario */
 export const HOME_CLASSES_LIMIT = 2;
 export const HOME_DATES_LIMIT = 5;
 
@@ -47,8 +44,8 @@ export type ContinueView =
 /**
  * La clase de Continuar. Con la última clase que abrió el alumno y sin terminar, esa. La última es la que recuerda
  * este dispositivo y, si no recuerda ninguna, la del aviso más reciente que guardó el servidor. Si ya la terminó,
- * la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la primera sin
- * terminar de siempre
+ * la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la que lleva a
+ * medias y, sin ninguna, la primera sin empezar
  */
 function pickContinueLesson(
   subjects: readonly MySubject[],
@@ -65,7 +62,7 @@ function pickContinueLesson(
       if (after) return after;
     }
   }
-  return firstUnfinishedLesson(subjects);
+  return nextLessonToWatch(subjects);
 }
 
 /** Con qué clase sigue el alumno. Vacío sin clases, terminado si ya vio todas */
@@ -101,7 +98,7 @@ function lessonAfter(subject: MySubject, lesson: MyLesson): MyLesson | null {
 }
 
 /**
- * Las clases de Tus clases, una por curso. Primero la de Continuar y después la primera sin terminar de cada uno de
+ * Las clases de Tus clases, una por curso. Primero la de Continuar y después la que sigue en cada uno de
  * los demás cursos, en el orden de Mis cursos. Un curso terminado no sale
  */
 export function homeClasses(
@@ -114,7 +111,7 @@ export function homeClasses(
   const targets: ContinueTarget[] = [first];
   for (const subject of subjects) {
     if (subject.id === first.subject.id) continue;
-    const lesson = firstUnfinishedLesson([subject]);
+    const lesson = nextLessonToWatch([subject]);
     const block = lesson ? subject.blocks.find((entry) => entry.lessons.includes(lesson)) : null;
     if (lesson && block) targets.push({ lesson, block, subject });
   }
@@ -139,6 +136,10 @@ export interface HomeDate {
   note: string | null;
   /** La dirección del curso que vence, o null */
   slug: string | null;
+  /** El tono de su materia, el mismo de sus demás tarjetas. Grafito si no es de ninguna */
+  tone: SubjectTone;
+  /** Es un parcial, un ordinario o un extraordinario, para poder contar los días que faltan */
+  exam: boolean;
 }
 
 /** El día del vencimiento en la hora de este equipo, la misma con la que Mis cursos escribe la fecha */
@@ -159,6 +160,7 @@ export function homeDates(
   now: Date,
   limit = HOME_DATES_LIMIT,
 ): HomeDate[] {
+  const slugOf = new Map(subjects.map((subject) => [subject.id, subject.slug]));
   const rows: Omit<HomeDate, 'days'>[] = own
     .filter((date) => date.day >= today)
     .map((date) => ({
@@ -168,6 +170,11 @@ export function homeDates(
       title: studentDatesText.dateTitle(date.kind, date.subjectTitle),
       note: date.note === '' ? null : date.note,
       slug: null,
+      // De una materia que no tiene, el tono sale de su id, y sigue siendo siempre el mismo
+      tone: subjectTone(
+        date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
+      ),
+      exam: date.kind !== 'other',
     }));
   for (const subject of subjects) {
     if (subjectLessons(subject).length === 0) continue;
@@ -180,6 +187,8 @@ export function homeDates(
       title: subject.title,
       note: null,
       slug: subject.slug,
+      tone: subjectTone(subject.slug),
+      exam: false,
     });
   }
   return rows

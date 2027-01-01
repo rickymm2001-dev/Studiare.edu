@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeUser, newId } from '@/data/testing/fixtures';
+import { addDays, studyDayOf } from '@/engines/studyDay';
 import { event, minute, state } from '../../tutor/testing/fixtures';
 import { cardsDueToday, cardsForecast } from './cardsForecast';
 
@@ -44,6 +45,44 @@ describe('pronóstico de tarjetas de Inicio', () => {
     expect(result.scheduled).toBe(3);
     expect(result.dueToday).toBe(1);
     expect(result.dueTomorrow).toBe(2);
+    // Por día, lo de hoy y lo programado, sin la suspendida ni la inactiva
+    expect(Object.values(result.byDay)).toEqual(expect.arrayContaining([1, 1, 1]));
+    expect(Object.values(result.byDay).reduce((sum, count) => sum + count, 0)).toBe(3);
+    expect(result.byDay[studyDayOf(NOW, user.timeZone)]).toBe(1);
+    expect(result.learningToday).toBe(0);
+  });
+
+  it('una estudiada hoy que vence hoy mismo se programa para mañana, que es cuando Repasar la da', () => {
+    const card = { id: newId(), noteId: newId() };
+    const base = reviewed(card.id, 130);
+    if (base.type !== 'card_reviewed') throw new Error('fixture');
+    const today = studyDayOf(NOW, user.timeZone);
+    const result = cardsForecast({
+      cards: [card],
+      activeCardIds: new Set([card.id]),
+      events: [{ ...base, at: new Date(minute(119)).toISOString() }],
+      session,
+      now: NOW,
+    });
+    expect(result.dueToday).toBe(0);
+    expect(result.byDay).toEqual({ [addDays(today, 1)]: 1 });
+  });
+
+  it('separa las que se están aprendiendo, sin pasar de lo que toca hoy', () => {
+    const card = { id: newId(), noteId: newId() };
+    const base = reviewed(card.id, 60);
+    if (base.type !== 'card_reviewed') throw new Error('fixture');
+    const events = [
+      {
+        ...base,
+        payload: {
+          ...base.payload,
+          stateAfter: { ...base.payload.stateAfter, state: 'relearning' as const },
+        },
+      },
+    ];
+    const input = { cards: [card], activeCardIds: new Set([card.id]), session, now: NOW };
+    expect(cardsForecast({ ...input, events })).toMatchObject({ dueToday: 1, learningToday: 1 });
   });
 
   it('sin tarjetas estudiadas no hay nada programado ni vencido, y la tarjeta nueva sí cuenta para hoy', () => {
@@ -55,7 +94,14 @@ describe('pronóstico de tarjetas de Inicio', () => {
       session,
       now: NOW,
     });
-    expect(result).toEqual({ scheduled: 0, dueToday: 0, dueTomorrow: 0, newToday: 1 });
+    expect(result).toEqual({
+      scheduled: 0,
+      dueToday: 0,
+      dueTomorrow: 0,
+      newToday: 1,
+      learningToday: 0,
+      byDay: {},
+    });
     // Con una tarjeta nueva esperando, el Inicio ya no dice que vas al día
     expect(cardsDueToday(result, 0)).toBe(1);
   });
@@ -79,8 +125,8 @@ describe('pronóstico de tarjetas de Inicio', () => {
   });
 
   it('tocan hoy los repasos pendientes más las nuevas, y sin pronóstico vale el conteo de la bitácora', () => {
-    expect(cardsDueToday({ scheduled: 9, dueToday: 3, dueTomorrow: 5, newToday: 4 }, 99)).toBe(7);
-    expect(cardsDueToday({ scheduled: 9, dueToday: 0, dueTomorrow: 0, newToday: 0 }, 99)).toBe(0);
+    expect(cardsDueToday({ dueToday: 3, newToday: 4 }, 99)).toBe(7);
+    expect(cardsDueToday({ dueToday: 0, newToday: 0 }, 99)).toBe(0);
     expect(cardsDueToday(null, 6)).toBe(6);
   });
 });

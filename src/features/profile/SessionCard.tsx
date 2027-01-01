@@ -1,10 +1,12 @@
 // Tu sesión, al final de Perfil en Configuración (B3 del plan del cambio, comentario 6). Con qué
 // alias y en qué dispositivo está abierta, la cuenta en la nube con su sincronización y Cerrar
-// sesión. El alumno de la demostración no tiene sesión que cerrar (D-076).
+// sesión. El alumno de la demostración no tiene sesión que cerrar (D-076). En pregrado el correo ya está en Tus datos y el
+// recorrido en Ayuda y en el menú de Cuenta, así que aquí no se repiten.
 import { Compass, LogOut } from 'lucide-react';
 import { usePreferences } from '@/app/preferences';
 import { useSignOut } from '@/app/signOut';
 import { deviceLabel } from '@/data/cloud/device';
+import { isPregradoBuild } from '@/config/audience';
 import { requestTour } from '@/features/tour/tourRequest';
 import { tourAvailable } from '@/features/tour/tourState';
 import { t } from '@/i18n/es-MX';
@@ -19,11 +21,12 @@ export function SessionCard({ session }: { session: ReadySession }) {
   const role = usePreferences((state) => state.role);
   const text = t.settingsPage.session;
   // Volver a ver el recorrido guiado. Lo ven los alumnos, con la bandera guidedTour prendida (B15, 4.6)
-  const tour = tourAvailable(role);
+  const pregrado = isPregradoBuild();
+  const tour = tourAvailable(role) && !pregrado;
   return (
     <Card aria-labelledby="sesion-titulo">
       <CardHeader>
-        <CardTitle as="h3" id="sesion-titulo">
+        <CardTitle as={pregrado ? 'h2' : 'h3'} id="sesion-titulo">
           {text.title}
         </CardTitle>
         <CardDescription>

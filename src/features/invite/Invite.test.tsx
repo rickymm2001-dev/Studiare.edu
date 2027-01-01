@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { PENDING_INVITE_KEY, readPendingInvite } from '@/data/attribution/pendingInvite';
+import type { MyCommissions } from '@/data/attribution/myCommissions';
+import type { MyCredits } from '@/data/attribution/myCredits';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { InviteLanding } from './InviteLanding';
 import { InviteScreen } from './InviteScreen';
@@ -121,6 +123,132 @@ describe('pantalla Invitar', () => {
     );
     expect(screen.getByText(text.needsAccount)).toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+/** Una regla distinta a la sembrada en la base, para ver que sale del servidor y no del código */
+const CREDITS: MyCredits = {
+  enabled: true,
+  rules: {
+    percent: 14,
+    availableAfterDays: 11,
+    expiresMonths: 8,
+    maxSharePercent: 35,
+    withCoupon: true,
+  },
+  availableMxn: 0,
+  pendingMxn: 0,
+  nextExpiry: null,
+  total: 0,
+  rows: [],
+};
+
+const PROMOTER: MyCommissions = {
+  promoter: true,
+  active: true,
+  availableMxn: 0,
+  pendingMxn: 0,
+  paidMxn: 0,
+  balanceMxn: 0,
+  total: 0,
+  rows: [],
+};
+
+describe('créditos por invitar', () => {
+  const nudge = referralsLaneText.nudge;
+  const how = referralsLaneText.how;
+
+  function open(
+    loadCredits: () => Promise<MyCredits | null>,
+    commissions: MyCommissions | null = { promoter: false },
+  ) {
+    link(true);
+    render(
+      <MemoryRouter>
+        <InviteScreen
+          load={() => Promise.resolve({ token: TOKEN, registered: 1 })}
+          loadCredits={loadCredits}
+          loadCommissions={() => Promise.resolve(commissions)}
+        />
+      </MemoryRouter>,
+    );
+    return screen.findByTestId('invite-link');
+  }
+
+  it('lo primero es que invitar da créditos, con la regla del servidor', async () => {
+    const loadCredits = vi.fn(() => Promise.resolve(CREDITS));
+    await open(loadCredits);
+    expect(await screen.findByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
+    expect(screen.getByText(nudge.body(14).replaceAll('\u00a0', ' '))).toBeVisible();
+    expect(screen.getByRole('region', { name: how.title })).toHaveTextContent('11 días');
+    expect(screen.getByTestId('credits-available')).toBeVisible();
+    expect(loadCredits).toHaveBeenCalledTimes(1);
+  });
+
+  it('un promotor vigente gana comisión, así que no se le prometen créditos', async () => {
+    await open(() => Promise.resolve(CREDITS), PROMOTER);
+    expect(
+      await screen.findByRole('region', { name: referralsLaneText.commissions.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(nudge.title)).toBeNull();
+    expect(screen.queryByRole('region', { name: how.title })).toBeNull();
+    expect(screen.queryByTestId('credits-available')).toBeNull();
+  });
+
+  it('sin saber si es promotor tampoco promete nada', async () => {
+    await open(() => Promise.resolve(CREDITS), null);
+    expect(await screen.findByText(text.restFailed)).toBeVisible();
+    expect(screen.queryByText(nudge.title)).toBeNull();
+    // Tampoco se le habla de comisiones a quien tal vez no las gana
+    expect(screen.queryByText(referralsLaneText.commissions.loadFailedTitle)).toBeNull();
+  });
+
+  it('si los créditos no cargan queda el enlace sin promesa, y al reintentar sale la oferta', async () => {
+    const loadCredits = vi
+      .fn<() => Promise<MyCredits | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(CREDITS);
+    await open(loadCredits);
+    expect(await screen.findByText(text.restFailed)).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    expect(screen.getByText(text.description)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.copy })).toBeVisible();
+    expect(screen.getByRole('button', { name: text.share })).toBeVisible();
+    // Ni título, ni tarjeta, ni una palabra de créditos
+    expect(document.body.textContent).not.toMatch(/crédit|gana/i);
+    fireEvent.click(screen.getByRole('button', { name: text.retry }));
+    expect(await screen.findByText(nudge.body(14).replaceAll('\u00a0', ' '))).toBeVisible();
+    expect(screen.queryByText(text.restFailed)).toBeNull();
+    expect(screen.getByTestId('credits-available')).toBeVisible();
+  });
+
+  it('el enlace sale en cuanto llega, sin esperar a los créditos, y la oferta sale después', async () => {
+    let answer: (credits: MyCredits) => void = () => undefined;
+    await open(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    expect(screen.getByRole('button', { name: text.copy })).toBeVisible();
+    expect(screen.queryByText(text.loading)).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    answer(CREDITS);
+    expect(await screen.findByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
+  });
+
+  it('a un promotor vigente no se le promete nada aunque los créditos no carguen', async () => {
+    await open(() => Promise.resolve(null), PROMOTER);
+    expect(
+      await screen.findByRole('region', { name: referralsLaneText.commissions.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(nudge.title)).toBeNull();
+  });
+
+  it('con los créditos apagados en el servidor el enlace va sin promesa', async () => {
+    await open(() => Promise.resolve({ enabled: false }));
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    expect(screen.queryByText(nudge.title)).toBeNull();
   });
 });
 

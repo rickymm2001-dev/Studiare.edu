@@ -8,7 +8,7 @@
 // que su video se está procesando o que quedó a medias, en vez de que está vacía. El administrador confirma antes de pasar
 // a otra unidad algo que ya ven los alumnos. Lo enviado a aprobación se puede retirar, y todo lo que sigue en borrador se
 // envía de una vez desde arriba
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, FileVideo, ListChecks, Move } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -18,6 +18,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { usePreferences } from '@/app/preferences';
@@ -33,6 +34,8 @@ import {
   type TreeLesson,
 } from '@/data/instructor/instructorApi';
 import { readKeptUpload } from '@/data/video/uploadMemory';
+import { afterMenu } from '@/features/admin/prices/afterMenu';
+import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { CourseDeletionSection } from '@/features/courseDeletion/InstructorDeletions';
 import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -40,8 +43,9 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { BulkLessonUpload } from './BulkLessonUpload';
-import { courseOriginFor } from './courseOrigin';
+import { courseOriginFor, courseOriginSearch } from './courseOrigin';
 import {
   ActionNote,
   ConfirmPanel,
@@ -88,18 +92,29 @@ export function SubjectEditorScreen({
   const { subjectId = '' } = useParams();
   const tree = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
   // Se regresa al panel de donde se llegó. El admin que da clases y entra desde Mis cursos vuelve ahí, y desde su
-  // panel de cursos vuelve a Cursos y precios. Sin origen, el admin regresa a su panel y el instructor a sus cursos
+  // panel de cursos vuelve a Cursos, a la misma parte de la cola si venía de ella. Sin origen, el admin regresa a su panel
+  // y el instructor a sus cursos
   const role = usePreferences((state) => state.role);
   const admin = role === 'admin' || role === 'owner';
   const navState: unknown = useLocation().state;
   const toAdmin = courseOriginFor(admin, navState) === 'admin';
-  const home = toAdmin ? panelsNav.paths.adminCourses : panelsNav.paths.instructorCourses;
+  // Solo la cola Por aprobar manda su lugar
+  const queue = toAdmin ? courseOriginSearch(navState) : '';
+  const home = toAdmin
+    ? `${panelsNav.paths.adminCourses}${queue}`
+    : panelsNav.paths.instructorCourses;
+  const back = toAdmin ? (queue === '' ? copy.backToAdmin : copy.backToApprovals) : copy.back;
   const ready = tree.state.status === 'ready' ? tree.state.value : null;
+  // Lo que se hace con el curso entero va en el renglón de volver. Lo pone SubjectBody, que es quien lo sabe hacer
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   return (
     <>
-      <Button asChild variant="link" size="sm" className="self-start px-0">
-        <Link to={home}>{toAdmin ? copy.backToAdmin : copy.back}</Link>
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link to={home}>{back}</Link>
+        </Button>
+        <div ref={setActionsSlot} className="flex min-w-0 flex-wrap items-center gap-3" />
+      </div>
       <ScreenHeader
         title={ready?.title ?? copy.loadingTitle}
         badges={ready ? <StatusBadge status={ready.status} masculine /> : undefined}
@@ -110,6 +125,7 @@ export function SubjectEditorScreen({
             key={value.id}
             api={api}
             tree={value}
+            actionsSlot={actionsSlot}
             home={home}
             needsApproval={!admin}
             reload={tree.reload}
@@ -200,6 +216,7 @@ function useOpenLesson() {
 function SubjectBody({
   api,
   tree,
+  actionsSlot,
   home,
   needsApproval,
   reload,
@@ -208,6 +225,8 @@ function SubjectBody({
 }: {
   api: InstructorApi;
   tree: SubjectTree;
+  /** El lugar de arriba, junto a volver, donde van las acciones del curso. null mientras se monta */
+  actionsSlot: HTMLElement | null;
   /** A dónde regresar si se borra el curso */
   home: string;
   /** Lo que publica un instructor y nunca se ha aprobado espera al administrador */
@@ -418,42 +437,46 @@ function SubjectBody({
     return { moved: moved.length, said };
   };
 
+  const courseActions = (
+    <>
+      {/* Eliminado, su estado solo cambia cuando un administrador lo restaura */}
+      {removed ? null : (
+        <StatusActions
+          only="status"
+          noun={copy.noun}
+          what={tree.title}
+          status={tree.status}
+          busy={busy}
+          needsApproval={needsApproval}
+          confirmHide={{ title: text.hideConfirmTitle, body: text.hideConfirmBody(tree.title) }}
+          onSetStatus={(status) => {
+            setStatus('subject', tree.id, status);
+          }}
+          onWithdraw={() => {
+            withdraw('subject', tree.id);
+          }}
+        />
+      )}
+      {/* Con un solo borrador ya está su propio botón. Esto es para no ir uno por uno */}
+      {drafts.length > 1 ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          aria-expanded={askingAll}
+          onClick={() => {
+            setAskingAll(true);
+          }}
+        >
+          {sendingAll ? text.submitAll.working : text.submitAll.button}
+        </Button>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Eliminado, su estado solo cambia cuando un administrador lo restaura */}
-        {removed ? null : (
-          <StatusActions
-            only="status"
-            noun={copy.noun}
-            what={tree.title}
-            status={tree.status}
-            busy={busy}
-            needsApproval={needsApproval}
-            confirmHide={{ title: text.hideConfirmTitle, body: text.hideConfirmBody(tree.title) }}
-            onSetStatus={(status) => {
-              setStatus('subject', tree.id, status);
-            }}
-            onWithdraw={() => {
-              withdraw('subject', tree.id);
-            }}
-          />
-        )}
-        {/* Con un solo borrador ya está su propio botón. Esto es para no ir uno por uno */}
-        {drafts.length > 1 ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            aria-expanded={askingAll}
-            onClick={() => {
-              setAskingAll(true);
-            }}
-          >
-            {sendingAll ? text.submitAll.working : text.submitAll.button}
-          </Button>
-        ) : null}
-      </div>
+      {actionsSlot ? createPortal(courseActions, actionsSlot) : null}
       {askingAll && drafts.length > 1 ? (
         <ConfirmPanel
           tone="primary"
@@ -733,6 +756,12 @@ function BlockItem({
       : []),
     ...(block.lessons.some((lesson) => uploading.has(lesson.id)) ? [text.moveMany.bulkNote] : []),
   ];
+  const toggleQuizzes = () => {
+    setQuizzes(quizzes === 'open' ? 'closed' : 'open');
+  };
+  const toggleBulk = () => {
+    setBulk(bulk === 'open' ? 'closed' : 'open');
+  };
   const stopSelecting = () => {
     setSelecting(false);
     setPicked([]);
@@ -751,13 +780,22 @@ function BlockItem({
     if (!was || panelShown) return;
     const now = document.activeElement;
     if (now && now !== document.body && now.isConnected) return;
-    (
-      document.getElementById(`${moveId}-boton`) ?? document.getElementById(`unidad-${block.id}`)
-    )?.focus();
+    // En el teléfono ese botón no se ve, porque la acción está en el menú, y el foco pasa al título de la unidad
+    const button = document.getElementById(`${moveId}-boton`);
+    button?.focus();
+    if (!button || document.activeElement !== button)
+      document.getElementById(`unidad-${block.id}`)?.focus();
   }, [panelShown, moveId, block.id]);
   // Al abrir, el foco pasa a la primera casilla que se puede marcar, que vive en el renglón de su clase. Sin ninguna, al
   // estado del panel. Así quien usa teclado no se queda en el botón sin saber dónde empezó a elegir
   const focusPick = useRef(false);
+  const toggleSelecting = () => {
+    if (selecting) stopSelecting();
+    else {
+      focusPick.current = true;
+      setSelecting(true);
+    }
+  };
   useEffect(() => {
     if (!selecting || !focusPick.current) return;
     focusPick.current = false;
@@ -827,7 +865,7 @@ function BlockItem({
   };
 
   return (
-    <li className="relative flex flex-col gap-3 rounded-b-[1.3rem] border border-line bg-surface px-4 pt-6 pb-4 before:absolute before:-inset-x-px before:-top-px before:h-1.5 before:bg-primary before:content-[''] sm:px-5">
+    <li className="relative flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
           id={`unidad-${block.id}`}
@@ -1033,29 +1071,51 @@ function BlockItem({
         maxLength={LESSON_TITLE_MAX}
         onAdd={(value) => act(() => api.createLesson(block.id, value, '', null), copy.lessonAdded)}
       >
+        {/* En el teléfono, lo que no es agregar una clase va en un menú. Apilado gastaba tres renglones por unidad */}
+        <span className="ml-auto sm:hidden">
+          <Menu trigger={<MoreButton label={copy.blockMenuFor(block.title)} busy={false} />}>
+            <MenuItem onSelect={toggleQuizzes}>
+              <ListChecks aria-hidden />
+              {copy.blockQuizzes}
+            </MenuItem>
+            <MenuItem disabled={bulkRunning} onSelect={toggleBulk}>
+              <FileVideo aria-hidden />
+              {text.bulkUpload.button}
+            </MenuItem>
+            {canMoveMany ? (
+              <MenuItem
+                disabled={movingMany !== null}
+                onSelect={() => {
+                  afterMenu(toggleSelecting);
+                }}
+              >
+                <Move aria-hidden />
+                {text.moveMany.button}
+              </MenuItem>
+            ) : null}
+          </Menu>
+        </span>
         {/* Vive dentro del formulario de la clase nueva. Sin su tipo, tocarlo mandaría el formulario y crearía una clase */}
         <Button
           type="button"
           variant="ghost"
+          className="max-sm:hidden"
           aria-expanded={quizzes === 'open'}
           aria-label={copy.blockQuizzesFor(block.title)}
-          onClick={() => {
-            setQuizzes(quizzes === 'open' ? 'closed' : 'open');
-          }}
+          onClick={toggleQuizzes}
         >
           {copy.blockQuizzes}
         </Button>
         <Button
           type="button"
           variant="ghost"
+          className="max-sm:hidden"
           aria-expanded={bulk === 'open'}
           aria-controls={bulk === 'unseen' ? undefined : bulkId}
           aria-label={text.bulkUpload.buttonFor(block.title)}
           // A media subida no se cierra, para no esconder en qué va
           disabled={bulkRunning}
-          onClick={() => {
-            setBulk(bulk === 'open' ? 'closed' : 'open');
-          }}
+          onClick={toggleBulk}
         >
           {text.bulkUpload.button}
         </Button>
@@ -1063,19 +1123,14 @@ function BlockItem({
           <Button
             type="button"
             variant="ghost"
+            className="max-sm:hidden"
             id={`${moveId}-boton`}
             aria-expanded={selecting}
             aria-controls={selecting ? moveId : undefined}
             aria-label={text.moveMany.buttonFor(block.title)}
             // Mientras se mueven no se cierra, porque cerrarlo no detendría las que faltan
             disabled={movingMany !== null}
-            onClick={() => {
-              if (selecting) stopSelecting();
-              else {
-                focusPick.current = true;
-                setSelecting(true);
-              }
-            }}
+            onClick={toggleSelecting}
           >
             {text.moveMany.button}
           </Button>

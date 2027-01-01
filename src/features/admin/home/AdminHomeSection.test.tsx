@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Inicio de Administración. Las cuentas de cada tarjeta con sus bordes, y la pantalla con datos, vacía, con pocos datos y
 // con una tarjeta caída que no se lleva a las demás. Todos los datos son inventados
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -10,11 +11,15 @@ import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { SalesInsightsApi, SalesSeries } from '@/data/admin/sales/types';
 import type { ClientErrorRow } from '@/data/cloud/clientErrors';
 import type { AdminDeletions, DeletionRequest } from '@/data/courses/deletion/types';
+import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { NO_ATTENTION } from '../attention';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import type { PanelStatus } from '@/features/shared/panels/panelStatus';
+import { stubViewport } from '@/ui/hooks/stubViewport';
+import { NO_ATTENTION, type Attention } from '../attention';
 import { AdminHomeContext } from './homeContext';
 import { AdminHomeSection } from './AdminHomeSection';
 import {
@@ -34,9 +39,14 @@ vi.mock('@/data/cloud/client', async (importOriginal) => {
   return { ...actual, loadCloud: () => Promise.resolve(null) };
 });
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const text = panelHomeText.admin;
+const home = adminBoardText.home;
+const { paths } = panelsNav;
 const NOW = new Date('2027-02-10T18:00:00Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
 
@@ -181,6 +191,11 @@ describe('cuentas de Inicio', () => {
   });
 });
 
+/** Los apartados que Por atender espera, ya leídos y sin nada pendiente */
+const CLEAR: Record<string, PanelStatus | null> = {
+  cursos: { status: boardsText.admin.status.allPriced },
+  comisiones: { status: boardsText.admin.status.nothingToPay },
+};
 const ok =
   <T,>(value: T) =>
   () =>
@@ -200,16 +215,27 @@ const sales = {
   royaltySplit: () => Promise.resolve({ ok: true, value: [] }),
 } as unknown as SalesInsightsApi;
 
-const show = (readers: Partial<AdminHomeReaders> = {}, api = sales) =>
+interface Extra {
+  attention?: Partial<Attention>;
+  lines?: Record<string, PanelStatus | null>;
+  /** Cómo van los precios. Por omisión lo mismo que dice el apartado de Cursos */
+  prices?: PanelStatus | null | undefined;
+  recount?: () => void;
+}
+const show = (
+  readers: Partial<AdminHomeReaders> = {},
+  api = sales,
+  { attention = {}, lines = CLEAR, prices = lines.cursos, recount = vi.fn() }: Extra = {},
+) =>
   render(
     <MemoryRouter>
       <AdminHomeContext
         value={{
-          attention: NO_ATTENTION,
-          lines: {},
+          attention: { ...NO_ATTENTION, ...attention },
+          lines,
+          prices,
           version: 0,
-          recount: vi.fn(),
-          sections: [],
+          recount,
           sales: api,
           readers: { ...EMPTY, ...readers },
         }}
@@ -219,75 +245,316 @@ const show = (readers: Partial<AdminHomeReaders> = {}, api = sales) =>
     </MemoryRouter>,
   );
 const card = (title: string) => within(screen.getByRole('region', { name: title }));
+const figures = () => card(home.figures.title);
+const tile = (label: string) => figures().getByRole('link', { name: new RegExp(`^${label}`) });
 
 describe('AdminHomeSection', () => {
-  it('sin nada, cada tarjeta lo dice, con su periodo y su enlace', async () => {
+  it('sin nada lo dice en corto y cada cifra abre de dónde sale', async () => {
     show();
-    const { paths } = panelsNav;
-    for (const [copy, to] of [
-      [text.pending, paths.adminSales],
-      [text.students, paths.adminPeople],
-      [text.top, paths.adminCourses],
-      [text.videos, paths.adminCourses],
-      [text.errors, paths.adminSite],
+    await waitFor(() => {
+      expect(tile(home.figures.pending)).toHaveTextContent('0');
+    });
+    expect(tile(home.figures.pending)).not.toHaveClass('bg-warning-soft');
+    for (const [label, to] of [
+      [home.figures.active, paths.adminPeople],
+      [home.figures.newAccounts, paths.adminPeople],
+      [home.figures.paid, paths.adminOrders],
+      [home.figures.pending, paths.adminOrders],
     ] as const) {
-      expect(await card(copy.title).findByText(copy.empty)).toBeVisible();
-      expect(card(copy.title).getByText(copy.period)).toBeVisible();
-      expect(card(copy.title).getByRole('link', { name: copy.link })).toHaveAttribute('href', to);
+      expect(tile(label)).toHaveAttribute('href', to);
     }
+    // Sin la lectura no se inventa un cero
+    expect(tile(home.figures.active)).toHaveTextContent(home.figures.unread);
+    expect(card(home.top.title).getByText(text.top.empty)).toBeVisible();
+    const rest = card(home.rest.title);
+    expect(rest.getByRole('link', { name: home.rest.videosOk })).toHaveAttribute(
+      'href',
+      paths.adminCourses,
+    );
+    expect(rest.getByRole('link', { name: home.rest.errorsOk })).toHaveAttribute(
+      'href',
+      paths.adminSite,
+    );
   });
 
   it('con datos da las cifras de cada una', async () => {
-    show({
-      pending: ok(pendingOf([order({ status: 'pending', paidAt: null })], 1)),
-      videos: ok({ failed: 1, review: 0, processing: 2 }),
-    });
-    const glance = card(text.glance.title);
-    expect(await glance.findByText(formatMxn(7))).toBeVisible();
-    expect(glance.getByText(formatMxn(32))).toBeVisible();
-    expect(card(text.pending.title).getByText(text.pending.count(1))).toBeVisible();
-    expect(card(text.videos.title).getByText(text.videos.failed(1))).toBeVisible();
-    expect(card(text.videos.title).getByText(text.videos.processing(2))).toBeVisible();
-    expect(card(text.videos.title).queryByText(text.videos.review(0))).toBeNull();
+    show(
+      {
+        pending: ok(pendingOf([order({ status: 'pending', paidAt: null })], 1)),
+        videos: ok({ failed: 1, review: 0, processing: 2 }),
+        errors: ok({ times: 4, kinds: 1, more: false, lastSeen: null }),
+      },
+      sales,
+      {
+        attention: { activeStudents: 1234 },
+        lines: { ...CLEAR, proximos: { status: '3 personas' } },
+      },
+    );
+    const income = card(home.income.title);
+    expect(await income.findByText(formatMxn(7))).toBeVisible();
+    expect(income.getByText(formatMxn(32))).toBeVisible();
+    expect(tile(home.figures.active)).toHaveTextContent('1,234');
+    expect(tile(home.figures.pending)).toHaveTextContent(home.figures.dueAmount(formatMxn(10)));
+    // Solo lo que espera a alguien lleva color
+    expect(tile(home.figures.pending)).toHaveClass('bg-warning-soft');
+    expect(tile(home.figures.active)).not.toHaveClass('bg-warning-soft');
+    const rest = card(home.rest.title);
+    expect(rest.getByText(text.videos.failed(1))).toBeVisible();
+    expect(rest.getByText(home.rest.videosWorking(2))).toBeVisible();
+    expect(rest.queryByText(home.rest.videosOk)).toBeNull();
+    expect(rest.getByText(home.rest.errors(4, false))).toBeVisible();
+    expect(rest.getByRole('link', { name: home.rest.waitlist('3 personas') })).toBeVisible();
   });
 
-  it('alumnos nuevos dice aparte las cuentas migradas, y sin el dato que pueden ir dentro', async () => {
+  it('las cuentas nuevas dicen aparte las migradas, y sin el dato que pueden ir dentro', async () => {
     const students = { week: 1, month: 2, weekMore: false, monthMore: false, latest: [] };
     show({ students: ok({ ...students, migrated: { week: 5, month: 120 } }) });
-    const box = () => card(text.students.title);
-    expect(await box().findByText(text.students.migrated(120))).toBeVisible();
-    expect(box().queryByText(text.students.mayIncludeMigrated)).toBeNull();
+    expect(await figures().findByText(home.figures.migrated(120))).toBeVisible();
+    expect(tile(home.figures.newAccounts)).toHaveTextContent('2');
+    expect(figures().queryByText(home.figures.mayIncludeMigrated)).toBeNull();
     cleanup();
     show({ students: ok({ ...students, migrated: { week: 0, month: 0 } }) });
-    expect(await box().findByText(text.students.month(2, false))).toBeVisible();
-    expect(box().queryByText(text.students.migrated(0))).toBeNull();
-    expect(box().queryByText(text.students.mayIncludeMigrated)).toBeNull();
+    await waitFor(() => {
+      expect(tile(home.figures.newAccounts)).toHaveTextContent('2');
+    });
+    expect(figures().queryByText(home.figures.migrated(0))).toBeNull();
+    expect(figures().queryByText(home.figures.mayIncludeMigrated)).toBeNull();
     cleanup();
-    show({ students: ok(students) });
-    expect(await box().findByText(text.students.mayIncludeMigrated)).toBeVisible();
-    cleanup();
-    // Sin alumnos nuevos, pero con cuentas cargadas en el mes
-    show({ students: ok({ ...students, week: 0, month: 0, migrated: { week: 0, month: 7 } }) });
-    expect(await box().findByText(text.students.empty)).toBeVisible();
-    expect(box().getByText(text.students.migrated(7))).toBeVisible();
+    show({ students: ok({ ...students, monthMore: true }) });
+    expect(await figures().findByText(home.figures.mayIncludeMigrated)).toBeVisible();
+    expect(tile(home.figures.newAccounts)).toHaveTextContent(home.figures.atLeast(2, true));
   });
 
   it('con muy pocas compras lo más vendido sigue calibrando', async () => {
     show({ top: ok({ orders: TOP_MIN_ORDERS - 1, capped: false, rows: [] }) });
-    expect(await card(text.top.title).findByText(new RegExp(text.top.unit))).toBeVisible();
+    expect(await card(home.top.title).findByText(new RegExp(text.top.unit))).toBeVisible();
   });
 
-  it('una tarjeta caída y una gráfica que truena no se llevan a las demás', async () => {
-    show(
-      { students: () => Promise.reject(new Error('sin red')) },
-      { ...sales, series: () => Promise.reject(new Error('sin red')) },
+  it('lo más vendido nombra tres y junta lo demás, y las partes suman el total', async () => {
+    const rows = ['A', 'B', 'C', 'D'].map((title, i) => ({
+      key: title,
+      title: `Curso ${title}`,
+      orders: 5 - i,
+      incomeMxn: 1,
+    }));
+    show({ top: ok({ orders: 14, capped: false, rows }) });
+    const list = within(await card(home.top.title).findByRole('list'));
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      `Curso A ${text.top.share(5, 36)}`,
+      `Curso B ${text.top.share(4, 29)}`,
+      `Curso C ${text.top.share(3, 21)}`,
+      `${home.top.rest} ${text.top.share(2, 14)}`,
+    ]);
+  });
+
+  it('una parte caída y una gráfica que truena no se llevan a las demás, y se reintenta', async () => {
+    const user = userEvent.setup();
+    const students = vi
+      .fn<AdminHomeReaders['students']>()
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockImplementation(EMPTY.students);
+    show({ students }, { ...sales, series: () => Promise.reject(new Error('sin red')) });
+    expect(await figures().findByRole('alert')).toHaveTextContent(panelFrameText.card.failed);
+    expect(tile(home.figures.newAccounts)).toHaveTextContent(home.figures.unread);
+    expect(await card(home.income.title).findByRole('alert')).toBeVisible();
+    expect(await card(adminBoardText.sales.title).findByRole('alert')).toBeVisible();
+    expect(tile(home.figures.pending)).toHaveTextContent('0');
+    await user.click(figures().getByRole('button'));
+    await waitFor(() => {
+      expect(tile(home.figures.newAccounts)).toHaveTextContent('0');
+    });
+    expect(figures().queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Por atender', () => {
+  const board = boardsText.admin;
+  const links = () =>
+    card(text.attention.title)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]);
+
+  it('va por zonas, con cuánto dinero es y a dónde se resuelve', async () => {
+    show({ deletions: ok(1) }, sales, {
+      attention: {
+        approvals: 4,
+        profiles: 1,
+        refunds: 3,
+        refundsToPay: 1,
+        charges: 1,
+        amounts: { refundsToResolve: 30, refundsToPay: 10 },
+        invoices: 3,
+        emails: 2,
+        alumniReviews: 2,
+      },
+      lines: {
+        cursos: { status: `${board.approvals(4)} • Faltan 5 precios`, alert: true },
+        comisiones: { status: '$12 en comisiones' },
+      },
+      prices: { status: 'Faltan 5 precios', alert: true },
+    });
+    await card(text.attention.title).findByRole('heading', { name: home.attention.zones.sales });
+    expect(links()).toEqual([
+      [`${home.attention.refundsToResolve(2)} ${formatMxn(30)}`, paths.adminSales],
+      [`${home.attention.refundsToPay(1)} ${formatMxn(10)}`, paths.adminSales],
+      [board.charges(1), paths.adminSales],
+      [board.invoices(3), paths.adminInvoices],
+      ['$12 en comisiones', paths.adminPromoters],
+      [board.approvals(4), paths.adminApprovals],
+      [board.deletions(1), `${paths.adminApprovals}&filtro=eliminaciones`],
+      ['Faltan 5 precios', paths.adminCourses],
+      [board.profiles(1), paths.adminPeople],
+      [home.attention.alumniReviews(2), '/admin/exalumnos'],
+      [board.emails(2), paths.adminSettings],
+    ]);
+  });
+
+  it('una zona sin nada no sale, y no deber comisiones no espera a nadie', async () => {
+    show({}, sales, {
+      attention: { invoices: 1 },
+      lines: CLEAR,
+    });
+    await card(text.attention.title).findByRole('link', { name: board.invoices(1) });
+    expect(links()).toHaveLength(1);
+    expect(card(text.attention.title).getAllByRole('heading', { level: 3 })).toHaveLength(1);
+  });
+
+  it.each([
+    ['cursos', 'los precios'],
+    ['comisiones', 'las comisiones'],
+  ])('con %s en camino sigue contando, y si falla dice que falta revisar', async (id) => {
+    const recount = vi.fn();
+    const user = userEvent.setup();
+    const coming = Object.fromEntries(Object.entries(CLEAR).filter(([key]) => key !== id));
+    show({}, sales, { attention: { invoices: 1 }, lines: coming });
+    // Lo que ya llegó se ve, sin afirmar que es todo
+    expect(
+      await card(text.attention.title).findByRole('link', { name: board.invoices(1) }),
+    ).toBeVisible();
+    expect(card(text.attention.title).getByText(board.counting)).toBeVisible();
+    cleanup();
+    show({}, sales, { lines: coming });
+    await waitFor(() => {
+      expect(tile(home.figures.pending)).toHaveTextContent('0');
+    });
+    expect(card(text.attention.title).getByText(board.counting)).toBeVisible();
+    expect(card(text.attention.title).queryByText(board.nothing)).toBeNull();
+    cleanup();
+    show({}, sales, { lines: { ...CLEAR, [id]: null }, recount });
+    expect(await card(text.attention.title).findByText(board.incomplete)).toBeVisible();
+    expect(card(text.attention.title).queryByText(board.nothing)).toBeNull();
+    await user.click(card(text.attention.title).getByRole('button', { name: board.checkAgain }));
+    expect(recount).toHaveBeenCalledTimes(1);
+  });
+
+  it('los avisos van por su nombre, los iguales juntos y los demás en cuenta', async () => {
+    const name = panelsLaneText.courseAdmin.alerts.kinds.course_refund_failed ?? '';
+    const kind = 'course_refund_failed';
+    show({}, sales, { attention: { alerts: 6, alertKinds: [kind, kind, 'algo_nuevo'] } });
+    await card(text.attention.title).findByRole('heading', { level: 3 });
+    expect(links()).toEqual([
+      [home.attention.repeated(name, 2), paths.adminAlerts],
+      [home.attention.moreAlerts(4), paths.adminAlerts],
+    ]);
+    cleanup();
+    show({}, sales, { attention: { alerts: 1, alertKinds: ['algo_nuevo'] } });
+    await card(text.attention.title).findByRole('heading', { level: 3 });
+    expect(links()).toEqual([[board.alerts(1), paths.adminAlerts]]);
+  });
+});
+
+describe('Ventas', () => {
+  const copy = adminBoardText.sales;
+  const chart = () => card(copy.title);
+
+  it('empieza en lo acumulado del último mes y cambia de vista', async () => {
+    const user = userEvent.setup();
+    show();
+    expect(
+      await chart().findByText(copy.heading(copy.running, copy.rangeNames['1M'])),
+    ).toBeVisible();
+    expect(chart().getByText(`${copy.income} ${copy.point.day}`)).toBeVisible();
+    expect(
+      chart().getByRole('img', { name: copy.caption(copy.running, copy.rangeNames['1M']) }),
+    ).toBeVisible();
+    expect(chart().getByText(copy.fromZero)).toBeVisible();
+    await user.click(chart().getByRole('button', { name: copy.students }));
+    expect(chart().getByText(`${copy.buyers} ${copy.point.day}`)).toBeVisible();
+  });
+
+  it('los ocho periodos se pueden elegir y cada uno pide el suyo, también a la tabla', async () => {
+    stubViewport('wide');
+    const user = userEvent.setup();
+    const api = {
+      ...sales,
+      series: vi.fn<SalesInsightsApi['series']>(() =>
+        Promise.resolve({ ok: true, value: series(32) }),
+      ),
+      byInstructor: vi.fn<SalesInsightsApi['byInstructor']>(() =>
+        Promise.resolve({ ok: true, value: [] }),
+      ),
+    };
+    show({}, api);
+    const ranges = within(await chart().findByRole('group', { name: 'Periodo de la gráfica' }));
+    for (const range of ['1D', '5D', '6M', 'YTD', '1A', '5A', 'MAX', '1M'] as const) {
+      const radio = ranges.getByRole('radio', { name: new RegExp(`^${range},`) });
+      expect(radio).toBeEnabled();
+      await user.click(radio);
+      await waitFor(() => {
+        expect(api.byInstructor).toHaveBeenLastCalledWith(range);
+      });
+      expect(api.series).toHaveBeenCalledWith(range);
+      expect(
+        await chart().findByRole('heading', { level: 3, name: copy.rangeNames[range] }),
+      ).toBeVisible();
+    }
+  });
+});
+
+describe('La cifra de Ventas', () => {
+  const copy = adminBoardText.sales;
+  const chart = () => screen.getByRole('region', { name: copy.title });
+  /** El encabezado de la gráfica. En reposo lleva el total, y al recorrer un punto, el suyo con su fecha */
+  const head = () => within(chart().querySelector('section section > div') as HTMLElement);
+  const api = {
+    ...sales,
+    series: () => Promise.resolve({ ok: true, value: { ...series(4), previousMxn: 2 } }),
+  } as unknown as SalesInsightsApi;
+
+  it('en reposo da el total con una sola comparación, también por día', async () => {
+    const user = userEvent.setup();
+    show({}, api);
+    await within(chart()).findByRole('img');
+    const change = copy.more('100%', '+$2.00');
+    for (const view of [copy.running, copy.per.day]) {
+      await user.click(within(chart()).getByRole('button', { name: view }));
+      expect(head().getByText(formatMxn(4))).toBeVisible();
+      expect(within(chart()).getAllByText(change)).toHaveLength(1);
+    }
+    // Los alumnos no se suman ni se comparan con dinero. Va el último punto con su fecha
+    await user.click(within(chart()).getByRole('button', { name: copy.students }));
+    expect(head().getByText(copy.studentsValue(1))).toBeVisible();
+    expect(head().getByText('10 de febrero de 2027')).toBeVisible();
+    expect(within(chart()).queryByText(change)).toBeNull();
+  });
+
+  it('al recorrer un punto van su valor y su fecha, sin la comparación del periodo', async () => {
+    const user = userEvent.setup();
+    show({}, api);
+    const image = await within(chart()).findByRole('img');
+    const change = copy.more('100%', '+$2.00');
+    const range = copy.rangeNames['1M'];
+    expect(head().getByRole('heading', { level: 3 })).toHaveTextContent(range);
+    expect(head().queryByText(/de febrero de 2027/)).toBeNull();
+    image.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(head().getByText(/de febrero de 2027/)).toBeVisible();
+    expect(head().getByRole('heading', { level: 3 })).toHaveTextContent(
+      copy.heading(copy.running, range),
     );
-    expect(await card(text.students.title).findByRole('alert')).toHaveTextContent(
-      panelFrameText.card.failed,
-    );
-    expect(await card(text.glance.title).findByRole('alert')).toBeVisible();
-    expect(await card(text.pending.title).findByText(text.pending.empty)).toBeVisible();
-    expect(await card(text.errors.title).findByText(text.errors.empty)).toBeVisible();
+    expect(head().queryByText(change)).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(head().getByText(change)).toBeVisible();
   });
 });
 
@@ -308,12 +575,12 @@ describe('solicitudes para eliminar cursos en Por atender', () => {
   it.each([
     [1, '1 solicitud para eliminar un curso'],
     [2, '2 solicitudes para eliminar cursos'],
-  ])('con %i pendientes lo dice y lleva a Cursos', async (n, label) => {
+  ])('con %i pendientes lo dice y lleva a la cola con solo las solicitudes', async (n, label) => {
     const list = listOf(n);
     show({ deletions: () => readDeletionRequests({ list }, true) });
     expect(await attention().findByRole('link', { name: label })).toHaveAttribute(
       'href',
-      panelsNav.paths.adminCourses,
+      `${panelsNav.paths.adminApprovals}&filtro=eliminaciones`,
     );
     expect(attention().queryByText(board.nothing)).toBeNull();
   });
@@ -344,7 +611,7 @@ describe('solicitudes para eliminar cursos en Por atender', () => {
     expect(await attention().findByText(board.incomplete)).toBeVisible();
     expect(attention().getByRole('button', { name: board.checkAgain })).toBeVisible();
     expect(attention().queryByText(board.nothing)).toBeNull();
-    expect(await card(text.pending.title).findByText(text.pending.empty)).toBeVisible();
+    expect(tile(home.figures.pending)).toHaveTextContent('0');
   });
 
   it('sin la función en el servidor no falta revisar nada', async () => {

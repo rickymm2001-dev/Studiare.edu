@@ -1,9 +1,29 @@
 /* El menú lateral de pregrado (SideNav.tsx) y la barra del título (ViewBar.tsx). Sus dos anchos, lo que se esconde al abatirlo y su movimiento. Solo se mueven
-   opacity, transform y el ancho del menú. Los colores salen de los tokens de siempre */
+   opacity, transform, el ancho del menú y el alto del nombre del panel. Los colores salen de los tokens del menú (tokens.css) */
 
-/* Con el menú lateral no hay barra de arriba. Lo que se queda fijo al bajar se pega a la orilla de la ventana */
-html:has([data-side-nav]) {
+/* Con la barra del título no hay barra de arriba. Lo que se queda fijo al bajar se pega a la orilla de la ventana */
+html:has([data-view-bar]) {
   --spacing-topbar: 0rem;
+}
+
+/* El marco de enfoque y los paneles no llevan el dock del teléfono, así que lo que flota abajo tampoco le guarda lugar */
+html:has(:is([data-focus-frame], [data-panel-frame])) {
+  --spacing-nav: 0rem;
+}
+
+/* Los paneles traen su propio menú, con la salida a la app, y el dock del alumno sería otra navegación. Con él se iba la
+   cuenta, así que ahí sale en la barra de arriba, como en computadora. Depende del marco y no de la dirección, para que
+   quien llega a un panel que no es suyo conserve su menú */
+html:has([data-panel-frame]) [data-phone-dock] {
+  display: none;
+}
+html:has([data-panel-frame]) [data-bar-account] {
+  display: block;
+}
+
+/* Sobre el azul, el foco va en el celeste del menú. El azul de siempre no se distinguiría */
+:is([data-side-nav], [data-menu-drawer]) :focus-visible {
+  outline-color: var(--enarm-menu-badge);
 }
 
 [data-side-nav] {
@@ -18,7 +38,7 @@ html:has([data-side-nav]) {
   display: none;
 }
 
-/* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún renglón cambia de alto al abatir */
+/* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún apartado cambia de alto al abatir */
 [data-side-nav] [data-side-item] [data-side-text] {
   width: 9.2rem;
   flex: none;
@@ -28,6 +48,18 @@ html:has([data-side-nav]) {
 }
 [data-side-nav][data-collapsed] [data-side-letters] {
   transform: translateX(-6px);
+}
+
+/* El nombre del panel deja su lugar al abatir, para que no quede un hueco bajo la línea. Lo de abajo sube a la vez que el
+   menú se angosta, no de golpe */
+[data-side-nav] [data-panel-name] {
+  height: 1rem;
+  line-height: 1rem;
+  flex: none;
+}
+[data-side-nav][data-collapsed] [data-panel-name] {
+  height: 0;
+  margin-top: -0.75rem;
 }
 
 /* Abatido, el nombre de cada grupo es una línea */
@@ -45,9 +77,9 @@ html:has([data-side-nav]) {
   right: -0.25rem;
   width: 0.6rem;
   height: 0.6rem;
-  border: 2px solid var(--enarm-surface);
+  border: 2px solid var(--enarm-menu);
   border-radius: 9999px;
-  background-color: var(--enarm-warning);
+  background-color: var(--enarm-menu-badge);
   opacity: 0;
 }
 [data-side-nav][data-collapsed] [data-side-dot] {
@@ -62,30 +94,17 @@ html:has([data-side-nav]) {
 
 [data-side-scroll] {
   scrollbar-width: thin;
+  scrollbar-color: var(--enarm-menu-line) transparent;
 }
 [data-side-nav][data-collapsed] [data-side-scroll] {
   scrollbar-width: none;
 }
 
-/* Dentro de un panel las secciones del alumno van más juntas, arriba de los apartados */
-[data-side-scroll]:has([data-panel-menu]) [data-side-main] [data-side-item] {
-  min-height: 2.25rem;
-  padding-block: 0.375rem;
-}
-
-/* Abatido, el buscador y el tema son un círculo con su icono */
-[data-side-nav][data-collapsed] [data-side-foot] {
-  align-items: center;
-}
-[data-side-nav][data-collapsed] [data-side-foot] :is(form, [data-theme-pill]) {
-  width: 2.5rem;
-  padding-inline: 0;
-}
-[data-side-nav][data-collapsed] [data-side-foot] form {
-  padding-left: 0.75rem;
-}
-[data-side-nav][data-collapsed] [data-theme-pill] {
-  padding-left: 0.1875rem;
+/* Un panel trae su propio menú, con su salida a la app. Las secciones del alumno y su entrada para invitar no van a la vez,
+   para no repetir nombres en el mismo riel. Invitar sigue en Cuenta */
+[data-side-scroll]:has([data-panel-menu]) [data-side-main],
+[data-side-nav]:has([data-panel-menu]) [data-side-foot] {
+  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -96,6 +115,12 @@ html:has([data-side-nav]) {
     [data-side-nav]
     :is([data-side-text], [data-side-title], [data-side-rule], [data-side-dot]) {
     transition: opacity 160ms ease-out;
+  }
+  html:not([data-motion='off']) [data-side-nav] [data-panel-name] {
+    transition:
+      opacity 160ms ease-out,
+      height 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      margin-top 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   html:not([data-motion='off']) [data-side-nav] [data-side-letters] {
     transition:

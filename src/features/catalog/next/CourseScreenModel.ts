@@ -22,6 +22,7 @@ export interface CatalogProduct {
   kind: ProductKind;
   title: string;
   priceMxn: number;
+  accessMonths: number;
   subject: StoreSubject;
   block: StoreBlock | null;
   lesson: StoreLesson | null;
@@ -48,6 +49,7 @@ export function indexProducts(catalog: StoreCatalog): ProductIndex {
       kind,
       title,
       priceMxn: offer.priceMxn,
+      accessMonths: offer.accessMonths,
       subject,
       block,
       lesson,
@@ -62,6 +64,15 @@ export function indexProducts(catalog: StoreCatalog): ProductIndex {
     }
   }
   return index;
+}
+
+/** Los meses de acceso que dan todos estos productos, o null si alguno da otros o no se conoce */
+export function sharedAccessMonths(
+  products: Iterable<Pick<CatalogProduct, 'accessMonths'> | undefined>,
+): number | null {
+  const months = new Set([...products].map((product) => product?.accessMonths ?? null));
+  const [only] = months;
+  return months.size === 1 && only !== undefined ? only : null;
 }
 
 /**

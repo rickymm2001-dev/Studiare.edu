@@ -3,6 +3,9 @@
 import { parseMoneyInput } from '@/data/admin/courses/money';
 import type { LedgerPayout, PayoutLedger } from '@/data/admin/royalty/payoutLedger';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import { monthLabel } from '../commissionMonths';
+
+const ledgerText = royaltyTaxesText.ledger;
 
 /** El primer día que acepta la base en un pago */
 const FIRST_DAY = '2020-01-01';
@@ -48,3 +51,11 @@ export const isPaidOnAllowed = (day: string, today: string): boolean =>
 /** Solo un pago que no está anulado. Una anulación no se anula */
 export const canVoid = (payout: LedgerPayout): boolean =>
   payout.correctsId === null && !payout.voided;
+
+/** Por qué un mes no se puede cerrar todavía, o que ya se cerró */
+export const whyNot = (status: Exclude<CloseState, { kind: 'open' }>): string =>
+  status.kind === 'not_yet'
+    ? ledgerText.notYet
+    : status.kind === 'closed'
+      ? ledgerText.alreadyClosed
+      : ledgerText.inOrder(monthLabel(status.next));

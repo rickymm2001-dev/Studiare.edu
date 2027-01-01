@@ -32,6 +32,10 @@ export function FailureNotice({
   );
 }
 
+/** Un campo en la barra de filtros, con el alto y la redondez de los botones y los filtros de al lado */
+export const toolbarField =
+  '[&_input]:min-h-touch [&_input]:rounded-full [&_select]:min-h-touch [&_select]:rounded-full';
+
 /** Carga, falla o contenido. Si al volver a leer falló, lo dice arriba y deja lo que ya estaba */
 export function Loaded<T>({
   state,
@@ -59,11 +63,12 @@ export function Loaded<T>({
   );
 }
 
+/** Ámbar es solo lo que espera a alguien, igual que en Precios y en Por aprobar de Administración */
 const BADGES = {
   draft: 'neutral',
-  pending: 'info',
+  pending: 'warning',
   published: 'success',
-  hidden: 'warning',
+  hidden: 'neutral',
 } as const satisfies Record<ContentStatus, string>;
 
 export function StatusBadge({

@@ -13,6 +13,7 @@ import {
   type OrderDetail,
   type OrderSearchApi,
 } from '@/data/admin/orders/types';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { stubViewport } from '@/ui/hooks/stubViewport';
@@ -39,6 +40,8 @@ afterEach(() => {
 const copy = panelsLaneText.courseAdmin.orders;
 const search = copy.search;
 const labels = copy.detail;
+const desk = panelsLaneText.courseAdmin.salesDesk;
+const refundText = commerceLaneText.refunds.admin;
 
 describe('bajar el resultado a CSV', () => {
   it('baja todas las compras de la búsqueda, no solo la página que se ve', async () => {
@@ -48,7 +51,7 @@ describe('bajar el resultado a CSV', () => {
         Promise.resolve(ok({ rows: page.limit === 25 ? rows.slice(0, 1) : rows, total: 2 })),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />, { wrapper: MemoryRouter });
     await screen.findByRole('table');
     await user.selectOptions(screen.getByLabelText(search.statusLabel), 'paid');
     await waitFor(() => {
@@ -74,14 +77,14 @@ describe('bajar el resultado a CSV', () => {
         Promise.resolve(page.limit === 25 ? ok({ rows: [FOUND()], total: 1 }) : fail('network')),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.exportCsv.button }));
     expect(await screen.findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     expect(downloadTextFile).not.toHaveBeenCalled();
   });
 
   it('sin resultados no hay qué bajar', async () => {
-    render(<OrdersSection api={fakeApi()} searchApi={fakeSearch()} />);
+    render(<OrdersSection api={fakeApi()} searchApi={fakeSearch()} />, { wrapper: MemoryRouter });
     await screen.findByText(copy.emptyAll);
     expect(screen.queryByRole('button', { name: copy.exportCsv.button })).not.toBeInTheDocument();
   });
@@ -191,9 +194,11 @@ describe('el detalle de una compra', () => {
     expect(await within(region).findByText(labels.accessNone)).toBeInTheDocument();
     expect(within(region).getByText(labels.notPaid)).toBeInTheDocument();
     expect(within(region).queryByRole('alert')).not.toBeInTheDocument();
-    // Lo que la pasarela todavía no da se dice, no se esconde
-    expect(within(region).getAllByText(labels.none).length).toBeGreaterThan(0);
-    // Abrir otra cierra la anterior
+    // Nada se cobró todavía, así que el detalle dice Por cobrar, igual que su renglón, y el identificador que falta no sale
+    expect(within(region).getByText(copy.unfinished)).toBeVisible();
+    expect(within(region).queryByText(labels.paymentId)).toBeNull();
+    // Se cierra el cajón y se abre la otra
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Plan', 'Beto') }));
     const plan = await screen.findByRole('region', { name: labels.regionLabel('Plan') });
     expect(await within(plan).findByText(labels.accessByPlan)).toBeInTheDocument();
@@ -261,10 +266,46 @@ describe('el detalle de una compra', () => {
   it('se cierra con su botón', async () => {
     const found = one(() => Promise.resolve(ok(DETAIL())));
     const { user } = await open(found);
-    const close = screen.getByRole('button', { name: labels.closeFor('Anatomía', 'Ana') });
-    expect(close).toHaveAttribute('aria-expanded', 'true');
-    await user.click(close);
+    expect(screen.getByRole('dialog', { name: labels.title })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: labels.close }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
     expect(screen.queryByRole('region', { name: /^Detalle de la compra/ })).not.toBeInTheDocument();
+  });
+
+  it('una pagada sin solicitud se puede devolver con su motivo, y lleva a Por resolver', async () => {
+    const refundOrder = {
+      openException: vi.fn(() => Promise.resolve({ ok: true as const, value: { ok: true } })),
+      onDone: vi.fn(),
+      onSeeToSolve: vi.fn(),
+    };
+    const user = userEvent.setup();
+    const mountWith = (detail: OrderDetail) =>
+      render(
+        <MemoryRouter>
+          <OrderDetailPanel
+            order={FOUND()}
+            load={() => Promise.resolve(ok(detail))}
+            refundOrder={refundOrder}
+          />
+        </MemoryRouter>,
+      );
+    const plan = mountWith(DETAIL({ kind: 'plan' }));
+    await screen.findByText(labels.refundNone);
+    expect(screen.queryByRole('button', { name: desk.refundOrder.button })).toBeNull();
+    plan.unmount();
+    mountWith(DETAIL());
+    await user.click(await screen.findByRole('button', { name: desk.refundOrder.button }));
+    const open = screen.getByRole('button', { name: refundText.exceptionOpen });
+    expect(open).toBeDisabled();
+    await user.type(screen.getByLabelText(refundText.exceptionNote), 'Cobro doble');
+    await user.click(open);
+    expect(refundOrder.openException).toHaveBeenCalledWith(O1, 'Cobro doble');
+    expect(await screen.findByText(refundText.exceptionDone)).toBeInTheDocument();
+    expect(refundOrder.onDone).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: desk.refundOrder.seeToSolve }));
+    expect(refundOrder.onSeeToSolve).toHaveBeenCalledTimes(1);
   });
 
   it('si el detalle falla lo dice y se puede reintentar, y si la compra ya no existe también', async () => {
@@ -389,12 +430,14 @@ describe('volver a consultar el pago de una compra pendiente', () => {
     expect(within(cart).queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(within(cart).queryByRole('status')).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Sin carrito', 'Ana') }));
     const single = await screen.findByRole('region', { name: labels.regionLabel('Sin carrito') });
     expect(await within(single).findByText(labels.accessNone)).toBeInTheDocument();
     expect(within(single).queryByRole('button')).not.toBeInTheDocument();
     expect(within(single).queryByText(recheckCopy.title)).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Pagada', 'Ana') }));
     const paid = await screen.findByRole('region', { name: labels.regionLabel('Pagada') });
     expect(await within(paid).findByText(labels.accessStates.active)).toBeInTheDocument();
@@ -546,7 +589,7 @@ describe('con el servidor sin el buscador', () => {
     });
     const found = oldServer();
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={found} />);
+    render(<OrdersSection api={api} searchApi={found} />, { wrapper: MemoryRouter });
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Anatomía')).toBeInTheDocument();
     expect(screen.getByText(search.legacy)).toBeInTheDocument();
@@ -565,7 +608,7 @@ describe('con el servidor sin el buscador', () => {
 
   it('sin compras dice lo de siempre, con o sin estado elegido', async () => {
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={oldServer()} />);
+    render(<OrdersSection api={fakeApi()} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     // Sin filtro no dice «con ese estado», porque no hay estado elegido
     expect(await screen.findByText(copy.emptyAll)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText(copy.filterLabel), 'disputed');
@@ -577,7 +620,7 @@ describe('con el servidor sin el buscador', () => {
       listOrders: () => Promise.resolve(ok({ rows: [ORDER()], total: 60 })),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     await screen.findByRole('table');
     await user.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(0) as HTMLElement);
     await waitFor(() => {
@@ -595,7 +638,7 @@ describe('con el servidor sin el buscador', () => {
           }),
         ),
     });
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     const table = await screen.findByRole('table');
     expect(within(table).getByText(copy.statuses.pending)).toBeInTheDocument();
     expect(within(table).getByText(/^Por cobrar/)).toBeInTheDocument();
@@ -631,7 +674,7 @@ describe('con el servidor sin el buscador', () => {
       },
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     expect(await screen.findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     await user.click(
       screen.getAllByRole('button', { name: 'Intentar de nuevo' }).at(0) as HTMLElement,

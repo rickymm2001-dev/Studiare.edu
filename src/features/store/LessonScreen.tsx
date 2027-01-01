@@ -31,7 +31,6 @@ import {
 import { BackToStore, LoadFailed } from './parts';
 import { useLoaded } from './useLoaded';
 
-const store = contentLaneText.store;
 const text = contentLaneText.lesson;
 
 export interface LessonScreenProps extends Pick<
@@ -94,7 +93,7 @@ export function LessonScreen({
   if (state.status === 'loading') {
     return (
       <>
-        <ScreenHeader title={store.title} />
+        <ScreenHeader title={text.title} />
         <LoadingState label={text.loading} />
       </>
     );
@@ -102,7 +101,7 @@ export function LessonScreen({
   if (state.status === 'error' || state.value.kind === 'error') {
     return (
       <>
-        <ScreenHeader title={store.title} />
+        <ScreenHeader title={text.title} />
         <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />
       </>
     );

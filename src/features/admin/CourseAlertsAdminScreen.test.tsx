@@ -11,6 +11,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { CourseAlertsAdminScreen } from './CourseAlertsAdminScreen';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
+import { fakeOpeningApi } from './people/openingFakeApi';
 import { text } from './courseAdminState';
 import {
   KNOWN_ALERT_KINDS,
@@ -44,6 +45,11 @@ function Where() {
   };
   return <p data-testid="donde">{`${pathname}${hash} ${JSON.stringify(state)}`}</p>;
 }
+function Address() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="direccion">{`${pathname}${search}`}</p>;
+}
+
 const ALERT = (patch: object = {}) => ({
   id: 7,
   kind: 'device_switching',
@@ -453,6 +459,55 @@ describe('CourseAlertsAdminScreen', () => {
     expect(await screen.findByText(/No hubo conexión/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
     expect(await screen.findByText('No hay avisos abiertos.')).toBeInTheDocument();
+  });
+});
+
+describe('CourseAlertsAdminScreen. Pestañas', () => {
+  const { tabs, noticeHeading } = text.alerts;
+
+  it('la primera cuenta los abiertos y la segunda trae el aviso para todos', async () => {
+    const user = userEvent.setup();
+    const notice = fakeOpeningApi();
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen
+          api={fakeApi({ listAlerts: () => Promise.resolve(ok({ rows: [ALERT()], total: 3 })) })}
+          notice={notice}
+        />
+      </MemoryRouter>,
+    );
+    const first = await screen.findByRole('tab', { name: new RegExp(`^${tabs.alerts}\\s*3`) });
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(notice.readNotice).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('tab', { name: tabs.notice }));
+    expect(await screen.findByRole('region', { name: noticeHeading })).toBeInTheDocument();
+    expect(notice.readNotice).toHaveBeenCalled();
+  });
+
+  it('la pestaña va en la dirección, así se puede enlazar al aviso y recargar sin perderla', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={[`${panelsNav.paths.adminAlerts}?tab=aviso`]}>
+        <CourseAlertsAdminScreen api={fakeApi()} notice={fakeOpeningApi()} />
+        <Address />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('tab', { name: tabs.notice })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: tabs.alerts }));
+    expect(screen.getByTestId('direccion')).toHaveTextContent(panelsNav.paths.adminAlerts);
+    expect(screen.getByTestId('direccion').textContent).not.toContain('?');
+    await user.click(screen.getByRole('tab', { name: tabs.notice }));
+    expect(screen.getByTestId('direccion')).toHaveTextContent('?tab=aviso');
+  });
+
+  it('con limit es solo la lista, sin pestañas', async () => {
+    render(
+      <MemoryRouter>
+        <CourseAlertsAdminScreen api={fakeApi()} limit={2} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(text.alerts.empty)).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeNull();
   });
 });
 

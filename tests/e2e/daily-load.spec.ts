@@ -15,12 +15,10 @@ const rating = (page: Page, value: keyof typeof t.review.ratings) =>
 const settingsPanel = (page: Page) =>
   page.getByRole('dialog', { name: t.settingsPage.reviewSettings.title });
 
+const counterList = (page: Page) => page.getByRole('list', { name: t.review.counters.label });
+
 const counterValues = async (page: Page) =>
-  page
-    .getByRole('list', { name: t.review.counters.label })
-    .getByRole('listitem')
-    .locator('strong')
-    .allInnerTexts();
+  counterList(page).getByRole('listitem').locator('strong').allInnerTexts();
 
 test('contadores, temporizador, atrasos repartidos y deshacer', async ({ page }) => {
   test.setTimeout(240_000);
@@ -39,6 +37,8 @@ test('contadores, temporizador, atrasos repartidos y deshacer', async ({ page })
   // Tres contadores con los números de la selección y el de la tarjeta actual subrayado
   await page.goto(SCREENS.review.path);
   await page.getByRole('button', { name: /^Repasar [\d,]+ tarjetas?$/ }).click();
+  // La sesión se carga aparte al empezar. Leer los números no espera, así que primero se espera la lista
+  await expect(counterList(page)).toBeVisible();
   const [newAtStart = 0, learningAtStart = -1, reviewAtStart = -1] = (
     await counterValues(page)
   ).map((value) => Number(value.replace(/,/g, '')));

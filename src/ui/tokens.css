@@ -1,7 +1,7 @@
 /*
   Tokens de diseño. Único lugar donde viven colores, tipografía, radios y medidas (10.4, D-016).
-  Desde D-150 la app por dentro sigue a la portada (D-149). Lienzo blanco, marino #01337a para los
-  títulos y el botón principal, azul cielo #0f96e3 para lo activo, las barras y el borde elegido,
+  Desde D-150 la app por dentro sigue a la portada (D-149). Lienzo gris muy claro, marino #01337a para los
+  títulos y el botón principal, azul cielo #0e90da para lo activo, las barras y el borde elegido,
   pizarra #374042 en la barra superior y el dock del teléfono, y los tintes crema, panel, salvia y
   durazno para las tarjetas. Un acento cálido para racha, nivel y XP, la escala de cinco pasos del
   heatmap y colores de estado solo para acierto, aviso y peligro. Las seis ramas conservan su color
@@ -13,13 +13,13 @@
 :root {
   color-scheme: light;
 
-  /* Superficies. Blanco de la portada, gris muy claro para fondos de controles y bordes finos */
-  --enarm-canvas: #ffffff;
+  /* Superficies. El lienzo es un gris muy claro y las tarjetas van en blanco encima, así se separan sin sombra */
+  --enarm-canvas: #f7f9fb;
   --enarm-surface: #ffffff;
   --enarm-muted: #f1f4f7;
   --enarm-line: #e3e8ee;
   /* Borde de campos y controles. Pasa el 3 a 1 de los gráficos sobre blanco y sobre muted */
-  --enarm-line-strong: #7f8b98;
+  --enarm-line-strong: #768392;
 
   /* Texto. Los títulos van en marino, como en la portada */
   --enarm-fg: #17212b;
@@ -35,11 +35,17 @@
      sobre el cristal con negro debajo */
   --enarm-primary-ink: #0a68a6;
   --enarm-primary-soft: #e6f3fc;
-  --enarm-focus: #0f96e3;
+  /* El tinte al pasar el puntero, para el botón en tinte */
+  --enarm-primary-soft-hover: #d3e9f9;
+  /* El anillo del teclado. El azul de la maqueta, que pasa 4 a 1 sobre todas las superficies claras y los pasteles. Sobre lo
+     oscuro no se vería, así que el menú azul usa menu-badge (sideNav.css) y la pizarra focus-slate */
+  --enarm-focus: #0a68a6;
+  --enarm-focus-slate: #0e90da;
   /* Indicadores que no son texto ni botón. El borde o el anillo de lo elegido, las barras y el
-     relleno de las gráficas. Azul cielo, 3.2 a 1 sobre blanco. Solo va como relleno con texto blanco
-     en negritas de 19 px o más, como en la portada */
-  --enarm-indicator: #0f96e3;
+     relleno de las gráficas. El cielo de la marca (#0f96e3) apenas más hondo, para que también pase 3 a 1 sobre
+     primary-soft, donde es el borde de lo elegido, y sobre muted, que es el riel de los aros. Solo va como
+     relleno con texto blanco en negritas de 19 px o más, como en la portada */
+  --enarm-indicator: #0e90da;
 
   /* Pizarra de la barra superior y del dock del teléfono, con su texto claro */
   --enarm-slate: #374042;
@@ -126,6 +132,44 @@
   --enarm-sim-fg: #3f4b55;
   --enarm-sim-line: #d2d9e0;
 
+  /* Menú lateral en azul para los tres roles, de la maqueta de interiores (31 de diciembre de 2026). El azul oscuro vive
+     aquí y en el botón principal, nunca como fondo de un recuadro del contenido */
+  --enarm-menu: #02275e;
+  --enarm-menu-fg: #d5e2f3;
+  --enarm-menu-label: #a9c1e2;
+  --enarm-menu-hover: #193a6c;
+  --enarm-menu-active: #ffffff;
+  --enarm-menu-active-fg: #02275e;
+  --enarm-menu-line: #2a4a78;
+  --enarm-menu-badge: #6ec1f7;
+  --enarm-menu-badge-fg: #02275e;
+
+  /* Seis tonos de materia. El lleno para la marca, soft de fondo e ink para lo que se lee encima. El tono nunca va solo,
+     siempre con el nombre de la materia (src/ui/tones.ts) */
+  --enarm-tone-1: #01337a;
+  --enarm-tone-1-soft: #dde6f3;
+  --enarm-tone-1-ink: #01337a;
+  --enarm-tone-2: #0a68a6;
+  --enarm-tone-2-soft: #dcecf7;
+  --enarm-tone-2-ink: #075181;
+  --enarm-tone-3: #0e90da;
+  --enarm-tone-3-soft: #e6f3fc;
+  --enarm-tone-3-ink: #0b5f8f;
+  --enarm-tone-4: #1f8aa8;
+  --enarm-tone-4-soft: #dff0f6;
+  --enarm-tone-4-ink: #14607c;
+  --enarm-tone-5: #4a6fd0;
+  --enarm-tone-5-soft: #e4e9f9;
+  --enarm-tone-5-ink: #2d4a9e;
+  --enarm-tone-6: #66727f;
+  --enarm-tone-6-soft: #eef1f4;
+  --enarm-tone-6-ink: #3a4654;
+
+  /* Series de una gráfica de líneas, en este orden. Se distinguen también con daltonismo */
+  --enarm-series-1: #0a68a6;
+  --enarm-series-2: #b7791f;
+  --enarm-series-3: #4d4ba3;
+
   /* Sombras. Suave al pasar el puntero por una tarjeta y marina bajo la tarjeta destacada */
   --enarm-shadow-card: 0 1px 2px rgb(23 33 43 / 0.06);
   --enarm-shadow-raised: 0 10px 30px -18px rgb(23 33 43 / 0.25);
@@ -137,6 +181,16 @@
      a 1 aunque debajo haya algo negro o blanco (src/ui/glass.test.ts lo calcula) */
   --enarm-glass-blur: 6px;
   --enarm-glass-opacity: 92%;
+
+  /* Movimiento. Corto y con una sola curva, de 90 a 280 ms. Presionar, abrir un menú, abrir un diálogo, cambiar de pestaña
+     o plegar, sacar un cajón o un aviso, y voltear una tarjeta. Reducir movimiento lo apaga en src/index.css */
+  --enarm-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --enarm-t-press: 90ms;
+  --enarm-t-fast: 140ms;
+  --enarm-t-pop: 160ms;
+  --enarm-t-base: 180ms;
+  --enarm-t-drawer: 220ms;
+  --enarm-t-flip: 280ms;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -146,7 +200,7 @@
     --enarm-surface: #171d24;
     --enarm-muted: #202831;
     --enarm-line: #2d3741;
-    --enarm-line-strong: #66747f;
+    --enarm-line-strong: #6f7d88;
     --enarm-fg: #e8edf1;
     --enarm-fg-muted: #a3aeb8;
     --enarm-heading: #c9d6ea;
@@ -155,8 +209,10 @@
     --enarm-primary-active: #163f7c;
     --enarm-primary-fg: #ffffff;
     --enarm-primary-ink: #7cc2ee;
-    --enarm-primary-soft: #16303e;
+    --enarm-primary-soft: #143048;
+    --enarm-primary-soft-hover: #1b4061;
     --enarm-focus: #7cc2ee;
+    --enarm-focus-slate: #7cc2ee;
     --enarm-indicator: #7cc2ee;
     --enarm-slate: #374042;
     --enarm-slate-deep: #2a3133;
@@ -220,6 +276,36 @@
     --enarm-sim: #202831;
     --enarm-sim-fg: #c4ccd3;
     --enarm-sim-line: #3a4650;
+    --enarm-menu: #021a40;
+    --enarm-menu-fg: #d5e2f3;
+    --enarm-menu-label: #a9c1e2;
+    --enarm-menu-hover: #192f51;
+    --enarm-menu-active: #2a6cc4;
+    --enarm-menu-active-fg: #ffffff;
+    --enarm-menu-line: #24395a;
+    --enarm-menu-badge: #6ec1f7;
+    --enarm-menu-badge-fg: #02275e;
+    --enarm-tone-1: #6d92de;
+    --enarm-tone-1-soft: #1b2b49;
+    --enarm-tone-1-ink: #b9d0f5;
+    --enarm-tone-2: #3f9bd9;
+    --enarm-tone-2-soft: #143048;
+    --enarm-tone-2-ink: #a9d8f5;
+    --enarm-tone-3: #a5dcfb;
+    --enarm-tone-3-soft: #16303e;
+    --enarm-tone-3-ink: #bfe6fd;
+    --enarm-tone-4: #6fd0e6;
+    --enarm-tone-4-soft: #14323b;
+    --enarm-tone-4-ink: #b0e0ef;
+    --enarm-tone-5: #8fa6ee;
+    --enarm-tone-5-soft: #212b4a;
+    --enarm-tone-5-ink: #c4d5f5;
+    --enarm-tone-6: #81878d;
+    --enarm-tone-6-soft: #242c35;
+    --enarm-tone-6-ink: #cbd4de;
+    --enarm-series-1: #4a9fdc;
+    --enarm-series-2: #c98a2e;
+    --enarm-series-3: #918fe0;
     --enarm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
     --enarm-shadow-raised: 0 10px 30px -18px rgb(0 0 0 / 0.6);
     --enarm-shadow-navy: 0 18px 40px -22px rgb(0 0 0 / 0.7);
@@ -233,7 +319,7 @@
   --enarm-surface: #171d24;
   --enarm-muted: #202831;
   --enarm-line: #2d3741;
-  --enarm-line-strong: #66747f;
+  --enarm-line-strong: #6f7d88;
   --enarm-fg: #e8edf1;
   --enarm-fg-muted: #a3aeb8;
   --enarm-heading: #c9d6ea;
@@ -242,8 +328,10 @@
   --enarm-primary-active: #163f7c;
   --enarm-primary-fg: #ffffff;
   --enarm-primary-ink: #7cc2ee;
-  --enarm-primary-soft: #16303e;
+  --enarm-primary-soft: #143048;
+  --enarm-primary-soft-hover: #1b4061;
   --enarm-focus: #7cc2ee;
+  --enarm-focus-slate: #7cc2ee;
   --enarm-indicator: #7cc2ee;
   --enarm-slate: #374042;
   --enarm-slate-deep: #2a3133;
@@ -307,6 +395,36 @@
   --enarm-sim: #202831;
   --enarm-sim-fg: #c4ccd3;
   --enarm-sim-line: #3a4650;
+  --enarm-menu: #021a40;
+  --enarm-menu-fg: #d5e2f3;
+  --enarm-menu-label: #a9c1e2;
+  --enarm-menu-hover: #192f51;
+  --enarm-menu-active: #2a6cc4;
+  --enarm-menu-active-fg: #ffffff;
+  --enarm-menu-line: #24395a;
+  --enarm-menu-badge: #6ec1f7;
+  --enarm-menu-badge-fg: #02275e;
+  --enarm-tone-1: #6d92de;
+  --enarm-tone-1-soft: #1b2b49;
+  --enarm-tone-1-ink: #b9d0f5;
+  --enarm-tone-2: #3f9bd9;
+  --enarm-tone-2-soft: #143048;
+  --enarm-tone-2-ink: #a9d8f5;
+  --enarm-tone-3: #a5dcfb;
+  --enarm-tone-3-soft: #16303e;
+  --enarm-tone-3-ink: #bfe6fd;
+  --enarm-tone-4: #6fd0e6;
+  --enarm-tone-4-soft: #14323b;
+  --enarm-tone-4-ink: #b0e0ef;
+  --enarm-tone-5: #8fa6ee;
+  --enarm-tone-5-soft: #212b4a;
+  --enarm-tone-5-ink: #c4d5f5;
+  --enarm-tone-6: #81878d;
+  --enarm-tone-6-soft: #242c35;
+  --enarm-tone-6-ink: #cbd4de;
+  --enarm-series-1: #4a9fdc;
+  --enarm-series-2: #c98a2e;
+  --enarm-series-3: #918fe0;
   --enarm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
   --enarm-shadow-raised: 0 10px 30px -18px rgb(0 0 0 / 0.6);
   --enarm-shadow-navy: 0 18px 40px -22px rgb(0 0 0 / 0.7);
@@ -338,6 +456,7 @@
   --color-primary-fg: var(--enarm-primary-fg);
   --color-primary-ink: var(--enarm-primary-ink);
   --color-primary-soft: var(--enarm-primary-soft);
+  --color-primary-soft-hover: var(--enarm-primary-soft-hover);
   --color-focus: var(--enarm-focus);
   --color-indicator: var(--enarm-indicator);
   --color-slate: var(--enarm-slate);
@@ -403,11 +522,60 @@
   --color-urg: var(--enarm-urg);
   --color-urg-soft: var(--enarm-urg-soft);
   --color-urg-ink: var(--enarm-urg-ink);
+  --color-menu: var(--enarm-menu);
+  --color-menu-fg: var(--enarm-menu-fg);
+  --color-menu-label: var(--enarm-menu-label);
+  --color-menu-hover: var(--enarm-menu-hover);
+  --color-menu-active: var(--enarm-menu-active);
+  --color-menu-active-fg: var(--enarm-menu-active-fg);
+  --color-menu-line: var(--enarm-menu-line);
+  --color-menu-badge: var(--enarm-menu-badge);
+  --color-menu-badge-fg: var(--enarm-menu-badge-fg);
+  --color-tone-1: var(--enarm-tone-1);
+  --color-tone-1-soft: var(--enarm-tone-1-soft);
+  --color-tone-1-ink: var(--enarm-tone-1-ink);
+  --color-tone-2: var(--enarm-tone-2);
+  --color-tone-2-soft: var(--enarm-tone-2-soft);
+  --color-tone-2-ink: var(--enarm-tone-2-ink);
+  --color-tone-3: var(--enarm-tone-3);
+  --color-tone-3-soft: var(--enarm-tone-3-soft);
+  --color-tone-3-ink: var(--enarm-tone-3-ink);
+  --color-tone-4: var(--enarm-tone-4);
+  --color-tone-4-soft: var(--enarm-tone-4-soft);
+  --color-tone-4-ink: var(--enarm-tone-4-ink);
+  --color-tone-5: var(--enarm-tone-5);
+  --color-tone-5-soft: var(--enarm-tone-5-soft);
+  --color-tone-5-ink: var(--enarm-tone-5-ink);
+  --color-tone-6: var(--enarm-tone-6);
+  --color-tone-6-soft: var(--enarm-tone-6-soft);
+  --color-tone-6-ink: var(--enarm-tone-6-ink);
+  --color-series-1: var(--enarm-series-1);
+  --color-series-2: var(--enarm-series-2);
+  --color-series-3: var(--enarm-series-3);
 
   --shadow-card: var(--enarm-shadow-card);
   --shadow-raised: var(--enarm-shadow-raised);
   --shadow-navy: var(--enarm-shadow-navy);
   --shadow-nav: var(--enarm-shadow-nav);
+}
+
+/* Sobre lo oscuro del ENARM el anillo del teclado conserva su cielo. Son la barra pizarra, la tarjeta marina y los cuatro
+   bloques oscuros de su portada (landing.css). Se cambian los dos nombres porque --color-focus ya quedó resuelto en la raíz */
+.text-slate-fg,
+.bg-primary.shadow-navy,
+.ld-topbar,
+.ld-plan--featured,
+.ld-final,
+.ld-footer {
+  --enarm-focus: var(--enarm-focus-slate);
+  --color-focus: var(--enarm-focus-slate);
+}
+
+/* Los apartados de un panel van siempre sobre el azul del menú, también cuando el panel lleva el suyo (PanelFrame.tsx) y no
+   vive dentro del menú lateral, que es lo que cubre sideNav.css */
+[data-panel-menu] {
+  --enarm-focus: var(--enarm-menu-badge);
+  --color-focus: var(--enarm-menu-badge);
 }
 
 @theme {

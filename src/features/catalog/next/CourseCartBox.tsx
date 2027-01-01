@@ -22,7 +22,7 @@ import { cartLaneText } from '@/i18n/lanes/cart';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { summarizeCart, type ProductIndex } from './CourseScreenModel';
+import { sharedAccessMonths, summarizeCart, type ProductIndex } from './CourseScreenModel';
 
 const text = courseDetailLaneText.cart;
 const price = (mxn: number): string => t.billing.price(mxn);
@@ -31,6 +31,7 @@ export function CourseCartBox({
   index,
   notes = [],
   quizzes = false,
+  courseMonths = null,
   className,
 }: {
   index: ProductIndex;
@@ -38,6 +39,8 @@ export function CourseCartBox({
   notes?: readonly CartSupportNote[];
   /** Si el curso de la ficha tiene cuestionarios publicados. Sin saberlo no se prometen */
   quizzes?: boolean;
+  /** Los meses de acceso del curso de la ficha, para cuando el carrito va vacío. Con algo, cuenta lo que lleva */
+  courseMonths?: number | null;
   className?: string;
 }) {
   const ids = useCartIds();
@@ -71,9 +74,16 @@ export function CourseCartBox({
 
         {empty ? null : <CartTotal amountMxn={summary.totalMxn} className="mt-[21.9px]" />}
 
-        <CartIncludes quizzes={quizzes} className="mt-[18px]" />
+        <CartIncludes
+          accessMonths={
+            empty ? courseMonths : sharedAccessMonths(ids.map((id) => index.get(id.toLowerCase())))
+          }
+          quizzes={quizzes}
+          className={cn('mt-[18px]', empty && 'max-lg:[&>ul]:grid max-lg:[&>ul]:grid-cols-2')}
+        />
 
-        <div className="mt-5 flex flex-col">
+        {/* Vacío, en el teléfono solo queda Incluye. El botón apagado y la nota alargaban la página sin servir de nada */}
+        <div className={cn('mt-5 flex flex-col', empty && 'max-lg:hidden')}>
           {empty ? (
             <Button type="button" disabled>
               {text.pay}
@@ -85,13 +95,17 @@ export function CourseCartBox({
           )}
         </div>
 
-        <CartRefundNote className="mt-4" />
+        <CartRefundNote className={cn('mt-4', empty && 'max-lg:hidden')} />
       </CartPanel>
     </aside>
   );
 }
 
-/** Barra fija del teléfono, con el total y el botón, cuando hay algo en el carrito. En computadora no existe */
+/**
+ * Barra fija del teléfono, con el total y el botón, cuando hay algo en el carrito. En computadora no existe. Con poca
+ * altura tampoco, porque con el encabezado y el menú no dejaba ver la ficha. El total y el botón quedan en su lugar, en la
+ * caja Tu carrito
+ */
 export function CourseCartBar({ index, aboveNav }: { index: ProductIndex; aboveNav: boolean }) {
   const ids = useCartIds();
   if (ids.length === 0) return null;
@@ -102,7 +116,7 @@ export function CourseCartBar({ index, aboveNav }: { index: ProductIndex; aboveN
       aria-label={text.mobileBarLabel}
       data-course-cart-bar=""
       className={cn(
-        'fixed inset-x-0 z-30 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3 shadow-nav lg:hidden',
+        'fixed inset-x-0 z-30 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3 shadow-nav lg:hidden [@media(max-height:500px)]:hidden',
         aboveNav ? 'bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))]' : 'bottom-0',
       )}
     >

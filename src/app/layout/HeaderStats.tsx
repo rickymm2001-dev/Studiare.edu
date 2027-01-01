@@ -38,7 +38,10 @@ export function HeaderStats({ light = false, renderAccount }: HeaderStatsProps) 
   const focus = useFocusMode();
   if (session.status !== 'ready') return null;
   const account = renderAccount ? (
-    <div className="hidden lg:block">{renderAccount(session.user)}</div>
+    // En el teléfono solo sale dentro de los paneles, que no llevan el dock (sideNav.css)
+    <div data-bar-account className="hidden lg:block">
+      {renderAccount(session.user)}
+    </div>
   ) : (
     <ProfileChip user={session.user} />
   );

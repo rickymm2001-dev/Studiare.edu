@@ -18,6 +18,7 @@ export function Donut({
   size = 200,
   label,
   className,
+  percents = true,
   children,
 }: {
   segments: readonly DonutSegment[];
@@ -25,6 +26,8 @@ export function Donut({
   /** Lo que lee el lector de pantalla */
   label: string;
   className?: string;
+  /** false cuando la lista de al lado ya dice el porcentaje de cada rebanada */
+  percents?: boolean;
   children?: React.ReactNode;
 }) {
   const total = segments.reduce((sum, segment) => sum + Math.max(segment.value, 0), 0);
@@ -85,7 +88,7 @@ export function Donut({
           ) : null,
         )}
         {slices.map((slice, index) =>
-          slice.fraction >= 0.04 ? (
+          percents && slice.fraction >= 0.04 ? (
             <text
               key={`label-${String(index)}`}
               x={slice.labelX}

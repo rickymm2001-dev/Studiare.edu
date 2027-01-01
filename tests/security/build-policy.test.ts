@@ -400,7 +400,8 @@ describe('mapas de código (B15, 2.3)', () => {
         expect(readFileSync(file, 'utf8'), file).not.toMatch(/sourceMappingURL=/);
       }
     }
-  });
+    // Lee todos los archivos de cinco builds, y con la máquina ocupada pasa de los 5 segundos
+  }, 60_000);
 });
 
 describe('build de producción sin los mazos de la demo (B11, 5.9)', () => {

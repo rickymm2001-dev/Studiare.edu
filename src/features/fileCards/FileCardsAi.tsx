@@ -4,7 +4,7 @@
 // se muestra. Cada propuesta llega en borrador con su cita y la etiqueta de generada por IA, y el alumno la aprueba, la
 // edita o la descarta, una por una o todas. Sin el alcance ai se ve el candado con la invitación a los planes. Si la
 // IA no está, se dice con calma y el camino a mano sigue igual
-import { Check, Lock, Sparkles } from 'lucide-react';
+import { Lock, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { AiAccessNotice } from '@/ai/AiAccessNotice';
@@ -44,6 +44,9 @@ const text = fileCardsLaneText.ai;
 /** Texto mínimo para pedir propuestas, el mismo de Mazos */
 const MIN_AI_CHARS = 80;
 
+/** La lista de pasajes manda aquí el foco con su enlace a la IA */
+export const AI_TITLE_ID = 'ia-archivos-titulo';
+
 interface Props {
   session: ReadySession;
   passages: readonly Passage[];
@@ -56,13 +59,14 @@ interface Props {
 export function FileCardsAi(props: Props) {
   const { scope, retry } = useAiScope(props.loadAccess);
   return (
-    <Card aria-labelledby="ia-archivos-titulo" className="flex flex-col gap-3">
+    <Card aria-labelledby={AI_TITLE_ID} className="flex flex-col gap-3">
       <CardHeader>
-        <CardTitle id="ia-archivos-titulo" className="flex items-center gap-2">
+        <CardTitle id={AI_TITLE_ID} tabIndex={-1} className="flex items-center gap-2">
           <Sparkles aria-hidden className="size-5 text-fg-muted" />
           {text.title}
         </CardTitle>
-        <CardDescription>{text.intro}</CardDescription>
+        {/* Sin el alcance, el candado ya dice qué hace la IA */}
+        {scope === 'closed' ? null : <CardDescription>{text.intro}</CardDescription>}
       </CardHeader>
       {scope === 'checking' ? (
         <p role="status" className="text-sm text-fg-muted">
@@ -73,7 +77,12 @@ export function FileCardsAi(props: Props) {
           <p role="status" className="text-sm">
             {text.checkFailed}
           </p>
-          <Button size="sm" variant="secondary" className="self-start" onClick={retry}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start pointer-coarse:min-h-touch"
+            onClick={retry}
+          >
             {text.retry}
           </Button>
         </div>
@@ -90,27 +99,17 @@ export function FileCardsAi(props: Props) {
 function AiLocked() {
   const copy = text.locked;
   return (
-    <section
-      aria-labelledby={copy.id}
-      className="flex flex-col gap-3 rounded-lg border border-line p-3"
-    >
-      <h3 id={copy.id} className="flex items-center gap-2 font-semibold">
-        <Lock aria-hidden className="size-4 shrink-0 text-fg-muted" />
+    <section aria-labelledby={copy.id} className="flex flex-col gap-3">
+      <h3 id={copy.id} className="flex items-center gap-3 font-bold">
+        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-heading">
+          <Lock aria-hidden className="size-5" />
+        </span>
         {copy.title}
       </h3>
       <p className="text-sm text-fg-muted">{copy.intro}</p>
-      <ul className="flex flex-col gap-1.5 text-sm">
-        {copy.points.map((point) => (
-          <li key={point} className="flex items-start gap-2">
-            <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-            <span>{point}</span>
-          </li>
-        ))}
-      </ul>
-      <Button asChild className="self-start">
+      <Button asChild variant="secondary" className="self-start">
         <Link to={contentLaneText.paths.store}>{copy.cta}</Link>
       </Button>
-      <p className="text-sm text-fg-muted">{copy.kept}</p>
     </section>
   );
 }
@@ -347,6 +346,7 @@ function Review({
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
+            className="pointer-coarse:min-h-touch"
             onClick={() => {
               onApprove(pending);
             }}
@@ -356,6 +356,7 @@ function Review({
           <Button
             size="sm"
             variant="ghost"
+            className="pointer-coarse:min-h-touch"
             onClick={() => {
               onDiscard(pending);
             }}
@@ -364,7 +365,7 @@ function Review({
           </Button>
         </div>
       ) : null}
-      <ol className="m-0 flex list-none flex-col gap-3 p-0">
+      <ol className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0">
         {step.items.map((item, index) => {
           const { proposal } = item;
           const issues = checkCard(
@@ -378,10 +379,7 @@ function Review({
           );
           const open = item.state === 'pending';
           return (
-            <li
-              key={proposal.id}
-              className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3 shadow-card"
-            >
+            <li key={proposal.id} className="flex flex-col gap-2 py-4 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="warning">{copy.label}</Badge>
                 <Badge variant="info">{copy.kinds[proposal.kind]}</Badge>
@@ -392,7 +390,7 @@ function Review({
               </div>
               <p className="font-medium">{proposal.front}</p>
               {proposal.back !== '' ? <p>{proposal.back}</p> : null}
-              <blockquote className="border-l-2 border-line-strong pl-3 text-sm text-fg-muted">
+              <blockquote className="m-0 text-sm text-fg-muted">
                 <span className="block text-xs font-semibold">{copy.quote}</span>
                 {proposal.quote}
               </blockquote>
@@ -432,6 +430,8 @@ function Review({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
+                      variant="tint"
+                      className="pointer-coarse:min-h-touch"
                       aria-label={copy.approveNumber(index + 1)}
                       onClick={() => {
                         onApprove([item]);
@@ -442,6 +442,7 @@ function Review({
                     <Button
                       size="sm"
                       variant="ghost"
+                      className="pointer-coarse:min-h-touch"
                       aria-label={copy.discardNumber(index + 1)}
                       onClick={() => {
                         onDiscard([item]);
@@ -456,7 +457,12 @@ function Review({
           );
         })}
       </ol>
-      <Button variant="ghost" size="sm" className="self-start" onClick={onAgain}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="self-start pointer-coarse:min-h-touch"
+        onClick={onAgain}
+      >
         {copy.again}
       </Button>
     </section>
