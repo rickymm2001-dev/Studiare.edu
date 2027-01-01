@@ -630,7 +630,10 @@ export const LessonNotesPanel = memo(function LessonNotesPanel({
   onPractice?: (() => void) | null;
 }) {
   const { repos } = useDataApi();
-  const [ownMemory] = useState(createNoteDraftMemory);
+  const ownMemory = useMemo(
+    () => createNoteDraftMemory(userId, context.lessonId),
+    [userId, context.lessonId],
+  );
   const load = useCallback(
     () => ensureLessonOutline({ repos }, { id: userId }, context),
     [repos, userId, context],

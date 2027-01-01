@@ -96,6 +96,7 @@ import {
   type UnitStep,
 } from './LessonPieces';
 import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
+import { pendingDoubts, useDoubts } from './doubts';
 import { createNoteDraftMemory } from './noteDraftMemory';
 import { useDesktopLayout } from './useDesktopLayout';
 import { useLessonShortcuts } from './useLessonShortcuts';
@@ -347,7 +348,6 @@ export function LessonWorkspace({
   const [tab, setTab] = useState<StudyTab>('notes');
   // La tarjeta a medias se queda mientras la clase esté abierta, aunque se cambie de pestaña
   const [cardDraft] = useState(createCardDraftMemory);
-  const [noteDraft] = useState(createNoteDraftMemory);
   const panelRef = useRef<HTMLElement | null>(null);
   const {
     from: practicing,
@@ -431,6 +431,9 @@ export function LessonWorkspace({
   const { repos } = useDataApi();
   const session = useSession();
   const userId = session.status === 'ready' ? session.user.id : null;
+  // La nota a medias no se pierde al cambiar de pestaña, al pasar a otra clase ni al cerrar la página
+  const noteDraft = useMemo(() => createNoteDraftMemory(userId, page.id), [userId, page.id]);
+  const pendingCount = pendingDoubts(useDoubts(userId), page.subjectSlug).length;
   const existing = useLiveData(async () => {
     if (watching || userId === null) return null;
     return findLessonStudy({ repos }, { id: userId }, context);
@@ -639,7 +642,13 @@ export function LessonWorkspace({
   const tabs: TabItem<StudyTab>[] = [
     { id: 'notes', label: lane.tabs.notes, panel: notes },
     { id: 'cards', label: lane.tabs.cards, panel: cards },
-    { id: 'doubts', label: lane.tabs.doubts, panel: doubts },
+    {
+      id: 'doubts',
+      label: lane.tabs.doubts,
+      panel: doubts,
+      // Las del curso que faltan por mandar, las mismas que cuenta el botón del panel
+      badge: pendingCount > 0 ? pendingCount.toLocaleString('es-MX') : undefined,
+    },
     ...(transcriptOn
       ? [{ id: 'transcript' as const, label: lane.tabs.transcript, panel: transcript }]
       : []),

@@ -2,7 +2,7 @@
 // derecha. Abajo el texto como se lee y lo que cuelga de ella. Tocarla lleva el video a su minuto, y con el teclado eso lo
 // hace el botón del minuto. Las marcas solo se ven al editarla, que es un campo en el mismo lugar
 import { Ellipsis, Layers } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { LessonMoment } from '@/engines/lessonMoments';
 import type { TimelineEntry } from '@/engines/lessonTimeline';
 import { parseLine } from '@/engines/outline';
@@ -14,7 +14,6 @@ import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Menu, MenuCheckItem, MenuItem, MenuLabel, MenuSeparator } from '@/ui/components/menu';
 import { lineBadge } from '../outlines/lineBadge';
-import { MENU_FITS } from './menuFits';
 import { MomentButton } from './MomentButton';
 import { notePreview } from './notePreview';
 import { NoteText } from './NoteText';
@@ -29,7 +28,10 @@ export interface NoteEditing {
   cursor: number;
 }
 
-/** El texto de la nota con sus marcas. Enter o salir del campo la guarda, Escape la deja como estaba */
+/**
+ * El texto de la nota con sus marcas. Enter o salir del campo la guarda, Escape la deja como estaba. Recargar, cerrar la
+ * página o irse a otra con el teclado no le quitan el foco al campo, así que ahí se guarda por su cuenta
+ */
 function NoteEdit({
   editing,
   rail,
@@ -55,6 +57,19 @@ function NoteEdit({
     element.style.height = 'auto';
     element.style.height = `${String(element.scrollHeight)}px`;
   }, [value]);
+  const leave = useEffectEvent(() => {
+    if (value !== editing.text) finish(value, false);
+  });
+  useEffect(() => {
+    const onPageHide = () => {
+      leave();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      leave();
+    };
+  }, []);
   return (
     <textarea
       ref={field}
@@ -187,7 +202,7 @@ export function NoteItem({
         ) : null}
         {doubt ? <Badge variant="warning">{text.doubt}</Badge> : null}
         <Menu
-          className={cn('w-60', MENU_FITS)}
+          className="w-60"
           onCloseAutoFocus={onMenuClosed}
           trigger={
             <button

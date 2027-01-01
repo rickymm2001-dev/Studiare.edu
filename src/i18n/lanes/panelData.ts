@@ -8,8 +8,9 @@ export const panelDataText = {
     /** El punto de la gráfica con cuántas ventas lleva, como 16 de diciembre de 2026, 2 ventas */
     point: (name: string, sales: number) =>
       `${name}, ${sales === 0 ? 'sin ventas' : plural(sales, 'venta', 'ventas')}`,
-    /** Un cobro por curso. Uno que se devolvió sigue contando */
-    total: (sales: number) => `${plural(sales, 'venta', 'ventas')} en el periodo.`,
+    /** Un cobro por curso. Uno que se devolvió sigue contando, con ingreso cero, y se dice para que no parezca que falta dinero */
+    total: (sales: number) =>
+      `${plural(sales, 'venta', 'ventas')} en el periodo${sales === 0 ? '' : ', contando las que se devolvieron'}.`,
   },
   people: {
     column: 'Estado',

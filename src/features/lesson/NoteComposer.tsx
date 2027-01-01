@@ -34,7 +34,6 @@ import { momentClock } from './momentLabel';
 import { EMPTY_NOTE, type NoteDraft, type NoteDraftMemory } from './noteDraftMemory';
 import { notePreview } from './notePreview';
 import { ShortcutList } from './ShortcutList';
-import { MENU_FITS } from './menuFits';
 import { useLessonMinute } from './useLessonMinute';
 import { useLessonShortcuts } from './useLessonShortcuts';
 
@@ -489,7 +488,6 @@ export function NoteComposer({
             </Bubble>
             <Menu
               side="top"
-              className={MENU_FITS}
               trigger={
                 <Button type="button" variant="ghost" size="sm" className={round} title={text.more}>
                   <Ellipsis aria-hidden />

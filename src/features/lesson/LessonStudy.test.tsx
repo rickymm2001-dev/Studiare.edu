@@ -33,6 +33,7 @@ import { useToasts } from '@/ui/components/toastStore';
 import { LessonScreen } from '../store/LessonScreen';
 import { accessEntry, CATALOG, IDS, myCourses, NOW } from '../store/testFixtures';
 import { readDoubts } from './doubts';
+import { LESSON_NOTE_KEY_PREFIX } from './noteDraftMemory';
 import { NOTES_VIEW_KEY } from './notesView';
 
 const player = vi.hoisted(() => ({
@@ -306,6 +307,9 @@ describe('Apuntes por minuto', () => {
     ]);
     const [note] = await notesIn();
     expect(within(note as HTMLElement).getByText(copy.timeline.doubt)).toBeVisible();
+    // La pestaña dice cuántas faltan por mandar, sin cambiar de nombre
+    const tab = screen.getByRole('tab', { name: lessonLaneText.tabs.doubts });
+    expect(tab).toHaveTextContent(`${lessonLaneText.tabs.doubts}1`);
   });
 
   it('Tab mete la nota en la anterior y Mayús con Tab la saca, sin soltar el campo', async () => {
@@ -459,6 +463,57 @@ describe('Apuntes por minuto', () => {
     await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.doubts }));
     await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.notes }));
     expect(await composer()).toHaveValue('A medias');
+  });
+
+  it('la nota a medias sigue ahí al salir de la clase y volver, con su minuto, hasta que se agrega', async () => {
+    const user = userEvent.setup();
+    await openLesson();
+    tick(125);
+    await user.type(await composer(), 'Sin pulsar Enter');
+    // Pasar a otra clase, recargar o cerrar la página desmonta todo
+    cleanup();
+    const drafts = () =>
+      Object.keys(localStorage).filter((key) => key.startsWith(LESSON_NOTE_KEY_PREFIX));
+    expect(drafts()).toEqual([`${LESSON_NOTE_KEY_PREFIX}${USER.id}.${IDS.lesson2}`]);
+
+    const { api, ids } = await openLesson();
+    const field = await composer();
+    expect(field).toHaveValue('Sin pulsar Enter');
+    tick(300);
+    await user.type(field, '{Enter}');
+    expect(field).toHaveValue('');
+    expect(drafts()).toEqual([]);
+    await waitFor(async () => {
+      const outline = await api.repos.outlines.get(ids.outlineId);
+      const node = outline?.nodes.find((one) => one.text === 'Sin pulsar Enter');
+      expect(node && outline?.moments?.[node.id]).toEqual({ part: 1, seconds: 125 });
+    });
+  });
+
+  it('lo que se corrige en una nota se guarda al cerrar la página y al irse a otra sin salir del campo', async () => {
+    const user = userEvent.setup();
+    const { api, ids } = await openLesson({ text: 'Primera', at: 10 }, { text: 'Segunda', at: 20 });
+    const texts = async () =>
+      (await api.repos.outlines.get(ids.outlineId))?.nodes.map((node) => node.text);
+    const edit = async (index: number, more: string) => {
+      const note = (await notesIn())[index] as HTMLElement;
+      await user.click(within(note).getByRole('button', { name: /opciones/i }));
+      await user.click(await screen.findByRole('menuitem', { name: copy.timeline.edit }));
+      await user.type(await screen.findByRole('textbox', { name: copy.timeline.editLabel }), more);
+    };
+    await composer();
+    await edit(0, ' corregida');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await waitFor(async () => {
+      expect(await texts()).toEqual(['Primera corregida', 'Segunda']);
+    });
+    await edit(1, ' también');
+    cleanup();
+    await waitFor(async () => {
+      expect(await texts()).toEqual(['Primera corregida', 'Segunda también']);
+    });
   });
 });
 
