@@ -6,7 +6,7 @@
 // Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
 // cambios pregunta antes, porque la hoja se vuelve a montar con el curso nuevo y lo escrito se perdería
 import { Check, MessageCircle, Pencil, Power, Trash2, UserMinus, Users, Video } from 'lucide-react';
-import { useCallback, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   CourseSupportApi,
   SaveSupportFailure,
@@ -16,6 +16,7 @@ import type {
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
 import { ActionNote, ConfirmPanel, Panel } from '@/features/admin/CourseAdminShared';
+import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { statusTone } from '@/features/admin/tableStyles';
 import { UnsavedScope } from '@/features/instructor/unsavedChanges';
 import { useUnsavedChanges } from '@/features/instructor/useUnsavedChanges';
@@ -26,6 +27,7 @@ import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
 import { LoadingState } from '@/ui/states/states';
 import { defaultCourseSupportApi } from './api';
@@ -911,6 +913,8 @@ function GroupRow({
   });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const chosen = useRef<ManageKind | null>(null);
   const formId = `grupo-${group.id}`;
   useUnsavedChanges(
     url.trim() !== stored.url || weekday !== stored.weekday || time.trim() !== stored.time,
@@ -1028,28 +1032,39 @@ function GroupRow({
           >
             {text.groups.save}
           </Button>
-          {/* Con icono y su nombre al pasar el cursor, para que cada grupo sea un solo renglón */}
-          <span className="ml-auto flex">
+          <Menu
+            trigger={
+              <MoreButton
+                ref={more}
+                label={manage.menuFor(group.name)}
+                busy={false}
+                className="ml-auto"
+              />
+            }
+            onCloseAutoFocus={(event) => {
+              const kind = chosen.current;
+              if (kind === null) return;
+              // El cuadro se abre con el menú ya cerrado, así toma el foco y al cerrarse lo devuelve a los tres puntos
+              event.preventDefault();
+              chosen.current = null;
+              more.current?.focus();
+              onManage(kind);
+            }}
+          >
             {actions.map(({ kind, label, name, Icon }) => (
-              <Button
+              <MenuItem
                 key={kind}
-                type="button"
-                size="icon"
-                variant="ghost"
                 aria-label={name}
-                title={label}
-                onClick={() => {
-                  onManage(kind);
+                danger={kind === 'dissolve'}
+                onSelect={() => {
+                  chosen.current = kind;
                 }}
-                className={cn(
-                  'text-fg-muted @min-[40rem]:size-8 [&_svg]:size-4',
-                  kind === 'dissolve' && 'hover:bg-danger-soft hover:text-danger',
-                )}
               >
                 <Icon aria-hidden />
-              </Button>
+                {label}
+              </MenuItem>
             ))}
-          </span>
+          </Menu>
           {note ? (
             <p
               role={note.ok ? 'status' : 'alert'}

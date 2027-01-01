@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Seguimiento por WhatsApp y Meet, del lado del alumno y del staff, con la API inyectada y sin red
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -685,6 +686,15 @@ describe('el equipo corrige un grupo', () => {
     return { loadGroups };
   }
 
+  /** Las tres acciones viven en el menú de tres puntos del grupo. El cuadro se abre cuando el menú ya cerró */
+  const choose = async (name: string) => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: manage.menuFor('Los Mitocondrios') }),
+    );
+    await userEvent.click(await screen.findByRole('menuitem', { name }));
+    return screen.findByRole('alertdialog');
+  };
+
   const typeNote = (dialog: HTMLElement, value: string) => {
     fireEvent.change(within(dialog).getByLabelText(manage.noteLabel), { target: { value } });
   };
@@ -696,12 +706,9 @@ describe('el equipo corrige un grupo', () => {
       .mockResolvedValue({ ok: true, changed: true });
     const loadGroupMembers = vi.fn<CourseSupportApi['loadGroupMembers']>();
     const { loadGroups } = staffWith({ renameGroup, loadGroupMembers });
-    fireEvent.click(
-      await screen.findByRole('button', { name: manage.renameFor('Los Mitocondrios') }),
-    );
-    const dialog = screen.getByRole('alertdialog', {
-      name: manage.renameTitle('Los Mitocondrios'),
-    });
+    const dialog = await choose(manage.renameFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.renameTitle('Los Mitocondrios'));
+    expect(dialog).toHaveFocus();
     const name = within(dialog).getByLabelText(manage.nameLabel);
     expect(name).toHaveValue('Los Mitocondrios');
     // Sin nota no sale nada a la base
@@ -743,14 +750,10 @@ describe('el equipo corrige un grupo', () => {
       .fn<CourseSupportApi['removeGroupMember']>()
       .mockResolvedValue({ ok: true, removed: true });
     const { loadGroups } = staffWith({ loadGroupMembers, removeGroupMember });
-    const open = await screen.findByRole('button', {
-      name: manage.removeFor('Los Mitocondrios'),
-    });
+    await screen.findByRole('button', { name: manage.menuFor('Los Mitocondrios') });
     expect(loadGroupMembers).not.toHaveBeenCalled();
-    fireEvent.click(open);
-    const dialog = screen.getByRole('alertdialog', {
-      name: manage.removeTitle('Los Mitocondrios'),
-    });
+    const dialog = await choose(manage.removeFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.removeTitle('Los Mitocondrios'));
     const member = await within(dialog).findByLabelText(manage.memberLabel);
     expect(loadGroupMembers).toHaveBeenCalledWith(staffGroup.id);
     expect(
@@ -775,19 +778,15 @@ describe('el equipo corrige un grupo', () => {
       .fn<CourseSupportApi['dissolveGroup']>()
       .mockResolvedValue({ ok: true, members: 2 });
     const { loadGroups } = staffWith({ dissolveGroup });
-    const open = await screen.findByRole('button', {
-      name: manage.dissolveFor('Los Mitocondrios'),
-    });
-    fireEvent.click(open);
-    let dialog = screen.getByRole('alertdialog', {
-      name: manage.dissolveTitle('Los Mitocondrios'),
-    });
+    let dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
+    expect(dialog).toHaveAccessibleName(manage.dissolveTitle('Los Mitocondrios'));
     expect(within(dialog).getByText(manage.dissolveBody(2))).toBeVisible();
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(dissolveGroup).not.toHaveBeenCalled();
-    fireEvent.click(open);
-    dialog = screen.getByRole('alertdialog', { name: manage.dissolveTitle('Los Mitocondrios') });
+    // El foco vuelve a los tres puntos
+    expect(screen.getByRole('button', { name: manage.menuFor('Los Mitocondrios') })).toHaveFocus();
+    dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
     typeNote(dialog, '  Grupo duplicado  ');
     fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
     expect(await screen.findByText(manage.dissolved('Los Mitocondrios'))).toBeVisible();
@@ -805,18 +804,14 @@ describe('el equipo corrige un grupo', () => {
       loadGroupMembers: unavailable,
       dissolveGroup: unavailable,
     });
-    fireEvent.click(
-      await screen.findByRole('button', { name: manage.dissolveFor('Los Mitocondrios') }),
-    );
-    let dialog = screen.getByRole('alertdialog');
+    let dialog = await choose(manage.dissolveFor('Los Mitocondrios'));
     typeNote(dialog, 'Grupo duplicado');
     fireEvent.click(within(dialog).getByRole('button', { name: manage.dissolveConfirm }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
     expect(manage.errors.unavailable).toContain('próxima actualización del servidor');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     // La lista de integrantes tampoco existe todavía
-    fireEvent.click(screen.getByRole('button', { name: manage.removeFor('Los Mitocondrios') }));
-    dialog = screen.getByRole('alertdialog');
+    dialog = await choose(manage.removeFor('Los Mitocondrios'));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(manage.errors.unavailable);
     expect(within(dialog).queryByLabelText(manage.memberLabel)).toBeNull();
     // Nada cambió, así que los grupos no se vuelven a leer

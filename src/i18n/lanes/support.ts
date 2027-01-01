@@ -285,6 +285,7 @@ export const supportLaneText = {
       saved: 'Listo',
       // Renombrar, sacar a un integrante y deshacer. Cada una se confirma con una nota que queda en la bitácora
       manage: {
+        menuFor: (group: string) => `Más acciones del grupo ${group}`,
         rename: 'Renombrar',
         renameFor: (group: string) => `Renombrar el grupo ${group}`,
         remove: 'Sacar integrante',
