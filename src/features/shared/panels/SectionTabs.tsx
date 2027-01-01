@@ -89,6 +89,7 @@ function PlaceTabs({
         return {
           id: tab.id,
           label: tab.label,
+          phoneOmits: tab.phoneOmits,
           ...(count ? { count } : {}),
           panel: Screen ? (
             <TabBody

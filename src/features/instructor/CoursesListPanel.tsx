@@ -17,6 +17,7 @@ import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { TextField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
+import { segmentedScroll } from '@/ui/components/segmented-classes';
 import { CourseCard } from './CourseCard';
 import {
   asksCourseForm,
@@ -279,8 +280,8 @@ function CourseGrid({
           value={chosen}
           onChange={onFilter}
           // En el teléfono van en un renglón que se recorre, como las pestañas
-          className="flex-nowrap overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          itemClassName="min-h-9 shrink-0 gap-1.5 whitespace-nowrap max-lg:min-h-touch max-sm:px-3"
+          className={segmentedScroll}
+          itemClassName="min-h-9 gap-1.5 whitespace-nowrap max-lg:min-h-touch"
           options={filters.map(({ id, count }) => ({
             value: id,
             label: (

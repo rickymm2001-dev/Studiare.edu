@@ -54,6 +54,7 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
       {
         id: adminTabs.courses.waitlist,
         label: admin.tabs.waitlist,
+        phoneOmits: admin.tabs.waitlistOmits,
         ...admin.panels.waitlist,
         bare: true,
       },
@@ -245,6 +246,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
       {
         id: instructorTabs.profile.support,
         label: instructor.tabs.support,
+        phoneOmits: instructor.tabs.supportOmits,
         ...instructor.panels.support,
         flag: 'courseSupport',
       },

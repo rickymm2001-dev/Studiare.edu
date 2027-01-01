@@ -1,14 +1,17 @@
 // Pestañas en píldora con una marca que se desliza hasta la elegida, como en la maqueta de interiores. Son de Radix, con
 // flechas, Inicio y Fin, y una sola parada del tabulador. El contenido de una pestaña se monta al abrirla, así lo pesado no
-// se pide antes. En el teléfono la barra se recorre de lado si no caben. Quien la usa guarda cuál está abierta, por
-// ejemplo en la dirección
+// se pide antes. En el teléfono la barra se recorre de lado si no caben, y la orilla donde hay más se desvanece. Quien la
+// usa guarda cuál está abierta, por ejemplo en la dirección
 import { Tabs as RadixTabs } from 'radix-ui';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
+import { edgeFade, revealIn, watchEdges } from './scrollEdges';
 
 export interface TabOption<Id extends string> {
   id: Id;
   label: string;
+  /** Un pedazo del nombre que en el teléfono no se pinta, para que quepan más. El lector de pantalla lo sigue diciendo */
+  phoneOmits?: string | undefined;
   icon?: ReactNode;
   /** Cuántos hay adentro. Se lee junto con el nombre */
   count?: number;
@@ -59,27 +62,20 @@ export function Tabs<Id extends string>({
       if (!tab || tab.offsetWidth === 0) return;
       pill.style.width = `${String(tab.offsetWidth)}px`;
       pill.style.transform = `translateX(${String(tab.offsetLeft)}px)`;
-      // La elegida queda entera a la vista. Solo recorre la barra, nunca la página
-      const end = tab.offsetLeft + tab.offsetWidth;
-      // Quien quiera que asome la pestaña vecina lo dice con scroll-padding
-      const style = getComputedStyle(bar);
-      const before = parseFloat(style.scrollPaddingLeft) || 4;
-      const after = parseFloat(style.scrollPaddingRight) || 4;
-      if (tab.offsetLeft - before < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - before;
-      else if (end + after > bar.scrollLeft + bar.clientWidth) {
-        bar.scrollLeft = end - bar.clientWidth + after;
-      }
+      revealIn(bar, tab);
       // La primera vez aparece en su lugar. Desde la segunda se desliza
       requestAnimationFrame(() => {
         pill.dataset.ready = 'true';
       });
     };
     place();
-    if (typeof ResizeObserver === 'undefined') return;
+    const unwatch = watchEdges(bar);
+    if (typeof ResizeObserver === 'undefined') return unwatch;
     const observer = new ResizeObserver(place);
     observer.observe(bar);
     for (const tab of bar.querySelectorAll('[role="tab"]')) observer.observe(tab);
     return () => {
+      unwatch();
       observer.disconnect();
     };
   }, [value, shape]);
@@ -89,7 +85,8 @@ export function Tabs<Id extends string>({
       ref={list}
       aria-label={label}
       className={cn(
-        'relative inline-flex max-w-full shrink-0 items-center gap-0.5 self-start overflow-x-auto overflow-y-hidden rounded-full bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'relative inline-flex max-w-full shrink-0 items-center gap-0.5 self-start overflow-x-auto overflow-y-hidden rounded-full bg-muted p-1 scroll-px-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        edgeFade,
         listClassName,
       )}
     >
@@ -102,10 +99,10 @@ export function Tabs<Id extends string>({
         <RadixTabs.Trigger
           key={tab.id}
           value={tab.id}
-          className="press relative inline-flex min-h-10 pointer-coarse:min-h-touch shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-fg-muted -outline-offset-2 hover:text-fg data-[state=active]:text-heading [&_svg]:size-4"
+          className="press relative inline-flex min-h-10 pointer-coarse:min-h-touch shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 max-sm:px-3 text-sm font-semibold whitespace-nowrap text-fg-muted -outline-offset-2 hover:text-fg data-[state=active]:text-heading [&_svg]:size-4"
         >
           {tab.icon}
-          {tab.label}
+          <TabLabel label={tab.label} omits={tab.phoneOmits} />
           {/* El espacio es para que el nombre y el conteo no se lean pegados */}
           {tab.count === undefined ? null : ' '}
           {tab.count === undefined ? null : (
@@ -148,5 +145,17 @@ export function Tabs<Id extends string>({
         </RadixTabs.Content>
       ))}
     </RadixTabs.Root>
+  );
+}
+
+function TabLabel({ label, omits }: { label: string; omits: string | undefined }) {
+  const at = omits ? label.indexOf(omits) : -1;
+  if (omits === undefined || at < 0) return label;
+  return (
+    <span>
+      {label.slice(0, at)}
+      <span className="max-sm:sr-only">{omits}</span>
+      {label.slice(at + omits.length)}
+    </span>
   );
 }

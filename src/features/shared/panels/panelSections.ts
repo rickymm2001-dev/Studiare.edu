@@ -17,6 +17,8 @@ export interface PanelTab {
   id: string;
   /** Su nombre corto, en la pestaña */
   label: string;
+  /** Un pedazo del nombre corto que en el teléfono no se pinta (TabOption) */
+  phoneOmits?: string;
   /** El nombre completo de la pantalla que abre. Va en la ventana del navegador, y la pantalla no lo repite */
   title: string;
   /** Una línea con lo que se hace adentro */

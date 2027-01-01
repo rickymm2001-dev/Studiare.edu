@@ -2,8 +2,9 @@
 // B2). Contenedor gris con radio chico y la opción activa como un filtro prendido, sin píldoras.
 // Las pestañas que son enlaces o que usan role tab toman las mismas clases con segmentedList y
 // segmentedItem (o segmentedTabItem con Radix), para conservar su semántica.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
+import { revealIn, watchEdges } from './scrollEdges';
 import { segmentedItem, segmentedList } from './segmented-classes';
 
 export interface SegmentedOption<T extends string | number> {
@@ -30,10 +31,18 @@ export function SegmentedControl<T extends string | number>({
   className?: string;
   itemClassName?: string;
 }) {
+  // Solo cuenta con segmentedScroll, cuando las opciones van en un renglón que se recorre
+  const bar = useRef<HTMLDivElement>(null);
+  const shape = options.map((option) => String(option.value)).join('|');
+  useEffect(() => (bar.current ? watchEdges(bar.current) : undefined), [shape]);
+  useEffect(() => {
+    const chosen = bar.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (bar.current && chosen) revealIn(bar.current, chosen);
+  }, [value, shape]);
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{label}</legend>
-      <div className={cn(segmentedList, className)}>
+      <div ref={bar} className={cn(segmentedList, className)}>
         {options.map((option) => (
           <button
             key={String(option.value)}

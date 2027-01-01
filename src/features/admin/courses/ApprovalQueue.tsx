@@ -17,6 +17,7 @@ import { Button } from '@/ui/components/button';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { TextField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
+import { segmentedScroll } from '@/ui/components/segmented-classes';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { failureOf, failureText, text } from '../courseAdminState';
@@ -263,6 +264,7 @@ export function ApprovalQueue({
               {withDeletions ? (
                 <SegmentedControl
                   label={copy.filtersLabel}
+                  className={segmentedScroll}
                   value={filter}
                   onChange={(next) => {
                     go({ filter: next });

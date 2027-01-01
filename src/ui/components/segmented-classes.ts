@@ -2,12 +2,15 @@
 // blanca con su borde, como en la maqueta de interiores. Viven aparte del componente para que las pestañas que son
 // enlaces o usan role tab tomen la misma forma.
 import { cn } from '@/ui/cn';
+import { edgeFade } from './scrollEdges';
 
 export const segmentedList = 'inline-flex max-w-full flex-wrap gap-1 rounded-full bg-muted p-1';
 
 /** En el teléfono, una sola fila que se desliza de lado en lugar de partirse en dos renglones */
-export const segmentedScroll =
-  'max-sm:relative max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&>*]:shrink-0 max-sm:[&>*]:px-3';
+export const segmentedScroll = cn(
+  edgeFade,
+  'max-sm:relative max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scroll-px-7 max-sm:[scrollbar-width:none] max-sm:[&>*]:shrink-0 max-sm:[&>*]:px-3',
+);
 
 const item =
   'flex min-h-10 items-center justify-center rounded-full border border-transparent px-4 text-sm font-semibold press';

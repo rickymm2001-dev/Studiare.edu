@@ -26,6 +26,8 @@ export const boardsText = {
       prices: 'Precios',
       approvals: 'Por aprobar',
       waitlist: 'Próximos cursos',
+      /** Lo que en el teléfono no se pinta de ese nombre */
+      waitlistOmits: 'cursos',
       coupons: 'Cupones',
       orders: 'Compras',
       payments: 'Pagos',
@@ -127,6 +129,8 @@ export const boardsText = {
       dates: 'Fechas',
       profile: 'Perfil público',
       support: 'WhatsApp y sesión en vivo',
+      /** Lo que en el teléfono no se pinta de ese nombre */
+      supportOmits: 'sesión',
       booking: 'Citas',
     },
     status: {
