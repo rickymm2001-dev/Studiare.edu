@@ -18,6 +18,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { showToast } from '@/ui/components/toastStore';
 import { addWithCovered } from './courseCartActions';
 import { courseState, type ProductIndex } from './CourseScreenModel';
 
@@ -153,11 +154,11 @@ export function BuyCourseButton({
           }
           moveFocus.current = true;
           setFailure(null);
-          setAnnounce(
-            outcome.removed > 0
-              ? text.addedReplacing(subject.title, outcome.removed)
-              : cartLaneText.add.added(subject.title),
-          );
+          // Lo que salió del carrito por venir ya incluido se dice a la vista, igual que con una unidad
+          if (outcome.removed > 0) {
+            showToast({ text: text.addedReplacing(subject.title, outcome.removed) });
+          }
+          setAnnounce(outcome.removed > 0 ? '' : cartLaneText.add.added(subject.title));
         }}
       >
         <ShoppingCart aria-hidden />

@@ -178,7 +178,7 @@ describe('créditos por invitar', () => {
   it('lo primero es que invitar da créditos, con la regla del servidor', async () => {
     const loadCredits = vi.fn(() => Promise.resolve(CREDITS));
     await open(loadCredits);
-    expect(screen.getByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
     expect(screen.getByText(nudge.body(14).replaceAll('\u00a0', ' '))).toBeVisible();
     expect(screen.getByRole('region', { name: how.title })).toHaveTextContent('11 días');
     expect(screen.getByTestId('credits-available')).toBeVisible();
@@ -187,37 +187,61 @@ describe('créditos por invitar', () => {
 
   it('un promotor vigente gana comisión, así que no se le prometen créditos', async () => {
     await open(() => Promise.resolve(CREDITS), PROMOTER);
+    expect(
+      await screen.findByRole('region', { name: referralsLaneText.commissions.title }),
+    ).toBeVisible();
     expect(screen.queryByText(nudge.title)).toBeNull();
     expect(screen.queryByRole('region', { name: how.title })).toBeNull();
     expect(screen.queryByTestId('credits-available')).toBeNull();
-    expect(screen.getByRole('region', { name: referralsLaneText.commissions.title })).toBeVisible();
   });
 
   it('sin saber si es promotor tampoco promete nada', async () => {
     await open(() => Promise.resolve(CREDITS), null);
+    expect(await screen.findByText(text.restFailed)).toBeVisible();
     expect(screen.queryByText(nudge.title)).toBeNull();
+    // Tampoco se le habla de comisiones a quien tal vez no las gana
+    expect(screen.queryByText(referralsLaneText.commissions.loadFailedTitle)).toBeNull();
   });
 
-  it('si los créditos no cargan lo promete sin cifras y lo dice, y al reintentar sale la regla', async () => {
+  it('si los créditos no cargan queda el enlace sin promesa, y al reintentar sale la oferta', async () => {
     const loadCredits = vi
       .fn<() => Promise<MyCredits | null>>()
       .mockResolvedValueOnce(null)
       .mockResolvedValue(CREDITS);
     await open(loadCredits);
-    // Lo mismo que ofreció el menú, sin inventar cuánto
-    expect(screen.getByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
-    expect(screen.getByText(text.creditsUnread)).toBeVisible();
-    expect(text.creditsUnread).not.toMatch(/\d/);
-    expect(screen.queryByRole('region', { name: how.title })).toBeNull();
-    expect(screen.getByText(referralsLaneText.credits.loadFailedTitle)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /intentar|reintentar|de nuevo/i }));
+    expect(await screen.findByText(text.restFailed)).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    expect(screen.getByText(text.description)).toBeVisible();
+    expect(screen.getByRole('button', { name: text.copy })).toBeVisible();
+    expect(screen.getByRole('button', { name: text.share })).toBeVisible();
+    // Ni título, ni tarjeta, ni una palabra de créditos
+    expect(document.body.textContent).not.toMatch(/crédit|gana/i);
+    fireEvent.click(screen.getByRole('button', { name: text.retry }));
     expect(await screen.findByText(nudge.body(14).replaceAll('\u00a0', ' '))).toBeVisible();
-    expect(screen.queryByText(text.creditsUnread)).toBeNull();
+    expect(screen.queryByText(text.restFailed)).toBeNull();
     expect(screen.getByTestId('credits-available')).toBeVisible();
+  });
+
+  it('el enlace sale en cuanto llega, sin esperar a los créditos, y la oferta sale después', async () => {
+    let answer: (credits: MyCredits) => void = () => undefined;
+    await open(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    expect(screen.getByRole('button', { name: text.copy })).toBeVisible();
+    expect(screen.queryByText(text.loading)).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    answer(CREDITS);
+    expect(await screen.findByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
   });
 
   it('a un promotor vigente no se le promete nada aunque los créditos no carguen', async () => {
     await open(() => Promise.resolve(null), PROMOTER);
+    expect(
+      await screen.findByRole('region', { name: referralsLaneText.commissions.title }),
+    ).toBeVisible();
     expect(screen.queryByText(nudge.title)).toBeNull();
   });
 

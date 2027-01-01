@@ -8,10 +8,12 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { DataProvider } from '@/data/DataProvider';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { navForRole } from '../navigation';
@@ -101,6 +103,20 @@ describe('SearchPalette', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it.runIf(isPregradoBuild()).each(['grupo', 'grupo de estudio', 'en vivo', 'EN VIVO'])(
+    'lo que vive dentro de Mis cursos lleva ahí con su nombre, %s',
+    async (words) => {
+      const person = userEvent.setup();
+      const router = show();
+      await person.keyboard('/');
+      await person.type(await field(), words);
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent(contentLaneText.nav.myCourses);
+      expect(screen.getAllByRole('option')).toHaveLength(2);
+      await person.keyboard('{Enter}');
+      expect(where(router)).toBe(contentLaneText.paths.myCourses);
+    },
+  );
+
   it('Escape lo cierra y el foco vuelve al botón', async () => {
     const person = userEvent.setup();
     show();
@@ -173,6 +189,26 @@ describe('SearchPalette', () => {
     await field();
     expect(titles()).toEqual([menu, shortcuts]);
   });
+
+  it.runIf(isPregradoBuild()).each(['student', 'instructor'] as const)(
+    'cada título sale una vez aunque Mis cursos se encuentre por sus otras palabras, %s',
+    async (role) => {
+      const person = userEvent.setup();
+      show(SCREENS.home.path, role);
+      await person.keyboard('/');
+      const input = await field();
+      if (role === 'instructor') await screen.findByText(text.groups.panels);
+      for (const letters of ['en', 'es', 'grupo', 'en vivo']) {
+        await person.clear(input);
+        await person.type(input, letters);
+        const titles = [...screen.getByRole('listbox').children]
+          .filter((item) => item.getAttribute('role') === 'presentation')
+          .map((item) => item.textContent);
+        expect(titles, letters).toContain(text.groups.menu);
+        expect(new Set(titles).size, letters).toBe(titles.length);
+      }
+    },
+  );
 
   it('de un panel trae sus apartados y sus pestañas, y al alumno no le salen', async () => {
     const person = userEvent.setup();

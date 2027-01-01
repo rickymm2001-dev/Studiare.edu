@@ -68,6 +68,8 @@ export function PaymentTiles({
     <RadioCards<PaymentTile>
       legend={legend}
       tone="soft"
+      // En el teléfono cada renglón mide lo justo para tocarlo, para que las tres formas y el botón quepan juntos
+      className="max-sm:[&_[role=radio]]:py-2"
       value={method === 'card' ? brand : 'mercadopago'}
       onValueChange={(next) => {
         if (next === 'mercadopago') onChange('mercadopago');

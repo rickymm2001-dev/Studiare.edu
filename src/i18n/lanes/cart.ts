@@ -24,7 +24,9 @@ export const cartLaneText = {
     title: 'Tu carrito',
     /** De la maqueta de interiores. Ricardo aprobó decir que el acceso llega al confirmarse el pago */
     introTitle: 'Estás a un paso de empezar a estudiar',
-    intro: 'Pago único, sin mensualidades. Tu acceso se activa en cuanto se confirma tu pago.',
+    intro: 'Pago único, sin mensualidades.',
+    /** Sigue al de arriba. En el teléfono no va, para que las formas de pago y el botón quepan sin bajar */
+    introAccess: 'Tu acceso se activa en cuanto se confirma tu pago.',
     linesLabel: 'Productos en tu carrito',
     summaryLabel: 'Resumen de tu compra',
     loading: 'Calculando tu total',

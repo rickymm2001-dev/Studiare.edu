@@ -48,7 +48,7 @@ const topics: readonly HelpTopic[] = [
     id: 'devolucion',
     question: '¿Cómo pido una devolución?',
     answer: [
-      'Entra a Mis compras. En la sección Devoluciones salen tus compras que todavía se pueden devolver, cada una con su botón para pedirla. Escribes el motivo y ahí mismo ves cómo va tu solicitud.',
+      'Entra a Mis compras. Cada compra que todavía se puede devolver trae el botón Pedir devolución. Escribes el motivo y ahí mismo ves cómo va tu solicitud.',
       'Los plazos y las condiciones están en la política de devoluciones.',
     ],
     links: [

@@ -82,10 +82,11 @@ export function LessonSeenButton({
         aria-label={seen ? text.unmark : text.mark}
         title={seen ? text.unmarkHint : text.markHint}
         onClick={toggle}
-        className="min-h-11 self-start max-sm:gap-1.5 max-sm:px-3 [&_svg]:size-4"
+        className="min-h-11 self-start max-sm:gap-1 max-sm:px-2.5 [&_svg]:size-4"
       >
-        {seen ? <Check aria-hidden /> : <CircleCheck aria-hidden />}
-        {/* En el teléfono va más corto, para que quepa junto a las flechas y al reloj. El nombre completo sigue en aria-label */}
+        {seen ? <Check aria-hidden /> : <CircleCheck aria-hidden className="max-sm:hidden" />}
+        {/* En el teléfono va más corto y sin icono, para que quepa junto a Siguiente y al reloj. El nombre completo sigue en
+            aria-label */}
         <span className="max-sm:hidden">{seen ? text.unmark : text.mark}</span>
         <span className="sm:hidden">{seen ? text.unmarkShort : text.markShort}</span>
       </Button>

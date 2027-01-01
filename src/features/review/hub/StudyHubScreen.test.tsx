@@ -2,7 +2,7 @@
 // Repasar y Mazos en una sola pantalla, con la bandera studyHub prendida. Se prueba en la app completa, con los datos de
 // este dispositivo
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -154,6 +154,55 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
       expect(router.state.location.pathname).toBe('/repasar/sesion');
     }, WAIT);
     expect(router.state.location.state).toMatchObject({ reviewSession: { mode: 'today' } });
+  });
+
+  it('cerrar Agregar mazo sin crear nada regresa el foco al botón que lo abrió', async () => {
+    asDesktop();
+    const user = userEvent.setup();
+    await open(twoDecks);
+    const list = await decksList();
+    const add = list.getByRole('button', { name: text.decks.addDeckLabel });
+    await user.click(add);
+    const drawer = within(await screen.findByRole('dialog', { name: text.drawers.addDeck }, WAIT));
+    await waitFor(() => {
+      expect(drawer.getByLabelText(t.decks.nameLabel)).toHaveFocus();
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(add).toHaveFocus();
+    });
+  });
+
+  it('el botón de Inicio empieza la sesión sin pasar por aquí, y Atrás no la vuelve a abrir', async () => {
+    asDesktop();
+    const { router } = await open(twoDecks, '/mazos');
+    await decksList();
+    await act(() =>
+      router.navigate('/repasar', {
+        state: reviewPresetState({ mode: 'today', unitId: null, start: true }),
+      }),
+    );
+    await screen.findByText(t.review.progress(1, 2), undefined, WAIT);
+    expect(router.state.location.pathname).toBe('/repasar/sesion');
+    await act(() => router.navigate(-1));
+    await decksList();
+    expect(router.state.location.pathname).not.toBe('/repasar/sesion');
+  });
+
+  it('sin tarjetas para hoy la petición de empezar se queda en Repasar', async () => {
+    asDesktop();
+    const { router } = await open(async (api, student) => {
+      await createManualDeck(api, student, { name: 'Embriología' });
+    }, '/mazos');
+    await decksList();
+    await act(() =>
+      router.navigate('/repasar', {
+        state: reviewPresetState({ mode: 'today', unitId: null, start: true }),
+      }),
+    );
+    await decksList();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(router.state.location.pathname).toBe('/repasar');
   });
 
   it('cada mazo dice las mismas tarjetas que abre su botón Repasar, con el límite de nuevas completo', async () => {
@@ -365,6 +414,10 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     const list = await decksList();
     await user.click(list.getByRole('button', { name: text.decks.addDeckLabel }));
     const drawer = within(await screen.findByRole('dialog', { name: text.drawers.addDeck }, WAIT));
+    // Abre ya en el nombre, para escribirlo de inmediato
+    await waitFor(() => {
+      expect(drawer.getByLabelText(t.decks.nameLabel)).toHaveFocus();
+    });
     await user.click(drawer.getByRole('button', { name: text.drawers.createDeck }));
     expect(drawer.getByText(t.decks.nameError)).toBeVisible();
     await user.type(drawer.getByLabelText(t.decks.nameLabel), 'Anatomía');

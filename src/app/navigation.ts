@@ -158,6 +158,13 @@ export function isCatalogPath(pathname: string): boolean {
   );
 }
 
+const lessonPrefix = contentLaneText.paths.lesson.replace(':lessonId', '');
+
+/** Si la ruta es la de una clase */
+export function isLessonPath(pathname: string): boolean {
+  return pathname.startsWith(lessonPrefix);
+}
+
 /** A dónde se sale de una pantalla en el marco de enfoque */
 export interface FocusExit {
   to: string;

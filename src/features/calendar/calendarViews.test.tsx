@@ -125,7 +125,7 @@ describe('AgendaView', () => {
       'enero de 2027',
       'febrero de 2027',
     ]);
-    expect(screen.getByText('24 tarjetas programadas')).toBeVisible();
+    expect(screen.getByText('24 tarjetas previstas')).toBeVisible();
     expect(screen.getByText('Temas <b>1</b> a 4')).toBeVisible();
     await userEvent.setup().click(screen.getByRole('button', { name: /3 de febrero/ }));
     expect(onSelect).toHaveBeenCalledWith('2027-02-03');
@@ -202,7 +202,7 @@ describe('MyDayPanel', () => {
     // El día más cargado se dice una sola vez, en Este mes
     expect(within(next).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('region', { name: t.calendar.month.title })).toHaveTextContent(
-      '366 tarjetas programadas en enero. El día más cargado es el jueves 14, con 41.',
+      '366 tarjetas previstas en enero. El día más cargado es el jueves 14, con 41.',
     );
   });
   it('sin fechas ni carga no pinta Lo que sigue, y agregar sale solo si se puede', async () => {

@@ -363,8 +363,12 @@ describe('Tienda de cursos, la barra fija del carrito y la franja del pie', () =
     await waitFor(() => {
       expect(document.querySelector(inner)).not.toBeNull();
     });
-    expect(document.querySelector('[data-course-cart-bar]')).not.toBeNull();
-    expect(root()).toHaveClass(GAP);
+    // Con poca altura no sale ni la barra ni su hueco. El total y el botón quedan en la caja Tu carrito
+    expect(document.querySelector('[data-course-cart-bar]')).toHaveClass(
+      '[@media(max-height:500px)]:hidden',
+    );
+    expect(document.querySelector('[data-course-cart]')).not.toBeNull();
+    expect(root()).toHaveClass(GAP, '[@media(max-height:500px)]:pb-0');
     expect(root()).toContainElement(document.querySelector('[data-trust-strip]'));
     expect(document.querySelector(inner)).not.toHaveClass(GAP);
   });

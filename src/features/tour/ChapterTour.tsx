@@ -85,10 +85,11 @@ function bringIntoView(element: HTMLElement, compact: boolean): void {
   element.style.scrollMarginTop = margin;
 }
 
-/** El foco al título de la pantalla donde quedó el alumno */
-const focusScreenTitle = () => {
+/** El foco vuelve al botón que abrió el recorrido si sigue en pantalla. Si no, al título de donde quedó el alumno */
+const focusBack = (opener: HTMLElement | null) => {
   window.setTimeout(() => {
-    document.querySelector<HTMLElement>(`[${TOUR_SCREEN_ATTRIBUTE}] h1`)?.focus();
+    const back = opener?.isConnected && isShown(opener) ? opener : null;
+    (back ?? document.querySelector<HTMLElement>(`[${TOUR_SCREEN_ATTRIBUTE}] h1`))?.focus();
   }, 0);
 };
 
@@ -108,6 +109,12 @@ export function ChapterTour({
   const [view, setView] = useState<View>({ kind: 'list' });
   const phone = !useMediaQuery('(min-width: 40rem)');
   const rail = useMediaQuery(DESKTOP_QUERY);
+  // Ver el recorrido, que todavía tiene el foco al montarse esto. Quien lo recibe al registrarse no pulsó nada
+  const [opener] = useState(() =>
+    trigger === 'settings' && document.activeElement instanceof HTMLButtonElement
+      ? document.activeElement
+      : null,
+  );
 
   // Abrir la lista es empezar. La marca evita medirlo dos veces en desarrollo
   const startMeasured = useRef(false);
@@ -123,9 +130,9 @@ export function ChapterTour({
       if (home) void navigate(screenPath('home'));
       onDone();
       if (home) focusHomeTitle();
-      else focusScreenTitle();
+      else focusBack(opener);
     },
-    [userId, navigate, onDone],
+    [userId, navigate, onDone, opener],
   );
 
   const open = (chapter: ChapterId) => {
@@ -278,41 +285,43 @@ export function ChapterTour({
           leave();
         }}
         onArrow={go}
-      >
-        {Practice ? <Practice key={key} /> : null}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            variant="ghost"
-            className="px-2 text-sm"
-            onClick={() => {
-              if (following) open(following);
-              else leave();
-            }}
-          >
-            {text.skipChapter}
-          </Button>
-          <div className="ml-auto flex gap-2">
-            {frame.index > 0 ? (
-              <Button
-                variant="secondary"
-                className="px-4"
-                onClick={() => {
-                  go(-1);
-                }}
-              >
-                {tourTexts.back}
-              </Button>
-            ) : null}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
-              className="px-4"
+              variant="ghost"
+              className="px-2 text-sm"
               onClick={() => {
-                go(1);
+                if (following) open(following);
+                else leave();
               }}
             >
-              {frame.index === total - 1 ? tourTexts.finish : tourTexts.next}
+              {text.skipChapter}
             </Button>
+            <div className="ml-auto flex gap-2">
+              {frame.index > 0 ? (
+                <Button
+                  variant="secondary"
+                  className="px-4"
+                  onClick={() => {
+                    go(-1);
+                  }}
+                >
+                  {tourTexts.back}
+                </Button>
+              ) : null}
+              <Button
+                className="px-4"
+                onClick={() => {
+                  go(1);
+                }}
+              >
+                {frame.index === total - 1 ? tourTexts.finish : tourTexts.next}
+              </Button>
+            </div>
           </div>
-        </div>
+        }
+      >
+        {Practice ? <Practice key={key} /> : null}
       </ChapterDialog>
     );
   }
@@ -331,6 +340,40 @@ export function ChapterTour({
         onLeave={() => {
           leave();
         }}
+        footer={
+          <>
+            {/* Dos renglones si el nombre del capítulo no cabe, como en el teléfono */}
+            <Button
+              className="h-auto min-h-touch py-2 text-center whitespace-normal"
+              onClick={() => {
+                if (next) open(next);
+                else leave(true);
+              }}
+            >
+              {next ? text.nextChapter(text.names[next].name) : tourTexts.finish}
+            </Button>
+            <div className="flex flex-wrap justify-between gap-2">
+              {next ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    leave();
+                  }}
+                >
+                  {text.leave}
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setView({ kind: 'list' });
+                }}
+              >
+                {text.showChapters}
+              </Button>
+            </div>
+          </>
+        }
       >
         <p className="text-sm font-semibold text-fg-muted">{text.learned}</p>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -341,36 +384,6 @@ export function ChapterTour({
             </li>
           ))}
         </ul>
-        {/* Dos renglones si el nombre del capítulo no cabe, como en el teléfono */}
-        <Button
-          className="h-auto min-h-touch py-2 text-center whitespace-normal"
-          onClick={() => {
-            if (next) open(next);
-            else leave(true);
-          }}
-        >
-          {next ? text.nextChapter(text.names[next].name) : tourTexts.finish}
-        </Button>
-        <div className="flex flex-wrap justify-between gap-2">
-          {next ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                leave();
-              }}
-            >
-              {text.leave}
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setView({ kind: 'list' });
-            }}
-          >
-            {text.showChapters}
-          </Button>
-        </div>
       </ChapterDialog>
     );
   }
@@ -396,6 +409,24 @@ export function ChapterTour({
       description={text.intro}
       target={null}
       onLeave={leaveList}
+      footer={
+        <>
+          {/* Con todo visto y nada a medias no hay por dónde empezar. Cada capítulo se abre desde la lista */}
+          {finished ? null : (
+            <Button
+              onClick={() => {
+                open(first);
+              }}
+            >
+              {halfway ? text.resume(resume.step + 1) : text.start}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={leaveList}>
+            {/* Quien lo abrió desde Ayuda o Cuenta solo lo cierra. Saltarlo es de quien lo recibe al registrarse */}
+            {started || trigger === 'settings' ? text.close : text.skipAll}
+          </Button>
+        </>
+      }
     >
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
         {CHAPTER_IDS.map((id, position) => {
@@ -443,20 +474,6 @@ export function ChapterTour({
           );
         })}
       </ul>
-      {/* Con todo visto y nada a medias no hay por dónde empezar. Cada capítulo se abre desde la lista */}
-      {finished ? null : (
-        <Button
-          onClick={() => {
-            open(first);
-          }}
-        >
-          {halfway ? text.resume(resume.step + 1) : text.start}
-        </Button>
-      )}
-      <Button variant="ghost" onClick={leaveList}>
-        {/* Quien lo abrió desde Ayuda o Cuenta solo lo cierra. Saltarlo es de quien lo recibe al registrarse */}
-        {started || trigger === 'settings' ? text.close : text.skipAll}
-      </Button>
     </ChapterDialog>
   );
 }

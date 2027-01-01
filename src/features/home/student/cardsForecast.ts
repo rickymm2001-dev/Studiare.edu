@@ -7,7 +7,7 @@ import type { FsrsCardState } from '@/data/schemas/common';
 import { counterKindOf } from '@/engines/counters';
 import { forecastDue } from '@/engines/dueForecast';
 import type { NextUpCards } from '@/engines/nextUp';
-import { studyDayOf } from '@/engines/studyDay';
+import { addDays, studyDayOf } from '@/engines/studyDay';
 import { suspendedCardIds } from '@/engines/suspension';
 import { schedulerConfig } from '../../review/schedulerConfig';
 import { latestCardStates, reviewedToday } from '../../review/study';
@@ -24,7 +24,10 @@ export interface HomeCardsForecast extends NextUpCards {
   newToday: number;
   /** De los repasos de hoy, cuántos son de tarjetas que todavía se están aprendiendo */
   learningToday: number;
-  /** Repasos ya programados por día de estudio, AAAA-MM-DD. Lo atrasado cuenta en hoy. No supone respuestas futuras */
+  /**
+   * Repasos ya programados por día de estudio, AAAA-MM-DD. Lo atrasado cuenta en hoy. Una tarjeta que se estudió hoy y
+   * vence hoy mismo cuenta en mañana, que es cuando Repasar la vuelve a dar. No supone respuestas futuras
+   */
   byDay: Readonly<Record<string, number>>;
 }
 
@@ -52,6 +55,8 @@ export function cardsForecast(input: {
   const live = cards.filter((card) => activeCardIds.has(card.id) && !suspended.has(card.id));
   const config = schedulerConfig(session);
   const noteOfCard = new Map(cards.map((card) => [card.id, card.noteId]));
+  const today = studyDayOf(now, config.timeZone);
+  const done = reviewedToday(events, today, noteOfCard);
   const forecast = forecastDue({
     cards: live.map((card) => ({
       cardId: card.id,
@@ -60,10 +65,11 @@ export function cardsForecast(input: {
     })),
     now,
     config,
-    reviewedToday: reviewedToday(events, studyDayOf(now, config.timeZone), noteOfCard),
+    reviewedToday: done,
     days: 2,
   });
-  const today = studyDayOf(now, config.timeZone);
+  const seenToday = new Set(done.noteIds);
+  const tomorrow = addDays(today, 1);
   const dueToday = forecast.days[0]?.due ?? 0;
   const byDay: Record<string, number> = {};
   let scheduled = 0;
@@ -72,7 +78,8 @@ export function cardsForecast(input: {
     const state: FsrsCardState | undefined = states.get(card.id);
     if (state === undefined || state.state === 'new') continue;
     scheduled += 1;
-    const day = studyDayOf(new Date(state.due), config.timeZone);
+    const due = studyDayOf(new Date(state.due), config.timeZone);
+    const day = due <= today && seenToday.has(card.noteId) ? tomorrow : due;
     if (day > today) byDay[day] = (byDay[day] ?? 0) + 1;
     else if (counterKindOf(state) === 'learning') learning += 1;
   }

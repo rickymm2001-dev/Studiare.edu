@@ -176,6 +176,52 @@ describe('un capítulo', () => {
     expect(readTourState().handled).toEqual([USER]);
   });
 
+  it('los botones van al pie, fuera de lo que se desplaza, en la lista, en un paso y en el cierre', async () => {
+    renderTour();
+    const scroller = () => screen.getByRole('dialog').querySelector('.overflow-y-auto');
+    const outside = (name: string) => {
+      const button = screen.getByRole('button', { name });
+      expect(scroller()).not.toBeNull();
+      expect(scroller()).not.toContainElement(button);
+    };
+    expect(screen.getByRole('dialog')).not.toHaveClass('overflow-y-auto');
+    outside(text.start);
+    outside(text.close);
+    await userEvent.click(chapterButton(text.names.lesson.name));
+    outside(tourTexts.next);
+    outside(text.skipChapter);
+    for (let step = 0; step < 4; step += 1) await press(tourTexts.next);
+    await screen.findByRole('button', { name: tourTexts.finish }, { timeout: 5000 });
+    outside(tourTexts.back);
+    await press(tourTexts.finish);
+    expect(scroller()).toContainElement(screen.getByText(text.learned));
+    outside(text.showChapters);
+  }, 20_000);
+
+  it('al salir, el foco vuelve a Ver el recorrido, y si ya no está en pantalla va al título', async () => {
+    const page = document.createElement('div');
+    page.setAttribute('data-tour-screen', 'help');
+    page.innerHTML = '<h1 tabindex="-1">Ayuda</h1><button>Ver el recorrido</button>';
+    document.body.append(page);
+    const opener = page.querySelector('button') as HTMLButtonElement;
+    vi.spyOn(opener, 'getClientRects').mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+    for (const stays of [true, false]) {
+      opener.focus();
+      const view = renderTour();
+      if (!stays) opener.remove();
+      onDone.mockImplementationOnce(() => {
+        view.unmount();
+      });
+      await press(text.close);
+      await vi.waitFor(() => {
+        expect(stays ? opener : page.querySelector('h1')).toHaveFocus();
+      });
+    }
+    page.remove();
+  });
+
   it('señala lo que hay en la pantalla y deja practicar una tarjeta', async () => {
     const page = document.createElement('div');
     page.setAttribute('data-tour-screen', 'review');

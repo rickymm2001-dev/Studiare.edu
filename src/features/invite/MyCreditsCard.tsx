@@ -90,13 +90,10 @@ function Figure({
 export function MyCreditsCard({
   load = defaultLoad,
   first,
-  onLoaded,
 }: {
   load?: LoadMyCredits;
   /** Lo que la pantalla ya leyó, para no pedirlo otra vez. null es que esa lectura falló */
   first?: MyCredits | null;
-  /** Lo que se leyó después, al reintentar o al pedir más */
-  onLoaded?: (result: MyCredits) => void;
 }) {
   const [state, setState] = useState<Loaded>(
     first === undefined ? { status: 'loading' } : stateOf(first),
@@ -113,12 +110,11 @@ export function MyCreditsCard({
     void load(MY_CREDITS_PAGE).then((result) => {
       if (stopped) return;
       setState(stateOf(result));
-      if (result) onLoaded?.(result);
     });
     return () => {
       stopped = true;
     };
-  }, [load, tick, given, onLoaded]);
+  }, [load, tick, given]);
 
   const data = state.status === 'ready' ? state.data : null;
   const more = useCallback(async () => {
@@ -131,8 +127,7 @@ export function MyCreditsCard({
       return;
     }
     setState({ status: 'ready', data: result });
-    onLoaded?.(result);
-  }, [load, data, onLoaded]);
+  }, [load, data]);
 
   if (state.status === 'failed') {
     return (

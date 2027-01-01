@@ -13,7 +13,8 @@
 //
 // Teléfono, tableta vertical y una ventana de computadora angosta con el menú lateral abierto. Una columna. El video
 // queda fijo arriba y debajo va el panel con una barra de pestañas que se recorre de lado, Apuntes, Tarjetas, Mis
-// dudas, Transcripción con su bandera, Cuestionario, Materiales y Temario.
+// dudas, Transcripción con su bandera, Cuestionario, Materiales y Temario. Con el teclado abierto o con poca altura el
+// video deja de ser fijo (useVideoPinned), así lo que escribes y lo de arriba quedan a la vista.
 //
 // Las dos maquetas comparten un solo árbol, así el reproductor, que además va memoizado, y el editor de apuntes no se
 // vuelven a montar al cambiar de pestaña ni al girar la pantalla. El tiempo del video nunca pasa por el estado de esta
@@ -36,6 +37,7 @@ import {
   type RefObject,
 } from 'react';
 import { Link, useLocation } from 'react-router';
+import { screenPath } from '@/app/screens';
 import { SideNavSlotContext } from '@/app/layout/sideNavSlot';
 import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { useSession } from '@/app/session';
@@ -82,9 +84,12 @@ import {
   LessonPurchase,
   NoAccessIntro,
   SampleSignedOut,
+  UnitStepLink,
+  type UnitStep,
 } from './LessonPieces';
 import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
 import { useDesktopLayout } from './useDesktopLayout';
+import { useVideoPinned } from './useVideoPinned';
 import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
 import './lesson.css';
 
@@ -142,9 +147,12 @@ const DESKTOP_COLUMNS =
 const DESKTOP_STICKY = '-1rem';
 /** Debajo de la barra de arriba y del video. El alto del video lo mide el espacio en la variable de CSS, y mientras no
  * se mide vale lo de un video 16 a 9 a todo el ancho */
-const MOBILE_STICKY = 'calc(3rem + 1px + var(--lesson-video-height, 56.25vw))';
+const MOBILE_STICKY = 'calc(3.5rem + 1px + var(--lesson-video-height, 56.25vw))';
 /** Lo mismo junto al menú lateral, donde no hay barra fija arriba y el video se pega a la orilla de la ventana */
 const SIDE_NAV_STICKY = 'var(--lesson-video-height, 56.25vw)';
+/** Las mismas dos cuando el video no va fijo. Solo queda la barra de arriba, si la hay */
+const MOBILE_STICKY_FREE = 'calc(3.5rem + 1px)';
+const SIDE_NAV_STICKY_FREE = '0px';
 
 /** Mide el alto de lo que va fijo arriba en el teléfono y lo deja en una variable de CSS de la raíz, sin pasar por React */
 function useVideoHeight(
@@ -294,6 +302,14 @@ export function LessonWorkspace({
   }, [moment, clock]);
 
   useVideoHeight(videoRef, rootRef, watching && !desktop);
+  const pinned = useVideoPinned(videoRef, watching && !desktop);
+  const phoneSticky = besideNav
+    ? pinned
+      ? SIDE_NAV_STICKY
+      : SIDE_NAV_STICKY_FREE
+    : pinned
+      ? MOBILE_STICKY
+      : MOBILE_STICKY_FREE;
 
   // Lo que el alumno ya tenía de una clase que ya no tiene activa
   const { repos } = useDataApi();
@@ -331,6 +347,27 @@ export function LessonWorkspace({
   const [seenOverride, setSeenOverride] = useState<boolean | null>(null);
   const seenMarked =
     seenOverride ?? page.syllabus.find((entry) => entry.current)?.seenMarked === true;
+
+  // Al marcar como vista la última clase abierta de la unidad se dice qué sigue. La unidad que viene si está abierta, y si
+  // no, repasar. Solo en esta visita, así al volver a una clase ya vista no aparece nada de más
+  const unitStep = useMemo<UnitStep | null>(() => {
+    if (seenOverride !== true || nextOpenLesson(page.syllabus)) return null;
+    const unit = page.nextUnit;
+    if (!unit?.firstOpen) {
+      return {
+        label: lane.afterUnit.review,
+        name: lane.afterUnit.review,
+        href: screenPath('review'),
+        announce: lane.afterUnit.announceReview,
+      };
+    }
+    return {
+      label: lane.afterUnit.nextUnit,
+      name: lane.afterUnit.nextUnitName(unit.title),
+      href: lessonPath(unit.firstOpen.id),
+      announce: lane.afterUnit.announceUnit(unit.title),
+    };
+  }, [seenOverride, page.syllabus, page.nextUnit]);
 
   // Lo visto en este dispositivo completa lo que sabe el servidor, por si todavía no le llega o no hay red
   const localWatched = useLocalWatched(
@@ -393,7 +430,7 @@ export function LessonWorkspace({
           <LessonNotesPanel
             userId={ready.user.id}
             context={context}
-            stickyBase={desktop ? DESKTOP_STICKY : besideNav ? SIDE_NAV_STICKY : MOBILE_STICKY}
+            stickyBase={desktop ? DESKTOP_STICKY : phoneSticky}
             layout={desktop ? 'rail' : 'bar'}
             target={doubtTarget}
             support={support}
@@ -504,6 +541,7 @@ export function LessonWorkspace({
     >
       <LessonHeader
         page={page}
+        unitStep={unitStep}
         tools={
           session.status === 'ready' ? (
             <div className="contents">
@@ -515,6 +553,7 @@ export function LessonWorkspace({
                   setSeen={setLessonSeen}
                 />
               ) : null}
+              {unitStep ? <UnitStepLink step={unitStep} /> : null}
               <PomodoroChip session={session} />
             </div>
           ) : undefined
@@ -543,7 +582,11 @@ export function LessonWorkspace({
             // menú lateral, donde no hay esa barra, en la orilla de la ventana.
             // En computadora el reproductor y sus avisos van dentro de un borde, sin franja de color (pedido de Ricardo
             // del 17 de diciembre de 2026)
-            className="sticky top-[calc(3rem+1px)] lg:top-0 z-20 -mx-5 scroll-mt-16 bg-canvas px-5 py-2 lesson-wide:relative lesson-wide:top-auto lesson-wide:z-auto lesson-wide:col-start-1 lesson-wide:row-start-1 lesson-wide:mx-0 lesson-wide:min-w-0 lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface lesson-wide:p-3"
+            className={cn(
+              // Sin lugar para las barras y unos renglones, por el teclado o por poca altura, se va con la página
+              pinned ? 'sticky top-[calc(3.5rem+1px)] z-20 lg:top-0' : 'relative',
+              '-mx-5 scroll-mt-16 bg-canvas px-5 py-2 lesson-wide:relative lesson-wide:top-auto lesson-wide:z-auto lesson-wide:col-start-1 lesson-wide:row-start-1 lesson-wide:mx-0 lesson-wide:min-w-0 lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface lesson-wide:p-3',
+            )}
           >
             <div className="relative">
               {signedOut ? (

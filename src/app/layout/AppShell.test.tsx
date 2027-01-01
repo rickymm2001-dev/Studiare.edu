@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -17,6 +17,7 @@ import { useAccess } from '../accessState';
 import { useCloud } from '../cloudState';
 import { PREFERENCES_STORAGE_KEY, usePreferences } from '../preferences';
 import { routes } from '../router';
+import { NAV_ID } from './BottomNav';
 
 let app: RenderedApp | undefined;
 afterEach(async () => {
@@ -162,6 +163,25 @@ describe.runIf(isPregradoBuild())('marco de enfoque', () => {
     expect(screen.queryByRole('link', { name: /^Volver a / })).toBeNull();
   }, 30_000);
 
+  it('sin sesión la clase de muestra conserva Entrar y Crear cuenta, sin el menú del alumno', async () => {
+    for (const width of ['wide', 'narrow'] as const) {
+      stubViewport(width);
+      usePreferences.setState({ sessionUserId: null });
+      const router = createMemoryRouter(routes, { initialEntries: ['/clase/clase-1'] });
+      render(
+        <DataProvider kind="real">
+          <RouterProvider router={router} />
+        </DataProvider>,
+      );
+      const guest = await screen.findByRole('navigation', { name: shellNavText.guest.label }, WAIT);
+      expect(within(guest).getByRole('link', { name: shellNavText.guest.signIn })).toBeVisible();
+      expect(within(guest).getByRole('link', { name: shellNavText.guest.signUp })).toBeVisible();
+      expect(nav()).toBeNull();
+      expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+      cleanup();
+    }
+  }, 60_000);
+
   it('sin sesión la clase no entra al marco de enfoque', async () => {
     stubViewport('wide');
     usePreferences.setState({ sessionUserId: null });
@@ -234,4 +254,57 @@ describe.runIf(isPregradoBuild())('foco al cambiar de pantalla', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(link).toHaveFocus();
   });
+
+  it('hacia adelante la pantalla abre arriba, y con Atrás, un parámetro o un ancla no se mueve', async () => {
+    stubViewport('wide');
+    app = await renderApp(SCREENS.home.path);
+    const { router } = app;
+    const page = document.documentElement;
+    await screen.findByRole('link', { name: t.navItems.progress });
+    /** Dónde queda la página cuando la pantalla nueva ya tiene el foco en su título */
+    const go = async (to: string | number, title: string) => {
+      page.scrollTop = 500;
+      await act(() => (typeof to === 'number' ? router.navigate(to) : router.navigate(to)));
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { level: 1, name: title }), String(to)).toHaveFocus();
+      });
+      return page.scrollTop;
+    };
+    const { progress, calendar } = SCREENS;
+    const calendarTitle = t.screens.calendar.title;
+    expect(await go(progress.path, t.progress.title)).toBe(0);
+    expect(await go(`${progress.path}?periodo=30`, t.progress.title)).toBe(500);
+    expect(await go(`${calendar.path}#semana`, calendarTitle)).toBe(500);
+    expect(await go(-1, t.progress.title)).toBe(500);
+    expect(await go(1, calendarTitle)).toBe(500);
+    page.scrollTop = 0;
+  }, 30_000);
+});
+
+describe.runIf(isPregradoBuild())('cerrar sesión desde la hoja de Cuenta del teléfono', () => {
+  it('en Configuración la hoja se cierra y el alumno queda en la portada, sin el menú', async () => {
+    stubViewport('narrow');
+    app = await renderApp(SCREENS.settings.path);
+    const person = userEvent.setup();
+    const dock = await waitFor(
+      () => {
+        const nav = document.getElementById(NAV_ID);
+        if (!nav) throw new Error('Todavía no está el menú de abajo');
+        return nav;
+      },
+      { timeout: 20_000 },
+    );
+    await person.click(within(dock).getByRole('button', { name: shellNavText.account.title }));
+    const sheet = await screen.findByRole('dialog', { name: shellNavText.account.title });
+    await person.click(within(sheet).getByRole('button', { name: t.accounts.access.signOut }));
+    // Se cierra al tocarlo, sin esperar a que la sesión termine de cerrarse
+    expect(screen.queryByRole('dialog', { name: shellNavText.account.title })).toBeNull();
+    await waitFor(() => {
+      expect(app?.router.state.location.pathname).toBe(screenPath('home'));
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: t.accounts.access.signOut })).toBeNull();
+  }, 40_000);
 });

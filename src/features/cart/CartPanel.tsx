@@ -207,14 +207,17 @@ export function CartTotal({ amountMxn, className }: { amountMxn: number; classNa
 
 /** Incluye, con la lista de beneficios. Los cuestionarios solo se dicen de un curso que sí los tiene */
 export function CartIncludes({
+  accessMonths,
   quizzes = false,
   className,
 }: {
+  /** El plazo de lo que lleva, o null si no se sabe o no es el mismo en todo */
+  accessMonths: number | null;
   quizzes?: boolean;
   className?: string;
 }) {
   const { includes, includesQuizzes } = contentLaneText.store;
-  const benefits = quizzes ? [...includes, includesQuizzes] : includes;
+  const benefits = [...includes(accessMonths), ...(quizzes ? [includesQuizzes] : [])];
   return (
     <div className={cn('flex flex-col gap-2.5', className)}>
       <p className="m-0 text-xs leading-[0.9375rem] text-heading">{text.includesTitle}</p>

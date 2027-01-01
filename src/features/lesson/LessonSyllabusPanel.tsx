@@ -96,13 +96,13 @@ function SyllabusRow({ entry, position }: { entry: SyllabusEntry; position: numb
           {facts.length > 0 ? <span>{facts.join(' · ')}</span> : null}
           {entry.locked ? (
             <span className="inline-flex items-center gap-1">{text.lockedBadge}</span>
+          ) : marked ? (
+            // Un solo estado por renglón. Con tu marca ya no importa el porcentaje, y los dos juntos se contradecían
+            <span className="font-semibold text-success">{lessonLaneText.seenMark.badge}</span>
           ) : percent !== null && percent > 0 ? (
             <span className={seen ? 'font-semibold text-success' : undefined}>
               {text.watched(percent)}
             </span>
-          ) : null}
-          {marked ? (
-            <span className="font-semibold text-success">{lessonLaneText.seenMark.badge}</span>
           ) : null}
         </span>
         {!entry.locked && percent !== null && percent > 0 && !seen ? (

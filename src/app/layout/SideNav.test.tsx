@@ -158,8 +158,8 @@ describe('SideNav', () => {
       'data-tour',
       'nav-home',
     );
-    // Al pie, la entrada para invitar, con lo que se gana y sin cifras
-    const invite = within(side()).getByRole('link', { name: shellNavText.side.inviteRewards });
+    // Al pie, la entrada para invitar, sin cifras y sin ofrecer créditos mientras no se sabe si los gana
+    const invite = within(side()).getByRole('link', { name: shellNavText.side.invite });
     expect(invite).toHaveAttribute('href', referralsLaneText.paths.invite);
     expect(nav).not.toContainElement(invite);
     expect(side().querySelector('[data-side-foot]')?.textContent).not.toMatch(/\d/);
@@ -215,7 +215,7 @@ describe('SideNav', () => {
   it('la entrada para invitar se marca en su pantalla y abatida conserva su nombre', async () => {
     const person = userEvent.setup();
     show(referralsLaneText.paths.invite);
-    const name = shellNavText.side.inviteRewards;
+    const name = shellNavText.side.invite;
     expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
     await person.click(collapse());
     expect(screen.getByRole('link', { name })).toHaveAttribute('title', name);
@@ -287,27 +287,50 @@ describe('SideNav', () => {
       );
       expect(screen.queryByText(shellNavText.account.inviteRewards)).toBeNull();
       expect(rpc).toHaveBeenCalledTimes(2);
-      // Con otra cuenta no se queda lo de la anterior
+      // Con otra cuenta no se queda lo de la anterior, y mientras contesta no se le ofrece nada
       act(() => {
         link('otra', { promoter: false });
       });
-      expect(foot()).toBe(shellNavText.side.inviteRewards);
+      expect(foot()).toBe(shellNavText.side.invite);
+      await waitFor(() => {
+        expect(foot()).toBe(shellNavText.side.inviteRewards);
+      });
+      // Ni lo que ya se le ofrecía a esta pasa a la siguiente
+      act(() => {
+        link('tercera', promoter(true));
+      });
+      expect(foot()).toBe(shellNavText.side.invite);
     });
 
     it.each([
       ['el que ya no es promotor vigente', promoter(false), null],
       ['quien no es promotor', { promoter: false }, null],
-      ['una lectura que falla', null, { message: 'sin red' }],
-    ])('%s deja la entrada con créditos', async (name, data, error) => {
-      const rpc = link(name, data, error);
+    ])('%s lee la entrada con créditos cuando contestan las dos', async (name, data, error) => {
+      link(name, data, error);
+      show('/');
+      expect(foot()).toBe(shellNavText.side.invite);
+      await waitFor(() => {
+        expect(foot()).toBe(shellNavText.side.inviteRewards);
+      });
+    });
+
+    it.each([
+      ['la de comisiones', null, credits],
+      ['la de créditos', { promoter: false }, null],
+    ])('si falla %s el menú y Cuenta dicen solo Invitar', async (name, data, creditsReply) => {
+      const rpc = link(`falla ${name}`, data, null, creditsReply);
       show('/');
       await waitFor(() => {
-        expect(rpc).toHaveBeenCalledWith('my_commissions', expect.anything());
+        expect(rpc).toHaveBeenCalledTimes(2);
       });
       await act(async () => {
-        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      expect(foot()).toBe(shellNavText.side.inviteRewards);
+      expect(foot()).toBe(shellNavText.side.invite);
+      await userEvent.click(
+        screen.getByRole('button', { name: shellNavText.account.titleOf(user.alias) }),
+      );
+      expect(screen.queryByText(shellNavText.account.inviteRewards)).toBeNull();
     });
 
     it('con los créditos apagados en el servidor el menú dice Invitar, como la pantalla', async () => {

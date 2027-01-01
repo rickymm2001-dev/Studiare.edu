@@ -117,7 +117,7 @@ export function BlockScreen({
               <p className="m-0 text-fg-muted">{text.alsoLesson}</p>
             </section>
           ) : null}
-          {owned ? null : <PurchaseIncludes />}
+          {owned ? null : <PurchaseIncludes accessMonths={block.offer?.accessMonths ?? null} />}
         </aside>
         <section aria-labelledby="clases-bloque" className="flex flex-col gap-3 lg:order-1">
           <h2

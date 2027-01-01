@@ -11,6 +11,7 @@ import { routes } from '@/app/router';
 import { isPublicScreenPath } from '@/app/screens';
 import { useTourRequest } from '@/features/tour/tourRequest';
 import { tourAvailable } from '@/features/tour/tourState';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { helpLaneText } from '@/i18n/lanes/help';
 import { HelpScreen, type HelpScreenProps } from './HelpScreen';
 import { HELP_PATHS } from './paths';
@@ -93,6 +94,12 @@ describe('página de Ayuda', () => {
     await waitFor(() => {
       expect(question(factura?.question ?? '').open).toBe(true);
     });
+  });
+
+  it('la devolución nombra el botón que sale en cada compra de Mis compras', () => {
+    const answer = text.topics.find((topic) => topic.id === 'devolucion')?.answer.join(' ');
+    expect(answer).toContain(commerceLaneText.refunds.ask);
+    expect(answer).not.toContain('sección');
   });
 
   it('con sesión ofrece ver el recorrido otra vez y lo pide', async () => {

@@ -143,7 +143,7 @@ export function SubjectScreen({
           ) : (
             <PriceLine priceMxn={null} />
           )}
-          {owned ? null : <PurchaseIncludes />}
+          {owned ? null : <PurchaseIncludes accessMonths={subject.offer?.accessMonths ?? null} />}
         </aside>
         <section aria-labelledby="bloques-materia" className="flex flex-col gap-4 lg:order-1">
           <h2

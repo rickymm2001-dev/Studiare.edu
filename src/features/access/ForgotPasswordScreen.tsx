@@ -163,7 +163,9 @@ export function ForgotPasswordScreen() {
     try {
       const sent = await send();
       if (sent === true) setStep('code');
-      else setMessage(text.forgot.errors[sent === 'rate_limited' ? 'rate_limited' : 'failed']);
+      else if (sent === 'rate_limited') setMessage(text.forgot.errors.rate_limited);
+      // Todavía no hay contraseña que guardar. Lo que no salió fue el código
+      else setMessage(text.newDevice.sendFailed);
     } finally {
       setBusy(false);
     }

@@ -301,6 +301,15 @@ describe('código de recuperación', () => {
     expect(await screen.findByText(text.code.resent)).toBeVisible();
   });
 
+  it('si el primer código no se puede mandar dice eso, y no que falló guardar la contraseña', async () => {
+    const cloud = stubCloud(null);
+    cloud.auth.resetPasswordForEmail.mockResolvedValue({ error: { status: 500 } });
+    render(<App start={text.paths.forgot} />);
+    await askForCode();
+    expect(await screen.findByText(text.newDevice.sendFailed)).toBeVisible();
+    expect(screen.queryByText(text.forgot.errors.failed)).toBeNull();
+  });
+
   it('pedir otro código demasiado pronto dice que hay que esperar, no un error cualquiera', async () => {
     const cloud = stubCloud(null);
     render(<App start={text.paths.forgot} />);

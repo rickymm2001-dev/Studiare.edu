@@ -49,7 +49,7 @@ const show = (patch: Partial<CourseSupportApi>) =>
   );
 const loaded = () => Promise.resolve({ ok: true as const, subjects: [support] });
 const groupBox = async () =>
-  (await screen.findByText(text.group.title)).closest('details') as HTMLDetailsElement;
+  (await screen.findByText(text.group.titleNone)).closest('details') as HTMLDetailsElement;
 
 describe('La columna del instructor en Mis cursos', () => {
   it('la sesión semanal va en pastel claro, con Meet y Google Calendar', async () => {
@@ -67,10 +67,31 @@ describe('La columna del instructor en Mis cursos', () => {
     show({ loadMine: loaded });
     const box = await groupBox();
     expect(box.open).toBe(false);
-    await user.click(screen.getByText(text.group.title));
+    await user.click(screen.getByText(text.group.titleNone));
     expect(box.open).toBe(true);
-    await user.click(screen.getByText(text.group.title));
+    await user.click(screen.getByText(text.group.titleNone));
     expect(box.open).toBe(false);
+  });
+
+  it('sin grupo el renglón dice que ahí se arma, y con grupo lleva su nombre de siempre', async () => {
+    show({ loadMine: loaded });
+    expect(await screen.findByText(text.group.titleNone)).toBeVisible();
+    expect(screen.queryByText(text.group.title)).toBeNull();
+    cleanup();
+    const group = {
+      id: '00000000-0000-4000-8000-000000000031',
+      name: 'Los de prueba',
+      code: 'ABCD2345',
+      members: [],
+      isMine: true,
+      liveUrl: null,
+      liveSlot: null,
+    };
+    show({
+      loadMine: () => Promise.resolve({ ok: true as const, subjects: [{ ...support, group }] }),
+    });
+    expect(await screen.findByText(text.group.title)).toBeVisible();
+    expect(screen.queryByText(text.group.titleNone)).toBeNull();
   });
 
   it('en pantalla ancha el grupo empieza abierto', async () => {
@@ -88,7 +109,7 @@ describe('La columna del instructor en Mis cursos', () => {
     const loadMine = vi.fn(loaded);
     show({ loadMine, createGroup: () => Promise.resolve({ ok: true, code: 'ABCD2345' }) });
     await groupBox();
-    await user.click(screen.getByText(text.group.title));
+    await user.click(screen.getByText(text.group.titleNone));
     await user.type(screen.getByLabelText(text.group.nameLabel), 'Los de prueba');
     await user.click(screen.getByRole('button', { name: text.group.create }));
     await waitFor(() => {

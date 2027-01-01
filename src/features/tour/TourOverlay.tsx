@@ -17,7 +17,7 @@ import { stepTextOf, tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Backdrop } from './Backdrop';
-import { LeaveButton, StepBar } from './ChapterChrome';
+import { LeaveButton, StepBar, TOUR_BODY, TOUR_FOOTER } from './ChapterChrome';
 import { placeBalloon, type Rect } from './placement';
 import { tourStepsFor, type TourAudience } from './steps';
 import { useBoxSize, useTargetBox } from './targetBox';
@@ -151,7 +151,8 @@ export function TourOverlay({
           onKeyDown={onKeyDown}
           style={mode === 'anchored' ? anchoredStyle : undefined}
           className={cn(
-            'fixed z-50 flex flex-col gap-3 overflow-y-auto border border-line bg-surface p-4 text-fg shadow-raised outline-none',
+            // Con letra grande o poca altura el texto se desplaza y los botones se quedan al pie
+            'fixed z-50 flex flex-col overflow-hidden border border-line bg-surface text-fg shadow-raised outline-none',
             // La hoja flota encima de la barra de abajo, que es lo que señala en el teléfono
             mode === 'sheet' &&
               'inset-x-3 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] max-h-[calc(100dvh-var(--spacing-nav)-env(safe-area-inset-bottom)-1.5rem)] rounded-xl',
@@ -161,43 +162,47 @@ export function TourOverlay({
               'top-1/2 left-1/2 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg',
           )}
         >
-          <div className="flex items-start gap-2">
-            <Dialog.Title
-              ref={titleRef}
-              tabIndex={-1}
-              className="flex min-w-0 flex-1 flex-col gap-0.5 outline-none"
-            >
-              <span className="eyebrow">
-                {chapter
-                  ? tourTexts.chapters.progress(chapter.name, number, total)
-                  : tourTexts.counter(number, total)}
-              </span>
-              {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
-              <span className="text-lg font-bold">{text.title}</span>
-            </Dialog.Title>
-            {chapter ? <LeaveButton onLeave={onSkip} /> : null}
+          <div className={TOUR_BODY}>
+            <div className="flex items-start gap-2">
+              <Dialog.Title
+                ref={titleRef}
+                tabIndex={-1}
+                className="flex min-w-0 flex-1 flex-col gap-0.5 outline-none"
+              >
+                <span className="eyebrow">
+                  {chapter
+                    ? tourTexts.chapters.progress(chapter.name, number, total)
+                    : tourTexts.counter(number, total)}
+                </span>
+                {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
+                <span className="text-lg font-bold">{text.title}</span>
+              </Dialog.Title>
+              {chapter ? <LeaveButton onLeave={onSkip} /> : null}
+            </div>
+            {chapter ? <StepBar number={number} total={total} /> : null}
+            <Dialog.Description className="text-base text-fg">{text.text}</Dialog.Description>
           </div>
-          {chapter ? <StepBar number={number} total={total} /> : null}
-          <Dialog.Description className="text-base text-fg">{text.text}</Dialog.Description>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            {chapter ? (
-              <Button variant="ghost" className="px-2 text-sm" onClick={chapter.onSkipChapter}>
-                {tourTexts.chapters.skipChapter}
-              </Button>
-            ) : (
-              <Button variant="ghost" onClick={onSkip}>
-                {tourTexts.skip}
-              </Button>
-            )}
-            <div className="ml-auto flex flex-wrap gap-2">
-              {canGoBack ? (
-                <Button variant="secondary" className={cn(chapter && 'px-4')} onClick={onBack}>
-                  {tourTexts.back}
+          <div className={TOUR_FOOTER}>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              {chapter ? (
+                <Button variant="ghost" className="px-2 text-sm" onClick={chapter.onSkipChapter}>
+                  {tourTexts.chapters.skipChapter}
                 </Button>
-              ) : null}
-              <Button className={cn(chapter && 'px-4')} onClick={onNext}>
-                {isLast ? tourTexts.finish : tourTexts.next}
-              </Button>
+              ) : (
+                <Button variant="ghost" onClick={onSkip}>
+                  {tourTexts.skip}
+                </Button>
+              )}
+              <div className="ml-auto flex flex-wrap gap-2">
+                {canGoBack ? (
+                  <Button variant="secondary" className={cn(chapter && 'px-4')} onClick={onBack}>
+                    {tourTexts.back}
+                  </Button>
+                ) : null}
+                <Button className={cn(chapter && 'px-4')} onClick={onNext}>
+                  {isLast ? tourTexts.finish : tourTexts.next}
+                </Button>
+              </div>
             </div>
           </div>
         </Dialog.Content>

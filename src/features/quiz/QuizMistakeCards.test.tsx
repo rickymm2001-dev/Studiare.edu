@@ -2,7 +2,7 @@
 // Las fallas del cuestionario de una clase se vuelven tarjetas, una sola vez, sin duplicar al reintentar, con
 // deshacer, y sin hacer nada si el ajuste está apagado, no hay herramientas o no hay contexto de clase
 import 'fake-indexeddb/auto';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -15,6 +15,7 @@ import { isLive } from '@/data/schemas/decks';
 import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { makeUser } from '@/data/testing/fixtures';
+import { assessmentText } from '@/i18n/lanes/assessment';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
 import { accessEntry, NOW } from '../store/testFixtures';
@@ -279,5 +280,50 @@ describe('QuizResultView y el contexto de clase', () => {
       expect(await cards()).toHaveLength(3);
     });
     expect(await screen.findByText(text.notice(3))).toBeVisible();
+  });
+});
+
+describe('QuizResultView y las fallas en el teléfono', () => {
+  const view = (patch: Partial<QuizResult> = {}) => (
+    <QuizResultView
+      questions={questions}
+      draft={{}}
+      result={{ ...result(), ...patch }}
+      onRetry={() => undefined}
+      onBack={() => undefined}
+    />
+  );
+
+  it('dice cuántas fallas son y baja a la primera con el foco en ella', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled.push(this);
+    };
+    // La primera acertó, así que la primera falla es la segunda pregunta
+    const [bad, blank, ...rest] = result().results;
+    if (!bad || !blank) throw new Error('fixture');
+    mount(view({ results: [{ ...bad, status: 'correct' }, blank, ...rest] }));
+    const link = await screen.findByRole('button', {
+      name: assessmentText.review.seeMistakes(2),
+    });
+    expect(link).toHaveTextContent('Ver mis 2 fallas');
+    // En computadora la revisión está al lado, así que ahí no sale
+    expect(link).toHaveClass('lg:hidden');
+    fireEvent.click(link);
+    const item = screen.getByText('¿Qué raíz forma el nervio musculocutáneo?').closest('li');
+    expect(scrolled.at(-1)).toBe(item);
+    expect(item?.querySelector('summary')).toHaveFocus();
+  });
+
+  it('con una sola falla lo dice en singular, y sin fallas no sale', async () => {
+    const right = result().results.map((one) => ({ ...one, status: 'correct' as const }));
+    const [first, ...others] = right;
+    if (!first) throw new Error('fixture');
+    mount(view({ results: [{ ...first, status: 'incorrect' }, ...others] }));
+    expect(await screen.findByRole('button', { name: 'Ver mi falla' })).toBeVisible();
+    cleanup();
+    mount(view({ results: right }));
+    await screen.findByRole('heading', { name: /Resultado/i });
+    expect(screen.queryByRole('button', { name: /Ver mi/ })).toBeNull();
   });
 });

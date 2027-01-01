@@ -3,6 +3,7 @@
 // para el día sin actividad al heatmap-4 para el más activo, y la leyenda enseña los cinco pasos
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { makeUser } from '@/data/testing/fixtures';
 import { t } from '@/i18n/es-MX';
 import { buildSnapshot, type Snapshot } from '../snapshot';
@@ -93,6 +94,13 @@ describe('clases y cuestionarios en pregrado', () => {
     fireEvent.click(cell);
     expect(screen.getByRole('status')).toHaveTextContent(t.widgets.heatmap.lesson);
     expect(screen.getByRole('status')).not.toHaveTextContent(t.widgets.heatmap.quiz);
+  });
+});
+
+describe('calendario sin actividad', () => {
+  it.runIf(isPregradoBuild())('dice que todavía no hay, sin contar 0 de 1 día', () => {
+    expect(t.widgets.heatmap.summary(0, 1, 0, metric)).toBe('Todavía no hay actividad.');
+    expect(t.widgets.heatmap.summary(1, 1, 12, metric)).toContain('1 de 1 día con actividad');
   });
 });
 

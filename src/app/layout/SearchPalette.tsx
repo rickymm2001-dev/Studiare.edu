@@ -15,9 +15,11 @@ import { Dialog } from 'radix-ui';
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { useReturnFocus } from '@/ui/hooks/use-return-focus';
 import type { RoleNav } from '../navigation';
@@ -63,9 +65,15 @@ function entriesOf(nav: RoleNav, panels: readonly Entry[]): Entry[] {
   ];
   const menu = [...nav.main, ...nav.pinned, ...nav.groups.flatMap((group) => group.items)];
   const all: Entry[] = [
-    ...menu.map((entry): Entry => ({ ...entry, group: 'menu' })),
+    ...menu.map((entry): Entry => ({
+      ...entry,
+      group: 'menu',
+      // El grupo de estudio y la sesión en vivo viven dentro de Mis cursos. Se muestra ese nombre, que no los promete
+      ...(entry.path === contentLaneText.paths.myCourses && isFeatureEnabled('courseSupport')
+        ? { also: supportLaneText.mine.searchWords }
+        : {}),
+    })),
     ...extra.map((entry): Entry => ({ ...entry, group: 'shortcuts' })),
-    // Van al final, porque solo ellos traen otras palabras y así su grupo no se parte
     ...panels.map((entry): Entry => ({ ...entry, group: 'panels' })),
   ];
   return all.filter(
@@ -118,10 +126,13 @@ export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => v
   };
   // Primero lo que se llama así, y después lo que solo trata de eso
   const named = all.filter((entry) => has(entry.label));
-  const options: Entry[] = [
+  const found = [
     ...named,
     ...all.filter((entry) => !named.includes(entry) && has(`${entry.label} ${entry.also ?? ''}`)),
   ];
+  // Cada grupo va junto, desde su mejor resultado, para que su título salga una sola vez
+  const order = found.map((entry) => entry.group);
+  const options: Entry[] = found.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   if (typed) {
     options.push({
       path: `${screenPath('explore')}?q=${encodeURIComponent(typed)}`,

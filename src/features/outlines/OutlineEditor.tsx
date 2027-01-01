@@ -48,6 +48,7 @@ import type { LineCardKind, LineKind } from '@/engines/outlineLine';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { keepCaretInView } from './caretInView';
 import { convertCurrentLine, currentLine, jumpToLine } from './editorCommands';
 import { LineCardMenu } from './LineCardMenu';
 import { outlineExtensions, type OutlineLimit } from './outlineExtensions';
@@ -89,6 +90,11 @@ export interface OutlineEditorProps {
   cardSlot?: HTMLElement | null;
   /** El texto del botón de tarjeta cuando va fuera de la barra */
   cardText?: string;
+  /**
+   * Botones propios de quien usa el editor, que van en la barra después de Tarjeta, por ejemplo Guardar duda en la clase
+   * del teléfono. Así todo cabe en un renglón fijo y no en dos
+   */
+  toolbarExtra?: ReactNode;
   /**
    * Solo para leer. No deja escribir ni avisa cambios, y no pinta la barra, el botón de tarjeta, el menú de tipos ni las
    * ayudas de escritura. Puede cambiar con el editor montado
@@ -290,6 +296,7 @@ export function OutlineEditor({
   lineAside,
   cardSlot,
   cardText,
+  toolbarExtra,
   readOnly = false,
 }: OutlineEditorProps) {
   const text = t.outlines.editor;
@@ -304,6 +311,7 @@ export function OutlineEditor({
     [text.placeholder, badgeOf, onLimit],
   );
   const firstTool = useRef<HTMLButtonElement | null>(null);
+  const toolbar = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
   // El menú de tipos de la línea, abierto con el ratón o el dedo, o con el teclado
@@ -322,7 +330,9 @@ export function OutlineEditor({
         'aria-label': text.label,
         ...(readOnly ? { 'aria-readonly': 'true' } : {}),
       },
-      // La barra fija de arriba y la de navegación de abajo no deben tapar la línea donde escribes
+      // La barra fija de arriba y la de navegación de abajo no deben tapar la línea donde escribes. Cuando se desplaza la
+      // página se mide lo que se ve (caretInView), y en un panel con su propio desplazamiento quedan estos márgenes
+      handleScrollToSelection: (view) => keepCaretInView(view, toolbar.current),
       scrollMargin: { top: 140, bottom: 110, left: 0, right: 0 },
       // Tab sirve para meter líneas. Esc devuelve el foco a las herramientas, así el teclado no
       // queda atrapado en el editor
@@ -359,6 +369,30 @@ export function OutlineEditor({
       jumpRef.current = null;
     };
   }, [editor, jumpRef]);
+
+  // Al abrirse el teclado del teléfono solo se encoge lo que se ve, y la línea donde escribes puede quedar detrás. Lo mismo
+  // al cambiar lo que hay fijo arriba. Ampliar con dos dedos no es un teclado
+  useEffect(() => {
+    const keep = () => {
+      if (editor.isInitialized && !editor.isDestroyed && editor.isFocused) {
+        keepCaretInView(editor.view, toolbar.current);
+      }
+    };
+    keep();
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    const onResize = () => {
+      if (Math.abs(viewport.scale - 1) > 0.01) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(keep);
+    };
+    viewport.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener('resize', onResize);
+    };
+  }, [editor, stickyTop]);
 
   // La línea pedida al abrir, en cuanto el editor tiene vista
   useEffect(() => {
@@ -480,7 +514,7 @@ export function OutlineEditor({
       ref={firstTool}
       type="button"
       variant="secondary"
-      className={outside ? 'w-full px-3' : 'shrink-0 px-3'}
+      className={outside ? 'w-full px-3' : 'shrink-0 px-3 max-sm:gap-1.5 max-sm:text-sm'}
       title={text.cardLabel}
       aria-label={text.cardLabel}
       aria-expanded={openMenu !== null}
@@ -492,7 +526,7 @@ export function OutlineEditor({
       }}
     >
       <SquarePlus aria-hidden />
-      <span className={outside ? undefined : 'hidden sm:inline'}>{cardText ?? text.card}</span>
+      <span>{cardText ?? text.card}</span>
     </Button>
   );
 
@@ -500,13 +534,15 @@ export function OutlineEditor({
     <div className="flex flex-col gap-2">
       {readOnly ? null : (
         <div
+          ref={toolbar}
           role="toolbar"
           aria-label={text.toolbar}
           // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
-          className="sticky top-[calc(3rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
+          className="sticky top-[calc(3.5rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
           {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
         >
           {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}
+          {toolbarExtra}
           {tools.map((tool) => (
             <Button
               key={tool.key}

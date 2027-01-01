@@ -18,6 +18,7 @@ export const homeStudentLaneText = {
         : days === 1
           ? `Mañana es tu ${inline(title)}`
           : `Faltan ${days.toLocaleString('es-MX')} días para tu ${inline(title)}`,
+    examCta: 'Calendario',
     stats: 'Lo que llevas',
     // Son sumas desde que empezó, y van junto a la fecha de hoy, así que lo dicen
     streak: (n: number) => (n === 1 ? 'día seguido de estudio' : 'días seguidos de estudio'),
@@ -110,8 +111,9 @@ export const homeStudentLaneText = {
     listLabel: 'Tus próximas fechas',
     peak: (day: string) => `Tu día más cargado de repasos es el ${day}`,
     peakTitle: 'Tu día más cargado de repasos',
-    peakLine: (n: number) => plural(n, 'tarjeta programada', 'tarjetas programadas'),
-    reviews: 'Repasos programados',
+    peakLine: (n: number) => plural(n, 'repaso ya programado', 'repasos ya programados'),
+    // Solo lo que ya tiene fecha, sin suponer respuestas. Lo que se proyecta vive en Calendario y en Cómo vas
+    reviews: 'Repasos ya programados',
     live: (weekday: string, time: string) => `En vivo, ${weekday} ${time} h`,
     liveTitle: (course: string) => `Sesión en vivo de ${course}`,
     liveLine: (time: string, instructor: string) => `${time} h con ${instructor}`,

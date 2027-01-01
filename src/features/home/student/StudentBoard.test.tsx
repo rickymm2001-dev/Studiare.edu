@@ -2,11 +2,13 @@
 // Tablero del Inicio del alumno de pregrado. Cada bloque con su carga, su vacío y su error, sin nube y sin que
 // un fallo tumbe a los demás
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
 import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
+import { presetFromRouteState } from '@/features/review/reviewPreset';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
@@ -262,7 +264,7 @@ describe('Inicio del alumno, tablero', () => {
     expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent('Sesión en vivo de Materia de prueba18 de enero de 2027');
     expect(rows[1]).toHaveTextContent('Tu día más cargado de repasos19 de enero de 2027');
-    expect(rows[1]).toHaveTextContent('8 tarjetas programadas');
+    expect(rows[1]).toHaveTextContent('8 repasos ya programados');
     expect(rows[2]).toHaveTextContent(
       'ene20Parcial de Bioquímica20 de enero de 2027Miércoles, faltan 5 díasTemas 1 a 4',
     );
@@ -354,12 +356,108 @@ describe('Inicio del alumno, tablero', () => {
     expect(event.getByText('ene')).toBeVisible();
     expect(event.getByText('Temas 1 a 4')).toBeVisible();
     expect(event.getByText(text.event.label)).toBeVisible();
-    // El renglón del día no repite el examen que ya va en la tarjeta
-    expect(screen.queryByText(/para tu parcial de Bioquímica/)).toBeNull();
+    // En computadora el renglón del día no repite el examen que ya va en la tarjeta. En el teléfono va junto a la fecha, y la
+    // que no sale es la tarjeta, que ahí queda muy abajo
+    const pill = screen.getByText(/para tu parcial de Bioquímica/).closest('[data-exam]');
+    expect(pill).toHaveClass('lg:hidden');
+    expect(screen.getByRole('region', { name: 'Parcial de Bioquímica' })).toHaveClass(
+      'max-lg:hidden',
+    );
     expect(event.getByRole('link', { name: text.event.seeCalendar })).toHaveAttribute(
       'href',
       '/calendario',
     );
+  });
+
+  it('el parcial cercano va junto a la fecha, en pastel y con su botón al Calendario', async () => {
+    board({
+      ownDates: { dates: [ownDate], loading: false, failed: false, retry: vi.fn() },
+      loadSupport: () => Promise.resolve({ ok: true, subjects: [support] }),
+    });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    const day = within(region(text.today.label));
+    const pill = day
+      .getByText('Faltan 5 días para tu parcial de Bioquímica')
+      .closest('[data-exam]');
+    expect(pill).toHaveClass('bg-primary-soft');
+    // Con sesión en vivo la tarjeta es otra, así que el parcial se ve en cualquier ancho
+    expect(pill).not.toHaveClass('lg:hidden');
+    expect(day.getByRole('link', { name: text.today.examCta })).toHaveAttribute(
+      'href',
+      '/calendario',
+    );
+  });
+
+  it('sin examen cerca no hay renglón ni botón al Calendario junto a la fecha', async () => {
+    board();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(document.querySelector('[data-exam]')).toBeNull();
+    expect(
+      within(region(text.today.label)).queryByRole('link', { name: text.today.examCta }),
+    ).toBeNull();
+  });
+
+  it('en el teléfono la sesión en vivo de hoy o de mañana sube hasta arriba, y otros días no cambia nada', async () => {
+    const live = { loadSupport: () => Promise.resolve({ ok: true as const, subjects: [support] }) };
+    const liveCard = () =>
+      screen
+        .getAllByRole('link')
+        .find((link) => link.getAttribute('href') === support.liveUrl)
+        ?.closest('section');
+    // Un domingo, con la sesión el lunes
+    board({ ...live, today: '2027-01-17' });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    const card = liveCard();
+    expect(card).toHaveClass('max-lg:-order-1');
+    expect(card?.parentElement).toHaveClass('max-lg:contents');
+    expect(region(text.today.label)).toHaveClass('max-lg:-order-2');
+    expect(region(text.dates.title)).toHaveClass('max-lg:order-last');
+    cleanup();
+    // El viernes faltan tres días
+    board(live);
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    const far = liveCard();
+    expect(far).toBeDefined();
+    expect(far).not.toHaveClass('max-lg:-order-1');
+    expect(far?.parentElement).not.toHaveClass('max-lg:contents');
+    expect(region(text.dates.title)).not.toHaveClass('max-lg:order-last');
+  });
+
+  it('Repasar pide empezar ya con las de hoy de todos los mazos, y sin tarjetas solo abre Repasar', async () => {
+    const press = async (due: number, name: string | RegExp) => {
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/',
+            element: (
+              <StudentBoard
+                review={{ due, mix: null, time: null }}
+                totals={{ streakDays: 0, cards: 0, minutes: 0 }}
+                scheduled={NO_REVIEWS}
+                counts={COUNTS}
+                today="2027-01-15"
+                loadSupport={noSupport}
+                loadCourseLessons={ok()}
+                now={() => NOW}
+              />
+            ),
+          },
+          { path: '/repasar', element: <p>Repasar</p> },
+        ],
+        { initialEntries: ['/'] },
+      );
+      render(<RouterProvider router={router} />);
+      fireEvent.click(await within(region(text.study.title)).findByRole('link', { name }));
+      await screen.findByText('Repasar');
+      cleanup();
+      return presetFromRouteState(router.state.location.state);
+    };
+    expect(await press(12, 'Repasar 12 tarjetas')).toEqual({
+      mode: 'today',
+      unitId: null,
+      start: true,
+    });
+    expect(await press(0, text.study.review.start)).toBeNull();
   });
 
   it('si el seguimiento no carga, Inicio sigue igual y sin avisos', async () => {

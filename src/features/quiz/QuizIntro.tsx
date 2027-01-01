@@ -29,13 +29,18 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Tu mejor y tu último resultado del servidor. Si no se pudieron leer, el último de este dispositivo */
+/**
+ * Tu mejor y tu último resultado del servidor. Si no se pudieron leer, el último de este dispositivo. Con un intento a
+ * medias no dice que todavía no lo respondes, porque el aviso de abajo dice cuántas respuestas ya lleva
+ */
 function Results({
   overview,
   localScore,
+  started,
 }: {
   overview: QuizOverview;
   localScore: LocalQuizScore | null;
+  started: boolean;
 }) {
   const last = overview.attempts[0];
   if (overview.historyLoaded && last) {
@@ -60,6 +65,7 @@ function Results({
       </div>
     );
   }
+  if (started) return null;
   return <p className="text-base text-fg-muted">{text.intro.neverTaken}</p>;
 }
 
@@ -165,7 +171,11 @@ export function QuizIntro({
             {timed ? text.intro.timedRule : text.intro.untimedRule}
           </p>
         ) : null}
-        <Results overview={overview} localScore={localScore} />
+        <Results
+          overview={overview}
+          localScore={localScore}
+          started={resume.kind === 'answers' || resume.kind === 'running'}
+        />
         {resume.kind !== 'none' ? (
           <div role="status" className="flex flex-col gap-1 rounded-lg bg-primary-soft px-4 py-3">
             {resume.kind === 'answers' ? (

@@ -1,6 +1,6 @@
-// Si a la cuenta no se le ofrecen créditos por invitar. Es un promotor vigente, que gana comisión, o el servidor tiene los
-// créditos apagados. Lo leen el menú lateral y Cuenta, con la misma respuesta que usa la pantalla Invitar, para no prometer
-// algo que al entrar no está
+// Si a la cuenta no se le ofrecen créditos por invitar. Es un promotor vigente, que gana comisión, el servidor tiene los
+// créditos apagados, o todavía no se sabe. Lo leen el menú lateral y Cuenta, con la misma respuesta que usa la pantalla
+// Invitar, para no prometer algo que al entrar no está
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -20,8 +20,8 @@ interface Checked {
 let lastChecked: Checked | null = null;
 
 /**
- * Falso mientras se sabe y si la lectura falla. Solo se pregunta por el alumno, que es quien no trae el grupo de ningún
- * panel. Cada navegación vuelve a pedir lo que falló
+ * Cierto hasta que las dos lecturas contestan y permiten ofrecer, también si alguna falla. Solo se pregunta por el alumno,
+ * que es quien no trae el grupo de ningún panel. Cada navegación vuelve a pedir lo que falló
  */
 export function useInviteWithoutCredits(nav: RoleNav): boolean {
   const { pathname } = useLocation();
@@ -53,7 +53,7 @@ export function useInviteWithoutCredits(nav: RoleNav): boolean {
       stopped = true;
     };
   }, [enabled, accountId, checked, pathname]);
-  return enabled && checked?.accountId === accountId && checked.withoutCredits;
+  return enabled && (checked?.accountId !== accountId || checked.withoutCredits);
 }
 
 /** Las secciones de Cuenta, con Invitar sin prometer créditos a quien no los gana */

@@ -85,7 +85,9 @@ export function FutureLoadCard({
   const text = t.progress.futureLoad;
   const header = (
     <CardHeader className="mb-3">
-      <CardTitle id="carga-futura">{text.title}</CardTitle>
+      <CardTitle id="carga-futura">
+        {chart === 'lines' ? progressStudentText.load.title : text.title}
+      </CardTitle>
       <CardDescription>{text.hint}</CardDescription>
     </CardHeader>
   );
@@ -216,9 +218,12 @@ function LoadLinesCard({
   return (
     <Card aria-labelledby="carga-futura" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <CardTitle id="carga-futura" className="m-0">
-          {text.title}
-        </CardTitle>
+        <div className="min-w-0">
+          <CardTitle id="carga-futura" className="m-0">
+            {copy.title}
+          </CardTitle>
+          <p className="m-0 text-sm text-fg-muted">{copy.projected}</p>
+        </div>
         <SeriesLegend names={names} />
         <div className="sm:ml-auto">
           <SegmentedControl

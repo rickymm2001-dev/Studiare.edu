@@ -3,7 +3,7 @@
 // los cuatro botones con su tecla, editar en el mismo lugar y el Pomodoro. Lo demás de la sesión está en
 // session/ReviewSessionScreen.test.tsx y lo del ENARM en tests/enarm-en-pausa
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
@@ -15,6 +15,7 @@ import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
+import { reviewPresetState } from './reviewPreset';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -238,5 +239,59 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     expect(events.some((event) => event.type === 'pomodoro_started')).toBe(true);
     // El repaso sigue en su lugar
     expect(screen.getByRole('button', { name: t.review.show })).toBeVisible();
+  });
+
+  it('Repasar de Inicio abre la sesión de hoy con todos los mazos, y Atrás regresa a Inicio sin reabrirla', async () => {
+    app = await renderApp(SCREENS.home.path, {
+      seed: async (api, user) => {
+        await seedManualCards(api, user, { count: 2, suspended: 0 });
+        await seedManualCards(api, user, { count: 1, suspended: 0 });
+      },
+    });
+    const { router } = app;
+    fireEvent.click(
+      await screen.findByRole('link', { name: 'Repasar 3 tarjetas' }, { timeout: 15_000 }),
+    );
+    expect(
+      await screen.findByText(t.review.progress(1, 3), undefined, { timeout: 15_000 }),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    await act(() => router.navigate(-1));
+    expect(
+      await screen.findByRole('link', { name: 'Repasar 3 tarjetas' }, { timeout: 15_000 }),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe(SCREENS.home.path);
+  });
+
+  it('Repasar de un mazo abre la sesión solo con sus tarjetas', async () => {
+    let second = '';
+    app = await renderApp(SCREENS.home.path, {
+      seed: async (api, user) => {
+        await seedManualCards(api, user, { count: 2, suspended: 0 });
+        second = (await seedOverdueCards(api, user, { overdue: 1 })).deckId;
+      },
+    });
+    const { router } = app;
+    await screen.findByRole('link', { name: 'Repasar 3 tarjetas' }, { timeout: 15_000 });
+    await act(() =>
+      router.navigate(SCREENS.review.path, {
+        state: reviewPresetState({ mode: 'today', unitId: second, start: true }),
+      }),
+    );
+    expect(
+      await screen.findByText(t.review.progress(1, 1), undefined, { timeout: 15_000 }),
+    ).toBeVisible();
+  });
+
+  it('si ya no hay tarjetas para hoy, la petición de empezar se queda en Repasar', async () => {
+    app = await renderApp(SCREENS.home.path);
+    const { router } = app;
+    await act(() =>
+      router.navigate(SCREENS.review.path, {
+        state: reviewPresetState({ mode: 'today', unitId: null, start: true }),
+      }),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(router.state.location.pathname).toBe(SCREENS.review.path);
   });
 });

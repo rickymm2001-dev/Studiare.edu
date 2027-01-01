@@ -15,8 +15,8 @@ export const studentCalendarText = {
   helpItem: 'Cómo se lee el calendario',
   exportItem: 'Llevar a mi calendario (.ics)',
   close: 'Cerrar',
-  /** Repasos y tarjetas nuevas juntos */
-  cardsScheduled: (n: number) => count(n, 'tarjeta programada', 'tarjetas programadas'),
+  /** Repasos y tarjetas nuevas juntos. Son previstas y no programadas, porque salen de una proyección */
+  cardsScheduled: (n: number) => count(n, 'tarjeta prevista', 'tarjetas previstas'),
   moreMarks: (n: number) => `+${n.toLocaleString('es-MX')} más`,
   mini: {
     label: (month: string) => `Calendario chico de ${month}`,
@@ -49,6 +49,8 @@ export const studentCalendarText = {
     today: (month: string) => `Hoy, ${month}`,
     add: (day: string) => `Agregar el ${day}`,
     andNew: (n: number) => `y ${count(n, 'tarjeta nueva', 'tarjetas nuevas')}`,
+    /** Bajo la cifra de un día que todavía no llega */
+    projected: 'Es una proyección. Cambia con lo que repases.',
   },
   next: {
     title: 'Lo que sigue',
@@ -57,13 +59,13 @@ export const studentCalendarText = {
   },
   month: {
     scheduledIn: (month: string) => `en ${month}.`,
-    none: (month: string) => `No hay tarjetas programadas en ${month}.`,
+    none: (month: string) => `No hay tarjetas previstas en ${month}.`,
     busiest: (day: string, n: number) =>
       `El día más cargado es el ${day}, con ${n.toLocaleString('es-MX')}.`,
   },
   help: {
     items: {
-      scheduled: 'Tarjetas programadas para ese día, entre repasos y nuevas',
+      scheduled: 'Tarjetas previstas para ese día, entre repasos y nuevas',
       done: 'Tarjetas que ya repasaste ese día',
       exam: 'Un parcial, ordinario o extraordinario que anotaste',
       date: 'Otra fecha tuya. El color es el de su materia',

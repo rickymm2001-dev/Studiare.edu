@@ -89,9 +89,9 @@ export const supportLaneText = {
   mine: {
     regionLabel: 'Tu instructor',
     title: 'Tu instructor, a un mensaje',
-    intro: 'Pregunta lo que no te quedó claro. Mientras más pronto, menos se te acumula.',
+    /** Con esto el buscador también encuentra Mis cursos, donde viven el grupo y la sesión. No se muestra */
+    searchWords: 'grupo de estudio en vivo',
     loading: 'Cargando tu seguimiento',
-    coverage: (pct: number) => `Tienes ${pct} % del curso`,
     whatsapp: 'Escribir por WhatsApp',
     whatsappLabel: (instructor: string, subject: string) =>
       `Escribir por WhatsApp a ${instructor}, dudas de ${subject}`,
@@ -100,7 +100,6 @@ export const supportLaneText = {
     // En Mis cursos va corto, como en la lámina 10
     hours: (hours: string) => `Contesta ${hours}`,
     doubts: '¿Tienes dudas?',
-    doubtsContact: 'Contacta a tu instructor',
     upsell: (missing: number) =>
       `Te faltan ${missing} % del curso para entrar a la sesión semanal en vivo con tu grupo.`,
     upsellLink: 'Completar mi curso',
@@ -121,14 +120,14 @@ export const supportLaneText = {
     },
     group: {
       title: 'Tu grupo de estudio',
+      /** El renglón plegado de quien todavía no tiene grupo. Dice lo que se hace al abrirlo */
+      titleNone: 'Arma tu grupo de estudio o únete a uno',
       none: 'Arma tu grupo con tus amigos y entren juntos a la sesión de cada semana.',
       nameLabel: 'Nombre del grupo',
       namePlaceholder: 'Por ejemplo, Los de la 3B',
-      nameHint: 'De 3 a 40 letras. Lo ven tus compañeros y tu instructor.',
       create: 'Crear grupo',
       creating: 'Creando',
       joinTitle: '¿Te invitaron a un grupo?',
-      codeLabel: 'Código del grupo',
       join: 'Entrar',
       members: (count: number, max: number) => `${count} de ${max} lugares`,
       membersLabel: 'Integrantes',

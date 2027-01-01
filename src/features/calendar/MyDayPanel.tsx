@@ -135,6 +135,9 @@ export function MyDayPanel({
                 {planned.reviews > 0 && planned.newCards > 0 ? (
                   <span className="text-sm text-fg-muted">{text.day.andNew(planned.newCards)}</span>
                 ) : null}
+                {day > today ? (
+                  <span className="text-sm text-fg-muted">{text.day.projected}</span>
+                ) : null}
               </span>
             </div>
           ) : null}

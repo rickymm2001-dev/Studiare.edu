@@ -1,7 +1,7 @@
 // Los cargadores de la cuenta no llaman a la base sin sesión. Las funciones my_ contestan 28000 y el navegador deja ese
 // 401 en rojo en la consola de quien solo mira la tienda (c-cursos-sin-sesion-consola). Lo público se sigue pidiendo
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
 vi.mock('@/data/cloud/client', () => ({
@@ -11,6 +11,7 @@ vi.mock('@/data/cloud/client', () => ({
 }));
 
 import { useCloud } from '@/app/cloudState';
+import { usePreferences } from '@/app/preferences';
 import {
   cloudWithSession,
   defaultLoadAccess,
@@ -103,6 +104,66 @@ describe('cargadores de la cuenta con sesión', () => {
       await defaultLoadAccess();
       expect(calls, session).toEqual(['my_access']);
     }
+  });
+
+  describe('la última respuesta buena de las clases', () => {
+    /** La nube contesta lo que se le ponga en next */
+    const askable = () => {
+      const { cloud } = fakeCloud('open');
+      const next: { reply: unknown } = { reply: { data: [], error: null } };
+      Object.assign(cloud, { rpc: () => Promise.resolve(next.reply) });
+      return next;
+    };
+    const OFFLINE = { data: null, error: { message: 'TypeError: Failed to fetch' } };
+    const signIn = (sessionUserId: string | null) => {
+      usePreferences.setState({ sessionUserId });
+    };
+    beforeEach(() => {
+      signIn(null);
+      signIn('ana');
+    });
+    afterEach(() => {
+      signIn(null);
+    });
+
+    it('se presta cuando la petición falla', async () => {
+      const next = askable();
+      const good = await defaultLoadCourseLessons();
+      expect(good).toMatchObject({ ok: true });
+      next.reply = OFFLINE;
+      expect(await defaultLoadCourseLessons()).toBe(good);
+    });
+
+    it('sin una buena antes, el fallo sigue siendo fallo', async () => {
+      const next = askable();
+      next.reply = OFFLINE;
+      expect(await defaultLoadCourseLessons()).toEqual({ ok: false, reason: 'failed' });
+    });
+
+    it('no se presta si la sesión no está autorizada o el dispositivo está bloqueado, y se olvida', async () => {
+      for (const code of ['28000', '42501']) {
+        const next = askable();
+        await defaultLoadCourseLessons();
+        next.reply = { data: null, error: { code, message: 'no' } };
+        expect(await defaultLoadCourseLessons(), code).toMatchObject({ ok: false });
+        next.reply = OFFLINE;
+        expect(await defaultLoadCourseLessons(), code).toEqual({ ok: false, reason: 'failed' });
+      }
+    });
+
+    it('se borra al cerrar la sesión y nunca pasa a otra cuenta', async () => {
+      const next = askable();
+      await defaultLoadCourseLessons();
+      signIn(null);
+      signIn('ana');
+      next.reply = OFFLINE;
+      expect(await defaultLoadCourseLessons()).toEqual({ ok: false, reason: 'failed' });
+      next.reply = { data: [], error: null };
+      await defaultLoadCourseLessons();
+      signIn('beto');
+      next.reply = OFFLINE;
+      expect(await defaultLoadCourseLessons()).toEqual({ ok: false, reason: 'failed' });
+    });
   });
 
   it('sin nube configurada contestan sin sesión, como antes', async () => {

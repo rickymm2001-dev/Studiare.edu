@@ -3,7 +3,7 @@
 // dentro de esta misma (session/ClassicSession)
 import { Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
@@ -26,11 +26,11 @@ import { OverdueTools } from './OverdueTools';
 import { buildQueue } from './queue';
 import { useReviewCards, useReviewSource, type ReviewSource } from './reviewContent';
 import { ReviewEmpty } from './ReviewEmpty';
-import { useReviewPresetFromRoute } from './reviewPreset';
+import { useReviewPresetFromRoute, useStartRequest } from './reviewPreset';
 import { ReviewSetup } from './ReviewSetup';
 import { ReviewSkeleton } from './ReviewSkeleton';
 import { schedulerConfig } from './schedulerConfig';
-import type { ReviewSelection } from './selection';
+import { wholeDecks, type ReviewSelection } from './selection';
 import { sessionRouteState } from './session/sessionRoute';
 import { useReviewSettingsPanel } from './settings/panelParam';
 import { ReviewSettingsButton, ReviewSettingsDialog } from './settings/ReviewSettingsDialog';
@@ -176,6 +176,22 @@ function ReviewReady({
   }, [setSelection]);
   // En pregrado la sesión tiene su propia pantalla, en el marco de enfoque
   const navigate = useNavigate();
+  // El botón que ya dijo qué y cuánto empieza sin pasar por aquí. Sin tarjetas por repasar se queda en esta pantalla
+  const request = useStartRequest();
+  const [direct] = useState(() => {
+    if (!isPregradoBuild() || request === null) return null;
+    const units =
+      request.unitId === null ? cards.map((card) => unitOf(card.deckId)) : [request.unitId];
+    const chosen = wholeDecks(request.mode, units, topicOfCard);
+    const queue = buildQueue({
+      cards: cards.filter((card) => inSelection(card, chosen)),
+      events,
+      config: schedulerConfig(session),
+      timeZone: session.user.timeZone,
+      mode: chosen.mode,
+    });
+    return queue.length > 0 ? sessionRouteState(chosen) : null;
+  });
   const onStart = (chosen: ReviewSelection) => {
     if (isPregradoBuild()) {
       void navigate(shellNavText.paths.reviewSession, { state: sessionRouteState(chosen) });
@@ -197,6 +213,10 @@ function ReviewReady({
       dailyLoad={<DailyLoadPanel session={session} cards={cards} events={events} />}
     />
   );
+  // Ocupa el lugar de esta entrada del historial, y Atrás regresa a donde estaba el botón
+  if (direct !== null) {
+    return <Navigate to={shellNavText.paths.reviewSession} replace state={direct} />;
+  }
   // Con una sesión en curso no se cambia de pantalla aunque suspendas la última tarjeta activa
   if (cards.length === 0 && selection === null) {
     // Si sigues mazos pero todo está suspendido, el aviso lleva a Buscar tarjetas y no a Mazos

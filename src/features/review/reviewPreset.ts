@@ -2,15 +2,19 @@
 // tema abren Repasar con ese mazo ya elegido, pero eso es una petición de una sola vez. No se escribe en
 // la selección que Repasar recuerda en este dispositivo (D-072), porque pisaría los mazos y los temas que
 // el alumno tenía elegidos y mañana Repasar abriría en el modo por tema sin que él lo hubiera pedido.
-// La petición viaja en el estado de la ruta, Repasar la lee al abrir y la suelta al salir.
+// La petición viaja en el estado de la ruta, Repasar la lee al abrir y la suelta al salir. El botón que ya
+// dijo qué y cuánto, como el de Inicio, pide además empezar ya, y entonces Repasar abre la sesión sin
+// enseñar lo de elegir.
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
+import { NavigationType, useLocation, useNavigationType } from 'react-router';
 import type { ReviewMode, ReviewSelection } from './selection';
 
 export interface ReviewPreset {
   mode: ReviewMode;
-  /** El mazo por el que Repasar elige y cuenta */
-  unitId: string;
+  /** El mazo por el que Repasar elige y cuenta. null son todos, y solo vale al pedir empezar ya */
+  unitId: string | null;
+  /** Abrir la sesión sin pasar por lo de elegir */
+  start?: true;
 }
 
 /** Los modos que piden los botones de Mazos. Los demás los elige el alumno dentro de Repasar */
@@ -26,10 +30,18 @@ export function presetFromRouteState(state: unknown): ReviewPreset | null {
   if (typeof state !== 'object' || state === null || !('reviewPreset' in state)) return null;
   const { reviewPreset } = state;
   if (typeof reviewPreset !== 'object' || reviewPreset === null) return null;
-  const { mode, unitId } = reviewPreset as Partial<Record<keyof ReviewPreset, unknown>>;
-  if (typeof unitId !== 'string' || unitId === '' || unitId.length > 100) return null;
+  const { mode, unitId, start } = reviewPreset as Partial<Record<keyof ReviewPreset, unknown>>;
+  const startNow = start === true;
+  const everyDeck = unitId === null && startNow;
+  if (!everyDeck && (typeof unitId !== 'string' || unitId === '' || unitId.length > 100)) {
+    return null;
+  }
   if (!PRESET_MODES.some((allowed) => allowed === mode)) return null;
-  return { mode: mode as ReviewMode, unitId };
+  return {
+    mode: mode as ReviewMode,
+    unitId: everyDeck ? null : unitId,
+    ...(startNow ? { start: true } : {}),
+  };
 }
 
 /**
@@ -95,4 +107,19 @@ export function useReviewPresetFromRoute(): void {
       setReviewPreset(null);
     };
   }, [preset]);
+}
+
+/**
+ * La petición de empezar ya, o null si no la hay. Solo cuenta al llegar por el botón. Volver con Atrás o recargar esa
+ * misma dirección enseña Repasar, para que la sesión nunca se abra sola
+ */
+export function useStartRequest(): ReviewPreset | null {
+  const location = useLocation();
+  const arrivedBy = useNavigationType();
+  const [asked] = useState(() => {
+    const routeState: unknown = location.state;
+    const preset = presetFromRouteState(routeState);
+    return preset?.start && arrivedBy !== NavigationType.Pop ? preset : null;
+  });
+  return asked;
 }

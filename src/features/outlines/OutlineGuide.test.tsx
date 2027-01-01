@@ -31,12 +31,12 @@ describe('los ejemplos de la guía', () => {
       if (!topic) throw new Error(`Falta el tema ${key}`);
       return guideCards(guideNodes(topic.lines)).map((card) => [card.front, card.back]);
     };
-    expect(cardsOf('pregunta')).toEqual([['Capital de Francia', 'París']]);
+    expect(cardsOf('pregunta')).toEqual([['Unidad funcional del riñón', 'Nefrona']]);
     expect(cardsOf('dos-sentidos')).toEqual([
       ['Hola', 'Hello'],
       ['Hello', 'Hola'],
     ]);
-    expect(cardsOf('hueco')).toEqual([['La capital de Francia es […]', 'París']]);
+    expect(cardsOf('hueco')).toEqual([['La unidad funcional del riñón es la […]', 'nefrona']]);
     expect(cardsOf('respuesta-abajo')).toEqual([
       ['Estaciones del año', 'Primavera\nVerano\nOtoño\nInvierno'],
     ]);
@@ -85,7 +85,7 @@ describe('la pantalla de la guía', () => {
     const area = practice().getByRole('textbox', { name: text.practice.label });
     expect(practice().getByText(text.practice.none)).toBeVisible();
     await user.click(area);
-    await user.paste('Capital de Italia >> Roma #viaje\nHola :: Hello\nEl {{sol}} sale');
+    await user.paste('Hueso más largo del cuerpo >> Fémur #huesos\nHola :: Hello\nEl {{sol}} sale');
     expect(practice().getByText(text.practice.count(4))).toBeVisible();
     expect(practice().getAllByText(text.practice.done)).toHaveLength(4);
     // Los retos cumplidos se quedan aunque se borre la línea

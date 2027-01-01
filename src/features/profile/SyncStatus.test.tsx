@@ -21,6 +21,7 @@ function show(
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   useSyncStatus.getState().reset();
 });
 
@@ -38,6 +39,26 @@ describe('estado de la sincronización', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent(t.cloud.sync.ok(when(AT)));
     expect(screen.getByText(t.cloud.sync.okChanges(3, 5))).toBeVisible();
+  });
+
+  it('sin red no dice Todo al día, dice que no hay conexión y cuándo fue la última buena', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    show({
+      running: false,
+      lastSyncAt: AT,
+      outcome: { status: 'ok', at: AT, pulled: 3, pushed: 5, rejected: 0 },
+    });
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(t.cloud.sync.network);
+    expect(status).toHaveTextContent(t.cloud.sync.lastWas(when(AT)));
+    expect(status).not.toHaveTextContent('Todo al día');
+    expect(screen.queryByText(t.cloud.sync.okChanges(3, 5))).toBeNull();
+  });
+
+  it('la hora ya termina en punto y no se repite', () => {
+    for (const line of [t.cloud.sync.ok('11:52 p.m.'), t.cloud.sync.lastWas('11:52 p.m.')]) {
+      expect(line).toMatch(/11:52 p\.m\.$/);
+    }
   });
 
   it('avisa que la bajada de datos está en pausa por una versión más nueva', () => {

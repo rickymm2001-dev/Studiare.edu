@@ -40,16 +40,20 @@ export function AccountSummary({ user, className }: { user: User; className?: st
 }
 
 /** Cerrar sesión de la hoja del teléfono */
-export function AccountSignOutButton({ className }: { className?: string }) {
+export function AccountSignOutButton({ className, onClick, ...props }: ComponentProps<'button'>) {
   const signOut = useSignOut();
   return (
     <button
       type="button"
-      onClick={signOut}
       className={cn(
         'flex min-h-12 w-full items-center gap-3 rounded-md px-3 font-medium text-fg hover:bg-muted',
         className,
       )}
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        signOut();
+      }}
     >
       <LogOut aria-hidden strokeWidth={2} className="size-5 shrink-0" />
       {t.accounts.access.signOut}

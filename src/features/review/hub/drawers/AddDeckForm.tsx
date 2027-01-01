@@ -1,5 +1,5 @@
 // Crear un mazo propio, solo o dentro de otro
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDataApi } from '@/data/context';
 import type { Deck } from '@/data/schemas/decks';
 import { createManualDeck, DECK_NAME_MAX } from '@/data/usecases/manualDecks';
@@ -31,6 +31,15 @@ export function AddDeckForm({
   const [nameError, setNameError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Al abrir se escribe de una vez. El cajón pone el foco en su X y antes anota a qué botón regresarlo al cerrar, así que
+  // aquí se espera a que termine
+  useEffect(() => {
+    const timer = setTimeout(() => nameRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
   // Un mazo del último nivel ya no admite otro adentro
   const targets = flattenDeckTree(decks).filter(
     ({ deck }) => deckDepth(decks, deck.id) < MAX_DECK_DEPTH - 1,
@@ -68,6 +77,7 @@ export function AddDeckForm({
       }}
     >
       <TextField
+        ref={nameRef}
         label={t.decks.nameLabel}
         value={name}
         maxLength={DECK_NAME_MAX}

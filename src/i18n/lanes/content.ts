@@ -37,15 +37,19 @@ export const contentLaneText = {
     facts: [
       'Pago único, sin mensualidades',
       'Tarjeta, OXXO o SPEI',
-      'Acceso por 12 meses que se activa solo',
+      // Cuánto dura lo dice cada curso, con el plazo que trae su producto
+      'Tu acceso se activa solo',
     ],
     wholeSubjectLabel: 'Curso completo',
     wholeBlockLabel: 'Unidad completa',
     /** Lo que trae cualquier compra, junto al panel de compra de la materia y del bloque */
     includesTitle: 'Con tu compra',
-    includes: [
+    /** El plazo sale del producto (access_months). Sin saberlo, o con plazos distintos, no se dice ninguno */
+    includes: (accessMonths: number | null): readonly string[] => [
       'Acceso en tus dispositivos',
-      'Acceso por 12 meses',
+      ...(accessMonths === null
+        ? []
+        : [`Acceso por ${String(accessMonths)} ${accessMonths === 1 ? 'mes' : 'meses'}`]),
       'Sistema integrado de apuntes',
       'Repetición espaciada',
     ],
@@ -99,6 +103,8 @@ export const contentLaneText = {
     backToSubject: (title: string) => `Volver a ${title}`,
   },
   lesson: {
+    /** El título mientras carga o si no carga. Ya cargada, el título es el de la clase */
+    title: 'Clase',
     regionPlayer: 'Clase en video',
     loading: 'Cargando la clase',
     errorTitle: 'No pudimos cargar la clase',
@@ -152,8 +158,6 @@ export const contentLaneText = {
     cartIntro: 'Agrégala a tu carrito y paga desde ahí, donde puedes usar un cupón o tus créditos.',
     breadcrumbLabel: 'Dónde estás',
     backToBlock: 'Volver a la unidad',
-    buyBlock: (title: string) => `Comprar la unidad, ${title}`,
-    buySubject: (title: string) => `Comprar el curso completo, ${title}`,
     notForSale: 'Esta clase no se vende por separado por ahora.',
     signedOutTitle: 'Entra para comprar o ver tus clases',
     signedOutBody: 'Con tu cuenta puedes comprar y ver tus clases.',
@@ -196,9 +200,6 @@ export const contentLaneText = {
     pendingNoSlip:
       'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo.',
     pendingUnknown: 'Curso',
-    expires: (date: string) => `Tu acceso vence el ${date}`,
-    // Cuando las clases vencen en fechas distintas se muestra la más próxima
-    expiresFirst: (date: string) => `Tu primer acceso vence el ${date}`,
     expiresSoon: (days: number, date: string) =>
       days <= 0
         ? `Tu acceso vence hoy, ${date}.`
@@ -234,7 +235,6 @@ export const contentLaneText = {
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
     openLesson: 'Abrir la clase',
-    blockHeading: (title: string) => `Unidad ${title}`,
     subjectsRegion: 'Tus cursos',
     // Salieron de Inicio el 28 de diciembre de 2026
     recommended: {
@@ -557,8 +557,6 @@ export const contentLaneText = {
     correctAnswers: 'Respuestas correctas',
     explanation: 'Explicación',
     optionLabel: (letter: string, text: string) => `${letter}. ${text}`,
-    trueLabel: 'Verdadero',
-    falseLabel: 'Falso',
     // Pantalla de inicio. El intento y el reloj empiezan al dar Empezar, no al abrir la pantalla
     intro: {
       kicker: 'Cuestionario',
