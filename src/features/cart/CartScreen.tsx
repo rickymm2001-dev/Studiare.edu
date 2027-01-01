@@ -41,7 +41,7 @@ import {
 } from '@/features/store/loaders';
 import { EmptyPurchase } from '@/features/purchase/EmptyPurchase';
 import { InviteLine } from '@/features/purchase/InviteLine';
-import { MyCoursesLink } from '@/features/store/parts';
+import { StoreBackLink, MyCoursesLink } from '@/features/store/parts';
 import { useCartSupport } from '@/features/support/useCartSupport';
 import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -514,6 +514,7 @@ function CartBody({
           larga no abra un hueco entre las dos tarjetas de la izquierda. Las dos columnas salen cuando alcanza el espacio de
           la pantalla y no el de la ventana, porque con el menú abierto la lista quedaría más angosta que la cuenta */}
       <div className="@container">
+        <StoreBackLink className="mb-2" />
         <div className="flex flex-col gap-4 @[52rem]:grid @[52rem]:grid-cols-[minmax(0,1fr)_22.5rem] @[52rem]:grid-rows-[auto_1fr] @[52rem]:items-start @[60rem]:grid-cols-[minmax(0,1fr)_25rem]">
           <section
             aria-label={text.screen.linesLabel}
@@ -753,22 +754,14 @@ function CartBody({
                       </p>
                     )}
                   </div>
-                  {/* En el teléfono el total y el botón se quedan a la mano mientras se ve la cuenta. El total ya está escrito
-                    arriba, así que aquí el lector de pantalla no lo repite. Con las dos columnas la barra deja de estar fija */}
+                  {/* En el teléfono el botón se queda a la mano mientras se ve la cuenta. El total ya está escrito arriba y aquí
+                    no se repite. Con las dos columnas la barra deja de estar fija */}
                   {byButtons && !free ? null : (
-                    <ActionDock className="mt-4 flex-row items-center gap-4 lg:gap-0 @[52rem]:static @[52rem]:mx-0 @[52rem]:gap-0 @[52rem]:border-t-0 @[52rem]:p-0">
-                      {quoted ? (
-                        <span
-                          aria-hidden
-                          className="text-xl font-extrabold whitespace-nowrap text-heading tabular-nums lg:hidden @[52rem]:hidden"
-                        >
-                          {price(quoted.chargedMxn)}
-                        </span>
-                      ) : null}
+                    <ActionDock className="mt-4 border-t-0 @[52rem]:static @[52rem]:mx-0 @[52rem]:p-0">
                       <Button
                         type="button"
                         size="lg"
-                        className="flex-1"
+                        className="w-full"
                         onClick={() => void pay()}
                         disabled={!canPay}
                       >
@@ -791,7 +784,7 @@ function CartBody({
                         {text.pay.accountNote}
                       </p>
                     ) : null}
-                    <CartRefundNote className="items-start gap-1 text-left text-sm leading-snug" />
+                    <CartRefundNote />
                   </div>
                 </CartPanel>
               </>

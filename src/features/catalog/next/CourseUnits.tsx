@@ -2,8 +2,8 @@
 // que duran, su precio y Agregar unidad. Dentro van sus clases, con su precio y Agregar clase cuando se venden sueltas.
 // Todo va al carrito, que vive en este dispositivo, y funciona sin sesión. Agregar una unidad saca del carrito sus clases,
 // porque el servidor rechaza un carrito con dos productos que se traslapan (cart_overlap). Lo que ya es suyo dice Ya la
-// tienes y lleva a Mis cursos. Agregar el curso completo va arriba, en BuyCourseButton. En una columna angosta el precio y
-// la acción bajan a su propio renglón
+// tienes y lleva a Mis cursos. Agregar el curso completo va arriba, en BuyCourseButton. En una columna angosta el
+// precio y la acción bajan a un renglón bajo el título, después de la descripción. Abrir clase se queda junto al nombre
 import { Check, ChevronRight, CirclePlay, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -39,9 +39,26 @@ const quietText = 'text-sm whitespace-nowrap text-fg-muted';
 /** Los botones de un renglón, 44 px en el teléfono y en la tableta, también acostada */
 const rowButton = 'min-h-touch px-3 xl:min-h-9';
 
-/** El título a la izquierda y la acción a la derecha. Si la tarjeta es angosta, la acción baja */
-const rowLine =
-  'flex min-w-0 flex-col @md:flex-row @md:items-center @md:justify-between @md:gap-4 @max-md:[&>*:last-child:not(:first-child)]:self-end';
+/** El título, su descripción y la acción. La acción va a la derecha del título */
+const rowGrid = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4';
+const rowTitle = 'col-start-1 row-start-1 min-w-0';
+const rowNote =
+  'col-span-2 row-start-2 m-0 max-w-prose pl-[1.625rem] text-sm leading-relaxed text-fg-muted';
+const rowSide = 'col-start-2 row-start-1';
+/** Si la tarjeta es angosta, el precio y su acción bajan bajo el título, uno en cada orilla */
+const rowBelow =
+  '@max-md:col-span-2 @max-md:col-start-1 @max-md:row-start-3 @max-md:w-full @max-md:justify-between @max-md:pl-[1.625rem]';
+/** Un enlace al final del renglón termina en la misma orilla que lo demás, sin perder su zona de toque */
+const rowLink = '-mr-3';
+
+/** Los estados de una clase que en la columna angosta bajan. Abrir clase y la de muestra se quedan junto al nombre */
+const belowKinds: ReadonlySet<RowState['kind']> = new Set([
+  'add',
+  'inCart',
+  'covered',
+  'onlyWith',
+  'unavailable',
+]);
 
 type Target = 'unit' | 'lesson';
 
@@ -79,8 +96,10 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
     }
   }, [state.kind]);
 
-  const line = 'flex shrink-0 items-center justify-end gap-x-1';
-  const quiet = (label: string): ReactNode => <span className={quietText}>{label}</span>;
+  const line = cn('flex shrink-0 items-center justify-end gap-x-2', rowSide, rowBelow);
+  const quiet = (label: string): ReactNode => (
+    <span className={cn(quietText, rowSide, rowBelow, '@max-md:pb-2')}>{label}</span>
+  );
 
   switch (state.kind) {
     case 'add': {
@@ -104,14 +123,14 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
           <Button
             ref={addButton}
             type="button"
-            variant="ghost"
+            variant="light"
             size="sm"
             aria-label={label}
             data-add-product={state.productId}
             onClick={() => {
               moveFocus.current = onAdd();
             }}
-            className={cn(rowButton, 'text-primary-ink')}
+            className={cn(rowButton, 'my-1 pl-2.5 text-primary-ink')}
           >
             <Plus aria-hidden className="size-4" />
             {visible}
@@ -142,7 +161,7 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
               backToAdd.current = true;
               onRemove();
             }}
-            className={rowButton}
+            className={cn(rowButton, rowLink)}
           >
             {text.remove}
           </Button>
@@ -151,7 +170,7 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
     case 'owned':
       if (target === 'lesson' && lessonId) {
         return (
-          <Button asChild variant="link" size="sm" className={rowButton}>
+          <Button asChild variant="link" size="sm" className={cn(rowButton, rowSide, rowLink)}>
             <Link to={lessonPath(lessonId)} aria-label={text.openLessonLabel(title)}>
               {text.openLesson}
             </Link>
@@ -168,7 +187,7 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
             <Check aria-hidden strokeWidth={2.25} className="size-4 shrink-0 text-primary-ink" />
             {text.ownedUnit}
           </span>
-          <Button asChild variant="link" size="sm" className={rowButton}>
+          <Button asChild variant="link" size="sm" className={cn(rowButton, rowLink)}>
             <Link to={myCoursesPath} data-my-courses-link="">
               {contentLaneText.store.goToMyCourses}
             </Link>
@@ -177,7 +196,7 @@ function RowAction({ state, target, title, lessonId, onAdd, onRemove, priceMxn }
       );
     case 'sample':
       return lessonId ? (
-        <Button asChild variant="tint" size="sm" className={rowButton}>
+        <Button asChild variant="tint" size="sm" className={cn(rowButton, rowSide)}>
           <Link to={lessonPath(lessonId)} aria-label={text.sampleLabel(title)}>
             {text.sample}
           </Link>
@@ -281,8 +300,16 @@ export function CourseUnits({
     const seconds = saneLessonSeconds(lesson.durationSeconds);
     return (
       <li key={lesson.id} data-lesson={lesson.id} className="py-0.5">
-        <div className={rowLine}>
-          <span className="flex min-w-0 items-start gap-2.5 py-2 text-base text-fg">
+        <div className={rowGrid}>
+          <span
+            className={cn(
+              rowTitle,
+              'flex items-start gap-2.5 py-2 text-base text-fg',
+              // Sin nada a la derecha, o con la acción abajo, el título usa todo el renglón
+              state.kind === 'none' && 'col-span-2',
+              belowKinds.has(state.kind) && '@max-md:col-span-2',
+            )}
+          >
             <CirclePlay
               aria-hidden
               strokeWidth={1.75}
@@ -300,6 +327,11 @@ export function CourseUnits({
               )}
             </span>
           </span>
+          {lesson.description ? (
+            <p data-lesson-description="" className={cn(rowNote, 'pb-2')}>
+              {lesson.description}
+            </p>
+          ) : null}
           <RowAction
             state={state}
             target="lesson"
@@ -310,14 +342,6 @@ export function CourseUnits({
             priceMxn={priceOf(state)}
           />
         </div>
-        {lesson.description ? (
-          <p
-            data-lesson-description=""
-            className="m-0 max-w-prose pb-2 pl-[1.625rem] text-sm leading-relaxed text-fg-muted"
-          >
-            {lesson.description}
-          </p>
-        ) : null}
         <Failure message={failureOf(state)} />
       </li>
     );
@@ -343,8 +367,14 @@ export function CourseUnits({
             const total = unitDurations.get(block.id);
             return (
               <li key={block.id} id={`unidad-${block.id}`} data-unit={block.slug} className="py-1">
-                <div className={rowLine}>
-                  <h3 className="m-0 min-w-0 text-lg font-bold text-fg">
+                <div className={rowGrid}>
+                  <h3
+                    className={cn(
+                      rowTitle,
+                      'm-0 text-lg font-bold text-fg',
+                      state.kind === 'none' ? 'col-span-2' : '@max-md:col-span-2',
+                    )}
+                  >
                     <button
                       type="button"
                       aria-expanded={open}
@@ -388,6 +418,11 @@ export function CourseUnits({
                       </span>
                     </button>
                   </h3>
+                  {block.description ? (
+                    <p data-unit-description="" hidden={!open} className={cn(rowNote, 'pb-2')}>
+                      {block.description}
+                    </p>
+                  ) : null}
                   <RowAction
                     state={state}
                     target="unit"
@@ -398,15 +433,6 @@ export function CourseUnits({
                   />
                 </div>
                 <Failure message={failureOf(state)} />
-                {block.description ? (
-                  <p
-                    data-unit-description=""
-                    hidden={!open}
-                    className="m-0 max-w-prose pb-2 pl-[1.625rem] text-sm leading-relaxed text-fg-muted"
-                  >
-                    {block.description}
-                  </p>
-                ) : null}
                 <ol
                   id={panelId}
                   hidden={!open}

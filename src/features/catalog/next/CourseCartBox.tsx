@@ -71,9 +71,13 @@ export function CourseCartBox({
 
         {empty ? null : <CartTotal amountMxn={summary.totalMxn} className="mt-[21.9px]" />}
 
-        <CartIncludes quizzes={quizzes} className="mt-[18px]" />
+        <CartIncludes
+          quizzes={quizzes}
+          className={cn('mt-[18px]', empty && 'max-lg:[&>ul]:grid max-lg:[&>ul]:grid-cols-2')}
+        />
 
-        <div className="mt-5 flex flex-col">
+        {/* Vacío, en el teléfono solo queda Incluye. El botón apagado y la nota alargaban la página sin servir de nada */}
+        <div className={cn('mt-5 flex flex-col', empty && 'max-lg:hidden')}>
           {empty ? (
             <Button type="button" disabled>
               {text.pay}
@@ -85,7 +89,7 @@ export function CourseCartBox({
           )}
         </div>
 
-        <CartRefundNote className="mt-4" />
+        <CartRefundNote className={cn('mt-4', empty && 'max-lg:hidden')} />
       </CartPanel>
     </aside>
   );

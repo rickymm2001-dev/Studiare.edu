@@ -89,6 +89,8 @@ export const commerceLaneText = {
   // B1. La pantalla a la que regresa el alumno después de pagar
   result: {
     regionLabel: 'Resultado de tu compra',
+    /** El nombre de la vista en la barra de computadora */
+    barTitle: 'Resultado del pago',
     loading: 'Revisando tu pago',
     // También llega aquí quien vuelve de Mercado Pago con la tarjeta rechazada, así que no se dice que canceló
     canceledTitle: 'No se completó tu pago',
@@ -110,14 +112,14 @@ export const commerceLaneText = {
     paidWaitingAccess: 'Estamos activando tu acceso. Esto tarda unos segundos.',
     pendingTitle: 'Estamos esperando tu pago',
     pendingCard: 'Estamos confirmando tu pago con el banco. Esto tarda unos segundos.',
-    pendingOxxo:
-      'Paga la ficha en cualquier OXXO. Cuando llegue el pago, tu acceso se activa solo y esta pantalla se actualiza.',
-    pendingSpei:
-      'Haz la transferencia con los datos que te dimos. Cuando llegue el pago, tu acceso se activa solo y esta pantalla se actualiza.',
+    // Lo que sigue lo dicen los pasos, aquí solo lo que le toca hacer
+    pendingOxxo: 'Paga la ficha en cualquier OXXO.',
+    pendingSpei: 'Haz la transferencia con los datos que te dimos.',
     pendingMercadoPago:
-      'Tu pago está pendiente en Mercado Pago. Si elegiste OXXO o transferencia, Mercado Pago te mandó la ficha o los datos por correo. Tu acceso se activa solo cuando se confirme el pago y esta pantalla se actualiza.',
+      'Tu pago está pendiente en Mercado Pago. Si elegiste OXXO o transferencia, Mercado Pago te mandó la ficha o los datos por correo.',
     pendingKeep:
-      'Puedes cerrar esta pantalla. Te avisamos con tu acceso activo cuando el pago llegue.',
+      'Puedes cerrar esta pantalla. Tu acceso se activa solo cuando llegue el pago. Ve cómo va en',
+    pendingKeepLink: 'Mis compras',
     expiresAt: (date: string) => `La ficha vale hasta ${date}.`,
     // El enlace a la página de Stripe con la ficha de OXXO o los datos de la transferencia. Solo sale si el servidor
     // lo tiene guardado para esa compra
@@ -127,9 +129,7 @@ export const commerceLaneText = {
     },
     slipNewTab: 'se abre en otra pestaña',
     // Sin enlace guardado, como en una compra con carrito. No se promete mostrar aquí lo que no se tiene
-    noSlip:
-      'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo. El estado de este pago lo ves en',
-    noSlipLink: 'Mis compras',
+    noSlip: 'Busca la ficha o los datos para pagar en tu correo.',
     // Lo que falta mientras se espera una ficha o una transferencia. El primer paso cambia con la forma de pago
     steps: {
       label: 'Lo que sigue',
@@ -151,7 +151,7 @@ export const commerceLaneText = {
     goToCourses: 'Ir a mis cursos',
     receipt: 'Ver mi comprobante o pedir factura',
     // La orden no trae el producto, así que no se puede volver a su ficha. Se lleva a la tienda
-    tryAgain: 'Ver cursos',
+    tryAgain: 'Volver a la tienda',
     demoLabel: 'Demostración. Los estados son de ejemplo.',
   },
   demo: {

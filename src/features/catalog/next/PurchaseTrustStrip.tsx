@@ -6,6 +6,7 @@ import { lazy, Suspense } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { LoadReferralSummary } from '@/features/invite/useReferralSummary';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { MercadoPagoMark, WalletMarks } from '@/ui/components/payment-marks';
 
@@ -54,7 +55,13 @@ export function PurchaseTrustStrip({
             data-payment-methods=""
             className="flex flex-wrap items-center gap-4 lg:ml-auto"
           >
-            {mercadoPago ? <MercadoPagoMark /> : null}
+            {/* El símbolo solo no se reconoce tanto como las otras dos, que ya dicen su nombre */}
+            {mercadoPago ? (
+              <span className="inline-flex items-center gap-1.5">
+                <MercadoPagoMark />
+                <span aria-hidden>{commerceLaneText.purchase.methods.mercadopago.label}</span>
+              </span>
+            ) : null}
             {wallets ? <WalletMarks /> : null}
           </div>
         ) : null}

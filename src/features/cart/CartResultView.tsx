@@ -28,6 +28,7 @@ import {
 import { InviteLine } from '@/features/purchase/InviteLine';
 import { PendingSlip } from '@/features/purchase/PaymentSlipLink';
 import {
+  PendingKeep,
   PendingSteps,
   ResultCard,
   ResultItem,
@@ -324,7 +325,6 @@ export function CartResultView({
           {dueAt ? (
             <p className="m-0 text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p>
           ) : null}
-          {waiting ? <p className="m-0 text-sm text-fg-muted">{text.pendingKeep}</p> : null}
           {unfinished ? <p className="m-0 text-sm text-fg-muted">{copy.unfinished}</p> : null}
           {creditsBack ? <p className="m-0 text-sm text-fg-muted">{copy.creditsBack}</p> : null}
         </>
@@ -417,6 +417,7 @@ export function CartResultView({
           })}
         </ResultItems>
       ) : null}
+      {waiting ? <PendingKeep /> : null}
       {view.kind === 'checkout' && view.awaiting && !canceled ? (
         <DiscardVoucherAction
           checkoutId={view.checkout.id}

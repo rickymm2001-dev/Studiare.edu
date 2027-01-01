@@ -34,6 +34,7 @@ import {
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/core';
+import { commercePaths } from '@/i18n/lanes/commercePaths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -209,8 +210,12 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.catalog,
     icon: LibraryBig,
     bar: true,
-    // El carrito y el perfil de un instructor son parte de la compra
-    alsoActive: [shellNavText.paths.cart, shellNavText.paths.instructors],
+    // El carrito, el resultado del pago y el perfil de un instructor son parte de la compra
+    alsoActive: [
+      shellNavText.paths.cart,
+      commercePaths.purchaseResult,
+      shellNavText.paths.instructors,
+    ],
     flag: 'courseArea',
   },
   {

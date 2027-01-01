@@ -241,11 +241,11 @@ export function CartRefundNote({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-3 text-center text-xs leading-[0.9375rem] text-fg-muted',
+        'flex flex-col items-start text-left text-sm leading-snug text-fg-muted',
         className,
       )}
     >
-      <p className="m-0 text-balance">{refundNote}</p>
+      <p className="m-0 text-pretty">{refundNote}</p>
       <Link
         to={LEGAL_REFUNDS_PATH}
         className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-2 max-lg:min-h-touch"

@@ -228,14 +228,17 @@ describe('Mis compras', () => {
       loadRefunds: refunds([refund()]),
     });
     const list = await screen.findByRole('list', { name: text.listLabel });
-    for (const title of ['Bloque uno', 'Bloque dos']) {
-      const detail = within(list).getByRole('button', { name: text.seeDetailFor(title) });
-      expect(detail).toHaveClass('max-lg:min-h-touch');
-      expect(detail.className).not.toMatch(/(^|\s)sm:min-h/);
+    // En la pagada el botón es Ver detalle. En la que espera, ver ese pago, y el detalle va de enlace
+    for (const button of [
+      within(list).getByRole('button', { name: text.seeDetailFor('Bloque uno') }),
+      within(list).getByRole('link', { name: commerceLaneText.purchase.waitingVoucher.follow }),
+    ]) {
+      expect(button).toHaveClass('max-lg:min-h-touch');
+      expect(button.className).not.toMatch(/(^|\s)sm:min-h/);
     }
     for (const link of [
       await within(list).findByRole('button', { name: text.refundAvailable }),
-      within(list).getByRole('link', { name: commerceLaneText.purchase.waitingVoucher.follow }),
+      within(list).getByRole('button', { name: text.seeDetailFor('Bloque dos') }),
     ]) {
       expect(link).toHaveClass('min-h-touch', 'lg:@[44rem]:min-h-8');
       expect(link).not.toHaveClass('@[44rem]:min-h-8');
@@ -275,15 +278,54 @@ describe('Mis compras', () => {
     expect(screen.getByRole('heading', { level: 2, name: text.listLabel })).toBeInTheDocument();
   });
 
-  it('con una solicitud ya hecha el renglón lleva a la sección de devoluciones', async () => {
+  const refundsTitle = commerceLaneText.refunds.title;
+
+  it('lo que el renglón ya dice de la devolución no se repite abajo', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid' }),
+        order({ id: IDS.block1, title: 'Bloque dos', status: 'paid' }),
+      ]),
+      loadRefunds: refunds([
+        refund(),
+        refund({
+          orderId: IDS.block1,
+          title: 'Bloque dos',
+          canRequest: false,
+          requestId: 'r',
+          requestStatus: 'requested',
+        }),
+      ]),
+    });
+    expect(await screen.findAllByText(commerceLaneText.refunds.status.requested)).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: text.refundAvailable })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: text.refundRequested })).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: refundsTitle })).toBeNull();
+    });
+  });
+
+  it('con una solicitud rechazada el renglón lleva a la sección, que dice el motivo', async () => {
     renderScreen({
       loadOrders: orders([order({ status: 'paid' })]),
       loadRefunds: refunds([
-        refund({ canRequest: false, requestId: 'r', requestStatus: 'requested' }),
+        refund({
+          canRequest: false,
+          requestId: 'r',
+          requestStatus: 'rejected',
+          resolutionNote: 'Ya viste más del límite',
+        }),
       ]),
     });
     const link = await screen.findByRole('link', { name: text.refundRequested });
     expect(link).toHaveAttribute('href', '#devoluciones');
+    expect(screen.getByRole('heading', { name: refundsTitle })).toHaveAttribute(
+      'id',
+      'devoluciones',
+    );
+    expect(
+      screen.getByText(commerceLaneText.refunds.rejectedWhy('Ya viste más del límite')),
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: text.refundAvailable })).toBeNull();
   });
 

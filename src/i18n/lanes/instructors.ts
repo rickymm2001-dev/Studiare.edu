@@ -20,7 +20,7 @@ export const instructorsLaneText = {
     errorBody: 'Revisa tu conexión e inténtalo de nuevo.',
     retry: 'Intentar de nuevo',
     backToCatalog: 'Ver los cursos',
-    aboutTitle: 'Sobre el instructor',
+    aboutTitle: 'Semblanza',
     aboutEmpty: 'Este instructor todavía no escribe su semblanza.',
     factsTitle: 'Su formación',
     discipline: 'Disciplina',

@@ -4,14 +4,12 @@
 // y en el detalle de Mis compras. Si no hay enlace guardado el botón no sale y cada pantalla lo dice, sin inventarlo
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { instructionsOfOrders, type PaymentInstructions } from '@/data/catalog/paymentInstructions';
 import {
   defaultLoadPaymentInstructions,
   type LoadPaymentInstructions,
 } from '@/features/store/loaders';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
-import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 
 const text = commerceLaneText.result;
@@ -50,8 +48,7 @@ type SlipState =
 
 /**
  * Lo que se le dice de su ficha a quien espera un pago con OXXO o SPEI en la pantalla de resultado. Con enlace
- * guardado, el botón que lo abre. Sin él, que pague con los datos que vio al terminar su compra y que el estado se
- * ve en Mis compras. No promete mostrar aquí una ficha que la app no tiene
+ * guardado, el botón que lo abre. Sin él, que la busque en su correo. No promete mostrar aquí una ficha que la app no tiene
  */
 export function PendingSlip({
   orderIds,
@@ -102,15 +99,5 @@ export function PendingSlip({
       />
     );
   }
-  return (
-    <p className="m-0 text-center text-sm text-fg-muted">
-      {text.noSlip}{' '}
-      <Link
-        to={shellNavText.paths.purchases}
-        className="font-semibold text-primary-ink underline underline-offset-4"
-      >
-        {text.noSlipLink}
-      </Link>
-    </p>
-  );
+  return <p className="m-0 text-center text-sm text-fg-muted">{text.noSlip}</p>;
 }

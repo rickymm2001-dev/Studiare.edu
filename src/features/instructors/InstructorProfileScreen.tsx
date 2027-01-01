@@ -10,9 +10,10 @@ import { ViewBarLabel } from '@/app/layout/ViewBar';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { EXTRA_KEYS } from '@/data/instructor/extras';
 import { subjectLook } from '@/features/catalog/next/subjectLook';
-import { LoadFailed } from '@/features/store/parts';
+import { StoreBackLink, LoadFailed } from '@/features/store/parts';
 import { blockPath, catalogPath, coursePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
@@ -119,7 +120,11 @@ export function InstructorProfileScreen({
               slug: course.subjectSlug,
               title: course.subjectTitle,
               to: coursePath(course.subjectSlug),
-              note: null,
+              // Solo las unidades, que es lo que trae el perfil. Las clases no vienen
+              note: courseCatalogLaneText.card.units(
+                instructor.courses.filter((other) => other.subjectSlug === course.subjectSlug)
+                  .length,
+              ),
             },
           ]),
         ).values(),
@@ -140,6 +145,11 @@ export function InstructorProfileScreen({
       <ViewBarLabel>{text.barTitle}</ViewBarLabel>
       <title>{t.app.documentTitle(text.documentTitle(instructor.displayName))}</title>
       <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex flex-col items-start gap-1">
+          <StoreBackLink />
+          {/* En el teléfono no hay barra de la vista que lo diga */}
+          <p className="screen-title m-0 lg:hidden">{text.barTitle}</p>
+        </div>
         <header className="overflow-hidden rounded-lg border border-line bg-surface">
           <div aria-hidden className="h-20 bg-primary-soft" />
           <div className="flex min-w-0 flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end sm:gap-5 sm:px-7">
@@ -158,6 +168,10 @@ export function InstructorProfileScreen({
                 </h1>
                 <VerifiedBadge label={instructorsLaneText.verified} className="size-6" />
               </div>
+              {/* A la vista, porque la palomita sola se lee como cédula comprobada. El icono ya lo dice al lector */}
+              <p aria-hidden className="m-0 text-sm text-fg-muted">
+                {instructorsLaneText.verified}
+              </p>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-fg">
                 {reviewsEnabled ? <InstructorRating reviews={reviews} /> : null}
                 {courses.length > 0 ? (

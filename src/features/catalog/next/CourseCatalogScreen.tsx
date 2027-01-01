@@ -162,8 +162,9 @@ export function CourseCatalogScreen({
       ) : (
         <div
           data-catalog-layout
-          // A 1280 px con el menú abierto la lista va angosta, para que cada clase quepa con su precio en un renglón
-          className="mt-5 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)] min-[1340px]:grid-cols-[14.25rem_minmax(0,1fr)]"
+          // A 1280 px con el menú abierto la lista va angosta, para que cada clase quepa con su precio en un renglón.
+          // El corte ancho va en rem, porque Tailwind no ordena px contra rem y xl lo pisaría
+          className="mt-5 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)] min-[83.75rem]:grid-cols-[14.25rem_minmax(0,1fr)]"
         >
           <nav aria-labelledby={`${listId}-titulo`} className="min-w-0">
             <h2 id={`${listId}-titulo`} className="sr-only">

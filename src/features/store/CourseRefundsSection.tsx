@@ -1,4 +1,5 @@
-// Devoluciones, al pie de Mis compras (B2). Muestra "Pedir devolución" solo en las compras que el servidor dice que se
+// Devoluciones, al pie de Mis compras (B2). Mis compras solo deja aquí lo que no cabe en el renglón de la compra (shows).
+// Muestra "Pedir devolución" solo en las compras que el servidor dice que se
 // pueden devolver, y el estado de cada solicitud. La confirmación y el motivo van en un cajón (RefundDrawer), que también
 // abre la lista de compras. Aquí no hay plazos ni porcentajes, llegan resueltos de la base
 import { Undo2 } from 'lucide-react';
@@ -185,7 +186,7 @@ function RefundRow({
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:px-5">
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="m-0 font-semibold wrap-anywhere text-fg">{title}</p>
+        <p className="m-0 text-base font-semibold wrap-anywhere text-fg">{title}</p>
         <p className="m-0 text-sm text-fg-muted">{text.purchasedOn(longDate(refund.paidAt))}</p>
         {refund.canRequest && !sent && refund.deadlineOn ? (
           <p className="m-0 text-sm text-fg-muted">
@@ -219,6 +220,8 @@ function RefundRow({
       {refund.canRequest && !sent ? (
         <Button
           variant="tint"
+          size="sm"
+          className="max-lg:min-h-touch"
           aria-label={text.askFor(title)}
           onClick={() => {
             setOpen(true);
@@ -249,13 +252,18 @@ export interface CourseRefundsSectionProps {
   requestRefund?: RequestRefund;
   /** Ya se mandó una solicitud, para que la lista de compras diga lo mismo sin recargar */
   onRequested?: () => void;
+  /** Cuáles salen. Mis compras aparta las que su propio renglón ya dice. Por omisión todas */
+  shows?: (refund: MyCourseRefund) => boolean;
 }
+
+const showAll = () => true;
 
 /** Solo muestra algo si hay una compra con solicitud o que se pueda devolver. Un fallo no estorba a Mis cursos */
 export function CourseRefundsSection({
   loadRefunds = defaultLoadRefunds,
   requestRefund = defaultRequestRefund,
   onRequested,
+  shows = showAll,
 }: CourseRefundsSectionProps) {
   const load = useCallback(() => loadRefunds(), [loadRefunds]);
   const { state, retry } = useLoaded(load);
@@ -271,7 +279,7 @@ export function CourseRefundsSection({
     ) : null;
   }
   const rows = result.refunds.filter(
-    (refund) => refund.canRequest || refund.requestStatus !== null,
+    (refund) => (refund.canRequest || refund.requestStatus !== null) && shows(refund),
   );
   if (rows.length === 0) return null;
   return (

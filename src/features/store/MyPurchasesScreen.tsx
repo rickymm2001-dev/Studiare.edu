@@ -3,7 +3,8 @@
 // lista, una vez cada una y con lo que traen, en lugar de aparte y repetidas (buildPurchases). En
 // computadora la lista se lee como tabla y en el teléfono como tarjetas. Cada compra tiene Ver detalle, que la abre en un
 // cajón, lista para imprimir. No es un recibo fiscal ni un archivo. Pedir devolución abre su propio cajón desde el
-// renglón. Debajo va la sección de devoluciones, con el estado de cada solicitud. Todo viene del
+// renglón, que también dice cómo va la solicitud. Debajo, solo si hace falta, la sección de devoluciones, para elegir en una
+// compra de varias cosas o leer por qué se rechazó una solicitud. Todo viene del
 // servidor y nada se calcula aquí. Arriba de la lista van a la vista Pedir factura, que lleva a la tarjeta Facturas de
 // Configuración, y la política de devoluciones. El detalle de una compra en espera con OXXO o SPEI trae el botón que
 // abre su ficha cuando el servidor guardó el enlace, y si no, dice dónde están los datos para pagar. En la lista, una
@@ -79,6 +80,11 @@ const INVOICE_REQUEST_PATH = invoicesPath();
 /** Los enlaces de un renglón. Más bajos solo en computadora y en tabla, porque una tableta también se toca con el dedo */
 const ROW_LINK =
   'inline-flex min-h-touch items-center text-left text-sm font-semibold text-primary-ink underline underline-offset-4 @[44rem]:text-right lg:@[44rem]:min-h-8';
+/** La fecha de la tabla, con el mes corto para que quepa en un renglón */
+const rowDate = (iso: string): string =>
+  new Date(iso)
+    .toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+    .replace('.', '');
 const LINK_CLASS =
   'inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink underline underline-offset-4';
 
@@ -106,7 +112,13 @@ const PRINT_CSS = `@media print {
 const MID_GRID =
   '@[44rem]:@max-[60rem]:grid @[44rem]:@max-[60rem]:grid-cols-[minmax(0,1fr)_9rem_6.5rem_8.5rem] @[44rem]:@max-[60rem]:items-center @[44rem]:@max-[60rem]:gap-x-4 @[44rem]:@max-[60rem]:gap-y-1';
 const ROW_GRID =
-  '@[60rem]:grid @[60rem]:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7.5rem_7rem_9.5rem] @[60rem]:items-center @[60rem]:gap-x-3';
+  '@[60rem]:grid @[60rem]:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem_7.5rem_6.5rem_9rem] @[60rem]:items-center @[60rem]:gap-x-3 @[68rem]:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem_7.5rem_6.5rem_13.5rem]';
+/**
+ * En el teléfono el monto va a la derecha del nombre, y la fecha, la forma de pago y el estado en una sola fila que puede
+ * bajar. El hueco de ::before parte el renglón
+ */
+const PHONE_FLOW =
+  '@max-[44rem]:flex-row @max-[44rem]:flex-wrap @max-[44rem]:gap-x-3 @max-[44rem]:gap-y-1.5 @max-[44rem]:before:order-2 @max-[44rem]:before:basis-full';
 
 const KIND_ICONS: Record<PurchaseItem['kind'], LucideIcon> = {
   lesson: PlayCircle,
@@ -184,11 +196,36 @@ function ItemList({ purchase, label }: { purchase: Purchase; label: string }) {
 const waitingPath = (purchase: Purchase): string =>
   `${commerceLaneText.paths.purchaseResult}?${purchase.source === 'cart' ? 'carrito' : 'orden'}=${purchase.id}`;
 
+/** Si lo de una compra no cabe en su renglón. Varias cosas por devolver o con solicitud, o un rechazo con su motivo */
+function needsSection(refunds: readonly Refund[]): boolean {
+  const open = refunds.filter((refund) => refund.canRequest || refund.requestStatus !== null);
+  return open.length > 1 || open.some((refund) => refund.requestStatus === 'rejected');
+}
+
+/** Las órdenes cuya devolución ya dice su propio renglón, para no repetirlas abajo */
+function saidInRow(
+  purchases: readonly Purchase[],
+  refundByOrder: ReadonlyMap<string, Refund>,
+): ReadonlySet<string> {
+  return new Set(
+    purchases.flatMap((purchase) => {
+      const refunds = purchase.items.flatMap((item) => refundByOrder.get(item.orderId) ?? []);
+      return needsSection(refunds) ? [] : refunds.map((refund) => refund.orderId);
+    }),
+  );
+}
+
 /** Lo que se puede hacer con la devolución de una compra. Manda la solicitud que ya existe sobre la que se puede pedir */
 function refundOf(purchase: Purchase, refundByOrder: ReadonlyMap<string, Refund>) {
   const refunds = purchase.items.flatMap((item) => refundByOrder.get(item.orderId) ?? []);
-  if (refunds.some((refund) => refund.requestStatus !== null))
-    return { kind: 'requested' as const };
+  const requested = refunds.find((refund) => refund.requestStatus !== null);
+  if (requested?.requestStatus)
+    return {
+      kind: 'requested' as const,
+      status: requested.requestStatus,
+      // Con una sola cosa y sin rechazo el renglón lo dice todo. Lo demás se ve en la sección de devoluciones
+      inSection: needsSection(refunds),
+    };
   const [first, second] = refunds.filter((refund) => refund.canRequest);
   if (!first) return null;
   // Con varias cosas por devolver el alumno elige cuál en la sección de devoluciones
@@ -197,7 +234,7 @@ function refundOf(purchase: Purchase, refundByOrder: ReadonlyMap<string, Refund>
     : { kind: 'ask' as const, refund: first, deadlineOn: first.deadlineOn };
 }
 
-/** Un dato del renglón. En tabla el nombre ya va en el encabezado y solo lo lee el lector de pantalla */
+/** Un dato del renglón. Su nombre solo lo lee el lector de pantalla. En tabla ya va en el encabezado */
 function Cell({
   label,
   className,
@@ -208,11 +245,9 @@ function Cell({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={cn('flex min-w-0 items-center justify-between gap-4 @[44rem]:block', className)}
-    >
-      <dt className="text-sm font-semibold text-fg-muted @[44rem]:sr-only">{label}</dt>
-      <dd className="m-0 text-right text-sm text-inherit @[44rem]:text-left">{children}</dd>
+    <div className={cn('min-w-0 @max-[44rem]:order-3', className)}>
+      <dt className="sr-only">{label}</dt>
+      <dd className="m-0 text-sm text-inherit">{children}</dd>
     </div>
   );
 }
@@ -240,8 +275,8 @@ function PurchaseRow({
   const Icon = more ? ShoppingBag : only ? KIND_ICONS[only.kind] : PackageOpen;
   return (
     <li className="flex flex-col gap-3 p-4 transition-colors duration-(--enarm-t-fast) hover:bg-muted/55 @[44rem]:px-5">
-      <div className={cn('flex flex-col gap-3', MID_GRID, ROW_GRID)}>
-        <div className="flex min-w-0 items-start gap-3 @[44rem]:@max-[60rem]:row-span-2">
+      <div className={cn('flex flex-col gap-3', PHONE_FLOW, MID_GRID, ROW_GRID)}>
+        <div className="flex min-w-0 items-start gap-3 @max-[44rem]:order-1 @max-[44rem]:flex-1 @max-[44rem]:basis-0 @[44rem]:@max-[60rem]:row-span-2">
           <span
             aria-hidden
             className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink"
@@ -267,18 +302,23 @@ function PurchaseRow({
                 {commerceLaneText.refunds.deadline(longDate(`${refund.deadlineOn}T12:00:00`))}
               </p>
             ) : null}
+            {refund?.kind === 'requested' && !refund.inSection ? (
+              <p className="m-0 text-sm text-fg">
+                {commerceLaneText.refunds.status[refund.status]}
+              </p>
+            ) : null}
           </div>
         </div>
-        <dl className="m-0 flex flex-col gap-2 @[30rem]:grid @[30rem]:grid-cols-2 @[30rem]:gap-x-8 @[44rem]:contents">
+        <dl className="m-0 contents">
           <Cell
             label={text.boughtLabel}
             className="@[44rem]:@max-[60rem]:col-start-2 @[44rem]:@max-[60rem]:row-start-1"
           >
-            {longDate(purchase.createdAt)}
+            {rowDate(purchase.createdAt)}
           </Cell>
           <Cell
             label={text.amount}
-            className="font-semibold whitespace-nowrap tabular-nums @[44rem]:@max-[60rem]:col-start-3 @[44rem]:@max-[60rem]:row-start-1 @[60rem]:[&>dd]:text-right"
+            className="font-semibold whitespace-nowrap tabular-nums @max-[44rem]:order-1 @[44rem]:@max-[60rem]:col-start-3 @[44rem]:@max-[60rem]:row-start-1 @[60rem]:[&>dd]:text-right"
           >
             {price(purchase.chargedMxn)}
           </Cell>
@@ -295,21 +335,35 @@ function PurchaseRow({
             <Badge variant={statusVariant(purchase.status)}>{statusLabel(purchase.status)}</Badge>
           </Cell>
         </dl>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @[44rem]:flex-col @[44rem]:items-end @[44rem]:@max-[60rem]:col-start-4 @[44rem]:@max-[60rem]:row-span-2 @[44rem]:@max-[60rem]:row-start-1">
-          <Button
-            variant="tint"
-            size="sm"
-            className="max-lg:min-h-touch"
-            onClick={onDetail}
-            aria-label={text.seeDetailFor(title)}
-          >
-            {text.seeDetail}
-          </Button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @max-[44rem]:order-4 @max-[44rem]:basis-full @[44rem]:flex-col @[44rem]:items-end @[68rem]:flex-row @[68rem]:flex-nowrap @[68rem]:items-center @[68rem]:justify-end @[44rem]:@max-[60rem]:col-start-4 @[44rem]:@max-[60rem]:row-span-2 @[44rem]:@max-[60rem]:row-start-1">
+          {/* En una compra en espera lo que toca es ver ese pago, así que el botón es ese y el detalle va de enlace */}
           {purchase.status === 'pending' ? (
-            <Link to={waitingPath(purchase)} className={ROW_LINK}>
-              {commerceLaneText.purchase.waitingVoucher.follow}
-            </Link>
-          ) : null}
+            <>
+              <Button asChild variant="tint" size="sm" className="max-lg:min-h-touch">
+                <Link to={waitingPath(purchase)}>
+                  {commerceLaneText.purchase.waitingVoucher.follow}
+                </Link>
+              </Button>
+              <button
+                type="button"
+                className={cn(ROW_LINK, 'cursor-pointer')}
+                onClick={onDetail}
+                aria-label={text.seeDetailFor(title)}
+              >
+                {text.seeDetail}
+              </button>
+            </>
+          ) : (
+            <Button
+              variant="tint"
+              size="sm"
+              className="max-lg:min-h-touch"
+              onClick={onDetail}
+              aria-label={text.seeDetailFor(title)}
+            >
+              {text.seeDetail}
+            </Button>
+          )}
           {refund?.kind === 'ask' ? (
             <button
               type="button"
@@ -321,7 +375,7 @@ function PurchaseRow({
             >
               {text.refundAvailable}
             </button>
-          ) : refund ? (
+          ) : refund && (refund.kind === 'choose' || refund.inSection) ? (
             <a href="#devoluciones" className={ROW_LINK}>
               {refund.kind === 'requested' ? text.refundRequested : text.refundAvailable}
             </a>
@@ -521,6 +575,8 @@ export function MyPurchasesScreen({
     orders.state.status === 'ready' && orders.state.value.ok
       ? buildPurchases(orders.state.value.orders, carts, current, walletById)
       : [];
+  // Lo que el renglón ya dice no se repite en la sección de devoluciones
+  const inRow = saidInRow(purchases, refundByOrder);
   const detail = purchases.find((purchase) => purchase.id === detailId) ?? null;
   // La ficha es un extra. Si no hay pagos en espera no se pide, y si falla el detalle sale igual sin su botón
   const slips = usePaymentSlips(purchases.some(isAwaitingSlip), loadPaymentInstructions);
@@ -633,6 +689,7 @@ export function MyPurchasesScreen({
         loadRefunds={loadRefunds}
         requestRefund={requestRefund}
         onRequested={refunds.retry}
+        shows={(refund) => !inRow.has(refund.orderId)}
       />
       <SideDrawer
         open={detail !== null}

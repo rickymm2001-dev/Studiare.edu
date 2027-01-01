@@ -108,7 +108,7 @@ describe('perfil público', () => {
       loadReviews,
       load: () => Promise.resolve({ ok: true, instructor: profile }),
     });
-    expect(await screen.findByRole('link', { name: 'Fisiología' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /^Fisiología/ })).toHaveAttribute(
       'href',
       '/cursos/fisio',
     );

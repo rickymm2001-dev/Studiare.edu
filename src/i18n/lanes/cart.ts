@@ -22,10 +22,9 @@ export const cartLaneText = {
   },
   screen: {
     title: 'Tu carrito',
-    /** De la lámina 8 del 28 de diciembre de 2026. Ricardo aprobó decir que el acceso llega al confirmarse el pago */
+    /** De la maqueta de interiores. Ricardo aprobó decir que el acceso llega al confirmarse el pago */
     introTitle: 'Estás a un paso de empezar a estudiar',
-    intro:
-      'Tu compra es un pago único, 100 % seguro y sin suscripciones ni cargos ocultos. Tus cursos se activan en tu cuenta en cuanto se confirme tu pago.',
+    intro: 'Pago único, sin mensualidades. Tu acceso se activa en cuanto se confirma tu pago.',
     linesLabel: 'Productos en tu carrito',
     summaryLabel: 'Resumen de tu compra',
     loading: 'Calculando tu total',

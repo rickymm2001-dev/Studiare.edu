@@ -12,6 +12,7 @@ const my = t.lanes.content.myCourses;
 const lesson = t.lanes.content.lesson;
 const quiz = t.lanes.content.quiz;
 const refunds = t.lanes.commerce.refunds;
+const purchases = t.lanes.commerce.myPurchases;
 const { invite, credits } = t.lanes.referrals;
 const home = t.lanes.homeStudent;
 
@@ -111,8 +112,9 @@ test.describe('Mis cursos', () => {
     await page.getByRole('button', { name: myCoursesText.moreOptions }).click();
     await page.getByRole('menuitem', { name: my.refundsLink }).click();
     await expect(page).toHaveURL(/\/cuenta\/compras$/);
-    await expect(page.getByRole('heading', { name: refunds.title })).toBeVisible();
-    await page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }).click();
+    // Se pide desde el renglón de la compra. La sección de devoluciones solo sale cuando hay algo más que decir
+    await page.getByRole('button', { name: purchases.refundAvailable }).click();
+    await expect(page.getByRole('heading', { name: refunds.title, exact: true })).toHaveCount(0);
     const form = page.getByRole('form', { name: refunds.confirmTitle });
     // Sin motivo no se envía
     await form.getByRole('button', { name: refunds.send }).click();
@@ -131,9 +133,7 @@ test.describe('Mis cursos', () => {
     // Al volver a abrir la pantalla la solicitud sigue en revisión y ya no se puede pedir otra vez
     await page.reload();
     await expect(page.getByText(refunds.status.requested)).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: purchases.refundAvailable })).toHaveCount(0);
   });
 });
 

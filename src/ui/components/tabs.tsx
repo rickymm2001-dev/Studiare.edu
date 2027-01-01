@@ -97,7 +97,7 @@ export function Tabs<Id extends string>({
         <span
           ref={mark}
           aria-hidden
-          className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line-strong bg-surface data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
+          className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line bg-surface shadow-card dark:bg-primary-soft-hover data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
         />
         {tabs.map((tab) => (
           <RadixTabs.Trigger

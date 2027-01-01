@@ -8,7 +8,8 @@ export const segmentedList = 'inline-flex max-w-full flex-wrap gap-1 rounded-ful
 const item =
   'flex min-h-10 items-center justify-center rounded-full border border-transparent px-4 text-sm font-semibold press';
 
-const active = 'border-line-strong bg-surface text-heading';
+// El contorno fuerte se queda para el foco. En oscuro la ficha se separa por su fondo
+const active = 'border-line bg-surface text-heading shadow-card dark:bg-primary-soft-hover';
 const inactive = 'text-fg-muted hover:text-fg';
 
 export function segmentedItem(isActive: boolean, className?: string) {
@@ -20,5 +21,5 @@ export const segmentedTabItem = cn(
   item,
   'text-fg-muted',
   'data-[state=inactive]:hover:text-fg',
-  'data-[state=active]:border-line-strong data-[state=active]:bg-surface data-[state=active]:text-heading',
+  'data-[state=active]:border-line data-[state=active]:bg-surface data-[state=active]:text-heading data-[state=active]:shadow-card dark:data-[state=active]:bg-primary-soft-hover',
 );

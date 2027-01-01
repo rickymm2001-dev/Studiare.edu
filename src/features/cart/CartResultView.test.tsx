@@ -253,7 +253,7 @@ describe('compra con carrito en espera', () => {
     });
     // Una compra con carrito no tiene enlace guardado. No se ofrece abrir una ficha, se dice dónde están los datos
     expect(await screen.findByText(new RegExp(result.noSlip))).toBeVisible();
-    expect(screen.getByRole('link', { name: result.noSlipLink })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: result.pendingKeepLink })).toHaveAttribute(
       'href',
       '/cuenta/compras',
     );

@@ -2,9 +2,12 @@
 // pasos que faltan cuando se espera el pago, lo que se compró y las acciones. La comparten la compra de un solo curso
 // (PurchaseResultScreen) y la compra con carrito (CartResultView). Solo pinta. Si se pagó o no lo dice siempre el
 // servidor y lo lee cada pantalla
-import { BookOpen, Check, Clock, Info, X, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Info, ShoppingBag, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { ViewBarLabel } from '@/app/layout/ViewBar';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Skeleton } from '@/ui/components/skeleton';
 
@@ -73,6 +76,21 @@ export function PendingSteps({ first }: { first: string }) {
   );
 }
 
+/** Al final de un pago en espera. Ya puede irse, y dónde ve cómo va */
+export function PendingKeep() {
+  return (
+    <p className="m-0 text-center text-sm text-pretty text-fg-muted">
+      {text.pendingKeep}{' '}
+      <Link
+        to={shellNavText.paths.purchases}
+        className="font-semibold text-primary-ink underline underline-offset-4"
+      >
+        {text.pendingKeepLink}
+      </Link>
+    </p>
+  );
+}
+
 /** Lo que se compró, entre dos líneas finas y sin otra tarjeta adentro */
 export function ResultItems({
   label,
@@ -110,7 +128,8 @@ export function ResultItem({
         aria-hidden
         className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink"
       >
-        <BookOpen strokeWidth={1.75} className="size-5" />
+        {/* El servidor todavía no dice si es curso, unidad o clase, así que va uno que sirve para todo */}
+        <ShoppingBag strokeWidth={1.75} className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <span className="min-w-0 font-semibold wrap-anywhere text-fg">{title}</span>
@@ -147,6 +166,7 @@ export function ResultCard({
       aria-label={text.regionLabel}
       className="mx-auto flex min-h-[calc(100dvh-15.625rem)] w-full max-w-[37.5rem] flex-col justify-center gap-4 py-4"
     >
+      <ViewBarLabel>{text.barTitle}</ViewBarLabel>
       <div className="animate-rise flex flex-col items-center gap-6 rounded-xl border border-line bg-surface px-5 py-8 sm:px-8">
         {note ? <p className="m-0 text-sm font-semibold text-fg-muted">{note}</p> : null}
         <Seal tone={tone} />

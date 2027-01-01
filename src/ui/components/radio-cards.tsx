@@ -86,7 +86,7 @@ export function RadioCards<T extends string>({
                 layout !== 'stack' && 'sr-only',
               )}
             >
-              <RadioGroup.Indicator className="size-2.5 rounded-full bg-primary" />
+              <RadioGroup.Indicator className="size-2.5 rounded-full bg-primary-ink" />
             </span>
             {option.icon ? (
               <span

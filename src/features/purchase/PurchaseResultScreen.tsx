@@ -15,7 +15,14 @@ import { SignedOutAction } from '@/features/shared/RequireSession';
 import { loadWithCloud } from './cloudLoaders';
 import { InviteLine } from './InviteLine';
 import { PendingSlip } from './PaymentSlipLink';
-import { PendingSteps, ResultCard, ResultItem, ResultItems, type ResultTone } from './ResultCard';
+import {
+  PendingKeep,
+  PendingSteps,
+  ResultCard,
+  ResultItem,
+  ResultItems,
+  type ResultTone,
+} from './ResultCard';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -216,7 +223,6 @@ export function PurchaseResultView({
           {dueAt ? (
             <p className="m-0 text-sm text-fg-muted">{text.expiresAt(longDate(dueAt))}</p>
           ) : null}
-          {waiting ? <p className="m-0 text-sm text-fg-muted">{text.pendingKeep}</p> : null}
         </>
       }
       actions={
@@ -268,6 +274,7 @@ export function PurchaseResultView({
           />
         </ResultItems>
       ) : null}
+      {waiting ? <PendingKeep /> : null}
     </ResultCard>
   );
 }
