@@ -358,7 +358,7 @@ function RecheckGroup({
         <Button
           variant="secondary"
           size="sm"
-          className="min-h-touch self-start sm:min-h-9"
+          className="self-start pointer-coarse:min-h-touch"
           disabled={step === 'busy'}
           onClick={onAsk}
         >

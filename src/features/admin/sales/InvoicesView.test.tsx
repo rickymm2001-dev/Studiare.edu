@@ -84,7 +84,8 @@ describe('Facturas', () => {
     const onChanged = vi.fn();
     const user = userEvent.setup();
     render(<InvoicesView onChanged={onChanged} />);
-    await user.click(await screen.findByRole('button', { name: text.reject }));
+    await user.click(await screen.findByRole('button', { name: copy.moreFor('Alumna de prueba') }));
+    await user.click(screen.getByRole('menuitem', { name: text.reject }));
     const dialog = screen.getByRole('alertdialog', { name: copy.rejectTitle });
     await user.click(within(dialog).getByRole('button', { name: text.rejectConfirm }));
     expect(within(dialog).getByText(text.noteNeeded)).toBeInTheDocument();
@@ -104,6 +105,34 @@ describe('Facturas', () => {
     });
     expect(await screen.findByText(text.markedRejected('Alumna de prueba'))).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('el estado va en insignia y el correo de envío solo sale si es otro', async () => {
+    vi.mocked(listInvoiceRequests).mockResolvedValue({
+      ok: true,
+      value: {
+        requests: [
+          {
+            ...REQUEST,
+            accountEmail: 'prueba@ejemplo.mx',
+            status: 'rejected',
+            adminNote: 'Sin RFC',
+          },
+          { ...REQUEST, id: 'f2', accountEmail: 'cuenta@ejemplo.mx' },
+        ],
+        total: 2,
+      },
+    });
+    render(<InvoicesView />);
+    const rows = within(await screen.findByRole('table')).getAllByRole('row');
+    expect(within(rows[1] as HTMLElement).getByText(text.statuses.rejected)).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent('Sin RFC');
+    expect(rows[1]).not.toHaveTextContent(copy.sendTo('prueba@ejemplo.mx'));
+    expect(rows[2]).toHaveTextContent(copy.sendTo('prueba@ejemplo.mx'));
+    // Una rechazada ya no se vuelve a rechazar
+    expect(screen.getAllByRole('button', { name: copy.moreFor('Alumna de prueba') })).toHaveLength(
+      1,
+    );
   });
 
   it('empieza con las pendientes, y otro filtro vuelve a leer', async () => {

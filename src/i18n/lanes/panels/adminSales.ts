@@ -12,6 +12,13 @@ export const adminSalesText = {
     rejectNeedsNote: 'Para rechazar escribe el motivo.',
     studentReason: 'Motivo del alumno.',
     facts: {
+      asked: (days: number) =>
+        days === 0
+          ? 'Pedida el mismo día del pago'
+          : days === 1
+            ? 'Pedida 1 día después del pago'
+            : `Pedida ${String(days)} días después del pago`,
+      askedOn: (day: string) => `Solicitud del ${day}`,
       daysLimit: (days: number) =>
         days === 1 ? 'El plazo es de 1 día' : `El plazo es de ${String(days)} días`,
       daysOver: (days: number) =>
@@ -20,15 +27,20 @@ export const adminSalesText = {
       watchedOver: (percent: number) => `Llegó al límite de ${String(percent)} %`,
       paidOn: (day: string) => `El ${day}`,
     },
-    chargeData: 'Datos del cobro',
+    chargeData: 'Datos para buscar el cobro',
+    chargedOn: (day: string) => `Cobro del ${day}`,
     refunds: {
       filterLabel: 'Ver las devoluciones por estado',
       filters: {
         all: 'Todas',
+        pending: 'Por decidir',
         owed: 'Falta el dinero',
         done: 'Devueltas',
         rejected: 'Rechazadas',
+        void: 'Sin efecto',
       },
+      capped: (limit: number) =>
+        `Aquí salen las ${String(limit)} más recientes, y las cuentas son de esas.`,
       empty: 'Todavía no hay devoluciones.',
       emptyFilter: 'No hay devoluciones con ese estado.',
       colRequested: 'Pedida',
@@ -56,6 +68,9 @@ export const adminSalesText = {
     },
     invoices: {
       rejectTitle: '¿Rechazar esta solicitud de factura?',
+      sendTo: (email: string) => `Enviar a ${email}`,
+      on: (day: string) => `Del ${day}`,
+      moreFor: (alias: string) => `Más acciones para la factura de ${alias}`,
       rejectBody: (alias: string) => `La de ${alias}. El motivo se ve en su Perfil.`,
     },
   },

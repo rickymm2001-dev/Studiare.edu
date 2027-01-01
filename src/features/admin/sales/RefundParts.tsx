@@ -43,7 +43,11 @@ export function DoneNotice({ done }: { done: { text: string; at: number } | null
 }
 
 export function RefundBadges({ row }: { row: RefundQueueRow }) {
-  const late = row.status === 'requested' && row.currentEligible === false;
+  // Que hoy se haya pasado el plazo no cuenta, porque el servidor juzga los días a la fecha en que se pidió
+  const late =
+    row.status === 'requested' &&
+    row.currentEligible === false &&
+    row.currentReason !== 'outside_window';
   if (!row.isException && !row.manualReview && !row.stale && !late) return null;
   return (
     <div className="flex flex-wrap gap-1.5">

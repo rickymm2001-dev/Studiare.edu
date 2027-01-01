@@ -1,8 +1,8 @@
 // Los datos de una solicitud de devolución. Con la regla puesta, los días y lo visto van con una barra contra el plazo y el
-// límite que están hoy en Configuración. Aquí no se decide si procede, eso lo dice el servidor
+// límite que están hoy en Configuración. Los dos se miden al momento en que se pidió, como los juzgó el servidor al
+// recibirla. Así una que se pidió a tiempo no sale vencida por revisarse después. Aquí no se decide si procede
 import type { ReactNode } from 'react';
 import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
-import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { cn } from '@/ui/cn';
 import { ProgressBar } from '@/ui/components/progress-bar';
@@ -18,6 +18,20 @@ const paidWith = (row: RefundQueueRow): string | null => {
   if (row.method === null) return null;
   return text.method(pick(commerceLaneText.purchase.methods, row.method, (entry) => entry.label));
 };
+const dayIn = (iso: string, timeZone: string): string =>
+  new Date(iso).toLocaleDateString('es-MX', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone,
+  });
+/** El número de día en esa zona, para restar días naturales sin que cuente la hora */
+const dayNumber = (iso: string, timeZone: string): number =>
+  Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso))) / 86_400_000;
+
+/** Días naturales del pago a la solicitud, en la zona de la regla. El día del pago es el cero */
+const daysToRequest = (row: RefundQueueRow, timeZone: string): number =>
+  Math.max(0, dayNumber(row.requestedAt, timeZone) - dayNumber(row.paidAt, timeZone));
 const watchedOf = (row: RefundQueueRow): string =>
   row.watchedPercentAtRequest === null
     ? text.watchedUnknown
@@ -42,7 +56,7 @@ function Measure({
         value={value}
         max={limit}
         label={`${label}. ${limitText}`}
-        className="h-1.5 bg-line-strong"
+        className="h-1.5 bg-line [&>div]:bg-primary-ink"
       />
       <span className={cn('text-sm', over ? 'font-semibold text-warning' : 'text-fg-muted')}>
         {limitText}
@@ -62,26 +76,26 @@ function Cell({ title, children }: { title: string; children?: ReactNode }) {
 
 /** La franja con los cuatro datos que pesan para decidir */
 export function RefundFacts({ row, rule }: { row: RefundQueueRow; rule: RefundRule }) {
-  const days = row.daysSincePaid;
+  const { timeZone } = rule;
+  const days = daysToRequest(row, timeZone);
   const watched = row.watchedPercentAtRequest;
   const method = paidWith(row);
   return (
     <ul className="m-0 grid list-none grid-cols-2 gap-x-5 gap-y-4 rounded-lg bg-muted p-4 xl:grid-cols-4">
-      {days === null ? null : (
-        <Cell title={text.days(days)}>
-          {rule.windowDays === null ? null : (
-            <Measure
-              label={text.days(days)}
-              value={days}
-              limit={rule.windowDays}
-              over={days > rule.windowDays}
-              limitText={(days > rule.windowDays ? facts.daysOver : facts.daysLimit)(
-                rule.windowDays,
-              )}
-            />
-          )}
-        </Cell>
-      )}
+      <Cell title={facts.asked(days)}>
+        {rule.windowDays === null ? null : (
+          <Measure
+            label={facts.asked(days)}
+            value={days}
+            limit={rule.windowDays}
+            over={days > rule.windowDays}
+            limitText={(days > rule.windowDays ? facts.daysOver : facts.daysLimit)(rule.windowDays)}
+          />
+        )}
+        <span className="text-sm text-fg-muted">
+          {facts.askedOn(dayIn(row.requestedAt, timeZone))}
+        </span>
+      </Cell>
       <Cell title={watchedOf(row)}>
         {watched === null || rule.maxWatchedPercent === null ? null : (
           <Measure
@@ -98,7 +112,7 @@ export function RefundFacts({ row, rule }: { row: RefundQueueRow; rule: RefundRu
       <Cell title={text.files(row.filesDownloaded)} />
       {method === null ? null : (
         <Cell title={method}>
-          <span className="text-sm text-fg-muted">{facts.paidOn(longDate(row.paidAt))}</span>
+          <span className="text-sm text-fg-muted">{facts.paidOn(dayIn(row.paidAt, timeZone))}</span>
         </Cell>
       )}
     </ul>

@@ -5,7 +5,7 @@
 // Si el servidor todavía no tiene el buscador (la migración sin aplicar) sale la lista de antes, con su filtro por estado.
 // Una pendiente que no tiene ficha (tarjeta, o Mercado Pago antes de sacar la ficha) dice «Sin terminar» y no «Por
 // cobrar», porque el alumno abrió la página de pago y no terminó
-import { Receipt } from 'lucide-react';
+import { Receipt, Search } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hasPaymentSlip } from '@/data/catalog/myCourses';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -37,6 +37,7 @@ import { showDate, todayInMerida } from './courseAdminDates';
 import { downloadTextFile } from './downloadTextFile';
 import { buildOrdersCsv, collectOrders } from './ordersCsv';
 import { middle } from './sales/columns';
+import { useLeavingDrawer } from './sales/useLeavingDrawer';
 
 const copy = text.orders;
 const search = copy.search;
@@ -115,6 +116,8 @@ const COLUMNS = middle<AdminOrder>([
   {
     id: 'amount',
     header: copy.colAmount,
+    align: 'right',
+    className: 'pr-6 tabular-nums',
     cell: (order) => (
       <>
         <span className="font-semibold">
@@ -164,7 +167,7 @@ function OrderRows({
   loadDetail: OrderSearchApi['detail'];
   refundOrder?: RefundOrder | undefined;
 }) {
-  const [open, setOpen] = useState<AdminOrder | null>(null);
+  const { value: open, open: show, close, onCloseAutoFocus } = useLeavingDrawer<AdminOrder>();
   const columns = useMemo<readonly ResultColumn<AdminOrder>[]>(
     () => [
       ...COLUMNS,
@@ -177,11 +180,11 @@ function OrderRows({
           <Button
             variant="tint"
             size="sm"
-            className="min-h-touch sm:min-h-9"
+            className="pointer-coarse:min-h-touch"
             aria-haspopup="dialog"
             aria-label={copy.detail.openFor(order.title ?? '—', order.alias ?? order.email ?? '—')}
-            onClick={() => {
-              setOpen(order);
+            onClick={(event) => {
+              show(order, event.currentTarget);
             }}
           >
             {copy.detail.open}
@@ -189,16 +192,15 @@ function OrderRows({
         ),
       },
     ],
-    [],
+    [show],
   );
   return (
     <>
       <ResultTable caption={caption} rows={rows} rowKey={(order) => order.id} columns={columns} />
       <SideDrawer
         open={open !== null}
-        onClose={() => {
-          setOpen(null);
-        }}
+        onClose={close}
+        onCloseAutoFocus={onCloseAutoFocus}
         icon={Receipt}
         title={copy.detail.title}
         hint={open?.title ?? null}
@@ -250,7 +252,12 @@ function OneOrder({
             refundOrder={refundOrder}
           />
         ) : null}
-        <Button variant="secondary" size="sm" className="self-start" onClick={onShowAll}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start pointer-coarse:min-h-touch"
+          onClick={onShowAll}
+        >
           {copy.showAll}
         </Button>
       </Panel>
@@ -361,6 +368,7 @@ function AllOrders({
   const { note, setNote } = useActionNote();
   const [more, setMore] = useState(false);
   const moreId = useId();
+  const emailField = useRef<HTMLInputElement>(null);
   const appliedKey = JSON.stringify(applied);
   const loadKey = `${appliedKey}-${String(page)}`;
   // De qué búsqueda es lo que está en la pantalla. Mientras llega otra, lo de antes se ve atenuado y no se exporta,
@@ -453,6 +461,29 @@ function AllOrders({
     PERIODS.find((value) => draft.to === '' && draft.from === periodStart(value)) ?? null;
   const folded = foldedCount(draft, period);
   const ready = orders.state.status === 'ready' ? orders.state.value : null;
+  const filtered = hasFilters(draft) || hasFilters(applied);
+  const tally =
+    ready !== null && ready.rows.length > 0 ? (
+      <div className="flex min-h-touch grow items-center justify-between gap-3 sm:justify-end">
+        <p role="status" aria-busy={searching} className="text-sm text-fg-muted tabular-nums">
+          {searching ? search.searching : search.found(ready.total)}
+        </p>
+        {legacy ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="pointer-coarse:min-h-touch"
+            disabled={exporting || searching}
+            onClick={() => {
+              void download();
+            }}
+          >
+            {exporting ? copy.exportCsv.busy : copy.exportCsv.button}
+          </Button>
+        )}
+      </div>
+    ) : null;
 
   return (
     <Panel title={copy.title}>
@@ -478,8 +509,9 @@ function AllOrders({
         >
           <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
             <TextField
-              className="w-full sm:w-72"
+              className="min-w-0 grow sm:w-60 sm:grow-0"
               label={search.emailLabel}
+              ref={emailField}
               error={errors.email}
               inputMode="email"
               autoComplete="off"
@@ -491,7 +523,9 @@ function AllOrders({
                 change({ email: event.target.value });
               }}
             />
-            <Button type="submit">{search.submit}</Button>
+            <Button type="submit" variant="tint" size="icon" aria-label={search.submit}>
+              <Search aria-hidden />
+            </Button>
             <div role="group" aria-label={search.periodLabel} className="flex flex-wrap gap-2">
               {PERIODS.map((value) => (
                 <FilterChip
@@ -518,17 +552,22 @@ function AllOrders({
             >
               {search.more}
             </FilterMenuChip>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={!hasFilters(draft) && !hasFilters(applied)}
-              onClick={() => {
-                setDraft(NO_ORDER_FILTERS);
-                apply(NO_ORDER_FILTERS);
-              }}
-            >
-              {search.clear}
-            </Button>
+            {filtered ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="px-3"
+                onClick={() => {
+                  setDraft(NO_ORDER_FILTERS);
+                  apply(NO_ORDER_FILTERS);
+                  // El botón se va con los filtros, así que el foco pasa al campo
+                  emailField.current?.focus();
+                }}
+              >
+                {search.clear}
+              </Button>
+            ) : null}
+            {tally}
           </div>
           <div
             id={moreId}
@@ -593,23 +632,7 @@ function AllOrders({
       ) : null}
       {ready !== null && ready.rows.length > 0 ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status" aria-busy={searching} className="text-sm text-fg-muted">
-              {searching ? search.searching : search.found(ready.total)}
-            </p>
-            {legacy ? null : (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={exporting || searching}
-                onClick={() => {
-                  void download();
-                }}
-              >
-                {exporting ? copy.exportCsv.busy : copy.exportCsv.button}
-              </Button>
-            )}
-          </div>
+          {legacy ? tally : null}
           <ActionNote note={note} />
           <OrderRows
             caption={copy.title}

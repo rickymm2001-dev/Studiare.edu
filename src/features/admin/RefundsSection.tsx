@@ -25,24 +25,29 @@ import {
   titleOf,
   type CourseRefundsApi,
 } from './sales/refundsApi';
+import { useLeavingDrawer } from './sales/useLeavingDrawer';
 import type { RefundQueue } from './sales/useRefundQueue';
 
 const text = commerceLaneText.refunds.admin;
 const copy = adminText.salesDesk.refunds;
 const orders = adminText.orders;
 const PAGE_SIZE = 25;
+/** Lo más que entrega admin_course_refund_queue, primero lo que espera algo y luego lo más reciente */
+const QUEUE_LIMIT = 200;
 
 type Filter = keyof typeof copy.filters;
-const FILTERS: readonly Filter[] = ['all', 'owed', 'done', 'rejected'];
+const FILTERS: readonly Filter[] = ['all', 'pending', 'owed', 'done', 'rejected', 'void'];
 
 const OWED: ReadonlySet<string> = new Set(['approved', 'refunding']);
 /** Lo que todavía espera algo de un administrador */
 const isOpen = (row: RefundQueueRow) => row.status === 'requested' || OWED.has(row.status);
 const MATCHES: Record<Filter, (row: RefundQueueRow) => boolean> = {
   all: () => true,
+  pending: (row) => row.status === 'requested',
   owed: (row) => OWED.has(row.status),
   done: (row) => row.status === 'refunded',
   rejected: (row) => row.status === 'rejected',
+  void: (row) => row.status === 'void',
 };
 
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'neutral'> = {
@@ -77,7 +82,8 @@ const COLUMNS = middle<RefundQueueRow>([
   {
     id: 'amount',
     header: copy.colAmount,
-    className: 'font-semibold tabular-nums whitespace-nowrap',
+    align: 'right',
+    className: 'pr-6 font-semibold tabular-nums whitespace-nowrap',
     cell: (row) => money(row.chargedMxn),
   },
   {
@@ -150,7 +156,7 @@ function RefundDetail({
           />
           <Button
             size="sm"
-            className="min-h-touch self-start sm:min-h-9"
+            className="self-start pointer-coarse:min-h-touch"
             disabled={busy || locked || note.trim().length < 3}
             onClick={() => void reopen()}
           >
@@ -174,7 +180,7 @@ export function RefundsSection({
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
+  const exception = useLeavingDrawer<true>();
   const [done, setDone] = useState<{ text: string; at: number } | null>(null);
   const { state, api, settling } = queue;
   const onDone = (message: string) => {
@@ -185,6 +191,8 @@ export function RefundsSection({
 
   const rows = state.status === 'ready' ? state.rows : [];
   const reopenable = new Set(groupRefunds(rows).reopenable.map((row) => row.requestId));
+  // Sin efecto casi nunca pasa, así que su filtro solo sale cuando hay alguna
+  const filters = FILTERS.filter((value) => value !== 'void' || rows.some(MATCHES.void));
   const shown = rows.filter(MATCHES[filter]);
   const last = Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1);
   const at = Math.min(page, last);
@@ -203,7 +211,7 @@ export function RefundsSection({
             <Button
               variant="tint"
               size="sm"
-              className="min-h-touch sm:min-h-9"
+              className="pointer-coarse:min-h-touch"
               aria-label={copy.solveFor(title, who)}
               onClick={onSolve}
             >
@@ -220,7 +228,7 @@ export function RefundsSection({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-touch border border-line-strong sm:min-h-9"
+            className="border border-line-strong pointer-coarse:min-h-touch"
             aria-expanded={open}
             aria-label={name(title, who)}
             onClick={() => {
@@ -242,7 +250,7 @@ export function RefundsSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label={copy.filterLabel} className="flex flex-wrap gap-2">
-          {FILTERS.map((value) => (
+          {filters.map((value) => (
             <FilterChip
               key={value}
               className="pointer-coarse:min-h-touch"
@@ -263,15 +271,18 @@ export function RefundsSection({
         <Button
           variant="secondary"
           size="sm"
-          className="min-h-touch sm:min-h-9"
+          className="pointer-coarse:min-h-touch"
           aria-haspopup="dialog"
-          onClick={() => {
-            setSearching(true);
+          onClick={(event) => {
+            exception.open(true, event.currentTarget);
           }}
         >
           {text.exceptionTitle}
         </Button>
       </div>
+      {rows.length >= QUEUE_LIMIT ? (
+        <p className="m-0 text-sm text-fg-muted">{copy.capped(QUEUE_LIMIT)}</p>
+      ) : null}
       <DoneNotice done={done} />
       {state.status === 'loading' ? <LoadingState label={text.loading} /> : null}
       {state.status === 'failed' ? <QueueFailed queue={queue} forbidden={state.forbidden} /> : null}
@@ -301,11 +312,10 @@ export function RefundsSection({
       ) : null}
       <Pager page={at} total={shown.length} pageSize={PAGE_SIZE} onPage={setPage} />
       <ExceptionDrawer
-        open={searching}
+        open={exception.value !== null}
         api={api}
-        onClose={() => {
-          setSearching(false);
-        }}
+        onClose={exception.close}
+        onCloseAutoFocus={exception.onCloseAutoFocus}
         onDone={onDone}
       />
     </section>

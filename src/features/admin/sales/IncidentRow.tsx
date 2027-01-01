@@ -31,7 +31,7 @@ const GRANT_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 const linkClass =
-  'inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink underline-offset-4 hover:underline sm:min-h-9';
+  'inline-flex min-h-9 items-center text-sm font-semibold text-primary-ink underline-offset-4 hover:underline pointer-coarse:min-h-touch';
 
 type IncidentAsk = 'refund' | 'dismiss' | 'grant' | 'transfer';
 
@@ -123,6 +123,9 @@ export function IncidentRow({
       run: () => close(api.dismiss, text.dismissDone),
     },
   };
+  // Pasarela e identificadores, que solo hacen falta para buscar el cobro
+  const hasIds =
+    incident.extended && Boolean(incident.provider ?? incident.paymentIntent ?? incident.orderId);
   const blocked = busy || locked || asking !== null;
   // Cuando la compra tiene nombre va arriba, y lo que pasó con el cobro queda debajo
   const heading = incident.extended ? bought : kind;
@@ -141,25 +144,27 @@ export function IncidentRow({
             <span>{incidentText.expected(money(incident.expectedCents / 100))}</span>
           </p>
         ) : null}
+        {noAccess ? <p className="m-0">{incidentText.noAccessHint}</p> : null}
         {mercadoPago ? <p className="m-0">{incidentText.mercadoPagoHint}</p> : null}
-        <details>
-          <summary className="flex min-h-touch cursor-pointer items-center font-semibold text-fg-muted hover:text-fg sm:min-h-9">
-            {adminText.salesDesk.chargeData}
-          </summary>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            <li>{longDate(incident.createdAt)}</li>
-            {incident.extended && incident.provider ? (
-              <li>{incidentText.paidWith(pick(incidentText.providers, incident.provider))}</li>
-            ) : null}
-            {incident.extended && incident.paymentIntent ? (
-              <li className="break-all">{incidentText.charge(incident.paymentIntent)}</li>
-            ) : null}
-            {incident.extended && incident.orderId ? (
-              <li className="break-all">{incidentText.order(incident.orderId)}</li>
-            ) : null}
-            {noAccess ? <li>{incidentText.noAccessHint}</li> : null}
-          </ul>
-        </details>
+        <p className="m-0">{adminText.salesDesk.chargedOn(longDate(incident.createdAt))}</p>
+        {hasIds ? (
+          <details>
+            <summary className="flex min-h-9 cursor-pointer items-center font-semibold text-fg-muted hover:text-fg pointer-coarse:min-h-touch">
+              {adminText.salesDesk.chargeData}
+            </summary>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {incident.provider ? (
+                <li>{incidentText.paidWith(pick(incidentText.providers, incident.provider))}</li>
+              ) : null}
+              {incident.paymentIntent ? (
+                <li className="break-all">{incidentText.charge(incident.paymentIntent)}</li>
+              ) : null}
+              {incident.orderId ? (
+                <li className="break-all">{incidentText.order(incident.orderId)}</li>
+              ) : null}
+            </ul>
+          </details>
+        ) : null}
       </div>
       <TextField
         label={incident.extended ? incidentText.noteLabel : text.dismissNote}

@@ -107,7 +107,7 @@ describe('Por resolver', () => {
     expect(await screen.findByText('Mediastino')).toBeInTheDocument();
     expect(screen.getByText(text.watched(4))).toBeInTheDocument();
     expect(screen.getByText(text.files(2))).toBeInTheDocument();
-    expect(screen.getByText(text.days(1))).toBeInTheDocument();
+    expect(screen.getByText(desk.facts.asked(1))).toBeInTheDocument();
     expect(screen.getByText(text.reviewReasons.files_downloaded)).toBeInTheDocument();
     expect(screen.getByText(text.badgeManual)).toBeInTheDocument();
   });
@@ -452,7 +452,7 @@ describe('Por resolver', () => {
 
   it('compara con la regla de Configuración, no con una cifra del código', async () => {
     show(api([request({ daysSincePaid: 9, watchedPercentAtRequest: 12 })]), undefined, {
-      rule: { windowDays: 15, maxWatchedPercent: 30 },
+      rule: { ...NO_RULE, windowDays: 15, maxWatchedPercent: 30 },
     });
     expect(await screen.findByText(desk.facts.daysLimit(15))).toBeInTheDocument();
     expect(screen.getByText(desk.facts.watchedLimit(30))).toBeInTheDocument();

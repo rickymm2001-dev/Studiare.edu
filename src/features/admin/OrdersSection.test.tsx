@@ -2,8 +2,10 @@
 // Compras (D2), dentro del panel Ventas. El buscador por correo, fechas, estado, forma de pago e identificador, sin
 // botones de dinero, y el historial de avisos de pago, que se lee hasta que se abre. El detalle, el CSV y la lista de
 // antes cuando el servidor todavía no tiene el buscador están en OrderDetail.test.tsx
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render as renderAlone, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { NO_ORDER_FILTERS } from '@/data/admin/orders/types';
@@ -13,6 +15,8 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { OrdersSection, PaymentLog } from './OrdersSection';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
 import { AT, FIRST_PAGE, FOUND, O1, ORDER, fakeSearch, listing } from './orderSearchFakes';
+
+const render = (ui: ReactElement) => renderAlone(ui, { wrapper: MemoryRouter });
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -92,14 +96,15 @@ describe('OrdersSection', () => {
     expect(screen.getByText(search.found(2))).toBeInTheDocument();
     // Las devoluciones y las comisiones se atienden en otro lado. Aquí solo se lee
     const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(screen.getByRole('button', { name: search.submit })).toBeInTheDocument();
     expect(new Set(names)).toEqual(
       new Set([
-        search.submit,
+        // El de buscar es un icono
+        '',
         search.periods.today,
         search.periods.week,
         search.periods.month,
         search.more,
-        search.clear,
         copy.exportCsv.button,
         labels.open,
       ]),
@@ -230,7 +235,7 @@ describe('OrdersSection', () => {
     const user = userEvent.setup();
     render(<OrdersSection api={fakeApi()} searchApi={found} />);
     await screen.findByText(copy.emptyAll);
-    expect(screen.getByRole('button', { name: search.clear })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: search.clear })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(search.emailLabel), 'ana@ejemplo.mx{Enter}');
     await screen.findByText(search.empty);
     await user.click(screen.getByRole('button', { name: search.clear }));
@@ -238,6 +243,8 @@ describe('OrdersSection', () => {
       expect(found.search).toHaveBeenLastCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
     });
     expect(screen.getByLabelText(search.emailLabel)).toHaveValue('');
+    expect(screen.getByLabelText(search.emailLabel)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: search.clear })).not.toBeInTheDocument();
   });
 
   it('buscar otra vez lo mismo vuelve a leer', async () => {

@@ -51,7 +51,7 @@ describe('bajar el resultado a CSV', () => {
         Promise.resolve(ok({ rows: page.limit === 25 ? rows.slice(0, 1) : rows, total: 2 })),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />, { wrapper: MemoryRouter });
     await screen.findByRole('table');
     await user.selectOptions(screen.getByLabelText(search.statusLabel), 'paid');
     await waitFor(() => {
@@ -77,14 +77,14 @@ describe('bajar el resultado a CSV', () => {
         Promise.resolve(page.limit === 25 ? ok({ rows: [FOUND()], total: 1 }) : fail('network')),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={found} />);
+    render(<OrdersSection api={fakeApi()} searchApi={found} />, { wrapper: MemoryRouter });
     await user.click(await screen.findByRole('button', { name: copy.exportCsv.button }));
     expect(await screen.findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     expect(downloadTextFile).not.toHaveBeenCalled();
   });
 
   it('sin resultados no hay qué bajar', async () => {
-    render(<OrdersSection api={fakeApi()} searchApi={fakeSearch()} />);
+    render(<OrdersSection api={fakeApi()} searchApi={fakeSearch()} />, { wrapper: MemoryRouter });
     await screen.findByText(copy.emptyAll);
     expect(screen.queryByRole('button', { name: copy.exportCsv.button })).not.toBeInTheDocument();
   });
@@ -588,7 +588,7 @@ describe('con el servidor sin el buscador', () => {
     });
     const found = oldServer();
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={found} />);
+    render(<OrdersSection api={api} searchApi={found} />, { wrapper: MemoryRouter });
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Anatomía')).toBeInTheDocument();
     expect(screen.getByText(search.legacy)).toBeInTheDocument();
@@ -607,7 +607,7 @@ describe('con el servidor sin el buscador', () => {
 
   it('sin compras dice lo de siempre, con o sin estado elegido', async () => {
     const user = userEvent.setup();
-    render(<OrdersSection api={fakeApi()} searchApi={oldServer()} />);
+    render(<OrdersSection api={fakeApi()} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     // Sin filtro no dice «con ese estado», porque no hay estado elegido
     expect(await screen.findByText(copy.emptyAll)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText(copy.filterLabel), 'disputed');
@@ -619,7 +619,7 @@ describe('con el servidor sin el buscador', () => {
       listOrders: () => Promise.resolve(ok({ rows: [ORDER()], total: 60 })),
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     await screen.findByRole('table');
     await user.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(0) as HTMLElement);
     await waitFor(() => {
@@ -637,7 +637,7 @@ describe('con el servidor sin el buscador', () => {
           }),
         ),
     });
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     const table = await screen.findByRole('table');
     expect(within(table).getByText(copy.statuses.pending)).toBeInTheDocument();
     expect(within(table).getByText(/^Por cobrar/)).toBeInTheDocument();
@@ -673,7 +673,7 @@ describe('con el servidor sin el buscador', () => {
       },
     });
     const user = userEvent.setup();
-    render(<OrdersSection api={api} searchApi={oldServer()} />);
+    render(<OrdersSection api={api} searchApi={oldServer()} />, { wrapper: MemoryRouter });
     expect(await screen.findByText(/No hubo conexión con el servidor/)).toBeInTheDocument();
     await user.click(
       screen.getAllByRole('button', { name: 'Intentar de nuevo' }).at(0) as HTMLElement,

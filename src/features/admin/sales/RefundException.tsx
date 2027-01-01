@@ -109,7 +109,7 @@ function ExceptionSearch({
                 ) : (
                   <Button
                     size="sm"
-                    className="min-h-touch sm:min-h-9"
+                    className="pointer-coarse:min-h-touch"
                     disabled={note.trim().length < 3 || busy !== null}
                     onClick={() => void open(order.orderId)}
                   >
@@ -130,17 +130,20 @@ export function ExceptionDrawer({
   open,
   api,
   onClose,
+  onCloseAutoFocus,
   onDone,
 }: {
   open: boolean;
   api: CourseRefundsApi;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onDone: (message: string) => void;
 }) {
   return (
     <SideDrawer
       open={open}
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       icon={RotateCcw}
       title={text.exceptionTitle}
       hint={text.exceptionSummary}
@@ -190,7 +193,7 @@ export function RefundThisOrder({
         <p role="status" className="m-0 rounded-lg bg-success-soft p-3 text-sm text-success">
           {text.exceptionDone}
         </p>
-        <Button size="sm" className="min-h-touch sm:min-h-9" onClick={onSeeToSolve}>
+        <Button size="sm" className="pointer-coarse:min-h-touch" onClick={onSeeToSolve}>
           {desk.refundOrder.seeToSolve}
         </Button>
       </div>
@@ -200,7 +203,7 @@ export function RefundThisOrder({
       <Button
         variant="secondary"
         size="sm"
-        className="min-h-touch self-start sm:min-h-9"
+        className="self-start pointer-coarse:min-h-touch"
         onClick={() => {
           setAsking(true);
         }}
@@ -224,7 +227,7 @@ export function RefundThisOrder({
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          className="min-h-touch sm:min-h-9"
+          className="pointer-coarse:min-h-touch"
           disabled={busy || note.trim().length < 3}
           onClick={() => void open()}
         >
@@ -233,7 +236,7 @@ export function RefundThisOrder({
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-touch sm:min-h-9"
+          className="pointer-coarse:min-h-touch"
           disabled={busy}
           onClick={() => {
             setAsking(false);

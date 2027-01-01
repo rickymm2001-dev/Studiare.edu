@@ -35,6 +35,19 @@ const statuses = panelsLaneText.courseAdmin.orders.detail.refundStatuses;
 const ANA = text.student('Ana');
 
 describe('Devoluciones', () => {
+  it('al llegar al tope del servidor dice que son las más recientes', async () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        request({ requestId: String(index), status: 'refunded' }),
+      );
+    show(api(many(199)));
+    await screen.findByRole('table');
+    expect(screen.queryByText(copy.capped(200))).not.toBeInTheDocument();
+    cleanup();
+    show(api(many(200)));
+    expect(await screen.findByText(copy.capped(200))).toBeInTheDocument();
+  });
+
   it('trae todas con su estado, y los filtros dicen cuántas hay de cada una', async () => {
     show(
       api([
@@ -48,6 +61,7 @@ describe('Devoluciones', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(5);
     expect(within(table).getByText(statuses.refunded ?? '')).toBeInTheDocument();
     for (const [filter, title] of [
+      [copy.filters.pending, 'Nueva'],
       [copy.filters.owed, 'En camino'],
       [copy.filters.done, 'Regresada'],
       [copy.filters.rejected, 'Negada'],

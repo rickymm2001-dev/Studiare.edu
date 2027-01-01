@@ -2,14 +2,17 @@
 // Las cinco pestañas de Ventas. Cuál abre según la dirección, las cuentas, y el camino a una compra o a lo pendiente
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import type { ReactNode } from 'react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { orderSearchApi } from '@/data/admin/orders/api';
 import type { PanelSection } from '@/features/shared/panels/panelSections';
 import { PanelPlaceContext } from '@/features/shared/panels/panelPlace';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { stubViewport } from '@/ui/hooks/stubViewport';
+import { DETAIL, FOUND, listing } from '../orderSearchFakes';
 import { targetState } from '../panelTarget';
 import { SalesTabs } from './SalesTabs';
 import { U, api, incident, request } from './refundFakes';
@@ -39,7 +42,32 @@ const SECTION = {
 } as unknown as PanelSection;
 
 function Where() {
-  return <output data-testid="where">{useLocation().search}</output>;
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="where">{search}</output>
+      <output data-testid="path">{pathname}</output>
+      <button
+        onClick={() => {
+          void navigate(-1);
+        }}
+      >
+        Atrás
+      </button>
+    </>
+  );
+}
+/** Como Administración, que esconde el apartado al pasar a otro y no lo quita */
+function Place({ section, children }: { section: PanelSection; children: ReactNode }) {
+  const hidden = useLocation().pathname !== sales;
+  return (
+    <div hidden={hidden}>
+      <PanelPlaceContext value={{ section, visit: 1, hidden, keepVisited: true, lines: {} }}>
+        {children}
+      </PanelPlaceContext>
+    </div>
+  );
 }
 const where = () => screen.getByTestId('where').textContent;
 
@@ -51,9 +79,9 @@ function show(
   const user = userEvent.setup();
   render(
     <MemoryRouter initialEntries={[path]}>
-      <PanelPlaceContext value={{ section, visit: 1, hidden: false, keepVisited: true, lines: {} }}>
+      <Place section={section}>
         <SalesTabs refunds={fake} readSettings={() => Promise.resolve({ ok: true, value: {} })} />
-      </PanelPlaceContext>
+      </Place>
       <Where />
     </MemoryRouter>,
   );
@@ -138,6 +166,73 @@ describe('SalesTabs', () => {
     await user.click(tab(copy.tabs.toSolve));
     await user.click(tab(orders.title));
     expect(screen.getByLabelText(orders.search.emailLabel)).toHaveValue('ana@x.mx');
+  });
+
+  describe('el cajón se cierra al salir de ahí', () => {
+    const openOrder = async (fake?: CourseRefundsApi) => {
+      vi.spyOn(orderSearchApi, 'search').mockImplementation(
+        listing([FOUND({ status: 'paid' })]).search,
+      );
+      vi.spyOn(orderSearchApi, 'detail').mockResolvedValue({
+        ok: true,
+        value: DETAIL({ refund: null, reversal: null, dispute: null }),
+      });
+      const user = show(`${sales}?ver=compras`, fake);
+      const opener = await screen.findByRole('button', { name: /^Ver el detalle/ });
+      await user.click(opener);
+      return { user, opener, drawer: await screen.findByRole('dialog') };
+    };
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('al ir a Por resolver', async () => {
+      const { user, opener, drawer } = await openOrder(api([]));
+      const inside = within(drawer);
+      await user.click(await inside.findByRole('button', { name: copy.refundOrder.button }));
+      await user.type(inside.getByLabelText(refunds.exceptionNote), 'Cobro doble');
+      await user.click(inside.getByRole('button', { name: refunds.exceptionOpen }));
+      await user.click(await inside.findByRole('button', { name: copy.refundOrder.seeToSolve }));
+      expect(where()).toBe('');
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(opener).not.toHaveFocus();
+      // Al regresar tampoco vuelve a salir
+      await user.click(tab(orders.title));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('al abrir la ficha de la persona', async () => {
+      const { user, opener, drawer } = await openOrder();
+      await user.click(within(drawer).getByRole('link'));
+      expect(screen.getByTestId('path')).toHaveTextContent(panelsNav.paths.adminPeople);
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(opener).not.toHaveFocus();
+    });
+
+    it('cerrado a mano, el foco regresa a su botón', async () => {
+      const { user, opener } = await openOrder();
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(opener).toHaveFocus();
+      });
+    });
+
+    it('con Atrás desde Devolver una compra', async () => {
+      const user = show(sales);
+      await user.click(tab(copy.tabs.refunds));
+      await user.click(await screen.findByRole('button', { name: refunds.exceptionTitle }));
+      await screen.findByRole('dialog');
+      // El botón del navegador queda fuera del cajón, que atrapa los clics
+      screen.getByText('Atrás').click();
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(tab(copy.tabs.toSolve)).toHaveAttribute('aria-selected', 'true');
+    });
   });
 
   it('resolver desde Devoluciones lleva a Por resolver', async () => {

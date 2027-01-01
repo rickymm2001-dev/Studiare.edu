@@ -1,11 +1,19 @@
 // Facturas, una pestaña de Ventas. Cada factura se emite en el sistema de siempre y aquí se marca emitida, o se rechaza con
 // una nota que el alumno ve en su Perfil. Las dos piden confirmar
-import { INVOICES_PAGE_SIZE, type AdminInvoiceRequest } from '@/data/cloud/adminBilling';
+import { Ellipsis, X } from 'lucide-react';
+import {
+  INVOICES_PAGE_SIZE,
+  type AdminInvoiceRequest,
+  type InvoiceStatus,
+} from '@/data/cloud/adminBilling';
 import { longDate } from '@/features/billing/planState';
+import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextAreaField } from '@/ui/components/field';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { LoadingState } from '@/ui/states/states';
@@ -13,17 +21,17 @@ import { AdminQueryFailure } from '../AdminQueryFailure';
 import { ActionNote, Pager } from '../CourseAdminShared';
 import { text as adminText } from '../courseAdminState';
 import { middle } from './columns';
-import {
-  INVOICE_FILTERS,
-  aliasOf,
-  paymentText,
-  statusText,
-  useInvoiceDesk,
-} from './useInvoiceDesk';
+import { INVOICE_FILTERS, aliasOf, useInvoiceDesk } from './useInvoiceDesk';
 
 const text = invoicesText.admin.invoices;
 const confirmText = adminText.confirms.invoiceIssued;
 const copy = adminText.salesDesk.invoices;
+
+const STATUS_VARIANT: Record<InvoiceStatus, 'success' | 'warning' | 'neutral'> = {
+  pending: 'warning',
+  issued: 'success',
+  rejected: 'neutral',
+};
 
 const COLUMNS = middle<AdminInvoiceRequest>([
   {
@@ -34,7 +42,12 @@ const COLUMNS = middle<AdminInvoiceRequest>([
       <span className="flex min-w-0 flex-col">
         <span>{aliasOf(request)}</span>
         {request.accountEmail ? (
-          <span className="font-normal break-all text-fg-muted">{request.accountEmail}</span>
+          <span className="font-normal break-words text-fg-muted">{request.accountEmail}</span>
+        ) : null}
+        {request.email !== request.accountEmail ? (
+          <span className="font-normal break-words text-fg-muted">
+            {copy.sendTo(request.email)}
+          </span>
         ) : null}
       </span>
     ),
@@ -59,13 +72,37 @@ const COLUMNS = middle<AdminInvoiceRequest>([
     ),
   },
   {
-    id: 'email',
-    header: text.columns.email,
-    className: 'break-all',
-    cell: (request) => request.email,
+    id: 'payment',
+    header: text.columns.payment,
+    align: 'right',
+    className: 'pr-6 tabular-nums',
+    cell: (request) =>
+      request.amountMxn === null ? (
+        <span className="text-fg-muted">{text.noPayment}</span>
+      ) : (
+        <span className="flex flex-col">
+          <span className="font-semibold">{t.billing.price(request.amountMxn)}</span>
+          <span className="text-fg-muted">
+            {copy.on(longDate(request.paidAt ?? request.createdAt))}
+          </span>
+        </span>
+      ),
   },
-  { id: 'payment', header: text.columns.payment, cell: paymentText },
-  { id: 'status', header: text.columns.status, cell: statusText },
+  {
+    id: 'status',
+    header: text.columns.status,
+    cell: (request) => (
+      <span className="flex flex-col items-start gap-1">
+        <Badge variant={STATUS_VARIANT[request.status]}>{text.statuses[request.status]}</Badge>
+        {request.status === 'issued' && request.issuedAt ? (
+          <span className="text-fg-muted">{longDate(request.issuedAt)}</span>
+        ) : null}
+        {request.status === 'rejected' && request.adminNote ? (
+          <span className="break-words text-fg-muted">{request.adminNote}</span>
+        ) : null}
+      </span>
+    ),
+  },
 ]);
 
 export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
@@ -81,12 +118,12 @@ export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
       actions: true,
       className: 'align-middle',
       cell: (request) => (
-        <span className="flex flex-wrap gap-2">
+        <span className="flex items-center justify-end gap-1">
           {request.status !== 'issued' ? (
             <Button
               variant="tint"
               size="sm"
-              className="min-h-touch sm:min-h-9"
+              className="pointer-coarse:min-h-touch"
               disabled={busy}
               onClick={() => {
                 desk.askIssue(request);
@@ -96,17 +133,29 @@ export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
             </Button>
           ) : null}
           {request.status !== 'rejected' ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="min-h-touch sm:min-h-9"
-              disabled={busy}
-              onClick={() => {
-                desk.askReject(request);
-              }}
+            <Menu
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 pointer-coarse:size-touch"
+                  aria-label={copy.moreFor(aliasOf(request))}
+                  disabled={busy}
+                >
+                  <Ellipsis aria-hidden />
+                </Button>
+              }
             >
-              {text.reject}
-            </Button>
+              <MenuItem
+                danger
+                onSelect={() => {
+                  desk.askReject(request);
+                }}
+              >
+                <X aria-hidden />
+                {text.reject}
+              </MenuItem>
+            </Menu>
           ) : null}
         </span>
       ),
