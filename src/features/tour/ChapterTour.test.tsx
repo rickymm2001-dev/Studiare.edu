@@ -4,10 +4,13 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
 import { tourTexts } from '@/i18n/tour';
 import { ChapterTour } from './ChapterTour';
-import { readProgress, saveResume } from './chapters';
+import { CHAPTER_IDS, markChapterSeen, readProgress, saveResume } from './chapters';
 import { markTourPending, readTourState } from './steps';
+import { TourHost } from './TourHost';
+import { useTourRequest } from './tourRequest';
 
 const USER = 'ana';
 const text = tourTexts.chapters;
@@ -53,6 +56,13 @@ describe('lista de capítulos', () => {
     expect(readTourState().handled).toEqual([USER]);
   });
 
+  it('con todo visto no dice que sigas donde te quedaste ni ofrece empezar', () => {
+    for (const id of CHAPTER_IDS) markChapterSeen(USER, id);
+    renderTour();
+    expect(screen.getByRole('dialog', { name: text.title })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: text.start })).toBeNull();
+  });
+
   it('retoma donde se quedó', async () => {
     saveResume(USER, 'lesson', 2);
     renderTour();
@@ -61,6 +71,60 @@ describe('lista de capítulos', () => {
     expect(
       screen.getByRole('dialog', { name: new RegExp(text.steps.lesson.doubt.title) }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Conoce Studiare', () => {
+  const basics = (step: number) =>
+    screen.findByRole(
+      'dialog',
+      { name: new RegExp(`^${text.progress(text.names.basics.name, step, 6)} `) },
+      { timeout: 5000 },
+    );
+
+  it('saltar el capítulo pasa al siguiente sin cerrar el recorrido', async () => {
+    renderTour();
+    await userEvent.click(chapterButton(text.names.basics.name));
+    await basics(1);
+    expect(screen.queryByRole('button', { name: tourTexts.skip })).toBeNull();
+    await press(text.skipChapter);
+    expect(
+      screen.getByRole('dialog', { name: new RegExp(text.steps.lesson.note.title) }),
+    ).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('se retoma donde iba y al terminarlo queda visto', async () => {
+    saveResume(USER, 'basics', 5);
+    renderTour();
+    await press(text.resume(6));
+    await basics(6);
+    await press(tourTexts.finish);
+    expect(screen.getByRole('dialog', { name: text.names.basics.done })).toBeInTheDocument();
+    expect(readProgress(USER)).toEqual({ seen: ['basics'] });
+    expect(onDone).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('salir cierra el recorrido y lleva a Inicio', async () => {
+    renderTour();
+    await userEvent.click(chapterButton(text.names.basics.name));
+    await basics(1);
+    await press(text.leave);
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenLastCalledWith('/');
+  }, 20_000);
+});
+
+describe('el anfitrión', () => {
+  it.runIf(isPregradoBuild())('con el menú de pregrado abre los capítulos', () => {
+    const nav = document.createElement('nav');
+    nav.innerHTML = '<a data-tour="nav-catalog"></a>';
+    document.body.append(nav);
+    useTourRequest.setState({ trigger: 'settings' });
+    render(<TourHost userId={USER} pathname="/" navigate={navigate} />);
+    expect(screen.getByRole('dialog', { name: text.title })).toBeInTheDocument();
+    useTourRequest.getState().clear();
+    nav.remove();
   });
 });
 

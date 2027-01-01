@@ -33,10 +33,16 @@ export const CHAPTER_STEPS: Readonly<Record<PracticeChapterId, readonly ChapterS
     { key: 'folders', screen: 'outlines', anchor: byLabel(outlinesViewText.folders.label) },
   ],
   review: [
-    { key: 'today', screen: 'review', anchor: '[aria-labelledby="resumen-repaso"]' },
+    // El resumen lleva el título enlazado cuando hoy no toca nada y su propio nombre cuando hay tarjetas (ReviewHero)
+    {
+      key: 'today',
+      screen: 'review',
+      anchor: `[aria-labelledby="resumen-repaso"], ${byLabel(t.reviewSetup.countersLabel)}`,
+    },
     { key: 'answer', practice: 'answer' },
     { key: 'fix', practice: 'fix' },
-    { key: 'choose', screen: 'review', anchor: '[aria-labelledby="que-repasar"]' },
+    // Los modos y no la tarjeta entera, que es muy alta para verse junto al globo en pantallas angostas
+    { key: 'choose', screen: 'review', anchor: '[aria-labelledby="que-repasar"] fieldset' },
     { key: 'search', screen: 'review', anchor: byLabel(t.studyTabs.label) },
   ],
 };

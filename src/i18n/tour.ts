@@ -4,6 +4,7 @@
 // Perfil, como lo hacen consents.ts y studentSync.ts, y no se integran en t. Un paso por cada clave de
 // TOUR_STEPS (src/features/tour/steps.ts). Español de México con trato de tú, sin signos de exclamación y
 // sin dos puntos en la prosa. Ningún texto promete resultados médicos ni de puntaje
+import { AUDIENCE } from '@/config/audience';
 import type { PregradoTourStep, TourAudience, TourStep, TourStepKey } from '@/features/tour/steps';
 
 export const tourTexts = {
@@ -44,8 +45,8 @@ export const tourTexts = {
   /** El recorrido de pregrado, sobre su menú (Inicio, Tienda, Mis cursos, Estudio y el menú de cuenta) */
   pregradoSteps: {
     welcome: {
-      title: 'Te enseñamos Studiare en un minuto',
-      text: 'Son cinco paradas cortas. Puedes saltar la introducción cuando quieras y volver a verla en Configuración.',
+      title: 'Empecemos por el menú',
+      text: 'Son cinco paradas cortas para saber dónde está cada cosa. Puedes saltar este capítulo y seguir con el que quieras.',
     },
     home: {
       title: 'Inicio',
@@ -151,6 +152,9 @@ export const tourTexts = {
         fix: {
           title: 'Si algo no cuadra, se arregla',
           text: 'Durante el repaso puedes editar la tarjeta con la tecla E o suspenderla con la tecla S. Al suspenderla aparece Deshacer.',
+          // En el teléfono no hay teclado. Editar es un lápiz sin texto y Suspender va en el menú de la tarjeta
+          phoneText:
+            'Durante el repaso toca el lápiz para editar la tarjeta. Suspender está en los tres puntos y después aparece Deshacer.',
         },
         choose: {
           title: 'Repasa solo lo que necesitas',
@@ -201,7 +205,10 @@ export const tourTexts = {
   /** La línea de Perfil, junto a Tu sesión (4.6) */
   settings: {
     title: 'Recorrido por Studiare',
-    description: 'Vuelve a ver las paradas principales de la app, en un minuto.',
+    description:
+      AUDIENCE === 'pregrado'
+        ? 'Vuelve a ver los capítulos y practica sin guardar nada.'
+        : 'Vuelve a ver las paradas principales de la app, en un minuto.',
     button: 'Ver el recorrido',
   },
 } as const;

@@ -28,7 +28,7 @@ import {
   type TourTrigger,
 } from './tourMachine';
 import { markTourHandled } from './tourState';
-import { TourOverlay } from './TourOverlay';
+import { TourOverlay, type TourChapter } from './TourOverlay';
 
 /** Desde este ancho el globo deja de ser una hoja abajo. Es el sm de Tailwind (4.3) */
 const WIDE_QUERY = '(min-width: 40rem)';
@@ -61,6 +61,10 @@ export interface TourProps {
    * Inicio y se llama onDone
    */
   onEnd?: (outcome: 'completed' | 'skipped') => void;
+  /** Cuando el recorrido es un capítulo. El globo dice su nombre y deja pasar al siguiente */
+  chapter?: TourChapter;
+  /** false cuando quien lo monta ya midió tour_started, para no repetirlo al retomar */
+  measureStart?: boolean;
 }
 
 /** Lo que muestra el globo ahora. Es el último paso que ya encontró su ancla */
@@ -104,6 +108,8 @@ export function Tour({
   initialStep = 0,
   onStep,
   onEnd,
+  chapter,
+  measureStart = true,
 }: TourProps) {
   const steps = tourStepsFor(audience);
   const reduce = tourReducerFor(steps);
@@ -129,7 +135,8 @@ export function Tour({
   useEffect(() => {
     if (startMeasured.current) return;
     startMeasured.current = true;
-    emit(measurementsOf(IDLE, latest.current, steps));
+    const first = measurementsOf(IDLE, latest.current, steps);
+    emit(measureStart ? first : first.filter(({ event }) => event !== 'tour_started'));
     // steps no cambia en la vida del recorrido
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar
   }, []);
@@ -204,6 +211,7 @@ export function Tour({
       target={shown.element}
       layout={layout}
       audience={audience}
+      chapter={chapter}
       phone={!wide}
       onNext={() => {
         act(NEXT);

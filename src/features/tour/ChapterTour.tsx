@@ -1,9 +1,10 @@
 // El recorrido de pregrado por capítulos. La lista de capítulos, cada capítulo paso a paso y su cierre. El primer
 // capítulo son los pasos de siempre (Tour.tsx). El alumno queda como visto solo al salir, porque mientras tenga la marca
 // del registro TourLauncher conserva montado el recorrido, y si recarga a la mitad lo encuentra donde se quedó
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { screenPath } from '@/app/screens';
+import { track } from '@/data/analytics/catalog';
 import { tourTexts } from '@/i18n/tour';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { Button } from '@/ui/components/button';
@@ -51,11 +52,37 @@ type View =
 const stepCount = (chapter: ChapterId): number =>
   chapter === 'basics' ? PREGRADO_TOUR_STEPS.length : CHAPTER_STEPS[chapter].length;
 
-const stepTexts = (chapter: PracticeChapterId, key: string) =>
-  (text.steps[chapter] as Record<string, { title: string; text: string }>)[key] ?? {
-    title: '',
-    text: '',
-  };
+interface StepWords {
+  title: string;
+  text: string;
+  /** Cuando en el teléfono se hace de otra forma */
+  phoneText?: string;
+}
+
+const stepTexts = (chapter: PracticeChapterId, key: string): StepWords =>
+  (text.steps[chapter] as Record<string, StepWords>)[key] ?? { title: '', text: '' };
+
+/** El paso que se ve, con lo que señala */
+interface Frame {
+  chapter: PracticeChapterId;
+  index: number;
+  element: HTMLElement | null;
+}
+
+/**
+ * Deja a la vista lo que señala el paso. En angosto el globo va abajo, así que lo sube hasta quedar bajo la barra de
+ * arriba. En computadora basta con lo mínimo
+ */
+function bringIntoView(element: HTMLElement, compact: boolean): void {
+  if (!compact) {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return;
+  }
+  const margin = element.style.scrollMarginTop;
+  element.style.scrollMarginTop = '5rem';
+  element.scrollIntoView({ block: 'start', inline: 'nearest' });
+  element.style.scrollMarginTop = margin;
+}
 
 /** El foco al título de la pantalla donde quedó el alumno */
 const focusScreenTitle = () => {
@@ -80,6 +107,14 @@ export function ChapterTour({
   const [view, setView] = useState<View>({ kind: 'list' });
   const phone = !useMediaQuery('(min-width: 40rem)');
   const rail = useMediaQuery(DESKTOP_QUERY);
+
+  // Abrir la lista es empezar. La marca evita medirlo dos veces en desarrollo
+  const startMeasured = useRef(false);
+  useEffect(() => {
+    if (startMeasured.current) return;
+    startMeasured.current = true;
+    track('tour_started', { trigger });
+  }, [trigger]);
 
   const leave = useCallback(
     (home = false) => {
@@ -160,7 +195,7 @@ export function ChapterTour({
       const gaveUp =
         now - startedAt >= ANCHOR_WAIT_MS || (readyAt !== null && now - readyAt >= ANCHOR_GRACE_MS);
       if (element || gaveUp) {
-        element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (element) bringIntoView(element, !rail);
         setFound({ key: stepKey, element });
         return;
       }
@@ -171,6 +206,18 @@ export function ChapterTour({
       window.clearTimeout(timer);
     };
   }, [stepKey, screen, anchor, rail]);
+
+  // Mientras busca lo que señala el paso nuevo se queda el anterior, como en el recorrido sobre el menú
+  const element = screen && found?.key === stepKey ? found.element : null;
+  const ready = step !== undefined && (!screen || found?.key === stepKey);
+  const [kept, setKept] = useState<Frame | null>(null);
+  if (ready && chapter) {
+    if (kept?.chapter !== chapter || kept.index !== index || kept.element !== element) {
+      setKept({ chapter, index, element });
+    }
+  } else if (!chapter && kept) {
+    setKept(null);
+  }
 
   // ------------------------------------------------------------- Lo que se pinta
 
@@ -183,6 +230,13 @@ export function ChapterTour({
         pathname={pathname}
         navigate={navigate}
         audience="pregrado"
+        chapter={{
+          name: text.names.basics.name,
+          onSkipChapter: () => {
+            open('lesson');
+          },
+        }}
+        measureStart={false}
         initialStep={view.step}
         onStep={onBasicsStep}
         onEnd={onBasicsEnd}
@@ -190,64 +244,45 @@ export function ChapterTour({
     );
   }
 
-  const closeButton = (
-    <Button
-      variant="ghost"
-      onClick={() => {
-        leave();
-      }}
-    >
-      {text.leave}
-    </Button>
-  );
+  const dialog = { phone, compact: !rail };
 
   if (running && chapter && step) {
-    const total = stepCount(chapter);
-    const words = stepTexts(chapter, step.key);
-    const Practice = step.practice ? PRACTICES[step.practice] : null;
+    const frame: Frame = ready
+      ? { chapter, index, element }
+      : (kept ?? { chapter, index, element });
+    const shownStep = CHAPTER_STEPS[frame.chapter][frame.index] ?? step;
+    const key = `${frame.chapter}:${String(frame.index)}`;
+    const total = stepCount(frame.chapter);
+    const words = stepTexts(frame.chapter, shownStep.key);
+    const Practice = shownStep.practice ? PRACTICES[shownStep.practice] : null;
+    // Mientras llega el paso nuevo los botones del anterior no hacen nada, para no brincarse uno
     const go = (direction: 1 | -1) => {
+      if (!ready) return;
       const next = index + direction;
-      if (next >= total) finish(chapter);
+      if (next >= stepCount(chapter)) finish(chapter);
       else if (next >= 0) setView({ kind: 'chapter', chapter, step: next });
     };
     const following = CHAPTER_IDS[CHAPTER_IDS.indexOf(chapter) + 1];
     return (
       <ChapterDialog
-        key={stepKey}
-        viewKey={stepKey}
-        eyebrow={text.progress(text.names[chapter].name, index + 1, total)}
+        {...dialog}
+        viewKey={key}
+        eyebrow={text.progress(text.names[frame.chapter].name, frame.index + 1, total)}
         title={words.title}
-        description={words.text}
-        target={found?.key === stepKey ? found.element : null}
-        phone={phone}
+        description={(phone ? words.phoneText : undefined) ?? words.text}
+        target={frame.element}
+        waiting={!ready && !kept}
+        step={{ number: frame.index + 1, total }}
         onLeave={() => {
           leave();
         }}
         onArrow={go}
       >
-        {Practice ? <Practice /> : null}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {index > 0 ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                go(-1);
-              }}
-            >
-              {tourTexts.back}
-            </Button>
-          ) : null}
-          <Button
-            onClick={() => {
-              go(1);
-            }}
-          >
-            {index === total - 1 ? tourTexts.finish : tourTexts.next}
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line pt-1">
+        {Practice ? <Practice key={key} /> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="ghost"
+            className="px-2 text-sm"
             onClick={() => {
               if (following) open(following);
               else leave();
@@ -255,16 +290,27 @@ export function ChapterTour({
           >
             {text.skipChapter}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={text.leave}
-            onClick={() => {
-              leave();
-            }}
-          >
-            <X aria-hidden />
-          </Button>
+          <div className="ml-auto flex gap-2">
+            {frame.index > 0 ? (
+              <Button
+                variant="secondary"
+                className="px-4"
+                onClick={() => {
+                  go(-1);
+                }}
+              >
+                {tourTexts.back}
+              </Button>
+            ) : null}
+            <Button
+              className="px-4"
+              onClick={() => {
+                go(1);
+              }}
+            >
+              {frame.index === total - 1 ? tourTexts.finish : tourTexts.next}
+            </Button>
+          </div>
         </div>
       </ChapterDialog>
     );
@@ -277,11 +323,10 @@ export function ChapterTour({
     const next = nextChapter(progress.seen, view.chapter);
     return (
       <ChapterDialog
-        key={`end:${view.chapter}`}
+        {...dialog}
         viewKey={`end:${view.chapter}`}
         title={names.done}
         target={null}
-        phone={phone}
         onLeave={() => {
           leave();
         }}
@@ -295,7 +340,9 @@ export function ChapterTour({
             </li>
           ))}
         </ul>
+        {/* Dos renglones si el nombre del capítulo no cabe, como en el teléfono */}
         <Button
+          className="h-auto min-h-touch py-2 text-center whitespace-normal"
           onClick={() => {
             if (next) open(next);
             else leave(true);
@@ -304,7 +351,16 @@ export function ChapterTour({
           {next ? text.nextChapter(text.names[next].name) : tourTexts.finish}
         </Button>
         <div className="flex flex-wrap justify-between gap-2">
-          {next ? closeButton : null}
+          {next ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                leave();
+              }}
+            >
+              {text.leave}
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             onClick={() => {
@@ -322,17 +378,21 @@ export function ChapterTour({
     progress.at && progress.at.step < stepCount(progress.at.chapter) ? progress.at : null;
   const first = resume?.chapter ?? nextChapter(progress.seen) ?? CHAPTER_IDS[0];
   const started = resume !== null || progress.seen.length > 0;
+  const halfway = resume !== null && resume.step > 0;
+  const allSeen = CHAPTER_IDS.every((id) => progress.seen.includes(id));
+  // Salir sin haber empezado nada es saltar el recorrido
+  const leaveList = () => {
+    if (!started) track('tour_skipped', { step: 'welcome' });
+    leave();
+  };
   return (
     <ChapterDialog
-      key="list"
+      {...dialog}
       viewKey="list"
-      title={started ? text.resumeTitle : text.title}
+      title={halfway ? text.resumeTitle : text.title}
       description={text.intro}
       target={null}
-      phone={phone}
-      onLeave={() => {
-        leave();
-      }}
+      onLeave={leaveList}
     >
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
         {CHAPTER_IDS.map((id, position) => {
@@ -352,35 +412,36 @@ export function ChapterTour({
                 >
                   {seen ? <Check className="size-4" /> : position + 1}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-semibold">{text.names[id].name}</span>{' '}
-                  <span className="text-sm text-fg-muted">{text.names[id].hint}</span>
-                </span>{' '}
-                <span className="shrink-0 text-sm text-fg-muted">
-                  {resume?.chapter === id
-                    ? text.at(resume.step + 1)
-                    : seen
-                      ? text.seen
-                      : text.stepsCount(stepCount(id))}
+                {/* En el teléfono el estado va debajo, para que el nombre tenga todo el ancho */}
+                <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-semibold">{text.names[id].name}</span>{' '}
+                    <span className="text-sm text-fg-muted">{text.names[id].hint}</span>
+                  </span>{' '}
+                  <span className="shrink-0 text-sm text-fg-muted">
+                    {resume?.chapter === id
+                      ? text.at(resume.step + 1)
+                      : seen
+                        ? text.seen
+                        : text.stepsCount(stepCount(id))}
+                  </span>
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <Button
-        onClick={() => {
-          open(first);
-        }}
-      >
-        {resume && resume.step > 0 ? text.resume(resume.step + 1) : text.start}
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => {
-          leave();
-        }}
-      >
+      {/* Con todo visto y nada a medias no hay por dónde empezar. Cada capítulo se abre desde la lista */}
+      {allSeen && resume === null ? null : (
+        <Button
+          onClick={() => {
+            open(first);
+          }}
+        >
+          {halfway ? text.resume(resume.step + 1) : text.start}
+        </Button>
+      )}
+      <Button variant="ghost" onClick={leaveList}>
         {started ? text.close : text.skipAll}
       </Button>
     </ChapterDialog>

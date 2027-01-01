@@ -17,6 +17,7 @@ import { stepTextOf, tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Backdrop } from './Backdrop';
+import { LeaveButton, StepBar } from './ChapterChrome';
 import { placeBalloon, type Rect } from './placement';
 import { tourStepsFor, type TourAudience } from './steps';
 import { useBoxSize, useTargetBox } from './targetBox';
@@ -24,6 +25,12 @@ import { progressOf, type NavLayout } from './tourMachine';
 
 /** Aire entre el elemento señalado y su borde de resalte */
 const HIGHLIGHT_PADDING = 4;
+
+/** El globo cuando los pasos son un capítulo del recorrido por capítulos */
+export interface TourChapter {
+  name: string;
+  onSkipChapter: () => void;
+}
 
 export interface TourOverlayProps {
   /** El paso, de 0 a 7 */
@@ -34,6 +41,8 @@ export interface TourOverlayProps {
   audience?: TourAudience;
   /** El menú que se ve. En el riel el globo va a la derecha del elemento y en la barra, encima */
   layout: NavLayout;
+  /** Solo en el recorrido por capítulos. Sin él el globo es el de siempre */
+  chapter?: TourChapter;
   /** Menos de 640 px. El globo es una hoja abajo a todo lo ancho */
   phone: boolean;
   onNext: () => void;
@@ -49,6 +58,7 @@ export function TourOverlay({
   target,
   layout,
   audience = 'enarm',
+  chapter,
   phone,
   onNext,
   onBack,
@@ -151,23 +161,43 @@ export function TourOverlay({
               'top-1/2 left-1/2 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg',
           )}
         >
-          <Dialog.Title ref={titleRef} tabIndex={-1} className="flex flex-col gap-0.5 outline-none">
-            <span className="eyebrow">{tourTexts.counter(number, total)}</span>
-            {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
-            <span className="text-lg font-bold">{text.title}</span>
-          </Dialog.Title>
+          <div className="flex items-start gap-2">
+            <Dialog.Title
+              ref={titleRef}
+              tabIndex={-1}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 outline-none"
+            >
+              <span className="eyebrow">
+                {chapter
+                  ? tourTexts.chapters.progress(chapter.name, number, total)
+                  : tourTexts.counter(number, total)}
+              </span>
+              {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
+              <span className="text-lg font-bold">{text.title}</span>
+            </Dialog.Title>
+            {chapter ? <LeaveButton onLeave={onSkip} /> : null}
+          </div>
+          {chapter ? <StepBar number={number} total={total} /> : null}
           <Dialog.Description className="text-base text-fg">{text.text}</Dialog.Description>
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <Button variant="ghost" onClick={onSkip}>
-              {tourTexts.skip}
-            </Button>
+            {chapter ? (
+              <Button variant="ghost" className="px-2 text-sm" onClick={chapter.onSkipChapter}>
+                {tourTexts.chapters.skipChapter}
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={onSkip}>
+                {tourTexts.skip}
+              </Button>
+            )}
             <div className="ml-auto flex flex-wrap gap-2">
               {canGoBack ? (
-                <Button variant="secondary" onClick={onBack}>
+                <Button variant="secondary" className={cn(chapter && 'px-4')} onClick={onBack}>
                   {tourTexts.back}
                 </Button>
               ) : null}
-              <Button onClick={onNext}>{isLast ? tourTexts.finish : tourTexts.next}</Button>
+              <Button className={cn(chapter && 'px-4')} onClick={onNext}>
+                {isLast ? tourTexts.finish : tourTexts.next}
+              </Button>
             </div>
           </div>
         </Dialog.Content>
