@@ -1,0 +1,491 @@
+/* Hoja compartida de la portada de pregrado. Fichas, contenedor, encabezados, botones, tarjetas, capturas, cielo y la
+   aparición al bajar. Lo propio de cada sección va en portada-inicio.css, portada-funciones.css y portada-cierre.css.
+   Todo cuelga de .po, que es la raíz de la portada, y empieza con po-. Los recuadros van en un color sólido. El único
+   lugar con degradado es el haz del inicio, en portada-inicio.css, y lo vigila src/ui/design.test.ts.
+   Estas reglas van fuera de las capas de Tailwind, así que ganan. En una pieza con clase po- no pongas además una
+   utilidad que toque lo mismo */
+
+/* Fichas. Las que existen en src/ui/tokens.css se toman de ahí. Las propias llevan su par oscuro abajo ------------ */
+.po {
+  --po-page: #ffffff;
+  --po-band: var(--enarm-canvas);
+  --po-card: var(--enarm-surface);
+  --po-raised: var(--enarm-muted);
+  --po-ink: var(--enarm-fg);
+  --po-ink-2: var(--enarm-fg-muted);
+  --po-line: var(--enarm-line);
+  --po-line-control: var(--enarm-line-strong);
+  --po-accent: var(--enarm-primary-ink);
+
+  /* Los dos colores de Studiare, marino y cielo, iguales en los dos modos */
+  --po-navy: #01337a;
+  --po-sky: #0f96e3;
+
+  /* El botón principal. El blanco encima pasa 4.5 a 1 en reposo y con el puntero */
+  --po-action: #0a68a6;
+  --po-action-hover: #01337a;
+  --po-action-fg: #ffffff;
+
+  /* Pasteles sólidos. El primero es el celeste y el segundo el marino claro. Ahí se posan las capturas y lo elegido */
+  --po-soft: #e6f3fc;
+  --po-soft-2: #e5ecf7;
+  --po-soft-line: #b5dbf5;
+
+  --po-star: transparent;
+  --po-star-2: transparent;
+
+  --po-shadow-card: 0 1px 2px rgb(2 39 94 / 0.05), 0 12px 32px -20px rgb(2 39 94 / 0.2);
+  --po-shadow-window: 0 1px 2px rgb(1 51 122 / 0.06), 0 28px 64px -30px rgb(1 51 122 / 0.34);
+
+  --po-radius-sm: 12px;
+  --po-radius: 20px;
+  --po-radius-lg: 24px;
+  --po-pill: 999px;
+
+  --po-width: 1216px;
+  --po-gutter: clamp(20px, 4vw, 32px);
+  --po-space: clamp(72px, 9vw, 128px);
+  --po-space-tight: clamp(48px, 6vw, 80px);
+  --po-head-gap: clamp(32px, 4vw, 56px);
+
+  --po-fs-display: clamp(2.75rem, 1rem + 6.4vw, 6rem);
+  --po-fs-title: clamp(1.875rem, 1.2rem + 2.6vw, 3.25rem);
+  --po-fs-title-sm: clamp(1.625rem, 1.25rem + 1.5vw, 2.25rem);
+  --po-fs-h3: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
+  --po-fs-lead: clamp(1.0625rem, 0.95rem + 0.5vw, 1.25rem);
+  --po-fs-body: 1rem;
+  --po-fs-small: 0.875rem;
+  --po-fs-note: 0.8125rem;
+
+  --po-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --po-ease-bar: cubic-bezier(0.4, 0, 0.2, 1);
+
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  overflow-x: clip;
+  background: var(--po-page);
+  color: var(--po-ink);
+  font-size: var(--po-fs-body);
+  line-height: 1.55;
+}
+
+:root.dark .po {
+  --po-page: #000000;
+  --po-band: #080b10;
+  --po-card: #0d1219;
+  --po-raised: #171f2a;
+  --po-ink: #f7f9fb;
+  --po-ink-2: #cbd4de;
+  --po-line: #222b37;
+  --po-line-control: #66758a;
+  --po-accent: #7cc2ee;
+
+  --po-action-hover: #0c75ba;
+
+  --po-soft: #0f2233;
+  --po-soft-2: #131d31;
+  --po-soft-line: #234a68;
+
+  --po-star: #ffffff;
+  --po-star-2: #a8d8fb;
+
+  --po-shadow-card: none;
+  --po-shadow-window: 0 0 0 1px rgb(15 150 227 / 0.08), 0 30px 90px -44px rgb(15 150 227 / 0.5);
+}
+
+.po ::selection {
+  background: var(--po-soft-line);
+  color: var(--po-ink);
+}
+
+/* Contenedor y secciones ------------------------------------------------------------------------------------------ */
+.po-container {
+  width: min(var(--po-width), 100% - 2 * var(--po-gutter));
+  margin-inline: auto;
+}
+
+.po-section {
+  position: relative;
+  padding-block: var(--po-space);
+}
+
+.po-section--tight {
+  padding-block: var(--po-space-tight);
+}
+
+/* Pegada a la anterior, cuando las dos cuentan lo mismo en dos tiempos */
+.po-section--joined {
+  padding-top: 0;
+}
+
+/* Una franja un punto más gris, para dar ritmo. En oscuro tapa las estrellas a propósito, para descansar la vista */
+.po-section--band {
+  background: var(--po-band);
+}
+
+/* Encabezados ----------------------------------------------------------------------------------------------------- */
+.po-head {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-bottom: var(--po-head-gap);
+  text-align: center;
+}
+
+.po-head--start {
+  justify-items: start;
+  text-align: left;
+}
+
+.po-title {
+  max-width: 20ch;
+  margin: 0;
+  color: var(--po-ink);
+  font-size: var(--po-fs-title);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+
+.po-title--sm {
+  max-width: 28ch;
+  font-size: var(--po-fs-title-sm);
+  letter-spacing: -0.026em;
+}
+
+.po-lead {
+  max-width: 54ch;
+  margin: 0;
+  color: var(--po-ink-2);
+  font-size: var(--po-fs-lead);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.po-h3 {
+  margin: 0;
+  color: var(--po-ink);
+  font-size: var(--po-fs-h3);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.016em;
+}
+
+.po-text {
+  margin: 0;
+  color: var(--po-ink-2);
+  text-wrap: pretty;
+}
+
+/* El pie discreto de una captura o de una ilustración. Una vez por sección */
+.po-note {
+  margin: 16px 0 0;
+  color: var(--po-ink-2);
+  font-size: var(--po-fs-note);
+}
+
+/* Botones y enlaces ------------------------------------------------------------------------------------------------ */
+.po-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--po-pill);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms var(--po-ease);
+}
+
+.po-btn:active {
+  transform: scale(0.98);
+}
+
+.po-btn > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.po-btn--main {
+  background: var(--po-action);
+  color: var(--po-action-fg);
+}
+
+.po-btn--main:hover {
+  background: var(--po-action-hover);
+}
+
+.po-btn--ghost {
+  border-color: var(--po-line-control);
+  background: var(--po-card);
+  color: var(--po-ink);
+}
+
+.po-btn--ghost:hover {
+  border-color: var(--po-ink-2);
+  background: var(--po-raised);
+}
+
+.po-btn--sm {
+  min-height: 44px;
+  padding-inline: 18px;
+  font-size: 0.9375rem;
+}
+
+/* Los botones de un solo icono, como flechas y pausa. Siempre con aria-label */
+.po-iconbtn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--po-line-control);
+  border-radius: 50%;
+  background: var(--po-card);
+  color: var(--po-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.po-iconbtn:hover {
+  border-color: var(--po-ink-2);
+  background: var(--po-raised);
+}
+
+.po-iconbtn > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.po-link {
+  color: var(--po-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.po-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+button.po-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.po-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.po-head--start .po-actions {
+  justify-content: flex-start;
+}
+
+/* Tarjetas, escenarios y capturas ---------------------------------------------------------------------------------- */
+.po-card {
+  border: 1px solid var(--po-line);
+  border-radius: var(--po-radius);
+  background: var(--po-card);
+}
+
+/* El recuadro donde se posa una captura. Pastel sólido, sin degradado */
+.po-stage {
+  overflow: hidden;
+  border-radius: var(--po-radius-lg);
+  background: var(--po-soft);
+}
+
+.po-stage--2 {
+  background: var(--po-soft-2);
+}
+
+/* La ventana de una captura completa */
+.po-window {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--po-line);
+  border-radius: var(--po-radius);
+  background: var(--po-card);
+  box-shadow: var(--po-shadow-window);
+}
+
+.po-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Una pantalla clara en la página oscura encandila. Se baja un punto si no hay captura oscura */
+:root.dark .po-shot:not([data-shot='clase-pc'], [data-shot='inicio-pc']) {
+  filter: brightness(0.92);
+}
+
+.po-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--po-pill);
+  background: var(--po-soft);
+  color: var(--po-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Aparición al bajar. La marca useReveal desde PregradoLanding. Lo que falta por aparecer solo está corrido y nunca
+   transparente, así siempre se lee. Úsala en la imagen de una sección, no en cada bloque, y no en lo que se pinta
+   después de cargar datos, que ya nadie observa */
+.po [data-reveal] {
+  translate: 0 28px;
+  transition: translate 800ms var(--po-ease);
+}
+
+.po [data-reveal].is-in {
+  translate: none;
+}
+
+/* Cielo, solo en oscuro --------------------------------------------------------------------------------------------- */
+.po-sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.po-sky__layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  border-radius: 50%;
+  opacity: 0.62;
+  animation: po-twinkle 9s ease-in-out infinite alternate;
+}
+
+.po-sky__layer + .po-sky__layer {
+  opacity: 0.4;
+  animation-duration: 13s;
+  animation-delay: -6s;
+}
+
+@keyframes po-twinkle {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+
+/* Planes. Hoy apagados con la bandera coursePlans ------------------------------------------------------------------- */
+.po-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-plans > li {
+  display: grid;
+}
+
+.po-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+}
+
+.po-plan__price {
+  margin: 0;
+  color: var(--po-ink);
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-plan__alt,
+.po-plan__pending {
+  margin: 0;
+  color: var(--po-ink-2);
+}
+
+.po-plan__items {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-plan__items > li {
+  display: flex;
+  gap: 10px;
+}
+
+.po-plan__items svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: var(--po-accent);
+}
+
+.po-plan > .po-btn {
+  margin-top: auto;
+}
+
+/* Movimiento reducido. El del sistema y el interruptor de Apariencia ------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .po [data-reveal] {
+    translate: none;
+    transition: none;
+  }
+
+  .po-sky__layer {
+    animation: none;
+  }
+}
+
+html[data-motion='off'] .po [data-reveal] {
+  translate: none;
+  transition: none;
+}
+
+html[data-motion='off'] .po-sky__layer {
+  animation: none;
+}

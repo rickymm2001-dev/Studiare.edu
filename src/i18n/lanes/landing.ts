@@ -2,200 +2,284 @@
 // que los bloques de este carril agreguen sus textos aquí y no toquen es-MX.ts. Español de México con trato de tú,
 // sin prometer calificaciones ni resultados. Ningún precio va escrito aquí. Viven en product_prices y la tienda los muestra
 export const landingLaneText = {
-  /** Portada de venta de la construcción de pregrado, replanteo del 10 de diciembre de 2026 (docs/REPLANTEO_ESTRUCTURA.md).
-   *  Vende el estudio completo y sus tres herramientas. Los precios salen siempre de la base. Solo promete lo que ya
-   *  existe, y lo que no (simulador con IA) va marcado como próximamente */
+  /**
+   * Portada de venta de pregrado, la de la maqueta que Ricardo aprobó (1 de enero de 2027). Un bloque por sección, en el
+   * orden en que se leen. Solo promete lo que ya existe. Los precios, las materias, las clases que trae cada una y los
+   * meses de acceso salen del catálogo, nunca de aquí. Las cifras del equipo viven en
+   * src/features/landing/portada/figures.ts
+   */
   pregrado: {
     documentTitle: 'Ciencias básicas de medicina, con clases, cuestionarios y repaso',
-    title: 'Estudia ciencias básicas con repetición espaciada, apuntes y simuladores.',
-    /** El titular mientras el simulador de parcial está apagado (bandera partialExam). No promete lo que no se ve */
-    titleWithoutExam: 'Estudia ciencias básicas con repetición espaciada, apuntes y cuestionarios.',
-    subtitle:
-      'Aprende mejor en menos tiempo.\nDomina las ciencias básicas con un método diseñado para que comprendas a fondo y el conocimiento se quede contigo.',
-    catalogCta: 'Ver cursos y precios',
+    /** Los dos botones que se repiten en la página, siempre con el mismo nombre */
     cta: 'Crear cuenta gratis',
-    // Cuánto dura el acceso lo dice la tarjeta de cada curso (catalog.cardAccess), con el dato de la base
-    facts: [
-      'Pago único por curso',
-      'En tu teléfono y en tu computadora',
-      'Tu acceso se activa solo',
-    ],
-    factsLabel: 'Lo básico de tu compra',
+    catalogCta: 'Ver cursos y precios',
+    /** El pie de las capturas. Son pantallas reales y lo que se ve dentro es de ejemplo. Va una vez por sección */
+    shotsNote: 'Capturas reales de Studiare, con datos de ejemplo.',
     nav: {
       label: 'Secciones de la portada',
-      catalog: 'Tienda',
-      method: 'Nuestro método',
+      home: 'Studiare, ir al inicio de la página',
+      tour: 'Cómo se ve',
+      subjects: 'Materias',
+      tools: 'Funciones',
       plans: 'Planes',
       faq: 'Preguntas',
       blog: 'Blog',
-      about: '¿Quiénes somos?',
+      invite: 'Invita y gana',
       login: 'Entrar',
-      signUp: 'Crear cuenta',
+      openMenu: 'Abrir el menú',
+      closeMenu: 'Cerrar el menú',
+      menuLabel: 'Menú de la portada',
     },
-    /** La composición del héroe, hecha en HTML. Todo es ilustrativo y va marcado. Se sustituye por capturas reales */
-    classArt: {
-      label: 'Cómo se ve una clase, con su video, una nota y una tarjeta de repaso',
-      note: 'Ilustración con datos de ejemplo.',
-      lessonTitle: 'Glucólisis, paso a paso',
-      lessonTime: '12:40',
-      lessonLength: '24:10',
-      card: {
-        question: '¿En qué parte de la célula ocurre la glucólisis?',
-        /** Los cuatro botones del repaso. El tono decide el color de cada uno */
-        actions: [
-          ['Otra vez', 'plain'],
-          ['Difícil', 'ink'],
-          ['Bien', 'sky'],
-          ['Fácil', 'sky'],
-        ],
-      },
-      noteBox: {
-        label: 'Tu nota',
-        minute: 'Minuto 12:40',
-        text: 'Al inicio se gastan 2 ATP y al final se obtienen 4.',
-        action: 'Hacer tarjeta',
+    hero: {
+      /** Dos renglones. Juntos son el titular, que también va en la imagen para compartir */
+      titleLines: ['Lo que estudias hoy,', 'que se te quede.'],
+      lead: 'Ciencias básicas de medicina con clases en video, apuntes, cuestionarios y repaso espaciado, en un solo lugar.',
+      note: 'El visor de clase de Studiare, en captura real con datos de ejemplo.',
+    },
+    tour: {
+      title: 'Recorre Studiare por dentro',
+      intro: 'Tres pantallas reales, una tras otra. Ponle play o toca la que te interese.',
+      tabsLabel: 'Pantallas del recorrido',
+      play: 'Reproducir el recorrido',
+      pause: 'Pausar el recorrido',
+      screens: {
+        review: {
+          label: 'Repaso',
+          text: 'Las tarjetas que te tocan hoy y cuatro botones para decir qué tan bien las recordaste.',
+        },
+        decks: {
+          label: 'Mazos',
+          text: 'Los mazos que importas y los que creas a mano, en el mismo lugar.',
+        },
+        notes: {
+          label: 'Apuntes',
+          text: 'Escribes en esquema y vuelves tarjeta cualquier línea con una marca.',
+        },
       },
     },
-    subjectsLabel: 'Materias',
-    /**
-     * Respaldo de la franja de materias, solo para cuando el catálogo no carga. Con el catálogo a la mano la franja
-     * sale de las materias publicadas y de los cursos próximos del servidor (SubjectsBand). Aquí van solo las dos
-     * materias que la portada destaca y la que viene. El segundo valor marca la que todavía no abre
-     */
-    subjectsFallback: [
-      ['Biología celular y molecular', false],
-      ['Bioquímica', false],
-      ['Investigación', true],
-    ],
-    subjectSoon: '(próximamente)',
-    catalog: {
-      title: 'Estudia a tu ritmo, según tus necesidades.',
+    subjects: {
+      title: 'Elige tu materia',
       intro:
-        'Cada curso incluye clases en video, y varios traen cuestionarios para comprobar lo que aprendiste',
-      // Igual que el catálogo de antes. Con OXXO o SPEI el acceso no es inmediato
-      perks: '🔒 Pago seguro · ⚡ Acceso en cuanto se confirma tu pago',
-      /** Renglón de la tarjeta. Las clases se cuentan del catálogo y los meses salen de la oferta de la base */
-      cardLessons: (lessons: number) =>
-        lessons === 1 ? '1 clase en video' : `${String(lessons)} clases en video`,
-      cardQuiz: 'Cuestionario',
-      cardAccess: (months: number) =>
-        months === 1 ? 'Acceso 1 mes' : `Acceso ${String(months)} meses`,
-      perLesson: 'Por clase',
-      perLessonFrom: 'Por clase, desde',
-      perBlockFrom: 'Por unidad, desde',
-      fullCourse: 'Curso completo',
-      notForSale: 'Sin venta por ahora',
-      /** Tarjeta de un curso próximo. El porcentaje llega del servidor, nunca de aquí */
-      soon: 'Próximamente…',
-      soonSubject: 'Investigación',
-      earlyLead: 'Regístrate anticipadamente',
-      earlyJoin: 'y obtén',
-      earlyDiscount: (pct: number) => `${pct.toLocaleString('es-MX')}% de descuento`,
-      more: '+ Ver más cursos',
-      /** Los textos de CatalogSlot, que se conserva sin usarse en la portada */
-      subjectsLabel: 'Materias disponibles',
-      regionLabel: 'Cursos destacados',
-      loading: 'Cargando los cursos',
-      errorTitle: 'No pudimos cargar los cursos',
-      errorBody: 'Revisa tu conexión e intenta de nuevo. También puedes verlos en el catálogo.',
+        'Cada materia es un curso. Toca una y ve su temario, cuántas clases trae y cuánto cuesta.',
+      listLabel: 'Materias de Studiare',
+      /** Lo que trae cada materia, contado del catálogo */
+      count: (lessons: number, units: number) =>
+        `${lessons.toLocaleString('es-MX')} ${lessons === 1 ? 'clase' : 'clases'} en ${units.toLocaleString('es-MX')} ${
+          units === 1 ? 'unidad' : 'unidades'
+        }`,
+      soon: 'Próximamente',
+      soonHint: 'Ya puedes registrarte.',
+      loading: 'Cargando las materias',
+      emptyTitle: 'Los cursos se abren pronto',
+      emptyText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
+      errorTitle: 'No pudimos cargar las materias',
+      errorText: 'Revisa tu conexión e intenta de nuevo. También puedes verlas en la tienda.',
       retry: 'Volver a cargar',
-      /** Nombre de la lista de bloques de una materia, para quien navega con lector de pantalla */
-      blocksLabel: (subject: string) => `Unidades de ${subject}`,
-      blockLessons: (lessons: number) => (lessons === 1 ? '1 clase' : `${lessons} clases`),
-      seeSubjectFor: (subject: string) => `Ver el curso, ${subject}`,
-      /** Lo que dice el renglón de conteos mientras la lista de bloques está cerrada */
-      seeBlocks: 'Ver unidades',
-      seeBlocksAndPrices: 'Ver unidades y precios',
-      /** Un bloque sin precio propio dentro de una materia que sí se vende */
-      blockWithSubject: 'Con el curso completo',
-      /** Aviso único cuando la vitrina todavía no trae ningún precio */
-      notOnSaleYet:
-        'Todavía no abrimos la venta de estos cursos. Mientras tanto puedes ver qué trae cada uno, unidad por unidad.',
-      placeholderBadge: 'Próximamente',
-      placeholderTitle: 'Los cursos se abren pronto',
-      placeholderText: 'Crea tu cuenta hoy y entra a ver las clases en cuanto abramos la tienda.',
-      all: 'Ver todos los cursos',
     },
-    /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
-    instructors: {
-      title: '¿Quiénes somos?',
-      intro: 'Cada curso lo prepara y lo explica su instructor, de principio a fin.',
-    },
-    /** Dos renglones, partidos como en el diseño */
-    toolsTitle: ['Todo para dominar el tema,', 'sin cambiar de pestaña'],
-    /** Dos renglones. El segundo cierra con la frase resaltada y el punto */
-    toolsIntro: [
-      'Olvídate de saltar entre cuadernos, documentos y aplicaciones.',
-      'Entiende el tema, guarda tus apuntes, repasa y practica',
-    ],
-    toolsIntroStrong: 'en un solo lugar',
-    mocksNote: 'Ilustraciones con datos de ejemplo.',
-    soonBadge: 'Próximamente',
     tools: {
-      spaced: {
-        title: 'Repetición espaciada',
-        lead: 'Tu repaso diario, resuelto en minutos.',
-        body: 'El sistema te muestra qué necesitas reforzar para que retengas lo estudiado sin saturarte.',
-        mock: {
-          label: 'Ejemplo de repaso de hoy',
-          heading: 'Tu repaso',
-          rows: [
-            ['Glucólisis', 'Toca hoy'],
-            ['Ciclo de Krebs', 'Toca mañana'],
-            ['Cadena respiratoria', 'Toca en unos días'],
-          ],
+      title: 'Todo para dominar el tema, sin cambiar de pestaña',
+      intro:
+        'Olvídate de saltar entre cuadernos, documentos y aplicaciones. Aquí ves el tema, lo apuntas, lo repasas y lo practicas.',
+      cardsLabel: 'Lo que haces en Studiare',
+      cards: {
+        lesson: {
+          title: 'La clase en video, con su temario',
+          text: 'El video del tema y el temario de la unidad a un lado. Marcas cada clase como vista y avanzas a tu ritmo.',
         },
-      },
-      notes: {
-        title: 'Toma notas, haz tarjetas',
-        lead: 'Tomas apuntes junto al video',
-        body: 'Escribes mientras ves la clase. Marcas la idea y ya está en tu repaso, sin copiarla dos veces.',
-        mock: {
-          label: 'Ejemplo de notas junto al video',
-          heading: 'Notas de la clase',
-          lines: [
-            ['2:10', 'La hexoquinasa fosforila la glucosa\ny la atrapa en la célula.', false],
-            ['5:40', 'La PFK-1 controla la velocidad de la vía.', false],
-            ['9:10', 'Resultado neto por glucosa:\n2 piruvatos, 2 ATP y 2 NADH.', true],
-          ],
-          made: 'Tarjeta creada',
+        minuteNotes: {
+          title: 'Apuntes que guardan el minuto',
+          text: 'Escribes junto al video y cada apunte recuerda en qué minuto lo tomaste. Un clic y la clase se abre justo ahí.',
         },
-      },
-      simulators: {
-        /** Describe el simulador de parcial que ya existe (docs/SIMULADOR_DE_PARCIAL.md). Solo sale con partialExam */
-        title: 'Simulador de parcial',
-        lead: 'Un examen contra reloj antes de tu parcial.',
-        body: 'Lo armas con las preguntas que tu instructor ya publicó en las clases de tu curso y lo contestas con el reloj a la vista. Al entregar ves tus aciertos y la explicación de cada pregunta, y puedes mandar tus fallas a tarjetas.',
-        mock: {
-          label: 'Ejemplo de un simulador de parcial',
-          heading: 'Simulador de Bioquímica',
-          timeLeft: 'Tiempo restante',
-          time: '38:12',
-          question: '¿Dónde se lleva a cabo la glucólisis?',
-          options: ['Mitocondria', 'Citosol', 'Núcleo'],
-          selected: 1,
-          level: 'Nivel de dificultad con IA',
+        noteCards: {
+          title: 'Tarjetas desde tu apunte',
+          text: 'Marcas la idea con el botón Crear tarjeta o escribes >> entre la pregunta y la respuesta. Queda en tu repaso sin copiarla dos veces.',
+        },
+        review: {
+          title: 'Repaso espaciado',
+          text: 'Tu repaso diario, resuelto en minutos. Studiare te muestra las tarjetas que te tocan hoy, para que refuerces sin saturarte.',
+        },
+        quiz: {
+          title: 'Cuestionarios de la misma clase',
+          text: 'Varias clases traen su cuestionario. Al enviarlo ves tus aciertos y la respuesta correcta, y tus fallas se vuelven tarjetas.',
+        },
+        progress: {
+          title: 'Tu progreso, a la vista',
+          text: 'Ves cuántos días seguidos llevas, cuántas tarjetas repasaste, cuánto tiempo estudiaste y las tarjetas que te tocan esta semana.',
         },
       },
     },
-    methodTitle: 'Así es una clase en Studiare',
-    methodIntro:
-      'Todo pasa en la misma pantalla. Primero entiendes, luego compruebas qué te quedó y al final lo fijas con repasos cortos.',
-    method: [
-      ['Ves la clase', 'El video del tema, con su temario a un lado, cuando y donde quieras.'],
-      [
-        'Tomas notas y haces tarjetas ahí mismo',
-        'Escribes junto al video y marcas lo importante para volverlo tarjeta, sin salir de la clase.',
+    /** La tira bajo las seis tarjetas. Qué compras, cómo pagas y qué pasa después */
+    benefits: {
+      label: 'Compra y acceso',
+      level: {
+        title: 'Clase, unidad o curso completo',
+        text: 'Compras solo lo que necesitas, desde una clase suelta.',
+      },
+      payment: {
+        title: 'Un solo pago con tarjeta, OXXO o SPEI',
+        text: 'Pagas una vez por lo que eliges. Tu acceso se activa en cuanto se confirma.',
+      },
+      /** Los meses salen de las ofertas del catálogo. Si no todas duran lo mismo, o no hay catálogo, va el otro texto */
+      access: {
+        title: (months: number) =>
+          months === 1 ? 'Acceso por 1 mes' : `Acceso por ${String(months)} meses`,
+        text: 'Cuentan desde el día de tu compra.',
+        titleByCourse: 'Sabes cuánto dura tu acceso',
+        textByCourse: 'Cada curso lo dice antes de que pagues y cuenta desde el día de tu compra.',
+      },
+      support: {
+        title: 'Dudas por WhatsApp en algunos cursos',
+        text: 'La ficha de cada curso te dice si lo incluye.',
+      },
+      refund: {
+        title: 'Devolución en los primeros 7 días',
+        text: 'Si viste menos del 10 % de lo que compraste.',
+        link: 'Leer la política de devoluciones',
+      },
+      /** Solo sale con un curso próximo que anuncie el servidor, y con su nombre */
+      soon: {
+        title: (course: string) => `${course}, próximamente`,
+        text: 'Ya puedes ver de qué tratará.',
+        link: 'Registrarme desde su página',
+      },
+    },
+    moments: {
+      title: 'En clase, en tu repaso y antes del examen',
+      tabsLabel: 'Momentos de estudio',
+      items: {
+        class: {
+          title: 'Mientras ves la clase',
+          hint: 'Apuntes, tarjetas y dudas junto al video.',
+          text: 'Tomas apuntes junto al video, creas una tarjeta con un botón y guardas tus dudas ahí mismo.',
+        },
+        review: {
+          title: 'Tu repaso de hoy',
+          hint: 'Unos minutos al día, tarjeta por tarjeta.',
+          text: 'Repasas unos minutos al día. Si una tarjeta no te queda clara, desde ella vuelves al minuto de la clase.',
+        },
+        decks: {
+          title: 'Con tus propios mazos',
+          hint: 'Los que importas y los que escribes tú.',
+          text: 'Importas las tarjetas que ya tienes en Anki o en Quizlet, o las escribes a mano. Son privadas, solo las ves tú.',
+        },
+        exam: {
+          title: 'Antes de tu examen',
+          hint: 'Los cuestionarios de tus clases y tus fallas.',
+          text: 'Contestas los cuestionarios de tus clases, ves cómo te fue y repasas las tarjetas que salieron de tus fallas.',
+        },
+      },
+    },
+    /** El carrusel que pasa solo. Se detiene con el puntero, con el teclado y con su botón */
+    more: {
+      title: 'Más herramientas para tu estudio',
+      listLabel: 'Más herramientas',
+      previous: 'Herramienta anterior',
+      next: 'Herramienta siguiente',
+      play: 'Seguir pasando las herramientas',
+      pause: 'Detener las herramientas',
+      items: {
+        pomodoro: {
+          title: 'Pomodoro',
+          text: 'Un temporizador de enfoque que tienes a la mano en la clase y en el repaso.',
+        },
+        calendar: {
+          title: 'Calendario de repasos',
+          text: 'Tus repasos programados y lo que estudiaste, día por día. Los llevas a Google Calendar, Apple Calendario u Outlook.',
+        },
+        search: {
+          title: 'Buscador de tarjetas',
+          text: 'Encuentras cualquier tarjeta de tus mazos sin recorrerlos uno por uno.',
+        },
+        links: {
+          title: 'Enlaces entre apuntes',
+          text: 'Conectas un apunte con otro y pasas de un tema al que se relaciona con él.',
+        },
+        doubts: {
+          title: 'Mis dudas',
+          text: 'Guardas la duda que te surge en la clase, junto a tus apuntes, y vuelves a ella después.',
+        },
+      },
+    },
+    anywhere: {
+      /** Dos renglones */
+      titleLines: ['Estudia donde quieras,', 'cuando quieras'],
+      intro:
+        'Entra con tu cuenta desde el navegador de tu teléfono o de tu computadora. No hay nada que instalar.',
+      tabsLabel: 'Dispositivos',
+      devices: {
+        computer: {
+          label: 'Computadora',
+          title: 'En tu computadora',
+          text: 'El video de la clase en grande, con tus apuntes y el temario de la unidad a un lado.',
+        },
+        tablet: {
+          label: 'Tableta',
+          title: 'En tu tableta',
+          text: 'La misma clase se acomoda al tamaño de tu tableta.',
+        },
+        phone: {
+          label: 'Teléfono',
+          title: 'En tu teléfono',
+          text: 'La misma clase, completa, al tamaño de tu mano. El video arriba y tus apuntes debajo.',
+        },
+      },
+      facts: [
+        ['Sin instalar nada', 'Studiare funciona completa en el navegador que ya usas.'],
+        [
+          'En los dispositivos que quieras',
+          'Con una sesión abierta a la vez. Si entras en otro, se cierra en el anterior.',
+        ],
+        [
+          'Con conexión a internet',
+          'Las clases se ven en línea. No se descargan para verlas sin conexión.',
+        ],
       ],
-      [
-        'Contestas el cuestionario',
-        'Preguntas de esa misma clase. Al enviar ves qué acertaste y cuál era la respuesta, y lo que fallas se vuelve tarjeta.',
+    },
+    /** Los rótulos de las cifras. Los números salen de src/features/landing/portada/figures.ts y del catálogo */
+    stats: {
+      title: 'Nuestra experiencia en cifras',
+      intro: 'Los años del equipo dando clase y lo que hoy ya está publicado en Studiare.',
+      years: (years: number) => (years === 1 ? 'año dando clase' : 'años dando clase'),
+      students: 'alumnos acompañados',
+      lessons: (lessons: number) => (lessons === 1 ? 'clase en video' : 'clases en video'),
+      units: (units: number, subjects: number) =>
+        `${units === 1 ? 'unidad' : 'unidades'} en ${
+          subjects === 1 ? '1 materia' : `${subjects.toLocaleString('es-MX')} materias`
+        }`,
+    },
+    /** Invita y gana créditos. Solo sale con la bandera referralRewards. Las reglas son las de docs/PLAN_PREGRADO.md */
+    referral: {
+      title: 'Estudia con tus amigos y gana créditos',
+      intro:
+        'Cuando alguien compra con tu enlace, tú recibes en créditos el 10 % de lo que pagó. Los usas para pagar menos en tu siguiente curso.',
+      cta: 'Crear cuenta e invitar',
+      mock: {
+        label: 'Ejemplo del saldo de créditos por invitar',
+        heading: 'Tus créditos',
+        balance: '120 disponibles',
+        rows: [
+          ['Un amigo compró un curso', '+120', 'Disponible'],
+          ['Una amiga compró una unidad', '+45', 'Llega en 4 días'],
+        ],
+        note: 'Ilustración con datos de ejemplo.',
+      },
+      steps: [
+        [
+          'Comparte tu enlace',
+          'Lo encuentras en tu cuenta, en Invitar. Mándalo al grupo de tu generación o a quien quieras.',
+        ],
+        [
+          'Tu amigo se registra y compra',
+          'Crea su cuenta desde tu enlace y elige la clase, la unidad o el curso que necesita.',
+        ],
+        [
+          'Tú recibes créditos',
+          'Llegan cuando terminan los 7 días para devolver su compra. Cada uno vale 1 peso.',
+        ],
       ],
-      [
-        'Repasas unos minutos al día',
-        'El repaso espaciado te dice qué tarjetas tocan hoy, para que lo aprendido dure.',
-      ],
-    ],
+      rules:
+        'Los créditos duran 12 meses, sirven para clases y cursos, y no se cambian por dinero. Si tu amigo pide su devolución, esos créditos no se entregan.',
+    },
     plans: {
       title: 'Planes para estudiar con más herramientas',
       intro: 'Elige el que se ajuste a lo que necesitas. Cancelas cuando quieras.',
@@ -235,84 +319,58 @@ export const landingLaneText = {
         },
       },
     },
-    /** Sección Todo tu estudio en una sola pantalla (lámina 12 del rediseño). Una imagen de la pantalla de la clase */
-    screens: {
-      title: 'Todo tu estudio en una sola pantalla',
-      intro:
-        'Un espacio limpio y sin distracciones donde ves tu clase en video, ubicas cada tema con su duración exacta y avanzas a tu propio ritmo.',
-      alt: 'La pantalla de una clase de Studiare. Arriba tu ruta para dominar la clase con el temporizador de enfoque, a la izquierda el video de Glucólisis y a la derecha tus apuntes con el minuto guardado y la pestaña de tarjetas',
-      note: 'Imagen de muestra de una clase de Bioquímica.',
+    faq: {
+      title: 'Antes de comprar',
+      intro: 'Lo que conviene saber antes de pagar tu primera clase.',
+      items: [
+        [
+          '¿Cuánto tiempo tengo acceso?',
+          'Cada curso dice cuánto dura antes de que pagues, y se cuenta desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
+        ],
+        [
+          '¿Cómo pago?',
+          'Con tarjeta, en OXXO o por transferencia SPEI. Es un solo pago, y tu acceso se activa solo en cuanto se confirma.',
+        ],
+        [
+          '¿Puedo comprar solo una clase?',
+          'Sí. Puedes comprar una clase suelta, una unidad o el curso completo. Cada opción muestra su precio antes de pagar.',
+        ],
+        [
+          '¿Y si no es para mí?',
+          'Puedes pedir tu devolución en los primeros días si casi no has visto el curso. Las condiciones exactas están en la política de devoluciones.',
+        ],
+        [
+          '¿En cuántos dispositivos lo uso?',
+          'En los que quieras, por ejemplo tu teléfono y tu computadora, con una sola sesión abierta a la vez. Si entras en otro, se cierra en el anterior. Es una página web que funciona completa en el navegador, y si quieres la instalas como app.',
+        ],
+        [
+          '¿Me aseguran una calificación?',
+          'No. Te damos clases, práctica y repaso para que estudies mejor, y el resultado depende de tu estudio y de tu curso.',
+        ],
+      ],
+      refundsLink: 'Leer la política de devoluciones',
+      helpLead: '¿Tienes otra duda?',
+      helpText: 'En Ayuda están las demás preguntas y la forma de escribirnos.',
+      helpLink: 'Ir a Ayuda',
     },
-    /** Invita y gana créditos. Apagada hasta que existan los créditos (E3). Las reglas son las de docs/PLAN_PREGRADO.md */
-    referral: {
-      title: 'Estudia con tus amigos y gana créditos',
-      intro:
-        'Cuando alguien compra con tu enlace, tú recibes en créditos el 10 % de lo que pagó. Los usas para pagar menos en tu siguiente curso.',
-      cta: 'Crear cuenta e invitar',
-      mock: {
-        label: 'Ejemplo del saldo de créditos por invitar',
-        heading: 'Tus créditos',
-        balance: '120 disponibles',
-        rows: [
-          ['Un amigo compró un curso', '+120', 'Disponible'],
-          ['Una amiga compró una unidad', '+45', 'Llega en 4 días'],
-        ],
-        note: 'Ilustración con datos de ejemplo.',
-      },
-      steps: [
-        [
-          'Comparte tu enlace',
-          'Lo encuentras en tu cuenta, en Invitar. Mándalo al grupo de tu generación o a quien quieras.',
-        ],
-        [
-          'Tu amigo se registra y compra',
-          'Crea su cuenta desde tu enlace y elige la clase, la unidad o el curso que necesita.',
-        ],
-        [
-          'Tú recibes créditos',
-          'Llegan cuando terminan los 7 días para devolver su compra. Cada uno vale 1 peso.',
-        ],
-      ],
-      rules:
-        'Los créditos duran 12 meses, sirven para clases y cursos, y no se cambian por dinero. Si tu amigo pide su devolución, esos créditos no se entregan.',
+    final: {
+      title: 'Inicia ahora y comienza a impulsar tu aprendizaje con Studiare',
+      text: 'Crear tu cuenta es gratis. Ves los cursos y sus precios, y pagas solo cuando eliges.',
+      note: 'Así se ve hoy tu inicio en Studiare, con datos de ejemplo.',
     },
-    faqTitle: 'Antes de comprar',
-    faqIntro: 'Lo que conviene saber antes de pagar tu primera clase.',
-    faq: [
-      [
-        '¿Cuánto tiempo tengo acceso?',
-        'Cada curso dice cuánto dura antes de que pagues, y se cuenta desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
-      ],
-      [
-        '¿Cómo pago?',
-        'Con tarjeta, en OXXO o por transferencia SPEI. Es un solo pago, y tu acceso se activa solo en cuanto se confirma.',
-      ],
-      [
-        '¿Puedo comprar solo una clase?',
-        'Sí. Puedes comprar una clase suelta, una unidad o el curso completo. Cada opción muestra su precio antes de pagar.',
-      ],
-      [
-        '¿Y si no es para mí?',
-        'Puedes pedir tu devolución en los primeros días si casi no has visto el curso. Las condiciones exactas están en la política de devoluciones.',
-      ],
-      [
-        '¿En cuántos dispositivos lo uso?',
-        'En los que quieras, por ejemplo tu teléfono y tu computadora, con una sola sesión abierta a la vez. Si entras en otro, se cierra en el anterior. Es una página web que funciona completa en el navegador, y si quieres la instalas como app.',
-      ],
-      [
-        '¿Me aseguran una calificación?',
-        'No. Te damos clases, práctica y repaso para que estudies mejor, y el resultado depende de tu estudio y de tu curso.',
-      ],
-    ],
-    refundsLink: 'Leer la política de devoluciones',
-    finalTitle: 'Empieza por el tema que hoy se te complica',
-    finalText:
-      'Crear tu cuenta es gratis. Ves los cursos y sus precios, y pagas solo cuando eliges.',
     footer: {
+      slogan: 'Impulsamos tu aprendizaje',
       sections: 'Secciones',
-      legal: 'Legal',
       account: 'Tu cuenta',
+      legal: 'Legal',
       refunds: 'Política de devoluciones',
+      rights: (year: number) => `© ${String(year)} Studiare. Todos los derechos reservados.`,
+      backToTop: 'Volver arriba',
+    },
+    /** Sección Instructores. Solo dice quién da cada materia, sin semblanzas que nadie ha escrito */
+    instructors: {
+      title: '¿Quiénes somos?',
+      intro: 'Cada curso lo prepara y lo explica su instructor, de principio a fin.',
     },
   },
   /** Calendario del alumno en pregrado, sin examen, plan por semanas ni simuladores */

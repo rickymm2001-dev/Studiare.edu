@@ -11,6 +11,7 @@ import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import type { LoadLandingPlans } from './landingData';
+import { SectionHead } from './portada/SectionHead';
 
 const copy = landingLaneText.pregrado.plans;
 
@@ -22,19 +23,19 @@ const DB_PLAN: Record<TierKey, string> = { pro: 'plus', max: 'premium', ultra: '
 type Status = 'loading' | 'error' | 'ready';
 
 function Price({ offer, status }: { offer: PlanOffer | undefined; status: Status }) {
-  if (status === 'loading') return <p className="lm-plan__pending">{copy.loading}</p>;
+  if (status === 'loading') return <p className="po-plan__pending">{copy.loading}</p>;
   const month = offer?.prices.month;
   const year = offer?.prices.year;
   if (month === undefined && year === undefined) {
-    return <p className="lm-plan__pending">{copy.pricePending}</p>;
+    return <p className="po-plan__pending">{copy.pricePending}</p>;
   }
   return (
-    <div className="lm-plan__prices">
+    <div className="po-plan__prices">
       {month !== undefined ? (
-        <p className="lm-plan__price">{copy.perMonth(t.billing.price(month))}</p>
+        <p className="po-plan__price">{copy.perMonth(t.billing.price(month))}</p>
       ) : null}
       {year !== undefined ? (
-        <p className={month !== undefined ? 'lm-plan__alt' : 'lm-plan__price'}>
+        <p className={month !== undefined ? 'po-plan__alt' : 'po-plan__price'}>
           {copy.perYear(t.billing.price(year))}
         </p>
       ) : null}
@@ -46,25 +47,28 @@ export function LandingPlans({ load }: { load: LoadLandingPlans }) {
   const { state, retry } = useLoaded(load);
   const offers = state.status === 'ready' ? state.value : [];
   return (
-    <section id="planes" aria-labelledby="planes-titulo" className="lm-section lm-section--paper">
-      <div className="ld-container">
-        <h2 id="planes-titulo" className="lm-title">
-          {copy.title}
-        </h2>
-        <p className="lm-lead">{copy.intro}</p>
-        <ul aria-label={copy.regionLabel} className="lm-plans">
+    <section id="planes" aria-labelledby="planes-titulo" className="po-section">
+      <div className="po-container">
+        <SectionHead id="planes-titulo" title={copy.title} intro={copy.intro} />
+        <ul aria-label={copy.regionLabel} className="po-plans">
           {TIERS.map((key) => {
             const tier = copy.tiers[key];
             return (
               <li key={key}>
-                <article className="lm-plan" data-plan={key} aria-labelledby={`plan-${key}`}>
-                  <h3 id={`plan-${key}`}>{tier.name}</h3>
-                  <p className="lm-plan__summary">{tier.summary}</p>
+                <article
+                  className="po-card po-plan"
+                  data-plan={key}
+                  aria-labelledby={`plan-${key}`}
+                >
+                  <h3 id={`plan-${key}`} className="po-h3">
+                    {tier.name}
+                  </h3>
+                  <p className="po-text">{tier.summary}</p>
                   <Price
                     offer={offers.find((offer) => offer.plan === DB_PLAN[key])}
                     status={state.status}
                   />
-                  <ul className="lm-plan__items">
+                  <ul className="po-plan__items">
                     {tier.items.map((item) => (
                       <li key={item}>
                         <Check aria-hidden />
@@ -75,7 +79,7 @@ export function LandingPlans({ load }: { load: LoadLandingPlans }) {
                   <Link
                     to={accessLaneText.paths.signUp}
                     aria-label={copy.choose(tier.name)}
-                    className="ld-btn ld-btn--outline lm-btn--sm"
+                    className="po-btn po-btn--ghost po-btn--sm"
                   >
                     {copy.chooseShort}
                   </Link>
@@ -85,14 +89,14 @@ export function LandingPlans({ load }: { load: LoadLandingPlans }) {
           })}
         </ul>
         {state.status === 'error' ? (
-          <p role="alert" className="lm-plans__error">
+          <p role="alert" className="po-note">
             {copy.errorBody}{' '}
-            <button type="button" className="lm-link lm-link--button" onClick={retry}>
+            <button type="button" className="po-link" onClick={retry}>
               {copy.retry}
             </button>
           </p>
         ) : (
-          <p className="lm-plans__tax">{copy.taxIncluded}</p>
+          <p className="po-note">{copy.taxIncluded}</p>
         )}
       </div>
     </section>

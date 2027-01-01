@@ -32,14 +32,19 @@ test.describe('axe en pantallas públicas', () => {
 });
 
 test.describe('axe en la portada con catálogo', () => {
-  test('la portada con los cursos y sus precios ya cargados no tiene violaciones serias', async ({
+  test('la portada con las materias ya cargadas no tiene violaciones serias', async ({
     page,
     courses,
   }) => {
     expect(courses).toBeDefined();
     await page.goto('/');
-    // La portada del replanteo muestra tarjetas de curso con el precio del servidor. Se espera a que carguen
-    await expect(page.locator('[data-catalog-slot]').getByRole('link').first()).toBeVisible();
+    // Las materias salen del servidor. Se espera a que carguen
+    await expect(
+      page
+        .getByRole('list', { name: t.lanes.landing.pregrado.subjects.listLabel })
+        .getByRole('link')
+        .first(),
+    ).toBeVisible();
     await expectNoSeriousViolations(page, 'la portada con catálogo');
   });
 });

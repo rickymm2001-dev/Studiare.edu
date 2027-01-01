@@ -7,15 +7,6 @@ import type { PlanOffer } from '@/data/commerce/coursePlans';
 export type LoadLandingCatalog = () => Promise<StoreCatalog>;
 export type LoadLandingPlans = () => Promise<PlanOffer[]>;
 
-/** Cuántas tarjetas muestra la portada, una fila. La última es siempre la materia o el curso próximo */
-export const FEATURED_CARDS = 3;
-
-/** Las materias que Ricardo pidió ver en la portada, en este orden. Si falta alguna, entran las que siguen */
-export const FEATURED_SUBJECT_SLUGS: readonly string[] = [
-  'biologia-celular-y-molecular',
-  'bioquimica',
-];
-
 export const loadLandingCatalog: LoadLandingCatalog = async () => {
   const { loadCloud } = await import('@/data/cloud/client');
   const cloud = await loadCloud();
@@ -35,21 +26,6 @@ export const loadLandingPlans: LoadLandingPlans = async () => {
   if (!result.ok) throw new Error('No se pudieron leer los planes');
   return result.offers;
 };
-
-/** Las materias de la portada. Primero las pedidas y luego, si faltan, las demás con las que se venden por delante */
-export function pickFeaturedSubjects(
-  catalog: StoreCatalog,
-  max = FEATURED_CARDS - 1,
-): StoreSubject[] {
-  const withCourses = catalog.subjects.filter((subject) => subject.blocks.length > 0);
-  const asked = FEATURED_SUBJECT_SLUGS.flatMap((slug) =>
-    withCourses.filter((subject) => subject.slug === slug),
-  );
-  const others = withCourses.filter((subject) => !asked.includes(subject));
-  const forSale = others.filter((subject) => subjectPrices(subject).any);
-  const rest = others.filter((subject) => !subjectPrices(subject).any);
-  return [...asked, ...forSale, ...rest].slice(0, Math.max(max, 0));
-}
 
 export interface LowestPrice {
   priceMxn: number;
@@ -85,13 +61,16 @@ export function subjectPrices(subject: StoreSubject): {
   };
 }
 
-/** Una materia de la franja de la portada. La que todavía no abre lleva soon y va a su registro anticipado */
+/** Una materia de la portada. La que todavía no abre lleva soon y va a su registro anticipado */
 export interface BandSubject {
   key: string;
   title: string;
   soon: boolean;
   /** El slug de la materia publicada, o el del curso próximo */
   slug: string;
+  /** Lo que trae hoy, contado del catálogo. En cero si todavía no abre */
+  lessons: number;
+  units: number;
 }
 
 const sameTitle = (value: string): string =>
@@ -102,7 +81,7 @@ const sameTitle = (value: string): string =>
     .trim();
 
 /**
- * Las materias de la franja, sacadas de lo que el servidor tiene hoy. Primero las publicadas que ya traen unidades,
+ * Las materias de la portada, sacadas de lo que el servidor tiene hoy. Primero las publicadas que ya traen unidades,
  * en el orden del catálogo, y luego los cursos anunciados como próximos. Un curso próximo que ya está publicado con el
  * mismo nombre no se repite
  */
@@ -117,6 +96,8 @@ export function bandSubjects(
       title: subject.title,
       soon: false,
       slug: subject.slug,
+      lessons: subject.blocks.reduce((sum, block) => sum + block.lessons.length, 0),
+      units: subject.blocks.length,
     }));
   const taken = new Set(published.map((subject) => sameTitle(subject.title)));
   const soon: BandSubject[] = [];
@@ -124,7 +105,35 @@ export function bandSubjects(
     const title = sameTitle(course.title);
     if (taken.has(title)) continue;
     taken.add(title);
-    soon.push({ key: `soon:${course.slug}`, title: course.title, soon: true, slug: course.slug });
+    soon.push({
+      key: `soon:${course.slug}`,
+      title: course.title,
+      soon: true,
+      slug: course.slug,
+      lessons: 0,
+      units: 0,
+    });
   }
   return [...published, ...soon];
+}
+
+/**
+ * Los meses de acceso que dan las ofertas del catálogo, si todas dan los mismos. Con duraciones distintas, sin ofertas o
+ * sin catálogo es null, y la portada dice que cada curso trae la suya
+ */
+export function sharedAccessMonths(catalog: StoreCatalog | null): number | null {
+  if (!catalog) return null;
+  const months = new Set(
+    catalog.subjects.flatMap((subject) =>
+      [
+        subject.offer,
+        ...subject.blocks.flatMap((block) => [
+          block.offer,
+          ...block.lessons.map((lesson) => lesson.offer),
+        ]),
+      ].flatMap((offer) => (offer ? [offer.accessMonths] : [])),
+    ),
+  );
+  const [only] = months;
+  return months.size === 1 && only !== undefined ? only : null;
 }

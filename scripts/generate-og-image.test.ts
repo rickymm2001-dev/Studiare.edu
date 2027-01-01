@@ -3,35 +3,27 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FEATURE_FLAGS } from '../src/config/featureFlags.ts';
 import { landingLaneText } from '../src/i18n/lanes/landing.ts';
 import { OG_IMAGE, headlineHtml, ogImageCopy, ogImageHtml } from './generate-og-image.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
 describe('imagen para compartir de pregrado', () => {
-  const text = landingLaneText.pregrado;
-  const showExam = FEATURE_FLAGS.partialExam.defaults.production;
+  const { hero } = landingLaneText.pregrado;
 
-  it('lleva el titular que la portada muestra en producción y la primera frase de su bajada', () => {
+  it('lleva el titular de la portada y su bajada, palabra por palabra', () => {
     const copy = ogImageCopy();
-    // Sin argumento vale la bandera de producción, y cada valor de la bandera lleva su titular
-    expect(copy).toEqual(ogImageCopy(showExam));
-    expect(copy.tagline).toBe('Aprende mejor en menos tiempo.');
-    expect(text.subtitle.startsWith(copy.tagline)).toBe(true);
-    expect(ogImageCopy(true).headline).toBe(text.title);
-    expect(ogImageCopy(false).headline).toBe(text.titleWithoutExam);
+    expect(copy.headline).toBe('Lo que estudias hoy, que se te quede.');
+    expect(copy.headline).toBe(hero.titleLines.join(' '));
+    expect(copy.tagline).toBe(hero.lead);
   });
 
-  it('con el simulador de parcial apagado en producción no promete simuladores', () => {
-    // Si un día se prende, esta prueba se ajusta junto con la imagen, que se vuelve a generar
-    expect(showExam).toBe(false);
-    expect(ogImageCopy().headline).not.toMatch(/simulad/i);
+  it('no promete simuladores, que siguen apagados, ni una calificación', () => {
     const html = ogImageHtml({
       logo: 'data:image/png;base64,AAAA',
       font: 'data:font/woff2;base64,AAAA',
     });
-    expect(html).not.toMatch(/simulad/i);
+    expect(html).not.toMatch(/simulad|calificaci|aprobar/i);
   });
 
   it('la coma y el punto del titular van en su caja, para quitarles el aire de más', () => {

@@ -1,7 +1,7 @@
 // Genera la imagen para compartir de pregrado, public/og-image.png, la que muestran WhatsApp, Facebook y X al pegar
 // la dirección de Studiare. Mide 1200 por 630, lleva el logotipo, el titular de la portada y los colores de la marca.
-// El titular sale de src/i18n/lanes/landing.ts y de la bandera partialExam en producción (src/config/featureFlags.ts),
-// el mismo que ve quien abre la portada publicada. Si cambia cualquiera de los dos, basta con volver a correr este guion.
+// El titular y la bajada salen de src/i18n/lanes/landing.ts, los mismos que ve quien abre la portada publicada. Si cambian,
+// basta con volver a correr este guion.
 // Arma una página HTML y le toma una captura con el Chromium de Playwright, igual que scripts/generate-icons.ts.
 // Uso: node scripts/generate-og-image.ts
 // Si el Chromium no vive dentro del proyecto, se apunta al del usuario antes de correrlo, por ejemplo en Windows
@@ -9,7 +9,6 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { FEATURE_FLAGS } from '../src/config/featureFlags.ts';
 import { landingLaneText } from '../src/i18n/lanes/landing.ts';
 
 export const OG_IMAGE = { width: 1200, height: 630, file: 'og-image.png' } as const;
@@ -44,17 +43,10 @@ export function headlineHtml(headline: string): string {
   return escapeHtml(headline).replace(/([,.])/g, '<span class="punct">$1</span>');
 }
 
-/**
- * Lo que dice la imagen. El titular que muestra la portada en producción y la primera frase de su bajada. Con el
- * simulador de parcial apagado la portada habla de cuestionarios y no de simuladores, y la imagen tampoco promete algo
- * que no está
- */
-export function ogImageCopy(showExam: boolean = FEATURE_FLAGS.partialExam.defaults.production): {
-  headline: string;
-  tagline: string;
-} {
-  const { title, titleWithoutExam, subtitle } = landingLaneText.pregrado;
-  return { headline: showExam ? title : titleWithoutExam, tagline: subtitle.split('\n')[0] ?? '' };
+/** Lo que dice la imagen. El titular de la portada y su bajada, palabra por palabra */
+export function ogImageCopy(): { headline: string; tagline: string } {
+  const { titleLines, lead } = landingLaneText.pregrado.hero;
+  return { headline: titleLines.join(' '), tagline: lead };
 }
 
 /** La página que se captura. Recibe el logotipo y la fuente ya como direcciones data, para no depender de la red */
@@ -116,6 +108,7 @@ export function ogImageHtml(assets: { logo: string; font: string }): string {
     line-height: 1.3;
     font-weight: 500;
     color: ${SKY_SOFT};
+    text-wrap: balance;
   }
   /* Tres tarjetas de repaso, la figura de la repetición espaciada. Son solo formas, sin texto */
   .cards { position: absolute; right: 70px; top: 150px; width: 250px; height: 330px; }

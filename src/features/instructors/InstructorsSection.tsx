@@ -18,12 +18,12 @@ export function InstructorsSection({ load = defaultLoadInstructors }: { load?: L
   }
   const instructors = state.value.instructors;
   return (
-    <section id="instructores" aria-labelledby="instructores-titulo" className="lm-section">
-      <div className="ld-container">
-        <h2 id="instructores-titulo" className="lm-title">
+    <section id="instructores" aria-labelledby="instructores-titulo" className="po-section">
+      <div className="po-container">
+        <h2 id="instructores-titulo" className="po-title">
           {text.title}
         </h2>
-        <p className="lm-lead">{text.intro}</p>
+        <p className="po-lead mt-4">{text.intro}</p>
         <ul
           aria-label={text.listLabel}
           className="m-0 mt-6 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4"

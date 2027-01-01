@@ -4,7 +4,7 @@
 // bloque sin marcar solo está corrido unos píxeles, nunca transparente, así siempre se lee.
 import { useEffect, useState, type RefObject } from 'react';
 
-function reducedMotion(): boolean {
+export function reducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   if (document.documentElement.dataset.motion === 'off') return true;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;

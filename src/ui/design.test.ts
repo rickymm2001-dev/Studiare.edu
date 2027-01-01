@@ -23,11 +23,14 @@ const read = (relative: string) => readFileSync(join(SRC, relative), 'utf8');
 const relativeOf = (file: string) => file.slice(SRC.length).replace(/\\/g, '/');
 
 /**
- * La portada de venta sigue el boceto de Ricardo (D-149) con manchas de luz, y la carga de repaso de
- * Inicio lleva el sombreado degradado bajo su línea que pidió Ricardo (D-150). Nada más usa degradados
+ * La portada del ENARM sigue el boceto de Ricardo (D-149) con manchas de luz, y la carga de repaso de Inicio lleva el
+ * sombreado degradado bajo su línea que pidió Ricardo (D-150). En la portada de pregrado el degradado es solo para el haz
+ * y el halo de la ventana del inicio, que pidió él, y vive en su hoja. Los recuadros de las demás secciones van en color
+ * sólido (1 de enero de 2027), así que sus hojas no entran aquí. Nada más usa degradados
  */
 const GRADIENT_OK = new Set([
   'features/landing/landing.css',
+  'features/landing/portada/portada-inicio.css',
   'features/home/sections/ReviewLoadCard.tsx',
 ]);
 
@@ -41,6 +44,13 @@ describe('sistema de diseño de la portada por dentro (D-150)', () => {
     expect(offenders).toEqual([]);
     // La excepción de la portada existe y sigue siendo solo esa, con la carga de repaso
     expect(pattern.test(read('features/landing/landing.css'))).toBe(true);
+  });
+
+  it('las hojas de la portada de pregrado que no son la del inicio van en color sólido', () => {
+    for (const sheet of ['portada', 'portada-funciones', 'portada-cierre']) {
+      const css = read(`features/landing/portada/${sheet}.css`);
+      expect(css, sheet).not.toMatch(/-gradient\(/);
+    }
   });
 
   it('no hay utilidades de degradado de Tailwind', () => {

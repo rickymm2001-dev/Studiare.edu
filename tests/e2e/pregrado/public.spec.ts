@@ -22,17 +22,21 @@ test.describe('pregrado sin sesión', () => {
     page,
   }) => {
     await page.goto('/');
-    // El simulador de parcial está apagado por omisión (bandera partialExam), así que el titular no lo promete
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(landing.titleWithoutExam);
-    // Los datos de la compra bajo el botón (pago único, dos dispositivos y 12 meses)
-    for (const fact of landing.facts) {
-      await expect(page.getByText(fact, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      landing.hero.titleLines.join(' '),
+    );
+    await expect(page.getByText(landing.hero.lead, { exact: true })).toBeVisible();
+    // Lo básico de la compra, sin precios
+    const purchase = page.getByRole('list', { name: landing.benefits.label });
+    for (const benefit of [landing.benefits.level, landing.benefits.payment]) {
+      await expect(purchase.getByRole('heading', { name: benefit.title })).toBeVisible();
     }
-    // La franja de materias sale del catálogo, y solo si no carga usa su respaldo. En los dos casos nombra alguna
-    const band = page.getByRole('region', { name: landing.subjectsLabel });
-    await expect(band.getByRole('listitem').first()).toBeVisible();
+    // Las materias salen del catálogo. Sin él, la sección dice qué pasó y siempre lleva a la tienda
+    const subjects = page.getByRole('region', { name: landing.subjects.title });
+    await expect(subjects.getByRole('link', { name: landing.catalogCta })).toBeVisible();
 
-    await page.getByRole('link', { name: landing.cta }).first().click();
+    // En el teléfono la barra guarda sus enlaces en el menú, así que se toca el primero que se ve
+    await page.getByRole('link', { name: landing.cta }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/acceso\/registro$/);
     await expect(
       page.getByRole('heading', { level: 1, name: t.lanes.access.signUp.title }),
@@ -53,34 +57,45 @@ test.describe('pregrado sin sesión', () => {
     await expect(page.getByRole('region', { name: landing.instructors.title })).toHaveCount(0);
   });
 
-  test('la portada enseña la pantalla de una clase y la imagen carga', async ({ page }) => {
+  test('la portada enseña el visor de la clase y todas las capturas cargan', async ({ page }) => {
     await page.goto('/');
-    const section = page.getByRole('region', { name: landing.screens.title });
-    await section.scrollIntoViewIfNeeded();
-    const image = section.getByRole('img', { name: landing.screens.alt });
-    await expect(image).toBeVisible();
+    const hero = page.getByRole('region', { name: landing.hero.titleLines.join(' ') });
+    const viewer = hero.getByRole('img').first();
     // Una imagen que no llegó mide cero. Así se nota si el archivo falta en el build
     await expect
-      .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .poll(() => viewer.evaluate((node) => (node as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
-    // Es una imagen de muestra y lo dice a la vista
-    await expect(section.getByText(landing.screens.note)).toBeVisible();
+    // Las demás son perezosas y llegan al acercarse. Las de una pestaña cerrada no se ven y no cuentan
+    for (const image of await page.locator('img[data-shot]').filter({ visible: true }).all()) {
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
+    // Son pantallas reales con datos de ejemplo, y lo dice a la vista
+    await expect(hero.getByText(landing.hero.note)).toBeVisible();
   });
 
   test('la portada también lleva a entrar con una cuenta que ya existe', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: landing.nav.login, exact: true }).first().click();
+    await page
+      .getByRole('link', { name: landing.nav.login, exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/acceso\/entrar$/);
   });
 
-  test('la barra de la portada baja a Cómo funciona y a Preguntas', async ({ page }, testInfo) => {
+  test('la barra de la portada baja a cada sección', async ({ page }, testInfo) => {
     test.skip(
       testInfo.project.name === 'pregrado-mobile',
       'En teléfono la portada no lleva la barra de secciones',
     );
     await page.goto('/');
     for (const [label, id] of [
-      [landing.nav.method, 'metodo'],
+      [landing.nav.tour, 'producto'],
+      [landing.nav.subjects, 'materias'],
+      [landing.nav.tools, 'funciones'],
       [landing.nav.faq, 'preguntas'],
     ] as const) {
       await page
