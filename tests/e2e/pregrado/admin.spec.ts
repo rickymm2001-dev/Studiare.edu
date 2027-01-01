@@ -241,6 +241,40 @@ test.describe('tablero de administración', () => {
     expect(await overflowOf(page)).toBe(0);
   });
 
+  test('las ventas por instructor van apiladas si con el menú abierto la tabla no cabe', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(paths.admin);
+    await expect(page.getByRole('navigation', { name: board.panelsLabel })).toBeVisible();
+    const region = page.getByRole('region', { name: byInstructor.title });
+    await expect(region.getByRole('table')).toBeVisible();
+    // Lo que se recorre de lado adentro de la caja. La página mide bien y no lo delata
+    const sideways = () =>
+      region.evaluate((node) =>
+        Math.max(
+          ...[node, ...node.querySelectorAll('*')].map((one) =>
+            getComputedStyle(one).overflowX === 'auto' ? one.scrollWidth - one.clientWidth : 0,
+          ),
+        ),
+      );
+    expect(await sideways()).toBe(0);
+    await page.evaluate(() => {
+      document.documentElement.dataset.size = 'xl';
+    });
+    await expect(region.getByRole('table')).toHaveCount(0);
+    await expect(region.getByText(/^Instructora de prueba/)).toBeVisible();
+    await expect(
+      region.getByText(byInstructor.columns.balance, { exact: true }).first(),
+    ).toBeVisible();
+    expect(await sideways()).toBe(0);
+    expect(await overflowOf(page)).toBe(0);
+    // Con más lugar vuelve la tabla, sin recargar
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await expect(region.getByRole('table')).toBeVisible();
+    expect(await sideways()).toBe(0);
+  });
+
   test('en computadora el menú no se mueve al bajar por el contenido', async ({
     page,
     courses,
