@@ -10,6 +10,8 @@ export const transcriptEditorLaneText = {
   loading: 'Cargando la transcripción',
   partLabel: 'Parte del video',
   partOption: (part: number) => `Parte ${String(part)}`,
+  switchBody: 'Si cambias de parte se pierde lo que no has guardado en esta.',
+  switchLeave: 'Cambiar sin guardar',
   state: {
     none: 'Esta parte todavía no tiene transcripción.',
     published: 'Publicada',

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Las etiquetas de sesgo en el formulario de una pregunta. El apartado sale solo cuando la pregunta ya trae etiquetas,
+// El formulario de una pregunta. Cada tipo con su forma de marcar la correcta, lo que no deja guardar y lo que pasa después de
+// guardar. Y las etiquetas de sesgo. El apartado sale solo cuando la pregunta ya trae etiquetas,
 // nadie puede agregar una y lo que no se toca se guarda igual. En pregrado nada propone esas etiquetas, así que el
 // apartado no se pinta, pero las que ya traiga una pregunta se conservan al guardar. Las preguntas son de relleno
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -56,6 +57,51 @@ async function save(onSave: ReturnType<typeof open>) {
   return onSave.mock.calls[0]?.[0];
 }
 
+const kind = (name: string) => screen.getByRole('radio', { name: copy.kinds[name] as string });
+const correct = (place: number) => screen.getByLabelText(copy.optionCorrect(place));
+
+describe('el formulario de una pregunta', () => {
+  it('de una correcta deja marcar solo una, y de varias todas las que sean', async () => {
+    const onSave = open(QUESTION);
+    expect(correct(1)).toBeChecked();
+    await userEvent.click(correct(2));
+    expect(correct(1)).not.toBeChecked();
+    await userEvent.click(kind('multiple'));
+    await userEvent.click(correct(1));
+    expect(correct(1)).toBeChecked();
+    expect(correct(2)).toBeChecked();
+    // Al regresar a una no se adivina cuál se queda
+    await userEvent.click(kind('single'));
+    expect(correct(1)).not.toBeChecked();
+    expect(correct(2)).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: copy.saveQuestion }));
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.needCorrect);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('agregar y quitar opciones conserva lo escrito, y nunca quedan menos de dos', async () => {
+    const onSave = open(QUESTION);
+    expect(screen.getByRole('button', { name: copy.optionRemove(1) })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: copy.optionAdd }));
+    await userEvent.type(screen.getByLabelText(copy.optionLabel(3)), 'Tres');
+    await userEvent.click(screen.getByRole('button', { name: copy.optionRemove(2) }));
+    expect((await save(onSave))?.options.map((one) => one.text)).toEqual(['Uno', 'Tres']);
+  });
+
+  it('después de guardar lo guardado es el punto de partida, y descartar solo sale con cambios', async () => {
+    const onSave = open(QUESTION);
+    const discard = () => screen.queryByRole('button', { name: copy.cancelEdit });
+    expect(discard()).toBeNull();
+    await userEvent.type(screen.getByLabelText(copy.promptLabel), ' corregida');
+    expect(discard()).toBeVisible();
+    await save(onSave);
+    await waitFor(() => {
+      expect(discard()).toBeNull();
+    });
+    expect(screen.getByLabelText(copy.promptLabel)).toHaveValue('Pregunta de relleno corregida');
+  });
+});
+
 const section = () => screen.queryByRole('group', { name: copy.biasLabel });
 
 describe('etiquetas de sesgo de una pregunta', () => {
@@ -83,7 +129,7 @@ describe('etiquetas de sesgo de una pregunta', () => {
 
   it('cambiar el tipo de la pregunta no pierde sus etiquetas', async () => {
     const onSave = open({ ...QUESTION, biasTags: TAGS });
-    await userEvent.selectOptions(screen.getByLabelText(copy.kindLabel), 'true_false');
+    await userEvent.click(kind('true_false'));
     await userEvent.click(screen.getByLabelText(copy.trueLabel));
     const input = await save(onSave);
     expect(input).toMatchObject({ kind: 'true_false', correct: ['true'], biasTags: TAGS });

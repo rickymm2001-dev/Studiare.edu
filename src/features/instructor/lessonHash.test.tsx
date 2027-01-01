@@ -153,9 +153,9 @@ describe('la clase abierta desde la dirección', () => {
     const { api } = open(text.lessonPath(S1, L1));
     const first = await row('Corazón');
     const second = await row('Pulmón');
-    const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    const field = await screen.findByLabelText(text.quizzes.createTitle);
     await arrived();
-    await user.type(field, 'Apuntes a medias');
+    await user.type(field, 'Repaso a medias');
     await user.click(second);
     expect(second).toHaveAttribute('aria-expanded', 'true');
     expect(first).toHaveAttribute('aria-expanded', 'false');
@@ -168,16 +168,16 @@ describe('la clase abierta desde la dirección', () => {
     await user.click(first);
     expect(body(first)).toContainElement(field);
     expect(field).toBeVisible();
-    expect(field).toHaveValue('Apuntes a medias');
+    expect(field).toHaveValue('Repaso a medias');
     expect(api.getLesson.mock.calls.filter(([id]) => id === L1)).toHaveLength(1);
   });
 
   it('publicar vuelve a leer el curso sin cerrar la clase ni borrar lo que se estaba escribiendo', async () => {
     const user = userEvent.setup();
     const { api } = open(text.lessonPath(S1, L1));
-    const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    const field = await screen.findByLabelText(text.quizzes.createTitle);
     await arrived();
-    await user.type(field, 'Apuntes a medias');
+    await user.type(field, 'Repaso a medias');
     await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.published)).toBeVisible();
     await waitFor(() => {
@@ -185,7 +185,7 @@ describe('la clase abierta desde la dirección', () => {
     });
     expect(body(await row('Corazón'))).toContainElement(field);
     expect(field).toBeVisible();
-    expect(field).toHaveValue('Apuntes a medias');
+    expect(field).toHaveValue('Repaso a medias');
   });
 
   it('si al volver a leer el curso falla, lo dice y deja la clase abierta con lo que se estaba escribiendo', async () => {
@@ -196,19 +196,19 @@ describe('la clase abierta desde la dirección', () => {
       .mockResolvedValueOnce(fail('network'))
       .mockResolvedValue(ok(TREE));
     open(text.lessonPath(S1, L1), { getSubject });
-    const field = await screen.findByLabelText(text.lesson.fileNameLabel);
+    const field = await screen.findByLabelText(text.quizzes.createTitle);
     await arrived();
-    await user.type(field, 'Apuntes a medias');
+    await user.type(field, 'Repaso a medias');
     await user.click(screen.getByRole('button', { name: text.submitFor('Pulmón') }));
     expect(await screen.findByText(text.stale)).toBeVisible();
     expect(screen.getByText(text.published)).toBeVisible();
     expect(field).toBeVisible();
-    expect(field).toHaveValue('Apuntes a medias');
+    expect(field).toHaveValue('Repaso a medias');
     await user.click(screen.getByRole('button', { name: text.retry }));
     await waitFor(() => {
       expect(screen.queryByText(text.stale)).not.toBeInTheDocument();
     });
-    expect(field).toHaveValue('Apuntes a medias');
+    expect(field).toHaveValue('Repaso a medias');
   });
 
   it('al borrar una clase el foco pasa al título de su unidad', async () => {

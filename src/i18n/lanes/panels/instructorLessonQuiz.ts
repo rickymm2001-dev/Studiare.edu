@@ -3,7 +3,105 @@
 import { rateLimitedText } from '../rateLimited';
 
 export const instructorLessonQuizText = {
+  // La clase y el cuestionario en su propia dirección
+  lessonScreenPath: (subjectId: string, lessonId: string) =>
+    `/instructor/materias/${subjectId}/clases/${lessonId}`,
+  /** Lleva de dónde es el cuestionario, para que Volver regrese ahí */
+  quizScreenPath: (
+    subjectId: string,
+    quizId: string,
+    scope: 'lesson' | 'block' | 'subject',
+    scopeId: string,
+  ) =>
+    `/instructor/materias/${subjectId}/cuestionarios/${quizId}${
+      scope === 'lesson' ? `?clase=${scopeId}` : scope === 'block' ? `?unidad=${scopeId}` : ''
+    }`,
+  // La pantalla de una clase
+  lessonScreen: {
+    loadingTitle: 'Clase',
+    back: (course: string) => `Volver a ${course}`,
+    backPlain: 'Volver al curso',
+    tabsLabel: 'Partes de la clase',
+    tabs: {
+      video: 'Video y archivos',
+      transcript: 'Transcripción',
+      quizzes: 'Cuestionarios',
+      data: 'Datos',
+      phoneOmits: ' y archivos',
+    },
+    rename: 'Cambiar el nombre',
+    quizzesHint: 'Cada uno se publica aparte de la clase.',
+    removeWaits: 'Espera a que termine la subida',
+    indexFailed:
+      'No se pudo cargar la lista de clases del curso. Esta clase se puede editar igual.',
+    titleNeeded: 'Escribe el nombre de la clase.',
+  },
+  lessonIndex: {
+    label: 'Clases del curso',
+    tour: 'Recorrido',
+    /** En el teléfono, donde la lista va plegada */
+    where: (unit: string, place: number, total: number) =>
+      `${unit}, clase ${String(place)} de ${String(total)}`,
+    legendLabel: 'Qué significa cada icono',
+    marks: {
+      uploading: 'Subiendo video',
+      missing: 'Falta video',
+      published: 'Publicada',
+      pending: 'Pendiente',
+      draft: 'Borrador',
+      hidden: 'Escondida',
+    },
+    unitFor: (title: string, lessons: number) =>
+      `${title}, ${String(lessons)} ${lessons === 1 ? 'clase' : 'clases'}`,
+    unitEmpty: 'Sin clases todavía',
+  },
+  lessonTour: {
+    label: 'Recorrido de la clase',
+    step: (place: number, total: number) => `Paso ${String(place)} de ${String(total)}`,
+    skip: 'Saltar',
+    previous: 'Atrás',
+    next: 'Siguiente',
+    done: 'Terminar',
+    index: 'Aquí están las clases del curso. Elige una y la editas a un lado.',
+    /** La lista va arriba y plegada */
+    indexPhone: 'Aquí están las clases del curso. Ábrela y elige cuál editar.',
+    tabs: 'Cada parte de la clase tiene su pestaña.',
+    video:
+      'Aquí subes el video, lo cambias o agregas otro. Mientras sube puedes pasar a otra clase.',
+    files: 'Los archivos que subas aquí los descargan los alumnos con acceso.',
+    status: 'Aquí ves si la clase está publicada, pendiente o en borrador.',
+  },
+  // La pantalla de un cuestionario
+  quizScreen: {
+    loadingTitle: 'Cuestionario',
+    backToLesson: 'Volver a la clase',
+    backToCourse: 'Volver al curso',
+    tabsLabel: 'Partes del cuestionario',
+    questions: 'Preguntas',
+    results: 'Resultados',
+    menuFor: (title: string) => `Más acciones del cuestionario ${title}`,
+    hideTitle: 'Esconder este cuestionario',
+    hideBody:
+      'Los alumnos ya no lo podrán empezar y conservan sus calificaciones. Quien va a la mitad de un intento lo puede terminar, dentro de su tiempo límite o, si no tiene, hasta 24 horas después de abrirlo.',
+    deleteItem: 'Borrar el cuestionario',
+    dataSave: 'Guardar cambios',
+    dataClose: 'Cerrar sin guardar',
+    noQuestions: 'Agrega al menos una pregunta antes de publicarlo.',
+    moveUp: 'Subir',
+    moveDown: 'Bajar',
+    deleteQuestion: 'Borrar',
+    questionMenuFor: (place: number) => `Más acciones de la pregunta ${String(place)}`,
+    untitledQuestion: 'Pregunta nueva',
+    untitledHint: 'Todavía sin guardar',
+    switchBody: 'Si cambias de pregunta se pierde lo que escribiste en esta.',
+    switchLeave: 'Cambiar sin guardar',
+    published: 'Quedó publicado. Lo ven los alumnos que ya tienen acceso.',
+    limit: (minutes: number) => `${String(minutes)} min de tiempo límite`,
+    titleNeeded: 'Escribe el nombre del cuestionario.',
+  },
   lesson: {
+    openScreen: 'Abrir en su pantalla',
+    openScreenFor: (title: string) => `Abrir en su pantalla la clase ${title}`,
     loadingLabel: 'Cargando la clase',
     noun: 'la clase',
     titleLabel: 'Nombre de la clase',
@@ -64,7 +162,10 @@ export const instructorLessonQuizText = {
       'Los alumnos siguen viendo la versión de ahora hasta que la nueva termine de subirse y de procesarse. Entonces se cambia sola.',
     videoFileLabel: 'Archivo de video',
     videoChoose: 'Elegir video',
+    videoChange: 'Elegir otro video',
     videoNone: 'Ningún video elegido',
+    videoDropFirst: 'Arrastra el archivo aquí o elígelo de tu equipo.',
+    videoDrop: 'Arrastra aquí otro video',
     videoLength: (seconds: number) => {
       const h = Math.floor(seconds / 3600);
       const m = Math.floor((seconds % 3600) / 60);
@@ -82,8 +183,12 @@ export const instructorLessonQuizText = {
       `Ese archivo no es un video de los que se aceptan. Usa ${types}.`,
     videoUpload: 'Subir video',
     videoContinue: 'Seguir la subida',
-    videoUploading: 'Subiendo el video',
     videoCancel: 'Cancelar la subida',
+    videoSent: (percent: number, sent: string, total: string) =>
+      `${String(percent)} %, ${sent} de ${total}`,
+    videoSettling: 'Revisando cómo quedó la subida',
+    videoKeepsGoing:
+      'Puedes pasar a otra clase o a otra pantalla y la subida sigue. Solo no cierres ni recargues esta página.',
     videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
     videoDone:
       'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',
@@ -170,6 +275,7 @@ export const instructorLessonQuizText = {
     fileNameLabel: 'Nombre que verá el alumno',
     fileChooseLabel: 'Archivo',
     fileChoose: 'Elegir archivo',
+    fileChange: 'Elegir otro archivo',
     fileNone: 'Ningún archivo elegido',
     fileUpload: 'Subir archivo',
     fileUploading: 'Subiendo el archivo',
@@ -196,28 +302,22 @@ export const instructorLessonQuizText = {
   },
   quizzes: {
     listLabel: 'Cuestionarios',
+    loadingListLabel: 'Cargando los cuestionarios',
     empty: 'Todavía no hay cuestionarios aquí.',
     questions: (n: number) => `${n} ${n === 1 ? 'pregunta' : 'preguntas'}`,
     limit: (minutes: number) => `${minutes} min`,
     noLimit: 'Sin tiempo límite',
-    open: (title: string) => `Editar el cuestionario ${title}`,
     noun: 'el cuestionario',
     createTitle: 'Nombre del cuestionario nuevo',
     titleLabel: 'Nombre del cuestionario',
     limitHint: 'Opcional, de 1 a 240. Vacío es sin tiempo límite.',
     createButton: 'Crear cuestionario',
     created: 'El cuestionario quedó creado. Agrega sus preguntas.',
-    close: 'Cerrar',
-    closeFor: (title: string) => `Cerrar el cuestionario ${title}`,
     loadingLabel: 'Cargando el cuestionario',
     attemptsNote:
-      'Este cuestionario ya tiene intentos de alumnos. Puedes corregir el texto y la respuesta de una pregunta, pero no cambiarle el tipo, y el cuestionario no se borra.',
-    questionsTitle: 'Preguntas',
-    questionsEmpty: 'Todavía no tiene preguntas.',
+      'Ya tiene intentos de alumnos. Puedes corregir el texto y la respuesta de una pregunta, pero no cambiarle el tipo, y el cuestionario no se borra.',
+    questionsEmpty: 'Todavía no tiene preguntas. Escribe aquí la primera.',
     questionsLabel: 'Preguntas del cuestionario',
-    editQuestion: (n: number) => `Editar la pregunta ${n}`,
-    deleteQuestion: (n: number) => `Borrar la pregunta ${n}`,
-    questionWord: (n: number) => `pregunta ${n}`,
     questionDeleted: 'La pregunta se borró.',
     questionDeleteTitle: 'Borrar esta pregunta',
     questionDeleteBody:
@@ -231,7 +331,10 @@ export const instructorLessonQuizText = {
     } as Record<string, string>,
     openQuestion: 'Pregunta abierta, no se califica',
     newQuestion: 'Agregar una pregunta',
-    editingQuestion: (n: number) => `Editando la pregunta ${n}`,
+    lockedKind: 'Con intentos de alumnos ya no se cambia el tipo.',
+    markOne: 'Marca la correcta',
+    markSeveral: 'Marca todas las correctas',
+    correctMark: 'Correcta',
     kindLabel: 'Tipo de pregunta',
     promptLabel: 'Enunciado',
     optionsLabel: 'Opciones',
@@ -254,21 +357,20 @@ export const instructorLessonQuizText = {
     biasReviewed: (n: number) => `Ya revisé la etiqueta ${n}`,
     biasRemove: (n: number) => `Quitar la etiqueta ${n}`,
     saveQuestion: 'Guardar pregunta',
+    saveAndNew: 'Guardar y agregar otra',
     questionSaved: 'La pregunta quedó guardada.',
-    cancelEdit: 'Cancelar edición',
+    cancelEdit: 'Descartar cambios',
+    cancelNew: 'Descartar pregunta',
     needCorrect: 'Marca al menos una respuesta correcta.',
     needSingle: 'Marca solo una respuesta correcta.',
     needOptions: 'Escribe al menos dos opciones con texto.',
     needPrompt: 'Escribe el enunciado.',
     needTrueFalse: 'Elige si es verdadero o falso.',
-    publishNote:
-      'Al publicarlo lo ven los alumnos que ya tienen acceso. Al esconderlo ya no lo pueden empezar, y conservan sus calificaciones.',
     // Un cuestionario escondido no es como un curso escondido. El alumno deja de poder contestarlo. Quien ya lo había
     // abierto lo termina, con tiempo límite dentro de ese tiempo y sin él hasta 24 horas después (20270209000002)
     hidden:
       'Quedó escondido. Los alumnos ya no lo pueden empezar y conservan sus calificaciones. Quien iba a la mitad de un intento lo puede terminar. Si el cuestionario tiene tiempo límite, dentro de ese tiempo, y si no, hasta 24 horas después de abrirlo.',
     dataTitle: 'Nombre y tiempo límite',
-    dataHint: 'Sin tiempo límite si lo dejas vacío',
     timeLabel: 'Tiempo límite en minutos',
   },
   results: {
@@ -313,6 +415,19 @@ export const instructorLessonQuizText = {
     unanswered: (n: number) => `${String(n)} sin contestar`,
     questionCalibrating: 'Calibrando',
     questionOpen: 'Abierta, no se califica',
+    // La pestaña Resultados de un cuestionario
+    countAttempts: 'Intentos',
+    countStudents: 'Alumnos',
+    countAverage: 'Promedio, de 100',
+    mostMissed: 'De la más fallada a la menos',
+    unansweredCounts: 'Una pregunta sin contestar cuenta como fallada.',
+    colAnswer: 'Respuesta correcta',
+    edit: 'Editar',
+    editFor: (n: number) => `Editar la pregunta ${String(n)}`,
+    all: 'Ver los resultados de todos tus cuestionarios',
+    draft: 'Cuando lo publiques y lo contesten, aquí ves cómo les fue a los alumnos.',
+    missing:
+      'Este cuestionario todavía no aparece en los resultados. Si lo acabas de publicar, inténtalo en un momento.',
     updateNeeded:
       'Los resultados de tus cuestionarios estarán disponibles cuando se aplique la actualización del servidor.',
   },

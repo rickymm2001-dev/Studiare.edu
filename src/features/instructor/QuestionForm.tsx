@@ -1,18 +1,24 @@
 // Formulario de una pregunta (D1). Cuatro tipos: una correcta, varias correctas, verdadero o falso y completar. La
 // forma final la vuelve a revisar la base (quiz_question_valid). Aquí se avisa antes de enviar lo que se ve a
-// simple vista. Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la revisa. En
+// simple vista. Guardar no lo cierra. Lo guardado pasa a ser el punto de partida y se puede seguir corrigiendo. Una etiqueta de sesgo propuesta por la IA lleva su leyenda hasta que el instructor la revisa. En
 // pregrado nada propone esas etiquetas todavía, así que su bloque no se pinta. El código se conserva para los
 // simuladores, y las etiquetas que ya traiga una pregunta se guardan tal como llegaron
-import { useState, type SyntheticEvent } from 'react';
+import { Check, Plus, X } from 'lucide-react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import { isPregradoBuild } from '@/config/audience';
 import type { QuestionInput, QuizQuestion } from '@/data/instructor/instructorApi';
 import { QUESTION_KINDS, type QuestionKind } from '@/data/instructor/schemas';
 import { Button } from '@/ui/components/button';
-import { CheckboxField, SelectField, TextAreaField, TextField } from '@/ui/components/field';
+import { CheckboxField, CheckboxInput, TextAreaField, TextField } from '@/ui/components/field';
+import { segmentedItem } from '@/ui/components/segmented-classes';
+import { cn } from '@/ui/cn';
 import { text } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = text.quizzes;
+/** Lo que se marca se ve rodeado al llegar con el teclado, porque su círculo va escondido */
+const focusInside =
+  'cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus';
 
 interface DraftOption {
   id: string;
@@ -37,15 +43,18 @@ export function QuestionForm({
   onCancel,
   onSave,
 }: {
+  /** null es una nueva */
   question: QuizQuestion | null;
   lockKind: boolean;
   heading: string;
   /** Pinta las etiquetas de sesgo que propuso la IA. Apagado en pregrado, donde nada las genera */
   showBias?: boolean;
-  onCancel: () => void;
-  /** Devuelve el texto de la falla, o null si quedó guardada */
-  onSave: (input: QuestionInput) => Promise<string | null>;
+  /** Tira lo escrito. Sin esto no hay a dónde regresar, como en la primera pregunta de un cuestionario */
+  onCancel?: (() => void) | undefined;
+  /** Devuelve el texto de la falla, o null si quedó guardada. another es que después sigue otra nueva */
+  onSave: (input: QuestionInput, another: boolean) => Promise<string | null>;
 }) {
+  const names = useId();
   const [kind, setKind] = useState<QuestionKind>(question?.kind ?? 'single');
   const [prompt, setPrompt] = useState(question?.prompt ?? '');
   const [options, setOptions] = useState<DraftOption[]>(
@@ -73,7 +82,7 @@ export function QuestionForm({
   const [tags, setTags] = useState<DraftTag[]>(question?.biasTags.map((b) => ({ ...b })) ?? []);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Lo tecleado contra lo que había al abrir. Salir con algo distinto pide confirmación
+  // Lo tecleado contra lo último guardado. Salir con algo distinto pide confirmación
   const typed = JSON.stringify([
     kind,
     prompt,
@@ -84,8 +93,9 @@ export function QuestionForm({
     explanation,
     tags,
   ]);
-  const [opened] = useState(typed);
-  useUnsavedChanges(typed !== opened);
+  const [saved, setSaved] = useState(typed);
+  const dirty = typed !== saved;
+  useUnsavedChanges(dirty);
 
   const choice = kind === 'single' || kind === 'multiple';
 
@@ -118,8 +128,8 @@ export function QuestionForm({
     return { ...base, options: [], correct: answers.length === 0 ? null : answers };
   };
 
-  const submit = (event: SyntheticEvent) => {
-    event.preventDefault();
+  const save = (another: boolean) => {
+    if (busy) return;
     const built = build();
     if (typeof built === 'string') {
       setProblem(built);
@@ -127,113 +137,198 @@ export function QuestionForm({
     }
     setProblem(null);
     setBusy(true);
-    void onSave(built).then((error) => {
+    void onSave(built, another).then((error) => {
       setBusy(false);
-      if (error !== null) setProblem(error);
+      if (error === null) setSaved(typed);
+      else setProblem(error);
     });
+  };
+  const pickKind = (next: QuestionKind) => {
+    setProblem(null);
+    // De varias a una no se adivina cuál se queda, así que se marca otra vez
+    if (next === 'single' && correct.length > 1) setCorrect([]);
+    setKind(next);
   };
 
   return (
     <form
       aria-label={heading}
-      className="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-strong p-3"
-      onSubmit={submit}
+      className="flex min-w-0 flex-col gap-5"
+      onSubmit={(event: SyntheticEvent) => {
+        event.preventDefault();
+        save(false);
+      }}
     >
-      <p className="text-base font-bold">{heading}</p>
-      <SelectField
-        label={copy.kindLabel}
-        value={kind}
-        disabled={lockKind}
-        onChange={(event) => {
-          setKind(event.target.value as QuestionKind);
-        }}
-        options={QUESTION_KINDS.map((k) => ({ value: k, label: copy.kinds[k] ?? k }))}
-      />
+      <h2 className="m-0 text-lg font-bold text-heading">{heading}</h2>
+      <fieldset className="min-w-0" disabled={lockKind}>
+        <legend className="mb-1.5 text-base font-semibold">{copy.kindLabel}</legend>
+        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-[1.5rem] bg-muted p-1 max-sm:grid max-sm:grid-cols-2">
+          {QUESTION_KINDS.map((k) => (
+            <label
+              key={k}
+              className={segmentedItem(
+                kind === k,
+                cn(
+                  'pointer-coarse:min-h-touch max-sm:px-2 max-sm:text-center max-sm:leading-tight',
+                  lockKind ? (kind === k ? '' : 'opacity-60') : focusInside,
+                ),
+              )}
+            >
+              <input
+                type="radio"
+                name={`${names}-tipo`}
+                className="sr-only"
+                checked={kind === k}
+                onChange={() => {
+                  pickKind(k);
+                }}
+              />
+              {copy.kinds[k] ?? k}
+            </label>
+          ))}
+        </div>
+        {lockKind ? <p className="m-0 mt-1.5 text-sm text-fg-muted">{copy.lockedKind}</p> : null}
+      </fieldset>
       <TextAreaField
         label={copy.promptLabel}
         value={prompt}
         maxLength={2000}
+        rows={2}
         onChange={(event) => {
           setPrompt(event.target.value);
         }}
       />
       {choice ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="font-semibold">{copy.optionsLabel}</legend>
-          {options.map((option, index) => (
-            <div key={option.id} className="flex flex-wrap items-end gap-2">
-              <TextField
-                label={copy.optionLabel(index + 1)}
-                value={option.text}
-                maxLength={500}
-                onChange={(event) => {
-                  setOptions(
-                    options.map((o) =>
-                      o.id === option.id ? { ...o, text: event.target.value } : o,
-                    ),
-                  );
-                }}
-              />
-              <CheckboxField
-                label={copy.optionCorrect(index + 1)}
-                checked={correct.includes(option.id)}
-                onChange={(event) => {
+        <fieldset className="min-w-0">
+          <legend className="mb-1.5 flex w-full flex-wrap items-baseline justify-between gap-x-4 text-base font-semibold">
+            {copy.optionsLabel}{' '}
+            <span className="text-sm font-normal text-fg-muted">
+              {kind === 'single' ? copy.markOne : copy.markSeveral}
+            </span>
+          </legend>
+          <div className="flex flex-col gap-2">
+            {options.map((option, index) => {
+              const right = correct.includes(option.id);
+              const mark = {
+                checked: right,
+                'aria-label': copy.optionCorrect(index + 1),
+                onChange: () => {
                   setCorrect(
-                    event.target.checked
-                      ? kind === 'single'
-                        ? [option.id]
-                        : [...correct, option.id]
-                      : correct.filter((id) => id !== option.id),
+                    kind === 'single'
+                      ? [option.id]
+                      : right
+                        ? correct.filter((id) => id !== option.id)
+                        : [...correct, option.id],
                   );
-                }}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={options.length <= 2}
-                aria-label={copy.optionRemove(index + 1)}
-                onClick={() => {
-                  setOptions(options.filter((o) => o.id !== option.id));
-                  setCorrect(correct.filter((id) => id !== option.id));
-                }}
-              >
-                {text.delete}
-              </Button>
-            </div>
-          ))}
-          {options.length < 8 ? (
-            <div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setOptions([...options, { id: nextOptionId(options), text: '' }]);
-                }}
-              >
-                {copy.optionAdd}
-              </Button>
-            </div>
-          ) : null}
+                },
+              };
+              return (
+                <div
+                  key={option.id}
+                  className={cn(
+                    'flex items-center gap-1 rounded-md border pr-1 transition-colors duration-(--enarm-t-fast)',
+                    right ? 'border-success bg-success-soft' : 'border-line',
+                  )}
+                >
+                  <label className="grid size-touch shrink-0 cursor-pointer place-items-center">
+                    {kind === 'single' ? (
+                      <input
+                        type="radio"
+                        name={`${names}-correcta`}
+                        className="size-5 accent-indicator"
+                        {...mark}
+                      />
+                    ) : (
+                      <CheckboxInput {...mark} />
+                    )}
+                  </label>
+                  <TextField
+                    className="min-w-0 flex-1 [&_input]:border-transparent [&_input]:bg-transparent [&_input]:px-2"
+                    labelHidden
+                    label={copy.optionLabel(index + 1)}
+                    value={option.text}
+                    maxLength={500}
+                    onChange={(event) => {
+                      setOptions(
+                        options.map((o) =>
+                          o.id === option.id ? { ...o, text: event.target.value } : o,
+                        ),
+                      );
+                    }}
+                  />
+                  {right ? (
+                    <span
+                      aria-hidden
+                      className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-success"
+                    >
+                      <Check className="size-4" />
+                      <span className="max-sm:hidden">{copy.correctMark}</span>
+                    </span>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 text-fg-muted [&_svg]:size-4"
+                    disabled={options.length <= 2}
+                    aria-label={copy.optionRemove(index + 1)}
+                    onClick={() => {
+                      setOptions(options.filter((o) => o.id !== option.id));
+                      setCorrect(correct.filter((id) => id !== option.id));
+                    }}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </div>
+              );
+            })}
+            {options.length < 8 ? (
+              <div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="px-3 text-primary-ink pointer-coarse:min-h-touch [&_svg]:size-4"
+                  onClick={() => {
+                    setOptions([...options, { id: nextOptionId(options), text: '' }]);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  {copy.optionAdd}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </fieldset>
       ) : null}
       {kind === 'true_false' ? (
-        <fieldset className="flex flex-wrap gap-4">
-          <legend className="font-semibold">{copy.trueFalseLabel}</legend>
-          {(['true', 'false'] as const).map((value) => (
-            <label key={value} className="flex min-h-touch items-center gap-2">
-              <input
-                type="radio"
-                name="truth"
-                checked={truth === value}
-                onChange={() => {
-                  setTruth(value);
-                }}
-              />
-              {value === 'true' ? copy.trueLabel : copy.falseLabel}
-            </label>
-          ))}
+        <fieldset className="min-w-0">
+          <legend className="mb-1.5 text-base font-semibold">{copy.trueFalseLabel}</legend>
+          <div className="grid max-w-md grid-cols-2 gap-2">
+            {(['true', 'false'] as const).map((value) => (
+              <label
+                key={value}
+                className={cn(
+                  'flex min-h-12 items-center gap-2.5 rounded-md border px-3 font-semibold transition-colors duration-(--enarm-t-fast)',
+                  focusInside,
+                  truth === value
+                    ? 'border-success bg-success-soft'
+                    : 'border-line hover:border-line-strong',
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`${names}-verdad`}
+                  className="size-5 shrink-0 accent-indicator outline-none"
+                  checked={truth === value}
+                  onChange={() => {
+                    setTruth(value);
+                  }}
+                />
+                {value === 'true' ? copy.trueLabel : copy.falseLabel}
+              </label>
+            ))}
+          </div>
         </fieldset>
       ) : null}
       {kind === 'fill_blank' ? (
@@ -302,17 +397,36 @@ export function QuestionForm({
         </fieldset>
       ) : null}
       {problem ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
           {problem}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={busy}>
-          {copy.saveQuestion}
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        {/* Sin nada que guardar no compite con publicar */}
+        <Button
+          type="submit"
+          variant={dirty || question === null ? 'primary' : 'tint'}
+          disabled={busy}
+        >
+          {busy ? text.saving : copy.saveQuestion}
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          {copy.cancelEdit}
-        </Button>
+        {question === null ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              save(true);
+            }}
+          >
+            {copy.saveAndNew}
+          </Button>
+        ) : null}
+        {onCancel && (dirty || question === null) ? (
+          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+            {question === null ? copy.cancelNew : copy.cancelEdit}
+          </Button>
+        ) : null}
       </div>
     </form>
   );

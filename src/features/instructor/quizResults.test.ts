@@ -1,8 +1,9 @@
-// El orden de las preguntas en los resultados y el de una lista que cambia de lugar. Datos de relleno
+// El orden de las preguntas en los resultados, su respuesta correcta con palabras y el orden de una lista que cambia de lugar. Datos
+// de relleno
 import { describe, expect, it } from 'vitest';
 import type { QuestionResult } from '@/data/instructor/instructorApi';
 import { moved, movedTo } from './instructorState';
-import { mostMissedFirst } from './quizResults';
+import { correctAnswerText, mostMissedFirst } from './quizResults';
 
 const question = (position: number, correctPct: number | null, open = false): QuestionResult => ({
   id: `00000000-0000-4000-8000-00000000000${String(position)}`,
@@ -38,6 +39,38 @@ describe('mostMissedFirst', () => {
     expect(mostMissedFirst([question(1, 10), question(2, 0)]).map((q) => q.position)).toEqual([
       2, 1,
     ]);
+  });
+});
+
+describe('correctAnswerText', () => {
+  const options = [
+    { id: 'o1', text: 'Uno' },
+    { id: 'o2', text: 'Dos' },
+    { id: 'o3', text: 'Tres' },
+  ];
+
+  it('dice el texto de las opciones correctas, en el orden en que se ven', () => {
+    expect(correctAnswerText({ kind: 'single', options, correct: ['o2'] })).toBe('Dos');
+    expect(correctAnswerText({ kind: 'multiple', options, correct: ['o3', 'o1'] })).toBe(
+      'Uno · Tres',
+    );
+  });
+
+  it('dice verdadero o falso, y todas las que acepta una de completar', () => {
+    expect(correctAnswerText({ kind: 'true_false', options: [], correct: ['true'] })).toBe(
+      'Verdadero',
+    );
+    expect(correctAnswerText({ kind: 'true_false', options: [], correct: ['false'] })).toBe(
+      'Falso',
+    );
+    expect(
+      correctAnswerText({ kind: 'fill_blank', options: [], correct: ['aorta', 'la aorta'] }),
+    ).toBe('aorta · la aorta');
+  });
+
+  it('una abierta, o una opción que ya no existe, no tiene', () => {
+    expect(correctAnswerText({ kind: 'fill_blank', options: [], correct: null })).toBeNull();
+    expect(correctAnswerText({ kind: 'single', options, correct: ['o9'] })).toBeNull();
   });
 });
 

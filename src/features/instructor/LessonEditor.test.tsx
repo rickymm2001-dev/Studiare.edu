@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
-// Lo de adentro de una clase (D1), con una API falsa. Su video, sus archivos, sus datos y sus cuestionarios con sus
-// preguntas. Cada cambio avisa al renglón de afuera, que es el que dice cuánto tiene la clase
+// Lo de adentro de una clase (D1) en el renglón de su curso, con una API falsa. Su video, sus archivos, sus datos y la lista de sus
+// cuestionarios. Cada cambio avisa al renglón de afuera, que es el que dice cuánto tiene la clase. Las preguntas de un cuestionario
+// están en QuizEditorScreen.test.tsx y la clase en su pantalla propia en lesson/LessonEditorScreen.test.tsx
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { MemoryRouter, useLocation, type Location } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
+import { fakeApi, ok } from '@/data/instructor/fakeApi';
 import type * as CloudClient from '@/data/cloud/client';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { resetVideoUploads } from './lesson/videoUploads';
 import { LessonEditor } from './LessonEditor';
 import { resetVideoUploadAvailability } from './videoUploadAvailability';
 
@@ -24,6 +27,8 @@ vi.mock('@/data/cloud/client', async (importOriginal) => ({
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   cleanup();
+  // Las subidas viven fuera de la pantalla, así que la de una prueba no pasa a la otra
+  resetVideoUploads();
   vi.restoreAllMocks();
   playerCloud.current = null;
   // Lo que el panel recuerda de las subidas incompletas vive en la pestaña
@@ -76,12 +81,17 @@ const QUIZ = {
 const withLesson = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
   fakeApi({ getLesson: () => Promise.resolve(ok(LESSON)), ...overrides });
 const withQuiz = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
-  withLesson({
-    listQuizzes: () => Promise.resolve(ok([QUIZ])),
-    getQuiz: () =>
-      Promise.resolve(ok({ ...QUIZ, scope: 'lesson', hasAttempts: false, questions: [] })),
-    ...overrides,
-  });
+  withLesson({ listQuizzes: () => Promise.resolve(ok([QUIZ])), ...overrides });
+
+/** A dónde llevó lo que se tocó */
+function Where() {
+  const { pathname, search, state } = useLocation() as Location<unknown>;
+  return (
+    <output aria-label="dirección">{`${pathname}${search} ${JSON.stringify(state ?? null)}`}</output>
+  );
+}
+/** De qué panel se llegó a la página del curso */
+const FROM = { from: 'admin' };
 
 /** Lo que en la página real hace el navegador. Aquí se inyecta, para no depender de un video ni de la nube */
 interface Tools {
@@ -92,17 +102,20 @@ interface Tools {
 function open(api: InstructorApi, tools: Tools = {}, status: 'draft' | 'published' = 'draft') {
   const onChanged = vi.fn();
   const editor = (rowOpen: boolean) => (
-    <LessonEditor
-      api={api}
-      lessonId={L1}
-      status={status}
-      onChanged={onChanged}
-      onDelete={() => Promise.resolve(null)}
-      open={rowOpen}
-      // Sin dato, como un archivo que el navegador no sabe leer
-      readDuration={tools.readDuration ?? (() => Promise.resolve(null))}
-      loadPlayback={tools.loadPlayback}
-    />
+    <MemoryRouter initialEntries={[{ pathname: `/instructor/materias/${S1}`, state: FROM }]}>
+      <LessonEditor
+        api={api}
+        lessonId={L1}
+        status={status}
+        onChanged={onChanged}
+        onDelete={() => Promise.resolve(null)}
+        open={rowOpen}
+        // Sin dato, como un archivo que el navegador no sabe leer
+        readDuration={tools.readDuration ?? (() => Promise.resolve(null))}
+        loadPlayback={tools.loadPlayback}
+      />
+      <Where />
+    </MemoryRouter>
   );
   const view = render(editor(true));
   return {
@@ -207,7 +220,11 @@ describe('los archivos de la clase', () => {
     expect(await screen.findByText(text.lesson.fileUploaded)).toBeVisible();
     const named = new File(['x'], 'esquema.png', { type: 'image/png' });
     fireEvent.change(fileInput(), { target: { files: [named] } });
-    await user.type(screen.getByLabelText(text.lesson.fileNameLabel), 'Esquema del corazón');
+    const nameField = screen.getByLabelText(text.lesson.fileNameLabel);
+    // Ya trae propuesto el del archivo
+    expect(nameField).toHaveValue('esquema');
+    await user.clear(nameField);
+    await user.type(nameField, 'Esquema del corazón');
     await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
     await waitFor(() => {
       expect(api.uploadLessonFile).toHaveBeenCalledWith(L1, named, 'Esquema del corazón');
@@ -220,7 +237,8 @@ describe('los archivos de la clase', () => {
     open(api);
     await screen.findByText('Apuntes');
     fireEvent.change(fileInput(), { target: { files: [sized('foto.jpg', 'image/jpeg', 9)] } });
-    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    // Se dice al elegirla, y no hay nada que subir
+    expect(screen.queryByRole('button', { name: text.lesson.fileUpload })).toBeNull();
     expect(await screen.findByText(text.lesson.fileFailed.too_large)).toBeVisible();
     expect(api.uploadLessonFile).not.toHaveBeenCalled();
     // El mismo tamaño en PDF cabe en su tope de 25 MB
@@ -234,13 +252,12 @@ describe('los archivos de la clase', () => {
 
   it('un PDF de más de 25 MB tampoco se sube', async () => {
     const api = withLesson();
-    const user = userEvent.setup();
     open(api);
     await screen.findByText('Apuntes');
     fireEvent.change(fileInput(), {
       target: { files: [sized('enorme.pdf', 'application/pdf', 26)] },
     });
-    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    expect(screen.queryByRole('button', { name: text.lesson.fileUpload })).toBeNull();
     expect(await screen.findByText(text.lesson.fileFailed.too_large)).toBeVisible();
     expect(api.uploadLessonFile).not.toHaveBeenCalled();
   });
@@ -254,7 +271,7 @@ describe('los archivos de la clase', () => {
     );
     expect(api.removeLessonFile).not.toHaveBeenCalled();
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', {
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
         name: text.lesson.fileRemoveConfirm,
       }),
     );
@@ -367,15 +384,22 @@ describe('el video de la clase', () => {
     expect(await screen.findByText(text.lesson.videoIncompleteAfter.failed(1))).toBeVisible();
     expect(screen.getByText(swapCopy.waiting(1))).toBeVisible();
     expect(screen.getByText(text.lesson.videoReady)).toBeVisible();
-    expect(options(what)).toEqual([text.lesson.partNew(2), text.lesson.partRetry(1)]);
-    expect(what).toHaveValue('1');
+    // Mientras subía, qué se cambia no se preguntaba
+    const again = screen.getByLabelText(text.lesson.partLabel);
+    expect(options(again)).toEqual([text.lesson.partNew(2), text.lesson.partRetry(1)]);
+    expect(again).toHaveValue('1');
     // El archivo sigue elegido, así que se puede volver a intentar
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
   });
 
   const pick = (file: File) => {
+    // Con uno ya elegido el botón dice que se puede elegir otro
     fireEvent.change(
-      screen.getByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
+      screen.getByLabelText(
+        (name) =>
+          name === `${text.lesson.videoFileLabel} ${text.lesson.videoChoose}` ||
+          name === `${text.lesson.videoFileLabel} ${text.lesson.videoChange}`,
+      ),
       { target: { files: [file] } },
     );
   };
@@ -396,7 +420,8 @@ describe('el video de la clase', () => {
     Object.defineProperty(heavy, 'size', { value: 1.5 * 1024 ** 3 });
     pick(heavy);
     expect(await screen.findByText(text.lesson.videoTooLarge('1.5 GB', '1 GB'))).toBeVisible();
-    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeDisabled();
+    // Sin un archivo que se pueda subir no hay botón de subir
+    expect(screen.queryByRole('button', { name: text.lesson.videoUpload })).toBeNull();
     // Uno que sí se acepta quita el aviso
     choose();
     expect(screen.queryByText(text.lesson.videoTooLarge('1.5 GB', '1 GB'))).toBeNull();
@@ -445,15 +470,18 @@ describe('el video de la clase', () => {
     });
   });
 
-  it('salir de la pantalla a media subida no la cancela en el servidor', async () => {
-    let reason: unknown = null;
+  it('salir de la pantalla a media subida no la corta. Al volver ahí sigue, y termina', async () => {
+    let signal: AbortSignal | undefined;
+    let finish: ((value: unknown) => void) | undefined;
     const api = withLesson({
-      uploadLessonVideo: (input: { signal?: AbortSignal }) =>
+      uploadLessonVideo: (input: {
+        signal?: AbortSignal;
+        onProgress?: (sent: number, total: number) => void;
+      }) =>
         new Promise((resolve) => {
-          input.signal?.addEventListener('abort', () => {
-            reason = input.signal?.reason;
-            resolve({ ok: false, reason: 'aborted', incomplete: true, videoId: 'V1' });
-          });
+          signal = input.signal;
+          finish = resolve;
+          input.onProgress?.(25, 100);
         }),
     });
     const user = userEvent.setup();
@@ -462,13 +490,27 @@ describe('el video de la clase', () => {
     choose();
     await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
     await screen.findByRole('button', { name: text.lesson.videoCancel });
+    // Se va la pantalla entera
     cleanup();
-    await waitFor(() => {
-      expect(reason).toBe('keep-upload');
-    });
+    expect(signal?.aborted).toBe(false);
     expect(api.lessonVideoStatus).not.toHaveBeenCalledWith(
       expect.objectContaining({ action: 'cancel' }),
     );
+    // Al volver se ve la misma subida, con lo que llevaba, sin empezar otra
+    const { onChanged } = open(api);
+    expect(await screen.findByRole('button', { name: text.lesson.videoCancel })).toBeVisible();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
+    // Y cuando termina, la clase se entera
+    await act(async () => {
+      finish?.({ ok: true });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(onChanged).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('button', { name: text.lesson.videoCancel })).toBeNull();
+    expect(signal?.aborted).toBe(false);
   });
 
   it('con el original ya subido no lo vuelve a pedir, y si falló sí', async () => {
@@ -702,7 +744,8 @@ describe('el video de la clase', () => {
     up = false;
     await user.click(screen.getByRole('button', { name: swapCopy.check }));
     expect(await screen.findByText(swapCopy.checkFailed)).toBeVisible();
-    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeVisible();
+    choose();
+    expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
   });
 
   it('el primero se sube sin preguntar qué número de video es', async () => {
@@ -711,12 +754,12 @@ describe('el video de la clase', () => {
     const { onChanged } = open(api);
     await screen.findByText(text.lesson.videoEmpty);
     expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
-    const upload = screen.getByRole('button', { name: text.lesson.videoUpload });
-    expect(upload).toBeDisabled();
+    // Primero se elige el archivo. El botón de subirlo sale después
+    expect(screen.queryByRole('button', { name: text.lesson.videoUpload })).toBeNull();
     choose();
     // El archivo no se pudo leer. Se dice antes de subir y la duración no se toca
     expect(await screen.findByText(text.lesson.videoFileDurationUnknown)).toBeVisible();
-    await user.click(upload);
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
     expect(await screen.findByText(text.lesson.videoDone)).toBeVisible();
     // Sin título. Con el nombre de la clase todas las partes se llamaban igual para el alumno
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({
@@ -942,7 +985,7 @@ describe('el video de la clase', () => {
     expect(await noteStarting(text.lesson.videoDone)).toBeVisible();
     expect(api.uploadLessonVideo.mock.calls[0]?.[0]).toMatchObject({ part: 1 });
     // Ya cambiado, lo siguiente vuelve a ser agregar
-    expect(what).toHaveValue('');
+    expect(screen.getByLabelText(text.lesson.partLabel)).toHaveValue('');
     choose();
     await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
     await waitFor(() => {
@@ -1066,7 +1109,7 @@ describe('el video de la clase', () => {
     // Ya con su original, deja de pedirlo
     expect(await screen.findByText(text.lesson.videoReady)).toBeVisible();
     expect(screen.queryByText(text.lesson.videoFallback)).toBeNull();
-    expect(what).toHaveValue('');
+    expect(screen.getByLabelText(text.lesson.partLabel)).toHaveValue('');
   });
 
   const PLAYBACK: Playback = {
@@ -1202,154 +1245,53 @@ describe('el video de la clase', () => {
 });
 
 describe('los cuestionarios de la clase', () => {
-  it('el botón de un cuestionario dice si lo abre o lo cierra', async () => {
+  const quizAt = (id: string) => text.quizScreenPath(S1, id, 'lesson', L1);
+
+  it('cada uno lleva a su pantalla y dice cuántas preguntas tiene y su tiempo límite', async () => {
     const user = userEvent.setup();
-    open(withQuiz());
-    const button = await screen.findByRole('button', { name: text.quizzes.open('Repaso') });
-    expect(button).toHaveTextContent(text.edit);
-    expect(button).toHaveAttribute('aria-expanded', 'false');
-    await user.click(button);
-    expect(button).toHaveAccessibleName(text.quizzes.closeFor('Repaso'));
-    expect(button).toHaveTextContent(text.quizzes.close);
-    expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByText(text.quizzes.questionsEmpty)).toBeVisible();
-    await user.click(button);
-    expect(button).toHaveAccessibleName(text.quizzes.open('Repaso'));
-    expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(text.quizzes.questionsEmpty)).toBeNull();
+    open(
+      withQuiz({
+        listQuizzes: () =>
+          Promise.resolve(ok([{ ...QUIZ, questionCount: 3, timeLimitSeconds: 600 }])),
+      }),
+    );
+    const link = await screen.findByRole('link', { name: 'Repaso' });
+    expect(link).toHaveAttribute('href', quizAt(Q1));
+    const row = link.closest('li') as HTMLElement;
+    expect(row).toHaveTextContent(`${text.quizzes.questions(3)} · ${text.quizzes.limit(10)}`);
+    expect(within(row).getByText(text.statusesMasculine.draft)).toBeVisible();
+    await user.click(link);
+    // De qué panel se llegó va junto, para que el menú siga marcado donde estaba
+    expect(screen.getByLabelText('dirección')).toHaveTextContent(
+      `${quizAt(Q1)} ${JSON.stringify(FROM)}`,
+    );
   });
 
-  it('crear uno pide solo el nombre, lo deja abierto y avisa al renglón', async () => {
-    let created = false;
+  it('crear uno pide solo el nombre, avisa al renglón y lleva a escribir sus preguntas', async () => {
     const api = withQuiz({
-      listQuizzes: () => Promise.resolve(ok(created ? [{ ...QUIZ, id: CREATED }] : [])),
-      createQuiz: () => {
-        created = true;
-        return Promise.resolve(ok(CREATED));
-      },
+      listQuizzes: () => Promise.resolve(ok([])),
+      createQuiz: () => Promise.resolve(ok(CREATED)),
     });
     const user = userEvent.setup();
     const { onChanged } = open(api);
+    expect(await screen.findByText(text.quizzes.empty)).toBeVisible();
     await user.type(await screen.findByLabelText(text.quizzes.createTitle), 'Repaso');
     await user.click(screen.getByRole('button', { name: text.quizzes.createButton }));
     await waitFor(() => {
       expect(api.createQuiz).toHaveBeenCalledWith('lesson', L1, 'Repaso', null);
     });
-    expect(await screen.findByText(text.quizzes.created)).toBeVisible();
-    expect(
-      await screen.findByRole('button', { name: text.quizzes.closeFor('Repaso') }),
-    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByLabelText('dirección')).toHaveTextContent(
+        `${quizAt(CREATED)} ${JSON.stringify(FROM)}`,
+      );
+    });
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('crea una pregunta de una correcta', async () => {
-    const api = withQuiz();
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
-    await user.click(await screen.findByRole('button', { name: text.quizzes.newQuestion }));
-    await user.type(
-      screen.getByLabelText(text.quizzes.promptLabel),
-      '¿Cuántas cámaras tiene el corazón?',
-    );
-    await user.type(screen.getByLabelText(text.quizzes.optionLabel(1)), 'Cuatro');
-    await user.type(screen.getByLabelText(text.quizzes.optionLabel(2)), 'Dos');
-    await user.click(screen.getByRole('button', { name: text.quizzes.saveQuestion }));
-    expect(await screen.findByText(text.quizzes.needCorrect)).toBeVisible();
-    await user.click(screen.getByLabelText(text.quizzes.optionCorrect(1)));
-    await user.click(screen.getByRole('button', { name: text.quizzes.saveQuestion }));
-    await waitFor(() => {
-      expect(api.saveQuestion).toHaveBeenCalled();
-    });
-    const [quizId, input] = api.saveQuestion.mock.calls[0] as [string, Record<string, unknown>];
-    expect(quizId).toBe(Q1);
-    expect(input).toMatchObject({
-      kind: 'single',
-      correct: ['o1'],
-      options: [
-        { id: 'o1', text: 'Cuatro' },
-        { id: 'o2', text: 'Dos' },
-      ],
-    });
-  });
-
-  it('el tiempo límite va con los datos del cuestionario y se revisa antes de mandarlo', async () => {
-    const api = withQuiz();
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
-    await unfold(user, text.quizzes.dataTitle);
-    const limit = screen.getByLabelText(text.quizzes.timeLabel);
-    const form = within(limit.closest('form') as HTMLElement);
-    await user.type(limit, '999');
-    await user.click(form.getByRole('button', { name: text.save }));
-    expect(await screen.findByText(text.hints.invalid_time as string)).toBeVisible();
-    expect(api.updateQuiz).not.toHaveBeenCalled();
-    await user.clear(limit);
-    await user.type(limit, '20');
-    await user.click(form.getByRole('button', { name: text.save }));
-    await waitFor(() => {
-      expect(api.updateQuiz).toHaveBeenCalledWith(Q1, 'Repaso', 1200);
-    });
-  });
-
-  it('publicar uno sin preguntas explica qué falta', async () => {
-    const api = withQuiz({
-      setQuizStatus: () => Promise.resolve(fail('invalid', 'needs_questions')),
-    });
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
-    const publish = await screen.findByRole('button', { name: text.publishFor('Repaso') });
-    expect(publish).toHaveTextContent(`${text.publish} ${text.quizzes.noun}`);
-    await user.click(publish);
-    expect(await screen.findByText(text.hints.needs_questions as string)).toBeVisible();
-  });
-
-  const PUBLISHED_QUIZ = { ...QUIZ, status: 'published', questionCount: 1 };
-  const withPublishedQuiz = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
-    withLesson({
-      listQuizzes: () => Promise.resolve(ok([PUBLISHED_QUIZ])),
-      getQuiz: () =>
-        Promise.resolve(
-          ok({ ...PUBLISHED_QUIZ, scope: 'lesson', hasAttempts: false, questions: [] }),
-        ),
-      ...overrides,
-    });
-
-  it('esconder un cuestionario dice que los alumnos ya no lo pueden empezar, no que lo siguen viendo', async () => {
-    const api = withPublishedQuiz();
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
-    // Antes de tocar nada ya dice qué pasa al esconderlo
-    expect(await screen.findByText(text.quizzes.publishNote)).toBeVisible();
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Repaso') }));
-    await waitFor(() => {
-      expect(api.setQuizStatus).toHaveBeenCalledWith(Q1, 'hidden');
-    });
-    expect(await screen.findByText(text.quizzes.hidden)).toBeVisible();
-    expect(text.quizzes.hidden).not.toBe(text.hidden);
-    expect(screen.queryByText(text.hidden)).toBeNull();
-    // Este no tiene tiempo límite. Con 20270209000002 quien ya lo había abierto lo envía hasta 24 horas después, así que
-    // el aviso no dice que solo termina quien iba en un intento con tiempo
-    expect(PUBLISHED_QUIZ.timeLimitSeconds).toBeNull();
-    expect(text.quizzes.hidden).not.toMatch(/intento con tiempo/);
-    expect(text.quizzes.hidden).toMatch(/24 horas/);
-  });
-
-  it('si es lo único que tiene la clase, la base no deja esconderlo y el aviso dice por qué', async () => {
-    const api = withPublishedQuiz({
-      setQuizStatus: () => Promise.resolve(fail('invalid', 'last_content')),
-    });
-    const user = userEvent.setup();
-    open(api);
-    await user.click(await screen.findByRole('button', { name: text.quizzes.open('Repaso') }));
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Repaso') }));
-    // Con su propio texto, no con el genérico de «Revisa los datos»
-    const hint = text.hints.last_content;
-    expect(hint).toBeTruthy();
-    expect(await screen.findByText(hint as string)).toBeVisible();
-    expect(screen.queryByText(text.failed.invalid)).toBeNull();
-  });
+it('el renglón también lleva a la clase en su pantalla', async () => {
+  open(withLesson());
+  expect(
+    await screen.findByRole('link', { name: text.lesson.openScreenFor('Corazón') }),
+  ).toHaveAttribute('href', text.lessonScreenPath(S1, L1));
 });

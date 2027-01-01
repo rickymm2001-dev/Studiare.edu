@@ -9,9 +9,11 @@ import type { SwapAction } from './useVideoSwap';
 const copy = text.lesson.videoSwap;
 const length = text.lesson.videoLength;
 
-function message(swap: VideoSwap, lessonId: string): string {
+function message(swap: VideoSwap, lessonId: string, arrived: readonly number[]): string {
   switch (swap.state) {
     case 'waiting': {
+      // Ya llegó completo desde esta página. El servidor tarda un momento en enterarse
+      if (arrived.includes(swap.part)) return copy.processing(swap.part, null);
       // Si este navegador recuerda la subida, se puede seguir donde iba
       const kept = readKeptUpload(lessonId, swap.part);
       return kept?.job === swap.job
@@ -91,7 +93,7 @@ export function VideoSwapClosed({
   };
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg bg-muted p-3">
-      <p role="status" className="text-sm">
+      <p role="status" className="m-0 text-sm">
         {missing ? copy.closedMissing : copy.closedUnknown}
       </p>
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => void check()}>
@@ -104,12 +106,15 @@ export function VideoSwapClosed({
 export function VideoSwapList({
   lessonId,
   parts,
+  arrived,
   failure,
   uploading,
   run,
 }: {
   lessonId: string;
   parts: readonly VideoSwap[];
+  /** Los que llegaron completos en esta visita */
+  arrived: readonly number[];
   failure: Extract<VideoStatusResult, { ok: false }>['reason'] | null;
   /** El video que esta página está subiendo ahora. Su avance ya se ve en la barra */
   uploading: number | null;
@@ -131,34 +136,48 @@ export function VideoSwapList({
   const failed = failure !== null;
   if (shown.length === 0 && !failed) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-      <ul aria-label={copy.listLabel} aria-live="polite" className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
+      <ul
+        aria-label={copy.listLabel}
+        aria-live="polite"
+        className="m-0 flex list-none flex-col gap-3 p-0"
+      >
         {shown.map((swap) => (
-          <li key={swap.part} className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{message(swap, lessonId)}</span>
-            {actionsOf(swap).map(({ action, label }) => (
-              <Button
-                key={action}
-                variant="secondary"
-                size="sm"
-                disabled={busy || uploading !== null}
-                onClick={() => void act({ action, part: swap.part, job: swap.job })}
-              >
-                {label}
-              </Button>
-            ))}
+          <li key={swap.part} className="flex flex-col items-start gap-2 text-sm">
+            <span>{message(swap, lessonId, arrived)}</span>
+            <span className="flex max-w-full flex-wrap gap-2 empty:hidden">
+              {actionsOf(swap).map(({ action, label }) => (
+                <Button
+                  key={action}
+                  variant="light"
+                  size="sm"
+                  // El nombre lleva el número del video y puede ser largo. En el teléfono se parte
+                  className="max-w-full py-1 whitespace-normal pointer-coarse:min-h-touch"
+                  disabled={busy || uploading !== null}
+                  onClick={() => void act({ action, part: swap.part, job: swap.job })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </span>
           </li>
         ))}
       </ul>
-      {failed && error === null ? <p className="text-sm">{copy.checkFailed}</p> : null}
+      {failed && error === null ? <p className="m-0 text-sm">{copy.checkFailed}</p> : null}
       {error !== null ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="m-0 text-sm">
           {error}
         </p>
       ) : null}
       {failed || shown.some(canChange) ? (
         <div>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-3 pointer-coarse:min-h-touch"
+            disabled={busy}
+            onClick={() => void act()}
+          >
             {busy ? copy.checking : copy.check}
           </Button>
         </div>

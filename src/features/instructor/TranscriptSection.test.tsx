@@ -11,7 +11,10 @@ import type {
   TranscriptState,
 } from '@/data/instructor/transcript';
 import { transcriptEditorLaneText as copy } from '@/i18n/lanes/transcriptEditor';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { TranscriptSection } from './TranscriptSection';
+
+const panels = panelsLaneText.instructor;
 
 const LESSON = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
 const STATE: TranscriptState = {
@@ -260,5 +263,29 @@ describe('Transcripción del editor de clase', () => {
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith(LESSON, 2);
     });
+  });
+
+  it('cambiar de parte con cambios sin guardar pregunta antes, y quedarse no pierde nada', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi(STORED);
+    render(<TranscriptSection lessonId={LESSON} parts={[1, 2]} api={api} />);
+    await user.type(await screen.findByLabelText(copy.textLabel(1)), ' corregida');
+    const part = screen.getByLabelText(copy.partLabel);
+    await user.selectOptions(part, '2');
+    expect(await screen.findByText(copy.switchBody)).toBeVisible();
+    expect(api.get).not.toHaveBeenCalledWith(LESSON, 2);
+    await user.click(screen.getByRole('button', { name: panels.unsaved.stay }));
+    expect(part).toHaveValue('1');
+    expect(screen.getByLabelText(copy.textLabel(1))).toHaveValue('Frase de relleno dos corregida');
+    await user.selectOptions(part, '2');
+    await user.click(await screen.findByRole('button', { name: copy.switchLeave }));
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith(LESSON, 2);
+    });
+    // La otra parte llega sin cambios, así que regresar no pregunta
+    await screen.findByLabelText(copy.textLabel(1));
+    await user.selectOptions(part, '1');
+    expect(part).toHaveValue('1');
+    expect(screen.queryByText(copy.switchBody)).toBeNull();
   });
 });

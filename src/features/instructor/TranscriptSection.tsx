@@ -19,6 +19,7 @@ import {
   type TranscriptCue,
   type TranscriptParseResult,
 } from '@/engines/transcript';
+import { UnsavedChangesAlert } from '@/features/shared/UnsavedChangesAlert';
 import { transcriptEditorLaneText } from '@/i18n/lanes/transcriptEditor';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -26,6 +27,7 @@ import { TextAreaField, SelectField, TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, Panel } from './InstructorShared';
+import { text } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
 const copy = transcriptEditorLaneText;
@@ -119,6 +121,13 @@ export function TranscriptSection({
   const loaded = stored?.key === requestKey ? stored : { status: 'loading' as const };
   // El aviso de lo último que salió bien. Sobrevive a la nueva lectura, que vuelve a montar el editor
   const [flash, setFlash] = useState<Note>(null);
+  // Cada parte tiene su propia transcripción. Cambiar de parte con cambios sin guardar pregunta antes
+  const [unsaved, setUnsaved] = useState(false);
+  const [asked, setAsked] = useState<number | null>(null);
+  const showPart = (value: number) => {
+    setFlash(null);
+    setPart(value);
+  };
   const apiRef = useRef(api);
   useEffect(() => {
     apiRef.current = api;
@@ -151,11 +160,23 @@ export function TranscriptSection({
             label: copy.partOption(value),
           }))}
           onChange={(event) => {
-            setFlash(null);
-            setPart(Number(event.target.value));
+            const value = Number(event.target.value);
+            if (unsaved) setAsked(value);
+            else showPart(value);
           }}
         />
       ) : null}
+      <UnsavedChangesAlert
+        open={asked !== null}
+        text={{ ...text.unsaved, body: copy.switchBody, leave: copy.switchLeave }}
+        onStay={() => {
+          setAsked(null);
+        }}
+        onLeave={() => {
+          setAsked(null);
+          if (asked !== null) showPart(asked);
+        }}
+      />
       {loaded.status === 'loading' ? <LoadingState label={copy.loading} /> : null}
       {loaded.status === 'failed' ? (
         <div className="flex flex-col items-start gap-2">
@@ -183,6 +204,7 @@ export function TranscriptSection({
           part={part}
           transcript={loaded.transcript}
           initialNote={flash}
+          onDirty={setUnsaved}
           onSaved={(message) => {
             setFlash({ kind: 'ok', text: message });
             setTick((value) => value + 1);
@@ -199,6 +221,7 @@ function TranscriptEditor({
   part,
   transcript,
   initialNote,
+  onDirty,
   onSaved,
 }: {
   api: TranscriptEditorApi;
@@ -206,6 +229,8 @@ function TranscriptEditor({
   part: number;
   transcript: EditorTranscript | null;
   initialNote: Note;
+  /** Si hay cambios sin guardar. Al desmontarse ya no los hay */
+  onDirty: (dirty: boolean) => void;
   /** Vuelve a leer lo guardado y anuncia el mensaje */
   onSaved: (message: string) => void;
 }) {
@@ -217,6 +242,12 @@ function TranscriptEditor({
   // Frases leídas de un archivo o corregidas a mano y sin guardar. Salir de la página pregunta antes, y la clase sabe
   // que va a medias. Al guardar el editor se vuelve a montar con lo guardado y deja de avisar
   useUnsavedChanges(dirty);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => {
+      onDirty(false);
+    };
+  }, [dirty, onDirty]);
   const [file, setFile] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
   const [page, setPage] = useState(0);
