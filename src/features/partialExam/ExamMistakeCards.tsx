@@ -2,7 +2,9 @@
 // cuestionario de una clase, aquí el alumno lo pide con un botón, porque un simulador puede tocar muchas clases. Reusa
 // queueQuizMistakes y undoQuizMistakes, con los mismos ids fijos, así nada se duplica. Respeta el ajuste errorsToReview
 // y exige las herramientas abiertas. Avisa con role="status" y deja deshacer
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Link } from 'react-router';
+import { screenPath } from '@/app/screens';
 import { useSession, type SessionState } from '@/app/session';
 import type { ExamResult } from '@/data/catalog/partialExam';
 import { useDataApi } from '@/data/context';
@@ -47,6 +49,7 @@ function Sender({
   total: number;
 }) {
   const api = useDataApi();
+  const titleId = useId();
   const access = useToolsAccess(session.user.id, toolsOptions);
   const [step, setStep] = useState<Step>('idle');
   const [created, setCreated] = useState<string[]>([]);
@@ -58,7 +61,13 @@ function Sender({
         const quiz = { id: result.attemptId, title: text.sourceTitle(block.title) };
         const made: string[] = [];
         for (const group of groups) {
-          const queued = await queueQuizMistakes(api, session.user, group.context, quiz, group.mistakes);
+          const queued = await queueQuizMistakes(
+            api,
+            session.user,
+            group.context,
+            quiz,
+            group.mistakes,
+          );
           made.push(...queued.created);
         }
         setCreated(made);
@@ -84,9 +93,11 @@ function Sender({
   const off = !session.settings.errorsToReview;
   const closed = access.open === false;
   return (
-    <Card lift={false} className="flex flex-col gap-3">
-      <h3 className="text-lg font-bold text-heading">{text.title}</h3>
-      <p className="text-fg-muted">{text.body(total)}</p>
+    <Card aria-labelledby={titleId} className="flex flex-col gap-3">
+      <h2 id={titleId} className="m-0 text-lg font-bold text-heading">
+        {text.title}
+      </h2>
+      <p className="m-0 text-fg-muted">{text.body(total)}</p>
       <div role="status" className="flex flex-col gap-2">
         {off ? <p className="text-sm text-fg-muted">{text.off}</p> : null}
         {!off && closed ? <p className="text-sm text-fg-muted">{text.closed}</p> : null}
@@ -102,7 +113,8 @@ function Sender({
       <div className="flex flex-wrap gap-2">
         {step === 'idle' || step === 'sending' || step === 'failed' ? (
           <Button
-            variant="secondary"
+            variant="tint"
+            className="self-start"
             disabled={off || access.open !== true || step === 'sending'}
             onClick={send}
           >
@@ -112,6 +124,11 @@ function Sender({
         {(step === 'sent' || step === 'undoing' || step === 'undoFailed') && created.length > 0 ? (
           <Button variant="ghost" disabled={step === 'undoing'} onClick={undo}>
             {step === 'undoing' ? text.undoing : text.undo}
+          </Button>
+        ) : null}
+        {step === 'sent' && created.length > 0 ? (
+          <Button asChild variant="tint">
+            <Link to={screenPath('review')}>{text.review}</Link>
           </Button>
         ) : null}
       </div>
