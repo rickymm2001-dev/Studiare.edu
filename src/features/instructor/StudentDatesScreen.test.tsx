@@ -37,10 +37,13 @@ describe('Fechas de mis alumnos', () => {
       <StudentDatesScreen api={apiWith([row(), row({ name: 'Beto', note: '<b>Temas</b>' })])} />,
     );
     const list = await screen.findByRole('list', { name: copy.upcomingLabel });
-    expect(within(list).getByText('3 de febrero, parcial de Bioquímica')).toBeVisible();
+    // A la vista, el examen. La fecha larga la oye el lector de pantalla y la ve quien mira la hoja
+    const title = within(list).getByText('parcial de Bioquímica');
+    expect(title.parentElement).toHaveTextContent('3 de febrero, parcial de Bioquímica');
+    expect(within(list).getByText('3 de febrero,')).toHaveClass('sr-only');
     expect(within(list).getByText(copy.students(2))).toBeVisible();
     expect(within(list).getByText('Ana')).not.toBeVisible();
-    await user.click(within(list).getByText('3 de febrero, parcial de Bioquímica'));
+    await user.click(title);
     expect(within(list).getByText('Ana')).toBeVisible();
     expect(within(list).getByText('Beto')).toBeVisible();
     expect(within(list).getByText('<b>Temas</b>')).toBeVisible();

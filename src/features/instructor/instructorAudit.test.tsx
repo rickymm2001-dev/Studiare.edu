@@ -2,7 +2,7 @@
 // Lo que agregó la auditoría del panel del instructor, con una API falsa. Resultados de cuestionarios, lo que le toca de
 // sus ventas, mover una clase a otra posición o unidad, confirmar antes de esconder un curso, el aviso de cambios sin
 // guardar y la búsqueda y el CSV de Mis alumnos. Los alumnos, los cursos y los montos son de relleno
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   createMemoryRouter,
@@ -21,6 +21,7 @@ import type { InstructorApi } from '@/data/instructor/api';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import { uiText } from '@/i18n/lanes/ui';
 import { downloadTextFile } from '../admin/downloadTextFile';
 import { BookingScreen } from './BookingScreen';
 import { QuizResultsScreen } from './QuizResultsScreen';
@@ -609,6 +610,27 @@ describe('Mis alumnos', () => {
     render(<StudentsScreen api={withStudents([student('Luna')], true)} />);
     expect(await screen.findByText(/Se muestran los primeros/)).toBeVisible();
   });
+
+  it.each([
+    ['sin alumnos', ok({ rows: [], truncated: false }), text.students.empty],
+    ['con falla', fail('network'), text.failed.network],
+  ])('un curso %s deja el filtro en su lugar y con el foco', async (_, answer, says) => {
+    const api = withStudents([student('Luna')]);
+    const all = api.listAllStudents;
+    api.listAllStudents = vi.fn((subject?: string | null) =>
+      subject ? Promise.resolve(answer) : all(subject),
+    );
+    const user = userEvent.setup();
+    render(<StudentsScreen api={api} />);
+    await screen.findByText('Luna');
+    const filter = screen.getByLabelText(text.students.subjectFilter);
+    await user.selectOptions(filter, 'Anatomía');
+    expect(await screen.findByText(says)).toBeVisible();
+    expect(screen.getByLabelText(text.students.subjectFilter)).toBe(filter);
+    expect(filter).toHaveFocus();
+    await user.selectOptions(filter, text.students.allSubjects);
+    expect(await screen.findByText('Luna')).toBeVisible();
+  });
 });
 
 describe('Mis ventas', () => {
@@ -788,6 +810,8 @@ describe('Mis ventas', () => {
     render(<SalesScreen api={api} />);
     expect(await screen.findByText(royaltyTaxesText.instructor.royaltyNow(10))).toBeVisible();
     expect(screen.getByText(text.sales.monthsEmpty)).toBeVisible();
+    expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
+    expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
   });
 
   it('en Pagos dice lo pendiente, cada mes cerrado con sus ajustes y cada pago, también una anulación', async () => {
@@ -859,6 +883,100 @@ describe('Mis ventas', () => {
     });
     expect(screen.queryByRole('tab', { name: text.sales.tabPayouts })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('al reintentar Pagos la pestaña se queda, y sin libro regresa a Por mes', async () => {
+    const empty = {
+      closedThrough: null,
+      owedMxn: 0,
+      paidMxn: 0,
+      pendingMxn: 0,
+      months: [],
+      payouts: [],
+    };
+    let answer: () => void = () => undefined;
+    const myPayouts = vi
+      .fn<InstructorApi['myPayouts']>()
+      .mockResolvedValueOnce(fail('network'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve(ok(empty));
+            };
+          }),
+      );
+    const user = userEvent.setup();
+    render(<SalesScreen api={fakeApi({ myPayouts })} />);
+    await user.click(await screen.findByRole('tab', { name: text.sales.tabPayouts }));
+    await user.click(screen.getByRole('button', { name: text.retry }));
+    const payouts = screen.getByRole('tab', { name: text.sales.tabPayouts });
+    expect(payouts).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(royaltyTaxesText.payouts.title);
+    act(() => {
+      answer();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('tab', { name: text.sales.tabPayouts })).toBeNull();
+    });
+    expect(screen.getByRole('tab', { name: text.sales.tabMonths })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(text.sales.monthsEmpty);
+  });
+
+  it('la pestaña abierta va en la dirección', async () => {
+    const router = createMemoryRouter(
+      [{ path: '/instructor/ventas', element: <SalesScreen api={fakeApi()} /> }],
+      { initialEntries: ['/instructor/ventas?tab=compras'] },
+    );
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+    expect(screen.getByRole('tab', { name: text.sales.tabPurchases })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await user.click(screen.getByRole('tab', { name: text.sales.tabMonths }));
+    expect(router.state.location.search).toBe('');
+    await user.click(screen.getByRole('tab', { name: text.sales.tabPurchases }));
+    expect(router.state.location.search).toBe('?tab=compras');
+  });
+
+  it('la tendencia de lo que le toca deja fuera el mes con IVA pendiente', async () => {
+    const month = (patch: { month: string; ivaPct: number | null; balanceMxn: number }) => ({
+      orders: 1,
+      grossMxn: 1160,
+      ivaMxn: 160,
+      netOfIvaMxn: 1000,
+      refundedMxn: 0,
+      commissionMxn: 0,
+      royaltyBaseMxn: 1000,
+      royaltyMxn: 100,
+      ivaSince: null,
+      royaltyPcts: [10],
+      ...patch,
+    });
+    const api = fakeApi({
+      earningsByMonth: () =>
+        Promise.resolve(
+          ok([
+            month({ month: '2027-04-01', ivaPct: 16, balanceMxn: 900 }),
+            month({ month: '2027-03-01', ivaPct: null, balanceMxn: 1060 }),
+            month({ month: '2027-01-01', ivaPct: 16, balanceMxn: 450 }),
+          ]),
+        ),
+    });
+    render(<SalesScreen api={api} />);
+    const chart = await screen.findByRole('table', { name: text.sales.chartTitle });
+    // Febrero no tuvo ventas y marzo está pendiente. Los dos quedan como hueco
+    expect(
+      within(chart)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.lastElementChild?.textContent),
+    ).toEqual(['$450.00', uiText.chart.noValue, uiText.chart.noValue, '$900.00']);
+    expect(screen.getByRole('img', { name: text.sales.chartTitle })).toBeInTheDocument();
   });
 
   it('si falla por otra cosa no cae a la tabla vieja, muestra la falla', async () => {

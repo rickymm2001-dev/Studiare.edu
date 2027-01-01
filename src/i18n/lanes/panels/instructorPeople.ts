@@ -60,6 +60,9 @@ export const instructorPeopleText = {
     figureGross: 'Cobrado con IVA',
     figureOrders: 'Compras',
     figurePending: 'Pendiente por pagarte',
+    chartTitle: 'Lo que te toca cada mes',
+    picked: (month: string, amount: string) => `Detalle de ${month}. Te toca ${amount}.`,
+    paidShort: (pct: number) => `Pagado ${String(pct)} %`,
     pickMonth: 'Elige un mes para ver de dónde sale lo que te toca.',
     detailLabel: (month: string) => `Detalle de ${month}`,
     paidBar: (pct: number) => `Pagado ${String(pct)} % de lo que te tocó en los meses cerrados`,
@@ -120,6 +123,8 @@ export const profilePreviewText = {
   retry: 'Intentar de nuevo',
   unpublished: 'Tu página todavía no se publica. Aparece aquí cuando un administrador la autorice.',
   courses: 'Sus cursos',
+  taglineTitle: 'Tu línea',
+  taglineWhere: 'No sale en esta página. Se ve en la portada y en la ficha de tus cursos.',
   openPublic: 'Abrir como la ven los alumnos',
   newTab: 'se abre en otra pestaña',
 } as const;

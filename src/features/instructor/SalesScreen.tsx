@@ -1,8 +1,10 @@
 // Mis ventas (D1). Arriba las cifras del último mes y lo pendiente, y abajo tres pestañas. Por mes, con lo que le toca al
 // instructor y la misma cuenta que ve el administrador. Compras, las órdenes pagadas de sus cursos por rango de fechas.
 // Pagos, lo que le tocó de cada mes cerrado y lo que se le pagó. Los montos salen de la base, ninguno vive en el código.
-// Sin meses cerrados o sin esa función en el servidor, Pagos no sale
+// Sin meses cerrados o sin esa función en el servidor, Pagos no sale. La pestaña abierta va en la dirección (?tab=) como
+// las demás del panel, así recargar o volver atrás no la pierde
 import { use, useState } from 'react';
+import { useInRouterContext, useSearchParams } from 'react-router';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import {
   SERVER_UPDATE_NEEDED,
@@ -10,6 +12,7 @@ import {
   type MyPayouts,
 } from '@/data/instructor/instructorApi';
 import { PanelPlaceContext } from '@/features/shared/panels/panelPlace';
+import { TAB_PARAM } from '@/i18n/lanes/panelsNav';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { Tabs, type TabOption } from '@/ui/components/tabs';
 import { Loaded } from './InstructorShared';
@@ -21,6 +24,18 @@ import { PurchasesTab, type SalesRange } from './sales/PurchasesTab';
 const copy = text.sales;
 
 type SalesTab = 'months' | 'purchases' | 'payouts';
+
+/** Lo que va en ?tab= por cada pestaña. La primera no lleva nada */
+const IN_ADDRESS: Record<SalesTab, string | null> = {
+  months: null,
+  purchases: 'compras',
+  payouts: 'pagos',
+};
+
+interface OpenTab {
+  tab: SalesTab;
+  setTab: (tab: SalesTab) => void;
+}
 
 async function loadMonths(api: InstructorApi): Promise<InstructorResult<Months>> {
   const earned = await api.earningsByMonth(12);
@@ -42,10 +57,36 @@ const hasLedger = (value: MyPayouts): boolean =>
   value.closedThrough !== null || value.months.length > 0 || value.payouts.length > 0;
 
 export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
+  // Suelta, sin router, la pestaña vive en memoria
+  return useInRouterContext() ? <FromAddress api={api} /> : <InMemory api={api} />;
+}
+
+function FromAddress({ api }: { api: InstructorApi }) {
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get(TAB_PARAM);
+  const tab =
+    (Object.keys(IN_ADDRESS) as SalesTab[]).find((id) => IN_ADDRESS[id] === wanted) ?? 'months';
+  const setTab = (next: SalesTab) => {
+    const value = IN_ADDRESS[next];
+    setParams((before) => {
+      const after = new URLSearchParams(before);
+      if (value === null) after.delete(TAB_PARAM);
+      else after.set(TAB_PARAM, value);
+      return after;
+    });
+  };
+  return <Sales api={api} tab={tab} setTab={setTab} />;
+}
+
+function InMemory({ api }: { api: InstructorApi }) {
+  const [tab, setTab] = useState<SalesTab>('months');
+  return <Sales api={api} tab={tab} setTab={setTab} />;
+}
+
+function Sales({ api, tab, setTab }: { api: InstructorApi } & OpenTab) {
   // Dentro del panel sin marco propio, el recuadro ya está puesto y las tarjetas de adentro van sin él
   const place = use(PanelPlaceContext);
   const framed = place === null || place.section.bare === true;
-  const [tab, setTab] = useState<SalesTab>('months');
   const [applied, setApplied] = useState<SalesRange>({ from: null, to: null });
   const [page, setPage] = useState(0);
   const months = useInstructorLoad(() => loadMonths(api), 'months');
@@ -94,7 +135,9 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
       ),
     },
   ];
-  if (ledger || payoutsFailed) {
+  // Mientras se reintenta, la pestaña elegida se queda puesta con su carga
+  const payoutsRetrying = tab === 'payouts' && payouts.state.status === 'loading';
+  if (ledger || payoutsFailed || payoutsRetrying) {
     tabs.push({
       id: 'payouts',
       label: copy.tabPayouts,
@@ -110,6 +153,9 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
     });
   }
 
+  // Si al final no hay libro, la pestaña pedida no existe y se abre la primera
+  const open = tabs.some((item) => item.id === tab) ? tab : 'months';
+
   return (
     <div className="flex flex-col gap-3">
       {earnings && earnings.rows.length > 0 ? (
@@ -118,7 +164,7 @@ export function SalesScreen({ api = instructorApi }: { api?: InstructorApi }) {
       <Tabs
         label={copy.tabsLabel}
         tabs={tabs}
-        value={tab}
+        value={open}
         onChange={setTab}
         aside={
           earnings ? (

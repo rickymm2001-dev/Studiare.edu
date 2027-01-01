@@ -88,8 +88,12 @@ const countOf = (groups: readonly StudentDateGroup[]): number =>
 
 const shortMonth = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
 
+/** El mismo texto que usa dayAndTitle después de la coma, para que la frase leída no cambie */
+const lowerFirst = (text: string): string =>
+  `${text.charAt(0).toLocaleLowerCase('es-MX')}${text.slice(1)}`;
+
 /** La hoja de calendario de cada renglón. Repite a la vista el día que ya dice el título, así que no se lee */
-function DayTile({ day }: { day: string }) {
+function DayTile({ day, today }: { day: string; today: string }) {
   return (
     <span
       aria-hidden
@@ -98,6 +102,8 @@ function DayTile({ day }: { day: string }) {
       <span className="text-lg font-extrabold tabular-nums">{Number(day.slice(8, 10))}</span>
       <span className="text-xs font-semibold">
         {shortMonth.format(new Date(`${day}T12:00:00Z`))}
+        {/* El año solo cuando no es el de hoy */}
+        {day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${day.slice(2, 4)}`}
       </span>
     </span>
   );
@@ -120,12 +126,13 @@ function GroupList({
             className="rounded-none border-0 text-fg"
             title={
               <span className="flex min-w-0 items-center gap-3">
-                <DayTile day={group.day} />
+                <DayTile day={group.day} today={today} />
+                {/* La hoja ya dice el día, así que la fecha larga queda solo para el lector de pantalla */}
                 <span className="min-w-0">
-                  {studentDatesText.dayAndTitle(
-                    studentDatesText.dayLabel(group.day, today),
-                    studentDatesText.dateTitle(group.kind, group.subjectTitle),
-                  )}
+                  <span className="sr-only">{studentDatesText.dayLabel(group.day, today)}, </span>
+                  <span className="inline-block first-letter:uppercase">
+                    {lowerFirst(studentDatesText.dateTitle(group.kind, group.subjectTitle))}
+                  </span>
                 </span>
               </span>
             }

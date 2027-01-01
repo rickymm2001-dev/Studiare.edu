@@ -126,63 +126,64 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
       />
     ) : null;
 
+  const list = rows.state.status === 'ready' ? rows.state.value : null;
+  const all = list ? labelStudents(list.rows, copy.sameAlias) : [];
+  const found = sorted(searchStudents(all, query), sort);
+  const pages = Math.max(1, Math.ceil(found.length / INSTRUCTOR_PAGE_SIZE));
+  const shownPage = Math.min(page, pages - 1);
+  const shown = found.slice(
+    shownPage * INSTRUCTOR_PAGE_SIZE,
+    (shownPage + 1) * INSTRUCTOR_PAGE_SIZE,
+  );
+
   return (
     <div className="flex flex-col gap-3">
+      {/* El filtro va fuera de la lectura. Con un curso vacío o con falla sigue ahí, y no pierde el foco */}
+      <div className="flex flex-wrap items-center gap-2">
+        {subjectFilter}
+        {all.length === 0 ? null : (
+          <>
+            <TextField
+              type="search"
+              className="min-w-0 flex-1 basis-48 lg:ml-auto lg:max-w-64"
+              labelHidden
+              label={copy.searchLabel}
+              placeholder={copy.searchPlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              maxLength={80}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(0);
+              }}
+            />
+            <Button
+              variant="secondary"
+              disabled={found.length === 0}
+              onClick={() => {
+                downloadTextFile(
+                  `${copy.exportFile}-${new Date().toISOString().slice(0, 10)}.csv`,
+                  studentsCsv(found, {
+                    columns: copy.exportColumns,
+                    formatDate: formatDateTime,
+                  }),
+                  'text/csv',
+                );
+              }}
+            >
+              <Download aria-hidden />
+              {copy.exportButton}
+            </Button>
+          </>
+        )}
+      </div>
       <Loaded state={rows.state} reload={rows.reload} label={copy.loadingLabel}>
-        {(list) => {
-          if (list.rows.length === 0) {
-            return (
-              <>
-                {subjectFilter}
-                <p className="text-sm text-fg-muted">{copy.empty}</p>
-              </>
-            );
-          }
-          const all = labelStudents(list.rows, copy.sameAlias);
-          const found = sorted(searchStudents(all, query), sort);
-          const pages = Math.max(1, Math.ceil(found.length / INSTRUCTOR_PAGE_SIZE));
-          const shownPage = Math.min(page, pages - 1);
-          const shown = found.slice(
-            shownPage * INSTRUCTOR_PAGE_SIZE,
-            (shownPage + 1) * INSTRUCTOR_PAGE_SIZE,
-          );
-          return (
+        {(value) =>
+          value.rows.length === 0 ? (
+            <p className="text-sm text-fg-muted">{copy.empty}</p>
+          ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                {subjectFilter}
-                <TextField
-                  type="search"
-                  className="min-w-0 flex-1 basis-48 lg:max-w-64"
-                  labelHidden
-                  label={copy.searchLabel}
-                  placeholder={copy.searchPlaceholder}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={query}
-                  maxLength={80}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setPage(0);
-                  }}
-                />
-                <Button
-                  variant="secondary"
-                  disabled={found.length === 0}
-                  onClick={() => {
-                    downloadTextFile(
-                      `${copy.exportFile}-${new Date().toISOString().slice(0, 10)}.csv`,
-                      studentsCsv(found, {
-                        columns: copy.exportColumns,
-                        formatDate: formatDateTime,
-                      }),
-                      'text/csv',
-                    );
-                  }}
-                >
-                  <Download aria-hidden />
-                  {copy.exportButton}
-                </Button>
-              </div>
               <DataTable
                 caption={copy.listLabel}
                 rows={shown}
@@ -204,13 +205,13 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
                 }
               />
               <div className="flex flex-col gap-1 px-1 text-sm text-fg-muted">
-                {list.truncated ? <p className="m-0">{copy.truncated(STUDENTS_MAX)}</p> : null}
+                {value.truncated ? <p className="m-0">{copy.truncated(STUDENTS_MAX)}</p> : null}
                 <p className="m-0">{copy.exportHint}</p>
                 <p className="m-0">{copy.note}</p>
               </div>
             </>
-          );
-        }}
+          )
+        }
       </Loaded>
     </div>
   );

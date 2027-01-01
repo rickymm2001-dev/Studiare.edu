@@ -155,6 +155,8 @@ describe('Mi perfil', () => {
         instructor: {
           ...profile,
           displayName: 'Ana Autorizada',
+          university: 'Universidad de Prueba',
+          extras: { education: 'Medicina, de prueba' },
           courses: [
             {
               subjectSlug: 'fisiologia',
@@ -173,7 +175,17 @@ describe('Mi perfil', () => {
     await user.click(open);
     const drawer = within(await screen.findByRole('dialog', { name: profilePreviewText.title }));
     expect(await drawer.findByText('Ana Autorizada')).toBeVisible();
-    expect(drawer.getByText('Fisiología', { selector: 'li' })).toBeVisible();
+    // Los mismos datos que la página pública
+    const facts = drawer.getAllByRole('definition').map((item) => item.textContent);
+    expect(facts).toEqual([
+      'Medicina, de prueba',
+      'Fisiología',
+      '12345678',
+      'Universidad de Prueba',
+    ]);
+    expect(drawer.getByText('Renal', { selector: 'li' })).toBeVisible();
+    // La línea no sale en esa página, así que se dice dónde se ve
+    expect(drawer.getByText(profilePreviewText.taglineWhere)).toBeVisible();
     expect(loadPublic).toHaveBeenCalledWith('ana-de-prueba');
     expect(
       drawer.getByRole('link', { name: new RegExp(profilePreviewText.openPublic) }),

@@ -320,6 +320,9 @@ function ProfileForm({
           <Disclosure
             title={copy.extrasTitle}
             defaultOpen={Object.values(initial?.extras ?? {}).some(Boolean)}
+            // Un renglón plegable, sin marco propio dentro de la tarjeta
+            className="rounded-none border-x-0 border-b-0"
+            bodyClassName="border-t-0 px-0"
           >
             <p className="m-0 text-sm text-fg-muted">{copy.extrasNote}</p>
             <div className="grid items-start gap-4 sm:grid-cols-2">

@@ -3,6 +3,7 @@
 import type { MyPayouts } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
+import { cn } from '@/ui/cn';
 import { Card } from '@/ui/components/card';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { dayLabel, monthLabel } from '../../admin/commissionMonths';
@@ -10,6 +11,7 @@ import { text } from '../instructorState';
 
 const copy = text.sales;
 const paid = royaltyTaxesText.payouts;
+const MONEY = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
 
 export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolean }) {
   // La barra solo cuando lo pagado cabe en lo que tocó. Con anulaciones o ajustes los números ya lo dicen solos
@@ -20,23 +22,29 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
       <Card
         framed={framed}
         aria-labelledby="pagos-titulo"
-        className="flex max-w-3xl flex-col gap-2"
+        className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-3"
       >
-        <h2 id="pagos-titulo" className="m-0 text-base font-bold text-fg">
-          {paid.title}
-        </h2>
-        <p className="m-0 text-sm text-fg-muted">{paid.description}</p>
-        <p className="m-0 text-sm font-semibold">{paid.pending(formatMxn(value.pendingMxn))}</p>
-        <p className="m-0 text-sm text-fg-muted">
-          {paid.totals(formatMxn(value.owedMxn), formatMxn(value.paidMxn))}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id="pagos-titulo" className="m-0 text-base font-bold text-fg">
+            {paid.title}
+          </h2>
+          <p className="m-0 text-sm font-semibold">{paid.pending(formatMxn(value.pendingMxn))}</p>
+          <p className="m-0 text-sm text-fg-muted">
+            {paid.totals(formatMxn(value.owedMxn), formatMxn(value.paidMxn))}
+          </p>
+        </div>
         {pct === null ? null : (
-          <ProgressBar
-            className="h-2"
-            value={value.paidMxn}
-            max={value.owedMxn}
-            label={copy.paidBar(pct)}
-          />
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+            <ProgressBar
+              className="h-2"
+              value={value.paidMxn}
+              max={value.owedMxn}
+              label={copy.paidBar(pct)}
+            />
+            <span aria-hidden className="shrink-0 text-sm font-semibold tabular-nums">
+              {copy.paidShort(pct)}
+            </span>
+          </div>
         )}
       </Card>
       {value.months.length > 0 ? (
@@ -47,13 +55,13 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
                 <th scope="col" className="px-3 py-2">
                   {paid.colMonth}
                 </th>
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="px-3 py-2 text-right">
                   {paid.colOwed}
                 </th>
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="px-3 py-2 text-right">
                   {paid.colAdjustments}
                 </th>
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="px-3 py-2 text-right">
                   {paid.colPaid}
                 </th>
               </tr>
@@ -64,9 +72,9 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
                   <th scope="row" className="px-3 py-2 font-semibold">
                     {monthLabel(row.month)}
                   </th>
-                  <td className="px-3 py-2">{formatMxn(row.owedMxn)}</td>
-                  <td className="px-3 py-2">{formatMxn(row.adjustmentsMxn)}</td>
-                  <td className="px-3 py-2">{formatMxn(row.paidMxn)}</td>
+                  <td className={MONEY}>{formatMxn(row.owedMxn)}</td>
+                  <td className={MONEY}>{formatMxn(row.adjustmentsMxn)}</td>
+                  <td className={MONEY}>{formatMxn(row.paidMxn)}</td>
                 </tr>
               ))}
             </tbody>
@@ -89,7 +97,7 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
                 <th scope="col" className="px-3 py-2">
                   {paid.colMonth}
                 </th>
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="px-3 py-2 text-right">
                   {paid.colAmount}
                 </th>
                 <th scope="col" className="px-3 py-2">
@@ -102,7 +110,7 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
                 <tr key={`${row.paidOn}-${String(index)}`} className="border-t border-line">
                   <td className="px-3 py-2">{dayLabel(row.paidOn)}</td>
                   <td className="px-3 py-2">{monthLabel(row.month)}</td>
-                  <td className="px-3 py-2 font-semibold">{formatMxn(row.amountMxn)}</td>
+                  <td className={cn(MONEY, 'font-semibold')}>{formatMxn(row.amountMxn)}</td>
                   <td className="px-3 py-2 break-all">
                     {row.reference}
                     {row.voids ? (
@@ -115,6 +123,7 @@ export function PayoutsTab({ value, framed }: { value: MyPayouts; framed: boolea
           </table>
         </Card>
       )}
+      <p className="m-0 px-1 text-sm text-fg-muted">{paid.description}</p>
     </div>
   );
 }
