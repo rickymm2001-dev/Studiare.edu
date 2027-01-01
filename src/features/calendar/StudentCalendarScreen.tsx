@@ -3,20 +3,33 @@
 // la columna izquierda, para que Mi día siga al lado del mes y tocar un día enseñe su detalle sin bajar. Mis calendarios
 // queda en Más opciones. En tableta y teléfono Mi día baja debajo del centro. Todo sale de datos que ya existen, los
 // repasos que proyecta FSRS, lo que el alumno hizo y, con la bandera studentDates, las fechas que anotó. Con la bandera
-// apagada no hay fechas, ni sus filtros, ni manera de agregar. El Calendario del ENARM vive en CalendarScreen.tsx
+// apagada no hay fechas, ni sus filtros, ni manera de agregar. Si la base ya guarda título, horas, color y pendientes, sale
+// la semana con horas y las fechas se agregan, se abren y se arrastran ahí mismo. Si no, queda la sección de antes debajo del
+// calendario. El Calendario del ENARM vive en CalendarScreen.tsx
 import {
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Circle,
   CircleHelp,
   Download,
   Ellipsis,
   Flag,
   Layers,
   ListFilter,
+  Plus,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
@@ -28,25 +41,33 @@ import {
   showsCalendar,
   upcomingMarks,
   visibleMarks,
+  weekOf,
+  type DateSpan,
 } from '@/engines/agenda';
 import { icsOf, monthBounds, monthSummary, shiftMonth, yearMonthOf } from '@/engines/studyCalendar';
 import { addDays, daysBetween, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Dialog } from '@/ui/components/dialog';
+import { Kbd } from '@/ui/components/key-hint';
 import { Menu, MenuItem } from '@/ui/components/menu';
 import { SegmentedControl } from '@/ui/components/segmented';
+import { SwitchField } from '@/ui/components/switch';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { LoadingState } from '@/ui/states/states';
 import { useDecksAndCards } from '../decks/useDecksAndCards';
 import { buildSnapshot } from '../home/snapshot';
 import { useStudyDays } from '../progress/studyMarks';
 import type { ReadySession } from '../shared/RequireSession';
+import { useShortcuts } from '../shared/useShortcuts';
 import { useUserEvents } from '../shared/useUserEvents';
 import { AgendaView } from './AgendaView';
+import { CALENDAR_TITLE_ID } from './calendarIds';
 import {
   readCalendarPrefs,
   toggleCalendar,
@@ -54,7 +75,8 @@ import {
   type CalendarPrefs,
   type CalendarView,
 } from './calendarPrefs';
-import { calendarOptions, dateMarks, type DateMark } from './dateMarks';
+import { calendarOptions, dateMarks, nameOf, type DateMark } from './dateMarks';
+import type { DatePanelsHandle } from './DatePanels';
 import { monthAndYear, shortDay } from './dayFormat';
 import { itemsForDay, studyDoneLines } from './dayItems';
 import { downloadIcs } from './downloadIcs';
@@ -63,14 +85,20 @@ import { MiniMonth } from './MiniMonth';
 import { MonthView, type MonthDay } from './MonthView';
 import { MyCalendars } from './MyCalendars';
 import { MyDayPanel, type MyDay } from './MyDayPanel';
+import { anchorAt } from './panelAnchor';
+import type { DraftPiece, PieceActions } from './pieces';
 import { reviewEvents } from './reviewExport';
 import { useCalendarLoad } from './useCalendarLoad';
+import { useDateActions } from './useDateActions';
 import { canSaveDates, useStudentDates } from './useStudentDates';
 
 // Las fechas importantes del alumno se bajan aparte y solo con la bandera studentDates
 const ImportantDates = lazy(async () => ({
   default: (await import('./ImportantDates')).ImportantDates,
 }));
+// Lo del calendario nuevo también, cuando ya se sabe que la base lo guarda
+const DatePanels = lazy(async () => ({ default: (await import('./DatePanels')).DatePanels }));
+const WeekView = lazy(async () => ({ default: (await import('./WeekView')).WeekView }));
 
 const base = t.calendar;
 const text = studentCalendarText;
@@ -82,10 +110,20 @@ const FORECAST_DAYS = 60;
 const NO_CONTENT = { decks: [], cards: [] };
 const NO_EVENTS: [] = [];
 const UPCOMING = 4;
-const VIEWS = [
+const datesText = calendarDatesText;
+const VIEWS: readonly { value: CalendarView; label: string }[] = [
   { value: 'month', label: text.view.month },
   { value: 'agenda', label: text.view.agenda },
-] as const;
+];
+const VIEWS_WITH_WEEK: typeof VIEWS = [
+  { value: 'month', label: text.view.month },
+  { value: 'week', label: datesText.week.view },
+  { value: 'agenda', label: text.view.agenda },
+];
+/** Donde la semana cabe entera y el alta rápida puede abrirse junto al día */
+const WIDE_QUERY = '(min-width: 40rem)';
+/** En el teléfono la semana va de tres en tres */
+const SHORT_WEEK = 3;
 
 type OpenDialog = 'calendars' | 'export' | 'help' | null;
 
@@ -102,6 +140,10 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const [dialog, setDialog] = useState<OpenDialog>(null);
   // null mientras la sección de fechas no está montada. Sin ella no hay formulario que abrir
   const [datesForm, setDatesForm] = useState<ImportantDatesHandle | null>(null);
+  const [panels, setPanels] = useState<DatePanelsHandle | null>(null);
+  /** La fecha nueva mientras se escribe, punteada en el calendario */
+  const [ghost, setGhost] = useState<DraftPiece | null>(null);
+  const wide = useMediaQuery(WIDE_QUERY);
   const centerTitle = useRef<HTMLHeadingElement>(null);
 
   const load = useCalendarLoad(session, events ?? NO_EVENTS, content ?? NO_CONTENT, FORECAST_DAYS);
@@ -113,9 +155,15 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const studyDays = useStudyDays(user.id, user.timeZone);
   const datesOn = isFeatureEnabled('studentDates');
   const studentDates = useStudentDates(user, datesOn);
-  const marks = useMemo(() => dateMarks(studentDates.dates), [studentDates.dates]);
+  const { details } = studentDates;
+  /** La base guarda lo del calendario nuevo */
+  const rich = datesOn && details === true;
+  /** Todavía no se sabe. Ni se promete lo nuevo ni se enseña lo de antes para luego quitarlo */
+  const unknown = datesOn && details === null && studentDates.loading;
+  const dates = rich ? studentDates.entries : studentDates.dates;
+  const marks = useMemo(() => dateMarks(dates), [dates]);
   const allMarks = useMemo(() => marksByDay(marks), [marks]);
-  const options = useMemo(() => calendarOptions(studentDates.dates), [studentDates.dates]);
+  const options = useMemo(() => calendarOptions(dates), [dates]);
   const hidden = useMemo(() => new Set(prefs.hidden), [prefs.hidden]);
   // Con la bandera apagada no hay exámenes que dejar solos, aunque el navegador recuerde el interruptor
   const filter = useMemo(
@@ -161,6 +209,122 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     [shownMarks, showsDone, showsReviews, studyDays, activity, forecast, counts, today],
   );
 
+  const editable = rich && panels !== null && canSaveDates(studentDates);
+  const dateActions = useDateActions(studentDates, (date) => {
+    panels?.openEdit(date);
+  });
+
+  // La semana que quedó guardada abre en el mes si la base no la tiene
+  const view: CalendarView = prefs.view === 'week' && !rich && !unknown ? 'month' : prefs.view;
+  const isAgenda = view === 'agenda';
+  const weekDays = wide
+    ? weekOf(from)
+    : Array.from({ length: SHORT_WEEK }, (_, index) => addDays(from, index));
+  const firstShown = weekDays[0] ?? from;
+  const lastShown = weekDays.at(-1) ?? from;
+
+  const change = (next: CalendarPrefs) => {
+    setPrefs(next);
+    writeCalendarPrefs(user.id, next);
+  };
+  const setView = (next: CalendarView) => {
+    // Las vistas abren donde está el día elegido
+    setCursor(yearMonthOf(selected));
+    setFrom(selected);
+    change({ ...prefs, view: next });
+  };
+  /** Elige un día y lleva el centro hacia él */
+  const goTo = (day: string) => {
+    setSelected(day);
+    setCursor(yearMonthOf(day));
+    const [first, last] =
+      view === 'week' ? [firstShown, lastShown] : [from, addDays(from, AGENDA_DAYS - 1)];
+    if (day < first || day > last) setFrom(day);
+  };
+  const goToday = () => {
+    setSelected(today);
+    setCursor(yearMonthOf(today));
+    setFrom(today);
+  };
+  const move = (delta: 1 | -1) => {
+    if (isAgenda) setFrom(addDays(from, delta * AGENDA_DAYS));
+    else if (view === 'week') setFrom(addDays(from, delta * weekDays.length));
+    else setCursor(shiftMonth(cursor.year, cursor.month, delta));
+  };
+
+  const addAt = (span: DateSpan, element: Element) => {
+    goTo(span.day);
+    panels?.openNew(span, anchorAt(element));
+  };
+  /** Desde un botón o con el teclado. Un día que ya pasó no es lo que se quiere anotar, así que va en hoy */
+  const addOnDay = (element: Element) => {
+    addAt({ day: selected >= today ? selected : today, startsAt: null, endsAt: null }, element);
+  };
+  const pieces: PieceActions | null = rich
+    ? {
+        editable,
+        open: (mark, element) => {
+          panels?.openDetail(mark.id, anchorAt(element));
+        },
+        add: addAt,
+        move: (mark, span) => {
+          const { date } = mark;
+          const name = nameOf(date);
+          const stretched =
+            span.day === date.day && span.startsAt === date.startsAt && span.startsAt !== null;
+          const time =
+            span.startsAt === null ? null : datesText.timeRange(span.startsAt, span.endsAt);
+          goTo(span.day);
+          dateActions.change(
+            date,
+            { day: span.day, startsAt: span.startsAt, endsAt: span.endsAt },
+            stretched && time !== null
+              ? datesText.toast.resized(name, time)
+              : datesText.toast.moved(name, [shortDay(span.day), time].filter(Boolean).join(', ')),
+          );
+        },
+        paint: ({ date }, color) => {
+          dateActions.change(date, { color }, datesText.toast.painted(nameOf(date)));
+        },
+        edit: ({ date }) => {
+          panels?.openEdit(date);
+        },
+        toggleDone: ({ date }) => {
+          dateActions.setDone(date, date.doneAt === null);
+        },
+        remove: ({ date }) => {
+          dateActions.remove(date);
+        },
+      }
+    : null;
+
+  const shortcut = (action: () => void) => () => {
+    // El menú de una fecha tiene sus propias teclas
+    if (document.querySelector('[role="menu"]') === null) action();
+  };
+  useShortcuts(
+    {
+      c: shortcut(() => {
+        const title = document.getElementById(CALENDAR_TITLE_ID);
+        if (editable && title) addOnDay(title);
+      }),
+      m: shortcut(() => {
+        setView('month');
+      }),
+      s: shortcut(() => {
+        setView('week');
+      }),
+      a: shortcut(() => {
+        setView('agenda');
+      }),
+      h: shortcut(goToday),
+      z: shortcut(() => {
+        if (editable) dateActions.undo();
+      }),
+    },
+    rich && prefs.shortcuts !== false && dialog === null,
+  );
+
   if (events === undefined || content === undefined || activity === null) {
     return (
       <>
@@ -170,8 +334,12 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     );
   }
 
-  const isAgenda = prefs.view === 'agenda';
-  const month = isAgenda ? yearMonthOf(from) : cursor;
+  const month = isAgenda
+    ? yearMonthOf(from)
+    : view === 'week'
+      ? // El mes de en medio, porque una semana puede tocar dos
+        yearMonthOf(weekDays[Math.floor(weekDays.length / 2)] ?? from)
+      : cursor;
   const bounds = monthBounds(month.year, month.month);
   const summary = monthSummary({
     ...month,
@@ -181,27 +349,13 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     sessions: new Map(),
   });
   const filtered = filter.onlyExams || options.some((option) => hidden.has(option.key));
-
-  const change = (next: CalendarPrefs) => {
-    setPrefs(next);
-    writeCalendarPrefs(user.id, next);
-  };
-  const setView = (view: CalendarView) => {
-    // Las dos vistas abren donde está el día elegido
-    setCursor(yearMonthOf(selected));
-    setFrom(selected);
-    change({ ...prefs, view });
-  };
-  /** Elige un día y lleva el centro hacia él */
-  const goTo = (day: string) => {
-    setSelected(day);
-    setCursor(yearMonthOf(day));
-    if (day < from || day >= addDays(from, AGENDA_DAYS)) setFrom(day);
-  };
-  const move = (delta: 1 | -1) => {
-    if (isAgenda) setFrom(addDays(from, delta * AGENDA_DAYS));
-    else setCursor(shiftMonth(cursor.year, cursor.month, delta));
-  };
+  const arrows = isAgenda
+    ? { prev: text.agendaPrev, next: text.agendaNext }
+    : view !== 'week'
+      ? { prev: base.prev, next: base.next }
+      : wide
+        ? { prev: datesText.week.prev, next: datesText.week.next }
+        : { prev: datesText.week.prevDays, next: datesText.week.nextDays };
 
   const doneOn = (day: string): string[] =>
     day <= today ? studyDoneLines(activity[day], studyDays[day]) : [];
@@ -235,7 +389,15 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
       canStart: selected === today && has,
     };
   })();
-  const canAdd = datesOn && datesForm !== null && canSaveDates(studentDates) && selected >= today;
+  const onAdd = ((): ((element: Element) => void) | null => {
+    if (selected < today) return null;
+    if (rich) return editable ? addOnDay : null;
+    return datesForm !== null && canSaveDates(studentDates)
+      ? () => {
+          datesForm.openNew(selected);
+        }
+      : null;
+  })();
 
   const reviewExport = reviewEvents(load?.days ?? [], today, {
     title: exportText.eventTitle,
@@ -247,6 +409,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
       options={options}
       hidden={hidden}
       onlyExams={datesOn ? prefs.onlyExams : null}
+      hint={rich ? text.calendars.hintWeek : text.calendars.hint}
       onToggle={(key) => {
         change(toggleCalendar(prefs, key));
       }}
@@ -266,23 +429,36 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
       <div className="@container">
         <div className="animate-rise grid grid-cols-1 overflow-clip rounded-xl border border-line bg-surface @[56rem]:grid-cols-[minmax(0,1fr)_15.75rem] @[66rem]:grid-cols-[13rem_minmax(0,1fr)_15.75rem]">
           <div className="hidden flex-col gap-5 border-r border-line px-3 py-4 @[66rem]:flex">
+            {editable ? (
+              <Button
+                type="button"
+                variant="tint"
+                onClick={(event) => {
+                  addOnDay(event.currentTarget);
+                }}
+              >
+                <Plus aria-hidden />
+                {datesText.add}
+              </Button>
+            ) : null}
             <MiniMonth
               month={month}
               today={today}
               selected={selected}
               marks={shownMarks}
               onSelect={goTo}
+              {...(view === 'week' ? { band: weekDays } : {})}
             />
             {calendars(false)}
           </div>
 
-          <section aria-labelledby="calendario-centro" className="min-w-0">
+          <section aria-labelledby={CALENDAR_TITLE_ID} className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 @[40rem]:px-4">
               <div className="flex min-w-0 flex-1 basis-full items-center @[40rem]:basis-0">
                 {/* Al cambiar de mes el lector de pantalla dice el nuevo, porque el foco se queda en el botón */}
                 <h2
                   ref={centerTitle}
-                  id="calendario-centro"
+                  id={CALENDAR_TITLE_ID}
                   tabIndex={-1}
                   aria-live="polite"
                   aria-atomic="true"
@@ -290,14 +466,16 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 >
                   {isAgenda
                     ? text.agenda.range(shortDay(from), shortDay(addDays(from, AGENDA_DAYS - 1)))
-                    : monthAndYear(bounds.first)}
+                    : view === 'week'
+                      ? datesText.week.range(shortDay(firstShown), shortDay(lastShown))
+                      : monthAndYear(bounds.first)}
                 </h2>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={arrow}
-                  aria-label={isAgenda ? text.agendaPrev : base.prev}
+                  aria-label={arrows.prev}
                   onClick={() => {
                     move(-1);
                   }}
@@ -309,32 +487,43 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                   variant="ghost"
                   size="icon"
                   className={arrow}
-                  aria-label={isAgenda ? text.agendaNext : base.next}
+                  aria-label={arrows.next}
                   onClick={() => {
                     move(1);
                   }}
                 >
                   <ChevronRight aria-hidden />
                 </Button>
+                {/* Con la columna izquierda a la vista, agregar está ahí con su nombre */}
+                {editable ? (
+                  <Button
+                    type="button"
+                    variant="tint"
+                    size="icon"
+                    className="ml-1 @[66rem]:hidden"
+                    aria-label={datesText.add}
+                    onClick={(event) => {
+                      addOnDay(event.currentTarget);
+                    }}
+                  >
+                    <Plus aria-hidden />
+                  </Button>
+                ) : null}
               </div>
               <Button
                 type="button"
                 variant="light"
                 size="sm"
                 className="min-h-touch px-3.5 @[40rem]:min-h-10"
-                onClick={() => {
-                  setSelected(today);
-                  setCursor(yearMonthOf(today));
-                  setFrom(today);
-                }}
+                onClick={goToday}
               >
                 {base.today}
               </Button>
               <div className="min-w-0 flex-1 @[40rem]:flex-none">
                 <SegmentedControl
                   label={text.view.label}
-                  options={VIEWS}
-                  value={prefs.view}
+                  options={rich || unknown ? VIEWS_WITH_WEEK : VIEWS}
+                  value={view}
                   onChange={setView}
                   className="flex flex-nowrap"
                   itemClassName="flex-1 px-1.5 @[40rem]:px-4"
@@ -380,6 +569,28 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
               </Menu>
             </div>
 
+            {rich && (!studentDates.online || studentDates.failure !== null) ? (
+              <div className="flex flex-wrap items-center gap-x-3 border-t border-line px-3 py-1 @[40rem]:px-4">
+                <p
+                  role={studentDates.online ? 'alert' : 'status'}
+                  className="min-w-0 flex-1 basis-56 py-1 text-sm font-semibold"
+                >
+                  {studentDates.failure === null || !studentDates.online
+                    ? studentDatesText.calendar.offline
+                    : studentDatesText.calendar.loadFailed[studentDates.failure]}
+                </p>
+                {studentDates.online ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="px-0 text-sm"
+                    onClick={studentDates.reload}
+                  >
+                    {studentDatesText.calendar.retry}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {filtered ? (
               // Con la columna izquierda a la vista las casillas ya lo dicen
               <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line px-3 @[40rem]:px-4 @[66rem]:hidden">
@@ -413,7 +624,25 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 selected={selected}
                 filtered={filtered}
                 onSelect={setSelected}
+                actions={pieces}
               />
+            ) : view === 'week' ? (
+              pieces ? (
+                <Suspense fallback={<LoadingState />}>
+                  <WeekView
+                    days={weekDays}
+                    today={today}
+                    selected={selected}
+                    timeZone={user.timeZone}
+                    dayOf={dayOf}
+                    onSelect={goTo}
+                    actions={pieces}
+                    draft={ghost}
+                  />
+                </Suspense>
+              ) : (
+                <LoadingState />
+              )
             ) : (
               <MonthView
                 month={cursor}
@@ -422,6 +651,8 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 busiest={showsReviews ? (summary.busiest?.day ?? null) : null}
                 dayOf={dayOf}
                 onSelect={goTo}
+                actions={pieces}
+                draft={ghost}
               />
             )}
           </section>
@@ -430,13 +661,8 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             <MyDayPanel
               today={today}
               info={myDay}
-              onAdd={
-                canAdd
-                  ? () => {
-                      datesForm.openNew(selected);
-                    }
-                  : null
-              }
+              onAdd={onAdd}
+              actions={pieces}
               upcoming={upcomingMarks(marks, today, UPCOMING)}
               month={{
                 day: bounds.first,
@@ -454,7 +680,22 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
         </div>
       </div>
 
-      {datesOn ? (
+      {rich ? (
+        <Suspense fallback={null}>
+          <DatePanels
+            key={user.id}
+            ref={setPanels}
+            state={studentDates}
+            actions={dateActions}
+            today={today}
+            wide={wide}
+            ghost={ghost}
+            onDraft={setGhost}
+          />
+        </Suspense>
+      ) : unknown ? (
+        <LoadingState label={studentDatesText.calendar.loading} />
+      ) : datesOn ? (
         <Suspense fallback={<LoadingState label={studentDatesText.calendar.loading} />}>
           <ImportantDates
             key={user.id}
@@ -509,6 +750,9 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             {datesOn ? (
               <>
                 <HelpRow icon={<Flag className="size-4" />}>{text.help.items.exam}</HelpRow>
+                {rich ? (
+                  <HelpRow icon={<Circle className="size-4" />}>{datesText.help.pending}</HelpRow>
+                ) : null}
                 <HelpRow icon={<CalendarDays className="size-4" />}>{text.help.items.date}</HelpRow>
               </>
             ) : null}
@@ -517,10 +761,49 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             </HelpRow>
           </ul>
           <p>{landingLaneText.calendar.legend}</p>
+          {rich ? (
+            <ul className="flex list-disc flex-col gap-1.5 pl-5">
+              <li>{datesText.help.slot}</li>
+              <li>{datesText.help.drag}</li>
+              <li>{datesText.help.menu}</li>
+            </ul>
+          ) : null}
           <p className="text-fg-muted">{text.help.keyboard}</p>
+          {rich ? (
+            <section aria-labelledby="calendario-teclas" className="flex flex-col gap-2">
+              <h3 id="calendario-teclas" className="text-base font-bold">
+                {datesText.keys.title}
+              </h3>
+              <Keys rows={datesText.keys.onDate} />
+              <SwitchField
+                label={datesText.keys.enabled}
+                hint={datesText.keys.enabledHint}
+                checked={prefs.shortcuts !== false}
+                onChange={(shortcuts) => {
+                  change({ ...prefs, shortcuts });
+                }}
+              />
+              {prefs.shortcuts === false ? null : <Keys rows={datesText.keys.list} />}
+            </section>
+          ) : null}
         </div>
       </Dialog>
     </>
+  );
+}
+
+function Keys({ rows }: { rows: readonly (readonly [string, string])[] }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+      {rows.map(([key, what]) => (
+        <Fragment key={key}>
+          <dt>
+            <Kbd>{key}</Kbd>
+          </dt>
+          <dd>{what}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 

@@ -35,7 +35,7 @@ export const calendarDatesText = {
   done: 'hecho',
   colors,
   colorAuto: 'El color de la materia',
-  colorAutoNone: 'El color de siempre',
+  colorAutoNone: 'Sin color propio',
   week: {
     view: 'Semana',
     label: 'Semana con horas',
@@ -94,6 +94,8 @@ export const calendarDatesText = {
     painted: (what: string) => `Cambiamos el color de ${what}`,
     shared: (what: string) => `Tu instructor ya puede ver ${what}`,
     unshared: (what: string) => `Solo tú ves ${what}`,
+    markedDone: (what: string) => `${what} quedó como hecho`,
+    markedOpen: (what: string) => `${what} sigue pendiente`,
     removed: (what: string) => `Borramos ${what}`,
     undone: 'Deshicimos el cambio',
     restored: (what: string) => `Regresamos ${what}`,
@@ -104,6 +106,8 @@ export const calendarDatesText = {
     recover: 'Recuperar',
     nothingToUndo: 'No hay nada que deshacer',
   },
+  /** La zona debajo del calendario con lo que aceptó */
+  consentLabel: 'Lo que puede ver tu instructor',
   tooManyPending:
     'Llegaste al máximo de 300 pendientes. Borra alguno que ya hiciste para agregar otro.',
   keys: {

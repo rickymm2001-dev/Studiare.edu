@@ -10,6 +10,8 @@ export const longDay = formatter({ weekday: 'long', day: 'numeric', month: 'long
 export const dayAndMonth = formatter({ day: 'numeric', month: 'long' });
 /** 11 de ene */
 export const shortDay = formatter({ day: 'numeric', month: 'short' });
+/** lun */
+export const shortWeekday = formatter({ weekday: 'short' });
 export const weekdayName = formatter({ weekday: 'long' });
 /** enero de 2027 */
 export const monthAndYear = formatter({ month: 'long', year: 'numeric' });

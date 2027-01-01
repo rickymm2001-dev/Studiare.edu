@@ -1,4 +1,4 @@
-// Tus fechas importantes, en el Calendario de pregrado. El alumno agrega, edita y borra sus parciales, ordinarios,
+// Tus fechas importantes, en el Calendario de pregrado, mientras la base no tenga el calendario nuevo. El alumno agrega, edita y borra sus parciales, ordinarios,
 // extraordinarios y otras fechas. Todo se guarda en el servidor, y sin conexión solo se ve lo último conocido. En el
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
 import { Ellipsis, Plus } from 'lucide-react';
@@ -11,17 +11,13 @@ import {
   type Ref,
   type SyntheticEvent,
 } from 'react';
-import { Link } from 'react-router';
-import { screenPath } from '@/app/screens';
 import {
   deleteStudentDate,
   instructorSees,
-  loadDateSubjects,
   needsCurrentNotice,
   needsNameConsent,
   saveStudentDate,
   studentDateProblem,
-  type DateSubject,
   type StudentDate,
   type StudentDateDraft,
   type StudentDateInput,
@@ -44,6 +40,9 @@ import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
+import { NoticeLink, NoticeNeeded } from './DateNotice';
+import { failureText } from './dateFailure';
+import { useDateSubjects } from './useDateSubjects';
 import { canSaveDates, type StudentDatesState } from './useStudentDates';
 
 const text = studentDatesText.calendar;
@@ -54,105 +53,6 @@ type Draft = StudentDateDraft;
 type Visibility = 'visible' | 'private' | '';
 type Note = { kind: 'ok' | 'error' | 'hint'; text: string } | null;
 const NOTE_TONE = { ok: 'text-success', error: 'text-danger', hint: 'text-fg-muted' } as const;
-
-const failureText = (result: Extract<StudentDateSaveResult, { ok: false }>): string =>
-  result.problem ? text.problems[result.problem] : text.saveFailed[result.reason];
-
-/** Las materias del catálogo. null mientras llegan y failed si no se pudieron leer */
-function useDateSubjects(online: boolean): {
-  subjects: DateSubject[] | null;
-  failed: boolean;
-  retry: () => void;
-} {
-  const [state, setState] = useState<{ subjects: DateSubject[] | null; failed: boolean }>({
-    subjects: null,
-    failed: false,
-  });
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!online) return undefined;
-    let stopped = false;
-    void loadCloud()
-      .then((cloud) => (cloud ? loadDateSubjects(cloud) : ({ ok: false } as const)))
-      .then((result) => {
-        if (stopped) return;
-        setState((before) =>
-          result.ok
-            ? { subjects: result.subjects, failed: false }
-            : { subjects: before.subjects, failed: before.subjects === null },
-        );
-      });
-    return () => {
-      stopped = true;
-    };
-  }, [online, tick]);
-  return {
-    ...state,
-    retry: () => {
-      setTick((value) => value + 1);
-    },
-  };
-}
-
-/** El enlace al aviso de privacidad, en otra pestaña para no perder lo escrito */
-function NoticeLink({ label }: { label: string }) {
-  return (
-    <Link
-      to={screenPath('privacyNotice')}
-      target="_blank"
-      rel="noopener"
-      className="self-start text-sm underline underline-offset-4"
-    >
-      {label}
-      <span className="sr-only"> ({text.notice.newTab})</span>
-    </Link>
-  );
-}
-
-/** Falta aceptar el aviso vigente. Deja leerlo y aceptarlo aquí mismo */
-function NoticeNeeded({
-  onAccept,
-  onDone,
-}: {
-  onAccept: () => Promise<boolean>;
-  onDone: () => void;
-}) {
-  const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle');
-  const accept = async () => {
-    setStatus('saving');
-    const done = await onAccept();
-    setStatus(done ? 'idle' : 'failed');
-    if (done) onDone();
-  };
-  return (
-    <section
-      aria-labelledby="fechas-aviso"
-      className="flex flex-col gap-2 rounded-md border border-line bg-muted p-3"
-    >
-      <h4 id="fechas-aviso" className="text-sm font-semibold">
-        {text.notice.title}
-      </h4>
-      <p className="text-sm">{text.notice.body}</p>
-      <NoticeLink label={text.notice.read} />
-      {status === 'failed' ? (
-        <p role="alert" className="text-sm text-danger">
-          {text.notice.failed}
-        </p>
-      ) : null}
-      <Button
-        type="button"
-        size="sm"
-        className="self-start"
-        disabled={status === 'saving'}
-        onClick={() => {
-          void accept();
-        }}
-      >
-        {status === 'saving' ? text.notice.saving : text.notice.accept}
-      </Button>
-    </section>
-  );
-}
 
 /** Lo que Mi día le puede pedir a esta sección */
 export interface ImportantDatesHandle {

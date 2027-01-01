@@ -1,6 +1,6 @@
 // Mi día. El día elegido con todo lo suyo, sin importar los filtros, luego lo que sigue y la carga del mes. Agregar solo
 // sale si el alumno puede guardar una fecha en ese momento
-import { Check, ChevronRight, Flag, Layers, Plus } from 'lucide-react';
+import { Check, ChevronRight, Layers, Plus } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -20,6 +20,8 @@ import {
   weekdayAndNumber,
   weekdayName,
 } from './dayFormat';
+import { MarkLine } from './MarkLine';
+import type { PieceActions } from './pieces';
 
 const text = studentCalendarText;
 
@@ -42,11 +44,12 @@ export function MyDayPanel({
   onAdd,
   upcoming,
   month,
+  actions = null,
 }: {
   today: string;
   info: MyDay;
   /** null si no se puede agregar ese día, y entonces no se ofrece */
-  onAdd: (() => void) | null;
+  onAdd: ((element: Element) => void) | null;
   upcoming: readonly { mark: DateMark; days: number }[];
   month: {
     /** Cualquier día del mes que está a la vista */
@@ -56,6 +59,8 @@ export function MyDayPanel({
     /** Lo que falta decir de la proyección */
     note: string | null;
   };
+  /** Lo que se puede hacer con una fecha. null con la base de antes */
+  actions?: PieceActions | null;
 }) {
   const id = useId();
   const { day, marks, done, planned, notice, canStart } = info;
@@ -84,29 +89,7 @@ export function MyDayPanel({
           {marks.length > 0 || done.length > 0 ? (
             <ul className="flex flex-col gap-2.5">
               {marks.map((mark) => (
-                <li key={mark.id} className="flex items-start gap-2.5">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'grid size-6 shrink-0 place-items-center rounded-full',
-                      SUBJECT_TONE_CLASSES[mark.tone].tile,
-                    )}
-                  >
-                    {mark.exam ? (
-                      <Flag className="size-3.5" />
-                    ) : (
-                      <span
-                        className={cn('size-2 rounded-full', SUBJECT_TONE_CLASSES[mark.tone].solid)}
-                      />
-                    )}
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-base font-semibold break-words">{mark.title}</span>
-                    {mark.note === null ? null : (
-                      <span className="text-sm break-words text-fg-muted">{mark.note}</span>
-                    )}
-                  </span>
-                </li>
+                <MarkLine key={mark.id} mark={mark} actions={actions} />
               ))}
               {done.map((line) => (
                 <li key={line} className="flex items-start gap-2.5 text-base">
@@ -156,7 +139,9 @@ export function MyDayPanel({
             type="button"
             variant="tint"
             aria-label={text.day.add(dayAndMonth(day))}
-            onClick={onAdd}
+            onClick={(event) => {
+              onAdd(event.currentTarget);
+            }}
           >
             <Plus aria-hidden />
             {/* El mes ya se lee arriba, y completo partía el botón en dos renglones */}
@@ -175,13 +160,17 @@ export function MyDayPanel({
               {upcoming.map(({ mark, days }) => (
                 <NextRow
                   key={mark.id}
-                  day={mark.day}
-                  tile={SUBJECT_TONE_CLASSES[mark.tone].tile}
+                  mark={mark}
                   // Una fecha de otro mes dice el mes, porque con el día de la semana parece de este
                   otherMonth={mark.day.slice(0, 7) !== today.slice(0, 7)}
-                  title={mark.title}
-                  note={mark.note}
                   line={text.next.left(days)}
+                  onOpen={
+                    actions
+                      ? (element) => {
+                          actions.open(mark, element);
+                        }
+                      : null
+                  }
                 />
               ))}
             </ul>
@@ -218,29 +207,50 @@ export function MyDayPanel({
 }
 
 function NextRow({
-  day,
-  tile,
+  mark,
   otherMonth,
-  title,
-  note,
   line,
+  onOpen,
 }: {
-  day: string;
-  tile: string;
+  mark: DateMark;
   otherMonth: boolean;
-  title: string;
-  note: string | null;
   line: string;
+  /** null si la fecha solo se ve */
+  onOpen: ((element: Element) => void) | null;
 }) {
-  return (
-    <li className="flex items-center gap-3">
-      <DayTile day={day} top={otherMonth ? 'month' : 'weekday'} className={tile} />
+  const { day, title, note, time, tone } = mark;
+  const content = (
+    <>
+      <DayTile
+        day={day}
+        top={otherMonth ? 'month' : 'weekday'}
+        className={SUBJECT_TONE_CLASSES[tone].tile}
+      />
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold break-words">{title}</span>
         <span className="sr-only">{longDay(day)}</span>
+        {time === null ? null : <span className="text-sm text-fg-muted tabular-nums">{time}</span>}
         {note === null ? null : <span className="truncate text-sm text-fg-muted">{note}</span>}
         <span className="text-sm text-fg-muted">{line}</span>
       </span>
+    </>
+  );
+  return (
+    <li className="flex items-center gap-3">
+      {onOpen ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            onOpen(event.currentTarget);
+          }}
+          className="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 text-left -outline-offset-2 hover:bg-muted"
+        >
+          {content}
+        </button>
+      ) : (
+        content
+      )}
     </li>
   );
 }

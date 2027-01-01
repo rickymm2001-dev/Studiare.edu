@@ -12,6 +12,7 @@ import type { DateMark } from './dateMarks';
 import { longDay, monthAndYear } from './dayFormat';
 
 const text = studentCalendarText.mini;
+const NO_BAND: readonly string[] = [];
 
 export function MiniMonth({
   month: initial,
@@ -19,6 +20,7 @@ export function MiniMonth({
   selected,
   marks,
   onSelect,
+  band = NO_BAND,
 }: {
   /** El mes del centro */
   month: YearMonth;
@@ -26,6 +28,8 @@ export function MiniMonth({
   selected: string;
   marks: ReadonlyMap<string, readonly DateMark[]>;
   onSelect: (day: string) => void;
+  /** Los días que se ven al centro en la semana, con una franja de fondo */
+  band?: readonly string[];
 }) {
   const [month, setMonth] = useState(initial);
   const [followed, setFollowed] = useState(initial);
@@ -113,7 +117,14 @@ export function MiniMonth({
               {week.map((day) => {
                 const own = marks.get(day) ?? [];
                 return (
-                  <td key={day} className="p-0">
+                  <td
+                    key={day}
+                    className={cn(
+                      'p-0',
+                      band.includes(day) &&
+                        'bg-primary-soft/60 first:rounded-l-full last:rounded-r-full',
+                    )}
+                  >
                     <button
                       type="button"
                       data-mini-day={day}
@@ -122,7 +133,7 @@ export function MiniMonth({
                       aria-current={day === today ? 'date' : undefined}
                       aria-label={t.calendar.cellLabel(
                         longDay(day),
-                        own.map((mark) => mark.title),
+                        own.map((mark) => mark.long),
                       )}
                       onClick={() => {
                         onSelect(day);

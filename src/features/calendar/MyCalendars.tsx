@@ -15,6 +15,7 @@ export function MyCalendars({
   onToggle,
   onOnlyExams,
   bare = false,
+  hint = text.hint,
 }: {
   options: readonly CalendarOption[];
   hidden: ReadonlySet<string>;
@@ -24,6 +25,8 @@ export function MyCalendars({
   onOnlyExams: (next: boolean) => void;
   /** Dentro de un diálogo, que ya trae el título */
   bare?: boolean;
+  /** Qué vistas cambian */
+  hint?: string;
 }) {
   const id = useId();
   // En la columna es una zona de la pantalla. En el diálogo va debajo del título del diálogo
@@ -58,7 +61,7 @@ export function MyCalendars({
           <SwitchField label={text.onlyExams} checked={onlyExams} onChange={onOnlyExams} />
         </div>
       )}
-      <p className="px-1.5 text-sm text-fg-muted">{text.hint}</p>
+      <p className="px-1.5 text-sm text-fg-muted">{hint}</p>
     </section>
   );
 }

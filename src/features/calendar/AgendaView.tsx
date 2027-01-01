@@ -1,11 +1,12 @@
 // La Agenda, cuatro semanas en una lista. Solo salen los días que traen algo. Tocar el día lo elige en Mi día
-import { Check, Flag } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { agendaByMonth, type AgendaDay } from '@/engines/agenda';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
 import { longDay, monthAndYear, weekdayName } from './dayFormat';
+import { MarkLine } from './MarkLine';
+import type { PieceActions } from './pieces';
 
 const text = studentCalendarText.agenda;
 
@@ -15,6 +16,7 @@ export function AgendaView({
   selected,
   filtered,
   onSelect,
+  actions = null,
 }: {
   days: readonly AgendaDay<DateMark>[];
   today: string;
@@ -22,6 +24,8 @@ export function AgendaView({
   /** Hay algún filtro puesto, y puede ser la razón de que no salga nada */
   filtered: boolean;
   onSelect: (day: string) => void;
+  /** Lo que se puede hacer con una fecha. null con la base de antes */
+  actions?: PieceActions | null;
 }) {
   if (days.length === 0) {
     return (
@@ -70,32 +74,7 @@ export function AgendaView({
                 </button>
                 <ul className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-2 py-1.5">
                   {row.marks.map((mark) => (
-                    <li key={mark.id} className="flex items-start gap-2.5">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          'grid size-5 shrink-0 place-items-center rounded-full',
-                          SUBJECT_TONE_CLASSES[mark.tone].tile,
-                        )}
-                      >
-                        {mark.exam ? (
-                          <Flag className="size-3" />
-                        ) : (
-                          <span
-                            className={cn(
-                              'size-2 rounded-full',
-                              SUBJECT_TONE_CLASSES[mark.tone].solid,
-                            )}
-                          />
-                        )}
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="text-base font-semibold break-words">{mark.title}</span>
-                        {mark.note === null ? null : (
-                          <span className="text-sm break-words text-fg-muted">{mark.note}</span>
-                        )}
-                      </span>
-                    </li>
+                    <MarkLine key={mark.id} mark={mark} actions={actions} />
                   ))}
                   {row.done.map((line) => (
                     <li key={line} className="flex items-start gap-2.5 text-base text-fg-muted">

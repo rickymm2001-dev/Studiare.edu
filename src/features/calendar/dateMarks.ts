@@ -22,7 +22,7 @@ export interface DateMark extends CalendarMark {
   short: string;
   /** El título que le puso o, sin él, «Parcial de Bioquímica» */
   title: string;
-  /** El título con su hora y si ya se hizo, para el lector de pantalla */
+  /** El título con lo que es, su hora y si ya se hizo, para el lector de pantalla */
   long: string;
   note: string | null;
   tone: SubjectTone;
@@ -74,6 +74,9 @@ export const nameOf = (date: Pick<CalendarDate, 'title' | 'kind' | 'subjectTitle
     ? studentDatesText.dateTitle(date.kind, date.subjectTitle)
     : date.title.trim();
 
+const lowerFirst = (value: string): string =>
+  value.charAt(0).toLocaleLowerCase('es-MX') + value.slice(1);
+
 const calendarOf = (date: Pick<StudentDate, 'subjectId'>): string =>
   date.subjectId === null ? PERSONAL_CALENDAR : subjectCalendar(date.subjectId);
 
@@ -82,6 +85,13 @@ const markOf = (date: CalendarDate): DateMark => {
   const time =
     date.startsAt === null ? null : calendarDatesText.timeRange(date.startsAt, date.endsAt);
   const done = date.kind === 'pending' && date.doneAt !== null;
+  // Con título propio hace falta decir qué es. «Otra fecha» no dice nada, y ahí basta su materia
+  const what =
+    date.title.trim() === ''
+      ? null
+      : date.kind === 'other'
+        ? date.subjectTitle
+        : lowerFirst(studentDatesText.dateTitle(date.kind, date.subjectTitle));
   return {
     id: date.id,
     day: date.day,
@@ -90,7 +100,7 @@ const markOf = (date: CalendarDate): DateMark => {
     done,
     short: studentDatesText.kinds[date.kind],
     title,
-    long: [title, time, done ? calendarDatesText.done : null]
+    long: [title, what, time, done ? calendarDatesText.done : null]
       .filter((part) => part !== null)
       .join(', '),
     note: date.note === '' ? null : date.note,
