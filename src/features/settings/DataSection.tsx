@@ -7,7 +7,7 @@
 // la vista junto a la descarga. El cajón no se cierra mientras se borra.
 import { Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useCloud } from '@/app/cloudState';
+import { useCloud, whenSessionChecked } from '@/app/cloudState';
 import { removeLocalDrafts } from '@/app/localDrafts';
 import { usePreferences } from '@/app/preferences';
 import { isPregradoBuild } from '@/config/audience';
@@ -53,34 +53,35 @@ export function DataSection({ session }: { session: ReadySession }) {
   const { deleteAllData } = api;
   const { user } = session;
   const signOut = usePreferences((state) => state.signOut);
-  const cloudStatus = useCloud((store) => store.state.status);
   const pregrado = isPregradoBuild();
   const [erasing, setErasing] = useState(false);
   const [eraseBusy, setEraseBusy] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  // Se lee al pedir cada parte y no al pintar, porque la sesión pudo terminar de revisarse después del clic
+  const unlinked = () => session.isDemo || useCloud.getState().state.status !== 'linked';
   // Lo de Party vive solo en la nube (B7). Se pide con la cuenta real conectada, nunca en la demostración
   const partyCloud = async (): Promise<PartyCloudExport | null> => {
-    if (session.isDemo || cloudStatus !== 'linked') return null;
+    if (unlinked()) return null;
     const cloud = await loadCloud();
     return cloud ? exportMyPartyData(cloud) : { status: 'unavailable', reason: 'network' };
   };
   // Los recordatorios por correo (B15) también viven en la nube, con la misma regla
   const remindersCloud = async (): Promise<RemindersCloudExport | null> => {
-    if (session.isDemo || cloudStatus !== 'linked') return null;
+    if (unlinked()) return null;
     const cloud = await loadCloud();
     const prefs = cloud ? await fetchReminderPrefs(cloud) : null;
     return prefs ? { status: 'included', data: prefs } : { status: 'unavailable' };
   };
   // La respuesta a la encuesta de los primeros días (B18) vive en la nube, con la misma regla. Sin respuesta sale null
   const surveyCloud = async (): Promise<SurveyCloudExport | null> => {
-    if (session.isDemo || cloudStatus !== 'linked') return null;
+    if (unlinked()) return null;
     const cloud = await loadCloud();
     const mine = cloud ? await readMySurveyResponse(cloud) : null;
     return mine?.ok ? { status: 'included', data: mine.response } : { status: 'unavailable' };
   };
   // Lo de sus cursos (compras, accesos, avance de clases, intentos de cuestionario y fechas importantes) vive en la nube, con la misma regla
   const courseCloud = async (): Promise<CourseCloudExport | null> => {
-    if (session.isDemo || cloudStatus !== 'linked') return null;
+    if (unlinked()) return null;
     const cloud = await loadCloud();
     return cloud ? exportMyCourseData(cloud) : courseExportUnavailable('network');
   };
@@ -100,13 +101,16 @@ export function DataSection({ session }: { session: ReadySession }) {
     if (exportState === 'busy') return;
     setExportState('busy');
     try {
+      // Sin conexión sale lo de este dispositivo y el archivo lo dice
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      // Recién abierta la página la sesión todavía se revisa. Sin esperarla el archivo saldría sin lo de la nube
+      if (!offline && !session.isDemo) await whenSessionChecked();
       const data = await exportUserData(api.repos, user.id, {
         partyCloud,
         remindersCloud,
         surveyCloud,
         courseCloud,
-        // Sin conexión sale lo de este dispositivo y el archivo lo dice
-        offline: typeof navigator !== 'undefined' && !navigator.onLine,
+        offline,
       });
       // La nota va primero para que quien abra el archivo la lea antes que los datos
       const file = { note: exportNote(data.cloudData), ...data };

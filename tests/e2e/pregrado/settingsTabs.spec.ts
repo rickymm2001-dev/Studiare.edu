@@ -27,7 +27,8 @@ test.describe('Configuración en pestañas', () => {
     ['#perfil', text.tabs.perfil],
     ['#facturas', text.tabs.perfil],
     ['#privacidad', text.tabs.privacidad],
-    ['?seccion=privacidad', text.tabs.privacidad],
+    ['?seccion=privacy', text.tabs.privacidad],
+    ['?seccion=appearance', text.tabs.apariencia],
   ] as const) {
     test(`${address} abre ${name}`, async ({ page }) => {
       await page.goto(`${SCREENS.settings.path}${address}`);

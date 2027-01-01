@@ -141,7 +141,8 @@ test.describe('axe en pantallas de la alumna', () => {
     }
     for (let presses = 0; presses < 3; presses += 1) {
       if (await oxxo.isChecked()) break;
-      await page.keyboard.press('ArrowDown');
+      // Como un dedo, que suelta la flecha después de que el foco ya pasó a la otra opción
+      await page.keyboard.press('ArrowDown', { delay: 60 });
     }
     await expect(oxxo).toBeChecked();
     // Tab hasta el botón de pagar y Enter

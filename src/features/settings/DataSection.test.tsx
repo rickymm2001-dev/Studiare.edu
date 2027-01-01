@@ -2,9 +2,10 @@
 // Descargar mis datos, en Privacidad. Mientras prepara el archivo lo dice y no deja pedirlo dos veces. Si falla lo
 // dice y deja reintentar, y la dirección del archivo se suelta un momento después del clic y no en el mismo instante
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import type * as ExportData from '@/data/usecases/exportData';
@@ -59,6 +60,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   cleanup();
+  useCloud.setState({ state: { status: 'off' } });
   await resetApp(app?.api);
   app = undefined;
 });
@@ -104,6 +106,32 @@ describe('Descargar mis datos', () => {
       expect(clicks).toHaveBeenCalledTimes(1);
     }, WAIT);
     expect(await within(section).findByRole('button', { name: t.settings.export })).toBeEnabled();
+  });
+
+  it('con la sesión todavía en revisión espera a que termine, para no dejar fuera lo de la nube', async () => {
+    const section = await openExport();
+    act(() => {
+      useCloud.setState({ state: { status: 'checking' } });
+    });
+    await userEvent.click(within(section).getByRole('button', { name: t.settings.export }));
+    expect(
+      await within(section).findByRole('button', { name: t.settings.exporting }),
+    ).toBeVisible();
+    expect(control.calls).toBe(0);
+    act(() => {
+      useCloud.setState({
+        state: {
+          status: 'linked',
+          identity: { authId: 'a', email: 'ana@x.mx', role: 'student', alias: null },
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(clicks).toHaveBeenCalledTimes(1);
+    }, WAIT);
+    // La cuenta ya está conectada, así que el archivo habla de lo de sus cursos
+    const file = JSON.parse((await blobs[0]?.text()) ?? '{}') as { courseCloud: unknown };
+    expect(file.courseCloud).not.toBeNull();
   });
 
   it('si falla lo dice, no baja nada, y reintentar sí baja el archivo', async () => {

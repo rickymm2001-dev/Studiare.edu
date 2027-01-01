@@ -156,13 +156,16 @@ export function AccountMenu({
         }}
         className={cn(
           'flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2 pl-0.5 text-topbar-fg hover:bg-muted',
-          named && 'gap-2.5 pr-3 pl-1',
+          named && 'pl-1 min-[75rem]:gap-2.5 min-[75rem]:pr-3',
           active && 'border-topbar-fg',
         )}
       >
         <AccountAvatar user={user} />
         {named ? (
-          <span className="max-w-40 truncate text-[0.8125rem] font-bold">{user.alias}</span>
+          // En una computadora angosta quedan las iniciales, como el buscador, para dejarle el lugar al título
+          <span className="hidden max-w-40 truncate text-[0.8125rem] font-bold min-[75rem]:block">
+            {user.alias}
+          </span>
         ) : null}
         <ChevronDown aria-hidden className={cn('size-4 shrink-0', open && 'rotate-180')} />
       </button>
