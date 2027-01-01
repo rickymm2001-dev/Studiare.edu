@@ -18,13 +18,13 @@ export function Disclosure({
   bodyClassName,
 }: {
   title: ReactNode;
-  /** Resumen corto a la derecha del título, por ejemplo cuántos temas están marcados */
+  /** Resumen corto a la derecha del título, o debajo y en hasta dos líneas en el teléfono */
   summary?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
   /** true arma el contenido hasta que se abre por primera vez, para no leer del servidor lo que nadie ha pedido */
   lazy?: boolean;
-  /** row va sin caja, para una lista dentro de una tarjeta, y en el teléfono su resumen toma dos líneas */
+  /** row va sin caja, para una lista dentro de una tarjeta */
   variant?: 'box' | 'row';
   className?: string;
   /** Para el renglón que se toca, por ejemplo sin relleno a los lados dentro de una tarjeta */
@@ -53,12 +53,7 @@ export function Disclosure({
         <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
           <span className={cn('font-semibold', row && 'text-base')}>{title}</span>
           {summary ? (
-            <span
-              className={cn(
-                'text-sm text-fg-muted sm:ml-auto',
-                row ? 'max-sm:line-clamp-2 sm:truncate' : 'truncate',
-              )}
-            >
+            <span className="text-sm text-fg-muted max-sm:line-clamp-2 sm:ml-auto sm:truncate">
               {summary}
             </span>
           ) : null}

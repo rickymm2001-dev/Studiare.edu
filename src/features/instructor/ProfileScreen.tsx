@@ -349,7 +349,7 @@ function ProfileForm({
               }}
             />
             {slugOk ? (
-              <p className="m-0 text-sm break-all text-fg-muted">
+              <p className="m-0 text-sm wrap-anywhere text-fg-muted">
                 {copy.previewLabel} <span className="font-mono">{instructorPath(slugClean)}</span>
               </p>
             ) : null}

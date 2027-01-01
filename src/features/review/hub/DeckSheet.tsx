@@ -124,6 +124,7 @@ export function DeckSheet({
 
       {node.total > 0 ? (
         <DeckStatsPanel
+          withSummary={false}
           states={figures.states}
           suspendedStates={figures.suspendedStates}
           timeZone={timeZone}

@@ -25,6 +25,7 @@ export function DeckStatsPanel({
   leechLapses = DEFAULT_THRESHOLDS.fsrs.leechLapses,
   leechHref,
   bare = false,
+  withSummary = true,
 }: {
   /** El estado FSRS de cada tarjeta del mazo que Repasar ofrece. null si nunca se ha visto */
   states: readonly (FsrsCardState | null)[];
@@ -40,6 +41,8 @@ export function DeckStatsPanel({
   leechHref?: string;
   /** Sin su pliegue, para donde ya se abrió desde un menú */
   bare?: boolean;
+  /** false donde la cifra de hoy ya se lee arriba, para no repetirla con otra cuenta */
+  withSummary?: boolean;
 }) {
   const stats = useMemo(
     () => deckStats({ states, suspendedStates, now: new Date(), timeZone, leechLapses }),
@@ -162,7 +165,10 @@ export function DeckStatsPanel({
   );
   if (bare) return <div className="flex flex-col gap-3">{body}</div>;
   return (
-    <Disclosure title={text.title} summary={text.summary(stats.dueToday, stats.total)}>
+    <Disclosure
+      title={text.title}
+      summary={withSummary ? text.summary(stats.dueToday, stats.total) : undefined}
+    >
       {body}
     </Disclosure>
   );
