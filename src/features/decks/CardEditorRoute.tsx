@@ -1,8 +1,6 @@
-// La entrada de /repasar/tarjeta, dentro del marco de enfoque. Mientras no exista el editor en su propia pantalla lleva a
-// Mazos, que es donde hoy se crean y se editan las tarjetas
-import { Navigate } from 'react-router';
-import { screenPath } from '@/app/screens';
+// La ruta del editor de tarjeta, en el marco de enfoque (/repasar/tarjeta)
+import { CardEditorScreen } from './CardEditorScreen';
 
 export function CardEditorRoute() {
-  return <Navigate to={screenPath('decks')} replace />;
+  return <CardEditorScreen />;
 }

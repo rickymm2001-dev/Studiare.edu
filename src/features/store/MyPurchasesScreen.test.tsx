@@ -2,11 +2,12 @@
 // Mis compras. Una sola lista con lo que se compró, estados, forma de pago, enlace a la devolución, las compras con
 // carrito dentro de la misma lista y sin repetirse, el detalle listo para imprimir y los fallos. Y que lo que el alumno
 // dejó a medias, canceló o dejó vencer no sale. Los montos son valores de prueba, no precios de ningún producto
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyOrder } from '@/data/catalog/myCourses';
 import { readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import type { MyCourseRefund } from '@/data/catalog/courseRefunds';
 import type { MyCheckout } from '@/data/commerce/myCheckouts';
 import type { PaymentWallet } from '@/data/commerce/myPurchaseWallets';
 import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
@@ -131,7 +132,8 @@ describe('Mis compras', () => {
     fireEvent.click(
       within(card('Bloque uno')).getByRole('button', { name: text.seeDetailFor('Bloque uno') }),
     );
-    expect(await screen.findByText(methods.applePay.label)).toBeVisible();
+    const detail = await screen.findByRole('dialog', { name: text.detail.title });
+    expect(within(detail).getByText(methods.applePay.label)).toBeVisible();
   });
 
   it('si no se puede leer la billetera, lo pagado con tarjeta dice Tarjeta y la lista sale igual', async () => {
@@ -200,31 +202,179 @@ describe('Mis compras', () => {
     expect(await screen.findByText(text.errorTitle)).toBeVisible();
   });
 
-  it('enlaza a la devolución solo si hay una solicitud o se puede pedir', async () => {
+  const refund = (patch: Partial<MyCourseRefund> = {}): MyCourseRefund => ({
+    orderId: IDS.order,
+    title: 'Bloque uno',
+    chargedMxn: 1,
+    paidAt: '2027-01-14T12:30:00Z',
+    orderStatus: 'paid',
+    requestId: null,
+    requestStatus: null,
+    resolutionNote: null,
+    canRequest: true,
+    reason: null,
+    deadlineOn: '2027-01-21',
+    ...patch,
+  });
+  const refunds = (list: MyCourseRefund[]) => () =>
+    Promise.resolve({ ok: true as const, refunds: list });
+
+  it('los botones y enlaces del renglón miden 44 px con el dedo y solo se encogen en computadora', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid' }),
+        order({ id: IDS.block1, title: 'Bloque dos', createdAt: '2027-01-13T12:00:00Z' }),
+      ]),
+      loadRefunds: refunds([refund()]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    // En la pagada el botón es Ver detalle. En la que espera, ver ese pago, y el detalle va de enlace
+    for (const button of [
+      within(list).getByRole('button', { name: text.seeDetailFor('Bloque uno') }),
+      within(list).getByRole('link', { name: commerceLaneText.purchase.waitingVoucher.follow }),
+    ]) {
+      expect(button).toHaveClass('max-lg:min-h-touch');
+      expect(button.className).not.toMatch(/(^|\s)sm:min-h/);
+    }
+    for (const link of [
+      await within(list).findByRole('button', { name: text.refundAvailable }),
+      within(list).getByRole('button', { name: text.seeDetailFor('Bloque dos') }),
+    ]) {
+      expect(link).toHaveClass('min-h-touch', 'lg:@[44rem]:min-h-8');
+      expect(link).not.toHaveClass('@[44rem]:min-h-8');
+    }
+    expect(screen.getByRole('link', { name: text.invoice }).className).not.toMatch(
+      /(^|\s)sm:min-h/,
+    );
+  });
+
+  it('el renglón dice cuándo se pagó si fue otro día, y hasta cuándo se pide la devolución', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid', paidAt: '2027-01-16T12:00:00Z' }),
+        order({
+          id: IDS.block1,
+          title: 'Bloque dos',
+          status: 'paid',
+          createdAt: '2027-01-13T12:00:00Z',
+          paidAt: '2027-01-13T12:01:00Z',
+        }),
+      ]),
+      loadRefunds: refunds([refund()]),
+    });
+    const list = await screen.findByRole('list', { name: text.listLabel });
+    const row = (title: string) =>
+      within(list).getByRole('heading', { name: title }).closest('li') as HTMLElement;
+    expect(within(row('Bloque uno')).getByText(text.paidOn('16 de enero de 2027'))).toBeVisible();
+    expect(
+      await within(row('Bloque uno')).findByText(
+        commerceLaneText.refunds.deadline('21 de enero de 2027'),
+      ),
+    ).toBeVisible();
+    // El mismo día no se repite, y sin devolución por pedir no se dice ningún plazo
+    expect(row('Bloque dos')).not.toHaveTextContent(text.paidOn(''));
+    expect(row('Bloque dos')).not.toHaveTextContent(/devolución/);
+    // Los nombres de las compras son h3 y cuelgan de su propio h2
+    expect(screen.getByRole('heading', { level: 2, name: text.listLabel })).toBeInTheDocument();
+  });
+
+  const refundsTitle = commerceLaneText.refunds.title;
+
+  it('lo que el renglón ya dice de la devolución no se repite abajo', async () => {
+    renderScreen({
+      loadOrders: orders([
+        order({ status: 'paid' }),
+        order({ id: IDS.block1, title: 'Bloque dos', status: 'paid' }),
+      ]),
+      loadRefunds: refunds([
+        refund(),
+        refund({
+          orderId: IDS.block1,
+          title: 'Bloque dos',
+          canRequest: false,
+          requestId: 'r',
+          requestStatus: 'requested',
+        }),
+      ]),
+    });
+    expect(await screen.findAllByText(commerceLaneText.refunds.status.requested)).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: text.refundAvailable })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: text.refundRequested })).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: refundsTitle })).toBeNull();
+    });
+  });
+
+  it('con una solicitud rechazada el renglón lleva a la sección, que dice el motivo', async () => {
     renderScreen({
       loadOrders: orders([order({ status: 'paid' })]),
-      loadRefunds: () =>
-        Promise.resolve({
-          ok: true as const,
-          refunds: [
-            {
-              orderId: IDS.order,
-              title: 'Bloque uno',
-              chargedMxn: 1,
-              paidAt: '2027-01-14T12:30:00Z',
-              orderStatus: 'paid',
-              requestId: null,
-              requestStatus: null,
-              resolutionNote: null,
-              canRequest: true,
-              reason: null,
-              deadlineOn: '2027-01-21',
-            },
-          ],
+      loadRefunds: refunds([
+        refund({
+          canRequest: false,
+          requestId: 'r',
+          requestStatus: 'rejected',
+          resolutionNote: 'Ya viste más del límite',
         }),
+      ]),
     });
-    const link = await screen.findAllByRole('link', { name: text.refundAvailable });
-    expect(link[0]).toHaveAttribute('href', '#devoluciones');
+    const link = await screen.findByRole('link', { name: text.refundRequested });
+    expect(link).toHaveAttribute('href', '#devoluciones');
+    expect(screen.getByRole('heading', { name: refundsTitle })).toHaveAttribute(
+      'id',
+      'devoluciones',
+    );
+    expect(
+      screen.getByText(commerceLaneText.refunds.rejectedWhy('Ya viste más del límite')),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: text.refundAvailable })).toBeNull();
+  });
+
+  it('la devolución que se puede pedir se pide desde el renglón, en su cajón', async () => {
+    const loadRefunds = vi.fn(refunds([refund()]));
+    const requestRefund = vi.fn(() => Promise.resolve({ ok: true as const }));
+    renderScreen({
+      loadOrders: orders([order({ status: 'paid' })]),
+      loadRefunds,
+      requestRefund,
+    });
+    const buttons = await screen.findAllByRole('button', { name: text.refundAvailable });
+    expect(buttons[0]?.closest('li')).toHaveTextContent('Bloque uno');
+    fireEvent.click(buttons[0] as HTMLElement);
+    const form = screen.getByRole('form', { name: commerceLaneText.refunds.confirmTitle });
+    fireEvent.change(within(form).getByRole('textbox'), {
+      target: { value: 'Compré la unidad equivocada' },
+    });
+    // Sin confirmar no se pide nada
+    expect(requestRefund).not.toHaveBeenCalled();
+    fireEvent.click(within(form).getByRole('button', { name: commerceLaneText.refunds.send }));
+    expect(await screen.findByText(commerceLaneText.refunds.sent)).toBeVisible();
+    expect(requestRefund).toHaveBeenCalledTimes(1);
+    expect(requestRefund).toHaveBeenCalledWith(IDS.order, 'Compré la unidad equivocada');
+    // Se cierra el cajón y lo que dice cada parte se vuelve a leer del servidor
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // El botón que abrió el cajón ya no está, así que el foco va al aviso y no se pierde
+    await waitFor(() => {
+      expect(screen.getByText(commerceLaneText.refunds.sent)).toHaveFocus();
+    });
+    expect(loadRefunds.mock.calls.length).toBeGreaterThan(2);
+  });
+
+  it('al cancelar la devolución el foco regresa al botón que abrió el cajón, y el aviso sigue vacío', async () => {
+    renderScreen({
+      loadOrders: orders([order({ status: 'paid' })]),
+      loadRefunds: refunds([refund()]),
+    });
+    const [ask] = await screen.findAllByRole('button', { name: text.refundAvailable });
+    // La región viva existe desde antes, para que el lector de pantalla diga el texto cuando llega
+    const notice = screen.getAllByRole('status')[0];
+    expect(notice).toBeEmptyDOMElement();
+    ask?.focus();
+    fireEvent.click(ask as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: commerceLaneText.refunds.cancel }));
+    await waitFor(() => {
+      expect(ask).toHaveFocus();
+    });
+    expect(notice).toBeEmptyDOMElement();
   });
 
   it('una compra con carrito sale en la misma lista, una sola vez y con lo que trae', async () => {
@@ -603,8 +753,9 @@ describe('Mis compras, ver detalle', () => {
     renderScreen({ loadOrders: cartOrders, loadCheckouts: cartCheckouts, cartEnabled: true });
     const title = 'Clase del carrito y Unidad del carrito';
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor(title) }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
-    expect(screen.getByRole('heading', { name: text.detail.title })).toHaveFocus();
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
+    // El foco entra al cajón
+    expect(detail).toContainElement(document.activeElement as HTMLElement);
     expect(detail).toHaveTextContent('ABCDEF12');
     expect(detail).toHaveTextContent('15 de enero de 2027');
     expect(detail).toHaveTextContent(text.status.paid);
@@ -619,7 +770,7 @@ describe('Mis compras, ver detalle', () => {
     expect(detail).toHaveTextContent(`${text.detail.discount}2 MXN`);
     expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);
     expect(detail).toHaveTextContent(text.detail.notInvoice);
-    // La lista deja su lugar al detalle
+    // La lista sigue detrás y no se lee mientras el cajón está abierto
     expect(screen.queryByRole('list', { name: text.listLabel })).toBeNull();
   });
 
@@ -627,13 +778,21 @@ describe('Mis compras, ver detalle', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     renderScreen({ loadOrders: orders([order({ status: 'paid', method: 'card' })]) });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
-    expect(detail).toHaveAttribute('data-print-area');
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
+    const area = detail.querySelector('[data-print-area]');
+    expect(area).not.toBeNull();
     const css = detail.querySelector('style')?.textContent ?? '';
     expect(css).toContain('@media print');
     expect(css).toContain('[data-print-area] [data-print-hide] { display: none !important; }');
     const printButton = within(detail).getByRole('button', { name: text.detail.print });
-    expect(printButton.closest('[data-print-hide]')).not.toBeNull();
+    // El botón vive en el pie del cajón, fuera de lo que se imprime, y todo lo de fuera se esconde
+    expect(printButton.closest('[data-print-area]')).toBeNull();
+    expect(css).toContain(
+      '[role="dialog"] > *:not(:has([data-print-area])) { display: none !important; }',
+    );
+    expect(css).toContain('body > *:not(:has([data-print-area])) { display: none !important; }');
+    // En modo oscuro el papel sale igual, en tinta negra sobre blanco
+    expect(css).toMatch(/\[data-print-area\] \{[^}]*--enarm-fg: black;[^}]*background: white/);
     fireEvent.click(printButton);
     expect(print).toHaveBeenCalledTimes(1);
     // Sin el detalle abierto la hoja de impresión no existe
@@ -645,7 +804,7 @@ describe('Mis compras, ver detalle', () => {
   it('una compra en espera dice el total por pagar y hasta cuándo, sin datos de pago', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).toHaveTextContent(`${text.detail.totalPending}1 MXN`);
     expect(detail).toHaveTextContent(`${text.detail.payBefore}20 de enero de 2027`);
     expect(detail).toHaveTextContent('OXXO');
@@ -669,7 +828,7 @@ describe('Mis compras, ver detalle', () => {
     );
     renderScreen({ loadPaymentInstructions });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     const slip = await within(detail).findByRole('link', {
       name: new RegExp(commerceLaneText.result.openSlip.oxxo),
     });
@@ -687,7 +846,7 @@ describe('Mis compras, ver detalle', () => {
     ]) {
       const view = renderScreen({ loadPaymentInstructions });
       fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-      const detail = screen.getByRole('region', { name: text.detail.title });
+      const detail = screen.getByRole('dialog', { name: text.detail.title });
       expect(await within(detail).findByText(text.detail.noSlip)).toBeVisible();
       expect(within(detail).queryByRole('link')).toBeNull();
       view.unmount();
@@ -711,7 +870,7 @@ describe('Mis compras, ver detalle', () => {
       ]),
     });
     fireEvent.click(await screen.findByRole('button', { name: text.seeDetailFor('Bloque uno') }));
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).not.toHaveTextContent(text.detail.noSlip);
     expect(loadPaymentInstructions).not.toHaveBeenCalled();
   });
@@ -727,7 +886,7 @@ describe('Mis compras, ver detalle', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: text.seeDetailFor(text.cartItems(3)) }),
     );
-    const detail = screen.getByRole('region', { name: text.detail.title });
+    const detail = screen.getByRole('dialog', { name: text.detail.title });
     expect(detail).toHaveTextContent(text.detail.itemsUnknown);
     expect(within(detail).queryByRole('table')).toBeNull();
     expect(detail).toHaveTextContent(`${text.detail.total}5 MXN`);

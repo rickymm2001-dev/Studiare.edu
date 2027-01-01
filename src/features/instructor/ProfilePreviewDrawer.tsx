@@ -12,6 +12,7 @@ import { profilePreviewText as copy } from '@/i18n/lanes/panels/instructorPeople
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { SideDrawer } from '@/ui/components/side-drawer';
+import { VerifiedBadge } from '@/ui/components/verified-badge';
 import { LoadingState } from '@/ui/states/states';
 
 const text = instructorsLaneText.page;
@@ -70,7 +71,7 @@ function PublicPage({ slug, load }: { slug: string; load: LoadInstructor }) {
   }
   const page = state.value.instructor;
   if (!page) return <p className="m-0 text-sm text-fg-muted">{copy.unpublished}</p>;
-  // Lo mismo que pinta la página pública, en el mismo orden
+  // Lo mismo que pinta la página pública (InstructorProfileScreen.tsx), con sus títulos y en el mismo orden
   const facts = (
     [
       ...EXTRA_KEYS.map((key) => [text.extras[key], page.extras[key] ?? null]),
@@ -90,23 +91,38 @@ function PublicPage({ slug, load }: { slug: string; load: LoadInstructor }) {
   return (
     <div className="flex flex-col gap-3">
       <Avatar name={page.displayName} src={page.photoUrl} className="size-24 text-2xl" />
-      <h3 className="m-0 text-lg font-bold break-words text-fg">{page.displayName}</h3>
-      <p className="m-0 text-sm leading-relaxed break-words whitespace-pre-line">
-        {page.bio.trim() || text.aboutEmpty}
-      </p>
+      <div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h3 className="m-0 min-w-0 text-lg font-bold break-words text-fg">{page.displayName}</h3>
+          <VerifiedBadge label={instructorsLaneText.verified} />
+        </div>
+        {/* El icono ya lo dice al lector de pantalla */}
+        <p aria-hidden className="m-0 text-sm text-fg-muted">
+          {instructorsLaneText.verified}
+        </p>
+      </div>
+      <div>
+        <h3 className="m-0 mb-1 text-base font-bold text-fg">{text.aboutTitle}</h3>
+        <p className="m-0 text-sm leading-relaxed break-words whitespace-pre-line">
+          {page.bio.trim() || text.aboutEmpty}
+        </p>
+      </div>
       {facts.length === 0 ? null : (
-        <dl className="m-0 flex flex-col gap-1 text-sm text-fg">
-          {facts.map(([label, value]) => (
-            <div key={label} className="min-w-0 break-words">
-              <dt className="inline font-bold">{text.factLabel(label)}</dt>{' '}
-              <dd className="m-0 inline">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <div>
+          <h3 className="m-0 mb-1 text-base font-bold text-fg">{text.factsTitle}</h3>
+          <dl className="m-0 flex flex-col gap-2 text-sm">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0 break-words">
+                <dt className="text-fg-muted">{label}</dt>
+                <dd className="m-0 font-semibold text-fg">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
       {courses.length === 0 ? null : (
         <div>
-          <h3 className="m-0 mb-1 text-base font-bold text-fg">{copy.courses}</h3>
+          <h3 className="m-0 mb-1 text-base font-bold text-fg">{text.coursesTitle}</h3>
           <ul className="m-0 flex list-none flex-col divide-y divide-line p-0 text-sm">
             {courses.map((title) => (
               <li key={title} className="py-2">

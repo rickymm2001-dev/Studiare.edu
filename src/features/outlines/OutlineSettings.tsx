@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import type { Deck } from '@/data/schemas/decks';
 import type { Outline } from '@/data/schemas/outlines';
 import { isAutomaticOutlineDeck, type OutlineDeckChoice } from '@/data/usecases/outlines';
+import { deckPath } from '@/engines/deckTree';
 import type { OutlineSubject } from '@/engines/outline';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
@@ -22,14 +23,7 @@ const AUTOMATIC = 'automatico';
 /** Cómo terminó guardar el mazo y el tema. conflict es que otra ventana cambió el apunte */
 export type SettingsResult = 'saved' | 'failed' | 'conflict';
 
-export function OutlineSettings({
-  outline,
-  decks,
-  userId,
-  suggestions,
-  busy,
-  onSave,
-}: {
+interface SettingsProps {
   outline: Outline;
   decks: readonly Deck[];
   userId: string;
@@ -37,7 +31,34 @@ export function OutlineSettings({
   busy: boolean;
   /** Guarda el mazo y el tema. Devuelve cómo terminó */
   onSave: (deck: OutlineDeckChoice, subject: OutlineSubject | null) => Promise<SettingsResult>;
-}) {
+}
+
+/** Plegado arriba del editor, con el mazo y el tema a la vista */
+export function OutlineSettings(props: SettingsProps) {
+  const { outline, decks } = props;
+  const deck = decks.find((entry) => entry.id === outline.deckId);
+  const deckName = deck ? deckPath(decks, deck.id).join(' › ') : '—';
+  return (
+    <Disclosure
+      title={t.outlines.settings.title}
+      summary={`${deckName} · ${subjectLabel(outline.subject)}`}
+      // Con el mazo en su lugar queda plegado. Si el mazo ya no existe sale abierto
+      defaultOpen={!deck}
+    >
+      <OutlineSettingsForm {...props} />
+    </Disclosure>
+  );
+}
+
+/** Los campos solos, para el cajón de pregrado */
+export function OutlineSettingsForm({
+  outline,
+  decks,
+  userId,
+  suggestions,
+  busy,
+  onSave,
+}: SettingsProps) {
   const text = t.outlines;
   const deck = decks.find((entry) => entry.id === outline.deckId);
   const automatic = isAutomaticOutlineDeck(decks, outline.deckId, { id: userId });
@@ -74,17 +95,8 @@ export function OutlineSettings({
     setDone(await onSave(choice, chosen.subject));
   };
 
-  const deckName = deck
-    ? (options.find((entry) => entry.value === deck.id)?.label ?? deck.name)
-    : '—';
-
   return (
-    <Disclosure
-      title={text.settings.title}
-      summary={`${deckName} · ${subjectLabel(outline.subject)}`}
-      // Con el mazo en su lugar queda plegado. Si el mazo ya no existe sale abierto
-      defaultOpen={!deck}
-    >
+    <>
       <SelectField
         label={text.editor.deckLabel}
         value={deckValue}
@@ -124,6 +136,6 @@ export function OutlineSettings({
           {text.settings[done]}
         </p>
       ) : null}
-    </Disclosure>
+    </>
   );
 }

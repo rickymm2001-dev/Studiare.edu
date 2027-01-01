@@ -1,13 +1,12 @@
-// Mis cursos (C2), con el rediseño de Ricardo del 16 de diciembre de 2026 (lámina 10 del PPT de vistas). Una tarjeta por
-// curso con el anillo de avance, la lista de sus clases, Mis calificaciones, Simular un parcial (solo con una unidad
-// completa, que es lo que pide el servidor) y Continúa donde te quedaste. A la derecha, Tu instructor, a un mensaje. El
-// aviso de vencimiento sale cuando faltan 30 días o menos, dice que se puede comprar otra vez al vencer y lleva a la
-// página de ese curso. No ofrece renovar, porque el servidor no deja comprar un curso con acceso vigente. Arriba, los
-// pagos en espera (OXXO o SPEI) con el botón que abre la ficha cuando el servidor guardó su enlace, y el estado del
-// pago. Sin cursos invita a la tienda. Las devoluciones se piden en Mis compras.
+// Mis cursos. Arriba, un resumen por curso con su avance, la clase en que va y Continuar (CourseSummaryCard). Debajo, la
+// tabla con todas las clases y el cuestionario de cada una (LessonsTable). A un lado, el instructor, la sesión semanal
+// en vivo y el grupo de estudio. Antes que nada van los pagos en espera (OXXO o SPEI), con el botón que abre la ficha
+// cuando el servidor guardó su enlace, y el estado del pago. Sin cursos invita a la tienda. Las devoluciones se piden en
+// Mis compras.
+// Los cuestionarios se piden aparte, una vez por unidad, y si fallan la tabla sale sin esa columna, lo dice y deja reintentar.
 // Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
-import { CalendarClock, Check } from 'lucide-react';
+import { Ellipsis, ReceiptText, Store } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -18,27 +17,25 @@ import {
   instructionsOfOrder,
   type PaymentInstructions,
 } from '@/data/catalog/paymentInstructions';
-import type { BookingLink } from '@/data/catalog/reviews';
-import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import {
   pendingOrders,
   type MyCourseLessonsResult,
-  type MyLesson,
   type MyOrder,
   type MySubject,
   upcomingDue,
 } from '@/data/catalog/myCourses';
-import { isLessonDone } from '@/engines/lessonCompletion';
 import { longDate } from '@/features/billing/planState';
 import type { Course } from '@/features/catalog/model';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import {
   defaultLoadAccess,
@@ -49,6 +46,7 @@ import {
   defaultLoadOrders,
   defaultLoadPaymentInstructions,
   defaultLoadRemovedCourses,
+  defaultLoadUnitGrades,
   type LoadAccess,
   type LoadBookingLinks,
   type LoadCatalog,
@@ -57,30 +55,25 @@ import {
   type LoadOrders,
   type LoadPaymentInstructions,
   type LoadRemovedCourses,
+  type LoadUnitGrades,
 } from './loaders';
-import { daysLeft, EXPIRY_WARNING_DAYS } from './expiry';
+import { CourseSummaryCard } from './CourseSummaryCard';
+import { LessonsTable } from './LessonsTable';
 import { MySupportSection } from '@/features/support/MySupportSection';
 import { LoadFailed } from './parts';
-import { ExamBlockLink } from '@/features/partialExam/ExamBlockLink';
 import { PaymentSlipLink } from '@/features/purchase/PaymentSlipLink';
-import { quizGradesPath } from '@/features/quiz/paths';
 import { MyCoursesTabs } from './MyCoursesTabs';
 import { recommendedCourses } from './recommended';
 import { RecommendedCourses } from './RecommendedCourses';
 import { MySubscriptionSection, type MySubscriptionSectionProps } from './MySubscriptionSection';
 import {
   catalogLessonTotals,
-  continueLessonOf,
-  courseProgress,
-  endsVary,
-  examUnitOf,
   expiredRows,
   type ExpiredRow,
-  progressScope,
-  subjectFirstEnd,
-  subjectLessons,
+  unitIdsOf,
+  type UnitQuizzes,
 } from './myCoursesView';
-import { coursePath, lessonPath, storePath } from './paths';
+import { coursePath, storePath } from './paths';
 import { useLoaded } from './useLoaded';
 import { useResolvedSubjects } from './useResolvedSubjects';
 
@@ -88,222 +81,6 @@ const text = contentLaneText.myCourses;
 const NO_SUBJECTS: readonly MySubject[] = [];
 const NO_REMOVED: ReadonlySet<string> = new Set();
 const NO_SLIPS: readonly PaymentInstructions[] = [];
-
-/**
- * La fecha de vencimiento, con el aviso cuando faltan 30 días o menos. first: hay otros accesos que vencen después.
- * El aviso no ofrece renovar. Dice que se puede comprar otra vez al vencer y lleva a la página de ese curso
- */
-function Expiry({
-  endsAt,
-  now,
-  first = false,
-  course,
-  removed,
-}: {
-  endsAt: string;
-  now: Date;
-  first?: boolean;
-  course: Pick<MySubject, 'slug' | 'title'>;
-  /** Ya no se vende, así que no se ofrece comprarlo otra vez */
-  removed: boolean;
-}) {
-  const days = daysLeft(endsAt, now);
-  const soon = days <= EXPIRY_WARNING_DAYS;
-  return soon ? (
-    <p
-      role="note"
-      className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg"
-    >
-      <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
-      <Badge variant="warning">{text.soonBadge}</Badge>
-      <span>{text.expiresSoon(Math.max(days, 0), longDate(endsAt))}</span>
-      {removed ? null : (
-        <>
-          <span>{text.buyAgainWhenExpired}</span>
-          <Link
-            to={coursePath(course.slug)}
-            aria-label={text.seeCourseFor(course.title)}
-            className="font-semibold underline underline-offset-4"
-          >
-            {text.seeCourse}
-          </Link>
-        </>
-      )}
-    </p>
-  ) : (
-    <p className="text-sm text-fg-muted">
-      {first ? text.expiresFirst(longDate(endsAt)) : text.expires(longDate(endsAt))}
-    </p>
-  );
-}
-
-/**
- * El anillo de avance del curso (lámina 10). El número va al centro y el lector de pantalla lo lee como una frase.
- * bottom dice de qué es el número, del curso entero o de lo que compró
- */
-function ProgressRing({
-  percent,
-  label,
-  bottom,
-}: {
-  percent: number;
-  label: string;
-  bottom: string;
-}) {
-  const radius = 44;
-  const length = 2 * Math.PI * radius;
-  return (
-    <div
-      role="img"
-      aria-label={label}
-      className="relative mx-auto size-[9.4375rem] shrink-0 sm:mx-0"
-    >
-      <svg viewBox="0 0 100 100" aria-hidden className="size-full -rotate-90">
-        <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="9" className="stroke-line" />
-        <circle
-          cx="50"
-          cy="50"
-          r={radius}
-          fill="none"
-          strokeWidth="9"
-          strokeDasharray={`${String((length * percent) / 100)} ${String(length)}`}
-          className="stroke-indicator"
-        />
-      </svg>
-      <div
-        aria-hidden
-        className="absolute inset-0 flex flex-col items-center justify-center text-primary-ink"
-      >
-        <span className="text-[0.6875rem] leading-tight">{text.ringTop}</span>
-        <span className="text-[1.75rem] leading-none font-extrabold tracking-tight">
-          {text.ringPercent(percent)}
-        </span>
-        <span className="text-[0.6875rem] leading-tight">{bottom}</span>
-      </div>
-    </div>
-  );
-}
-
-function LessonRow({ lesson }: { lesson: MyLesson }) {
-  // Terminada es vista al umbral o marcada a mano, la misma regla del temario y de Inicio
-  const done = isLessonDone(lesson);
-  return (
-    <li className="border-b border-line last:border-b-0">
-      <Link
-        to={lessonPath(lesson.id)}
-        className="flex min-h-9 items-center justify-between gap-2 px-2 py-1 text-xs text-fg hover:bg-panel"
-      >
-        <span className="min-w-0 truncate">{lesson.title}</span>
-        {done ? (
-          <Check aria-label={text.lessonDone} className="size-3.5 shrink-0 text-success" />
-        ) : null}
-      </Link>
-    </li>
-  );
-}
-
-/**
- * La tarjeta de un curso (lámina 10). El título, cuántas clases tiene y hasta cuándo, el anillo de avance, la lista de
- * clases con su propio desplazamiento y abajo Mis calificaciones, Simular un parcial y Continúa donde te quedaste
- */
-function CourseCard({
-  subject,
-  total,
-  catalog,
-  examEnabled,
-  now,
-  booking,
-  removed,
-}: {
-  subject: MySubject;
-  /** Clases publicadas del curso. null si no se pudo leer el catálogo */
-  total: number | null;
-  /** El catálogo dice qué clases tiene cada unidad. null si no se pudo leer */
-  catalog: StoreCatalog | null;
-  examEnabled: boolean;
-  now: Date;
-  booking: BookingLink | undefined;
-  /** El curso se eliminó. Se conserva hasta que venza, con una marca */
-  removed: boolean;
-}) {
-  const lessons = subjectLessons(subject);
-  const end = subjectFirstEnd(subject);
-  const varies = endsVary(subject);
-  const soon = daysLeft(end, now) <= EXPIRY_WARNING_DAYS;
-  const next = continueLessonOf(subject);
-  // El servidor solo arma el simulador con la unidad completa. Sin ella el botón no sale, para no ofrecer algo que
-  // después se rechaza
-  const examBlock = examUnitOf(subject, catalog);
-  const units = subject.blocks.filter((block) => block.lessons.length > 0);
-  // El avance es de las clases que tiene. Con una sola unidad también llega al 100 %, y el anillo dice que es de lo
-  // comprado cuando no tiene el curso entero
-  const percent = courseProgress(subject);
-  const whole = progressScope(subject, total) === 'course';
-  const known = total !== null && total >= lessons.length;
-  const date = longDate(end);
-  const access = known
-    ? (varies ? text.accessOfFirst : text.accessOf)(lessons.length, total, date)
-    : (varies ? text.accessCountFirst : text.accessCount)(lessons.length, date);
-  return (
-    <Card
-      aria-labelledby={`mi-materia-${subject.id}`}
-      lift={false}
-      className="flex flex-col gap-3 rounded-[0.875rem] px-5 pt-4 pb-5 lg:px-[1.3125rem]"
-    >
-      <div className="flex flex-col gap-1">
-        <h2
-          id={`mi-materia-${subject.id}`}
-          className="m-0 text-base font-extrabold tracking-tight text-fg"
-        >
-          {subject.title}
-        </h2>
-        <p className="m-0 text-xs text-fg-muted">{access}</p>
-        {removed ? <Badge className="self-start">{courseDeletionText.student.badge}</Badge> : null}
-        {soon ? (
-          <Expiry endsAt={end} now={now} first={varies} course={subject} removed={removed} />
-        ) : null}
-        {booking ? <BookingButton link={booking} /> : null}
-      </div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <ProgressRing
-          percent={percent}
-          label={(whole ? text.ringLabel : text.ringLabelOwned)(subject.title, percent)}
-          bottom={whole ? text.ringBottom : text.ringBottomOwned}
-        />
-        <ul
-          aria-label={text.lessonsLabel(subject.title)}
-          tabIndex={0}
-          className="m-0 max-h-[9.375rem] min-w-0 flex-1 list-none overflow-y-auto rounded-[0.875rem] border border-line px-2 py-1"
-        >
-          {lessons.map((lesson) => (
-            <LessonRow key={lesson.id} lesson={lesson} />
-          ))}
-        </ul>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-        {/* Las calificaciones se guardan por unidad. Con una sola, un enlace. Con varias, uno por unidad */}
-        {units.map((unit) => (
-          <Link
-            key={unit.id}
-            to={quizGradesPath(unit.id)}
-            aria-label={text.gradesFor(units.length === 1 ? subject.title : unit.title)}
-            className="inline-flex min-h-6 items-center text-xs text-primary-ink underline underline-offset-4"
-          >
-            {units.length === 1 ? text.grades : text.gradesOfUnit(unit.title)}
-          </Link>
-        ))}
-        {examBlock ? <ExamBlockLink blockId={examBlock.id} enabled={() => examEnabled} /> : null}
-        {next ? (
-          <Button asChild>
-            <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
-              {text.continueWhereYouLeft}
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-    </Card>
-  );
-}
 
 function PendingOrders({
   orders,
@@ -463,22 +240,6 @@ function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retr
   return <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />;
 }
 
-/** Agendar asesoría (G3). Abre la página de citas del instructor en otra pestaña. La base solo da la dirección con acceso vigente */
-function BookingButton({ link }: { link: BookingLink }) {
-  return (
-    <Button asChild variant="secondary" className="self-start">
-      <a
-        href={link.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={contentLaneText.booking.buttonFor(link.instructorName)}
-      >
-        {contentLaneText.booking.button}
-      </a>
-    </Button>
-  );
-}
-
 export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   loadCourseLessons?: LoadCourseLessons;
   loadOrders?: LoadOrders;
@@ -500,6 +261,8 @@ export interface MyCoursesScreenProps extends MySubscriptionSectionProps {
   /** La marca de lo que ya no está a la venta. Por omisión manda la bandera courseDeletion. Apagada no se pide nada */
   removedEnabled?: boolean;
   loadRemovedCourses?: LoadRemovedCourses;
+  /** Los cuestionarios de una unidad. Se llama una vez por unidad y si falla la tabla lo dice sin detenerse */
+  loadUnitGrades?: LoadUnitGrades;
   now?: () => Date;
 }
 
@@ -516,6 +279,7 @@ export function MyCoursesScreen({
   examEnabled = isFeatureEnabled('partialExam'),
   removedEnabled = isFeatureEnabled('courseDeletion'),
   loadRemovedCourses = defaultLoadRemovedCourses,
+  loadUnitGrades = defaultLoadUnitGrades,
   now = () => new Date(),
   ...subscription
 }: MyCoursesScreenProps) {
@@ -572,6 +336,22 @@ export function MyCoursesScreen({
       ? state.value.courses.courses.subjects
       : NO_SUBJECTS;
   const subjects = useResolvedSubjects(serverSubjects);
+
+  // Una llamada por unidad, todas a la vez. La llave es texto para no volver a pedir si la lista no cambió
+  const unitKey = unitIdsOf(serverSubjects).join(' ');
+  const loadQuizzes = useCallback(async (): Promise<UnitQuizzes> => {
+    const ids = unitKey === '' ? [] : unitKey.split(' ');
+    return new Map(
+      await Promise.all(
+        ids.map(async (id) => {
+          const result = await loadUnitGrades(id).catch(() => ({ ok: false as const }));
+          return [id, result.ok ? result.grades.quizzes : null] as const;
+        }),
+      ),
+    );
+  }, [unitKey, loadUnitGrades]);
+  const { state: quizState, retry: retryQuizzes } = useLoaded(loadQuizzes);
+  const quizzes = quizState.status === 'ready' ? quizState.value : null;
 
   let body;
   let hasCourses = false;
@@ -639,32 +419,40 @@ export function MyCoursesScreen({
             </p>
           </>
         ) : (
-          <section aria-label={text.subjectsRegion} className="flex flex-col gap-4">
-            {subjects.map((subject) => (
-              <CourseCard
-                key={subject.id}
-                subject={subject}
-                total={totalBySubject.get(subject.id) ?? null}
-                catalog={catalog}
-                examEnabled={examEnabled}
-                now={current}
-                booking={bookingBySubject.get(subject.id)}
-                removed={removed.has(subject.id)}
-              />
-            ))}
-          </section>
-        )}
-        {hasCourses ? (
-          <p className="m-0 text-xs text-fg-muted">
-            {text.refundsNote}{' '}
-            <Link
-              to={shellNavText.paths.purchases}
-              className="font-semibold text-primary-ink underline underline-offset-4"
+          // Desde la computadora chica, los resúmenes a todo lo ancho y debajo la tabla con el instructor a un lado. En
+          // la grande el instructor sube junto a los resúmenes. Esa columna guarda su lugar mientras carga, y lo suelta si
+          // ningún curso tiene seguimiento
+          <div className="group/cursos grid min-w-0 grid-cols-1 items-start gap-4 xl:has-data-my-support:grid-cols-[minmax(0,1fr)_19.5rem] min-[90rem]:has-data-my-support:grid-cols-[minmax(0,1fr)_21.5rem] min-[90rem]:has-data-my-support:grid-rows-[auto_1fr]">
+            <section
+              aria-label={text.subjectsRegion}
+              className={cn(
+                'col-span-full grid min-w-0 grid-cols-1 gap-4 min-[90rem]:group-has-data-my-support/cursos:col-span-1',
+                subjects.length > 1 && 'lg:grid-cols-2',
+              )}
             >
-              {text.refundsLink}
-            </Link>
-          </p>
-        ) : null}
+              {subjects.map((subject, index) => (
+                <CourseSummaryCard
+                  key={subject.id}
+                  subject={subject}
+                  total={totalBySubject.get(subject.id) ?? null}
+                  catalog={catalog}
+                  examEnabled={examEnabled}
+                  now={current}
+                  booking={bookingBySubject.get(subject.id)}
+                  removed={removed.has(subject.id)}
+                  primary={index === 0}
+                  solo={subjects.length === 1}
+                />
+              ))}
+            </section>
+            <LessonsTable subjects={subjects} quizzes={quizzes} onRetryQuizzes={retryQuizzes} />
+            {supportEnabled ? (
+              <div className="min-w-0 empty:hidden min-[90rem]:group-has-data-my-support/cursos:col-start-2 min-[90rem]:group-has-data-my-support/cursos:row-span-2 min-[90rem]:group-has-data-my-support/cursos:row-start-1">
+                <MySupportSection />
+              </div>
+            ) : null}
+          </div>
+        )}
         <ExpiredSection rows={endedRows} />
       </>
     );
@@ -673,32 +461,39 @@ export function MyCoursesScreen({
   return (
     <>
       <ScreenHeader title={text.title} />
-      <MyCoursesTabs />
-      {/* Lámina 10. En computadora dos columnas, los cursos a la izquierda y Tu instructor, a un mensaje a la derecha. En
-          el teléfono una sola, primero los cursos. Sin seguimiento la columna derecha no ocupa lugar */}
-      <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-[0.8125rem]">
-        <div className="flex min-w-0 flex-col gap-3 lg:w-[calc(50%-0.40625rem)] lg:shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className="screen-lead m-0">{text.description}</p>
-            {hasCourses ? (
-              <Link
-                to={storePath}
-                className="inline-flex min-h-6 items-center text-xs text-primary-ink"
+      <div className="flex items-center justify-between gap-3">
+        <MyCoursesTabs />
+        {hasCourses ? (
+          <Menu
+            trigger={
+              <Button
+                type="button"
+                variant="light"
+                size="icon"
+                className="shrink-0"
+                aria-label={myCoursesText.moreOptions}
               >
-                <span aria-hidden>+&nbsp;</span>
-                <span className="underline underline-offset-4">{text.moreCourses}</span>
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <MenuItem asChild>
+              <Link to={storePath}>
+                <Store aria-hidden />
+                {text.moreCourses}
               </Link>
-            ) : null}
-          </div>
-          <MySubscriptionSection {...subscription} />
-          {body}
-        </div>
-        {supportEnabled && hasCourses ? (
-          <div className="min-w-0 flex-1 empty:hidden">
-            <MySupportSection />
-          </div>
+            </MenuItem>
+            <MenuItem asChild>
+              <Link to={shellNavText.paths.purchases}>
+                <ReceiptText aria-hidden />
+                {text.refundsLink}
+              </Link>
+            </MenuItem>
+          </Menu>
         ) : null}
       </div>
+      <MySubscriptionSection {...subscription} />
+      {body}
       <RecommendedCourses courses={picks} />
     </>
   );

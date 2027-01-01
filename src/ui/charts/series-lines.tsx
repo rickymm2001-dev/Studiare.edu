@@ -37,6 +37,7 @@ export function SeriesLines({
   tick = value,
   whole = false,
   empty,
+  legend = true,
   className,
 }: {
   points: readonly SeriesPoint[];
@@ -52,6 +53,8 @@ export function SeriesLines({
   whole?: boolean;
   /** Lo que se dice sin datos */
   empty: string;
+  /** false cuando quien la usa pone SeriesLegend en otro lado, como en el renglón del título */
+  legend?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -88,19 +91,7 @@ export function SeriesLines({
 
   return (
     <div className={cn('relative flex min-h-56 min-w-0 flex-col gap-2', className)}>
-      {lines.length > 1 ? (
-        <ul
-          aria-hidden
-          className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm text-fg-muted"
-        >
-          {lines.map((name, index) => (
-            <li key={name} className="flex items-center gap-1.5">
-              <Key index={index} />
-              {name}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {legend && lines.length > 1 ? <SeriesLegend names={lines} /> : null}
       <div ref={box} className="relative min-h-44 flex-1">
         {/* Va suelta sobre su caja para que medirla no la haga crecer */}
         <svg
@@ -207,30 +198,59 @@ export function SeriesLines({
             ].join('. ')
           : ''}
       </p>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <td />
-            {lines.map((name) => (
-              <th key={name} scope="col">
-                {name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point, index) => (
-            <tr key={index}>
-              <th scope="row">{point.fullLabel}</th>
-              {lines.map((name, line) => (
-                <td key={name}>{read(point.values[line])}</td>
+      {/* La tabla va dentro de una caja, porque sola no respeta el ancho de sr-only y ensancha la página */}
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              <td />
+              {lines.map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((point, index) => (
+              <tr key={index}>
+                <th scope="row">{point.fullLabel}</th>
+                {lines.map((name, line) => (
+                  <td key={name}>{read(point.values[line])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
+  );
+}
+
+/** La leyenda. El lector de pantalla no la oye, porque la tabla ya trae los nombres */
+export function SeriesLegend({
+  names,
+  className,
+}: {
+  names: readonly string[];
+  className?: string;
+}) {
+  return (
+    <ul
+      aria-hidden
+      className={cn(
+        'm-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm text-fg-muted',
+        className,
+      )}
+    >
+      {names.slice(0, STYLES.length).map((name, index) => (
+        <li key={name} className="flex items-center gap-1.5">
+          <Key index={index} />
+          {name}
+        </li>
+      ))}
+    </ul>
   );
 }
 

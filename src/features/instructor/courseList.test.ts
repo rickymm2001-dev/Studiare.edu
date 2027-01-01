@@ -1,12 +1,10 @@
 // Los filtros, la búsqueda y lo que le falta a cada curso de Mis cursos. Datos inventados
-import { BookOpen, Brain, HeartPulse } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import type { ContentStatus } from '@/data/instructor/schemas';
 import {
   asksCourseForm,
   courseFilters,
   courseIssues,
-  courseLook,
   firstToFill,
   openCourseForm,
   searchCourses,
@@ -80,14 +78,6 @@ describe('courseIssues', () => {
     const details = new Map(list.map((one) => [one.id, one]));
     expect(firstToFill(list, details)).toBe('b');
     expect(firstToFill(list, new Map())).toBeNull();
-  });
-});
-
-describe('courseLook', () => {
-  it('cada materia tiene su icono, y una nueva toma el libro', () => {
-    expect(courseLook('anatomia-i').icon).toBe(HeartPulse);
-    expect(courseLook('anatomia-ii').icon).toBe(Brain);
-    expect(courseLook('otra-cosa').icon).toBe(BookOpen);
   });
 });
 

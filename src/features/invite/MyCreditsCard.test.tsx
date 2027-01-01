@@ -55,10 +55,14 @@ describe('MyCreditsCard', () => {
       text.available('80 créditos'),
     );
     expect(load).toHaveBeenCalledWith(MY_CREDITS_PAGE);
-    expect(screen.getByText(text.description(12, 9))).toBeVisible();
-    expect(screen.getByText(text.rules(40, 6, true))).toBeVisible();
-    expect(screen.getByText(text.pending('33.33 créditos'))).toBeVisible();
+    expect(screen.getByText(text.worth)).toBeVisible();
+    expect(screen.getByText(text.rules(40, 6, true).replaceAll('\u00a0', ' '))).toBeVisible();
+    expect(document.body).toHaveTextContent(text.pending('33.33 créditos'));
     expect(screen.getByText(text.nextExpiry('80 créditos', '20 de enero de 2028'))).toBeVisible();
+    // Los movimientos van en su cajón
+    expect(screen.queryByText('+100')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: text.historyTitle }));
+    expect(await screen.findByRole('dialog', { name: text.historyTitle })).toBeVisible();
     expect(screen.getAllByText('−20').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+100').length).toBeGreaterThan(0);
     expect(screen.getAllByText(text.status.used).length).toBeGreaterThan(0);
@@ -102,7 +106,8 @@ describe('MyCreditsCard', () => {
       />,
     );
     expect(await screen.findByText(text.empty)).toBeVisible();
-    expect(screen.getByText(text.available('0 créditos'))).toBeVisible();
+    expect(screen.getByTestId('credits-available')).toHaveTextContent(text.available('0 créditos'));
+    expect(screen.queryByRole('button', { name: text.historyTitle })).toBeNull();
   });
 
   it('con los créditos apagados no muestra nada', async () => {
@@ -128,8 +133,16 @@ describe('MyCreditsCard', () => {
   it('Ver más pide una página más, siempre desde el primero', async () => {
     const load = vi.fn(() => Promise.resolve(credits({ total: 9 })));
     render(<MyCreditsCard load={load} />);
+    await userEvent.click(await screen.findByRole('button', { name: text.historyTitle }));
     await userEvent.click(await screen.findByRole('button', { name: text.more }));
     expect(load).toHaveBeenLastCalledWith(3 + MY_CREDITS_PAGE);
+  });
+
+  it('con lo que la pantalla ya leyó no vuelve a pedirlo', () => {
+    const load = vi.fn(() => Promise.resolve(credits()));
+    render(<MyCreditsCard load={load} first={credits()} />);
+    expect(screen.getByTestId('credits-available')).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('uno solo va en singular y los centavos se ven', () => {

@@ -1,8 +1,16 @@
 // Tus fechas importantes, en el Calendario de pregrado. El alumno agrega, edita y borra sus parciales, ordinarios,
 // extraordinarios y otras fechas. Todo se guarda en el servidor, y sin conexión solo se ve lo último conocido. En el
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
-import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { Ellipsis, Plus } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type SyntheticEvent,
+} from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import {
@@ -27,13 +35,16 @@ import {
   type StudentDateKind,
 } from '@/data/schemas/studentDates';
 import { addDays } from '@/engines/studyDay';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
 import { RadioCards } from '@/ui/components/radio-cards';
-import type { StudentDatesState } from './useStudentDates';
+import { canSaveDates, type StudentDatesState } from './useStudentDates';
 
 const text = studentDatesText.calendar;
 const formText = text.form;
@@ -41,7 +52,8 @@ const formText = text.form;
 type Draft = StudentDateDraft;
 /** '' es que todavía no elige */
 type Visibility = 'visible' | 'private' | '';
-type Note = { kind: 'ok' | 'error'; text: string } | null;
+type Note = { kind: 'ok' | 'error' | 'hint'; text: string } | null;
+const NOTE_TONE = { ok: 'text-success', error: 'text-danger', hint: 'text-fg-muted' } as const;
 
 const failureText = (result: Extract<StudentDateSaveResult, { ok: false }>): string =>
   result.problem ? text.problems[result.problem] : text.saveFailed[result.reason];
@@ -142,11 +154,38 @@ function NoticeNeeded({
   );
 }
 
+/** Lo que Mi día le puede pedir a esta sección */
+export interface ImportantDatesHandle {
+  /**
+   * Abre el formulario con ese día puesto. Con un alta a medias solo le cambia el día, y con otra fecha en edición la
+   * conserva. Nunca tira lo escrito
+   */
+  openNew: (day: string) => void;
+}
+
+/** Lo que la sección le pide al formulario abierto */
+interface DateFormHandle {
+  /** Lleva el foco al formulario y, si es un alta, le pone ese día. Dice si era un alta */
+  pickDay: (day: string) => boolean;
+}
+
+const newDate = (day: string): Draft => ({
+  id: null,
+  kind: 'partial',
+  subjectId: null,
+  day,
+  note: '',
+  // Sin opción puesta. El alumno elige quién la ve
+  isPrivate: null,
+});
+
 export function ImportantDates({
+  ref,
   state,
   selected,
   today,
 }: {
+  ref?: Ref<ImportantDatesHandle>;
   state: StudentDatesState;
   /** El día elegido en la rejilla. Es el que trae puesto una fecha nueva, si no ha pasado */
   selected: string;
@@ -159,10 +198,11 @@ export function ImportantDates({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const form = useRef<DateFormHandle>(null);
+  /** Lo mismo que busy, para leerlo desde Mi día sin rehacer lo que se le entrega */
+  const working = useRef(false);
 
-  // Sin las funciones en el servidor, sin sesión o en otro equipo no hay cómo guardar
-  const blocked = failure !== null && failure !== 'failed';
-  const canSave = online && !blocked && !loading;
+  const canSave = canSaveDates(state);
   const upcoming = dates.filter((date) => date.day >= today);
   const past = dates.filter((date) => date.day < today).reverse();
 
@@ -171,8 +211,22 @@ export function ImportantDates({
     setAsking(null);
     setDraft(next);
   };
+  const openNew = useCallback((day: string) => {
+    // Al terminar de guardar el formulario se cierra, y se llevaría lo que se abriera ahora
+    if (working.current) return;
+    setAsking(null);
+    if (form.current === null) {
+      setNote(null);
+      setDraft(newDate(day));
+      return;
+    }
+    const isNew = form.current.pickDay(day);
+    setNote(isNew ? null : { kind: 'hint', text: studentCalendarText.finishEditing });
+  }, []);
+  useImperativeHandle(ref, () => ({ openNew }), [openNew]);
   const close = () => {
     setDraft(null);
+    setNote((before) => (before?.kind === 'hint' ? null : before));
     // El formulario se va, y el foco regresa a un lugar conocido. El botón está fuera de él y sigue montado
     addButton.current?.focus();
   };
@@ -184,12 +238,14 @@ export function ImportantDates({
     ) => Promise<StudentDateSaveResult>,
     done: string,
   ): Promise<boolean> => {
+    working.current = true;
     setBusy(true);
     setNote(null);
     const cloud = await loadCloud();
     const result: StudentDateSaveResult = cloud
       ? await action(cloud)
       : { ok: false, reason: 'unavailable' };
+    working.current = false;
     setBusy(false);
     setNote(result.ok ? { kind: 'ok', text: done } : { kind: 'error', text: failureText(result) });
     // Si ya no existía, se vuelve a leer para quitarla de la lista. Si la aceptación se retiró en otro equipo o
@@ -245,13 +301,10 @@ export function ImportantDates({
 
   return (
     <Card lift={false} aria-labelledby="fechas-importantes" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-          <CardTitle id="fechas-importantes" className="group-title">
-            {text.title}
-          </CardTitle>
-          <p className="text-sm text-fg-muted">{text.lead}</p>
-        </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+        <CardTitle id="fechas-importantes" className="group-title">
+          {text.title}
+        </CardTitle>
         <Button
           ref={addButton}
           type="button"
@@ -260,21 +313,13 @@ export function ImportantDates({
           // Sin busy, porque al terminar de guardar el foco regresa aquí y un botón apagado no lo recibe
           disabled={!canSave}
           onClick={() => {
-            if (busy) return;
-            open({
-              id: null,
-              kind: 'partial',
-              subjectId: null,
-              day: selected >= today ? selected : today,
-              note: '',
-              // Sin opción puesta. El alumno elige quién la ve
-              isPrivate: null,
-            });
+            openNew(selected >= today ? selected : today);
           }}
         >
           <Plus aria-hidden />
           {text.add}
         </Button>
+        <p className="text-sm text-fg-muted max-sm:col-span-2">{text.lead}</p>
       </div>
 
       {!online ? (
@@ -293,8 +338,8 @@ export function ImportantDates({
       ) : null}
       {note ? (
         <p
-          role={note.kind === 'ok' ? 'status' : 'alert'}
-          className={note.kind === 'ok' ? 'text-sm text-success' : 'text-sm text-danger'}
+          role={note.kind === 'error' ? 'alert' : 'status'}
+          className={cn('text-sm', NOTE_TONE[note.kind])}
         >
           {note.text}
         </p>
@@ -303,6 +348,7 @@ export function ImportantDates({
       {draft ? (
         <DateForm
           key={draft.id ?? 'nueva'}
+          ref={form}
           initial={draft}
           // El título de la materia de una fecha de un curso que ya no está en el catálogo
           current={dates.find((date) => date.id === draft.id) ?? null}
@@ -393,8 +439,8 @@ function DateRow({
   const what = studentDatesText.dayAndTitle(day, title);
   return (
     <li className="flex flex-col gap-2 py-2.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+      <div className="flex items-center gap-x-4">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-sm">
             <strong>{day}</strong>, {title}
           </span>
@@ -405,7 +451,34 @@ function DateRow({
             {instructorSees(date) ? text.seenByInstructor : text.onlyMe}
           </span>
         </span>
-        <span className="flex gap-1">
+        {/* En el teléfono las dos acciones van en un menú, para que la fecha no gaste otro renglón */}
+        <span className="sm:hidden">
+          <Menu
+            trigger={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-mr-2 text-fg-muted"
+                disabled={disabled}
+                aria-label={text.moreFor(what)}
+              >
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <MenuItem onSelect={onEdit}>{text.edit}</MenuItem>
+            <MenuItem
+              danger
+              onSelect={() => {
+                onAsk(true);
+              }}
+            >
+              {text.remove}
+            </MenuItem>
+          </Menu>
+        </span>
+        <span className="flex gap-1 max-sm:hidden">
           <Button
             type="button"
             variant="ghost"
@@ -456,6 +529,7 @@ function DateRow({
 }
 
 function DateForm({
+  ref,
   initial,
   current,
   consented,
@@ -468,6 +542,7 @@ function DateForm({
   onSave,
   onCancel,
 }: {
+  ref: Ref<DateFormHandle>;
   initial: Draft;
   /** La fecha como está guardada, si se edita */
   current: StudentDate | null;
@@ -497,6 +572,18 @@ function DateForm({
   const change = (patch: Partial<Draft>) => {
     setDraft((before) => ({ ...before, ...patch }));
   };
+  useImperativeHandle(
+    ref,
+    () => ({
+      pickDay: (day) => {
+        const isNew = initial.id === null;
+        if (isNew) setDraft((before) => ({ ...before, day }));
+        heading.current?.focus();
+        return isNew;
+      },
+    }),
+    [initial.id],
+  );
   const needsConsent = needsNameConsent(draft, current, consented);
   const needsNotice = needsCurrentNotice(draft, noticeAccepted);
   const found =

@@ -61,8 +61,14 @@ export function Tabs<Id extends string>({
       pill.style.transform = `translateX(${String(tab.offsetLeft)}px)`;
       // La elegida queda entera a la vista. Solo recorre la barra, nunca la página
       const end = tab.offsetLeft + tab.offsetWidth;
-      if (tab.offsetLeft < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - 4;
-      else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth + 4;
+      // Quien quiera que asome la pestaña vecina lo dice con scroll-padding
+      const style = getComputedStyle(bar);
+      const before = parseFloat(style.scrollPaddingLeft) || 4;
+      const after = parseFloat(style.scrollPaddingRight) || 4;
+      if (tab.offsetLeft - before < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - before;
+      else if (end + after > bar.scrollLeft + bar.clientWidth) {
+        bar.scrollLeft = end - bar.clientWidth + after;
+      }
       // La primera vez aparece en su lugar. Desde la segunda se desliza
       requestAnimationFrame(() => {
         pill.dataset.ready = 'true';
@@ -90,7 +96,7 @@ export function Tabs<Id extends string>({
       <span
         ref={mark}
         aria-hidden
-        className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line-strong bg-surface data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
+        className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line bg-surface shadow-card dark:bg-primary-soft-hover data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
       />
       {tabs.map((tab) => (
         <RadixTabs.Trigger

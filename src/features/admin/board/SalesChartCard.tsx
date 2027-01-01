@@ -34,9 +34,6 @@ const POINT_ONLY = [
   '[&>div:first-child]:hidden group-has-[section>div:first-child>p>span+span]/sales:[&>div:first-child]:flex',
   '[&>div:first-child>p>span:first-child]:hidden [&>div:first-child>p:last-child]:min-h-5 max-[26rem]:[&>div:first-child>p:last-child]:min-h-10',
 ];
-/** En el teléfono los ocho periodos van en dos renglones de cuatro, todos a la vista */
-const ALL_RANGES =
-  'max-sm:[&>fieldset]:grid max-sm:[&>fieldset]:grid-cols-4 max-sm:[&>fieldset]:rounded-2xl';
 /** Medio alumno no existe, así que esa marca va sin número */
 const wholeTick = (value: number) => (Number.isInteger(value) ? String(value) : '');
 
@@ -127,7 +124,7 @@ export function SalesChartCard({
           ) : null}
         </div>
         <PriceLine
-          className={cn('flex-1', POINT_ONLY, ALL_RANGES)}
+          className={cn('flex-1', POINT_ONLY)}
           title={text.heading(names[view], rangeName)}
           points={dots}
           range={range}

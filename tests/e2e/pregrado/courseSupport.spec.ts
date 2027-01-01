@@ -150,6 +150,7 @@ test.describe('seguimiento por WhatsApp y Meet', () => {
       page.getByRole('link', { name: text.mine.live.calendarLabel('Materia de prueba Uno') }),
     ).toHaveAttribute('href', /calendar\.google\.com/);
     await shot(page, `mis-cursos-sin-grupo-${testInfo.project.name}`);
+    await page.locator('summary').filter({ hasText: text.mine.group.title }).click();
     await page.getByLabel(text.mine.group.nameLabel).fill('Los de prueba');
     await page.getByRole('button', { name: text.mine.group.create }).click();
     await expect(page.getByRole('link', { name: text.mine.group.invite })).toBeVisible();

@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { examPaths } from '@/i18n/lanes/examPaths';
@@ -31,6 +31,7 @@ interface Entry {
   icon: LucideIcon;
   /** Otras palabras con las que también se encuentra. No se muestran */
   also?: string;
+  group?: keyof typeof text.groups;
 }
 
 /** Sin acentos ni mayúsculas, para que «calificacion» encuentre Calificación */
@@ -60,12 +61,12 @@ function entriesOf(nav: RoleNav, panels: readonly Entry[]): Entry[] {
       ? [{ path: shellNavText.paths.cart, label: text.cart, icon: ShoppingCart }]
       : []),
   ];
+  const menu = [...nav.main, ...nav.pinned, ...nav.groups.flatMap((group) => group.items)];
   const all: Entry[] = [
-    ...nav.main,
-    ...extra,
-    ...nav.pinned,
-    ...nav.groups.flatMap((group) => group.items),
-    ...panels,
+    ...menu.map((entry): Entry => ({ ...entry, group: 'menu' })),
+    ...extra.map((entry): Entry => ({ ...entry, group: 'shortcuts' })),
+    // Van al final, porque solo ellos traen otras palabras y así su grupo no se parte
+    ...panels.map((entry): Entry => ({ ...entry, group: 'panels' })),
   ];
   return all.filter(
     (entry, index) => all.findIndex((other) => other.path === entry.path) === index,
@@ -213,26 +214,35 @@ export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => v
             className="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-2"
           >
             {options.map((entry, index) => (
-              // El teclado lo lleva el campo. Aquí solo el puntero
-              <li
-                key={entry.path}
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === current}
-                onPointerMove={() => {
-                  setActive(index);
-                }}
-                onClick={() => {
-                  go(entry);
-                }}
-                className={cn(
-                  'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-sm font-medium',
-                  index === current && 'bg-primary-soft font-semibold text-primary-ink',
-                )}
-              >
-                <entry.icon aria-hidden strokeWidth={2} className="size-5 shrink-0" />
-                <span className="min-w-0 truncate">{entry.label}</span>
-              </li>
+              <Fragment key={entry.path}>
+                {entry.group && entry.group !== options[index - 1]?.group ? (
+                  <li
+                    role="presentation"
+                    className="px-3 pt-2 pb-1 text-xs font-semibold text-fg-muted not-first:mt-1"
+                  >
+                    {text.groups[entry.group]}
+                  </li>
+                ) : null}
+                {/* El teclado lo lleva el campo. Aquí solo el puntero */}
+                <li
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={index === current}
+                  onPointerMove={() => {
+                    setActive(index);
+                  }}
+                  onClick={() => {
+                    go(entry);
+                  }}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-sm font-medium',
+                    index === current && 'bg-primary-soft font-semibold text-primary-ink',
+                  )}
+                >
+                  <entry.icon aria-hidden strokeWidth={2} className="size-5 shrink-0" />
+                  <span className="min-w-0 truncate">{entry.label}</span>
+                </li>
+              </Fragment>
             ))}
           </ul>
           <p role="status" className="sr-only">

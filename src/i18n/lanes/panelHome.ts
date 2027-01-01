@@ -29,7 +29,6 @@ export const panelHomeText = {
   instructor: {
     header: {
       label: 'Tu perfil',
-      verified: 'Instructor verificado',
       noName: 'Instructor',
       page: 'Ver mi página',
       create: 'Crear otro curso',

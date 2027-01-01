@@ -104,6 +104,32 @@ describe('SignInScreen', () => {
     expect(cloud.auth.signInWithPassword).not.toHaveBeenCalled();
   });
 
+  it('la pestaña activa se marca y Olvidé mi contraseña sigue al campo con el teclado', async () => {
+    stubCloud('registered');
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <SignInScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: text.frame.signInTab })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: text.frame.signUpTab })).not.toHaveAttribute(
+      'aria-current',
+    );
+    const forgot = screen.getByRole('link', { name: text.signIn.forgot });
+    expect(forgot).toHaveAttribute('href', text.paths.forgot);
+    await user.click(screen.getByLabelText(text.password.label));
+    await user.tab();
+    expect(screen.getByRole('button', { name: text.password.show })).toHaveFocus();
+    await user.tab();
+    expect(forgot).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: text.signIn.submit })).toHaveFocus();
+  });
+
   it('un equipo registrado entra sin código', async () => {
     const cloud = stubCloud('registered');
     await fillAndSubmit();
@@ -118,6 +144,9 @@ describe('SignInScreen', () => {
     const cloud = stubCloud('needs_code');
     await fillAndSubmit();
     expect(await screen.findByText(text.newDevice.title)).toBeVisible();
+    // Avisa que se cierra la sesión del otro equipo, y el foco pasa al título del paso nuevo
+    expect(screen.getByText(text.newDevice.closesOther)).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: text.newDevice.title })).toHaveFocus();
     expect(cloud.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(cloud.auth.signInWithOtp).toHaveBeenCalledWith(
       expect.objectContaining({

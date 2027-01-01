@@ -1,0 +1,147 @@
+// La capa de una vista del recorrido por capítulos (lista, paso o cierre). Es un diálogo modal de Radix, como el globo
+// de los pasos, así que atrapa el foco y esconde el resto. Escape sale y un clic fuera no hace nada. En el teléfono es
+// una hoja abajo, y en la tableta también cuando señala algo, porque ahí no cabe a un lado. En computadora va junto a
+// lo que señala, o al centro. Es el mismo diálogo en todas las vistas, así el fondo no parpadea al cambiar de paso
+import { Dialog } from 'radix-ui';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { cn } from '@/ui/cn';
+import { Backdrop } from './Backdrop';
+import { LeaveButton, StepBar } from './ChapterChrome';
+import { placeBalloon, type Rect } from './placement';
+import { useBoxSize, useTargetBox } from './targetBox';
+
+const PADDING = 4;
+
+export function ChapterDialog({
+  viewKey,
+  eyebrow,
+  title,
+  largeTitle = false,
+  description,
+  target,
+  phone,
+  compact,
+  waiting = false,
+  step,
+  onLeave,
+  onArrow,
+  children,
+}: {
+  /** Cambia con cada vista, para llevar el foco a su título */
+  viewKey: string;
+  eyebrow?: string;
+  title: string;
+  /** El título va más grande que lo de adentro, como en la lista de capítulos */
+  largeTitle?: boolean;
+  description?: string;
+  target: HTMLElement | null;
+  phone: boolean;
+  /** Menos de 1024 px */
+  compact: boolean;
+  /** Todavía busca lo que señala. Se ve solo el fondo, para que no salte de sitio */
+  waiting?: boolean;
+  /** El avance de un paso. Con él el encabezado trae Salir y la barra de tramos */
+  step?: { number: number; total: number };
+  onLeave: () => void;
+  /** Las flechas cambian de paso, solo con el foco en el título, para no estorbar en los campos */
+  onArrow?: (direction: 1 | -1) => void;
+  children: ReactNode;
+}) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [balloon, setBalloon] = useState<HTMLDivElement | null>(null);
+  const { viewport, box } = useTargetBox(target);
+  const size = useBoxSize(balloon);
+  const hole: Rect | null = box && {
+    left: box.left - PADDING,
+    top: box.top - PADDING,
+    width: box.width + PADDING * 2,
+    height: box.height + PADDING * 2,
+  };
+  const mode = phone || (compact && hole) ? 'sheet' : hole ? 'anchored' : 'center';
+  const placement =
+    mode === 'anchored' && hole && size
+      ? placeBalloon({ target: hole, size, viewport, prefer: 'right', align: 'start' })
+      : null;
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [viewKey]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.target !== titleRef.current) return;
+    if (event.key === 'ArrowRight') onArrow?.(1);
+    else if (event.key === 'ArrowLeft') onArrow?.(-1);
+  };
+
+  return (
+    <Dialog.Root open modal>
+      <Dialog.Portal>
+        <Dialog.Overlay aria-hidden data-tour-backdrop className="animate-veil fixed inset-0 z-40">
+          <Backdrop hole={hole} />
+        </Dialog.Overlay>
+        <Dialog.Content
+          ref={setBalloon}
+          aria-modal="true"
+          data-tour-mode={mode}
+          {...(description ? {} : { 'aria-describedby': undefined })}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            titleRef.current?.focus();
+          }}
+          // Quien cierra el recorrido decide a dónde va el foco
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            onLeave();
+          }}
+          onInteractOutside={(event) => {
+            event.preventDefault();
+          }}
+          onKeyDown={onKeyDown}
+          style={
+            mode === 'anchored'
+              ? placement
+                ? { left: placement.left, top: placement.top }
+                : { left: 0, top: 0, opacity: 0 }
+              : undefined
+          }
+          className={cn(
+            'fixed z-50 flex flex-col gap-3 overflow-y-auto border border-line bg-surface p-4 text-fg shadow-raised outline-none sm:p-5',
+            waiting && 'opacity-0',
+            mode === 'sheet' &&
+              'inset-x-3 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] max-h-[calc(100dvh-var(--spacing-nav)-env(safe-area-inset-bottom)-1.5rem)] rounded-xl',
+            mode === 'anchored' &&
+              'w-[min(24rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] rounded-xl',
+            mode === 'center' &&
+              'top-1/2 left-1/2 w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl',
+          )}
+        >
+          <div className="flex items-start gap-2">
+            <Dialog.Title
+              ref={titleRef}
+              tabIndex={-1}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 outline-none"
+            >
+              {eyebrow ? (
+                <>
+                  <span className="eyebrow">{eyebrow}</span>{' '}
+                </>
+              ) : null}
+              <span className={cn('font-bold', largeTitle ? 'text-2xl text-heading' : 'text-lg')}>
+                {title}
+              </span>
+            </Dialog.Title>
+            {step ? <LeaveButton onLeave={onLeave} /> : null}
+          </div>
+          {step ? <StepBar {...step} /> : null}
+          {description ? (
+            <Dialog.Description className="text-base text-fg">{description}</Dialog.Description>
+          ) : null}
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

@@ -150,6 +150,30 @@ describe('SearchPalette', () => {
     },
   );
 
+  it('agrupa las secciones, los atajos y los paneles, cada título una vez, y al buscar quedan solo los que traen algo', async () => {
+    const person = userEvent.setup();
+    const { menu, shortcuts, panels } = text.groups;
+    const titles = () =>
+      [...screen.getByRole('listbox').children]
+        .filter((item) => item.getAttribute('role') === 'presentation')
+        .map((item) => item.textContent);
+    show(SCREENS.home.path, 'admin');
+    await person.keyboard('/');
+    const input = await field();
+    await screen.findByText(panels);
+    expect(titles()).toEqual([menu, shortcuts, panels]);
+    const names = screen.getAllByRole('option').map((option) => option.textContent.trim());
+    expect(new Set(names).size).toBe(names.length);
+    // Ventas se llama así en su apartado, y además sale en los que solo tratan de eso
+    await person.type(input, 'ventas');
+    expect(titles()).toEqual([panels]);
+    cleanup();
+    show();
+    await person.keyboard('/');
+    await field();
+    expect(titles()).toEqual([menu, shortcuts]);
+  });
+
   it('de un panel trae sus apartados y sus pestañas, y al alumno no le salen', async () => {
     const person = userEvent.setup();
     const router = show(SCREENS.home.path, 'admin');

@@ -6,6 +6,7 @@ import { Star } from 'lucide-react';
 import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { subjectLook } from '@/features/catalog/next/subjectLook';
 import { Muted } from '@/features/shared/panels/HomeCard';
 import { sectionPath } from '@/features/shared/panels/panelSections';
 import { coursePath } from '@/features/store/paths';
@@ -16,7 +17,7 @@ import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { SubjectTile } from '@/ui/components/subject-tile';
 import { CalibratingNote } from '@/ui/states/states';
-import { courseLook, openCourseForm } from '../courseList';
+import { openCourseForm } from '../courseList';
 import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
@@ -205,7 +206,7 @@ function Courses({
             key={course.id}
             className="relative -mx-2 flex min-h-touch items-center gap-3 rounded-md px-2 py-1 hover:bg-muted"
           >
-            <SubjectTile {...courseLook(course.slug)} size="sm" />
+            <SubjectTile {...subjectLook(course.slug)} size="sm" />
             <span className="flex min-w-0 flex-1 flex-col">
               <Link
                 to={panelText.subjectPath(course.id)}

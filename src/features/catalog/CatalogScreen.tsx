@@ -56,7 +56,7 @@ const pillClasses = (active: boolean) =>
   cn(
     'inline-flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full',
     active
-      ? 'border-primary bg-primary text-primary-fg'
+      ? 'border-indicator bg-primary-soft text-heading'
       : 'border-line bg-surface text-fg hover:border-indicator',
   );
 

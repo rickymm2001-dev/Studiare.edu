@@ -1,11 +1,12 @@
 // Los cuestionarios de la clase (C3). Se monta solo cuando el alumno tiene acceso a la clase. Pide la lista a
 // lesson_quizzes, que revisa sesión, dispositivo y acceso, y lleva cada uno al reproductor. Sin cuestionarios, o si
-// la lista no se puede leer por falta de acceso, no pinta nada. Un fallo de red avisa y deja reintentar. Las medidas
-// de la tarjeta son las de la lámina 49 del rediseño de Ricardo
+// la lista no se puede leer por falta de acceso, no pinta nada. Un fallo de red avisa y deja reintentar. Va todo en una
+// tarjeta, con una línea fina entre un cuestionario y otro
 // Debajo de la lista va el enlace a Mis calificaciones del curso, solo cuando esa vista existe. Se sabe preguntando
 // al servidor por las calificaciones del curso, igual que la pantalla del cuestionario solo lo ofrece con las
 // funciones nuevas en la base. Esa misma respuesta trae el último resultado de cada cuestionario, que es el que se
 // muestra. El que guarda este dispositivo queda de respaldo
+import { ListChecks } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LessonQuizzesResult, QuizListItem } from '@/data/catalog/quizzes';
@@ -181,22 +182,31 @@ export function LessonQuizList({
   // Sin acceso, en otro dispositivo o sin sesión la página de clase ya lo dice. Aquí no se repite
   if (!state.value.ok || state.value.items.length === 0) return null;
   return (
-    <section aria-labelledby="clase-cuestionarios" className="flex flex-col gap-3.5">
+    <section
+      aria-labelledby="clase-cuestionarios"
+      className="rounded-lg border border-line bg-surface px-4 py-1"
+    >
       {/* El título ya no se ve (lámina 11). La tarjeta de cada cuestionario dice lo que es */}
       <h2 id="clase-cuestionarios" className="sr-only">
         {text.sectionTitle}
       </h2>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
         {state.value.items.map((item) => {
           const last = lastOf(item.id);
           return (
             <li
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3.5"
+              className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 py-3"
             >
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <span
+                aria-hidden
+                className="grid size-10 place-items-center rounded-md bg-primary-soft text-primary-ink"
+              >
+                <ListChecks className="size-5" strokeWidth={1.75} />
+              </span>
+              <div className="flex min-w-0 flex-col items-start gap-1">
                 {/* Un nombre con una palabra más ancha que el teléfono se parte en vez de salirse de la pantalla */}
-                <span className="flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold wrap-anywhere text-fg">
+                <span className="flex flex-wrap items-center gap-2 text-base leading-snug font-bold wrap-anywhere text-heading">
                   {item.title}
                   {item.status === 'draft' ? (
                     <Badge variant="warning">{text.draftBadge}</Badge>
@@ -207,17 +217,17 @@ export function LessonQuizList({
                 </span>
                 <Meta item={item} />
                 {last ? <LastScore score={last.score} /> : null}
+                {/* En el teléfono mide los 44 px de un dedo */}
+                <Button asChild variant="tint" size="sm" className="mt-1.5 max-lg:min-h-11">
+                  <Link
+                    to={quizPath(item.id, lessonId)}
+                    {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
+                    aria-label={last ? text.retryFor(item.title) : text.startFor(item.title)}
+                  >
+                    {last ? text.retryShort : text.start}
+                  </Link>
+                </Button>
               </div>
-              {/* En el teléfono mide los 44 px de un dedo */}
-              <Button asChild variant="secondary" size="sm" className="max-lg:min-h-11">
-                <Link
-                  to={quizPath(item.id, lessonId)}
-                  {...(lessonContext ? { state: lessonContextState(lessonContext) } : {})}
-                  aria-label={last ? text.retryFor(item.title) : text.startFor(item.title)}
-                >
-                  {last ? text.retryShort : text.start}
-                </Link>
-              </Button>
             </li>
           );
         })}
@@ -225,7 +235,7 @@ export function LessonQuizList({
       {gradesAvailable && gradesBlockId !== null ? (
         <Link
           to={quizGradesPath(gradesBlockId, lessonId)}
-          className="inline-flex min-h-touch items-center self-start font-semibold text-primary-ink underline underline-offset-4"
+          className="flex min-h-touch items-center border-t border-line text-sm font-semibold text-primary-ink underline underline-offset-4"
         >
           {text.history.gradesLink}
         </Link>

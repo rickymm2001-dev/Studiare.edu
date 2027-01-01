@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpiredAccess, MyLesson, MySubject } from '@/data/catalog/myCourses';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import {
   blockOfLesson,
   catalogLessonTotals,
@@ -8,13 +9,17 @@ import {
   endsVary,
   examUnitOf,
   expiredRows,
-  firstUnfinishedLesson,
+  nextLessonToWatch,
   lessonIdsOf,
+  lessonQuizCell,
+  lessonRows,
+  shownPercent,
   ownsWholeUnit,
   progressScope,
   subjectFirstEnd,
   subjectLastEnd,
   subjectLessons,
+  unitIdsOf,
   withLocalProgress,
 } from './myCoursesView';
 import { CATALOG, IDS, myCourses } from './testFixtures';
@@ -70,7 +75,17 @@ describe('Continuar donde te quedaste', () => {
         [lesson('a', '2027-06-01T00:00:00Z', 100), lesson('b', '2027-06-01T00:00:00Z', 40)],
       ]),
     ];
-    expect(firstUnfinishedLesson(subjects)?.id).toBe('b');
+    expect(nextLessonToWatch(subjects)?.id).toBe('b');
+  });
+
+  it('prefiere la que lleva a medias sobre una sin empezar que va antes, y entre varias la más reciente', () => {
+    const at = '2027-06-01T00:00:00Z';
+    const older: MyLesson = { ...lesson('b', at, 50), lastWatchedAt: '2027-01-02T00:00:00Z' };
+    const recent: MyLesson = { ...lesson('c', at, 20), lastWatchedAt: '2027-01-05T00:00:00Z' };
+    const one = subject([[lesson('a', at, 0), older]]);
+    expect(nextLessonToWatch([one])?.id).toBe('b');
+    expect(continueLessonOf(one)?.id).toBe('b');
+    expect(nextLessonToWatch([subject([[lesson('a', at, 0), older], [recent]])])?.id).toBe('c');
   });
 
   it('terminada es vista al 90 % o marcada a mano, el mismo umbral del temario', () => {
@@ -79,16 +94,14 @@ describe('Continuar donde te quedaste', () => {
     const subjects = [
       subject([[lesson('a', at, 90), marked, lesson('c', at, 89), lesson('d', at, null)]]),
     ];
-    expect(firstUnfinishedLesson(subjects)?.id).toBe('c');
+    expect(nextLessonToWatch(subjects)?.id).toBe('c');
   });
 
   it('sin dato de avance cuenta como pendiente, y con todo visto no hay botón', () => {
-    expect(
-      firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', null)]])])?.id,
-    ).toBe('a');
-    expect(
-      firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])]),
-    ).toBeNull();
+    expect(nextLessonToWatch([subject([[lesson('a', '2027-06-01T00:00:00Z', null)]])])?.id).toBe(
+      'a',
+    );
+    expect(nextLessonToWatch([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])])).toBeNull();
   });
 });
 
@@ -313,5 +326,87 @@ describe('la unidad completa y el simulador de parcial', () => {
     expect(examUnitOf(owned(), CATALOG)).toBeNull();
     expect(examUnitOf(withThird(), CATALOG)?.id).toBe(IDS.block1);
     expect(examUnitOf(withThird(), null)).toBeNull();
+  });
+});
+
+describe('la tabla Tus clases', () => {
+  const END = '2027-06-01T00:00:00Z';
+
+  it('van primero las que lleva a medias, la más reciente arriba, y al final las terminadas', () => {
+    const course = subject([
+      [
+        lesson('terminada', END, 95),
+        lesson('nueva', END, null),
+        { ...lesson('vieja', END, 30), lastWatchedAt: '2027-01-01T00:00:00Z' },
+        { ...lesson('reciente', END, 10), lastWatchedAt: '2027-01-09T00:00:00Z' },
+        { ...lesson('marcada', END, null), seenMarked: true },
+        lesson('nueva-dos', END, 0),
+      ],
+    ]);
+    expect(lessonRows([course]).map((row) => row.lesson.id)).toEqual([
+      'reciente',
+      'vieja',
+      'nueva',
+      'nueva-dos',
+      'terminada',
+      'marcada',
+    ]);
+  });
+
+  it('el porcentaje visto de una clase empezada nunca dice cero', () => {
+    const at = (percent: number) => shownPercent(lesson('a', END, percent));
+    expect([at(0.3), at(49.6), at(80)]).toEqual([1, 50, 80]);
+  });
+
+  it('solo pide las unidades donde tiene clases', () => {
+    expect(unitIdsOf([subject([[lesson('a', END, 0)], []])])).toEqual(['b0']);
+  });
+
+  const quiz = (patch: Partial<QuizGradeItem> = {}): QuizGradeItem => ({
+    id: 'q',
+    title: 'Cuestionario',
+    scope: 'lesson',
+    lessonId: 'a',
+    lessonTitle: 'a',
+    questionCount: 3,
+    timeLimitSeconds: null,
+    canOpen: true,
+    attemptCount: 0,
+    bestScore: null,
+    lastScore: null,
+    lastAt: null,
+    attempts: [],
+    ...patch,
+  });
+  const cell = (quizzes: QuizGradeItem[] | null) =>
+    lessonQuizCell(new Map([['b', quizzes]]), 'b', 'a');
+
+  it('distingue lo que no hay de lo que no se pudo leer', () => {
+    expect(lessonQuizCell(null, 'b', 'a')).toEqual({ kind: 'loading' });
+    expect(cell(null)).toEqual({ kind: 'unknown' });
+    expect(cell([])).toEqual({ kind: 'none' });
+    expect(cell([quiz({ lessonId: 'otra' })])).toEqual({ kind: 'none' });
+    // El de toda la unidad no es de esta clase
+    expect(cell([quiz({ scope: 'block', lessonId: null })])).toEqual({ kind: 'none' });
+  });
+
+  it('uno cerrado sin contestar no se ofrece ni se niega, y si ya lo contestó manda su resultado', () => {
+    const closed = quiz({ id: 'cerrado', canOpen: false });
+    expect(cell([closed])).toEqual({ kind: 'closed' });
+    expect(cell([closed, quiz()])).toMatchObject({ kind: 'pending', quizId: 'q' });
+    expect(cell([quiz({ canOpen: false, attemptCount: 1, bestScore: 80 })])).toEqual({
+      kind: 'best',
+      score: 80,
+    });
+    // El cerrado de otra clase o de la unidad no cuenta para esta
+    expect(cell([quiz({ canOpen: false, lessonId: 'otra' })])).toEqual({ kind: 'none' });
+  });
+
+  it('ofrece el que falta, y si ya los contestó dice su mejor resultado o cuántos son', () => {
+    const taken = quiz({ id: 'hecho', attemptCount: 2, bestScore: 74.6 });
+    expect(cell([taken, quiz()])).toEqual({ kind: 'pending', quizId: 'q', title: 'Cuestionario' });
+    expect(cell([taken])).toEqual({ kind: 'best', score: 75 });
+    expect(cell([quiz({ attemptCount: 1 })])).toEqual({ kind: 'best', score: null });
+    expect(cell([taken, quiz({ attemptCount: 1 })])).toEqual({ kind: 'several', count: 2 });
   });
 });

@@ -20,6 +20,7 @@ import { examLaneText } from '@/i18n/lanes/exam';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { RingChart } from '@/ui/charts/ring-chart';
 import { RadioCards } from '@/ui/components/radio-cards';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ExamFailure } from './ExamFailure';
@@ -49,7 +50,10 @@ export interface ExamScreenProps {
   toolsOptions?: UseToolsAccessOptions;
 }
 
-export function ExamScreen({ enabled = () => isFeatureEnabled('partialExam'), ...rest }: ExamScreenProps) {
+export function ExamScreen({
+  enabled = () => isFeatureEnabled('partialExam'),
+  ...rest
+}: ExamScreenProps) {
   const params = useParams();
   if (!enabled()) return <Navigate to={screenPath('review')} replace />;
   const blockId = rest.blockId ?? params.blockId ?? '';
@@ -169,8 +173,7 @@ function Setup({
   const header = (
     <ScreenHeader
       title={overview.block.title}
-      kicker={text.index.title}
-      description={overview.block.subjectTitle}
+      kicker={`${text.index.title}, ${overview.block.subjectTitle}`}
     />
   );
 
@@ -217,65 +220,89 @@ function Setup({
   return (
     <>
       {header}
-      <div className="flex flex-col gap-6">
-        {blocked === 'rate_limited' ? (
-          <div role="status">
-            <EmptyState title={text.setup.rateLimitedTitle} description={text.setup.rateLimitedBody} />
-          </div>
-        ) : null}
-        {overview.open ? (
-          <Card lift={false} tone="cream" className="flex flex-col gap-3">
-            <p className="font-semibold text-fg">
-              {text.setup.openAttempt(
-                overview.open.questionCount,
-                formatExamClock(overview.open.secondsLeft),
-              )}
-            </p>
-            <Button
-              className="self-start"
-              disabled={starting}
-              onClick={() => {
-                begin(null);
-              }}
-            >
-              {starting ? text.setup.starting : text.setup.resume}
-            </Button>
-          </Card>
-        ) : (
-          <Card lift={false} className="flex flex-col gap-4">
-            <RadioCards
-              legend={text.setup.countLegend}
-              value={choice}
-              layout="row"
-              onValueChange={setChoice}
-              options={options.map((option) => ({
-                value: String(option.count),
-                label: option.all ? text.setup.countAll(option.count) : text.setup.countOption(option.count),
-                ...(option.all ? { description: text.setup.countAllHint } : {}),
-              }))}
-            />
-            <div className="flex flex-col gap-1 text-fg-muted">
-              <p>{text.setup.timeRule(overview.secondsPerQuestion)}</p>
-              {chosen ? (
-                <p className="font-semibold text-fg">
-                  {text.setup.totalTime(
-                    formatExamClock(totalSeconds(chosen.count, overview.secondsPerQuestion)),
-                  )}
+      <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {blocked === 'rate_limited' ? (
+            <div role="status">
+              <EmptyState
+                title={text.setup.rateLimitedTitle}
+                description={text.setup.rateLimitedBody}
+              />
+            </div>
+          ) : null}
+          {overview.open ? (
+            <Card tone="soft" className="flex flex-col gap-4">
+              <p className="m-0 text-lg font-semibold text-heading">
+                {text.setup.openAttempt(
+                  overview.open.questionCount,
+                  formatExamClock(overview.open.secondsLeft),
+                )}
+              </p>
+              <Button
+                className="self-start"
+                disabled={starting}
+                onClick={() => {
+                  begin(null);
+                }}
+              >
+                {starting ? text.setup.starting : text.setup.resume}
+              </Button>
+            </Card>
+          ) : (
+            <Card className="flex flex-col gap-5">
+              {options.length > 1 ? (
+                <RadioCards
+                  legend={text.setup.countLegend}
+                  value={choice}
+                  layout="row"
+                  {...(options.length === 2
+                    ? { className: '[&>[role=radiogroup]]:grid-cols-2' }
+                    : {})}
+                  onValueChange={setChoice}
+                  options={options.map((option) => ({
+                    value: String(option.count),
+                    label: option.all
+                      ? text.setup.countAll(option.count)
+                      : text.setup.countOption(option.count),
+                    ...(option.all ? { description: text.setup.countAllHint } : {}),
+                  }))}
+                />
+              ) : chosen ? (
+                // Con pocas preguntas no hay nada que elegir
+                <p className="m-0 flex flex-col">
+                  <span className="text-sm text-fg-muted">{text.setup.countLabel}</span>
+                  <span className="text-xl font-bold text-heading">
+                    {text.setup.countAll(chosen.count)}
+                  </span>
                 </p>
               ) : null}
-              <p>{text.setup.noFeedback}</p>
-            </div>
-            <Button
-              className="self-start"
-              disabled={starting || blocked === 'rate_limited' || !chosen}
-              onClick={() => {
-                if (chosen) begin(chosen.all ? null : chosen.count);
-              }}
-            >
-              {starting ? text.setup.starting : text.setup.start}
-            </Button>
-          </Card>
-        )}
+              <div className="flex flex-col gap-3 rounded-md bg-muted px-4 py-3 sm:flex-row sm:items-center sm:gap-5">
+                {chosen ? (
+                  <p className="m-0 flex shrink-0 flex-col">
+                    <span className="text-sm text-fg-muted">{text.setup.totalLabel}</span>
+                    <span className="text-3xl font-extrabold tabular-nums text-heading">
+                      {formatExamClock(totalSeconds(chosen.count, overview.secondsPerQuestion))}
+                    </span>
+                  </p>
+                ) : null}
+                <p className="m-0 text-sm text-fg-muted sm:border-l sm:border-line-strong sm:pl-5">
+                  {text.setup.timeRule(overview.secondsPerQuestion)}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button
+                  disabled={starting || blocked === 'rate_limited' || !chosen}
+                  onClick={() => {
+                    if (chosen) begin(chosen.all ? null : chosen.count);
+                  }}
+                >
+                  {starting ? text.setup.starting : text.setup.start}
+                </Button>
+                <p className="m-0 text-sm text-fg-muted">{text.setup.noFeedback}</p>
+              </div>
+            </Card>
+          )}
+        </div>
         <History overview={overview} />
       </div>
     </>
@@ -284,34 +311,52 @@ function Setup({
 
 function History({ overview }: { overview: ExamOverview }) {
   return (
-    <section aria-labelledby="simulador-historial" className="flex flex-col gap-3">
-      <h2 id="simulador-historial" className="text-xl font-bold text-heading">
+    <Card aria-labelledby="simulador-historial" className="flex flex-col gap-3">
+      <h2 id="simulador-historial" className="m-0 text-lg font-bold text-heading">
         {text.history.title}
       </h2>
       {overview.history.length === 0 ? (
-        <p className="text-fg-muted">{text.history.empty}</p>
+        <p className="m-0 text-base text-fg-muted">{text.history.empty}</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        <ul className="m-0 flex list-none flex-col p-0">
           {overview.history.map((item) => (
             <li
               key={item.attemptId}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3"
+              className="flex items-center gap-3 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0"
             >
-              <span className="flex flex-col">
-                <span className="font-semibold text-fg">
+              {/* La cifra ya va escrita al lado. El anillo solo la dibuja */}
+              <span aria-hidden className="shrink-0">
+                <RingChart
+                  size={36}
+                  thickness={5}
+                  label=""
+                  rings={[
+                    {
+                      value: item.correctCount,
+                      max: Math.max(1, item.gradedCount),
+                      strokeClass: 'stroke-indicator',
+                    },
+                  ]}
+                />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-base font-semibold text-fg">
                   {text.history.row(item.correctCount, item.gradedCount)}
                 </span>
                 <span className="text-sm text-fg-muted">
                   {longDate(item.submittedAt)} · {text.history.questions(item.questionCount)}
                 </span>
               </span>
-              <Badge variant={item.status === 'expired' ? 'warning' : 'neutral'}>
+              <Badge
+                variant={item.status === 'expired' ? 'warning' : 'neutral'}
+                className="ml-auto shrink-0"
+              >
                 {item.status === 'expired' ? text.history.expired : text.history.submitted}
               </Badge>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }

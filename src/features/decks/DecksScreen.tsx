@@ -28,6 +28,7 @@ import { deckCatalogText } from '@/i18n/cloudDecks';
 import { isFreeCatalogDeck } from '@/config/billing';
 import { t } from '@/i18n/es-MX';
 import { toneClasses } from '@/ui/branches';
+import { cn } from '@/ui/cn';
 import { BranchBadge } from '@/ui/components/branch-tag';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
@@ -51,7 +52,7 @@ import { suspendedCardIds } from '@/engines/suspension';
 import { followedDeckIds } from './followed';
 import { AiCardsCard } from './AiCardsCard';
 import { DeckInsights } from './DeckInsights';
-import { DeckStatsList, OwnDeckInsights } from './DeckStatsList';
+import { DeckStatsList } from './DeckStatsList';
 import { DeckTopics } from './DeckTopics';
 import { ExportDecksCard } from './ExportDecksCard';
 import { ImportDeckCard } from './ImportDeckCard';
@@ -159,6 +160,7 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
   );
   const branchName = (key: string) =>
     topicTaxonomy.branches.find((branch) => branch.key === key)?.name ?? key;
+  const pregrado = isPregradoBuild();
   // Cifras de los mazos que se siguen, sin contar dos veces una tarjeta (D-091)
   const followedCards = new Set(
     stored === undefined
@@ -176,7 +178,8 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
       <ScreenHeader title={t.screens.decks.title} description={t.screens.decks.description} />
       <StudyTabs />
       <ToolsModeNotice tool="mazos" state={tools} />
-      {stored !== undefined ? (
+      {/* En pregrado cada mazo ya dice su cuenta en su renglón */}
+      {stored !== undefined && !pregrado ? (
         <StatPanel label={t.decks.summary.label}>
           <StatCell
             icon={<Layers />}
@@ -199,7 +202,7 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
         </StatPanel>
       ) : null}
       {/* Los mazos precargados son los del ENARM, por especialidad. En pregrado solo hay mazos del alumno */}
-      {isPregradoBuild() ? null : cloudCatalog ? (
+      {pregrado ? null : cloudCatalog ? (
         <CloudDeckCatalog session={session} />
       ) : (
         <Card aria-labelledby="precargados-titulo">
@@ -340,7 +343,7 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
         </Card>
       )}
       {/* En pregrado todos los mazos son propios y llevan sus cifras en su fila de Tus mazos */}
-      {stored !== undefined && !isPregradoBuild() ? (
+      {stored !== undefined && !pregrado ? (
         <DeckStatsList
           decks={stored.decks}
           cardsByDeck={stored.cardsByDeck}
@@ -353,7 +356,13 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
         />
       ) : null}
       {/* Dos pilas en computadora. Lo de crear y exportar a un lado y la IA y la importación al otro */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+      <div
+        className={cn(
+          'grid grid-cols-1 items-start gap-5',
+          // En pregrado la lista manda, y las etiquetas de los campos no pasan del título de su tarjeta
+          pregrado ? 'text-base lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'lg:grid-cols-2',
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-5">
           <OwnDecksCard
             session={session}
@@ -362,23 +371,11 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
             topics={stored?.ownTopics ?? new Map()}
             states={states}
             readOnly={!canEdit}
-            insights={
-              stored !== undefined && isPregradoBuild()
-                ? (deck) => (
-                    <OwnDeckInsights
-                      deck={deck}
-                      decks={stored.decks}
-                      cardsByDeck={stored.cardsByDeck}
-                      states={states}
-                      suspended={suspended}
-                      timeZone={session.user.timeZone}
-                      leechLapses={leechLapses}
-                    />
-                  )
-                : undefined
+            figures={
+              pregrado ? { suspended, timeZone: session.user.timeZone, leechLapses } : undefined
             }
           />
-          <ExportDecksCard session={session} decks={ownDecks} />
+          {pregrado ? null : <ExportDecksCard session={session} decks={ownDecks} />}
         </div>
         <div className="flex min-w-0 flex-col gap-5">
           {/* Tarjetas con IA y Subir tus mazos crean tarjetas. En consulta ya lo dice el aviso de arriba */}
@@ -386,6 +383,7 @@ function Decks({ session, access }: { session: ReadySession; access?: UseToolsAc
           {canEdit ? (
             <ImportDeckCard session={session} {...(access !== undefined ? { access } : {})} />
           ) : null}
+          {pregrado ? <ExportDecksCard session={session} decks={ownDecks} /> : null}
         </div>
       </div>
     </>

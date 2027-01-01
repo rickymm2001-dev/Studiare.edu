@@ -67,6 +67,7 @@ export const shellNavText = {
   focus: {
     backTo: (place: string) => `Volver a ${place}`,
     exam: 'Simulador',
+    lesson: 'la clase',
   },
   // El buscador de la barra del título
   search: {
@@ -77,6 +78,8 @@ export const shellNavText = {
     key: '/',
     close: 'Cerrar el buscador',
     cards: (query: string) => `Buscar «${query}» en tus tarjetas`,
+    /** Los títulos de la lista. Las secciones del menú, lo que está dentro de ellas y los apartados de los paneles */
+    groups: { menu: 'Secciones', shortcuts: 'Atajos', panels: 'Paneles' },
     cart: 'Tu carrito',
     decks: 'Tus mazos',
     cardSearch: 'Buscar tarjetas',

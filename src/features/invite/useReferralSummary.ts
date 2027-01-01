@@ -5,9 +5,9 @@
 import { useEffect, useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { fetchMyCommissions } from '@/data/attribution/myCommissions';
-import { fetchMyCredits } from '@/data/attribution/myCredits';
 import { getCloud } from '@/data/cloud/client';
+import { myCommissionsOnce, resetMyCommissionsOnce } from './myCommissionsOnce';
+import { myCreditsOnce, resetMyCreditsOnce } from './myCreditsOnce';
 
 export interface ReferralSummary {
   /** Qué parte de lo que paga su invitado recibe en créditos */
@@ -19,14 +19,14 @@ export interface ReferralSummary {
   availableMxn: number;
 }
 
-export type LoadReferralSummary = () => Promise<ReferralSummary | null | 'failed'>;
+export type LoadReferralSummary = (accountId: string) => Promise<ReferralSummary | null | 'failed'>;
 
-const loadFromCloud: LoadReferralSummary = async () => {
+const loadFromCloud: LoadReferralSummary = async (accountId) => {
   const cloud = getCloud();
   if (!cloud) return 'failed';
   const [credits, commissions] = await Promise.all([
-    fetchMyCredits(cloud, 1),
-    fetchMyCommissions(cloud, 1),
+    myCreditsOnce(accountId, cloud),
+    myCommissionsOnce(accountId, cloud),
   ]);
   if (credits === null || commissions === null) return 'failed';
   if (!credits.enabled || (commissions.promoter && commissions.active)) return null;
@@ -47,12 +47,14 @@ const cache = new Map<string, ReturnType<LoadReferralSummary>>();
 /** Olvida lo leído, después de una compra con créditos o en las pruebas */
 export function resetReferralSummary(): void {
   cache.clear();
+  resetMyCommissionsOnce();
+  resetMyCreditsOnce();
 }
 
 function cached(accountId: string, load: LoadReferralSummary) {
   const known = cache.get(accountId);
   if (known) return known;
-  const asked = load().catch(() => 'failed' as const);
+  const asked = load(accountId).catch(() => 'failed' as const);
   cache.set(accountId, asked);
   void asked.then((result) => {
     // Lo que falló se vuelve a pedir la próxima vez

@@ -1,14 +1,13 @@
-// Tu instructor, a un mensaje. La sección de Mis cursos con el seguimiento de cada curso que lo tiene prendido y que el
-// alumno compró. WhatsApp con el mensaje ya escrito, la sesión semanal en Google Meet con su botón para agregarla a
-// Google Calendar, y el grupo de estudio para armarlo, invitar por WhatsApp, entrar con código o salir. El número y los
-// enlaces solo los da la base a quien le tocan. Se carga sola para no frenar la lista de cursos si falla
-import { CalendarPlus, Copy, MessageCircle, Users, Video } from 'lucide-react';
-import { useCallback, useId, useState, type SyntheticEvent } from 'react';
+// La columna del instructor en Mis cursos, con el seguimiento de cada curso que lo tiene prendido y que el alumno compró.
+// Son tarjetas aparte. Tu instructor, a un mensaje, con el WhatsApp y el mensaje ya escrito. La sesión semanal en vivo en
+// pastel claro (LiveSessionCard). Y el grupo de estudio, que se pliega, para armarlo, invitar por WhatsApp, entrar con
+// código o salir. El número y los enlaces solo los da la base a quien le tocan. Se carga sola para no frenar la lista de
+// cursos si falla
+import { Copy, MessageCircle } from 'lucide-react';
+import { Fragment, useCallback, useId, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import type { CourseSupportApi, MySubjectSupport } from '@/data/catalog/courseSupport';
 import {
-  googleCalendarLink,
-  nextSlotLocal,
   normalizeGroupCode,
   pointsToLive,
   validGroupName,
@@ -17,16 +16,24 @@ import {
 } from '@/engines/courseSupport';
 import { coursePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
 import { supportLaneText } from '@/i18n/lanes/support';
-import { cn } from '@/ui/cn';
+import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
+import { Card, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextField } from '@/ui/components/field';
+import { Skeleton } from '@/ui/components/skeleton';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { defaultCourseSupportApi } from './api';
 import { groupErrorText } from './groupErrors';
+import { LiveSessionCard } from './LiveSessionCard';
 import { groupInvitePath } from './paths';
 
 const text = supportLaneText.mine;
 const errors = text.errors;
+/** El ancho desde el que esta columna sube junto a los resúmenes. Ahí el grupo de estudio cabe abierto */
+const SIDE_QUERY = '(min-width: 90rem)';
 
 export interface MySupportSectionProps {
   api?: CourseSupportApi;
@@ -42,12 +49,20 @@ export function MySupportSection({
 }: MySupportSectionProps) {
   const load = useCallback(() => api.loadMine(), [api]);
   const { state, retry } = useLoaded(load);
-  if (state.status === 'loading') return null;
+  const wide = useMediaQuery(SIDE_QUERY);
+  // Crear, entrar o salir vuelve a cargar la columna. El grupo que se acaba de mover queda abierto, con su resultado
+  const [touched, setTouched] = useState<string | null>(null);
+  if (state.status === 'loading') return <SupportPlaceholder />;
   if (state.status === 'error' || !state.value.ok) {
     // Sin sesión o en otro dispositivo, Mis cursos ya lo dice. Aquí solo se avisa un fallo común
     if (state.status === 'ready' && !state.value.ok && state.value.reason !== 'failed') return null;
     return (
-      <p role="alert" className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
+      <p
+        role="alert"
+        // Con la marca el aviso conserva su columna, junto a los cursos y no debajo de toda la tabla
+        data-my-support=""
+        className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted"
+      >
         {errors.failed}
         <Button type="button" variant="ghost" size="sm" onClick={retry}>
           {errors.retry}
@@ -57,213 +72,127 @@ export function MySupportSection({
   }
   const subjects = state.value.subjects;
   if (subjects.length === 0) return null;
+  const changed = (subjectId: string) => () => {
+    setTouched(subjectId);
+    retry();
+  };
   return (
-    <section aria-labelledby="tu-instructor" data-my-support="" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2
-          id="tu-instructor"
-          className="m-0 text-[1.0625rem] leading-[1.625rem] font-extrabold tracking-tight text-heading"
-        >
+    <section aria-labelledby="tu-instructor" data-my-support="" className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4">
+        <CardTitle id="tu-instructor" className="m-0">
           {text.title}
-        </h2>
-        <p className="m-0 text-xs text-fg-muted lg:pb-[0.4375rem]">{text.intro}</p>
-      </div>
-      <ul className="m-0 flex list-none flex-col gap-4 p-0">
-        {subjects.map((subject) => (
-          <li key={subject.subjectId}>
-            <SubjectSupportCard
-              support={subject}
-              named={subjects.length > 1}
-              api={api}
-              now={now()}
-              origin={origin}
-              onChanged={retry}
-            />
-          </li>
-        ))}
-      </ul>
+        </CardTitle>
+        <ul className="m-0 flex list-none flex-col gap-4 p-0">
+          {subjects.map((subject) => (
+            <li
+              key={subject.subjectId}
+              className="border-t border-line pt-4 first:border-t-0 first:pt-0"
+            >
+              <InstructorContact support={subject} />
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {subjects.map((subject) =>
+        subject.tier === 'group' ? (
+          <Fragment key={subject.subjectId}>
+            <LiveSessionCard support={subject} now={now()} as="h3" />
+            <Disclosure
+              title={text.group.title}
+              // Con varios cursos cada grupo dice de cuál es
+              summary={subjects.length > 1 ? subject.subjectTitle : undefined}
+              defaultOpen={wide || touched === subject.subjectId}
+              bodyClassName="p-4"
+            >
+              {subject.group ? (
+                <MyGroup
+                  support={subject}
+                  api={api}
+                  origin={origin}
+                  onChanged={changed(subject.subjectId)}
+                />
+              ) : (
+                <NoGroup support={subject} api={api} onChanged={changed(subject.subjectId)} />
+              )}
+            </Disclosure>
+          </Fragment>
+        ) : null,
+      )}
     </section>
   );
 }
 
-function SubjectSupportCard({
-  support,
-  named,
-  api,
-  now,
-  origin,
-  onChanged,
-}: {
-  support: MySubjectSupport;
-  /** Con varios cursos cada tarjeta dice de cuál es. Con uno solo el título es solo para el lector de pantalla */
-  named: boolean;
-  api: CourseSupportApi;
-  now: Date;
-  origin: string;
-  onChanged: () => void;
-}) {
+/** Guarda el lugar de la columna mientras carga, para que la tabla y los resúmenes no se encojan al llegar */
+function SupportPlaceholder() {
+  return (
+    <div aria-hidden data-my-support="">
+      <Card lift={false} className="flex flex-col gap-4">
+        <Skeleton className="h-5 w-1/2" />
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-12 shrink-0 rounded-full" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Skeleton className="w-3/4" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+        </div>
+        <Skeleton className="h-11 rounded-full" />
+      </Card>
+    </div>
+  );
+}
+
+/** Quién resuelve las dudas de un curso, en cuánto contesta y el botón que abre el chat */
+function InstructorContact({ support }: { support: MySubjectSupport }) {
   const chat = whatsappChatLink(
     support.whatsapp,
     supportLaneText.general.message(support.instructorName, support.subjectTitle),
   );
   const missing = pointsToLive(support.coveragePct, support.liveThresholdPct);
+  const noLive =
+    support.tier === 'group' && !support.hasLive && !support.liveUrl && !support.group?.liveUrl;
   return (
-    <article
-      aria-labelledby={`seguimiento-${support.subjectId}`}
-      className="flex h-full flex-col gap-3 rounded-[0.875rem] border border-line bg-surface p-4 lg:px-[1.1875rem]"
-    >
-      {/* Lámina 10. Ya no va la barra de cuánto tienes del curso, eso lo dice la tarjeta del curso */}
-      <header className="flex flex-col gap-1">
-        <h3
-          id={`seguimiento-${support.subjectId}`}
-          className={named ? 'm-0 text-base font-extrabold text-heading' : 'sr-only'}
-        >
-          {support.subjectTitle}
-        </h3>
-        <p className="m-0 text-xs text-fg">
-          {text.doubts} <span className="text-primary-ink">{text.doubtsContact}</span>
-        </p>
-      </header>
-
-      <div className="flex flex-col">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {chat ? (
-            <Button asChild size="sm">
-              <a
-                href={chat}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={text.whatsappLabel(support.instructorName, support.subjectTitle)}
-              >
-                <MessageCircle aria-hidden className="size-4" />
-                {text.whatsapp}
-              </a>
-            </Button>
-          ) : null}
-          <p className="m-0 text-xs text-fg lg:ps-3">
-            <span className="font-semibold">
-              {text.reply(support.replyHoursMin, support.replyHoursMax)}
-            </span>
-            {support.serviceHours ? (
-              <span className="text-fg-muted"> · {text.hours(support.serviceHours)}</span>
-            ) : null}
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <Avatar name={support.instructorName} className="size-12 shrink-0 text-base" />
+        <div className="flex min-w-0 flex-col">
+          <h3 className="m-0 text-base font-bold text-fg">{support.instructorName}</h3>
+          <p className="m-0 text-sm text-fg-muted">
+            {myCoursesText.instructorDoubts(support.subjectTitle)}
+          </p>
+          <p className="m-0 text-sm text-fg-muted">
+            {text.reply(support.replyHoursMin, support.replyHoursMax)}
+            {support.serviceHours ? <> · {text.hours(support.serviceHours)}</> : null}
           </p>
         </div>
       </div>
-
-      {support.tier === 'whatsapp' ? (
-        // Sin sesión en vivo en el curso no se invita a completar para llegar a ella
-        support.hasLive ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-            <p className="m-0 text-sm text-fg">{text.upsell(missing)}</p>
-            <Button asChild variant="secondary" size="sm" className="self-start">
-              <Link to={coursePath(support.subjectSlug)}>{text.upsellLink}</Link>
-            </Button>
-          </div>
-        ) : null
-      ) : (
-        <>
-          <LiveBlock support={support} now={now} />
-          <GroupBlock support={support} api={api} origin={origin} onChanged={onChanged} />
-        </>
-      )}
-    </article>
-  );
-}
-
-function LiveBlock({ support, now }: { support: MySubjectSupport; now: Date }) {
-  const url = support.group?.liveUrl ?? support.liveUrl;
-  const slot = support.group?.liveSlot ?? support.liveSlot;
-  const next = slot ? nextSlotLocal(slot, now) : null;
-  const calendar =
-    slot && url
-      ? googleCalendarLink(slot, now, {
-          title: text.live.eventTitle(support.subjectTitle),
-          details: `${text.live.eventDetails(support.subjectTitle, support.group?.name ?? null)}\n${url}`,
-          location: url,
-        })
-      : null;
-  return (
-    <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-      <h4 className="m-0 inline-flex items-center gap-2 text-sm font-bold text-heading">
-        <Video aria-hidden className="size-4 text-primary-ink" />
-        {text.live.title}
-      </h4>
-      {slot && (url || support.hasLive) ? (
-        <p className="m-0 text-sm text-fg">
-          {supportLaneText.slot(slot.weekday, slot.time)}
-          {next ? (
-            <span className="text-fg-muted">
-              {' · '}
-              {text.live.next(supportLaneText.nextDate(next.dateLabel.day, next.dateLabel.month))}
-            </span>
-          ) : null}
-        </p>
+      {chat ? (
+        <Button asChild variant="tint" className="w-full">
+          <a
+            href={chat}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={text.whatsappLabel(support.instructorName, support.subjectTitle)}
+          >
+            <MessageCircle aria-hidden />
+            {text.whatsapp}
+          </a>
+        </Button>
       ) : null}
-      {url ? (
-        <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm">
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={text.live.joinLabel(support.subjectTitle)}
-            >
-              {text.live.join}
-            </a>
-          </Button>
-          {calendar ? (
-            <Button asChild size="sm" variant="secondary">
-              <a
-                href={calendar}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={text.live.calendarLabel(support.subjectTitle)}
-              >
-                <CalendarPlus aria-hidden className="size-4" />
-                {text.live.calendar}
-              </a>
-            </Button>
-          ) : null}
+      {support.tier === 'whatsapp' && support.hasLive ? (
+        // Sin sesión en vivo en el curso no se invita a completar para llegar a ella
+        <div className="flex flex-col items-start gap-1">
+          <p className="m-0 text-sm text-fg">{text.upsell(missing)}</p>
+          <Link
+            to={coursePath(support.subjectSlug)}
+            className="inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink underline underline-offset-4 sm:min-h-9"
+          >
+            {text.upsellLink}
+          </Link>
         </div>
-      ) : (
-        // Con la base al día, sin enlace guardado no hay sesión. Una base anterior no lo sabe y sigue prometiéndolo
-        <p className="m-0 text-sm text-fg-muted">
-          {support.hasLive ? text.live.pending : supportLaneText.staff.status.noLive}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const groupHeading = (
-  <h4 className="m-0 inline-flex items-center gap-2 text-sm font-bold text-heading">
-    <Users aria-hidden className="size-4 text-primary-ink" />
-    {text.group.title}
-  </h4>
-);
-
-function GroupBlock({
-  support,
-  api,
-  origin,
-  onChanged,
-}: {
-  support: MySubjectSupport;
-  api: CourseSupportApi;
-  origin: string;
-  onChanged: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3">
-      {support.group ? (
-        <MyGroup support={support} api={api} origin={origin} onChanged={onChanged} />
-      ) : (
-        <>
-          {groupHeading}
-          <NoGroup support={support} api={api} onChanged={onChanged} />
-        </>
-      )}
+      ) : null}
+      {noLive ? (
+        <p className="m-0 text-sm text-fg-muted">{supportLaneText.staff.status.noLive}</p>
+      ) : null}
     </div>
   );
 }
@@ -307,27 +236,12 @@ function MyGroup({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Lámina 10. Salir del grupo va arriba a la derecha, frente al título, y los lugares debajo */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {groupHeading}
-        {confirming ? null : (
-          <button
-            type="button"
-            className="-my-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs font-bold text-fg-muted hover:text-fg"
-            onClick={() => {
-              setConfirming(true);
-            }}
-          >
-            {text.group.leave}
-          </button>
-        )}
-      </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="m-0 flex flex-wrap items-baseline gap-x-3 text-base text-fg">
-          <span className="font-medium">{group.name}</span>
-          {group.isMine ? <span className="text-xs text-fg-muted">{text.group.you}</span> : null}
+        <p className="m-0 flex min-w-0 flex-col text-base text-fg">
+          <span className="font-semibold break-words">{group.name}</span>
+          {group.isMine ? <span className="text-sm text-fg-muted">{text.group.you}</span> : null}
         </p>
-        <span className="text-xs text-fg-muted">
+        <span className="text-sm text-fg-muted tabular-nums">
           {text.group.members(group.members.length, support.groupMax)}
         </span>
       </div>
@@ -359,6 +273,17 @@ function MyGroup({
       <span aria-live="polite" className="sr-only">
         {copied ? text.group.copied : ''}
       </span>
+      {confirming ? null : (
+        <button
+          type="button"
+          className="-my-1 inline-flex min-h-touch items-center self-start rounded-md text-sm font-semibold text-fg-muted underline-offset-4 hover:text-fg hover:underline"
+          onClick={() => {
+            setConfirming(true);
+          }}
+        >
+          {text.group.leave}
+        </button>
+      )}
       {confirming ? (
         <div
           role="group"
@@ -444,7 +369,7 @@ function NoGroup({
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-sm text-fg-muted">{text.group.none}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
         <form
           aria-labelledby={`${formId}-crear`}
           onSubmit={(event) => void create(event)}
@@ -463,7 +388,7 @@ function NoGroup({
             }}
             className="flex-1"
           />
-          <Button type="submit" size="sm" disabled={busy !== null}>
+          <Button type="submit" size="sm" variant="secondary" disabled={busy !== null}>
             {busy === 'create' ? text.group.creating : text.group.create}
           </Button>
         </form>
@@ -485,7 +410,7 @@ function NoGroup({
             onChange={(event) => {
               setCode(event.target.value);
             }}
-            className={cn('flex-1')}
+            className="flex-1"
           />
           <Button type="submit" size="sm" variant="secondary" disabled={busy !== null}>
             {text.group.join}

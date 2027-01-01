@@ -32,6 +32,7 @@ import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, emailFromState, isValidEmail, redirectUrl } from './accessHelpers';
 import { AuthFrame } from './AuthFrame';
 import { CodeStep } from './CodeStep';
+import { StepDots } from './StepDots';
 
 const text = accessLaneText;
 
@@ -226,6 +227,7 @@ export function ForgotPasswordScreen() {
         title={text.forgot.codeTitle}
         documentTitle={text.forgot.title}
         lead={text.forgot.codeBody}
+        steps={<StepDots current="code" />}
       >
         <CodeStep
           email={cleanEmail(email)}
@@ -258,6 +260,8 @@ export function ForgotPasswordScreen() {
         title={text.forgot.newTitle}
         documentTitle={text.forgot.title}
         lead={fromLink ? text.forgot.fromLink : text.password.hint(PASSWORD_MIN)}
+        // Quien llega con el enlace del correo no escribió ningún código, para él es un solo paso
+        steps={fromLink ? undefined : <StepDots current="password" />}
       >
         <form
           noValidate
@@ -315,7 +319,12 @@ export function ForgotPasswordScreen() {
   }
 
   return (
-    <AuthFrame layout="single" title={text.forgot.title} lead={text.forgot.description}>
+    <AuthFrame
+      layout="single"
+      title={text.forgot.title}
+      lead={text.forgot.description}
+      steps={<StepDots current="email" />}
+    >
       <form
         noValidate
         aria-label={text.forgot.title}

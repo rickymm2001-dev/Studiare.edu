@@ -17,6 +17,8 @@ import { subscribe } from '@/data/testing/fixtures';
 import { createOutline, saveOutline } from '@/data/usecases/outlines';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
+import { outlinesViewText } from '@/i18n/lanes/outlinesView';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 vi.setConfig({ testTimeout: 60_000 });
@@ -110,15 +112,20 @@ describe.runIf(isPregradoBuild())('Apuntes en pregrado sin curso activo', () => 
       screen.queryByRole('region', { name: contentLaneText.toolsLock.apuntes.title }),
     ).toBeNull();
     expect(screen.queryByRole('button', { name: t.outlines.create })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.newOutline })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.folders.today })).toBeNull();
 
     // La búsqueda sigue
-    const link = await screen.findByRole('link', { name: t.outlines.open('Diabetes') }, WAIT);
+    await screen.findByRole('link', { name: t.outlines.open('Diabetes') }, WAIT);
     await user.type(screen.getByLabelText(t.outlines.search), 'metformina');
     expect(await screen.findByText(t.outlines.searchResults(1), undefined, WAIT)).toBeVisible();
     await user.clear(screen.getByLabelText(t.outlines.search));
 
-    // Al abrirlo se lee completo
-    await user.click(link);
+    // Al abrirlo desde su hoja se lee completo
+    const sheets = within(
+      await screen.findByRole('region', { name: outlinesViewText.sheetsLabel }, WAIT),
+    );
+    await user.click(sheets.getByRole('link', { name: t.outlines.open('Diabetes') }));
     const view = await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
     await waitFor(() => {
       expect(view).toHaveTextContent(LINE);
@@ -138,6 +145,8 @@ describe.runIf(isPregradoBuild())('Apuntes en pregrado sin curso activo', () => 
     expect(screen.queryByRole('button', { name: t.recallSprint.open })).toBeNull();
     expect(screen.queryByRole('button', { name: t.outlines.editor.classMode })).toBeNull();
     expect(screen.queryByRole('button', { name: t.outlines.remove.button })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.page.more })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.page.practice })).toBeNull();
     expect(screen.queryByText(t.outlines.cheatsheet.title)).toBeNull();
   });
 
@@ -147,6 +156,24 @@ describe.runIf(isPregradoBuild())('Apuntes en pregrado sin curso activo', () => 
     expect(await screen.findByText(readOnly.empty, undefined, WAIT)).toBeVisible();
     expect(screen.queryByText(t.outlines.empty)).toBeNull();
     expect(screen.queryByRole('button', { name: t.outlines.create })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.newOutline })).toBeNull();
+    expect(screen.queryByRole('button', { name: outlinesViewText.folders.today })).toBeNull();
+  });
+
+  it('la guía se abre igual y vuelve a los apuntes', async () => {
+    withoutActiveCourse();
+    app = await renderApp(`${SCREENS.outlines.path}?guia`);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: outlinesGuideText.title }, WAIT),
+    ).toBeVisible();
+    expect(
+      await screen.findByRole('region', { name: outlinesGuideText.practice.title }, WAIT),
+    ).toBeVisible();
+    expect(screen.queryByRole('region', { name: readOnly.title })).toBeNull();
+    expect(screen.getByRole('link', { name: outlinesGuideText.back })).toHaveAttribute(
+      'href',
+      SCREENS.outlines.path,
+    );
   });
 
   it('con el modo clase en la dirección tampoco deja escribir', async () => {

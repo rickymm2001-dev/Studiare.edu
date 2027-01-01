@@ -11,7 +11,6 @@ import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { DataProvider } from '@/data/DataProvider';
 import { t } from '@/i18n/es-MX';
-import { landingLaneText } from '@/i18n/lanes/landing';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { useAccess } from '../accessState';
@@ -49,18 +48,16 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
     );
   });
 
-  it('el título va en el contenido, en marino, con su explicación a la vista', async () => {
+  it('el título va en el contenido, en marino, y en el ENARM con su explicación a la vista', async () => {
     app = await renderApp(SCREENS.progress.path);
     const title = await screen.findByRole('heading', { level: 1, name: t.progress.title });
     // Sigue en main para el salto al contenido y el foco al navegar
     expect(title.closest('main')).toHaveAttribute('id', 'contenido');
     expect(title).toHaveClass('screen-title');
     expect(title.closest('header')).not.toHaveClass('lg:fixed');
-    // Progreso explica otra cosa en pregrado, sin ramas ni subespecialidades (G1)
-    const description = isPregradoBuild()
-      ? landingLaneText.progress.description
-      : t.progress.description;
-    expect(screen.getByText(description)).toBeVisible();
+    // En pregrado Progreso no lleva explicación, porque cada tarjeta ya lo dice
+    if (isPregradoBuild()) expect(screen.queryByText(t.progress.description)).toBeNull();
+    else expect(screen.getByText(t.progress.description)).toBeVisible();
     // La racha y el alumno viven en la barra de arriba, no en el encabezado de la pantalla
     const profile = isPregradoBuild()
       ? (await screen.findAllByRole('button', { name: shellNavText.account.title }))[0]
@@ -184,22 +181,24 @@ describe.runIf(isPregradoBuild())('marco de enfoque', () => {
     ).toBeNull();
   }, 30_000);
 
-  it.each([
-    [shellNavText.paths.reviewSession, screenPath('review')],
-    [shellNavText.paths.cardEditor, screenPath('decks')],
-  ])(
-    '%s, sin pantalla propia todavía, lleva a %s con su menú',
-    async (path, to) => {
-      stubViewport('wide');
-      app = await renderApp(path);
-      await waitFor(() => {
-        expect(app?.router.state.location.pathname).toBe(to);
-      }, WAIT);
-      expect(await screen.findByRole('navigation', { name: t.nav.label }, WAIT)).toBeVisible();
-      expect(frame()).toBeNull();
-    },
-    30_000,
-  );
+  it('la sesión de repaso sin nada elegido regresa a Repasar con su menú', async () => {
+    stubViewport('wide');
+    app = await renderApp(shellNavText.paths.reviewSession);
+    await waitFor(() => {
+      expect(app?.router.state.location.pathname).toBe(screenPath('review'));
+    }, WAIT);
+    expect(await screen.findByRole('navigation', { name: t.nav.label }, WAIT)).toBeVisible();
+    expect(frame()).toBeNull();
+  }, 30_000);
+
+  it('el editor de tarjeta va en el marco de enfoque, sin menú, y sale a Repasar', async () => {
+    stubViewport('wide');
+    app = await renderApp(shellNavText.paths.cardEditor);
+    const exit = await screen.findByRole('link', { name: /^Volver a / }, WAIT);
+    expect(exit).toHaveAttribute('href', screenPath('review'));
+    expect(frame()).not.toBeNull();
+    expect(nav()).toBeNull();
+  }, 30_000);
 });
 
 describe.runIf(isPregradoBuild())('foco al cambiar de pantalla', () => {

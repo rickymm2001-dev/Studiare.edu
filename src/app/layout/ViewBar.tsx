@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type { User } from '@/data/schemas/people';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
@@ -61,7 +62,11 @@ export function ViewBar({
       <div
         className={cn(
           'mx-auto flex w-full max-w-content items-center gap-4 px-8',
-          exit ? 'min-h-topbar gap-3 py-2' : 'min-h-view-bar py-3',
+          // Al ras de la clase, que es más ancha (AppShell)
+          exit &&
+            'group-has-data-lesson-frame/page:max-w-360 group-has-data-lesson-frame/page:px-6',
+          // El título queda al ras del contenido de un cuestionario, con la flecha por fuera
+          exit ? 'min-h-topbar gap-1.5 py-2' : 'min-h-view-bar py-3',
         )}
       >
         {exit ? <FocusBack exit={exit} className="-ml-3" /> : null}
@@ -107,11 +112,13 @@ const TYPING =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]';
 
 /** Buscar, con la tecla diagonal desde cualquier pantalla. Buscar tarjetas usa esa tecla para su propio campo */
-function SearchLauncher({ nav }: { nav: RoleNav }) {
+export function SearchLauncher({ nav }: { nav: RoleNav }) {
   const text = shellNavText.search;
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const own = pathname === screenPath('explore');
+  const own =
+    pathname === screenPath('explore') ||
+    (pathname === screenPath('review') && isFeatureEnabled('studyHub'));
   useEffect(() => {
     if (own) return;
     const onKey = (event: KeyboardEvent) => {
@@ -141,17 +148,19 @@ function SearchLauncher({ nav }: { nav: RoleNav }) {
         onClick={() => {
           setOpen(true);
         }}
-        // En una computadora angosta va solo el icono, para dejarle el lugar al título y a sus botones
-        className="flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm text-fg-muted hover:bg-muted hover:text-fg min-[75rem]:w-auto min-[75rem]:pr-1.5 min-[75rem]:pl-3 xl:w-44"
+        // En el teléfono y en una computadora angosta va solo el icono
+        className="flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm text-fg-muted hover:bg-muted hover:text-fg max-lg:size-touch max-lg:border-0 max-lg:bg-transparent max-lg:text-topbar-fg min-[75rem]:w-auto min-[75rem]:pr-1.5 min-[75rem]:pl-3 xl:w-44"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className="hidden flex-1 text-left min-[75rem]:block">{text.open}</span>
-        <kbd
-          aria-hidden
-          className="hidden size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold min-[75rem]:grid"
-        >
-          {text.key}
-        </kbd>
+        {own ? null : (
+          <kbd
+            aria-hidden
+            className="hidden size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold min-[75rem]:grid"
+          >
+            {text.key}
+          </kbd>
+        )}
       </button>
       {open ? (
         <Suspense fallback={null}>

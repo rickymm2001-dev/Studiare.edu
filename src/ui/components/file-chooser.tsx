@@ -24,6 +24,8 @@ export function FileChooser({
   onChoose,
   onChooseMany,
   dropText,
+  zoneIcon,
+  zoneHint,
 }: {
   id: string;
   /** Id de la etiqueta visible del campo, que va primero en su nombre */
@@ -42,12 +44,17 @@ export function FileChooser({
   onChooseMany?: (files: File[]) => void | Promise<void>;
   /** Con este texto se vuelve una zona donde se sueltan archivos, por ejemplo Arrastra aquí tu PDF */
   dropText?: string;
+  /** Con este la zona es lo principal de la pantalla, con su icono arriba y el botón lleno */
+  zoneIcon?: ReactNode;
+  /** La ayuda dentro de la zona, debajo de su título */
+  zoneHint?: ReactNode;
 }) {
   const nameId = `${id}-elegido`;
   const chooseId = `${id}-boton`;
   const [over, setOver] = useState(false);
   const [rejected, setRejected] = useState(false);
   const zone = dropText !== undefined;
+  const main = zone && zoneIcon !== undefined;
 
   const allow = (event: DragEvent) => {
     if (!event.dataTransfer.types.includes('Files')) return;
@@ -80,6 +87,7 @@ export function FileChooser({
         'flex flex-wrap items-center gap-x-3 gap-y-1',
         zone &&
           'flex-col justify-center gap-y-2 rounded-lg border-[1.5px] border-dashed border-line-strong px-4 py-6 text-center transition-colors duration-(--enarm-t-fast)',
+        main && 'gap-y-3 px-6 py-10',
         zone && over && 'border-indicator bg-primary-soft',
         zone && disabled && 'opacity-60',
       )}
@@ -122,21 +130,41 @@ export function FileChooser({
           });
         }}
       />
-      {zone ? <span className="text-base font-medium text-fg">{dropText}</span> : null}
+      {main ? (
+        <span
+          aria-hidden
+          className="grid size-10 place-items-center rounded-md bg-primary-soft text-heading [&_svg]:size-5"
+        >
+          {zoneIcon}
+        </span>
+      ) : null}
+      {zone ? (
+        <span className={cn('text-fg', main ? 'text-lg font-bold' : 'text-base font-medium')}>
+          {dropText}
+        </span>
+      ) : null}
+      {zoneHint}
       {/* La etiqueta con forma de botón queda fuera del árbol de accesibilidad para no leerse dos
           veces. Su texto entra al nombre del input por aria-labelledby */}
       <Button
         asChild
-        variant="secondary"
-        size="sm"
-        className="cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:pointer-events-none peer-disabled:opacity-50"
+        variant={main ? 'primary' : 'secondary'}
+        size={main ? 'md' : 'sm'}
+        className="cursor-pointer pointer-coarse:min-h-touch peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:pointer-events-none peer-disabled:opacity-50"
       >
         <label id={chooseId} htmlFor={id} aria-hidden>
           {icon}
           {chooseText}
         </label>
       </Button>
-      <span id={nameId} className="min-w-0 text-sm break-all text-fg-muted">
+      <span
+        id={nameId}
+        className={cn(
+          'min-w-0 text-sm break-all text-fg-muted',
+          // En la zona principal la falta de archivo ya se ve. Se queda para el lector de pantalla
+          main && fileName === null && 'sr-only',
+        )}
+      >
         {fileName ?? emptyText}
       </span>
       {zone ? (

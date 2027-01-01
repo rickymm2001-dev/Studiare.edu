@@ -20,6 +20,7 @@ import { LEGAL_REFUNDS_PATH } from '../routes/legal';
 import { usePreferences } from '../preferences';
 import { screenPath } from '../screens';
 import { useSignOut } from '../signOut';
+import { sectionsFor, useInviteWithoutCredits } from './useInviteWithoutCredits';
 
 /** El nombre y, si hay uno distinto, el correo del alumno */
 export function AccountSummary({ user, className }: { user: User; className?: string }) {
@@ -106,7 +107,7 @@ export function AccountMenu({
 }) {
   const { pathname } = useLocation();
   const signOut = useSignOut();
-  const sections = accountSections(nav, named);
+  const sections = sectionsFor(accountSections(nav, named), useInviteWithoutCredits(nav));
   const active = isAccountActive(nav, pathname, named);
   const text = shellNavText.account;
   const [open, setOpen] = useState(false);
@@ -155,13 +156,16 @@ export function AccountMenu({
         }}
         className={cn(
           'flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2 pl-0.5 text-topbar-fg hover:bg-muted',
-          named && 'gap-2.5 pr-3 pl-1',
+          named && 'pl-1 min-[75rem]:gap-2.5 min-[75rem]:pr-3',
           active && 'border-topbar-fg',
         )}
       >
         <AccountAvatar user={user} />
         {named ? (
-          <span className="max-w-40 truncate text-[0.8125rem] font-bold">{user.alias}</span>
+          // En una computadora angosta quedan las iniciales, como el buscador, para dejarle el lugar al título
+          <span className="hidden max-w-40 truncate text-[0.8125rem] font-bold min-[75rem]:block">
+            {user.alias}
+          </span>
         ) : null}
         <ChevronDown aria-hidden className={cn('size-4 shrink-0', open && 'rotate-180')} />
       </button>

@@ -1,6 +1,7 @@
-// Mis créditos (E3), en la pantalla Invitar. El saldo que se puede usar, lo que está por llegar, lo primero que vence y los
-// movimientos. Nunca hay nada de quien compró, porque la función de la base no lo manda. Con los créditos apagados en el
+// Mis créditos (E3), en la pantalla Invitar. El saldo que se puede usar, lo que está por llegar, lo primero que vence, para
+// qué sirven y, en un cajón, los movimientos. Nunca hay nada de quien compró, porque la función de la base no lo manda. Con los créditos apagados en el
 // servidor no muestra nada, y si la lectura falla lo dice y deja reintentar
+import { Coins } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { getCloud } from '@/data/cloud/client';
 import {
@@ -12,8 +13,9 @@ import {
 import { formatCredits, referralsLaneText } from '@/i18n/lanes/referrals';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { Card, CardTitle } from '@/ui/components/card';
 import { ResultTable } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { ErrorState } from '@/ui/states/states';
 
 const text = referralsLaneText.credits;
@@ -59,23 +61,64 @@ type Loaded =
   | { status: 'failed' }
   | { status: 'ready'; data: Enabled };
 
-export function MyCreditsCard({ load = defaultLoad }: { load?: LoadMyCredits }) {
-  const [state, setState] = useState<Loaded>({ status: 'loading' });
+const stateOf = (result: MyCredits | null): Loaded => {
+  if (result === null) return { status: 'failed' };
+  return result.enabled ? { status: 'ready', data: result } : { status: 'hidden' };
+};
+
+/** Una cifra del saldo. La frase se lee completa y solo el número va grande. Lo que va antes del número no se ve */
+function Figure({
+  sentence,
+  amount,
+  testId,
+}: {
+  sentence: string;
+  amount: number;
+  testId?: string;
+}) {
+  const [number = ''] = formatCredits(amount).split(' ');
+  const at = sentence.indexOf(number);
+  return (
+    <p className="m-0 min-w-0 text-base text-fg-muted" data-testid={testId}>
+      <span className="sr-only">{sentence.slice(0, at)}</span>
+      <b className="block text-6xl font-bold tracking-tight break-words text-fg">{number}</b>
+      {sentence.slice(at + number.length)}
+    </p>
+  );
+}
+
+export function MyCreditsCard({
+  load = defaultLoad,
+  first,
+  onLoaded,
+}: {
+  load?: LoadMyCredits;
+  /** Lo que la pantalla ya leyó, para no pedirlo otra vez. null es que esa lectura falló */
+  first?: MyCredits | null;
+  /** Lo que se leyó después, al reintentar o al pedir más */
+  onLoaded?: (result: MyCredits) => void;
+}) {
+  const [state, setState] = useState<Loaded>(
+    first === undefined ? { status: 'loading' } : stateOf(first),
+  );
+  const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
 
+  const given = first !== undefined && tick === 0;
   useEffect(() => {
+    if (given) return;
     let stopped = false;
     void load(MY_CREDITS_PAGE).then((result) => {
       if (stopped) return;
-      if (result === null) setState({ status: 'failed' });
-      else setState(result.enabled ? { status: 'ready', data: result } : { status: 'hidden' });
+      setState(stateOf(result));
+      if (result) onLoaded?.(result);
     });
     return () => {
       stopped = true;
     };
-  }, [load, tick]);
+  }, [load, tick, given, onLoaded]);
 
   const data = state.status === 'ready' ? state.data : null;
   const more = useCallback(async () => {
@@ -88,46 +131,74 @@ export function MyCreditsCard({ load = defaultLoad }: { load?: LoadMyCredits }) 
       return;
     }
     setState({ status: 'ready', data: result });
-  }, [load, data]);
+    onLoaded?.(result);
+  }, [load, data, onLoaded]);
 
   if (state.status === 'failed') {
     return (
-      <ErrorState
-        title={text.loadFailedTitle}
-        description={text.loadFailedBody}
-        onRetry={() => {
-          setState({ status: 'loading' });
-          setTick((value) => value + 1);
-        }}
-      />
+      <Card>
+        <ErrorState
+          title={text.loadFailedTitle}
+          description={text.loadFailedBody}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setTick((value) => value + 1);
+          }}
+        />
+      </Card>
     );
   }
   if (!data) return null;
   const { rules, nextExpiry } = data;
   return (
-    <Card aria-labelledby="mis-creditos">
-      <CardHeader>
-        <CardTitle as="h2" id="mis-creditos">
+    <Card aria-labelledby="mis-creditos" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <CardTitle as="h2" id="mis-creditos" className="text-xl">
           {text.title}
         </CardTitle>
-        <CardDescription>
-          {text.description(rules.percent, rules.availableAfterDays)}
-        </CardDescription>
-      </CardHeader>
-      <p className="m-0 text-2xl font-bold text-fg" data-testid="credits-available">
-        {text.available(formatCredits(data.availableMxn))}
-      </p>
-      <ul className="mt-1 mb-0 flex list-none flex-col gap-0.5 p-0 text-sm text-fg-muted">
-        {data.pendingMxn > 0 ? <li>{text.pending(formatCredits(data.pendingMxn))}</li> : null}
+        <p className="m-0 text-base text-fg-muted">{text.worth}</p>
+      </div>
+      <div className="grid grid-cols-2 divide-x divide-line [&>*+*]:pl-5">
+        <Figure
+          sentence={text.available(formatCredits(data.availableMxn))}
+          amount={data.availableMxn}
+          testId="credits-available"
+        />
+        <Figure sentence={text.pending(formatCredits(data.pendingMxn))} amount={data.pendingMxn} />
+      </div>
+      <div className="flex flex-col gap-1 text-base leading-relaxed">
         {nextExpiry ? (
-          <li>{text.nextExpiry(formatCredits(nextExpiry.amountMxn), dayOf(nextExpiry.on))}</li>
+          <p className="m-0 font-semibold">
+            {text.nextExpiry(formatCredits(nextExpiry.amountMxn), dayOf(nextExpiry.on))}
+          </p>
         ) : null}
-        <li>{text.rules(rules.maxSharePercent, rules.expiresMonths, rules.withCoupon)}</li>
-      </ul>
-      <h3 className="mt-4 font-semibold">{text.historyTitle}</h3>
+        <p className="m-0 text-fg-muted">
+          {text.rules(rules.maxSharePercent, rules.expiresMonths, rules.withCoupon)}
+        </p>
+      </div>
       {data.rows.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">{text.empty}</p>
+        <p className="m-0 mt-auto text-base text-fg-muted">{text.empty}</p>
       ) : (
+        <Button
+          variant="tint"
+          className="mt-auto w-full"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          <Coins aria-hidden />
+          {text.historyTitle}
+        </Button>
+      )}
+      <SideDrawer
+        open={open}
+        onClose={() => {
+          setOpen(false);
+        }}
+        title={text.historyTitle}
+        icon={Coins}
+        closeLabel={text.historyClose}
+      >
         <ResultTable
           caption={text.historyTitle}
           rows={data.rows}
@@ -163,19 +234,19 @@ export function MyCreditsCard({ load = defaultLoad }: { load?: LoadMyCredits }) 
             },
           ]}
         />
-      )}
-      {data.rows.length < data.total ? (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="secondary" disabled={loadingMore} onClick={() => void more()}>
-            {loadingMore ? text.loadingMore : text.more}
-          </Button>
-          {moreFailed ? (
-            <span role="alert" className="text-sm text-danger">
-              {text.moreFailed}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+        {data.rows.length < data.total ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="secondary" disabled={loadingMore} onClick={() => void more()}>
+              {loadingMore ? text.loadingMore : text.more}
+            </Button>
+            {moreFailed ? (
+              <span role="alert" className="text-sm text-danger">
+                {text.moreFailed}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </SideDrawer>
     </Card>
   );
 }

@@ -336,6 +336,8 @@ describe('Tu instructor en Mis cursos', () => {
     expect(decodeURIComponent(invite.getAttribute('href') ?? '')).toContain(
       'https://studiare.test/grupo/ABCD2345',
     );
+    // En lo angosto el grupo empieza plegado
+    fireEvent.click(screen.getByText(text.mine.group.title));
     expect(screen.getByText(text.mine.group.members(2, 3))).toBeVisible();
     expect(screen.getByText(text.mine.live.pending)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: text.mine.group.leave }));

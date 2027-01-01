@@ -2,6 +2,7 @@
 // Ficha nueva de un curso (la materia completa), con cargadores inyectados y sin red. El carrito es el de este
 // dispositivo, así que cada prueba lo deja vacío
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -10,6 +11,7 @@ import type { AccessEntry, MyAccessResult } from '@/data/catalog/myCourses';
 import type { PublicReviewsResult } from '@/data/catalog/reviews';
 import type { StoreCatalog, StoreLesson } from '@/data/catalog/storeCatalog';
 import { addToCart, CART_MAX_LINES, readCart, resetCartMemory } from '@/data/commerce/cartStore';
+import { longDate } from '@/features/billing/planState';
 import { OPEN_UNIT_STATE } from '@/features/store/paths';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
@@ -105,7 +107,7 @@ const buyCourse = () =>
   screen.getByRole('button', { name: text.units.buyCourseLabel('Biología de prueba') });
 
 describe('Ficha nueva de un curso, cabecera y pestañas', () => {
-  it('muestra Volver a la tienda, el título y la descripción, sin los precios grandes en la cabecera', async () => {
+  it('muestra Volver a la tienda, el título y la descripción, y el precio va en el renglón de compra', async () => {
     open();
     expect(await ready()).toBeVisible();
     expect(screen.getByRole('link', { name: text.backToStore })).toHaveAttribute('href', '/cursos');
@@ -118,14 +120,12 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
     );
   });
 
-  it('en computadora el precio del curso va junto a Agregar curso completo', async () => {
+  it('en computadora hay un solo Agregar curso completo, con su precio en el mismo renglón', async () => {
     stubViewport('wide');
     open();
     await ready();
-    expect(document.querySelector('[data-buy-course]')).toBeNull();
-    expect(buyCourse().parentElement?.querySelector('[data-row-price]')).toHaveTextContent(
-      price(KIT_PRICES.course),
-    );
+    expect(document.querySelectorAll('[data-buy-course]')).toHaveLength(1);
+    expect(buyCourse().closest('[data-buy-course]')).toHaveTextContent(price(KIT_PRICES.course));
     vi.unstubAllGlobals();
   });
 
@@ -150,6 +150,68 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
     expect(screen.getByRole('tabpanel', { name: text.tabs.syllabus })).toBeVisible();
   });
 
+  it('sin venta del curso completo dice que se vende por unidad o por clase, y sin nada a la venta lo dice', async () => {
+    const bio = COURSES.subjects[0];
+    if (!bio) throw new Error('sin curso de prueba');
+    const loose = { subjects: [{ ...bio, offer: null }] };
+    open({ loadCatalog: () => Promise.resolve({ ok: true, catalog: loose }) });
+    await ready();
+    expect(screen.getByText(text.buy.looseTitle)).toBeVisible();
+    cleanup();
+    const none = {
+      subjects: [
+        {
+          ...bio,
+          offer: null,
+          blocks: bio.blocks.map((block) => ({
+            ...block,
+            offer: null,
+            lessons: block.lessons.map((lesson) => ({ ...lesson, offer: null })),
+          })),
+        },
+      ],
+    };
+    open({ loadCatalog: () => Promise.resolve({ ok: true, catalog: none }) });
+    await ready();
+    expect(screen.getByText(contentLaneText.store.notForSale)).toBeVisible();
+    expect(screen.getByText(text.buy.notForSaleBody)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Agregar/ })).toBeNull();
+  });
+
+  it('con el curso ya suyo dice hasta cuándo dura su acceso', async () => {
+    open({ loadAccess: withAccess(grant({})) });
+    await ready();
+    expect(document.querySelector('[data-course-ends]')).toHaveTextContent(
+      contentLaneText.store.ownedUntil(longDate('2027-12-01T00:00:00Z')),
+    );
+  });
+
+  it('en computadora quién da el curso va bajo el carrito, y en su pestaña no se repite', async () => {
+    stubViewport('wide');
+    const loadInstructor = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        instructor: {
+          slug: 'ana-prueba',
+          displayName: 'Ana de Prueba',
+          tagline: '',
+          photoPath: null,
+          photoUrl: null,
+        },
+      }),
+    );
+    open({ instructorEnabled: true, loadInstructor });
+    await ready();
+    await screen.findByText('Ana de Prueba');
+    expect(document.querySelector('[data-instructor-card]')).not.toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
+    await screen.findByText('Ana de Prueba');
+    expect(document.querySelector('[data-instructor-card]')).toBeNull();
+    // La tarjeta y la pestaña salen de la misma lectura
+    expect(loadInstructor).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('con sus banderas trae Instructor y, al final, Reseñas, y la pestaña activa queda en la dirección', async () => {
     const loadInstructor = vi.fn().mockResolvedValue({ ok: true, instructor: null });
     const loadReviews = vi
@@ -165,18 +227,20 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
       '/cursos/biologia-de-prueba?unidad=unidad-b',
     );
     await ready();
+    // En el teléfono no hay tarjeta, así que no se pide nada hasta abrir su pestaña
+    expect(loadInstructor).not.toHaveBeenCalled();
     expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual([
       text.tabs.syllabus,
       t.lanes.instructors.tab.label,
       text.tabs.reviews,
     ]);
-    fireEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
+    await userEvent.click(screen.getByRole('tab', { name: t.lanes.instructors.tab.label }));
     expect(screen.getByTestId('where')).toHaveTextContent(
       '/cursos/biologia-de-prueba?unidad=unidad-b&tab=instructor',
     );
     expect(loadInstructor).toHaveBeenCalledWith(BIO.subject);
     expect(await screen.findByText(t.lanes.instructors.tab.empty)).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: text.tabs.syllabus }));
+    await userEvent.click(screen.getByRole('tab', { name: text.tabs.syllabus }));
     expect(screen.getByTestId('where')).toHaveTextContent(
       '/cursos/biologia-de-prueba?unidad=unidad-b',
     );
@@ -195,7 +259,7 @@ describe('Ficha nueva de un curso, cabecera y pestañas', () => {
     ]);
     open({ alumniEnabled: true, loadAlumni });
     await ready();
-    fireEvent.click(screen.getByRole('tab', { name: text.tabs.reviews }));
+    await userEvent.click(screen.getByRole('tab', { name: text.tabs.reviews }));
     expect(await screen.findByText('Ana de prueba')).toBeVisible();
     expect(loadAlumni).toHaveBeenCalledWith(BIO.subject);
   });
@@ -226,14 +290,32 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(document.querySelector('[data-course-facts]')).toBeVisible();
     // Cada unidad dice cuánto suman sus clases. La que no tiene clases no dice nada
     expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
-      `La célula · ${minutes(2400)}`,
-      `El núcleo · ${minutes(600)}`,
+      `La célula ${courseCatalogLaneText.card.lessons(4)}, ${minutes(2400)}`,
+      `El núcleo ${courseCatalogLaneText.card.lessons(1)}, ${minutes(600)}`,
       'El tejido',
     ]);
     for (const name of UNITS) {
       expect(unitToggle(name)).toHaveAttribute('aria-expanded', 'false');
       expect(panelOf(name)).not.toBeVisible();
     }
+  });
+
+  it('al entrar todo está cerrado, y al abrir una unidad cada clase que se vende trae su precio y Agregar clase', async () => {
+    open();
+    await ready();
+    expect(document.querySelectorAll('[data-unit] button[aria-expanded="true"]')).toHaveLength(0);
+    expect(
+      screen.queryByRole('button', { name: text.units.addLessonLabel('Clase dos') }),
+    ).toBeNull();
+    openUnits('La célula');
+    const button = addLesson('Clase dos');
+    expect(button).toBeVisible();
+    expect(button).toHaveTextContent(text.units.addLesson);
+    expect(lessonRow(BIO.lesson2)).toHaveTextContent(price(KIT_PRICES.lesson));
+    // La que no tiene precio propio no ofrece agregarla
+    expect(
+      screen.queryByRole('button', { name: text.units.addLessonLabel('Clase cuatro') }),
+    ).toBeNull();
   });
 
   it.each([
@@ -760,7 +842,7 @@ describe('Ficha nueva de un curso, duración y ahorro', () => {
         courseCatalogLaneText.card.units(3),
         courseCatalogLaneText.card.lessons(5),
         text.facts.video(minutes(3000)),
-      ].join(' · '),
+      ].join(''),
     );
   });
 
@@ -804,7 +886,7 @@ describe('Ficha nueva de un curso, duración y ahorro', () => {
     expect(document.querySelector('[data-lesson-duration]')).toBeNull();
     expect(document.querySelector('[data-unit-duration]')).toBeNull();
     expect(facts()).toHaveTextContent(
-      [courseCatalogLaneText.card.units(3), courseCatalogLaneText.card.lessons(5)].join(' · '),
+      [courseCatalogLaneText.card.units(3), courseCatalogLaneText.card.lessons(5)].join(''),
     );
     expect(facts()?.textContent).not.toMatch(/video/);
   });

@@ -146,15 +146,22 @@ describe('durante la sesión y al terminar', () => {
     // Falla la primera, que vuelve al final, y recuerda las otras dos veces
     for (const key of ['1', '3', '2']) {
       await typing.keyboard(' ');
-      await screen.findByText(t.review.answer);
+      await screen.findByRole('group', { name: t.review.answer });
       await typing.keyboard(key);
       await waitFor(() => {
-        expect(screen.queryByText(t.review.answer)).toBeNull();
+        expect(screen.queryByRole('group', { name: t.review.answer })).toBeNull();
       });
     }
-    const summary = await screen.findByRole('region', { name: t.review.doneTitle });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t.review.doneTitle }),
+    ).toBeVisible();
+    const summary = screen.getByRole('main');
+    // El foco pasa al resultado, porque el botón que terminó la sesión ya no está
+    expect(
+      within(summary).getByRole('heading', { level: 2, name: t.b7.focusMode.reviewDone(3) }),
+    ).toHaveFocus();
     expect(within(summary).getByText(reviewStudyText.summary.recalled(2, 3))).toBeVisible();
-    const chart = within(summary).getByRole('list', { name: reviewStudyText.summary.chart });
+    const chart = within(summary).getByRole('region', { name: reviewStudyText.summary.chart });
     expect(
       within(chart)
         .getAllByRole('listitem')
@@ -162,31 +169,31 @@ describe('durante la sesión y al terminar', () => {
     ).toEqual(['1', '1', '1', '0']);
     expect(within(summary).getByText(reviewStudyText.summary.timeValue(0))).toBeVisible();
     expect(
-      await within(summary).findByText(
-        t.states.calibrating.progress(2, 10, reviewStudyText.summary.calibratingUnit),
-        { exact: false },
-      ),
+      await within(summary).findByText(reviewStudyText.summary.tomorrowPending(10, 2)),
     ).toBeVisible();
-    // Ya no queda nada, así que el siguiente paso es el inicio
-    expect(within(summary).getByText(reviewStudyText.summary.allDone)).toBeVisible();
+    // Ya no queda nada, así que el siguiente paso es volver a Estudio o ir al inicio
+    expect(
+      within(summary).getByRole('link', { name: reviewStudyText.summary.backToStudy }),
+    ).toHaveAttribute('href', SCREENS.review.path);
     expect(
       within(summary).queryByRole('button', { name: reviewStudyText.summary.keepGoing }),
     ).toBeNull();
     expect(within(summary).getByRole('link', { name: t.onboarding.goHome })).toBeVisible();
   });
 
-  it('si terminas antes, dice cuántas quedaron y te regresa a seguir', async () => {
+  it('si terminas antes, dice cuántas quedaron y sigue con ellas sin volver a elegir', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, withCards(3));
     await start(typing, 3);
     await typing.keyboard(' ');
-    await screen.findByText(t.review.answer);
+    await screen.findByRole('group', { name: t.review.answer });
     await typing.keyboard('4');
     await screen.findByText(t.review.progress(2, 3));
     await typing.click(screen.getByRole('button', { name: t.review.finish }));
     expect(await screen.findByText(reviewStudyText.summary.left(2))).toBeVisible();
     await typing.click(screen.getByRole('button', { name: reviewStudyText.summary.keepGoing }));
-    expect(await screen.findByRole('button', { name: t.reviewSetup.start(2) }, WAIT)).toBeVisible();
+    expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
+    expect(screen.getByRole('button', { name: t.review.show })).toBeVisible();
   });
 
   it('si no se pudo guardar la calificación lo avisa y la tarjeta sigue ahí', async () => {
@@ -194,11 +201,11 @@ describe('durante la sesión y al terminar', () => {
     app = await renderApp(SCREENS.review.path, withCards(1));
     await start(typing, 1);
     await typing.keyboard(' ');
-    await screen.findByText(t.review.answer);
+    await screen.findByRole('group', { name: t.review.answer });
     failure.next = true;
     await typing.keyboard('3');
     expect(await screen.findByRole('alert')).toHaveTextContent(reviewStudyText.session.saveFailed);
-    expect(screen.getByText(t.review.answer)).toBeVisible();
+    expect(screen.getByRole('group', { name: t.review.answer })).toBeVisible();
     // El segundo intento sí se guarda
     await typing.keyboard('3');
     expect(await screen.findByText(t.review.doneTitle)).toBeVisible();

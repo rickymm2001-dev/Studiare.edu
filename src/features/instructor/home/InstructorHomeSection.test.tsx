@@ -211,7 +211,7 @@ describe('InstructorHomeSection', () => {
     writeStoredFlags({ instructorProfiles: true });
     show();
     expect(await screen.findByRole('heading', { name: PROFILE.displayName })).toBeVisible();
-    expect(screen.getByRole('img', { name: text.header.verified })).toBeVisible();
+    expect(screen.getByRole('img', { name: instructorsLaneText.verified })).toBeVisible();
     expect(screen.getByRole('link', { name: text.header.page })).toHaveAttribute(
       'href',
       instructorPath(PROFILE.slug),
@@ -224,7 +224,7 @@ describe('InstructorHomeSection', () => {
     expect(
       await card(text.attend.title).findByText(instructorsLaneText.board.requestedPhoto),
     ).toBeVisible();
-    expect(screen.queryByRole('img', { name: text.header.verified })).toBeNull();
+    expect(screen.queryByRole('img', { name: instructorsLaneText.verified })).toBeNull();
     expect(screen.queryByRole('link', { name: text.header.page })).toBeNull();
   });
 

@@ -375,7 +375,8 @@ function handlersFor(state: MoneyState): Record<string, Handler> {
   // Del que vale más tarde al primero, como la base. Cada venta usa la tasa del mes en que se cobró
   let taxHistory: FakeTaxes[] = [
     {
-      ivaPct: 0,
+      // Dato de ejemplo, el que ya se usa de verdad. Las retenciones nacen en 0 como en la base
+      ivaPct: 16,
       isrWithholdingPct: 0,
       ivaWithholdingPct: 0,
       since: null,

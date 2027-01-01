@@ -24,6 +24,7 @@ export function DeckStatsPanel({
   timeZone,
   leechLapses = DEFAULT_THRESHOLDS.fsrs.leechLapses,
   leechHref,
+  bare = false,
 }: {
   /** El estado FSRS de cada tarjeta del mazo que Repasar ofrece. null si nunca se ha visto */
   states: readonly (FsrsCardState | null)[];
@@ -37,6 +38,8 @@ export function DeckStatsPanel({
   leechLapses?: number;
   /** A dónde lleva ver las sanguijuelas del mazo, que es Buscar tarjetas con el filtro puesto */
   leechHref?: string;
+  /** Sin su pliegue, para donde ya se abrió desde un menú */
+  bare?: boolean;
 }) {
   const stats = useMemo(
     () => deckStats({ states, suspendedStates, now: new Date(), timeZone, leechLapses }),
@@ -53,8 +56,8 @@ export function DeckStatsPanel({
     { label: text.dueToday, value: stats.dueToday },
     { label: text.overdue, value: stats.overdue },
   ];
-  return (
-    <Disclosure title={text.title} summary={text.summary(stats.dueToday, stats.total)}>
+  const body = (
+    <>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         {figures.map((figure) => (
           <div key={figure.label} className="flex flex-col">
@@ -155,6 +158,12 @@ export function DeckStatsPanel({
           })}
         </ul>
       </div>
+    </>
+  );
+  if (bare) return <div className="flex flex-col gap-3">{body}</div>;
+  return (
+    <Disclosure title={text.title} summary={text.summary(stats.dueToday, stats.total)}>
+      {body}
     </Disclosure>
   );
 }

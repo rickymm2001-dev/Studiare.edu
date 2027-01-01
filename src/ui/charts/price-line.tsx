@@ -199,34 +199,38 @@ export function PriceLine({
         )}
       </div>
 
-      {/* En el teléfono los ocho no caben a 44 px, así que la fila se recorre de lado */}
-      <fieldset className="m-0 flex min-w-0 gap-0.5 overflow-x-auto rounded-full border-0 bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <legend className="sr-only">{uiText.chart.ranges}</legend>
-        {ranges.map((item) => (
-          <label
-            key={item}
-            className={cn(
-              'press relative grid min-h-touch min-w-touch flex-1 cursor-pointer place-items-center rounded-full border border-transparent text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus sm:min-h-10 sm:min-w-0',
-              item === range
-                ? 'border-line-strong bg-surface text-heading'
-                : 'text-fg-muted hover:text-fg',
-            )}
-          >
-            <input
-              type="radio"
-              name={`${id}-periodo`}
-              value={item}
-              checked={item === range}
-              onChange={() => {
-                onRange(item);
-              }}
-              aria-label={`${item}, ${uiText.chart.rangeNames[item]}`}
-              className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-            />
-            <span aria-hidden>{item}</span>
-          </label>
-        ))}
-      </fieldset>
+      {/* Los ocho siempre a la vista. En una fila piden 374 px, así que por debajo de 384 van en dos renglones de cuatro.
+          Manda el ancho de la gráfica y no el de la ventana, porque también vive en media pantalla. Al ser contenedor, su
+          contenido no ensancha la página */}
+      <div className="@container">
+        <fieldset className="m-0 grid min-w-0 grid-cols-4 gap-0.5 rounded-[1.625rem] border-0 bg-muted p-1 @sm:flex">
+          <legend className="sr-only">{uiText.chart.ranges}</legend>
+          {ranges.map((item) => (
+            <label
+              key={item}
+              className={cn(
+                'press relative grid min-h-touch min-w-0 flex-1 cursor-pointer place-items-center rounded-full border border-transparent text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus',
+                item === range
+                  ? 'border-line-strong bg-surface text-heading'
+                  : 'text-fg-muted hover:text-fg',
+              )}
+            >
+              <input
+                type="radio"
+                name={`${id}-periodo`}
+                value={item}
+                checked={item === range}
+                onChange={() => {
+                  onRange(item);
+                }}
+                aria-label={`${item}, ${uiText.chart.rangeNames[item]}`}
+                className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+              />
+              <span aria-hidden>{item}</span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
 
       <p id={`${id}-ayuda`} className="sr-only">
         {uiText.chart.hint}
@@ -235,17 +239,19 @@ export function PriceLine({
         {detail ? `${detail.fullLabel}. ${value(detail.value)}` : ''}
       </p>
       {points.length > 0 ? (
-        <table className="sr-only">
-          <caption>{caption}</caption>
-          <tbody>
-            {points.map((point, index) => (
-              <tr key={index}>
-                <th scope="row">{point.fullLabel}</th>
-                <td>{value(point.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="sr-only">
+          <table>
+            <caption>{caption}</caption>
+            <tbody>
+              {points.map((point, index) => (
+                <tr key={index}>
+                  <th scope="row">{point.fullLabel}</th>
+                  <td>{value(point.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </section>
   );

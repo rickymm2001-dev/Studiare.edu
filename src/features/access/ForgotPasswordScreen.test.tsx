@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Olvidé mi contraseña (A1). El enlace del correo lleva a elegir la contraseña nueva solo si la sesión nació de una
 // recuperación reciente, un código que ya no sirve se dice claro y ofrece pedir otro, y guardar regresa al inicio.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -16,6 +16,7 @@ import {
   noteRecoveryLinkInUrl,
 } from '@/data/cloud/recovery';
 import { accessLaneText } from '@/i18n/lanes/access';
+import { accessStepsText } from '@/i18n/lanes/accessSteps';
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { ForgotPasswordScreen } from './ForgotPasswordScreen';
 
@@ -130,6 +131,8 @@ describe('enlace de recuperación del correo', () => {
     arriveByLink();
     render(<App start={text.paths.forgot} />);
     expect(await screen.findByText(text.forgot.fromLink)).toBeVisible();
+    // Entró por el enlace del correo, así que no se le cuentan los pasos del código
+    expect(screen.queryByRole('list', { name: accessStepsText.label })).toBeNull();
     expect(screen.queryByLabelText(text.email.label, { selector: 'input' })).toBeNull();
     const user = userEvent.setup();
     await user.type(passwordField(), 'clave-nueva-larga-1');
@@ -309,6 +312,26 @@ describe('código de recuperación', () => {
     await user.click(resend);
     expect(await screen.findByText(text.code.errors.rate_limited)).toBeVisible();
     expect(screen.queryByText(text.code.errors.failed)).toBeNull();
+  });
+
+  it('dice en cuál de los tres pasos vas y cuáles ya pasaste', async () => {
+    const cloud = stubCloud(null);
+    cloud.auth.verifyOtp.mockResolvedValue({ data: { session: {} }, error: null });
+    const names = accessStepsText.names;
+    const steps = () =>
+      within(screen.getByRole('list', { name: accessStepsText.label })).getAllByRole('listitem');
+    const current = () => steps().find((step) => step.getAttribute('aria-current') === 'step');
+    render(<App start={text.paths.forgot} />);
+    expect(steps()).toHaveLength(3);
+    expect(current()).toHaveTextContent(names.email);
+    const user = await askForCode();
+    const code = await screen.findByLabelText(text.code.label, { selector: 'input' });
+    expect(current()).toHaveTextContent(names.code);
+    expect(steps()[0]).toHaveTextContent(`${names.email} (${accessStepsText.done})`);
+    await user.type(code, '12345678');
+    await user.click(screen.getByRole('button', { name: text.code.submit }));
+    await screen.findByLabelText(text.forgot.newPassword, { selector: 'input' });
+    expect(current()).toHaveTextContent(names.password);
   });
 
   it('si la contraseña repetida no coincide, no guarda y lo dice', async () => {

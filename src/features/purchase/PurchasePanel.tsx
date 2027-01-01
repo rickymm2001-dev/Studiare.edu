@@ -299,7 +299,7 @@ export function PurchasePanel({
           type="button"
           variant="secondary"
           size="sm"
-          className="self-start"
+          className="self-start max-lg:min-h-touch"
           onClick={() => {
             setViaWallet(true);
           }}

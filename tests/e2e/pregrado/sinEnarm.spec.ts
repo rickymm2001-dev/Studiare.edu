@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { t } from '@/i18n/es-MX';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
@@ -129,18 +130,23 @@ function expectClean(found: Iterable<string>, where: string): void {
   ).toEqual([]);
 }
 
-/** Un mazo propio con una tarjeta, escrito como lo hace la alumna. El texto es inventado */
+/**
+ * Un mazo propio con una tarjeta, escrito como lo hace la alumna. Crear el mazo abre el editor de tarjeta en su propia
+ * pantalla, que también se revisa. El texto es inventado
+ */
 async function writeCard(page: Page): Promise<void> {
-  const text = t.decks.editor;
+  const text = reviewStudyText.editor;
   await page.goto('/mazos');
   await page.getByLabel(t.decks.nameLabel).fill('Mazo de prueba');
   await page.getByRole('button', { name: t.decks.createButton }).click();
-  const editor = page.getByRole('dialog', { name: text.title('Mazo de prueba') });
-  await editor.getByLabel(text.front, { exact: true }).fill('Pregunta de prueba');
-  await editor.getByLabel(text.back, { exact: true }).fill('Respuesta de prueba');
-  await editor.getByRole('button', { name: text.save, exact: true }).click();
-  await expect(editor.getByText(text.saved)).toBeVisible();
-  await editor.getByRole('button', { name: text.close, exact: true }).click();
+  await expect(page).toHaveURL(/\/repasar\/tarjeta\?mazo=/);
+  await expect(page.getByRole('heading', { level: 1, name: text.newTitle })).toBeVisible();
+  await page.getByLabel(text.question, { exact: true }).fill('Pregunta de prueba');
+  await page.getByLabel(text.answer, { exact: true }).fill('Respuesta de prueba');
+  expectClean(await wordsOf(page), 'el editor de tarjeta');
+  // Guarda y sale a Repasar
+  await page.getByRole('button', { name: text.save, exact: true }).click();
+  await expect(page).toHaveURL(/\/repasar$/);
 }
 
 test.describe('nada de la página habla del ENARM', () => {

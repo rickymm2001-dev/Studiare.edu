@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { useSession } from '@/app/session';
 import { DataContext } from '@/data/context';
 import { instructorPath } from '@/features/instructors/paths';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { Avatar } from '@/ui/components/avatar';
@@ -106,7 +107,7 @@ function Identity({
           <h2 className="m-0 min-w-0 text-2xl font-extrabold tracking-tight break-words text-heading">
             {name}
           </h2>
-          {verified ? <VerifiedBadge label={text.verified} /> : null}
+          {verified ? <VerifiedBadge label={instructorsLaneText.verified} /> : null}
         </div>
         {tagline === '' ? null : <p className="m-0 text-base text-fg-muted">{tagline}</p>}
       </div>

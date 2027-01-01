@@ -194,7 +194,8 @@ export function ReviewSetup({
           </div>
           <fieldset className="min-w-0">
             <legend className="sr-only">{text.mode}</legend>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+            {/* Renglones con líneas finas y no cuatro cajas. El elegido va en pastel */}
+            <div className="flex flex-col divide-y divide-line">
               {MODES.map((mode) => {
                 const active = selection.mode === mode;
                 return (
@@ -208,14 +209,12 @@ export function ReviewSetup({
                       setSelection({ ...selection, mode });
                     }}
                     className={cn(
-                      'flex min-h-14 items-center gap-3 rounded-md border px-3.5 py-2 text-left transition-colors',
-                      active
-                        ? 'border-indicator bg-primary-soft'
-                        : 'border-line bg-surface hover:border-line-strong hover:bg-muted',
+                      'flex min-h-14 items-center gap-3 px-3 py-2 text-left transition-colors',
+                      active ? 'bg-primary-soft' : 'hover:bg-muted',
                     )}
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span id={`modo-${mode}`} className="font-semibold">
+                      <span id={`modo-${mode}`} className="text-base font-semibold">
                         {text.modes[mode]}
                       </span>
                       <span id={`modo-${mode}-que`} className="text-sm text-fg-muted">
@@ -237,14 +236,14 @@ export function ReviewSetup({
           {desktop ? (
             <section aria-labelledby="mazos-y-temas" className="border-t border-line pt-4">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-semibold">{decksTitle}</h3>
+                <h3 className="text-base font-semibold">{decksTitle}</h3>
                 <span className="text-sm text-fg-muted">{filtersSummary}</span>
               </div>
               {/* La lista de temas puede ser larga. Se desplaza dentro para no estirar la pantalla. Lleva foco para
                   poder moverla con el teclado */}
               <div
                 tabIndex={0}
-                className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-sm pr-2"
+                className="flex max-h-80 flex-col gap-3 overflow-y-auto text-base rounded-sm pr-2"
               >
                 {filtersBody}
               </div>
@@ -253,18 +252,25 @@ export function ReviewSetup({
           <p className="border-t border-line pt-3 text-sm text-fg-muted">
             {limits.unlimitedNewCards
               ? panelText.limitsUnlimited(limits.reviewsPerDay)
-              : panelText.limits(limits.newCardsPerDay, limits.reviewsPerDay)}{' '}
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="font-semibold text-primary-ink underline underline-offset-2"
-            >
-              {panelText.change}
-            </button>
+              : panelText.limits(limits.newCardsPerDay, limits.reviewsPerDay)}
+            {/* En pregrado Ajustes del repaso ya está arriba, junto al título */}
+            {pregrado ? null : (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="font-semibold text-primary-ink underline underline-offset-2"
+                >
+                  {panelText.change}
+                </button>
+              </>
+            )}
           </p>
         </Card>
         {desktop ? null : (
           <Disclosure
+            className="text-base"
             title={text.filters}
             summary={filtersSummary}
             defaultOpen={selection.decks.size === 0}

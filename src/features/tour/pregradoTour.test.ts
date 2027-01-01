@@ -5,7 +5,13 @@ import { navForRole, phoneBarItems, topBarItems } from '@/app/navigation';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import { stepTextOf, tourTexts } from '@/i18n/tour';
-import { NAV_MORE_ANCHOR, NAV_TOP_MORE_ANCHOR, navAnchorOfPath, tourScreenOfPath } from './anchors';
+import {
+  NAV_MENU_ANCHOR,
+  NAV_MORE_ANCHOR,
+  NAV_TOP_MORE_ANCHOR,
+  navAnchorOfPath,
+  tourScreenOfPath,
+} from './anchors';
 import { PREGRADO_TOUR_STEPS, TOUR_STEPS, tourStepsFor } from './steps';
 import {
   anchorOf,
@@ -60,11 +66,15 @@ describe('recorrido de pregrado', () => {
     }
   });
 
-  it('el último paso señala el menú de cuenta y el resto al centro es solo la bienvenida', () => {
+  it('el último paso señala el menú de cuenta y la bienvenida, el menú entero', () => {
     expect(anchorOf('account', 'rail')).toBe(NAV_TOP_MORE_ANCHOR);
     expect(anchorOf('account', 'bar')).toBe(NAV_MORE_ANCHOR);
-    const centered = steps.filter((step) => anchorOf(step, 'rail') === null);
-    expect(centered).toEqual(['welcome']);
+    expect(anchorOf('welcome', 'rail', 'student', 'pregrado')).toBe(NAV_MENU_ANCHOR);
+    expect(anchorOf('welcome', 'bar', 'student', 'pregrado')).toBe(NAV_MENU_ANCHOR);
+    // En el ENARM la bienvenida sigue al centro
+    expect(anchorOf('welcome', 'rail')).toBeNull();
+    const centered = steps.filter((step) => anchorOf(step, 'rail', 'student', 'pregrado') === null);
+    expect(centered).toEqual([]);
   });
 
   it('cada paso navega a una pantalla cuyo encabezado lleva su misma clave', () => {

@@ -34,9 +34,7 @@ describe('courseMetaDescription', () => {
     );
     expect(
       courseMetaDescription({ title: 'Histología', description: '', units: 1, lessons: 1 }),
-    ).toBe(
-      'Histología en Studiare. 1 unidad y 1 clase en video, con apuntes y repaso espaciado.',
-    );
+    ).toBe('Histología en Studiare. 1 unidad y 1 clase en video, con apuntes y repaso espaciado.');
   });
 
   it('nunca pasa del tope de un buscador', () => {

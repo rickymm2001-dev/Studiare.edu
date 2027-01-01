@@ -12,15 +12,26 @@ const shorten = (text: string) => (text.length <= SHORT ? text : `${text.slice(0
 export function OutlineStructure({
   nodes,
   onJump,
+  defaultOpen = false,
+  compact = false,
 }: {
   nodes: readonly OutlineNode[];
   onJump: (nodeId: string) => void;
+  defaultOpen?: boolean;
+  /** En la columna de pregrado. Sin secciones no se pinta, y su título mide lo que los demás de la columna */
+  compact?: boolean;
 }) {
   const text = t.outlines.structure;
   const entries = useMemo(() => outlineStructure(nodes), [nodes]);
   const total = countSections(entries);
+  if (compact && total === 0) return null;
   return (
-    <Disclosure title={text.title} summary={text.summary(total)}>
+    <Disclosure
+      title={compact ? <span className="text-base">{text.title}</span> : text.title}
+      summary={text.summary(total)}
+      defaultOpen={defaultOpen}
+      {...(compact ? { className: '[&>summary]:px-4', bodyClassName: 'px-4' } : {})}
+    >
       {total === 0 ? (
         <p className="text-sm text-fg-muted">{text.empty}</p>
       ) : (

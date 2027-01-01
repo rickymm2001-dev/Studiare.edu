@@ -14,7 +14,25 @@ const prose = [
   ...Object.values(tourTexts.settings),
 ];
 
+/** Cada texto de una rama de tourTexts. Los que llevan cifras o nombres se llaman con un ejemplo */
+const allStrings = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (typeof value === 'function') return [(value as (...args: unknown[]) => string)(2, 3, 4)];
+  return Object.values(value as object).flatMap(allStrings);
+};
+
+const chapterProse = [...allStrings(tourTexts.chapters), ...allStrings(tourTexts.pregradoSteps)];
+
 describe('textos del recorrido', () => {
+  it('la lista, los pasos y las prácticas de los capítulos siguen las mismas reglas', () => {
+    expect(chapterProse.length).toBeGreaterThan(60);
+    for (const line of chapterProse) {
+      expect(line).not.toMatch(/[:!¡]/);
+      expect(line).not.toMatch(/\b(usted|ustedes|vosotros|vuestro)\b|Ctrl/i);
+      expect(line).not.toMatch(/garanti|asegur|aprob|puntaje|mejor[ae]rás|compra|suscrib|precio/i);
+    }
+  });
+
   it('hay un título y un texto para cada uno de los ocho pasos, y no sobra ninguno', () => {
     expect(Object.keys(tourTexts.steps)).toEqual([...TOUR_STEPS]);
     for (const step of TOUR_STEPS) {

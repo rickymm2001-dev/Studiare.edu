@@ -7,7 +7,7 @@ export const courseDetailLaneText = {
   /** El enlace de arriba de la ficha, en lugar de las migas */
   backToStore: 'Volver a la tienda',
   loading: 'Cargando el curso',
-  /** El renglón bajo Unidades y clases. Cuántas unidades y clases trae el curso y cuánto video suman */
+  /** Los datos de la cabecera. Cuántas unidades y clases trae el curso y cuánto video suman */
   facts: {
     video: (duration: string) => `${duration} de video`,
     /** Cuando a alguna clase le falta su duración, el total solo suma las demás y lo dice */
@@ -29,6 +29,19 @@ export const courseDetailLaneText = {
     description: (course: string, units: string, lessons: string) =>
       `${course} en Studiare. ${units} y ${lessons} en video, con apuntes y repaso espaciado.`,
   },
+  /** El renglón de compra, bajo la cabecera de la ficha */
+  buy: {
+    once: 'Curso completo, pago único',
+    looseTitle: 'Se vende por unidad o por clase',
+    looseBody: 'Ábrelas en el temario y agrega las que necesitas.',
+    notForSaleBody: 'Mientras tanto puedes revisar el temario.',
+  },
+  /** El cajón para dejar la reseña de un curso que ya tienes */
+  reviewDrawer: {
+    open: 'Escribir mi reseña',
+    openEdit: 'Editar mi reseña',
+    close: 'Cerrar la reseña',
+  },
   tabsLabel: 'Secciones del curso',
   tabs: {
     syllabus: 'Temario',
@@ -47,7 +60,7 @@ export const courseDetailLaneText = {
     inCart: 'En tu carrito',
     /** Quitar va junto al aviso, para no tener que ir al carrito. El nombre accesible sale de cart.removeLabel */
     remove: 'Quitar',
-    /** En el teléfono Agregar curso completo va también bajo la descripción. Esto dice cuando ya está en el carrito */
+    /** En el renglón de compra, cuando ya está en el carrito */
     courseInCart: 'El curso completo ya está en tu carrito',
     openLesson: 'Abrir clase',
     openLessonLabel: (lesson: string) => `Abrir clase ${lesson}`,

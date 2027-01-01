@@ -162,7 +162,6 @@ export const contentLaneText = {
   },
   myCourses: {
     title: 'Mis cursos',
-    description: 'Tus clases, lo que llevas visto y hasta cuándo las tienes.',
     loading: 'Cargando tus cursos',
     errorTitle: 'No pudimos cargar tus cursos',
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
@@ -207,8 +206,7 @@ export const contentLaneText = {
     // No se ofrece renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
     buyAgainWhenExpired: 'Cuando venza puedes comprarlo otra vez.',
     // Lámina 10 del PPT de vistas editado el 16 de diciembre de 2026
-    continueWhereYouLeft: 'Continúa donde te quedaste',
-    continueFor: (course: string) => `Continúa donde te quedaste en ${course}`,
+    continueFor: (course: string) => `Continuar en ${course}`,
     moreCourses: 'Ver más cursos',
     accessOf: (mine: number, total: number, date: string) =>
       `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Vence el ${date}.`,
@@ -219,23 +217,19 @@ export const contentLaneText = {
       `Tienes acceso a ${mine} de ${total} ${total === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
     accessCountFirst: (mine: number, date: string) =>
       `Tienes acceso a ${mine} ${mine === 1 ? 'clase' : 'clases'}. Tu primer acceso vence el ${date}.`,
-    ringTop: 'Completaste el',
     ringBottom: 'Del curso',
-    ringPercent: (percent: number) => `${percent}%`,
     ringLabel: (course: string, percent: number) => `Completaste el ${percent} % de ${course}`,
     // Con solo una parte del curso, o sin saber cuántas clases tiene, el anillo cuenta lo que compró y no el curso
     // entero. Así quien compra una unidad también llega al 100 %
     ringBottomOwned: 'De lo comprado',
     ringLabelOwned: (course: string, percent: number) =>
       `Completaste el ${percent} % de lo que compraste de ${course}`,
-    lessonsLabel: (course: string) => `Clases de ${course}`,
     lessonDone: 'Vista',
     // El enlace a Mis calificaciones en la tarjeta del curso. Las calificaciones se guardan por unidad
     grades: 'Mis calificaciones',
     gradesOfUnit: (unit: string) => `Calificaciones de ${unit}`,
-    gradesFor: (title: string) => `Mis calificaciones de ${title}`,
-    refundsNote: '¿Necesitas una devolución? Pídela en',
-    refundsLink: 'Mis compras',
+    // Lleva a Mis compras, que es donde se pide
+    refundsLink: 'Pedir una devolución',
     soonBadge: 'Por vencer',
     watched: (percent: number) => `Visto ${percent} %`,
     watchedLabel: (title: string, percent: number) => `${title}, visto ${percent} %`,
@@ -525,14 +519,6 @@ export const contentLaneText = {
     kindFill: 'Escribe la respuesta',
     fillLabel: 'Tu respuesta',
     openNotice: 'Esta pregunta no cuenta para tu calificación.',
-    answered: (done: number, total: number) => `Contestaste ${done} de ${total}`,
-    unansweredNote: (count: number) =>
-      count === 1
-        ? 'Te falta 1 pregunta por contestar.'
-        : `Te faltan ${count} preguntas por contestar.`,
-    submit: 'Enviar respuestas',
-    submitting: 'Enviando',
-    timeLeft: 'Tiempo restante',
     /** Solo mientras el envío automático falla por la conexión. Al llegar, la pantalla cambia al resultado */
     timeUpRetrying:
       'Se acabó el tiempo y no pudimos enviar tus respuestas. Siguen aquí y lo volvemos a intentar solos. Revisa tu conexión.',
@@ -564,7 +550,6 @@ export const contentLaneText = {
     reviewTitle: 'Revisa tus respuestas',
     statusCorrect: 'Correcta',
     statusIncorrect: 'Incorrecta',
-    statusUnanswered: 'Sin contestar',
     statusOpen: 'Abierta',
     yourAnswer: 'Tu respuesta',
     noAnswer: 'Sin respuesta',
@@ -579,9 +564,9 @@ export const contentLaneText = {
       kicker: 'Cuestionario',
       noTimeLimit: 'Sin límite de tiempo',
       timedRule:
-        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Si se acaba con el cuestionario abierto, se envía lo que lleves contestado. Si lo cierras, el tiempo sigue corriendo y lo que no enviaste no cuenta.',
+        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Si se acaba con el cuestionario abierto, se envía lo que lleves respondido. Si lo cierras, el tiempo sigue corriendo y lo que no enviaste no cuenta.',
       untimedRule:
-        'Tus respuestas se guardan en este dispositivo mientras contestas. Puedes salir y continuar después.',
+        'Tus respuestas se guardan en este dispositivo mientras respondes. Puedes salir y continuar después.',
       start: 'Empezar',
       starting: 'Abriendo',
       resume: 'Continuar',
@@ -607,7 +592,7 @@ export const contentLaneText = {
       lastLabel: 'Tu último resultado',
       attemptsLabel: 'Intentos enviados',
       noScoreValue: 'Sin calificación',
-      neverTaken: 'Todavía no contestas este cuestionario.',
+      neverTaken: 'Todavía no respondes este cuestionario.',
       localLastLabel: 'Tu último resultado en este dispositivo',
       localLastNote:
         'No pudimos leer tu historial del servidor. Este dato está guardado solo en este dispositivo.',
@@ -619,7 +604,6 @@ export const contentLaneText = {
     // Historial de intentos, leído del servidor. Solo fecha y calificación, nunca las respuestas
     history: {
       title: 'Tus intentos',
-      empty: 'Aquí verás cada intento que envíes, con su fecha y su calificación.',
       unavailable: 'No pudimos leer tus intentos. Vuelve a cargar más tarde.',
       row: (correct: number, graded: number) =>
         graded === 1 ? `${correct} de 1 correcta` : `${correct} de ${graded} correctas`,
@@ -634,7 +618,6 @@ export const contentLaneText = {
     // Mis calificaciones de una unidad
     grades: {
       title: 'Mis calificaciones',
-      lead: (course: string) => `Tus cuestionarios de ${course}, con cada intento que has enviado.`,
       loading: 'Cargando tus calificaciones',
       summary: (done: number, total: number) =>
         total === 1
@@ -646,9 +629,6 @@ export const contentLaneText = {
       notTaken: 'Sin contestar',
       bestLabel: 'Mejor',
       lastLabel: 'Último',
-      attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
-      lastDate: (date: string) => `Último intento el ${date}`,
-      seeAttempts: 'Ver intentos',
       noLongerOpen: 'Ya no puedes abrir este cuestionario. Tus calificaciones se conservan.',
       unavailableTitle: 'Tus calificaciones por unidad todavía no están disponibles',
       unavailableBody: 'Mientras tanto, cada cuestionario te muestra tus intentos al abrirlo.',

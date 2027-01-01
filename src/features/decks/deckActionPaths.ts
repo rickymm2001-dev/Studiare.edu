@@ -3,6 +3,11 @@
 // ../review/reviewPreset.ts), sin tocar la selección que Repasar recuerda. Buscar tarjetas recibe el
 // mazo por la dirección, con ?mazo=.
 import { screenPath } from '@/app/screens';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+
+/** En pregrado las tarjetas se escriben en su propia pantalla. El ENARM conserva su ventana */
+export const cardEditorPath = (deckId: string) =>
+  `${shellNavText.paths.cardEditor}?mazo=${encodeURIComponent(deckId)}`;
 
 /** La dirección de Buscar tarjetas con el mazo puesto, y si se pide con solo las sanguijuelas */
 export function searchPathOfDeck(unitId: string, options: { leechesOnly?: boolean } = {}): string {

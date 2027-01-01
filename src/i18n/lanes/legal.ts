@@ -11,6 +11,13 @@ export const legalLaneText = {
   links: {
     refunds: 'Política de devoluciones',
   },
+  /** Las pestañas de los tres textos. En el teléfono solo cabe la palabra corta y el nombre completo lo lee el lector */
+  tabs: {
+    privacy: 'Privacidad',
+    terms: 'Términos',
+    refunds: 'Devoluciones',
+  },
+  backToTop: 'Volver arriba',
   /** La descripción que lee un buscador en cada página legal. Lleva el nombre de la marca de la construcción */
   seo: {
     privacy: (brand: string) =>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // El aviso de privacidad y los términos se leen sin sesión, dicen que son un borrador y llevan el
 // correo del responsable como enlace cuando está configurado.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,11 +12,13 @@ import { legalLaneText } from '@/i18n/lanes/legal';
 import { legalDocs } from '@/i18n/legalDocs';
 import { t } from '@/i18n/es-MX';
 import { legalRoutes } from '@/app/routes/legal';
+import { stubViewport } from '@/ui/hooks/stubViewport';
 import { PrivacyNoticeScreen, RefundsScreen, TermsScreen } from './LegalScreen';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function open(path: string) {
@@ -34,6 +36,7 @@ function open(path: string) {
 
 describe('páginas legales', () => {
   it('el aviso se lee sin sesión, con el borrador a la vista y todas sus secciones', () => {
+    stubViewport('wide');
     open(SCREENS.privacyNotice.path);
     expect(
       screen.getByRole('heading', { level: 1, name: t.screens.privacyNotice.title }),
@@ -44,7 +47,48 @@ describe('páginas legales', () => {
     }
     // El índice lleva a cada sección
     const index = screen.getByRole('navigation', { name: legalText.links.contents });
-    expect(within(index).getAllByRole('link')).toHaveLength(legalDocs.privacy.sections.length);
+    const links = within(index).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      legalDocs.privacy.sections.map((section) => `#${section.id}`),
+    );
+    for (const section of legalDocs.privacy.sections) {
+      expect(document.getElementById(section.id)).not.toBeNull();
+    }
+  });
+
+  it('en el teléfono las secciones van plegadas, con la primera abierta, y un enlace abre la suya', async () => {
+    const { sections } = legalDocs.terms;
+    const last = sections.at(-1)?.id ?? '';
+    open(`${SCREENS.terms.path}#${last}`);
+    const rows = sections.map((section) => document.getElementById(section.id));
+    expect(rows.every((row) => row instanceof HTMLDetailsElement)).toBe(true);
+    await waitFor(() => {
+      expect(rows.filter((row) => (row as HTMLDetailsElement).open).map((row) => row?.id)).toEqual([
+        sections[0]?.id,
+        last,
+      ]);
+    });
+  });
+
+  it('el texto de cada sección sale completo, también con el principio de los puntos en negritas', () => {
+    for (const kind of ['wide', 'narrow'] as const) {
+      stubViewport(kind);
+      open(SCREENS.terms.path);
+      for (const section of legalDocs.terms.sections) {
+        const shown = document.getElementById(section.id)?.textContent ?? '';
+        for (const line of [...(section.paragraphs ?? []), ...(section.bullets ?? [])]) {
+          if (!/[[\]{}]/.test(line)) expect(shown).toContain(line);
+        }
+      }
+      cleanup();
+    }
+  });
+
+  it('las pestañas marcan el documento que se lee', () => {
+    open('/devoluciones');
+    const tabs = within(screen.getByRole('navigation', { name: legalText.links.legal }));
+    expect(tabs.getAllByRole('link')).toHaveLength(3);
+    expect(tabs.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/devoluciones');
   });
 
   it('sin datos del responsable no muestra marcas de pendiente ni inventa nada (B16)', () => {
@@ -72,6 +116,7 @@ describe('páginas legales', () => {
   });
 
   it('con VITE_LEGAL_NAME, el domicilio y los dos correos, cada uno va en su lugar (respuestas 42 y 43)', () => {
+    stubViewport('wide');
     vi.stubEnv('VITE_LEGAL_NAME', 'Ana Pérez López');
     vi.stubEnv('VITE_LEGAL_ADDRESS', 'Calle 60 número 100, Centro, 97000 Mérida, Yucatán');
     vi.stubEnv('VITE_PRIVACY_EMAIL', 'privacidad@studiare.example');

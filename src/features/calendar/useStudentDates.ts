@@ -36,6 +36,14 @@ export interface StudentDatesState {
   reload: () => void;
 }
 
+/** Si ahora se puede guardar. Sin conexión, sin las funciones en el servidor, sin sesión o en otro equipo no hay cómo */
+export const canSaveDates = ({
+  online,
+  loading,
+  failure,
+}: Pick<StudentDatesState, 'online' | 'loading' | 'failure'>): boolean =>
+  online && !loading && (failure === null || failure === 'failed');
+
 interface Loaded {
   viewerId: string;
   dates: readonly StudentDate[];

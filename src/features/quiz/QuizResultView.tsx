@@ -1,14 +1,17 @@
 // Resultado de un intento. La nota, cada pregunta con si salió bien, la respuesta correcta y la explicación. Todo
 // viene de la respuesta del servidor, que solo manda la correcta después de enviar. El estado se dice con texto y
 // con ícono, nunca solo con color
-import { Check, CircleHelp, Minus, X } from 'lucide-react';
+import { Check, CircleHelp, Minus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import type { QuestionResult, QuizQuestion, QuizResult } from '@/data/catalog/quizzes';
+import { assessmentText } from '@/i18n/lanes/assessment';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { RingChart } from '@/ui/charts/ring-chart';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import type { LessonContext } from '@/data/usecases/lessonStudy';
 import { optionLetter, type QuizDraft } from './quizAnswers';
 import { QuizMistakeCards } from './QuizMistakeCards';
@@ -18,7 +21,7 @@ const text = contentLaneText.quiz;
 const STATUS = {
   correct: { label: text.statusCorrect, variant: 'success', icon: Check },
   incorrect: { label: text.statusIncorrect, variant: 'danger', icon: X },
-  unanswered: { label: text.statusUnanswered, variant: 'warning', icon: Minus },
+  unanswered: { label: assessmentText.review.unanswered, variant: 'warning', icon: Minus },
   open: { label: text.statusOpen, variant: 'info', icon: CircleHelp },
 } as const;
 
@@ -39,6 +42,16 @@ function describe(
     .join(', ');
 }
 
+/** Las correctas que no eligió en una pregunta de varias. Si la dejó en blanco no se repite, porque le faltaron todas */
+function missedOf(
+  question: QuizQuestion,
+  result: QuestionResult,
+  answer: string | string[] | undefined,
+) {
+  if (question.kind !== 'multiple' || !Array.isArray(answer) || answer.length === 0) return [];
+  return (result.correct ?? []).filter((id) => !answer.includes(id));
+}
+
 function ReviewItem({
   question,
   number,
@@ -53,38 +66,60 @@ function ReviewItem({
   const status = STATUS[result.status];
   const Icon = status.icon;
   const yours = describe(question, answer);
+  const missed = missedOf(question, result, answer);
   return (
-    <li>
-      <Card lift={false} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-fg-muted">{text.questionNumber(number)}</span>
-          <Badge variant={status.variant}>
+    <li className="border-t border-line">
+      {/* Solo lo que salió bien llega cerrado. En una abierta la explicación es lo único que recibe */}
+      <Disclosure
+        // El estado no se encoge cuando el enunciado es largo. El número nace donde el título de la tarjeta, lo de
+        // adentro donde el enunciado, y el foco va por dentro porque la tarjeta recorta sus orillas
+        className="rounded-none border-0 [&_summary_.truncate]:shrink-0 [&>summary]:rounded-none [&>summary]:px-5 [&>summary]:-outline-offset-2"
+        bodyClassName="border-t-0 pt-0 pr-5 pb-5 pl-13"
+        defaultOpen={result.status !== 'correct'}
+        title={
+          <span className="flex items-start gap-2 py-1.5 text-lg">
+            <span className="w-6 shrink-0 font-bold text-fg-muted tabular-nums">
+              <span className="sr-only">{text.questionNumber(number)}. </span>
+              <span aria-hidden>{number}</span>
+            </span>
+            <span className="min-w-0 text-pretty break-words text-heading">{question.prompt}</span>
+          </span>
+        }
+        summary={
+          <Badge variant={status.variant} className="max-sm:ml-8">
             <Icon aria-hidden className="size-3.5" />
             {status.label}
           </Badge>
-        </div>
-        <p className="text-lg font-semibold leading-snug text-heading">{question.prompt}</p>
-        <dl className="m-0 flex flex-col gap-2 text-base">
+        }
+      >
+        <dl className="m-0 grid gap-x-8 gap-y-4 text-base sm:grid-cols-2">
           <div>
             <dt className="text-sm font-semibold text-fg-muted">{text.yourAnswer}</dt>
-            <dd className="m-0">{yours === '' ? text.noAnswer : yours}</dd>
+            <dd className="m-0 break-words">{yours === '' ? text.noAnswer : yours}</dd>
           </div>
           {result.correct !== null && result.status !== 'correct' ? (
             <div>
               <dt className="text-sm font-semibold text-fg-muted">
                 {result.correct.length === 1 ? text.correctAnswer : text.correctAnswers}
               </dt>
-              <dd className="m-0">{describe(question, result.correct)}</dd>
+              <dd className="m-0 break-words">
+                {describe(question, result.correct)}
+                {missed.length > 0 ? (
+                  <span className="mt-1 block text-sm font-semibold text-danger">
+                    {assessmentText.review.missed(missed.length)} {describe(question, missed)}
+                  </span>
+                ) : null}
+              </dd>
             </div>
           ) : null}
           {result.explanation !== '' ? (
-            <div>
+            <div className="sm:col-span-2">
               <dt className="text-sm font-semibold text-fg-muted">{text.explanation}</dt>
-              <dd className="m-0 whitespace-pre-line">{result.explanation}</dd>
+              <dd className="m-0 max-w-[70ch] whitespace-pre-line">{result.explanation}</dd>
             </div>
           ) : null}
         </dl>
-      </Card>
+      </Disclosure>
     </li>
   );
 }
@@ -117,47 +152,60 @@ export function QuizResultView({
   const byId = new Map(result.results.map((entry) => [entry.questionId, entry]));
   const percent = result.score === null ? null : String(Math.round(result.score));
   return (
-    <div className="flex flex-col gap-6">
-      <section aria-labelledby="quiz-resultado" className="flex flex-col gap-3">
-        <h2
-          id="quiz-resultado"
-          ref={heading}
-          tabIndex={-1}
-          className="text-2xl font-extrabold text-heading outline-none"
+    <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card
+          aria-labelledby="quiz-resultado"
+          className="flex flex-col items-center gap-4 text-center"
         >
-          {text.resultTitle}
-        </h2>
-        {percent === null ? (
-          <p className="text-fg-muted">{text.noScore}</p>
-        ) : (
-          <>
-            <p className="text-4xl font-extrabold tabular-nums text-heading">
-              {text.score(percent)}
-            </p>
-            <p className="text-fg-muted">
-              {text.scoreSummary(result.correctCount, result.gradedCount)}
-            </p>
-          </>
-        )}
-        {result.openCount > 0 ? (
-          <p className="text-sm text-fg-muted">{text.openCount(result.openCount)}</p>
-        ) : null}
-        {result.late ? (
-          <p role="status" className="text-sm font-semibold text-warning">
-            {text.lateNotice}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={onBack}>{backLabel}</Button>
-          <Button variant="secondary" onClick={onRetry}>
-            {text.retryQuiz}
-          </Button>
-          {gradesHref ? (
-            <Button asChild variant="ghost">
-              <Link to={gradesHref}>{text.history.gradesLink}</Link>
-            </Button>
+          <h2
+            id="quiz-resultado"
+            ref={heading}
+            tabIndex={-1}
+            className="m-0 scroll-mt-32 text-2xl font-extrabold text-heading outline-none"
+          >
+            {text.resultTitle}
+          </h2>
+          {percent === null ? (
+            <p className="m-0 text-base text-fg-muted">{text.noScore}</p>
+          ) : (
+            <>
+              <RingChart
+                size={148}
+                thickness={12}
+                label={text.score(percent)}
+                rings={[{ value: Number(percent), max: 100, strokeClass: 'stroke-indicator' }]}
+              >
+                <span aria-hidden className="text-6xl font-extrabold tabular-nums text-heading">
+                  {text.score(percent)}
+                </span>
+              </RingChart>
+              <p className="m-0 text-lg font-semibold text-fg">
+                {text.scoreSummary(result.correctCount, result.gradedCount)}
+              </p>
+            </>
+          )}
+          {result.openCount > 0 ? (
+            <p className="m-0 text-sm text-fg-muted">{text.openCount(result.openCount)}</p>
           ) : null}
-        </div>
+          {result.late ? (
+            <p role="status" className="m-0 text-sm font-semibold text-warning">
+              {text.lateNotice}
+            </p>
+          ) : null}
+          <div className="flex w-full flex-col gap-2">
+            <Button onClick={onBack}>{backLabel}</Button>
+            <Button variant="secondary" onClick={onRetry}>
+              <RotateCcw aria-hidden />
+              {text.retryQuiz}
+            </Button>
+            {gradesHref ? (
+              <Button asChild variant="link">
+                <Link to={gradesHref}>{text.history.gradesLink}</Link>
+              </Button>
+            ) : null}
+          </div>
+        </Card>
         {lessonStudy ? (
           <QuizMistakeCards
             context={lessonStudy.context}
@@ -166,12 +214,12 @@ export function QuizResultView({
             result={result}
           />
         ) : null}
-      </section>
-      <section aria-labelledby="quiz-revision" className="flex flex-col gap-3">
-        <h2 id="quiz-revision" className="text-xl font-bold text-heading">
+      </div>
+      <Card aria-labelledby="quiz-revision" className="min-w-0 overflow-hidden px-0 pt-5 pb-0">
+        <h2 id="quiz-revision" className="m-0 px-5 pb-3 text-xl font-bold text-heading">
           {text.reviewTitle}
         </h2>
-        <ol className="m-0 flex list-none flex-col gap-4 p-0">
+        <ol className="m-0 flex list-none flex-col p-0">
           {questions.map((question, index) => {
             const entry = byId.get(question.id);
             return entry ? (
@@ -185,7 +233,7 @@ export function QuizResultView({
             ) : null;
           })}
         </ol>
-      </section>
+      </Card>
     </div>
   );
 }

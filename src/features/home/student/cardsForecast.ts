@@ -4,6 +4,7 @@
 // que entran hoy con el tope diario, lo mismo que cuentan Repasar y Calendario
 import type { AppEvent } from '@/data/schemas/events';
 import type { FsrsCardState } from '@/data/schemas/common';
+import { counterKindOf } from '@/engines/counters';
 import { forecastDue } from '@/engines/dueForecast';
 import type { NextUpCards } from '@/engines/nextUp';
 import { studyDayOf } from '@/engines/studyDay';
@@ -21,13 +22,20 @@ interface ForecastCard {
 export interface HomeCardsForecast extends NextUpCards {
   /** Las nuevas que entrarían hoy según el tope diario y lo que ya introdujo */
   newToday: number;
+  /** De los repasos de hoy, cuántos son de tarjetas que todavía se están aprendiendo */
+  learningToday: number;
+  /** Repasos ya programados por día de estudio, AAAA-MM-DD. Lo atrasado cuenta en hoy. No supone respuestas futuras */
+  byDay: Readonly<Record<string, number>>;
 }
 
 /**
  * Cuántas tarjetas tocan hoy. Los repasos pendientes más las nuevas de hoy, con el tope diario. Mientras no hay
  * pronóstico se usa el conteo de la bitácora, que solo sabe de vencidas
  */
-export function cardsDueToday(forecast: HomeCardsForecast | null, fallback: number): number {
+export function cardsDueToday(
+  forecast: Pick<HomeCardsForecast, 'dueToday' | 'newToday'> | null,
+  fallback: number,
+): number {
   return forecast === null ? fallback : forecast.dueToday + forecast.newToday;
 }
 
@@ -55,14 +63,27 @@ export function cardsForecast(input: {
     reviewedToday: reviewedToday(events, studyDayOf(now, config.timeZone), noteOfCard),
     days: 2,
   });
-  const scheduled = live.filter((card) => {
+  const today = studyDayOf(now, config.timeZone);
+  const dueToday = forecast.days[0]?.due ?? 0;
+  const byDay: Record<string, number> = {};
+  let scheduled = 0;
+  let learning = 0;
+  for (const card of live) {
     const state: FsrsCardState | undefined = states.get(card.id);
-    return state !== undefined && state.state !== 'new';
-  }).length;
+    if (state === undefined || state.state === 'new') continue;
+    scheduled += 1;
+    const day = studyDayOf(new Date(state.due), config.timeZone);
+    if (day > today) byDay[day] = (byDay[day] ?? 0) + 1;
+    else if (counterKindOf(state) === 'learning') learning += 1;
+  }
+  // Hoy dice lo mismo que Tu repaso de hoy, con el tope diario y sin las notas ya vistas
+  if (dueToday > 0) byDay[today] = dueToday;
   return {
     scheduled,
-    dueToday: forecast.days[0]?.due ?? 0,
+    dueToday,
     dueTomorrow: forecast.days[1]?.due ?? 0,
     newToday: forecast.newAvailable,
+    learningToday: Math.min(learning, dueToday),
+    byDay,
   };
 }

@@ -133,7 +133,11 @@ function Nudge({
   return (
     <section
       aria-labelledby={titleId}
-      className={cn('flex flex-col gap-3 rounded-lg bg-primary-soft p-5 text-fg', className)}
+      className={cn(
+        // En computadora es una franja, el texto a la izquierda y los botones a la derecha
+        'flex flex-col gap-3 rounded-lg bg-primary-soft p-5 text-fg lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:py-4',
+        className,
+      )}
     >
       <div className="flex items-start gap-3">
         <UserPlus aria-hidden className="mt-0.5 size-6 shrink-0 text-primary-ink" />
@@ -149,8 +153,10 @@ function Nudge({
           </p>
         </div>
       </div>
-      {actions}
-      {result}
+      <div className="flex min-w-0 flex-col gap-2 lg:max-w-[45%] lg:shrink-0">
+        {actions}
+        {result}
+      </div>
     </section>
   );
 }

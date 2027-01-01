@@ -11,12 +11,14 @@ export function FutureLoadSection({
   session,
   events,
   content,
+  chart,
 }: {
   session: ReadySession;
   events: readonly AppEvent[];
   content: { decks: readonly Deck[]; cards: readonly Card[] };
+  chart?: 'bars' | 'lines';
 }) {
   const [horizon, setHorizon] = useState<LoadHorizon>(30);
   const load = useFutureLoad(session, events, content, horizon);
-  return <FutureLoadCard load={load} horizon={horizon} onHorizon={setHorizon} />;
+  return <FutureLoadCard load={load} horizon={horizon} onHorizon={setHorizon} chart={chart} />;
 }

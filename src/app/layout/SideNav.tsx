@@ -1,7 +1,7 @@
 // El menú lateral de pregrado en computadora, uno solo para todos los perfiles con sesión. Toma el lugar de la barra de
 // arriba junto con la barra del título (ViewBar.tsx), que lleva el buscador, el tema, el carrito, el Pomodoro y el perfil.
 // Va en azul para los tres roles. De arriba abajo van el logotipo, las secciones del rol, los apartados del panel abierto
-// (sideNavSlot.ts) y, fija abajo, la entrada para invitar. Se abate a solo iconos y la preferencia se guarda en el
+// (sideNavSlot.ts) y, fija abajo, la entrada para invitar, solo para el alumno. Se abate a solo iconos y la preferencia se guarda en el
 // dispositivo. El movimiento y las medidas viven en sideNav.css
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -9,12 +9,13 @@ import { Link, useLocation } from 'react-router';
 import markUrl from '@/assets/brand/studiare-isotipo-dark.png?no-inline';
 import lettersUrl from '@/assets/brand/studiare-letras-dark.png?no-inline';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { navAnchorOfPath } from '@/features/tour/anchors';
+import { NAV_MENU_ANCHOR, navAnchorOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isNavItemActive, type RoleNav } from '../navigation';
 import { usePreferences } from '../preferences';
 import { SideNavItem } from './SideNavItem';
+import { useInviteWithoutCredits } from './useInviteWithoutCredits';
 import './sideNav.css';
 
 export const SIDE_NAV_ID = 'menu-lateral';
@@ -50,12 +51,19 @@ export function SideNav({
   }, []);
   const text = shellNavText.side;
   const toggleLabel = collapsed ? text.expand : text.collapse;
-  // Solo sale con la bandera de Invitar, que ya filtró lo fijo del menú
-  const invite = nav.pinned.find((item) => item.path === shellNavText.paths.invite);
+  // Solo sale con la bandera de Invitar, que ya filtró lo fijo del menú, y solo para el alumno, que es quien no trae el
+  // grupo de ningún panel. Administración e instructor tienen Invitar en su menú de Cuenta
+  const invite =
+    nav.groups.length === 0
+      ? nav.pinned.find((item) => item.path === shellNavText.paths.invite)
+      : undefined;
+  const rewards = isFeatureEnabled('referralRewards');
+  const withoutCredits = useInviteWithoutCredits(nav);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <header
       data-side-nav
+      data-tour={NAV_MENU_ANCHOR}
       data-collapsed={collapsed || undefined}
       data-entering={entering || undefined}
       className="sticky top-0 z-30 flex h-dvh shrink-0 flex-col self-start bg-menu text-menu-fg print:hidden"
@@ -83,7 +91,8 @@ export function SideNav({
           </span>
         </Link>
       </div>
-      {/* Va montado en la orilla para quedar a la mano en los dos anchos sin mover lo de abajo */}
+      {/* Va montado en la orilla para quedar a la mano en los dos anchos sin mover lo de abajo. Media pieza cae en el
+          lienzo, donde el celeste del menú no se ve, así que su anillo va por dentro y en el color de siempre */}
       <button
         type="button"
         aria-expanded={!collapsed}
@@ -93,7 +102,7 @@ export function SideNav({
         onClick={() => {
           setCollapsed(!collapsed);
         }}
-        className="absolute top-[calc(var(--spacing-view-bar)/2-0.875rem)] -right-3.5 z-10 grid size-7 place-items-center rounded-full border border-line bg-surface text-topbar-fg shadow-card hover:bg-muted"
+        className="absolute top-[calc(var(--spacing-view-bar)/2-0.875rem)] -right-3.5 z-10 grid size-7 place-items-center rounded-full border border-line bg-surface text-topbar-fg shadow-card -outline-offset-4 hover:bg-muted focus-visible:outline-focus!"
       >
         <ToggleIcon aria-hidden className="size-4" />
       </button>
@@ -125,7 +134,7 @@ export function SideNav({
         <div data-side-foot className="shrink-0 border-t border-menu-line p-3">
           <SideNavItem
             to={invite.path}
-            label={isFeatureEnabled('referralRewards') ? text.inviteRewards : text.invite}
+            label={rewards && !withoutCredits ? text.inviteRewards : text.invite}
             icon={invite.icon}
             active={isNavItemActive(invite, pathname)}
             compact={collapsed}

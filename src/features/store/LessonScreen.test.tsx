@@ -2,7 +2,7 @@
 // Espacio de la clase, con el rediseño de Ricardo (lámina 11 del PPT de vistas del 16 de diciembre de 2026, y la 52
 // del 14 para la clase sin acceso). Con acceso monta el encabezado con las píldoras de clase anterior y siguiente, el
 // reproductor, los apuntes con Guardar duda, las tarjetas, Mis dudas, el cuestionario, los materiales y el temario
-// con Repasar tarjetas. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
+// con el repaso de todos los mazos. Sin acceso no monta el reproductor, ofrece comprar la clase sola y muestra el
 // temario con candados y los botones para volver a la materia y al bloque. Las pruebas de la maqueta de teléfono
 // (pestañas) y de computadora (panel) cambian matchMedia, y las de apuntes y tarjetas usan una base real en memoria
 import 'fake-indexeddb/auto';
@@ -21,6 +21,7 @@ import { makeUser } from '@/data/testing/fixtures';
 import {
   ensureLessonOutline,
   lessonStudyIds,
+  setMoment,
   type LessonContext,
 } from '@/data/usecases/lessonStudy';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
@@ -265,6 +266,10 @@ describe('Página de clase con acceso', () => {
     const next = within(nav).getByRole('link', { name: /Clase siguiente/ });
     expect(next).toHaveAttribute('href', `/clase/${IDS.lesson3}`);
     expect(next).toHaveAccessibleName('Clase siguiente Clase tres');
+    // La ayuda es igual al nombre, así el lector de pantalla no lo dice dos veces
+    for (const link of [previous, next]) {
+      expect(link).toHaveAttribute('title', link.getAttribute('aria-label'));
+    }
     expect(
       screen.queryByRole('region', { name: t.lanes.commerce.purchase.regionLabel }),
     ).toBeNull();
@@ -297,7 +302,7 @@ describe('Página de clase con acceso', () => {
     expect(links[1]).toHaveAttribute('aria-current', 'page');
   });
 
-  it('la primera clase solo ofrece la siguiente, en su píldora', async () => {
+  it('la primera clase solo ofrece la siguiente, en su flecha', async () => {
     renderLesson(IDS.lesson1, { loadCourseLessons: mine });
     await screen.findByTestId('player');
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
@@ -626,20 +631,66 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
       ],
     });
 
-  it('a la derecha van Repasar tarjetas y el temario del curso, sin la tarjeta de la clase siguiente', async () => {
+  it('en computadora va el temario de la unidad, sin repasar todos los mazos ni la tarjeta de la clase siguiente', async () => {
     localStorage.clear();
     setDesktop(true);
     renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
     await screen.findByText('Repaso de la clase');
-    expect(screen.getByRole('link', { name: lessonLaneText.reviewCards })).toHaveAttribute(
-      'href',
-      '/repasar',
-    );
+    // Las tarjetas de la clase están en su pestaña, al lado. El enlace a todos los mazos queda en el teléfono
+    expect(screen.queryByRole('link', { name: lessonLaneText.reviewCards })).toBeNull();
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(syllabus).toBeVisible();
     expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
-    // La clase siguiente solo sale en su píldora del encabezado
+    // La clase siguiente solo sale en su flecha del encabezado
     expect(screen.getAllByRole('link', { name: /Clase siguiente/ })).toHaveLength(1);
+  });
+
+  it('en computadora video, panel y lo de abajo son una sola rejilla, y el panel abarca las dos filas', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson2, { ...owned, loadQuizzes: withQuiz });
+    const quiz = await screen.findByText('Repaso de la clase');
+    const panel = screen.getByRole('complementary', { name: lessonLaneText.panelLabel });
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    const grid = panel.parentElement as HTMLElement;
+    expect(grid.children).toHaveLength(3);
+    const [video, second, below] = [...grid.children];
+    expect(video).toHaveAttribute('data-lesson-video');
+    expect(second).toBe(panel);
+    expect(panel).toHaveClass('lesson-wide:row-span-2');
+    // Debajo del video van el cuestionario con los materiales y, a su derecha, el temario
+    expect(below).toContainElement(quiz);
+    const columns = below?.firstElementChild;
+    expect(columns?.lastElementChild).toBe(syllabus);
+    // Las dos columnas salen solo cuando el video mide 42 rem. Con menos van una sobre otra
+    expect(below).toHaveClass('@container');
+    expect(columns).toHaveClass(
+      'grid-cols-1',
+      '@min-[42rem]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]',
+    );
+  });
+
+  it('sin cuestionario ni materiales el temario ocupa todo el ancho', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    renderLesson(IDS.lesson1);
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    await waitFor(() => {
+      expect(syllabus.parentElement?.children).toHaveLength(1);
+    });
+  });
+
+  it('el temario dice cuánto llevas visto de cada clase', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const { recordLocalWatch } = await import('@/features/video/localWatch');
+    usePreferences.setState({ sessionUserId: USER.id });
+    recordLocalWatch(USER.id, IDS.lesson2, 1, 240, 600);
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(await within(syllabus).findByText('Visto 40 %')).toBeVisible();
   });
 
   it('un cuestionario contestado dice su último resultado, y lo visto en este dispositivo cuenta en el temario', async () => {
@@ -886,8 +937,9 @@ describe('Página de clase, cuestionarios', () => {
     fireEvent.click(tabNamed(lessonLaneText.tabs.materials));
     const material = await screen.findByText('Guía de la clase');
     expect(material.parentElement).toHaveClass('wrap-anywhere');
+    // Es un botón redondo de 44 px en cualquier ancho
     expect(screen.getByRole('button', { name: 'Descargar Guía de la clase' })).toHaveClass(
-      'max-lg:min-h-11',
+      'size-touch',
     );
   });
 });
@@ -934,7 +986,7 @@ describe('Pestañas de la clase', () => {
     expect(tabNamed('Tarjetas')).toHaveFocus();
     fireEvent.keyDown(tabNamed('Tarjetas'), { key: 'End' });
     expect(tabNamed('Temario')).toHaveAttribute('aria-selected', 'true');
-    // El temario trae Repasar tarjetas y el avance del curso
+    // El temario trae el enlace para repasar todos los mazos y el avance del curso
     expect(screen.getByRole('tabpanel', { name: 'Temario' })).toHaveTextContent(
       lessonLaneText.reviewCards,
     );
@@ -1205,6 +1257,11 @@ describe('Apuntes de la clase', () => {
     expect(root.parentElement).toHaveClass('lesson-notes__editor');
     expect(root.parentElement?.parentElement).toHaveClass('lesson-notes--rail');
     expect(root.closest('.lesson-notes')).not.toBeNull();
+    // Los apuntes llenan el panel, que es una columna, así los botones y la ayuda de las marcas quedan al pie
+    const notes = root.closest('.lesson-notes');
+    expect(notes).toHaveClass('flex-1');
+    expect(notes?.parentElement).toBe(screen.getByRole('tabpanel', { name: 'Apuntes' }));
+    expect(notes?.lastElementChild).toHaveClass('lesson-notes__help');
     // En computadora Tarjeta no va en la barra. El editor la pinta junto a Guardar duda, como Crear tarjeta
     expect(Array.from(toolbar.children).map((child) => child.getAttribute('aria-label'))).toEqual([
       editor.indent,
@@ -1296,6 +1353,76 @@ describe('Tarjetas de la clase', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
     expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
+  });
+
+  it('el formulario va compacto y lo que no se ve sigue para el lector de pantalla', async () => {
+    await openCards();
+    const form = screen.getByRole('form', { name: lessonLaneText.cards.quickTitle });
+    // Las clases cuentan con que los campos sean hijos directos y la ayuda del tipo siga a su grupo. Si NoteDraftFields
+    // cambia, esta prueba avisa para ajustar QUICK_FORM en LessonCardsPanel
+    expect(form).toHaveClass('[&>fieldset+p]:sr-only', '[&_legend]:sr-only');
+    const group = within(form).getByRole('group', { name: t.decks.editor.kind });
+    expect(group.parentElement).toBe(form);
+    expect(group.nextElementSibling).toHaveTextContent(t.decks.editor.kindHelp.basic);
+    expect(group).toHaveAccessibleDescription(t.decks.editor.kindHelp.basic);
+    for (const label of [frontLabel, backLabel]) {
+      expect(screen.getByLabelText(label).parentElement?.parentElement).toBe(form);
+    }
+    // El renglón del aviso está apartado antes de guardar, así la lista no brinca
+    expect(within(form).getByRole('status')).toHaveClass('min-h-5');
+  });
+
+  it('en computadora Repasar las de esta clase va fijo al pie, con su línea y sin tapar el foco', async () => {
+    setDesktop(true);
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    const review = await screen.findByRole('button', { name: lessonLaneText.cards.review });
+    expect(review.parentElement).toHaveClass('lesson-wide:sticky', 'lesson-wide:border-t');
+    expect(screen.getByRole('tabpanel', { name: 'Tarjetas' })).toHaveClass(
+      'lesson-wide:scroll-pb-20',
+    );
+  });
+
+  it('la lista enseña la pregunta con su respuesta, y a una de hueco no le descubre la suya', async () => {
+    const user = userEvent.setup();
+    await openCards();
+    await user.type(screen.getByLabelText(frontLabel), 'Pregunta de prueba');
+    await user.type(screen.getByLabelText(backLabel), 'Respuesta de prueba');
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    const list = await screen.findByRole('list');
+    expect(within(list).getByText('Pregunta de prueba')).toBeVisible();
+    expect(within(list).getByText('Respuesta de prueba')).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: t.decks.editor.cloze }));
+    fireEvent.change(screen.getByLabelText(t.decks.editor.text), {
+      target: { value: 'La capital es {{c1::París}}' },
+    });
+    await user.click(screen.getByRole('button', { name: lessonLaneText.cards.save }));
+    expect(await within(list).findByText('La capital es […]')).toBeVisible();
+    expect(within(list).queryByText(/París/)).toBeNull();
+    expect(screen.getByText(lessonLaneText.cards.listTitle(2))).toBeVisible();
+  });
+
+  it('una tarjeta que salió de los apuntes lleva el minuto de su línea', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    const api = await seededApi();
+    const outline = await ensureLessonOutline(api, USER, CTX);
+    const nodeId = newId();
+    await act(async () => {
+      await saveOutline(api, USER, {
+        outlineId: outline.id,
+        nodes: [{ id: nodeId, text: 'Capital de Francia >> París', children: [] }],
+      });
+      await setMoment(api, USER, outline.id, nodeId, { part: 1, seconds: 125 });
+    });
+    fireEvent.click(tabNamed(lessonLaneText.tabs.cards));
+    expect(await screen.findByText('Capital de Francia')).toBeVisible();
+    tick({ part: 1, seconds: 3 });
+    fireEvent.click(await screen.findByRole('button', { name: /Ir al minuto 2:05, Capital/ }));
+    expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
   });
 
   it('sin minuto del reloj la tarjeta se guarda igual, sin minuto', async () => {

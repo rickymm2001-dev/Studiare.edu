@@ -58,9 +58,21 @@ const questions: QuizQuestion[] = [
     ],
     graded: true,
   },
-  { id: Q.good, kind: 'single', prompt: 'Acertada', options: [{ id: 'a', text: 'Sí' }], graded: true },
+  {
+    id: Q.good,
+    kind: 'single',
+    prompt: 'Acertada',
+    options: [{ id: 'a', text: 'Sí' }],
+    graded: true,
+  },
   { id: Q.open, kind: 'fill_blank', prompt: 'Abierta', options: [], graded: false },
-  { id: Q.fill, kind: 'fill_blank', prompt: 'El nervio mediano pasa por el túnel del', options: [], graded: true },
+  {
+    id: Q.fill,
+    kind: 'fill_blank',
+    prompt: 'El nervio mediano pasa por el túnel del',
+    options: [],
+    graded: true,
+  },
 ];
 const result = (attemptId = '20000000-0000-4000-8000-000000000001'): QuizResult => ({
   attemptId,
@@ -70,17 +82,30 @@ const result = (attemptId = '20000000-0000-4000-8000-000000000001'): QuizResult 
   openCount: 1,
   late: false,
   results: [
-    { questionId: Q.bad, status: 'incorrect', correct: ['a'], explanation: 'Sale del fascículo posterior.' },
+    {
+      questionId: Q.bad,
+      status: 'incorrect',
+      correct: ['a'],
+      explanation: 'Sale del fascículo posterior.',
+    },
     { questionId: Q.blank, status: 'unanswered', correct: ['a'], explanation: '' },
     { questionId: Q.good, status: 'correct', correct: null, explanation: '' },
     { questionId: Q.open, status: 'open', correct: null, explanation: '' },
-    { questionId: Q.fill, status: 'incorrect', correct: ['carpo', 'túnel del carpo'], explanation: '' },
+    {
+      questionId: Q.fill,
+      status: 'incorrect',
+      correct: ['carpo', 'túnel del carpo'],
+      explanation: '',
+    },
   ],
 });
 
 const granted: MyAccessResult = { ok: true, access: [accessEntry()] };
 const none: MyAccessResult = { ok: true, access: [] };
-const toolsOptions = (reply: MyAccessResult) => ({ load: () => Promise.resolve(reply), now: () => NOW });
+const toolsOptions = (reply: MyAccessResult) => ({
+  load: () => Promise.resolve(reply),
+  now: () => NOW,
+});
 
 let captured: DataApi | undefined;
 afterEach(async () => {
@@ -136,10 +161,14 @@ describe('QuizMistakeCards', () => {
         toolsOptions={toolsOptions(granted)}
       />,
     );
-    const notice = await screen.findByText(text.notice(3));
+    const notice = await screen.findByRole('heading', { name: text.notice(3) });
     expect(notice).toBeVisible();
+    expect(screen.getByRole('region', { name: text.notice(3) })).toContainElement(notice);
     expect(screen.getByRole('status')).toContainElement(notice);
     expect(screen.getByRole('link', { name: text.review })).toBeVisible();
+    // Enseña cómo quedó una, con la clase y el enunciado de la primera falla
+    expect(screen.getByText(ctx.lessonTitle)).toBeVisible();
+    expect(screen.getByText('¿Qué nervio inerva el deltoides?')).toBeVisible();
     const made = await cards();
     expect(made).toHaveLength(3);
     const bad = made.find((note) => note.sourceGuid === `quiz:${Q.bad}`);

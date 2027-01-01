@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { InstructorProfileScreen } from './InstructorProfileScreen';
 import { InstructorsSection } from './InstructorsSection';
-import { InstructorTab } from './InstructorTab';
+import { InstructorCard, InstructorTab } from './InstructorTab';
 
 afterEach(cleanup);
 
@@ -51,6 +51,9 @@ describe('perfil público', () => {
     // La lámina 7 ya no lleva la línea bajo el nombre
     expect(screen.queryByText('Fisiología sin miedo')).toBeNull();
     expect(screen.getByText('Semblanza de prueba')).toBeVisible();
+    // La palomita solo dice que el perfil está publicado, nunca que la cédula se comprobó
+    expect(screen.getByRole('img', { name: instructorsLaneText.verified })).toBeVisible();
+    expect(instructorsLaneText.verified).not.toMatch(/cédula/i);
     expect(screen.getByRole('link', { name: /Bloque 1/ })).toHaveAttribute(
       'href',
       '/cursos/fisio/b1',
@@ -75,13 +78,10 @@ describe('perfil público', () => {
           },
         }),
     });
-    const labels = instructorsLaneText.page.extras;
-    expect(
-      await screen.findByText(instructorsLaneText.page.factLabel(labels.education)),
-    ).toBeVisible();
+    expect(await screen.findByText(instructorsLaneText.page.extras.education)).toBeVisible();
     expect(screen.getByText('Medicina, UNAM')).toBeVisible();
     expect(screen.getByText('Contesto de lunes a viernes')).toBeVisible();
-    expect(screen.queryByText(instructorsLaneText.page.factLabel(labels.motivation))).toBeNull();
+    expect(screen.queryByText(instructorsLaneText.page.extras.motivation)).toBeNull();
   });
 
   it('con el carrito por curso lista las materias y suma las reseñas de sus cursos', async () => {
@@ -108,7 +108,7 @@ describe('perfil público', () => {
       loadReviews,
       load: () => Promise.resolve({ ok: true, instructor: profile }),
     });
-    expect(await screen.findByRole('link', { name: 'Fisiología' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /^Fisiología/ })).toHaveAttribute(
       'href',
       '/cursos/fisio',
     );
@@ -186,6 +186,34 @@ describe('pestaña Instructor de la ficha', () => {
       name: instructorsLaneText.tab.seeProfileOf('Ana Pérez'),
     });
     expect(link).toHaveAttribute('href', '/instructores/ana-perez');
+  });
+
+  it('en chico, bajo el carrito, enlaza al mismo perfil, y sin perfil o con un fallo no pinta nada', () => {
+    const shown = render(
+      <MemoryRouter>
+        <InstructorCard state={{ status: 'ready', value: { ok: true, instructor: card } }} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('link', { name: instructorsLaneText.tab.seeProfileOf('Ana Pérez') }),
+    ).toHaveAttribute('href', '/instructores/ana-perez');
+    shown.unmount();
+    for (const value of [
+      { ok: true as const, instructor: null },
+      { ok: false as const, reason: 'failed' as const },
+    ]) {
+      const empty = render(<InstructorCard state={{ status: 'ready', value }} />);
+      expect(empty.container).toBeEmptyDOMElement();
+      empty.unmount();
+    }
+  });
+
+  it('en chico, mientras carga aparta su lugar sin decir nada', () => {
+    const { container } = render(<InstructorCard state={{ status: 'loading' }} />);
+    expect(container.querySelector('[data-instructor-loading]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
   });
 
   it('sin perfil publicado lo dice', async () => {

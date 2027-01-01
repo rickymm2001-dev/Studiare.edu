@@ -136,6 +136,26 @@ describe('Borrar mis datos', () => {
     expect(useSyncStatus.getState().paused).toBe(true);
   });
 
+  it('avisa que está borrando, y que ya no, también cuando falla', async () => {
+    link();
+    const user = userEvent.setup();
+    const { loadCloud, wipeLocal, onDone } = setup('throw');
+    const onBusyChange = vi.fn();
+    render(
+      <DeleteDataCard
+        loadCloud={loadCloud}
+        wipeLocal={wipeLocal}
+        onDone={onDone}
+        onBusyChange={onBusyChange}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: t.settings.delete }));
+    await user.click(screen.getByRole('button', { name: t.settings.deleteConfirm }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
+    expect(wipeLocal).not.toHaveBeenCalled();
+  });
+
   it('espera a que termine la sincronización que estaba corriendo antes de borrar', async () => {
     link();
     useSyncStatus.getState().set({

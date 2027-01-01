@@ -37,6 +37,8 @@ interface DeleteProps {
   wipeLocal: () => Promise<void>;
   /** Qué hacer al terminar, normalmente salir de la sesión */
   onDone: () => void;
+  /** Avisa mientras se borra, para que quien lo contiene no se cierre a la mitad y se pierda el aviso de una falla */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /**
@@ -157,13 +159,14 @@ async function eraseAll(
 }
 
 /** Borra los datos del dispositivo y, con la nube conectada, también la copia de allá */
-export function DeleteDataCard({ loadCloud, wipeLocal, onDone }: DeleteProps) {
+export function DeleteDataCard({ loadCloud, wipeLocal, onDone, onBusyChange }: DeleteProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DeleteFailure | null>(null);
   const { mode, note } = useMode();
   const run = () => {
     setBusy(true);
+    onBusyChange?.(true);
     setFailure(null);
     void eraseAll(mode, loadCloud, eraseCloudData, wipeLocal)
       .then((reason) => {
@@ -172,6 +175,7 @@ export function DeleteDataCard({ loadCloud, wipeLocal, onDone }: DeleteProps) {
       })
       .finally(() => {
         setBusy(false);
+        onBusyChange?.(false);
       });
   };
   return (
@@ -221,7 +225,7 @@ export function DeleteDataCard({ loadCloud, wipeLocal, onDone }: DeleteProps) {
 }
 
 /** Elimina la cuenta en la nube. Pide escribir la palabra para no hacerlo por un toque de más */
-export function DeleteAccountCard({ loadCloud, wipeLocal, onDone }: DeleteProps) {
+export function DeleteAccountCard({ loadCloud, wipeLocal, onDone, onBusyChange }: DeleteProps) {
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DeleteFailure | null>(null);
@@ -239,7 +243,10 @@ export function DeleteAccountCard({ loadCloud, wipeLocal, onDone }: DeleteProps)
       title={t.settings.accountDeleteTitle}
       description={t.settings.accountDeleteDescription}
     >
-      <p className="text-sm text-fg-muted">{t.settings.accountDeleteExportHint}</p>
+      {/* En pregrado el cajón que la contiene ya ofrece la descarga arriba */}
+      {isPregradoBuild() ? null : (
+        <p className="text-sm text-fg-muted">{t.settings.accountDeleteExportHint}</p>
+      )}
       <p className="text-sm text-fg-muted">{t.settings.accountDeletePayments}</p>
       {/* Los planes con tarjeta solo existen en pregrado y con su bandera prendida */}
       {isPregradoBuild() && isFeatureEnabled('coursePlans') ? (
@@ -251,6 +258,7 @@ export function DeleteAccountCard({ loadCloud, wipeLocal, onDone }: DeleteProps)
           event.preventDefault();
           if (!confirmed || busy) return;
           setBusy(true);
+          onBusyChange?.(true);
           setFailure(null);
           void eraseAll(mode, loadCloud, (cloud) => deleteCloudAccount(cloud, authId), wipeLocal)
             .then((reason) => {
@@ -259,6 +267,7 @@ export function DeleteAccountCard({ loadCloud, wipeLocal, onDone }: DeleteProps)
             })
             .finally(() => {
               setBusy(false);
+              onBusyChange?.(false);
             });
         }}
       >

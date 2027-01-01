@@ -12,6 +12,7 @@ import {
   type PointerEvent,
   type SyntheticEvent,
 } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import { Button } from '@/ui/components/button';
 import {
@@ -34,6 +35,8 @@ import {
 /** Lado del círculo de vista previa en píxeles. Cabe en un teléfono de 320 px con sus márgenes */
 const VIEWPORT = 224;
 
+/** Los botones chicos crecen a 44 px en teléfono y tableta, solo en pregrado */
+const touch = isPregradoBuild() ? 'max-lg:min-h-touch' : undefined;
 const text = t.account.avatarCrop;
 
 const ARROWS: Record<string, [dx: number, dy: number]> = {
@@ -276,11 +279,17 @@ export function AvatarCropper({
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={!image} onClick={confirm}>
+            <Button type="button" size="sm" className={touch} disabled={!image} onClick={confirm}>
               <Check aria-hidden />
               {text.use}
             </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={onCancel}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className={touch}
+              onClick={onCancel}
+            >
               <X aria-hidden />
               {text.cancel}
             </Button>

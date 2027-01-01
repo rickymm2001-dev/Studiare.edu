@@ -28,10 +28,16 @@ import { useQuizLessonContext } from './lessonContext';
 import { readQuizScore } from './localQuizScores';
 import { quizGradesPath } from './paths';
 import type { QuizDraft } from './quizAnswers';
-import { clearQuizDraft, readQuizDraft, restoreQuizDraft } from './quizDraftStore';
+import {
+  clearQuizDraft,
+  readQuizDraft,
+  restoreQuizDraft,
+  restoreQuizPlace,
+  type QuizPlace,
+} from './quizDraftStore';
 import { resumeState } from './quizHistory';
 import { QuizIntro } from './QuizIntro';
-import { QuizPlayer } from './QuizPlayer';
+import { QuizPagedPlayer } from './QuizPagedPlayer';
 
 const text = contentLaneText.quiz;
 
@@ -56,7 +62,7 @@ export function QuizScreen({ quizId, ...rest }: QuizScreenProps) {
 
 type Phase =
   | { kind: 'intro' }
-  | { kind: 'playing'; quiz: OpenedQuiz; initialDraft: QuizDraft }
+  | { kind: 'playing'; quiz: OpenedQuiz; initialDraft: QuizDraft; initialPlace: QuizPlace }
   | { kind: 'fatal'; reason: Exclude<QuizFailure, 'failed'> };
 
 function QuizBody({
@@ -113,10 +119,10 @@ function QuizBody({
 
   if (phase.kind === 'playing') {
     const quiz = phase.quiz;
-    return (
-      <>
-        <ScreenHeader title={quiz.title} />
-        {quiz.questions.length === 0 ? (
+    if (quiz.questions.length === 0) {
+      return (
+        <>
+          <ScreenHeader title={quiz.title} />
           <EmptyState
             title={text.emptyTitle}
             description={text.emptyBody}
@@ -126,23 +132,26 @@ function QuizBody({
               </Button>
             }
           />
-        ) : (
-          // La clave junta el inicio y el cuestionario, así un intento nuevo empieza con todo en blanco
-          <QuizPlayer
-            key={`${quiz.id}:${quiz.attemptId ?? 'libre'}`}
-            quiz={quiz}
-            submit={submitQuiz}
-            onRestart={toIntro}
-            onBack={back}
-            backLabel={backLabel}
-            initialDraft={phase.initialDraft}
-            accountId={accountId}
-            gradesHref={gradesHref}
-            {...(storage !== undefined ? { storage } : {})}
-            {...(lessonContext ? { lessonContext } : {})}
-          />
-        )}
-      </>
+        </>
+      );
+    }
+    // La clave junta el inicio y el cuestionario, así un intento nuevo empieza con todo en blanco. El título de la
+    // pantalla lo pone el reproductor, que lleva ahí su reloj
+    return (
+      <QuizPagedPlayer
+        key={`${quiz.id}:${quiz.attemptId ?? 'libre'}`}
+        quiz={quiz}
+        submit={submitQuiz}
+        onRestart={toIntro}
+        onBack={back}
+        backLabel={backLabel}
+        initialDraft={phase.initialDraft}
+        initialPlace={phase.initialPlace}
+        accountId={accountId}
+        gradesHref={gradesHref}
+        {...(storage !== undefined ? { storage } : {})}
+        {...(lessonContext ? { lessonContext } : {})}
+      />
     );
   }
 
@@ -165,6 +174,7 @@ function QuizBody({
           kind: 'playing',
           quiz: opened.quiz,
           initialDraft: restoreQuizDraft(saved, opened.quiz),
+          initialPlace: restoreQuizPlace(saved, opened.quiz),
         });
       },
       () => {
@@ -177,8 +187,9 @@ function QuizBody({
     <>
       <ScreenHeader
         title={overview.quiz?.title ?? text.sectionTitle}
-        {...(overview.quiz ? { kicker: text.intro.kicker } : {})}
-        {...(overview.course ? { description: overview.course.title } : {})}
+        kicker={[overview.quiz ? text.intro.kicker : null, overview.course?.title]
+          .filter(Boolean)
+          .join(', ')}
       />
       <QuizIntro
         overview={overview}

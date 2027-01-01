@@ -15,7 +15,7 @@ interface ScreenHeaderProps {
   /** El kicker en mayúsculas espaciadas arriba del título, como en la portada */
   kicker?: string;
   badges?: ReactNode;
-  /** Controles a la derecha del título, alineados abajo */
+  /** Controles a la derecha del título, alineados abajo si hay explicación y al centro si no */
   actions?: ReactNode;
   className?: string;
 }
@@ -82,7 +82,9 @@ export function ScreenHeader({
     <header
       data-tour-screen={screenKey}
       className={cn(
-        'animate-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-4',
+        'animate-rise flex flex-wrap justify-between gap-x-6 gap-y-4',
+        // Junto a un título solo, los controles van a su misma altura
+        description ? 'items-end' : 'items-center',
         className,
       )}
     >

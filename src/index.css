@@ -64,8 +64,13 @@
   html:has([data-panel-frame]) {
     scroll-padding-top: 7rem;
   }
+  /* En el teléfono la barra del intento de un cuestionario o examen va fija debajo de la de arriba */
+  html:has([data-attempt-bar]) {
+    scroll-padding-top: 7.5rem;
+  }
   @media (width >= 64rem) {
     html,
+    html:has([data-attempt-bar]),
     html:has([data-panel-frame]) {
       scroll-padding-top: calc(var(--spacing-topbar) + 0.5rem);
       /* En computadora la navegación es el riel de al lado y solo queda la barra de guardar */

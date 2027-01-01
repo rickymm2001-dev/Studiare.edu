@@ -1,6 +1,7 @@
 // Cómo se dice la carga futura en texto. Lo usan la tarjeta de Progreso y el widget de Inicio, así
 // las dos dicen las mismas cifras y las mismas fechas.
 import { t } from '@/i18n/es-MX';
+import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import type { FutureLoad } from './futureLoad';
 
 const dayFormat = new Intl.DateTimeFormat('es-MX', {
@@ -25,5 +26,17 @@ export function loadSummary(load: FutureLoad) {
     chartLabel: load.peak
       ? text.chart(load.horizon, average, peakText)
       : text.chartEmpty(load.horizon),
+  };
+}
+
+/** Lo mismo para Cómo vas de pregrado, con el promedio sin redondear a entero. El ENARM conserva el suyo */
+export function studentLoadSummary(load: FutureLoad) {
+  const text = progressStudentText.load;
+  const average = text.average(load.averageReviews);
+  return {
+    average,
+    chartLabel: load.peak
+      ? text.chart(load.horizon, average, loadSummary(load).peakText)
+      : t.progress.futureLoad.chartEmpty(load.horizon),
   };
 }

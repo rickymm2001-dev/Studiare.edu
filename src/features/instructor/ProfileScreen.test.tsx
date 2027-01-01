@@ -175,7 +175,12 @@ describe('Mi perfil', () => {
     await user.click(open);
     const drawer = within(await screen.findByRole('dialog', { name: profilePreviewText.title }));
     expect(await drawer.findByText('Ana Autorizada')).toBeVisible();
-    // Los mismos datos que la página pública
+    // Los mismos títulos y los mismos datos que la página pública
+    const { aboutTitle, factsTitle, coursesTitle } = instructorsLaneText.page;
+    for (const name of [aboutTitle, factsTitle, coursesTitle]) {
+      expect(drawer.getByRole('heading', { name })).toBeVisible();
+    }
+    expect(drawer.getByRole('img', { name: instructorsLaneText.verified })).toBeVisible();
     const facts = drawer.getAllByRole('definition').map((item) => item.textContent);
     expect(facts).toEqual([
       'Medicina, de prueba',

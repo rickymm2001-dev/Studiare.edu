@@ -89,6 +89,8 @@ test('la entrada para invitar está a la vista en el menú, y en el teléfono en
   cloud,
   courses,
 }) => {
+  // El menú ofrece créditos solo si el servidor los tiene prendidos
+  courses.setCredits(0);
   await signIn(page, cloud, courses, STUDENT);
   if (isPhone(page)) {
     await openFromMenu(page, shellNavText.account.inviteRewards);

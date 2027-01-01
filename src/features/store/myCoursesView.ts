@@ -8,6 +8,7 @@ import type {
   MyLesson,
   MySubject,
 } from '@/data/catalog/myCourses';
+import type { QuizGradeItem } from '@/data/catalog/quizzes';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import {
   isLessonDone,
@@ -45,18 +46,13 @@ export const endsVary = (subject: MySubject): boolean =>
   Date.parse(subjectFirstEnd(subject)) !== Date.parse(subjectLastEnd(subject));
 
 /**
- * La primera clase, en el orden de Mis cursos, que no está terminada (vista al umbral o marcada a mano). Sin dato de
- * avance cuenta como pendiente
+ * La clase con la que sigue. Si lleva alguna a medias, la que vio más reciente, y si no, la primera sin empezar en el
+ * orden de Mis cursos. Es la que encabeza la tabla Tus clases, así el botón y la tabla dicen lo mismo. null si ya
+ * terminó todas
  */
-export function firstUnfinishedLesson(subjects: readonly MySubject[]): MyLesson | null {
-  for (const subject of subjects) {
-    for (const block of subject.blocks) {
-      for (const lesson of block.lessons) {
-        if (!isLessonDone(lesson)) return lesson;
-      }
-    }
-  }
-  return null;
+export function nextLessonToWatch(subjects: readonly MySubject[]): MyLesson | null {
+  const first = lessonRows(subjects)[0];
+  return first && first.stage !== 'done' ? first.lesson : null;
 }
 
 /**
@@ -135,7 +131,7 @@ export function catalogLessonTotals(catalog: StoreCatalog | null): Map<string, n
 
 /** La clase a la que lleva «Continúa donde te quedaste» en un curso. Si ya las vio todas, la primera */
 export function continueLessonOf(subject: MySubject): MyLesson | null {
-  return firstUnfinishedLesson([subject]) ?? subjectLessons(subject)[0] ?? null;
+  return nextLessonToWatch([subject]) ?? subjectLessons(subject)[0] ?? null;
 }
 
 /** El bloque de una clase dentro de su materia */
@@ -224,4 +220,94 @@ export function expiredRows(expired: readonly ExpiredAccess[]): ExpiredRow[] {
       canRebuy: entry.state === 'expired' && entry.listed,
     }))
     .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+}
+
+/**
+ * El porcentaje visto que se dice de una clase empezada. Una apenas abierta lleva menos de 1 %, y no se dice 0 a quien
+ * ya empezó. No se dice en qué minuto va, porque el servidor cuenta cuánto se vio y no en dónde se quedó
+ */
+export const shownPercent = (lesson: MyLesson): number =>
+  Math.max(1, Math.round(lessonProgressPercent(lesson)));
+
+/** Cómo va una clase. A medias, sin empezar o terminada */
+export type LessonStage = 'started' | 'new' | 'done';
+
+export const lessonStage = (lesson: MyLesson): LessonStage =>
+  isLessonDone(lesson) ? 'done' : lessonProgressPercent(lesson) > 0 ? 'started' : 'new';
+
+/** Un renglón de la tabla Tus clases */
+export interface LessonRow {
+  lesson: MyLesson;
+  subject: Pick<MySubject, 'id' | 'slug' | 'title'>;
+  block: Pick<MyBlock, 'id' | 'title'>;
+  stage: LessonStage;
+}
+
+const STAGE_ORDER: Record<LessonStage, number> = { started: 0, new: 1, done: 2 };
+const lastWatched = (row: LessonRow): number => Date.parse(row.lesson.lastWatchedAt ?? '') || 0;
+
+/**
+ * Las clases de todos los cursos en una sola lista. Primero las que lleva a medias, la que vio más reciente arriba,
+ * luego las que no ha empezado y al final las terminadas. Dentro de cada grupo queda el orden de Mis cursos
+ */
+export function lessonRows(subjects: readonly MySubject[]): LessonRow[] {
+  return subjects
+    .flatMap((subject) =>
+      subject.blocks.flatMap((block) =>
+        block.lessons.map((lesson) => ({ lesson, subject, block, stage: lessonStage(lesson) })),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
+        (a.stage === 'started' ? lastWatched(b) - lastWatched(a) : 0),
+    );
+}
+
+/** Los ids de las unidades que tienen al menos una clase del alumno */
+export const unitIdsOf = (subjects: readonly MySubject[]): string[] =>
+  subjects.flatMap((subject) =>
+    subject.blocks.filter((block) => block.lessons.length > 0).map((block) => block.id),
+  );
+
+/**
+ * Los cuestionarios de cada unidad, por id de unidad. Null si esa unidad no se pudo leer. La lista entera es null
+ * mientras carga
+ */
+export type UnitQuizzes = ReadonlyMap<string, readonly QuizGradeItem[] | null>;
+
+/** Lo que dice la columna Cuestionario de una clase */
+export type LessonQuizCell =
+  | { kind: 'loading' }
+  /** No se pudo leer. No se dice que no hay cuestionario, porque no se sabe */
+  | { kind: 'unknown' }
+  | { kind: 'none' }
+  /** Tiene cuestionario, pero está cerrado y no lo contestó */
+  | { kind: 'closed' }
+  | { kind: 'pending'; quizId: string; title: string }
+  | { kind: 'best'; score: number | null }
+  | { kind: 'several'; count: number };
+
+/**
+ * El cuestionario de una clase. Si le falta alguno por contestar, ese. Si ya contestó el único que tiene, su mejor
+ * resultado. Con varios contestados, cuántos son. Si solo tiene cerrados que no contestó, lo dice. Solo cuentan los de la
+ * clase, no los de toda la unidad
+ */
+export function lessonQuizCell(
+  units: UnitQuizzes | null,
+  blockId: string,
+  lessonId: string,
+): LessonQuizCell {
+  if (units === null) return { kind: 'loading' };
+  const quizzes = units.get(blockId);
+  if (!quizzes) return { kind: 'unknown' };
+  const own = quizzes.filter((quiz) => quiz.scope === 'lesson' && quiz.lessonId === lessonId);
+  const pending = own.find((quiz) => quiz.attemptCount === 0 && quiz.canOpen);
+  if (pending) return { kind: 'pending', quizId: pending.id, title: pending.title };
+  const taken = own.filter((quiz) => quiz.attemptCount > 0);
+  const [only] = taken;
+  if (!only) return { kind: own.length > 0 ? 'closed' : 'none' };
+  return taken.length === 1
+    ? { kind: 'best', score: only.bestScore === null ? null : Math.round(only.bestScore) }
+    : { kind: 'several', count: taken.length };
 }

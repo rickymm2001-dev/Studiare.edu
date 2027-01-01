@@ -8,6 +8,8 @@ export const instructorsLaneText = {
   photoAlt: (name: string) => `Foto de ${name}`,
   // Lo que se ve cuando no hay foto, las iniciales dentro de un círculo
   noPhotoLabel: 'Sin foto',
+  // La palomita junto al nombre. Solo dice que Studiare revisó y publicó el perfil, no que comprobó la cédula
+  verified: 'Perfil revisado y publicado por Studiare',
   // Página pública /instructores/:slug
   page: {
     loading: 'Cargando el perfil',
@@ -18,7 +20,7 @@ export const instructorsLaneText = {
     errorBody: 'Revisa tu conexión e inténtalo de nuevo.',
     retry: 'Intentar de nuevo',
     backToCatalog: 'Ver los cursos',
-    aboutTitle: 'Sobre el instructor',
+    aboutTitle: 'Semblanza',
     aboutEmpty: 'Este instructor todavía no escribe su semblanza.',
     factsTitle: 'Su formación',
     discipline: 'Disciplina',
@@ -26,7 +28,6 @@ export const instructorsLaneText = {
     university: 'Universidad',
     /** El nombre de la vista en la barra de computadora (lámina 7 del 28 de diciembre de 2026) */
     barTitle: '¿Quiénes somos?',
-    factLabel: (label: string) => `${label}.`,
     /** Los seis datos opcionales, con los nombres de la lámina 7 */
     extras: {
       education: 'Formación académica',
@@ -44,6 +45,7 @@ export const instructorsLaneText = {
       `${average.toFixed(1)} de 5, ${count === 1 ? '1 reseña' : `${String(count)} reseñas`}`,
     starsLabel: (rating: number) => `${String(rating)} de 5`,
     coursesTitle: 'Sus cursos',
+    courseCount: (n: number) => (n === 1 ? '1 curso' : `${String(n)} cursos`),
     coursesEmpty: 'Todavía no tiene cursos publicados.',
     courseOf: (subject: string) => `De ${subject}`,
     documentTitle: (name: string) => `${name}, instructor`,

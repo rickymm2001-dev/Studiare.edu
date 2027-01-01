@@ -9,6 +9,8 @@ const creditNumber = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }
 export const formatCredits = (amount: number): string =>
   amount === 1 ? '1 crédito' : `${creditNumber.format(amount)} créditos`;
 
+const monthsOf = (months: number): string => (months === 1 ? '1 mes' : `${String(months)} meses`);
+
 export const referralsLaneText = {
   paths: {
     // E1. La pantalla Invitar del alumno y el enlace que se comparte. Se escriben en shellNav.ts
@@ -24,6 +26,9 @@ export const referralsLaneText = {
     description:
       'Comparte tu enlace con quien quiera estudiar contigo. Cuando alguien crea su cuenta desde tu enlace, aquí ves cuántas personas llegaron.',
     linkLabel: 'Tu enlace',
+    /** La promesa sin cifras, cuando la regla de los créditos no se pudo leer */
+    creditsUnread:
+      'Cuando alguien que llegó con tu enlace compra un curso, recibes créditos para pagar el siguiente. Ahora no pudimos leer cuánto te toca.',
     copy: 'Copiar enlace',
     copied: 'Enlace copiado',
     copyFailed: 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.',
@@ -44,6 +49,23 @@ export const referralsLaneText = {
     errorBody: 'Revisa tu conexión e intenta de nuevo.',
     retry: 'Volver a cargar',
     needsAccount: 'Para tener tu enlace necesitas una cuenta conectada.',
+  },
+  // Los tres pasos de la pantalla Invitar (HowCreditsWork.tsx)
+  how: {
+    title: 'Cómo ganas créditos',
+    share: { title: 'Compartes tu enlace', body: 'Alguien crea su cuenta desde ahí.' },
+    buy: {
+      title: 'Esa persona compra un curso',
+      body: (percent: number) =>
+        `Te toca en créditos el ${String(percent)}\u00a0% de lo que pague, en cada compra.`,
+    },
+    arrive: {
+      title: 'Te llegan tus créditos',
+      body: (days: number) =>
+        days <= 0
+          ? 'Al terminar el día de su compra, si no la devuelve.'
+          : `Cuando ${days === 1 ? 'pasa 1 día completo' : `pasan ${String(days)} días completos`} de su compra, si no la devuelve.`,
+    },
   },
   // E2. Mis comisiones, solo para quien es promotor. Sin nada de quien compró
   commissions: {
@@ -89,20 +111,20 @@ export const referralsLaneText = {
   // E3. Mis créditos. Las cifras vienen del servidor
   credits: {
     title: 'Mis créditos',
-    description: (percent: number, days: number) =>
-      `Cuando alguien que llegó con tu enlace compra un curso, recibes en créditos el ${String(percent)} % de lo que pagó, cuando pasan ${String(days)} días completos de su compra.`,
+    worth: '1 crédito vale 1 peso',
     available: (amount: string) => `Tienes ${amount} para usar`,
-    pending: (amount: string) => `${amount} por llegar.`,
+    pending: (amount: string) => `${amount} por llegar`,
     nextExpiry: (amount: string, date: string) => `${amount} vencen el ${date}.`,
     // Sin withCoupon el servidor todavía tiene la regla de antes, y se dice esa
     rules: (share: number, months: number, withCoupon: boolean) =>
       !withCoupon
-        ? `1 crédito vale 1 peso. Los usas en tu carrito para cubrir hasta el ${String(share)} % de un curso y duran ${String(months)} meses.`
+        ? `Los usas en tu carrito para cubrir hasta el ${String(share)}\u00a0% de un curso y duran ${monthsOf(months)}.`
         : share >= 100
-          ? `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, y pueden cubrir toda tu compra. Duran ${String(months)} meses y no se cambian por dinero.`
-          : `1 crédito vale 1 peso. Los usas en tu carrito, también junto con un cupón, para cubrir hasta el ${String(share)} % de lo que queda por pagar. Duran ${String(months)} meses y no se cambian por dinero.`,
+          ? `Los usas en tu carrito, también junto con un cupón, y pueden cubrir toda tu compra. Duran ${monthsOf(months)} y no se cambian por dinero.`
+          : `Los usas en tu carrito, también junto con un cupón, para cubrir hasta el ${String(share)}\u00a0% de lo que queda por pagar. Duran ${monthsOf(months)} y no se cambian por dinero.`,
     historyTitle: 'Movimientos de créditos',
     empty: 'Todavía no tienes créditos. Comparte tu enlace para empezar.',
+    historyClose: 'Cerrar',
     colDate: 'Fecha',
     colConcept: 'Concepto',
     colStatus: 'Estado',

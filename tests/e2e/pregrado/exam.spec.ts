@@ -4,6 +4,9 @@
 // pestaña y /simulador lleva a Estudio
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { assessmentText as flow } from '@/i18n/lanes/assessment';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
+import { submitAttempt } from './support/attempt';
 import { IDS } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
 
@@ -49,10 +52,8 @@ test.describe('simulador de parcial con la bandera prendida', () => {
     expect(start?.body).toMatchObject({ p_block: IDS.blockA });
     await page.getByRole('radio', { name: /Opción de prueba dos/ }).click();
     await expect(page.getByText(text.result.statusCorrect)).toHaveCount(0);
-    await page.getByRole('button', { name: text.player.flag }).click();
-    await page.getByRole('button', { name: text.player.submit }).click();
-    await expect(page.getByRole('alertdialog')).toContainText(text.player.confirmBody(3));
-    await page.getByRole('button', { name: text.player.confirm }).click();
+    await page.getByRole('button', { name: flow.question.flag }).click();
+    await submitAttempt(page, 3);
 
     await expect(page.getByRole('heading', { name: text.result.title })).toBeVisible();
     await expect(page.getByText(text.result.score(1, 4))).toBeVisible();
@@ -70,7 +71,10 @@ test.describe('simulador de parcial con la bandera prendida', () => {
 
   test('Mis cursos lleva al simulador del bloque', async ({ page }) => {
     await page.goto('/mis-cursos');
-    await page.getByRole('link', { name: text.blockLink }).first().click();
+    await page
+      .getByRole('button', { name: myCoursesText.card.moreOptionsFor('Materia de prueba Uno') })
+      .click();
+    await page.getByRole('menuitem', { name: text.blockLink }).first().click();
     await expect(page).toHaveURL(new RegExp(`/simulador/${IDS.blockA}$`));
   });
 });

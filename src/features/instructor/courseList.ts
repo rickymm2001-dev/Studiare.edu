@@ -1,37 +1,7 @@
-// La lista de Mis cursos sin su pantalla. El aspecto de cada materia, los filtros con su cuenta, la búsqueda y lo que le
-// falta a cada curso, que también usa Por atender en Resumen. Funciones puras, sin React
-import {
-  Activity,
-  BookOpen,
-  Brain,
-  FlaskConical,
-  HeartPulse,
-  Microscope,
-  SearchCheck,
-  type LucideIcon,
-} from 'lucide-react';
+// La lista de Mis cursos sin su pantalla. Los filtros con su cuenta, la búsqueda y lo que le falta a cada curso, que
+// también usa Por atender en Resumen. Funciones puras, sin React
 import type { ContentStatus } from '@/data/instructor/schemas';
-import { subjectTone, type SubjectTone } from '@/ui/tones';
 import type { HomeCourse } from './home/homeData';
-
-/** Por cómo empieza el slug. Lo más largo va primero, porque anatomia-ii también empieza con anatomia */
-const ICONS: readonly (readonly [string, LucideIcon])[] = [
-  ['anatomia-ii', Brain],
-  ['anatomia-2', Brain],
-  ['anatomia', HeartPulse],
-  ['bioquimica', FlaskConical],
-  ['biologia', Microscope],
-  ['fisiologia', Activity],
-  ['investigacion', SearchCheck],
-];
-
-/** El tono y el icono de una materia, los mismos que en la tienda. Una nueva toma el libro */
-export function courseLook(slug: string): { tone: SubjectTone; icon: LucideIcon } {
-  return {
-    tone: subjectTone(slug),
-    icon: ICONS.find(([prefix]) => slug.startsWith(prefix))?.[1] ?? BookOpen,
-  };
-}
 
 export type CourseFilter = 'all' | ContentStatus;
 

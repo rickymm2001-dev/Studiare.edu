@@ -11,6 +11,7 @@ import {
   type CourseDeletionApi,
   type MyDeletions,
 } from '@/data/courses/deletion/types';
+import { subjectLook } from '@/features/catalog/next/subjectLook';
 import { DeletionBadge } from '@/features/courseDeletion/InstructorDeletions';
 import { deletionFailureText, type DeletionState } from '@/features/courseDeletion/useDeletions';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
@@ -21,7 +22,7 @@ import { TextAreaField } from '@/ui/components/field';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { Skeleton } from '@/ui/components/skeleton';
 import { SubjectTile } from '@/ui/components/subject-tile';
-import { courseIssues, courseLook, type CourseIssue } from './courseList';
+import { courseIssues, type CourseIssue } from './courseList';
 import { fromInstructor } from './courseOrigin';
 import type { HomeCourse } from './home/homeData';
 import { StatusBadge } from './InstructorShared';
@@ -102,7 +103,7 @@ export function CourseCard({
       </div>
       {/* Se ve arriba del título y va después, para que con el teclado primero se llegue al curso y luego a su menú */}
       <div className="order-first flex min-h-touch items-center gap-1">
-        <SubjectTile {...courseLook(subject.slug)} className="mr-auto" />
+        <SubjectTile {...subjectLook(subject.slug)} className="mr-auto" />
         <StatusBadge status={subject.status} masculine />
         {withMenu ? (
           <CourseMenu

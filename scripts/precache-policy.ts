@@ -31,13 +31,18 @@ export const OFF_FIRST_VISIT_SOURCES: readonly RegExp[] = [
   // Administración, instructor y promotor. No son pantallas del alumno
   /\/src\/features\/admin\//,
   /\/src\/features\/instructor\//,
-  /\/src\/features\/blog\/BlogAdminScreen\./,
   /\/src\/features\/invite\/InviteScreen\./,
   // Cambiar el correo de la cuenta, apagado con la bandera accountEmailChange. Casi nadie lo abre
   /\/src\/features\/access\/ChangeEmailScreen\./,
   // Médico revisor y todo lo del ENARM que en pregrado no tiene ruta (src/app/screenAudience.ts)
   /\/src\/features\/physician\//,
   /\/src\/features\/(?:simulator|exam|tutor|party)\//,
+  /\/EnarmLandingScreen\./,
+  // El blog es para quien llega con red, y está apagado con su bandera
+  /\/src\/features\/blog\//,
+  // Repasar y Mazos en una sola pantalla, apagada con la bandera studyHub. Al prenderla hay que quitar este renglón, para
+  // que Repasar abra sin conexión desde la primera visita
+  /\/src\/features\/review\/hub\/StudyHubScreen\./,
   // El banco de preguntas de demostración, de unos 600 KB, que solo se baja cuando una pantalla lo pide
   /\/src\/demo\/content\/bank\./,
 ];
@@ -56,9 +61,12 @@ export const OFF_FIRST_VISIT_FONTS =
  * alguien lo vea. Si una pantalla nueva del alumno lo pasa, se sube aquí a propósito y se anota en docs/PRECARGA.md.
  * El 17 de diciembre de 2026 el tope de archivos subió de 430 a 470. Ayuda, Mis calificaciones, el historial de
  * cuestionarios, el avance de las clases y el pie de página son del alumno y sumaron 17 archivos pequeños (442 archivos
- * y 3.98 MB). El tope de peso no cambió
+ * y 3.98 MB). El tope de peso no cambió.
+ * El 31 de diciembre de 2026 subió a 550 archivos y 4.8 MB con el rediseño de interiores. Las pantallas propias de la sesión
+ * de repaso, la tarjeta nueva, Configuración, el Calendario y el intento por páginas son del alumno. Antes de subirlo
+ * salieron de la precarga el blog, la portada del ENARM y Repasar y Mazos en una sola pantalla, que están apagados
  */
-export const PRECACHE_BUDGET = { files: 470, rawBytes: 4_200_000 } as const;
+export const PRECACHE_BUDGET = { files: 550, rawBytes: 4_800_000 } as const;
 
 const normalize = (path: string) => path.replaceAll('\\', '/');
 

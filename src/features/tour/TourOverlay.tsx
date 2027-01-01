@@ -12,24 +12,25 @@
 //   - anchored. Con elemento, junto a él (placement.ts)
 //   - center. Sin elemento, al centro. Es la bienvenida y también lo que pasa si el ancla no aparece
 import { Dialog } from 'radix-ui';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type KeyboardEvent,
-} from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { stepTextOf, tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { placeBalloon, type Rect, type Size } from './placement';
+import { Backdrop } from './Backdrop';
+import { LeaveButton, StepBar } from './ChapterChrome';
+import { placeBalloon, type Rect } from './placement';
 import { tourStepsFor, type TourAudience } from './steps';
+import { useBoxSize, useTargetBox } from './targetBox';
 import { progressOf, type NavLayout } from './tourMachine';
 
 /** Aire entre el elemento señalado y su borde de resalte */
 const HIGHLIGHT_PADDING = 4;
+
+/** El globo cuando los pasos son un capítulo del recorrido por capítulos */
+export interface TourChapter {
+  name: string;
+  onSkipChapter: () => void;
+}
 
 export interface TourOverlayProps {
   /** El paso, de 0 a 7 */
@@ -40,117 +41,14 @@ export interface TourOverlayProps {
   audience?: TourAudience;
   /** El menú que se ve. En el riel el globo va a la derecha del elemento y en la barra, encima */
   layout: NavLayout;
+  /** Solo en el recorrido por capítulos. Sin él el globo es el de siempre */
+  chapter?: TourChapter;
   /** Menos de 640 px. El globo es una hoja abajo a todo lo ancho */
   phone: boolean;
   onNext: () => void;
   onBack: () => void;
   /** Saltar introducción, y también Escape */
   onSkip: () => void;
-}
-
-// ===================================================================== Dónde está el elemento
-
-/** Las medidas de la ventana y del elemento en una sola cadena, para que React sepa cuándo cambiaron */
-function measureKey(target: HTMLElement | null): string {
-  const view = `${String(window.innerWidth)}x${String(window.innerHeight)}`;
-  if (target?.isConnected !== true) return view;
-  const box = target.getBoundingClientRect();
-  const edges = [box.left, box.top, box.width, box.height].map((edge) => String(Math.round(edge)));
-  return [view, ...edges].join(',');
-}
-
-function parseMeasure(key: string): { viewport: Size; box: Rect | null } {
-  const [view = '0x0', ...rest] = key.split(',');
-  const [width = 0, height = 0] = view.split('x').map(Number);
-  const [left = 0, top = 0, boxWidth = 0, boxHeight = 0] = rest.map(Number);
-  const box =
-    boxWidth > 0 && boxHeight > 0 ? { left, top, width: boxWidth, height: boxHeight } : null;
-  return { viewport: { width, height }, box };
-}
-
-/**
- * Dónde está el elemento señalado y qué tan grande es la ventana, al día cuando la ventana cambia de
- * tamaño, la página se desplaza o el elemento se mueve. Un repaso cada medio segundo atrapa lo que no
- * avisa, como una letra que termina de cargar
- */
-function useTargetBox(target: HTMLElement | null) {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      window.addEventListener('resize', onChange);
-      window.addEventListener('scroll', onChange, true);
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onChange);
-      if (target) observer?.observe(target);
-      const timer = window.setInterval(onChange, 500);
-      return () => {
-        window.removeEventListener('resize', onChange);
-        window.removeEventListener('scroll', onChange, true);
-        observer?.disconnect();
-        window.clearInterval(timer);
-      };
-    },
-    [target],
-  );
-  const key = useSyncExternalStore(
-    subscribe,
-    () => measureKey(target),
-    () => '0x0',
-  );
-  return parseMeasure(key);
-}
-
-/** Cuánto mide el globo, para colocarlo sin que se salga. null mientras no se ha pintado */
-function useBoxSize(element: HTMLElement | null): Size | null {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      if (!element || typeof ResizeObserver === 'undefined') return () => undefined;
-      const observer = new ResizeObserver(onChange);
-      observer.observe(element);
-      return () => {
-        observer.disconnect();
-      };
-    },
-    [element],
-  );
-  const key = useSyncExternalStore(
-    subscribe,
-    () => {
-      if (!element) return '';
-      const box = element.getBoundingClientRect();
-      return `${String(Math.round(box.width))}x${String(Math.round(box.height))}`;
-    },
-    () => '',
-  );
-  if (key === '') return null;
-  const [width = 0, height = 0] = key.split('x').map(Number);
-  return { width, height };
-}
-
-// ===================================================================== Fondo
-
-/**
- * Los cuatro rectángulos que oscurecen todo menos el elemento, y el borde que lo resalta. Sin elemento es
- * un solo rectángulo. Decorativo, sin nada que se pueda enfocar
- */
-function Backdrop({ hole }: { hole: Rect | null }) {
-  const dim = 'absolute bg-black/50';
-  if (hole === null) return <div className={cn(dim, 'inset-0')} />;
-  const top = Math.max(0, hole.top);
-  const left = Math.max(0, hole.left);
-  const bottom = Math.max(0, hole.top + hole.height);
-  const right = Math.max(0, hole.left + hole.width);
-  return (
-    <>
-      <div className={cn(dim, 'inset-x-0 top-0')} style={{ height: top }} />
-      <div className={cn(dim, 'inset-x-0 bottom-0')} style={{ top: bottom }} />
-      <div className={cn(dim, 'left-0')} style={{ top, height: bottom - top, width: left }} />
-      <div className={cn(dim, 'right-0')} style={{ top, height: bottom - top, left: right }} />
-      <div
-        data-tour-hole
-        className="absolute rounded-md border-2 border-indicator"
-        style={{ top, left, width: right - left, height: bottom - top }}
-      />
-    </>
-  );
 }
 
 // ===================================================================== Globo
@@ -160,6 +58,7 @@ export function TourOverlay({
   target,
   layout,
   audience = 'enarm',
+  chapter,
   phone,
   onNext,
   onBack,
@@ -262,23 +161,43 @@ export function TourOverlay({
               'top-1/2 left-1/2 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg',
           )}
         >
-          <Dialog.Title ref={titleRef} tabIndex={-1} className="flex flex-col gap-0.5 outline-none">
-            <span className="eyebrow">{tourTexts.counter(number, total)}</span>
-            {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
-            <span className="text-lg font-bold">{text.title}</span>
-          </Dialog.Title>
+          <div className="flex items-start gap-2">
+            <Dialog.Title
+              ref={titleRef}
+              tabIndex={-1}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 outline-none"
+            >
+              <span className="eyebrow">
+                {chapter
+                  ? tourTexts.chapters.progress(chapter.name, number, total)
+                  : tourTexts.counter(number, total)}
+              </span>
+              {/* El espacio separa el contador del título en el nombre del diálogo, que se lee Paso 3 de 8 Repasar */}{' '}
+              <span className="text-lg font-bold">{text.title}</span>
+            </Dialog.Title>
+            {chapter ? <LeaveButton onLeave={onSkip} /> : null}
+          </div>
+          {chapter ? <StepBar number={number} total={total} /> : null}
           <Dialog.Description className="text-base text-fg">{text.text}</Dialog.Description>
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <Button variant="ghost" onClick={onSkip}>
-              {tourTexts.skip}
-            </Button>
+            {chapter ? (
+              <Button variant="ghost" className="px-2 text-sm" onClick={chapter.onSkipChapter}>
+                {tourTexts.chapters.skipChapter}
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={onSkip}>
+                {tourTexts.skip}
+              </Button>
+            )}
             <div className="ml-auto flex flex-wrap gap-2">
               {canGoBack ? (
-                <Button variant="secondary" onClick={onBack}>
+                <Button variant="secondary" className={cn(chapter && 'px-4')} onClick={onBack}>
                   {tourTexts.back}
                 </Button>
               ) : null}
-              <Button onClick={onNext}>{isLast ? tourTexts.finish : tourTexts.next}</Button>
+              <Button className={cn(chapter && 'px-4')} onClick={onNext}>
+                {isLast ? tourTexts.finish : tourTexts.next}
+              </Button>
             </div>
           </div>
         </Dialog.Content>

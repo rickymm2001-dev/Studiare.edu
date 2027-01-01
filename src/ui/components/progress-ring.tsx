@@ -26,8 +26,8 @@ export function ProgressRing({
       label={label}
       rings={[{ value: percent, max: 100, strokeClass: 'stroke-indicator' }]}
     >
-      <span aria-hidden className="text-sm font-bold text-fg">
-        {children ?? `${String(shown)}%`}
+      <span aria-hidden className="text-sm font-bold whitespace-nowrap text-fg">
+        {children ?? `${String(shown)} %`}
       </span>
     </RingChart>
   );

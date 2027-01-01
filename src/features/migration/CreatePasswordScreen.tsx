@@ -24,6 +24,7 @@ import { PasswordField } from '@/ui/components/password-field';
 import { cleanEmail, isValidEmail, redirectUrl } from '@/features/access/accessHelpers';
 import { AuthFrame } from '@/features/access/AuthFrame';
 import { CodeStep } from '@/features/access/CodeStep';
+import { StepDots } from '@/features/access/StepDots';
 
 const text = migrationLaneText;
 const access = accessLaneText;
@@ -153,7 +154,12 @@ export function CreatePasswordScreen() {
     // Con un enlace que falló se dice que venció. Sin enlace no se sabe, y decirlo sería falso
     const ask = tokenHash ? text.expired : text.noLink;
     return (
-      <AuthFrame layout="single" title={ask.title} lead={ask.description}>
+      <AuthFrame
+        layout="single"
+        title={ask.title}
+        lead={ask.description}
+        steps={<StepDots current="email" />}
+      >
         <form
           noValidate
           aria-label={ask.title}
@@ -194,6 +200,7 @@ export function CreatePasswordScreen() {
         title={access.code.label}
         documentTitle={text.createPassword.title}
         lead={text.expired.sent(cleanEmail(email))}
+        steps={<StepDots current="code" />}
       >
         <CodeStep
           email={cleanEmail(email)}
@@ -214,7 +221,13 @@ export function CreatePasswordScreen() {
       ? `${text.createPassword.description}\n${text.createPassword.forEmail(cleanEmail(email))}`
       : text.createPassword.description;
   return (
-    <AuthFrame layout="single" title={text.createPassword.title} lead={lead}>
+    <AuthFrame
+      layout="single"
+      title={text.createPassword.title}
+      lead={lead}
+      // Con el enlace del correo hay un solo paso. Los tres se cuentan solo a quien pidió el código aquí
+      steps={email === '' ? undefined : <StepDots current="password" />}
+    >
       <form
         noValidate
         aria-label={text.createPassword.title}

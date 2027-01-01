@@ -2,7 +2,7 @@
 // Mazos en pregrado. Solo los mazos del alumno, que crea, sube y exporta. Los precargados son del ENARM, por
 // especialidad, y no salen ni los empacados en la app ni los de la nube. Se prueban en tests/enarm-en-pausa
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -18,6 +18,8 @@ import { deckCatalogText } from '@/i18n/cloudDecks';
 import { deckStatsText } from '@/i18n/deckStats';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { studyHubText } from '@/i18n/lanes/studyHub';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
@@ -42,6 +44,15 @@ afterEach(async () => {
 /** Las especialidades del ENARM, que son las ramas de los mazos precargados */
 const SPECIALTIES = topicTaxonomy.branches.map((branch) => branch.name);
 
+/** Abre el menú de tres puntos de un mazo */
+async function openMenu(name: string) {
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole('button', { name: studyHubText.decks.more(name) }, WAIT),
+  );
+  return within(await screen.findByRole('menu'));
+}
+
 function expectNoCatalog() {
   expect(screen.queryByRole('region', { name: t.decks.preloadedTitle })).toBeNull();
   expect(screen.queryByRole('region', { name: deckCatalogText.title })).toBeNull();
@@ -60,27 +71,54 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
       seed: async (api, student) => {
         await subscribe(api, student);
         const deck = await createManualDeck(api, student, { name: 'Mi mazo de histología' });
+        const inside = await createManualDeck(api, student, {
+          name: 'Epitelios',
+          parentId: deck.id,
+        });
         await saveManualNote(api, student, {
-          deckId: deck.id,
+          deckId: inside.id,
           draft: { kind: 'basic', front: 'Frente', back: 'Reverso' },
         });
       },
     });
     const own = within(await screen.findByRole('region', { name: t.decks.yoursTitle }, WAIT));
+    // Cada mazo va en un renglón con Repasar y su menú. El de arriba cuenta las tarjetas del de adentro y las repasa juntas
     expect(
       await own.findByRole(
         'button',
-        { name: t.decks.organizeLabel('Mi mazo de histología') },
+        { name: studyHubText.decks.reviewOf('Mi mazo de histología') },
         WAIT,
       ),
     ).toBeVisible();
-    // Sus cifras y sus botones van en su misma fila, y el mazo no se repite en otra tarjeta
     expect(
-      within(
-        own.getByRole('group', { name: deckStatsText.actions.label('Mi mazo de histología') }),
-      ).getByRole('button', { name: deckStatsText.actions.review }),
-    ).toBeVisible();
+      own.queryByRole('button', { name: studyHubText.decks.reviewOf('Epitelios') }),
+    ).toBeNull();
+    expect(own.getAllByText(deckStatsText.status({ total: 1, due: 0, fresh: 1 }))).toHaveLength(2);
+    expect(own.queryByText(t.decks.editor.empty)).toBeNull();
+    // Las cifras de arriba se fueron, y el mazo no se repite en otra tarjeta
+    expect(screen.queryByRole('region', { name: t.decks.summary.label })).toBeNull();
     expect(screen.queryByRole('region', { name: deckStatsText.list.title })).toBeNull();
+
+    // Lo demás está en el menú. Las estadísticas se abren bajo el renglón, con el foco, y al cerrar vuelve al menú
+    await user.click(
+      (await openMenu('Mi mazo de histología')).getByRole('menuitem', { name: t.deckStats.title }),
+    );
+    const stats = await own.findByRole('group', {
+      name: `${t.deckStats.title}. Mi mazo de histología`,
+    });
+    await waitFor(() => {
+      expect(stats).toHaveFocus();
+    });
+    expect(within(stats).getByText(t.deckStats.dueToday)).toBeVisible();
+    await user.click(within(stats).getByRole('button', { name: t.decks.editor.close }));
+    expect(
+      own.getByRole('button', { name: studyHubText.decks.more('Mi mazo de histología') }),
+    ).toHaveFocus();
+    await user.click(
+      (await openMenu('Mi mazo de histología')).getByRole('menuitem', { name: t.decks.deleteDeck }),
+    );
+    expect(await own.findByText(t.decks.confirmDelete('Mi mazo de histología'))).toBeVisible();
+    await user.click(own.getByRole('button', { name: t.decks.confirmDeleteNo }));
     expect(await screen.findByLabelText(t.importer.fileLabel, undefined, WAIT)).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: t.exporter.title }, WAIT)).toBeVisible();
     expectNoCatalog();
@@ -89,22 +127,26 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     expect(screen.queryByText(t.billing.featureLocked(t.billing.featureNames.aiCards))).toBeNull();
     expect(screen.queryByText(t.freePlan.soon)).toBeNull();
 
+    // Crear va plegado tras su botón, y al abrirlo se escribe de una vez
+    expect(own.queryByLabelText(t.decks.nameLabel)).toBeNull();
+    await user.click(own.getByRole('button', { name: t.decks.createTitle }));
+    expect(own.getByLabelText(t.decks.nameLabel)).toHaveFocus();
     await user.type(own.getByLabelText(t.decks.nameLabel), 'Mi mazo de embriología');
     await user.click(own.getByRole('button', { name: t.decks.createButton }));
-    // Al crearlo se abre su editor, para escribir la primera tarjeta de una vez
-    const editor = await screen.findByRole(
-      'dialog',
-      { name: t.decks.editor.title('Mi mazo de embriología') },
-      WAIT,
-    );
-    await user.click(within(editor).getByRole('button', { name: t.decks.editor.close }));
+    // Al crearlo se abre la pantalla de su tarjeta nueva, para escribir la primera de una vez
+    const { router } = app;
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(shellNavText.paths.cardEditor);
+    }, WAIT);
+    const created = new URLSearchParams(router.state.location.search).get('mazo');
+    expect(created).toBeTruthy();
+    // De regreso en Mazos el nuevo está en la lista y Editar tarjetas lleva a la misma pantalla
+    await act(() => router.navigate(SCREENS.decks.path));
     expect(
-      await own.findByRole(
-        'button',
-        { name: t.decks.organizeLabel('Mi mazo de embriología') },
-        WAIT,
-      ),
-    ).toBeVisible();
+      (await openMenu('Mi mazo de embriología')).getByRole('menuitem', {
+        name: studyHubText.deck.addCard,
+      }),
+    ).toHaveAttribute('href', `${shellNavText.paths.cardEditor}?mazo=${created ?? ''}`);
     expectNoCatalog();
   });
 
@@ -142,15 +184,12 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     // Nada de crear, editar, organizar ni borrar
     expect(own.queryByLabelText(t.decks.nameLabel)).toBeNull();
     expect(own.queryByRole('button', { name: t.decks.createButton })).toBeNull();
-    expect(
-      own.queryByRole('button', { name: t.decks.organizeLabel('Mi mazo de histología') }),
-    ).toBeNull();
-    expect(
-      own.queryByRole('button', { name: `${t.decks.editCards}. Mi mazo de histología` }),
-    ).toBeNull();
-    expect(
-      own.queryByRole('button', { name: `${t.decks.deleteDeck}. Mi mazo de histología` }),
-    ).toBeNull();
+    const menu = await openMenu('Mi mazo de histología');
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      deckStatsText.actions.search,
+      t.deckStats.title,
+    ]);
+    await userEvent.setup().keyboard('{Escape}');
     // Subir y Tarjetas con IA no salen. El aviso de arriba es el único candado de la pantalla
     expect(screen.queryByRole('heading', { name: t.importer.title })).toBeNull();
     expect(
@@ -183,7 +222,7 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     app = await renderApp(SCREENS.decks.path);
     await screen.findByRole('region', { name: t.decks.yoursTitle }, WAIT);
     await waitFor(() => {
-      expect(screen.getByRole('region', { name: t.decks.summary.label })).toBeVisible();
+      expect(screen.getByText(t.decks.noneYet)).toBeVisible();
     }, WAIT);
     expectNoCatalog();
     expect(list).not.toHaveBeenCalled();

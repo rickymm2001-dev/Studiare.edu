@@ -32,7 +32,7 @@ export function WaitingVoucherNotice({
       role="group"
       aria-label={text.title}
       tabIndex={-1}
-      className="flex flex-col gap-3 rounded-lg bg-warning-soft p-3 text-sm text-warning outline-none"
+      className="flex flex-col gap-3 rounded-md bg-warning-soft p-4 text-sm text-warning outline-none"
     >
       <p className="m-0 font-semibold">{text.title}</p>
       {failed ? (
@@ -46,12 +46,19 @@ export function WaitingVoucherNotice({
       )}
       <Link
         to={`${t.lanes.commerce.paths.purchaseResult}?${query}`}
-        className="self-start font-semibold underline underline-offset-4"
+        className="inline-flex items-center self-start font-semibold underline underline-offset-4 max-lg:min-h-touch"
       >
         {text.follow}
       </Link>
       {failed ? null : (
-        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onDiscard}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="max-lg:min-h-touch"
+          disabled={busy}
+          onClick={onDiscard}
+        >
           {text.discard}
         </Button>
       )}

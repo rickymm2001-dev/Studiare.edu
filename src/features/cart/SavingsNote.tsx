@@ -19,7 +19,7 @@ export function SavingsNote({ savings, className }: { savings: CartSavings; clas
   return (
     <section
       aria-label={text.label}
-      className={cn('flex items-start gap-3 rounded-[10px] bg-success-soft p-4', className)}
+      className={cn('flex items-start gap-3 rounded-lg bg-success-soft p-4', className)}
     >
       <PiggyBank aria-hidden className="mt-0.5 size-6 shrink-0 text-success" />
       <div className="flex min-w-0 flex-col gap-1">

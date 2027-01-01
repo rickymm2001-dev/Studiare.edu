@@ -113,6 +113,24 @@ describe('PriceLine', () => {
     expect(onRange).toHaveBeenLastCalledWith('YTD');
   });
 
+  it('en lo angosto los ocho periodos van en dos renglones de cuatro, a 44 px y sin nada que recorrer de lado', () => {
+    // jsdom no mide, así que se fija el acomodo. A 320 px dentro de una tarjeta quedan unos 248, que son cuatro de 58
+    render(<PriceLine {...props} points={[point(1, 10), point(2, 15)]} />);
+    const group = screen.getByRole('group', { name: 'Periodo de la gráfica' });
+    expect(group).toHaveClass('grid', 'grid-cols-4', '@sm:flex');
+    expect(group.className).not.toMatch(/overflow|scrollbar/);
+    // Lo que decide es el ancho de la gráfica, y su contenido no puede ensanchar la página
+    expect(group.parentElement).toHaveClass('@container');
+    const cells = within(group)
+      .getAllByRole('radio')
+      .map((radio) => radio.closest('label'));
+    expect(cells).toHaveLength(8);
+    for (const cell of cells) {
+      expect(cell).toHaveClass('min-h-touch', 'min-w-0');
+      expect(cell).not.toHaveClass('min-w-touch');
+    }
+  });
+
   it('arriba va el último valor y su cambio, y con el teclado los de cada punto', async () => {
     const user = userEvent.setup();
     const { container } = render(

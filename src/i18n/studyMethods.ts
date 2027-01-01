@@ -1,11 +1,19 @@
 // Textos de la guía de métodos de estudio (V4-B4), en español de México con trato de tú. Son texto
 // propio y fijo, no lo escribe la IA. Se integran en t desde es-MX.ts.
 
+import { isPregradoBuild } from '@/config/audience';
+
+// En pregrado el sprint se llama Ponerme a prueba, que dice lo que hace, y la guía no cuenta los métodos porque el ritmo del
+// ENARM no se muestra. El ENARM conserva sus textos
+const pregrado = isPregradoBuild();
+const recallName = pregrado ? 'Ponerme a prueba' : 'Recall sprint';
+
 export const studyMethodsText = {
   studyMethods: {
     title: 'Métodos de estudio',
-    intro:
-      'Tres formas de estudiar que ya traen su herramienta en Studiare. Prueba la que mejor te quede, no tienes que usarlas todas.',
+    intro: pregrado
+      ? 'Formas de estudiar que ya traen su herramienta en Studiare. Usa la que mejor te quede.'
+      : 'Tres formas de estudiar que ya traen su herramienta en Studiare. Prueba la que mejor te quede, no tienes que usarlas todas.',
     methods: [
       {
         key: 'feynman',
@@ -21,15 +29,17 @@ export const studyMethodsText = {
       },
       {
         key: 'recall',
-        name: 'Recall sprint',
+        name: recallName,
         summary: 'Escribes de memoria lo que recuerdas y lo comparas con tu apunte',
         steps: [
-          'Abre un apunte que ya hayas estudiado y toca Recall sprint.',
+          `Abre un apunte que ya hayas estudiado y toca ${recallName}.`,
           'Tienes 3 minutos para escribir todo lo que recuerdes, sin ver el apunte.',
           'Se muestra tu apunte junto a lo que escribiste. Marca las líneas que te faltaron.',
           'Lo que te faltó se vuelve tarjeta para que lo repases.',
         ],
-        tool: 'Recall sprint está dentro de cada apunte, en los planes de pago.',
+        tool: pregrado
+          ? 'El botón Ponerme a prueba está arriba de cada apunte.'
+          : 'Recall sprint está dentro de cada apunte, en los planes de pago.',
       },
       {
         key: 'rhythm',
@@ -46,8 +56,9 @@ export const studyMethodsText = {
     ],
   },
   recallSprint: {
-    open: 'Recall sprint',
-    title: (outline: string) => `Recall sprint de ${outline}`,
+    open: recallName,
+    title: (outline: string) =>
+      pregrado ? `Ponerme a prueba con ${outline}` : `Recall sprint de ${outline}`,
     writeIntro:
       'Escribe de memoria todo lo que recuerdes de este apunte, sin verlo. No importa el orden ni la ortografía.',
     writeLabel: 'Lo que recuerdo',
@@ -70,6 +81,7 @@ export const studyMethodsText = {
       `${n === 1 ? '1 tarjeta creada' : `${n} tarjetas creadas`} en el mazo del apunte.${skipped > 0 ? ` ${skipped === 1 ? '1 línea ya tenía' : `${skipped} líneas ya tenían`} tarjeta y no se repitió.` : ''}`,
     failed: 'No se pudieron crear las tarjetas. Intenta de nuevo.',
     close: 'Cerrar',
-    limit: (n: number) => `Marca hasta ${n} líneas por sprint.`,
+    limit: (n: number) =>
+      pregrado ? `Marca hasta ${n} líneas cada vez.` : `Marca hasta ${n} líneas por sprint.`,
   },
 } as const;

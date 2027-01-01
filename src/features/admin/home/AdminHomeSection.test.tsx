@@ -552,7 +552,7 @@ describe('La cifra de Ventas', () => {
     await waitFor(() => {
       expect(active()).toHaveTextContent(/de febrero de 2027/);
     });
-    expect(chart().querySelectorAll('section section > fieldset')).toHaveLength(1);
+    expect(chart().querySelectorAll('section section > div > fieldset')).toHaveLength(1);
   });
 });
 

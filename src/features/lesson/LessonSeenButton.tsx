@@ -4,7 +4,7 @@
 //
 // El cambio se pinta de inmediato y, si el servidor no lo guarda, regresa a como estaba y lo dice. Solo se monta
 // cuando el servidor ya guarda marcas, así que con un servidor sin la migración el botón ni aparece
-import { Check } from 'lucide-react';
+import { Check, CircleCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { SetLessonSeenFailure, SetLessonSeenResult } from '@/data/catalog/lessonProgress';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
@@ -76,15 +76,18 @@ export function LessonSeenButton({
       <Button
         type="button"
         size="sm"
-        variant="secondary"
+        variant="light"
         // Mientras guarda no se apaga con disabled, para que el foco no se pierda. Solo ignora el segundo toque
         aria-disabled={saving || undefined}
+        aria-label={seen ? text.unmark : text.mark}
         title={seen ? text.unmarkHint : text.markHint}
         onClick={toggle}
-        className="min-h-11 self-start"
+        className="min-h-11 self-start max-sm:gap-1.5 max-sm:px-3 [&_svg]:size-4"
       >
-        {seen ? <Check aria-hidden /> : null}
-        {seen ? text.unmark : text.mark}
+        {seen ? <Check aria-hidden /> : <CircleCheck aria-hidden />}
+        {/* En el teléfono va más corto, para que quepa junto a las flechas y al reloj. El nombre completo sigue en aria-label */}
+        <span className="max-sm:hidden">{seen ? text.unmark : text.mark}</span>
+        <span className="sm:hidden">{seen ? text.unmarkShort : text.markShort}</span>
       </Button>
       <p role="status" className="m-0 max-w-xs text-xs text-danger empty:hidden">
         {failure ? FAILURE_TEXT[failure] : null}

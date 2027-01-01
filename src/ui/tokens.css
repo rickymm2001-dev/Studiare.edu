@@ -1,7 +1,7 @@
 /*
   Tokens de diseño. Único lugar donde viven colores, tipografía, radios y medidas (10.4, D-016).
   Desde D-150 la app por dentro sigue a la portada (D-149). Lienzo gris muy claro, marino #01337a para los
-  títulos y el botón principal, azul cielo #0f96e3 para lo activo, las barras y el borde elegido,
+  títulos y el botón principal, azul cielo #0e90da para lo activo, las barras y el borde elegido,
   pizarra #374042 en la barra superior y el dock del teléfono, y los tintes crema, panel, salvia y
   durazno para las tarjetas. Un acento cálido para racha, nivel y XP, la escala de cinco pasos del
   heatmap y colores de estado solo para acierto, aviso y peligro. Las seis ramas conservan su color
@@ -37,13 +37,15 @@
   --enarm-primary-soft: #e6f3fc;
   /* El tinte al pasar el puntero, para el botón en tinte */
   --enarm-primary-soft-hover: #d3e9f9;
-  /* El anillo del teclado. Un cielo apenas más hondo que el indicador, porque también se dibuja sobre los pasteles, sobre
-     muted, sobre el menú azul y sobre la pizarra, y en todos pasa 3 a 1 */
-  --enarm-focus: #0e90da;
+  /* El anillo del teclado. El azul de la maqueta, que pasa 4 a 1 sobre todas las superficies claras y los pasteles. Sobre lo
+     oscuro no se vería, así que el menú azul usa menu-badge (sideNav.css) y la pizarra focus-slate */
+  --enarm-focus: #0a68a6;
+  --enarm-focus-slate: #0e90da;
   /* Indicadores que no son texto ni botón. El borde o el anillo de lo elegido, las barras y el
-     relleno de las gráficas. Azul cielo, 3.2 a 1 sobre blanco. Solo va como relleno con texto blanco
-     en negritas de 19 px o más, como en la portada */
-  --enarm-indicator: #0f96e3;
+     relleno de las gráficas. El cielo de la marca (#0f96e3) apenas más hondo, para que también pase 3 a 1 sobre
+     primary-soft, donde es el borde de lo elegido, y sobre muted, que es el riel de los aros. Solo va como
+     relleno con texto blanco en negritas de 19 px o más, como en la portada */
+  --enarm-indicator: #0e90da;
 
   /* Pizarra de la barra superior y del dock del teléfono, con su texto claro */
   --enarm-slate: #374042;
@@ -207,9 +209,10 @@
     --enarm-primary-active: #163f7c;
     --enarm-primary-fg: #ffffff;
     --enarm-primary-ink: #7cc2ee;
-    --enarm-primary-soft: #16303e;
-    --enarm-primary-soft-hover: #1e4053;
+    --enarm-primary-soft: #143048;
+    --enarm-primary-soft-hover: #1b4061;
     --enarm-focus: #7cc2ee;
+    --enarm-focus-slate: #7cc2ee;
     --enarm-indicator: #7cc2ee;
     --enarm-slate: #374042;
     --enarm-slate-deep: #2a3133;
@@ -325,9 +328,10 @@
   --enarm-primary-active: #163f7c;
   --enarm-primary-fg: #ffffff;
   --enarm-primary-ink: #7cc2ee;
-  --enarm-primary-soft: #16303e;
-  --enarm-primary-soft-hover: #1e4053;
+  --enarm-primary-soft: #143048;
+  --enarm-primary-soft-hover: #1b4061;
   --enarm-focus: #7cc2ee;
+  --enarm-focus-slate: #7cc2ee;
   --enarm-indicator: #7cc2ee;
   --enarm-slate: #374042;
   --enarm-slate-deep: #2a3133;
@@ -553,6 +557,25 @@
   --shadow-raised: var(--enarm-shadow-raised);
   --shadow-navy: var(--enarm-shadow-navy);
   --shadow-nav: var(--enarm-shadow-nav);
+}
+
+/* Sobre lo oscuro del ENARM el anillo del teclado conserva su cielo. Son la barra pizarra, la tarjeta marina y los cuatro
+   bloques oscuros de su portada (landing.css). Se cambian los dos nombres porque --color-focus ya quedó resuelto en la raíz */
+.text-slate-fg,
+.bg-primary.shadow-navy,
+.ld-topbar,
+.ld-plan--featured,
+.ld-final,
+.ld-footer {
+  --enarm-focus: var(--enarm-focus-slate);
+  --color-focus: var(--enarm-focus-slate);
+}
+
+/* Los apartados de un panel van siempre sobre el azul del menú, también cuando el panel lleva el suyo (PanelFrame.tsx) y no
+   vive dentro del menú lateral, que es lo que cubre sideNav.css */
+[data-panel-menu] {
+  --enarm-focus: var(--enarm-menu-badge);
+  --color-focus: var(--enarm-menu-badge);
 }
 
 @theme {

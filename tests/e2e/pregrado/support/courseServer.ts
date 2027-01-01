@@ -553,7 +553,8 @@ export async function installCourseServer(
     ];
   };
 
-  const REFUND_WINDOW_DAYS = 14;
+  // Los 7 días de la política, para que las capturas no contradigan al carrito
+  const REFUND_WINDOW_DAYS = 7;
   const myCourseRefunds = (caller: Caller) =>
     orders
       .filter((order) => order.userId === caller.userId && order.paidAt !== null)

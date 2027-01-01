@@ -51,7 +51,7 @@ import { HeaderStats } from './HeaderStats';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
-import { FocusBack, ViewBar } from './ViewBar';
+import { FocusBack, SearchLauncher, ViewBar } from './ViewBar';
 import { ViewBarSlotContext } from './viewBarSlot';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
@@ -97,6 +97,9 @@ const ENTRY_PATHS: readonly string[] = [
 // En el teléfono la barra del visitante lleva Blog, Cursos, el carrito, Entrar y Crear cuenta. Para que quepan sin
 // encimarse, ahí el logotipo se recorta a su isotipo, que es el primer cuadro de la imagen
 const guestLogoMark = 'max-sm:w-[1.55rem] max-sm:object-cover max-sm:object-left';
+// Con sesión se recorta igual, pero solo mientras corre un Pomodoro, que es cuando no cabe junto al buscador y el carrito
+const timerLogoMark =
+  'max-sm:group-has-[[data-pomodoro-short]]/bar:w-[1.55rem] max-sm:group-has-[[data-pomodoro-short]]/bar:object-cover max-sm:group-has-[[data-pomodoro-short]]/bar:object-left';
 
 export function AppShell() {
   const theme = usePreferences((state) => state.theme);
@@ -109,7 +112,7 @@ export function AppShell() {
   const navigate = useNavigate();
   useFocusHeadingOnNavigation();
   // La bienvenida es una página aparte, sin navegación ni riel lateral
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const session = useSession();
   // Sin sesión, el aviso de privacidad, los términos y la baja de los recordatorios (B15) también van sin
   // navegación. La lista de pantallas públicas vive en screens.ts
@@ -151,7 +154,7 @@ export function AppShell() {
   const side = isFeatureEnabled('courseArea') && wide && signedIn && !bare && !entry;
   // La clase, el cuestionario, el examen, la sesión de repaso y el editor de tarjeta van en el marco de enfoque, sin menú
   // lateral ni dock y con una flecha para salir
-  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname) : null;
+  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname, search) : null;
   const navCollapsed = usePreferences((state) => state.navCollapsed);
   const focused = focusExit !== null;
   const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
@@ -221,7 +224,7 @@ export function AppShell() {
           <div
             className={cn(
               // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
-              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
+              'group/bar mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
               !bare && 'lg:min-h-topbar',
             )}
           >
@@ -236,7 +239,10 @@ export function AppShell() {
                     alt={t.app.logoAlt}
                     width={148}
                     height={32}
-                    className={cn('h-6 w-auto sm:h-7 dark:hidden', guestCatalog && guestLogoMark)}
+                    className={cn(
+                      'h-6 w-auto sm:h-7 dark:hidden',
+                      guestCatalog ? guestLogoMark : timerLogoMark,
+                    )}
                   />
                   <img
                     src={logoDarkUrl}
@@ -245,7 +251,7 @@ export function AppShell() {
                     height={32}
                     className={cn(
                       'hidden h-6 w-auto sm:h-7 dark:block',
-                      guestCatalog && guestLogoMark,
+                      guestCatalog ? guestLogoMark : timerLogoMark,
                     )}
                   />
                 </>
@@ -310,6 +316,8 @@ export function AppShell() {
                       <PomodoroPill userId={session.user.id} light={light} />
                     </Suspense>
                   ) : null}
+                  {/* En computadora el buscador va en la barra del título o en el campo de al lado */}
+                  {light && !wide && signedIn ? <SearchLauncher nav={nav} /> : null}
                   <ThemeToggle tone={light ? 'light' : 'slate'} />
                   <HeaderStats
                     light={light}
@@ -468,8 +476,9 @@ export function AppShell() {
                 <div
                   className={
                     side
-                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame)
-                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0'
+                      ? // Los paneles de administración y del instructor ponen sus propios márgenes (PanelFrame). La clase, que no
+                        // lleva menú, toma 1440 px con sus márgenes
+                        'mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-8 pt-6 pb-10 has-data-panel-frame:max-w-none has-data-panel-frame:p-0 has-data-lesson-frame:max-w-360 has-data-lesson-frame:px-6'
                       : 'contents'
                   }
                 >

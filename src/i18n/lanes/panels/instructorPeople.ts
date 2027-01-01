@@ -140,7 +140,6 @@ export const profilePreviewText = {
   failed: 'No pudimos cargar tu página. Revisa tu conexión y vuelve a intentar.',
   retry: 'Intentar de nuevo',
   unpublished: 'Tu página todavía no se publica. Aparece aquí cuando un administrador la autorice.',
-  courses: 'Sus cursos',
   taglineTitle: 'Tu línea',
   taglineWhere: 'No sale en esta página. Se ve en la portada y en la ficha de tus cursos.',
   openPublic: 'Abrir como la ven los alumnos',

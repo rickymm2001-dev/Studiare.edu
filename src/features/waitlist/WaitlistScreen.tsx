@@ -49,9 +49,9 @@ export function WaitlistConditions({
       {terms ? (
         <section
           aria-labelledby="condiciones-registro"
-          className="flex flex-col gap-3 rounded-lg border border-line bg-panel/60 p-5"
+          className="flex flex-col gap-2 border-t border-line pt-5"
         >
-          <h2 id="condiciones-registro" className="m-0 text-base font-bold text-fg">
+          <h2 id="condiciones-registro" className="m-0 text-lg font-bold text-heading">
             {text.page.conditionsTitle}
           </h2>
           {course.discountPct > 0 ? (
@@ -59,7 +59,9 @@ export function WaitlistConditions({
               {text.page.offerLine(course.discountPct)}
             </p>
           ) : null}
-          <p className="m-0 whitespace-pre-line text-sm text-fg">{terms}</p>
+          <p className="m-0 max-w-prose whitespace-pre-line text-sm leading-relaxed text-fg">
+            {terms}
+          </p>
         </section>
       ) : null}
       <p className="m-0 text-sm text-fg-muted">

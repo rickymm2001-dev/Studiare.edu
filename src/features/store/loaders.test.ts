@@ -24,6 +24,7 @@ import {
   defaultLoadPublicReviews,
   defaultLoadRefunds,
   defaultLoadRemovedCourses,
+  defaultLoadUnitGrades,
 } from './loaders';
 
 const SUBJECT = '3f9c1c2e-5b7a-4a52-9d1e-0a1b2c3d4e5f';
@@ -70,6 +71,7 @@ describe('cargadores de la cuenta sin sesión', () => {
     expect(await defaultLoadMyReview(SUBJECT)).toEqual({ ok: false, reason: 'unauthorized' });
     expect(await defaultLoadBookingLinks()).toEqual({ ok: false, reason: 'unauthorized' });
     expect(await defaultLoadMyPlan()).toEqual({ ok: false, reason: 'unauthorized' });
+    expect(await defaultLoadUnitGrades(SUBJECT)).toEqual({ ok: false, reason: 'unauthorized' });
     expect([...(await defaultLoadRemovedCourses())]).toEqual([]);
     expect(calls).toEqual([]);
   });
@@ -87,6 +89,8 @@ describe('cargadores de la cuenta con sesión', () => {
     expect(await defaultLoadAccess()).toEqual({ ok: true, access: [] });
     expect([...(await defaultLoadRemovedCourses())]).toEqual([]);
     await defaultLoadCourseLessons();
+    await defaultLoadUnitGrades(SUBJECT);
+    expect(calls).toContain('my_quiz_grades');
     expect(calls).toContain('my_access');
     expect(calls).toContain('my_removed_courses');
     expect(calls).toContain('my_course_lessons');

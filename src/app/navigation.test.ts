@@ -22,6 +22,7 @@ import {
   type RoleNav,
 } from './navigation';
 import { SCREENS, screenPath } from './screens';
+import { quizGradesPath } from '@/features/quiz/paths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
@@ -326,6 +327,7 @@ describe('menú de pregrado, replanteo', () => {
     expect(everything.map((entry) => entry.path)).not.toContain(shellNavText.paths.purchases);
     const mine = student.main.find((entry) => entry.label === nav.myCourses);
     expect(mine && isNavItemActive(mine, shellNavText.paths.purchases)).toBe(true);
+    expect(mine && isNavItemActive(mine, quizGradesPath('unidad-1'))).toBe(true);
   });
 
   it('sin los créditos prendidos, Invitar no promete créditos', () => {
@@ -347,6 +349,12 @@ describe('menú de pregrado, replanteo', () => {
     expect(at('/simulador/bloque-1')).toBe('/simulador');
     expect(at('/clase/clase-1')).toBe('/mis-cursos');
     expect(at('/cuestionario/cuestionario-1')).toBe('/mis-cursos');
+    // El cuestionario que se abrió desde una clase regresa a esa clase
+    expect(focusExitOf('/cuestionario/cuestionario-1', '?clase=clase-1')).toEqual({
+      to: '/clase/clase-1',
+      place: shellNavText.focus.lesson,
+    });
+    expect(focusExitOf('/clase/clase-2', '?clase=clase-1')?.to).toBe('/mis-cursos');
     // La dirección sin su identificador no es una clase ni un cuestionario
     expect(at('/clase/')).toBeNull();
     expect(at('/cuestionario/')).toBeNull();

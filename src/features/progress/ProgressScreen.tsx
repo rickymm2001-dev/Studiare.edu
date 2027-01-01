@@ -47,7 +47,6 @@ import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { useBiasVocabulary } from '../shared/useBiasVocabulary';
 import { useUserEvents } from '../shared/useUserEvents';
 import { isPregradoBuild } from '@/config/audience';
-import { landingLaneText } from '@/i18n/lanes/landing';
 import { CognitiveCard } from './CognitiveCard';
 import { DifficultyCard } from './DifficultyCard';
 import { EnglishProgressCard } from './EnglishProgressCard';
@@ -64,7 +63,7 @@ import { OfficialScoreCard } from './OfficialScoreCard';
 import { BranchAccuracyCard, BranchProfileCard, PulseCard, WeekdayCard } from './OverviewCards';
 import { SessionsCard } from './SessionsCard';
 import { useStudyDays } from './studyMarks';
-import { StudyStreakCard } from './StudyStreakCard';
+import { StudentProgress } from './StudentProgress';
 import { SummaryCards } from './SummaryCards';
 import { useAnalysis } from './useAnalysis';
 import { useEnglishCases } from './useEnglishCases';
@@ -120,9 +119,8 @@ function Progress({ session }: { session: ReadySession }) {
       kicker={t.progress.kicker}
       title={t.progress.title}
       documentTitle={t.screens.progress.title}
-      description={
-        isPregradoBuild() ? landingLaneText.progress.description : t.progress.description
-      }
+      // En pregrado cada tarjeta ya se explica sola
+      description={isPregradoBuild() ? undefined : t.progress.description}
     />
   );
   if (
@@ -215,31 +213,19 @@ function Progress({ session }: { session: ReadySession }) {
     return (
       <>
         {header}
-        <StatPanel label={t.progress.statsLabel}>
-          <StatCell
-            phoneIcon={false}
-            icon={<BookOpenCheck />}
-            label={t.progress.statShort.cards}
-            srLabel={t.progress.statRest.cards}
-            value={totals.cards.toLocaleString('es-MX')}
-          />
-          <StatCell
-            phoneIcon={false}
-            icon={<Clock />}
-            label={t.progress.statShort.minutes}
-            srLabel={t.progress.statRest.minutes}
-            value={totals.minutes.toLocaleString('es-MX')}
-          />
-        </StatPanel>
-        <StudyStreakCard
-          streak={snapshot.streak}
+        <StudentProgress
+          session={session}
+          events={events}
+          content={content}
+          snapshot={snapshot}
           today={dayReasons(
             snapshot.activity[snapshot.today],
             studyDays[snapshot.today],
             snapshot.goal,
           )}
+          studyDays={studyDays}
+          totals={totals}
         />
-        <FutureLoadSection session={session} events={events} content={content} />
       </>
     );
   }

@@ -11,6 +11,7 @@ import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { chooseSection } from './support/panelMenu';
 import { installContentServer } from './support/contentServer';
@@ -296,11 +297,6 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
 
   await page.goto(`${SCREENS.settings.path}#privacidad`);
-  // El principio del aviso de pregrado, escrito aquí. El trabajo e2e del CI define la audiencia del ENARM para
-  // el proceso que corre las pruebas, y ahí t.settings.deleteCloudNote trae el otro texto
-  await expect(
-    page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
-  ).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: t.settings.export, exact: true }).click(),
@@ -313,6 +309,12 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
     data: [{ kind: 'partial', day: inTen, note: 'Nota del archivo', isPrivate: true }],
   });
 
+  await page.getByRole('button', { name: settingsTabsText.privacy.erase, exact: true }).click();
+  // El principio del aviso de pregrado, escrito aquí. El trabajo e2e del CI define la audiencia del ENARM para
+  // el proceso que corre las pruebas, y ahí t.settings.deleteCloudNote trae el otro texto
+  await expect(
+    page.getByText('también se borra tu copia allá, con tu bitácora, tus tarjetas'),
+  ).toBeVisible();
   await page.getByRole('button', { name: t.settings.delete, exact: true }).click();
   await page.getByRole('button', { name: t.settings.deleteConfirm, exact: true }).click();
   await expect.poll(() => cloud.rpcCalls('delete_my_data').length).toBe(1);
