@@ -70,6 +70,13 @@ const PATHS = {
     ...[...Object.values(panelsNav.adminPanels), ...Object.values(panelsNav.adminDrawers)].map(
       (id) => `/admin/${id}`,
     ),
+    // Las pestañas que no salen de esa lista
+    panelsNav.paths.adminApprovals,
+    panelsNav.paths.adminOrders,
+    `${panelsNav.paths.adminSales}?ver=devoluciones`,
+    panelsNav.paths.adminInvoices,
+    panelsNav.paths.adminPromoters,
+    `${panelsNav.paths.adminSettings}?tab=${panelsNav.adminTabs.settings.rules}`,
     COURSE,
     '/admin/banco',
     '/admin/calibracion',

@@ -24,6 +24,7 @@ import {
   ADMIN,
   expect,
   INSTRUCTOR,
+  setFlags,
   signIn,
   STUDENT,
   test,
@@ -423,6 +424,8 @@ test.describe('capturas del panel de administración', () => {
       requestedAt: new Date().toISOString(),
     });
     pushAlert(courses, 'device_switching', { detalle: 'Aviso de prueba' });
+    // Con el carrito apagado no hay pestaña de Cupones y su dirección lleva a Precios
+    await setFlags(page, cloud, { courseCart: true });
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
