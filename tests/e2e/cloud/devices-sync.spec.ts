@@ -26,6 +26,7 @@ import { openBank, seedBank } from '../support/fakeBank';
 import { createFakeBankStore } from '../support/fakeBankStore';
 import { attachBank, type FakeSupabaseServer } from '../support/fakeSupabase';
 import { expectNoSeriousA11yViolations } from '../support/fixtures';
+import { localYear } from '../support/localYear';
 
 const EMAIL = 'ana.dispositivos@ejemplo.mx';
 /** El mazo precargado más chico, para que seguirlo sea rápido */
@@ -214,7 +215,7 @@ async function captureScore(page: Page, score: number) {
   const card = scoreCard(page);
   await card.getByLabel(privacyText.score, { exact: true }).fill(String(score));
   await card.getByRole('button', { name: privacyText.saveScore }).click();
-  await expect(card.getByText(privacyText.current(new Date().getFullYear(), score))).toBeVisible();
+  await expect(card.getByText(privacyText.current(localYear(), score))).toBeVisible();
 }
 
 // ---------------------------------------------------------------------------- Lo que ve cada dispositivo

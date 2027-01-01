@@ -18,6 +18,7 @@ import {
 } from '../support/fakeTelemetry';
 import { FAKE_POSTHOG_HOST, FAKE_POSTHOG_KEY } from '../support/fakeSupabaseConfig';
 import { expectNoSeriousA11yViolations } from '../support/fixtures';
+import { localYear } from '../support/localYear';
 
 const ANA = 'ana@ejemplo.mx';
 const PRIVACY = `${SCREENS.settings.path}#privacidad`;
@@ -88,7 +89,7 @@ async function captureScore(page: Page, score: number, measuredBy?: FakeSupabase
   const card = scoreCard(page);
   await card.getByLabel(text.score, { exact: true }).fill(String(score));
   await card.getByRole('button', { name: text.saveScore }).click();
-  await expect(card.getByText(text.current(new Date().getFullYear(), score))).toBeVisible();
+  await expect(card.getByText(text.current(localYear(), score))).toBeVisible();
 }
 
 test.describe('Medición de uso con permiso', () => {
