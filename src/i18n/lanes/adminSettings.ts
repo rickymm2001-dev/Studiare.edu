@@ -4,7 +4,12 @@ const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1
 
 export const adminSettingsText = {
   // En Configuración, para que quien busque lo que antes estaba ahí sepa dónde quedó
-  drawerPointer: 'La regalía se cambia en Ventas, en Pagos. El aviso para todos, en Por revisar.',
+  drawerPointer: {
+    royalty: 'La regalía se cambia en',
+    royaltyLink: 'Ventas, en Pagos',
+    notice: 'El aviso para todos, en',
+    noticeLink: 'Por revisar',
+  },
   panels: {
     settings: {
       title: 'Funciones y reglas',

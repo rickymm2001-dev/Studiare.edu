@@ -3,7 +3,7 @@
 // quedó deja de contar. La regalía se prueba en payments/RoyaltyDrawer.test.tsx y el aviso en SiteNoticeCard.test.tsx
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, Link, RouterProvider } from 'react-router';
+import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { REGISTRATION_SETTING_KEY } from '@/data/cloud/invitations';
@@ -74,11 +74,13 @@ function fakeCloud(failing: readonly string[] = []) {
 async function show() {
   const recount = vi.fn<() => void>();
   const tree = (visit: number) => (
-    <RecountContext value={recount}>
-      <CardNestingContext value={{ title: text.title, visit, page: true }}>
-        <SettingsScreen />
-      </CardNestingContext>
-    </RecountContext>
+    <MemoryRouter>
+      <RecountContext value={recount}>
+        <CardNestingContext value={{ title: text.title, visit, page: true }}>
+          <SettingsScreen />
+        </CardNestingContext>
+      </RecountContext>
+    </MemoryRouter>
   );
   const view = render(tree(1));
   await screen.findByRole('switch', { name: emails.switchLabel });
@@ -189,7 +191,15 @@ describe('SettingsScreen', () => {
   it('dice dónde quedaron la regalía y el aviso para todos, y ya no los trae', async () => {
     const cloud = fakeCloud();
     await show();
-    expect(screen.getByText(adminSettingsText.drawerPointer)).toBeVisible();
+    const pointer = adminSettingsText.drawerPointer;
+    expect(screen.getByRole('link', { name: pointer.royaltyLink })).toHaveAttribute(
+      'href',
+      '/admin/ventas?tab=pagos',
+    );
+    expect(screen.getByRole('link', { name: pointer.noticeLink })).toHaveAttribute(
+      'href',
+      '/admin/avisos?tab=aviso',
+    );
     expect(screen.queryByText(adminBoardText.royalty.title)).toBeNull();
     expect(cloud.rpcs).not.toContain('admin_site_notice');
     expect(screen.getByRole('switch', { name: emails.switchLabel })).toBeEnabled();
@@ -225,7 +235,7 @@ describe('SettingsScreen', () => {
   });
 
   it('sin la nube lo dice y deja reintentar', async () => {
-    render(<SettingsScreen />);
+    render(<SettingsScreen />, { wrapper: MemoryRouter });
     const retry = await screen.findByRole('button', { name: /de nuevo|Reintentar/ });
     fakeCloud();
     await userEvent.setup().click(retry);

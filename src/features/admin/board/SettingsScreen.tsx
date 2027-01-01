@@ -4,7 +4,7 @@
 // cambios sí pregunta. La regalía se edita en Ventas, en Pagos, y el aviso para todos en Por revisar. Cómo está el
 // registro y el envío ya lo dice el marco junto a las pestañas, así que aquí no se repite
 import { useContext, useEffect, useRef, useState } from 'react';
-import { UNSAFE_DataRouterContext, type Location } from 'react-router';
+import { Link, UNSAFE_DataRouterContext, type Location } from 'react-router';
 import { sendBrowserTestAlert } from '@/app/sentrySink';
 import { readEmailDelivery, saveEmailDelivery } from '@/data/cloud/adminEngagement';
 import { loadCloud } from '@/data/cloud/client';
@@ -14,7 +14,7 @@ import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
-import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { ErrorState, LoadingState } from '@/ui/states/states';
@@ -24,6 +24,10 @@ import { InvitationsCard } from '../InvitationsCard';
 import { countChanges, samePaused, type Values } from './settingsDraft';
 
 const text = adminBoardText.settings;
+const pointer = adminSettingsText.drawerPointer;
+/** La pestaña del aviso para todos en Por revisar (CourseAlertsAdminScreen) */
+const NOTICE_PATH = `${panelsNav.paths.adminAlerts}?${TAB_PARAM}=aviso`;
+const LINK = 'font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2';
 const UNSAVED = {
   title: text.leaveTitle,
   body: text.leaveBody,
@@ -164,7 +168,17 @@ export function SettingsScreen() {
               },
             }}
           />
-          <p className="m-0 text-sm text-fg-muted">{adminSettingsText.drawerPointer}</p>
+          <p className="m-0 text-sm text-fg-muted">
+            {pointer.royalty}{' '}
+            <Link to={panelsNav.paths.adminCommissions} className={LINK}>
+              {pointer.royaltyLink}
+            </Link>
+            . {pointer.notice}{' '}
+            <Link to={NOTICE_PATH} className={LINK}>
+              {pointer.noticeLink}
+            </Link>
+            .
+          </p>
           {/* Fijo abajo, para que Guardar siempre se vea. En el teléfono queda arriba del menú de la app */}
           <div className="sticky bg-surface bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:-mx-5 sm:px-5 lg:bottom-0">
             <p

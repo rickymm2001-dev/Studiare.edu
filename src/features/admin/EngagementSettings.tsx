@@ -197,7 +197,7 @@ function CourseEmails({
               </p>
               <dl
                 aria-label={text.counts.caption(loaded.overview.days)}
-                className="m-0 grid grid-cols-4 gap-2 border-t border-line pt-3"
+                className="m-0 grid grid-cols-2 gap-2 @xs:grid-cols-4 border-t border-line pt-3"
               >
                 {STATUSES.map((status) => {
                   const total = kinds.reduce((sum, row) => sum + row[status], 0);

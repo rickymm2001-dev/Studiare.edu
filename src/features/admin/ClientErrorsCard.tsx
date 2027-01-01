@@ -1,7 +1,7 @@
 // Errores del navegador (pantalla 25, Fase G, G5, D-107). Lista los errores más recientes que mandaron
 // los navegadores de alumnos con el permiso de mejora anónima, agrupados por huella y con su conteo.
 // Solo se leen con la cuenta de la nube de un admin o del dueño, por el permiso por fila.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { fetchClientErrors, type ClientErrorRow } from '@/data/cloud/clientErrors';
 import { loadCloud } from '@/data/cloud/client';
@@ -16,6 +16,53 @@ type State =
   { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: ClientErrorRow[] };
 
 const KIND_BADGE = { error: 'danger', rejection: 'warning', render: 'danger' } as const;
+
+/** Un error en Sitio. El mensaje y sus datos a la izquierda, las veces y el detalle a la derecha, y el detalle abierto abajo */
+function CompactError({ row }: { row: ClientErrorRow }) {
+  const text = adminText.clientErrors;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <li className="grid gap-x-4 gap-y-2 border-t border-line py-3 text-sm @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center">
+      <div className="min-w-0">
+        <p id={`${id}-mensaje`} className="m-0 font-semibold break-words text-fg">
+          {row.message}
+        </p>
+        <p className="m-0 break-words text-fg-muted">
+          {text.meta(row.screen, row.version, formatDateTime(row.last_seen))}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={KIND_BADGE[row.kind]}>{text.kinds[row.kind]}</Badge>
+        <Badge variant="neutral">{text.times(row.occurrences)}</Badge>
+        {row.stack ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-primary-ink pointer-coarse:min-h-touch"
+            aria-expanded={open}
+            aria-controls={`${id}-detalle`}
+            aria-describedby={`${id}-mensaje`}
+            onClick={() => {
+              setOpen(!open);
+            }}
+          >
+            {text.stack}
+          </Button>
+        ) : null}
+      </div>
+      {row.stack ? (
+        <pre
+          id={`${id}-detalle`}
+          hidden={!open}
+          className="m-0 overflow-x-auto rounded-md bg-muted p-2 text-xs break-words whitespace-pre-wrap @lg:col-span-2"
+        >
+          {row.stack}
+        </pre>
+      ) : null}
+    </li>
+  );
+}
 
 /** compact es la forma de Sitio, con renglones sueltos y el botón junto al título. Sin ella queda como en el ENARM */
 export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
@@ -68,7 +115,7 @@ export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
       {!linked ? (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className={cn('flex flex-col gap-3', compact && '@container')}>
           {compact ? null : <div>{refresh}</div>}
           <p role="status" className={cn('text-sm text-fg-muted', compact && 'empty:hidden')}>
             {state.status === 'loading'
@@ -81,39 +128,33 @@ export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
           </p>
           {state.status === 'ready' && state.rows.length > 0 ? (
             <ul className={cn('flex flex-col', !compact && 'gap-2')}>
-              {state.rows.map((row) => (
-                <li
-                  key={`${row.day}-${row.fingerprint}`}
-                  className={cn(
-                    'flex flex-col gap-1 text-sm',
-                    compact ? 'border-t border-line py-3' : 'rounded-md border border-line p-3',
-                  )}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={KIND_BADGE[row.kind]}>{text.kinds[row.kind]}</Badge>
-                    <Badge variant="neutral">{text.times(row.occurrences)}</Badge>
-                  </div>
-                  <p className="break-words font-medium">{row.message}</p>
-                  <p className="text-fg-muted">
-                    {text.meta(row.screen, row.version, formatDateTime(row.last_seen))}
-                  </p>
-                  {row.stack ? (
-                    <details>
-                      <summary
-                        className={cn(
-                          'cursor-pointer text-fg-muted',
-                          compact && 'flex min-h-touch items-center sm:min-h-8',
-                        )}
-                      >
-                        {text.stack}
-                      </summary>
-                      <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-xs">
-                        {row.stack}
-                      </pre>
-                    </details>
-                  ) : null}
-                </li>
-              ))}
+              {state.rows.map((row) =>
+                compact ? (
+                  <CompactError key={`${row.day}-${row.fingerprint}`} row={row} />
+                ) : (
+                  <li
+                    key={`${row.day}-${row.fingerprint}`}
+                    className="flex flex-col gap-1 rounded-md border border-line p-3 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={KIND_BADGE[row.kind]}>{text.kinds[row.kind]}</Badge>
+                      <Badge variant="neutral">{text.times(row.occurrences)}</Badge>
+                    </div>
+                    <p className="break-words font-medium">{row.message}</p>
+                    <p className="text-fg-muted">
+                      {text.meta(row.screen, row.version, formatDateTime(row.last_seen))}
+                    </p>
+                    {row.stack ? (
+                      <details>
+                        <summary className="cursor-pointer text-fg-muted">{text.stack}</summary>
+                        <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-xs">
+                          {row.stack}
+                        </pre>
+                      </details>
+                    ) : null}
+                  </li>
+                ),
+              )}
             </ul>
           ) : null}
         </div>

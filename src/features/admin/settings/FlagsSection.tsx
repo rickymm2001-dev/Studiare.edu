@@ -2,10 +2,11 @@
 // nombre, lo que hace y cómo está. Prender o apagar pide confirmar y pasa por una función de la base que acepta solo esta
 // lista y deja su renglón en la bitácora. Si el servidor todavía no tiene esa función, todo se ve y nada se cambia
 import { Info } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { AdminSettingsApi } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { cn } from '@/ui/cn';
 import { TextField } from '@/ui/components/field';
 import { FilterChip } from '@/ui/components/filter-chip';
 import { Switch } from '@/ui/components/switch';
@@ -56,6 +57,11 @@ export function FlagsSection({
   const { note, setNote } = useActionNote();
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<'all' | 'on' | 'off'>('all');
+  const noteBox = useRef<HTMLDivElement>(null);
+  // Con un filtro puesto, el renglón guardado puede salir de la lista y llevarse el foco. Entonces pasa al aviso
+  useEffect(() => {
+    if (note?.kind === 'ok' && document.activeElement === document.body) noteBox.current?.focus();
+  }, [note]);
 
   if (flags.state.status === 'loading') return <LoadingState />;
   if (flags.state.status === 'failed') {
@@ -93,9 +99,9 @@ export function FlagsSection({
     setError(failureText(result));
   };
 
-  // Otra búsqueda deja atrás la confirmación abierta, para que nadie confirme algo que ya no ve
+  // Otra búsqueda deja atrás la confirmación abierta, para que nadie confirme algo que ya no ve. Mientras se guarda no se
+  // puede buscar, para que un error salga en un renglón que sigue a la vista
   const narrow = () => {
-    if (busy) return;
     setAsking(null);
     setError(null);
   };
@@ -124,6 +130,7 @@ export function FlagsSection({
           autoComplete="off"
           className="w-full @2xl:w-72"
           value={query}
+          disabled={busy}
           onChange={(event) => {
             narrow();
             setQuery(event.currentTarget.value);
@@ -139,7 +146,8 @@ export function FlagsSection({
           ).map(([id, label, count]) => (
             <FilterChip
               key={id}
-              className="min-h-touch @2xl:min-h-10"
+              className="min-h-touch disabled:opacity-50 @2xl:min-h-10"
+              disabled={busy}
               pressed={show === id}
               count={count}
               onPressedChange={() => {
@@ -153,16 +161,30 @@ export function FlagsSection({
         </div>
       </div>
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
-      <ActionNote note={note} />
+      <div ref={noteBox} tabIndex={-1}>
+        <ActionNote note={note} />
+      </div>
       {columns.length === 0 ? (
         <div role="status" className="flex flex-col gap-1 py-6 text-center">
           <p className="m-0 font-semibold text-fg">{copy.noneTitle}</p>
           <p className="m-0 text-sm text-fg-muted">{copy.noneHint}</p>
         </div>
       ) : (
-        <div className="grid gap-x-8 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-3">
-          {columns.map((column) => (
-            <div key={column[0]?.group} className="flex min-w-0 flex-col gap-5">
+        <div
+          className={cn(
+            'grid gap-x-8 gap-y-5 @2xl:grid-cols-2 @4xl:grid-cols-3',
+            // En dos columnas la primera, que es la más alta, ocupa los dos renglones y la tercera sube debajo de la segunda
+            columns.length === 3 && '@2xl:@max-4xl:grid-rows-[auto_1fr]',
+          )}
+        >
+          {columns.map((column, index) => (
+            <div
+              key={column[0]?.group}
+              className={cn(
+                'flex min-w-0 flex-col gap-5',
+                columns.length === 3 && index === 0 && '@2xl:@max-4xl:row-span-2',
+              )}
+            >
               {column.map((group) => (
                 <section key={group.group} aria-labelledby={`funciones-${group.group}`}>
                   <h3 id={`funciones-${group.group}`} className="m-0 pb-1 text-base font-bold">
