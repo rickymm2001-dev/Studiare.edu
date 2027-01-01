@@ -385,7 +385,9 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         // El registro lo hace src/app/layout/PwaUpdatePrompt.tsx con useRegisterSW
         injectRegister: false,
-        includeAssets: ['favicon-32x32.png', 'favicon-64x64.png', 'apple-touch-icon-180x180.png'],
+        // Los iconos y el manifiesto ya entran por globPatterns, o por el propio plugin el segundo. Sin esto cada uno salía
+        // dos veces en la lista de precarga
+        includeManifestIcons: false,
         manifest: {
           id: BASE_PATH,
           name: BRAND.name,
@@ -413,7 +415,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // La app completa queda en caché para abrir sin conexión después de la primera carga. Las
           // fuentes propias (woff2, unos 480 KB) entran para que el diseño no cambie sin conexión
-          globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           // Las imágenes de los mazos demo (unos 47 MB) y el worker de simulación, que trae los mazos
           // y pesa varios MB, no se precargan. Se guardan la primera vez que se usan (D-053)
           globIgnores: [

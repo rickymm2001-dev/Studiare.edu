@@ -34,12 +34,21 @@ export const OFF_FIRST_VISIT_SOURCES: readonly RegExp[] = [
   /\/src\/features\/invite\/InviteScreen\./,
   // Cambiar el correo de la cuenta, apagado con la bandera accountEmailChange. Casi nadie lo abre
   /\/src\/features\/access\/ChangeEmailScreen\./,
+  // El segundo factor solo se le pide al equipo (médico, instructor y administración) y se revisa con red
+  /\/src\/features\/access\/MfaCard\./,
   // Médico revisor y todo lo del ENARM que en pregrado no tiene ruta (src/app/screenAudience.ts)
   /\/src\/features\/physician\//,
   /\/src\/features\/(?:simulator|exam|tutor|party)\//,
   /\/EnarmLandingScreen\./,
   // El blog es para quien llega con red, y está apagado con su bandera
   /\/src\/features\/blog\//,
+  // La encuesta de exalumnos y su prototipo. Las abre quien recibió el enlace, no un alumno, y se mandan con red
+  /\/src\/features\/alumniReviews\/Alumni(?:Survey|Prototype)Screen\./,
+  // Lo que solo sale con una bandera apagada (fileCards, partialExam y lessonTranscript) y pide la nube para empezar.
+  // studyHub no va aquí, porque Repasar tiene que abrir sin conexión desde el día en que se prenda
+  /\/src\/features\/fileCards\/FileCardsScreen\./,
+  /\/src\/features\/partialExam\/Exam(?:Index)?Screen\./,
+  /\/src\/features\/lesson\/LessonTranscriptPanel\./,
   // El banco de preguntas de demostración, de unos 600 KB, que solo se baja cuando una pantalla lo pide
   /\/src\/demo\/content\/bank\./,
 ];
@@ -63,7 +72,10 @@ export const OFF_FIRST_VISIT_FONTS =
  * de repaso, la tarjeta nueva, Configuración, el Calendario y el intento por páginas son del alumno. Antes de subirlo
  * salieron de la precarga el blog y la portada del ENARM, que están apagados.
  * El 1 de enero de 2027 volvió a entrar Repasar y Mazos en una sola pantalla (bandera studyHub), porque se prende sin volver a
- * construir y Repasar tiene que abrir sin conexión ese mismo día. Son 4 archivos y 70 KB, y quedó en 538 y 4.66 MB
+ * construir y Repasar tiene que abrir sin conexión ese mismo día. Son 4 archivos y 70 KB, y quedó en 538 y 4.66 MB.
+ * Ese mismo día la segunda entrega del rediseño llegó a 565 archivos y 4.83 MB. No se subió el tope. Siete archivos venían
+ * repetidos en la lista y salieron las pantallas de tres banderas apagadas, la encuesta de exalumnos y el segundo factor
+ * del equipo. Quedó en 545 y 4.72 MB
  */
 export const PRECACHE_BUDGET = { files: 550, rawBytes: 4_800_000 } as const;
 

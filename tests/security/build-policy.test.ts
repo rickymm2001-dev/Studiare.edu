@@ -940,6 +940,14 @@ describe.skipIf(readAudience(process.env) !== 'pregrado')('precarga ligera de pr
       'SimulatorSetupScreen',
       'TutorScreen',
       'PartyScreen',
+      // Solo salen con una bandera apagada, o no son de un alumno
+      'FileCardsScreen',
+      'ExamIndexScreen',
+      'ExamScreen',
+      'LessonTranscriptPanel',
+      'AlumniSurveyScreen',
+      'AlumniPrototypeScreen',
+      'MfaCard',
     ];
     const found = names().filter((file) =>
       apart.some((screen) => file.startsWith(`assets/${screen}-`)),
@@ -969,6 +977,11 @@ describe.skipIf(readAudience(process.env) !== 'pregrado')('precarga ligera de pr
       ).toBe(true);
     for (const file of ['index.html', 'manifest.webmanifest', 'pwa-192x192.png'])
       expect(names(), file).toContain(file);
+  });
+
+  it('no repite ningún archivo en la lista', () => {
+    const files = names();
+    expect(files.filter((file, i) => files.indexOf(file) !== i)).toEqual([]);
   });
 
   it('solo precarga las fuentes latin, que cubren el español', () => {

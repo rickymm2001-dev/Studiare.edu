@@ -30,11 +30,13 @@ Las imágenes de portada (webp) nunca estuvieron en la precarga, porque el patr�
 - Pantallas de administración, instructor, promotor y médico revisor. Un alumno nunca las abre. Entra todo lo que viva en `src/features/admin`, `instructor`, `physician`, `BlogAdminScreen` e `InviteScreen`.
 - Las pantallas del ENARM que en pregrado no tienen ruta (simulador, examen, tutor, party) y el banco de preguntas de demostración, el archivo más grande de toda la precarga con 0.61 MB.
 - Las fuentes de cirílico, griego, vietnamita y las letras extendidas de latín. El español entero cabe en el subconjunto latín. El navegador baja cada subconjunto solo cuando un texto usa sus letras, así que con red siguen funcionando.
+- Las pantallas que solo salen con una bandera apagada y que piden la nube para empezar. Son las tarjetas desde tus archivos (`fileCards`), el simulador de parcial (`partialExam`) y la transcripción de la clase (`lessonTranscript`). Si alguna se prende, abre con red la primera vez y se queda guardada en el dispositivo.
+- La encuesta de exalumnos con su prototipo, que abre quien recibió el enlace, y el segundo factor del equipo, que se revisa con red.
 - Todo archivo compartido que solo usaban esas pantallas, y las hojas de estilo que solo traían ellas.
 
 ## Qué se quedó
 
-- Todo el JS inicial y todas las pantallas del alumno (Inicio, repaso, mazos, apuntes con su editor, progreso, calendario, ajustes, suscripción, clase, Mis cursos, cuestionarios, exámenes parciales, catálogo, carrito, avisos legales, portada).
+- Todo el JS inicial y todas las pantallas del alumno (Inicio, repaso, mazos, apuntes con su editor, progreso, calendario, ajustes, suscripción, clase, Mis cursos, cuestionarios, catálogo, carrito, avisos legales, portada).
 - Todo archivo compartido que una pantalla del alumno necesita, aunque también lo use una pantalla apartada.
 - El editor de apuntes (0.37 MB) se queda. Es parte del estudio sin conexión y no estaba en la lista de lo que sobra. Ver riesgos.
 
@@ -84,6 +86,7 @@ Con una carpeta lee `dist/sw.js` y mide los archivos del disco, con brotli para 
 - 17 de diciembre de 2026. El tope de archivos subió de 430 a 470 y el de peso se quedó igual. La tanda de la auditoría de funciones sumó pantallas del alumno (Ayuda, Mis calificaciones, historial de cuestionarios, avance de clases, pie de página) y el build de producción quedó en 442 archivos y 3.98 MB. Cambiar correo, que nace apagado, se apartó de la precarga.
 - 31 de diciembre de 2026. El tope subió de 470 a 550 archivos y de 4.2 a 4.8 MB. El rediseño de interiores sumó pantallas del alumno (sesión de repaso, tarjeta nueva, Configuración en pestañas, Calendario propio, intento por páginas, recorrido por capítulos) y el build de producción medía 531 archivos. Antes de subirlo salieron de la precarga el blog, la portada del ENARM y Repasar y Mazos en una sola pantalla, y quedó en 520 archivos y 4.51 MB.
 - 1 de enero de 2027. Repasar y Mazos en una sola pantalla volvió a la precarga, con su bandera `studyHub` todavía apagada. Se prende desde el servidor, sin volver a construir, y Repasar tiene que abrir sin conexión desde ese día. Suma 4 archivos y 70 KB (`StudyHubScreen`, `HubDrawer`, `HubSettings` y `DeleteDeckDialog`). El build de producción quedó en 538 archivos de 550 y 4.66 MB de 4.8, sin subir los topes. Cuando se decida por una de las dos versiones, quitar la otra libera ese lugar.
+- 1 de enero de 2027, segunda entrega del rediseño. El build de producción llegó a 565 archivos y 4.83 MB con los editores, la clase por minuto y el Calendario nuevo. Los topes no subieron. Siete archivos (los iconos y el manifiesto) venían dos veces en la lista y ahora van una. Además salieron las pantallas de las tres banderas apagadas, la encuesta de exalumnos y el segundo factor del equipo, 13 archivos. Quedó en 545 archivos de 550 y 4.72 MB de 4.8. Si se prende `fileCards`, `partialExam` o `lessonTranscript` y se quiere que abra sin conexión desde el primer día, se quita su línea de `OFF_FIRST_VISIT_SOURCES` y se sube el tope a propósito.
 - `moved-site.test.ts` exige que todo caché de ejecución pase por `scripts/runtime-caches.ts`, así la despedida de la mudanza borra también el nuevo.
 
 ## Riesgos

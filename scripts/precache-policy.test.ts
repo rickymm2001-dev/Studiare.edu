@@ -39,6 +39,14 @@ describe('qué código de origen se aparta de la precarga', () => {
     '/repo/src/features/tutor/TutorScreen.tsx',
     '/repo/src/features/party/PartyScreen.tsx',
     '/repo/src/demo/content/bank.ts',
+    '/repo/src/features/access/MfaCard.tsx',
+    '/repo/src/features/alumniReviews/AlumniSurveyScreen.tsx',
+    '/repo/src/features/alumniReviews/AlumniPrototypeScreen.tsx',
+    // Solo salen con una bandera apagada y piden la nube para empezar
+    '/repo/src/features/partialExam/ExamScreen.tsx',
+    '/repo/src/features/partialExam/ExamIndexScreen.tsx',
+    '/repo/src/features/fileCards/FileCardsScreen.tsx',
+    '/repo/src/features/lesson/LessonTranscriptPanel.tsx',
     // En Windows las rutas traen diagonal invertida
     'C:\\repo\\src\\features\\admin\\AiCostsScreen.tsx',
   ];
@@ -58,8 +66,8 @@ describe('qué código de origen se aparta de la precarga', () => {
     '/repo/src/features/store/LessonScreen.tsx',
     '/repo/src/features/store/MyCoursesScreen.tsx',
     '/repo/src/features/quiz/QuizScreen.tsx',
-    '/repo/src/features/partialExam/ExamScreen.tsx',
-    '/repo/src/features/fileCards/FileCardsScreen.tsx',
+    '/repo/src/features/lesson/LessonPractice.tsx',
+    '/repo/src/features/alumniReviews/AlumniReviews.tsx',
     '/repo/src/features/catalog/CatalogScreen.tsx',
     '/repo/src/features/cart/CartScreen.tsx',
     '/repo/src/features/legal/LegalScreen.tsx',
