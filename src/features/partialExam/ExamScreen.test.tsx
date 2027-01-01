@@ -174,9 +174,13 @@ describe('ExamScreen', () => {
     await user.click(await screen.findByRole('radio', { name: /Glomérulo/ }));
     expect(screen.queryByText(/Correcta/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: flow.question.flag }));
+    // Una de dos contestada y la marca puesta
     expect(
-      screen.getByRole('button', { name: new RegExp(flow.navigation.openHint) }),
+      screen.getByRole('button', {
+        name: `${flow.navigation.openHint}. ${flow.navigation.open(1, 2)}`,
+      }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: flow.question.unflag })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: flow.navigation.next }));
     expect(screen.getByText('Completa el túbulo')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: flow.navigation.finish }));
@@ -274,6 +278,51 @@ describe('ExamScreen', () => {
     await user.click(screen.getByRole('button', { name: flow.navigation.finish }));
     await user.click(screen.getByRole('button', { name: text.player.retrySubmit }));
     expect(await screen.findByRole('heading', { name: text.result.title })).toBeInTheDocument();
+  });
+
+  it('al reintentar desde una pregunta dice que está enviando', async () => {
+    const user = userEvent.setup();
+    const submitExam = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    renderExam({ submitExam });
+    await user.click(await screen.findByRole('button', { name: text.setup.start }));
+    await user.click(await screen.findByRole('button', { name: flow.navigation.next }));
+    await user.click(screen.getByRole('button', { name: flow.navigation.finish }));
+    await user.click(screen.getByRole('button', { name: flow.summary.submit }));
+    await confirmSubmit(user);
+    await screen.findByText(text.player.submitFailed);
+    await user.click(screen.getByRole('button', { name: flow.summary.back }));
+    await user.click(screen.getByRole('button', { name: text.player.retrySubmit }));
+    expect(screen.getByText(flow.summary.submitting)).toBeInTheDocument();
+  });
+
+  it('si el envío por tiempo falla, ya no dice que está enviando y deja reintentar', async () => {
+    let clock = 1_000_000;
+    const submitExam = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    renderExam({
+      now: () => clock,
+      submitExam,
+      startExam: () => Promise.resolve({ ok: true, exam: started({ secondsLeft: 2 }) }),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: text.setup.start }));
+    await screen.findByRole('timer');
+    vi.useFakeTimers();
+    clock += 3_000;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100);
+    });
+    vi.useRealTimers();
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.player.submitFailed);
+    expect(screen.queryByText(text.player.timeUp)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: text.player.retrySubmit }));
+    expect(screen.getByText(text.player.timeUp)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('muestra el historial y el intento vencido sin pronósticos', async () => {

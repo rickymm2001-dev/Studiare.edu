@@ -101,13 +101,21 @@ function ReviewItem({
           </span>
         }
         summary={
-          <Badge variant={status.variant} className="max-sm:ml-10">
-            <Icon aria-hidden className="size-3.5" />
-            {status.label}
-          </Badge>
+          <span className="inline-flex items-center gap-3">
+            {/* En teléfono y en las dos columnas angostas la clase le quita lugar al enunciado, y sale al abrir */}
+            {lesson ? (
+              <span className="max-w-40 truncate max-sm:hidden lg:max-xl:hidden">{lesson}</span>
+            ) : null}
+            <Badge variant={status.variant} className="max-sm:ml-10">
+              <Icon aria-hidden className="size-3.5" />
+              {status.label}
+            </Badge>
+          </span>
         }
       >
-        {lesson ? <p className="m-0 text-sm text-fg-muted">{lesson}</p> : null}
+        {lesson ? (
+          <p className="m-0 text-sm text-fg-muted sm:max-lg:hidden xl:hidden">{lesson}</p>
+        ) : null}
         <dl className="m-0 grid gap-x-8 gap-y-4 text-base sm:grid-cols-2">
           <div>
             <dt className="text-sm font-semibold text-fg-muted">{text.yourAnswer}</dt>
@@ -188,14 +196,15 @@ export function ExamResultView({
                     type="button"
                     aria-label={text.stripItem(index + 1, status.label)}
                     className={cn(
-                      'press flex size-11 items-center justify-center rounded-sm',
+                      'press flex size-11 items-center justify-center gap-0.5 rounded-sm text-xs font-bold tabular-nums',
                       status.chip,
                     )}
                     onClick={() => {
                       reveal(item.questionId);
                     }}
                   >
-                    <Icon aria-hidden className="size-4" />
+                    <span aria-hidden>{index + 1}</span>
+                    <Icon aria-hidden className="size-3.5 shrink-0" />
                   </button>
                 </li>
               );

@@ -130,6 +130,7 @@ export function ExamPlayer({
   const answered = items.filter((item) => item.answered).length;
   const current = Math.min(page, Math.max(0, total - 1));
   const question = questions[current];
+  const summarizing = reviewing || question === undefined;
   const last = current === total - 1;
   const busy = sending === 'sending';
   const locked = busy || timeUp;
@@ -214,14 +215,23 @@ export function ExamPlayer({
           ) : null}
           {/* La región existe antes que el aviso, para que el lector de pantalla lo anuncie */}
           <div role="status" className="empty:-mb-5">
-            {timeUp ? <p className="m-0 text-base font-semibold text-fg">{text.timeUp}</p> : null}
+            {timeUp && sending !== 'failed' ? (
+              <p className="m-0 text-base font-semibold text-fg">{text.timeUp}</p>
+            ) : busy && !summarizing ? (
+              // En el resumen ya lo dice su botón de enviar
+              <p className="m-0 text-base font-semibold text-fg">
+                {assessmentText.summary.submitting}
+              </p>
+            ) : null}
           </div>
-          {reviewing || question === undefined ? (
+          {/* Sin tiempo el envío es solo, así que su fallo va arriba, donde se ve sin buscarlo */}
+          {timeUp ? notice : null}
+          {summarizing ? (
             <AttemptSummary
               items={items}
               sending={busy}
               headingRef={headingRef}
-              notice={notice}
+              notice={timeUp ? null : notice}
               onSelect={goTo}
               onBack={() => {
                 setReviewing(false);
@@ -280,7 +290,7 @@ export function ExamPlayer({
                   />
                 </div>
               </div>
-              {notice}
+              {timeUp ? null : notice}
               <div>
                 {/* Mientras envía no se apagan con disabled, para que el foco no se pierda si el envío falla */}
                 <div className="flex flex-wrap items-center justify-between gap-3">

@@ -72,7 +72,6 @@ export const examLaneText = {
     scoreRest: (graded: number) => `de ${n(graded)} correctas`,
     stripLabel: 'Ir a una pregunta',
     stripItem: (number: number, status: string) => `Pregunta ${n(number)}, ${status.toLowerCase()}`,
-    summaryLabel: 'Tu resultado',
     percent: (value: number) => `${n(value)} % de aciertos en este intento`,
     noGraded: 'Este intento no tuvo preguntas calificadas.',
     byLessonTitle: 'Por clase',
