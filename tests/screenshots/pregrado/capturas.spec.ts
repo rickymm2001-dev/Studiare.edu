@@ -352,12 +352,23 @@ test.describe('capturas de la alumna', () => {
     await expect(page.getByRole('form', { name: refunds.confirmTitle })).toBeVisible();
     await snap();
   });
-  capture(18, 'invitar', 'Invitar', async ({ page }, snap) => {
-    await page.goto('/invitar');
-    await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
-    await expect(page.getByTestId('invite-link')).toBeVisible();
-    await snap();
-  });
+  // Con los créditos prendidos en el servidor, que es lo que ve el alumno. Una con saldo y otra en cero
+  for (const [number, slug, title, credits] of [
+    [18, 'invitar', 'Invitar, con créditos', 120],
+    [64, 'invitar-sin-saldo', 'Invitar, todavía sin créditos', 0],
+  ] as const) {
+    capture(number, slug, title, async ({ page, courses }, snap) => {
+      courses.setCredits(credits);
+      await page.goto('/invitar');
+      await expect(page.getByRole('heading', { level: 1, name: invite.title })).toBeVisible();
+      await expect(page.getByTestId('invite-link')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: t.lanes.referrals.nudge.title }),
+      ).toBeVisible();
+      await expect(page.getByTestId('credits-available')).toBeVisible();
+      await snap();
+    });
+  }
   capture(27, 'inicio-alumno', 'Inicio del alumno', async ({ page, courses }, snap) => {
     courses.grantAccess(STUDENT.email, {
       scope: 'block',

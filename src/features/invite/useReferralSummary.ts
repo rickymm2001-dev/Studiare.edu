@@ -5,9 +5,9 @@
 import { useEffect, useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { fetchMyCredits } from '@/data/attribution/myCredits';
 import { getCloud } from '@/data/cloud/client';
 import { myCommissionsOnce, resetMyCommissionsOnce } from './myCommissionsOnce';
+import { myCreditsOnce, resetMyCreditsOnce } from './myCreditsOnce';
 
 export interface ReferralSummary {
   /** Qué parte de lo que paga su invitado recibe en créditos */
@@ -25,7 +25,7 @@ const loadFromCloud: LoadReferralSummary = async (accountId) => {
   const cloud = getCloud();
   if (!cloud) return 'failed';
   const [credits, commissions] = await Promise.all([
-    fetchMyCredits(cloud, 1),
+    myCreditsOnce(accountId, cloud),
     myCommissionsOnce(accountId, cloud),
   ]);
   if (credits === null || commissions === null) return 'failed';
@@ -48,6 +48,7 @@ const cache = new Map<string, ReturnType<LoadReferralSummary>>();
 export function resetReferralSummary(): void {
   cache.clear();
   resetMyCommissionsOnce();
+  resetMyCreditsOnce();
 }
 
 function cached(accountId: string, load: LoadReferralSummary) {

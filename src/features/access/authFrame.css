@@ -164,6 +164,12 @@ html:not(.dark):has(.ax) {
   color: var(--color-fg-muted);
 }
 
+/* Bajo los botones de Google y de Apple */
+.ax__note--providers {
+  margin: 0.625rem auto 0;
+  text-align: center;
+}
+
 .ax__note:empty {
   display: none;
 }
@@ -343,13 +349,12 @@ html:not(.dark):has(.ax) {
   margin-top: 0.894rem;
 }
 
-/* Botón principal y, a su lado, un enlace. Centrados, como en las láminas 34 y 35 */
+/* Botón principal a todo lo ancho, como en Entrar, y debajo su enlace al centro */
 .ax-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.75rem 2rem;
+  gap: 0.25rem;
   margin-top: 1.5rem;
 }
 
@@ -357,8 +362,8 @@ html:not(.dark):has(.ax) {
   margin-top: 1.25rem;
 }
 
-.ax-actions > button[type='submit'] {
-  min-width: 8.4875rem;
+.ax-actions > :first-child {
+  width: 100%;
 }
 
 .ax-link {
@@ -436,14 +441,16 @@ button.ax-link {
 
 @media (width >= 64rem) {
   .ax {
-    padding: clamp(1.25rem, 8dvh, 5.5rem) 0 1.25rem;
+    padding: 1.25rem 0;
   }
 
+  /* El conjunto va al centro de la ventana y el pie queda al fondo. En una ventana baja el aire se cierra solo */
   .ax__stage {
-    min-height: 31rem;
+    margin-block: auto;
   }
 
   .ax[data-layout='split'] .ax__stage {
+    min-height: 31rem;
     grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
     align-items: center;
     gap: 0;
@@ -455,8 +462,13 @@ button.ax-link {
     white-space: pre-line;
   }
 
-  .ax[data-layout='split'] .ax__brand {
-    padding-top: 0.175rem;
+  .ax[data-layout='split'] .ax__mark {
+    width: 3.1125rem;
+    height: 3rem;
+  }
+
+  .ax[data-layout='split'] .ax__title {
+    font-size: 1.75rem;
   }
 
   .ax[data-layout='split'] .ax__lead {
@@ -469,9 +481,9 @@ button.ax-link {
     background-color: var(--color-primary);
   }
 
-  .ax[data-layout='single'] .ax__stage {
-    align-content: start;
-    padding-top: 1.5rem;
+  /* Completa tu registro del ENARM sigue arriba */
+  .ax[data-layout='single'][data-compact] .ax__stage {
+    margin-block: 0;
   }
 }
 
@@ -609,6 +621,43 @@ button.ax-link {
   max-width: none;
 }
 
+/* El pie sigue el borde izquierdo de lo demás */
+.ax[data-layout='wide'] .ax__foot {
+  width: 100%;
+  max-width: 67.5rem;
+  justify-content: flex-start;
+  margin-top: 2rem;
+}
+
+/* El selector con su propia flecha, con el mismo aire que el texto. La del navegador se monta en la curva del borde */
+.ax[data-layout='wide'] .ax-field select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f5b66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 1.25rem center;
+  background-size: 1.125rem;
+  background-repeat: no-repeat;
+  padding-inline-end: 2.75rem;
+}
+
+:where(.dark) .ax[data-layout='wide'] .ax-field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aeb8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* En oscuro el navegador pinta las casillas en un gris que parece deshabilitado */
+@media (forced-colors: none) {
+  :where(.dark) .ax[data-layout='wide'] .ax-check input {
+    appearance: none;
+    border: 1.5px solid var(--color-indicator);
+    border-radius: 0.3125rem;
+    background: var(--color-surface) center / 1rem no-repeat;
+  }
+
+  :where(.dark) .ax[data-layout='wide'] .ax-check input:checked {
+    background-color: var(--color-primary);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  }
+}
+
 .ax-signup {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -648,7 +697,7 @@ button.ax-link {
 }
 
 .ax-signup__optional .ax-summary {
-  margin-top: 0.75rem;
+  margin: 0.75rem 0 -0.75rem;
   border-top: 1px solid var(--color-line);
   padding-top: 0.25rem;
   font-size: 0.8125rem;
@@ -656,6 +705,11 @@ button.ax-link {
 }
 
 .ax-signup__optional .ax-summary summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  list-style: none;
   padding-block: 0.75rem;
   font-size: 0.875rem;
   font-weight: 600;
@@ -663,8 +717,29 @@ button.ax-link {
   color: var(--color-fg);
 }
 
+.ax-signup__optional .ax-summary summary::-webkit-details-marker {
+  display: none;
+}
+
+.ax-signup__optional .ax-summary svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ax-signup__optional .ax-summary svg {
+    transition: transform var(--enarm-t-base) var(--enarm-ease);
+  }
+}
+
+.ax-signup__optional .ax-summary[open] svg {
+  transform: rotate(180deg);
+}
+
 .ax-signup__optional .ax-summary p {
-  margin-top: 0;
+  margin: 0 0 0.75rem;
 }
 
 .ax-signup__buttons {
@@ -680,7 +755,7 @@ button.ax-link {
 
 @media (width >= 64rem) {
   .ax[data-layout='wide'] {
-    padding: clamp(1.25rem, 6dvh, 3.5rem) 2rem 1.25rem;
+    padding: 1.25rem 2rem;
   }
 
   .ax-signup {

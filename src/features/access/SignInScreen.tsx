@@ -199,7 +199,6 @@ export function SignInScreen() {
       documentTitle={text.signIn.documentTitle}
       lead={text.signIn.description}
       tab="signIn"
-      note={<ProviderNote />}
     >
       <form
         noValidate
@@ -245,6 +244,10 @@ export function SignInScreen() {
         </Button>
       </form>
       <ProviderButtons onMessage={setMessage} />
+      {/* Aquí aplica solo a entrar con Google o Apple, así que va junto a sus botones y no arriba del formulario */}
+      <p className="ax__note ax__note--providers">
+        <ProviderNote />
+      </p>
       <LegalLine />
     </AuthFrame>
   );

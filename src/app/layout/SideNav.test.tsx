@@ -38,7 +38,7 @@ import { NAV_ID } from './BottomNav';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-/** Lo que contesta my_commissions. Sin cliente, como en las demás pruebas, el menú no pregunta nada */
+/** Lo que contestan my_commissions y my_credits. Sin cliente, como en las demás pruebas, el menú no pregunta nada */
 const cloud = vi.hoisted(() => ({ client: null as { rpc: unknown } | null }));
 vi.mock('@/data/cloud/client', async (original) => {
   const real = await original<typeof CloudClientModule>();
@@ -240,11 +240,27 @@ describe('SideNav', () => {
   });
 
   // El promotor vigente gana comisión y no créditos, así que no se le ofrecen
-  describe('según my_commissions', () => {
+  describe('según my_commissions y my_credits', () => {
     const summary = { available_mxn: 0, pending_mxn: 0, paid_mxn: 0, balance_mxn: 0 };
     const promoter = (active: boolean) => ({ promoter: true, active, summary, total: 0, rows: [] });
-    const link = (authId: string, data: unknown, error: unknown = null) => {
-      const rpc = vi.fn(() => Promise.resolve({ data, error }));
+    const credits = {
+      enabled: true,
+      rules: { percent: 13, available_after_days: 9, expires_months: 5, max_share_percent: 40 },
+      summary: { available_mxn: 0, pending_mxn: 0, next_expiry_on: null, next_expiry_mxn: null },
+      total: 0,
+      rows: [],
+    };
+    const link = (
+      authId: string,
+      data: unknown,
+      error: unknown = null,
+      creditsReply: unknown = credits,
+    ) => {
+      const rpc = vi.fn((name: string) =>
+        Promise.resolve(
+          name === 'my_credits' ? { data: creditsReply, error: null } : { data, error },
+        ),
+      );
       cloud.client = { rpc };
       useCloud.setState({
         state: {
@@ -270,7 +286,7 @@ describe('SideNav', () => {
         screen.getByRole('button', { name: shellNavText.account.titleOf(user.alias) }),
       );
       expect(screen.queryByText(shellNavText.account.inviteRewards)).toBeNull();
-      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledTimes(2);
       // Con otra cuenta no se queda lo de la anterior
       act(() => {
         link('otra', { promoter: false });
@@ -292,6 +308,14 @@ describe('SideNav', () => {
         await Promise.resolve();
       });
       expect(foot()).toBe(shellNavText.side.inviteRewards);
+    });
+
+    it('con los créditos apagados en el servidor el menú dice Invitar, como la pantalla', async () => {
+      link('apagados', { promoter: false }, null, { enabled: false });
+      show('/');
+      await waitFor(() => {
+        expect(foot()).toBe(shellNavText.side.invite);
+      });
     });
 
     it('a quien no ve la entrada no se le pregunta nada', () => {

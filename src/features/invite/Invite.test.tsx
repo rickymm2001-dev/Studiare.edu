@@ -198,17 +198,33 @@ describe('créditos por invitar', () => {
     expect(screen.queryByText(nudge.title)).toBeNull();
   });
 
-  it('si los créditos no cargan no promete nada, y al reintentar sale la promesa', async () => {
+  it('si los créditos no cargan lo promete sin cifras y lo dice, y al reintentar sale la regla', async () => {
     const loadCredits = vi
       .fn<() => Promise<MyCredits | null>>()
       .mockResolvedValueOnce(null)
       .mockResolvedValue(CREDITS);
     await open(loadCredits);
-    expect(screen.queryByText(nudge.title)).toBeNull();
+    // Lo mismo que ofreció el menú, sin inventar cuánto
+    expect(screen.getByRole('heading', { level: 2, name: nudge.title })).toBeVisible();
+    expect(screen.getByText(text.creditsUnread)).toBeVisible();
+    expect(text.creditsUnread).not.toMatch(/\d/);
+    expect(screen.queryByRole('region', { name: how.title })).toBeNull();
     expect(screen.getByText(referralsLaneText.credits.loadFailedTitle)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /intentar|reintentar|de nuevo/i }));
-    expect(await screen.findByText(nudge.title)).toBeVisible();
+    expect(await screen.findByText(nudge.body(14).replaceAll('\u00a0', ' '))).toBeVisible();
+    expect(screen.queryByText(text.creditsUnread)).toBeNull();
     expect(screen.getByTestId('credits-available')).toBeVisible();
+  });
+
+  it('a un promotor vigente no se le promete nada aunque los créditos no carguen', async () => {
+    await open(() => Promise.resolve(null), PROMOTER);
+    expect(screen.queryByText(nudge.title)).toBeNull();
+  });
+
+  it('con los créditos apagados en el servidor el enlace va sin promesa', async () => {
+    await open(() => Promise.resolve({ enabled: false }));
+    expect(screen.getByRole('heading', { level: 2, name: text.linkLabel })).toBeVisible();
+    expect(screen.queryByText(nudge.title)).toBeNull();
   });
 });
 

@@ -26,6 +26,9 @@ export const referralsLaneText = {
     description:
       'Comparte tu enlace con quien quiera estudiar contigo. Cuando alguien crea su cuenta desde tu enlace, aquí ves cuántas personas llegaron.',
     linkLabel: 'Tu enlace',
+    /** La promesa sin cifras, cuando la regla de los créditos no se pudo leer */
+    creditsUnread:
+      'Cuando alguien que llegó con tu enlace compra un curso, recibes créditos para pagar el siguiente. Ahora no pudimos leer cuánto te toca.',
     copy: 'Copiar enlace',
     copied: 'Enlace copiado',
     copyFailed: 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.',
@@ -52,7 +55,7 @@ export const referralsLaneText = {
     title: 'Cómo ganas créditos',
     share: { title: 'Compartes tu enlace', body: 'Alguien crea su cuenta desde ahí.' },
     buy: {
-      title: 'Compra un curso',
+      title: 'Esa persona compra un curso',
       body: (percent: number) =>
         `Te toca en créditos el ${String(percent)}\u00a0% de lo que pague, en cada compra.`,
     },

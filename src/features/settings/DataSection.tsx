@@ -33,6 +33,7 @@ import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CardNestingContext } from '@/ui/components/cardNesting';
+import { Disclosure } from '@/ui/components/disclosure';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { clearExamState } from '../exam/examStorage';
 import { forgetSurveyLocal } from '../survey/surveyLocal';
@@ -147,7 +148,9 @@ export function DataSection({ session }: { session: ReadySession }) {
           <CardTitle as={pregrado ? 'h2' : 'h3'} id="exportar-titulo">
             {t.settings.exportTitle}
           </CardTitle>
-          <CardDescription>{t.settings.exportDescription}</CardDescription>
+          <CardDescription>
+            {pregrado ? text.exportShort : t.settings.exportDescription}
+          </CardDescription>
         </CardHeader>
         <Button
           variant={pregrado ? 'primary' : 'secondary'}
@@ -162,8 +165,19 @@ export function DataSection({ session }: { session: ReadySession }) {
         </Button>
         {/* Con el cajón abierto la falla se dice adentro, para no avisar dos veces */}
         {erasing ? null : exportError}
+        {pregrado ? (
+          <Disclosure
+            title={text.exportDetail}
+            variant="row"
+            className="mt-2"
+            summaryClassName="px-0 hover:bg-transparent"
+            bodyClassName="px-0"
+          >
+            <p className="text-sm leading-relaxed text-fg-muted">{t.settings.exportDescription}</p>
+          </Disclosure>
+        ) : null}
         {pregrado && deleteAllData ? (
-          <div className="-mb-2 mt-4 flex flex-col border-t border-line pt-2">
+          <div className="-mb-2 mt-2 flex flex-col border-t border-line pt-2">
             <SettingsRow
               icon={Trash2}
               label={text.erase}

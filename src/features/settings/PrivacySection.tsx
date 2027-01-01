@@ -70,6 +70,9 @@ export function ConsentsCard({ session }: { session: ReadySession }) {
       },
     );
   };
+  const legalLink = pregrado
+    ? 'font-semibold text-primary-ink underline underline-offset-2'
+    : 'underline underline-offset-4';
   return (
     <Card aria-labelledby="consentimientos-titulo">
       <CardHeader>
@@ -135,10 +138,10 @@ export function ConsentsCard({ session }: { session: ReadySession }) {
         </>
       )}
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <Link to={screenPath('privacyNotice')} className="underline underline-offset-4">
+        <Link to={screenPath('privacyNotice')} className={legalLink}>
           {legalText.links.privacy}
         </Link>
-        <Link to={screenPath('terms')} className="underline underline-offset-4">
+        <Link to={screenPath('terms')} className={legalLink}>
           {legalText.links.terms}
         </Link>
       </p>

@@ -170,7 +170,13 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
         aria-label={legalText.links.legal}
         className="max-lg:sticky max-lg:top-[calc(3.5rem+1px)] max-lg:z-10 max-lg:-mx-4 max-lg:bg-canvas max-lg:px-4 max-lg:py-2 print:hidden"
       >
-        <div className={cn(segmentedList, 'max-lg:flex max-lg:flex-nowrap')}>
+        {/* El mismo estilo de las pestañas de Configuración, la activa en pastel con borde cielo */}
+        <div
+          className={cn(
+            segmentedList,
+            'border border-line bg-surface max-lg:flex max-lg:flex-nowrap',
+          )}
+        >
           {DOC_KEYS.map((key) => (
             <Link
               key={key}
@@ -179,7 +185,11 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
               aria-current={key === docKey ? 'page' : undefined}
               className={segmentedItem(
                 key === docKey,
-                'whitespace-nowrap max-lg:min-h-11 max-lg:min-w-0 max-lg:flex-1 max-lg:px-1.5',
+                cn(
+                  'whitespace-nowrap max-lg:min-h-11 max-lg:min-w-0 max-lg:flex-1 max-lg:px-1.5',
+                  key === docKey &&
+                    'border-indicator bg-primary-soft shadow-none dark:bg-primary-soft',
+                ),
               )}
             >
               <span className="lg:hidden">{legalLaneText.tabs[key]}</span>

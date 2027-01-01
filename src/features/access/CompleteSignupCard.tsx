@@ -4,6 +4,7 @@
 // especialidad que busca, cómo nos conoció y los permisos opcionales. El alias no se pide, el perfil conserva el que
 // tiene y se cambia en Configuración. Hasta guardar no se sube nada a la nube. Si no quiere, sale. El diseño es el de
 // las pantallas de entrada (AuthFrame), sin barra ni dock (AppShell)
+import { ChevronDown } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import { useAccess } from '@/app/accessState';
@@ -229,7 +230,10 @@ function CompleteSignupForm({ user, account }: { user: User; account: Account })
   );
   const summary = (
     <details className="ax-summary">
-      <summary>{text.noticeSummary}</summary>
+      <summary>
+        {text.noticeSummary}
+        {isPregradoBuild() ? <ChevronDown aria-hidden /> : null}
+      </summary>
       <p>{t.onboarding.privacyBody}</p>
     </details>
   );

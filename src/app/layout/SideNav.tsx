@@ -15,7 +15,7 @@ import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isNavItemActive, type RoleNav } from '../navigation';
 import { usePreferences } from '../preferences';
 import { SideNavItem } from './SideNavItem';
-import { useActivePromoter } from './useActivePromoter';
+import { useInviteWithoutCredits } from './useInviteWithoutCredits';
 import './sideNav.css';
 
 export const SIDE_NAV_ID = 'menu-lateral';
@@ -58,7 +58,7 @@ export function SideNav({
       ? nav.pinned.find((item) => item.path === shellNavText.paths.invite)
       : undefined;
   const rewards = isFeatureEnabled('referralRewards');
-  const promoter = useActivePromoter(nav);
+  const withoutCredits = useInviteWithoutCredits(nav);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <header
@@ -134,7 +134,7 @@ export function SideNav({
         <div data-side-foot className="shrink-0 border-t border-menu-line p-3">
           <SideNavItem
             to={invite.path}
-            label={rewards && !promoter ? text.inviteRewards : text.invite}
+            label={rewards && !withoutCredits ? text.inviteRewards : text.invite}
             icon={invite.icon}
             active={isNavItemActive(invite, pathname)}
             compact={collapsed}

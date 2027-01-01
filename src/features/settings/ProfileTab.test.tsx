@@ -13,6 +13,7 @@ import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { tourTexts } from '@/i18n/tour';
 import { reviewSettingsPath } from '../review/settings/panelParam';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -138,5 +139,12 @@ describe.runIf(isPregradoBuild())('pestaña Perfil', () => {
     expect(
       screen.getByRole('link', { name: accessLaneText.settings.changePassword }),
     ).toHaveAttribute('href', accessLaneText.paths.changePassword);
+    // Tu sesión no repite el correo ni el recorrido, que ya están en Tus datos, en Ayuda y en el menú
+    const own = within(screen.getByRole('region', { name: t.settingsPage.session.title }));
+    expect(own.getByRole('button', { name: t.cloud.sync.syncNow })).toBeVisible();
+    expect(own.getByRole('button', { name: t.session.signOut })).toBeVisible();
+    expect(own.queryByText(/ana@x\.mx/)).toBeNull();
+    expect(own.queryByText(t.cloud.sync.scope)).toBeNull();
+    expect(own.queryByRole('button', { name: tourTexts.settings.button })).toBeNull();
   });
 });

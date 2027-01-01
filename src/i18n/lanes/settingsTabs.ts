@@ -24,6 +24,8 @@ export const settingsTabsText = {
     /** El texto de muestra del tamaño de letra */
     sample: 'Así se verá tu texto. La glucólisis ocurre en el citosol y rinde 2 ATP netos.',
     movement: 'Movimiento y lectura',
+    /** Igual que el sistema, donde no cabe completo */
+    systemShort: 'Sistema',
     advanced: 'Avanzado',
     undo: 'Deshacer',
     changed: {
@@ -40,6 +42,9 @@ export const settingsTabsText = {
     },
   },
   privacy: {
+    exportShort: 'Descarga en un archivo una copia de lo que guardas en Studiare.',
+    /** Abre el detalle de lo que trae el archivo, con conexión y sin ella */
+    exportDetail: 'Qué incluye el archivo',
     erase: 'Borrar datos o cuenta',
     closeErase: 'Cerrar borrar datos o cuenta',
     /** Arriba del botón de descargar que va dentro del cajón */

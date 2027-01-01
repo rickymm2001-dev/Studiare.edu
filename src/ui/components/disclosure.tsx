@@ -14,6 +14,7 @@ export function Disclosure({
   lazy = false,
   variant = 'box',
   className,
+  summaryClassName,
   bodyClassName,
 }: {
   title: ReactNode;
@@ -26,6 +27,8 @@ export function Disclosure({
   /** row va sin caja, para una lista dentro de una tarjeta, y en el teléfono su resumen toma dos líneas */
   variant?: 'box' | 'row';
   className?: string;
+  /** Para el renglón que se toca, por ejemplo sin relleno a los lados dentro de una tarjeta */
+  summaryClassName?: string;
   bodyClassName?: string;
 }) {
   // Solo cuenta al montar. Después el alumno abre y cierra, y React no vuelve a tocar el atributo
@@ -44,6 +47,7 @@ export function Disclosure({
         className={cn(
           'flex min-h-touch cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted [&::-webkit-details-marker]:hidden',
           row && 'rounded-md px-1',
+          summaryClassName,
         )}
       >
         <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">

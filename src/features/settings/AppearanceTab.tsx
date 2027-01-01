@@ -55,7 +55,7 @@ function Choice({
   );
 }
 
-function ChoiceName({ name, selected }: { name: string; selected: boolean }) {
+function ChoiceName({ name, selected }: { name: ReactNode; selected: boolean }) {
   return (
     <span className="flex w-full items-center justify-between gap-1 text-sm font-semibold text-fg">
       {name}
@@ -96,27 +96,42 @@ export function AppearanceTab() {
             <CardTitle id="tema-titulo" className="mb-3">
               {t.theme.legend}
             </CardTitle>
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              {THEME_PREFERENCES.map((option) => (
-                <Choice
-                  key={option}
-                  label={t.theme[option]}
-                  selected={theme === option}
-                  onClick={() => {
-                    if (theme === option) return;
-                    setTheme(option);
-                    announce(tabText.changed.theme[option], () => {
-                      setTheme(theme);
-                    });
-                  }}
-                >
-                  <ThemePreview theme={option} />
-                  {/* En un teléfono muy angosto el nombre se queda con el lugar de la palomita. El borde y el fondo ya dicen cuál es */}
-                  <span className="flex min-h-touch w-full items-center border-t border-line px-2.5 py-2 max-[359px]:px-1.5 max-[359px]:[&_svg]:hidden">
-                    <ChoiceName name={t.theme[option]} selected={theme === option} />
-                  </span>
-                </Choice>
-              ))}
+            <div className="@container">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                {THEME_PREFERENCES.map((option) => (
+                  <Choice
+                    key={option}
+                    label={t.theme[option]}
+                    selected={theme === option}
+                    onClick={() => {
+                      if (theme === option) return;
+                      setTheme(option);
+                      announce(tabText.changed.theme[option], () => {
+                        setTheme(theme);
+                      });
+                    }}
+                  >
+                    <ThemePreview theme={option} />
+                    {/* En un teléfono muy angosto el nombre se queda con el lugar de la palomita. El borde y el fondo ya dicen cuál es */}
+                    <span className="flex min-h-touch w-full items-center border-t border-line px-2.5 py-2 max-[359px]:px-1.5 max-[359px]:[&_svg]:hidden">
+                      <ChoiceName
+                        name={
+                          option === 'system' ? (
+                            <>
+                              {/* El nombre completo no cabe en una miniatura angosta. El botón siempre lo dice completo */}
+                              <span className="@xl:hidden">{tabText.systemShort}</span>
+                              <span className="hidden @xl:inline">{t.theme.system}</span>
+                            </>
+                          ) : (
+                            t.theme[option]
+                          )
+                        }
+                        selected={theme === option}
+                      />
+                    </span>
+                  </Choice>
+                ))}
+              </div>
             </div>
           </Card>
           <Card aria-labelledby="tamano-titulo">
@@ -155,6 +170,7 @@ export function AppearanceTab() {
           <Disclosure
             title={tabText.advanced}
             className="-mb-2 mt-4 rounded-none border-0 border-t bg-transparent pt-2"
+            summaryClassName="px-0 hover:bg-transparent"
             bodyClassName="gap-4 border-t-0 px-0 pb-2"
           >
             <fieldset>

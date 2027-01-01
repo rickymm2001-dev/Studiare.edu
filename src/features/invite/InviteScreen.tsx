@@ -1,8 +1,9 @@
 // Invitar (E1). Lo primero que se lee es que invitar da créditos para más cursos, junto al enlace personal con sus botones
 // de copiar y compartir. A un lado el saldo, y debajo cómo se ganan y cuántas personas se registraron, solo el número, sin
-// nombres ni correos. La promesa de los créditos sale con la regla que manda el servidor (my_credits) y solo si aplica. Con
-// los créditos apagados, si no se pudieron leer, o para un promotor vigente, que gana comisión y no créditos, el enlace va
-// sin promesa. El enlace y el número salen de my_referral_link, que lo crea la primera vez. Solo existe en pregrado
+// nombres ni correos. La promesa de los créditos sale con la regla que manda el servidor (my_credits) y solo si aplica. Si
+// esa lectura falla sale sin cifras y lo dice. Con los créditos apagados, o para un promotor vigente, que gana comisión y no
+// créditos, el enlace va sin promesa, igual que en el menú (useInviteWithoutCredits.ts). El enlace y el número salen de
+// my_referral_link, que lo crea la primera vez. Solo existe en pregrado
 import { Check, Copy, Share2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -15,6 +16,7 @@ import {
 } from '@/data/attribution/myCommissions';
 import { fetchMyCredits, MY_CREDITS_PAGE, type MyCredits } from '@/data/attribution/myCredits';
 import { inviteLinkHere, loadMyReferralLinkClaiming } from '@/data/attribution/pendingInvite';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { getCloud } from '@/data/cloud/client';
 import { browserLinkShareDeps, type LinkShareDeps } from '@/features/party/referralLink';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -50,6 +52,16 @@ function earningRules(
   if (!credits?.enabled || credits.rules.percent <= 0) return null;
   if (commissions === null || (commissions.promoter && commissions.active)) return null;
   return credits.rules;
+}
+
+/** No se pudo leer la regla, pero el menú ya ofreció créditos. La promesa sale sin cifras */
+function promisedWithoutRules(
+  credits: MyCredits | null,
+  commissions: MyCommissions | null,
+): boolean {
+  if (credits !== null || commissions === null || !isFeatureEnabled('referralRewards'))
+    return false;
+  return !(commissions.promoter && commissions.active);
 }
 
 export interface InviteScreenProps {
@@ -149,11 +161,18 @@ export function InviteScreen({
     const count = state.link.registered;
     const { credits, commissions } = state;
     const rules = earningRules(credits, commissions);
+    const unread = promisedWithoutRules(credits, commissions);
     // Un promotor no gana créditos, pero si los tuvo antes conserva su saldo a la vista
     const showCredits =
       credits === null || (credits.enabled && (rules !== null || credits.total > 0));
     body = (
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
+      // La columna del teléfono también va con tope. Sin él, el enlace en un solo renglón la ensancha y todo se corta
+      <div
+        className={cn(
+          'grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]',
+          !rules && 'items-start',
+        )}
+      >
         <Card tone="soft" aria-labelledby="invitar-enlace" className="flex flex-col gap-4 sm:p-7">
           <div className="flex flex-col gap-2">
             <CardTitle
@@ -161,30 +180,31 @@ export function InviteScreen({
               id="invitar-enlace"
               className="text-4xl text-balance text-heading sm:text-5xl"
             >
-              {rules ? earn.title : text.linkLabel}
+              {rules || unread ? earn.title : text.linkLabel}
             </CardTitle>
             <p className="m-0 max-w-[60ch] text-lg leading-relaxed">
-              {rules ? earn.body(rules.percent) : text.description}
+              {rules ? earn.body(rules.percent) : unread ? text.creditsUnread : text.description}
             </p>
           </div>
-          <div className="mt-auto flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:flex-row sm:items-center sm:rounded-full sm:py-1.5 sm:pr-1.5 sm:pl-5">
-            <p
-              className="m-0 min-w-0 flex-1 truncate text-lg font-semibold select-all"
-              title={url}
-              data-testid="invite-link"
-            >
-              {url}
-            </p>
-            <Button
-              onClick={() => {
-                void copy(url);
-              }}
-            >
-              {message === text.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-              {text.copy}
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* Compartir va junto al enlace y baja a su renglón cuando no caben los dos */}
+          <div className="mt-auto flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-1 basis-full flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:basis-[26rem] sm:flex-row sm:items-center sm:rounded-full sm:py-1.5 sm:pr-1.5 sm:pl-5">
+              <p
+                className="m-0 min-w-0 flex-1 truncate text-lg font-semibold select-all"
+                title={url}
+                data-testid="invite-link"
+              >
+                {url}
+              </p>
+              <Button
+                onClick={() => {
+                  void copy(url);
+                }}
+              >
+                {message === text.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+                {text.copy}
+              </Button>
+            </div>
             <Button
               variant="light"
               className="max-sm:w-full"
@@ -195,10 +215,11 @@ export function InviteScreen({
               <Share2 aria-hidden />
               {text.share}
             </Button>
-            <span role="status" className="text-base font-semibold">
-              {message}
-            </span>
           </div>
+          {/* Vacío no ocupa lugar, pero la región siempre está para el lector de pantalla */}
+          <p role="status" className="m-0 text-base font-semibold empty:-mt-4">
+            {message}
+          </p>
         </Card>
         {showCredits ? (
           <MyCreditsCard load={loadCredits} first={credits} onLoaded={onCredits} />
