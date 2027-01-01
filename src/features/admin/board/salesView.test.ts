@@ -174,10 +174,13 @@ describe('lo que se ve en la gráfica', () => {
         ),
         'running',
       ).map((dot) => dot.label);
-    // 1A empieza y termina en la misma fecha de dos años
-    const year = labels('day', '2026-01-04T06:00:00Z', 366, 1);
-    expect([year[0], year.at(-1)]).toEqual(['ene 26', 'ene 27']);
-    // El año en curso completo cabe en uno solo, y ahí el día dice más
+    const whole = labels('day', '2026-01-04T06:00:00Z', 366, 1);
+    expect([whole[0], whole.at(-1)]).toEqual(['ene 26', 'ene 27']);
+    // 1A el 4 de enero, como lo arma la base. Ninguna fecha se repite y el día dice más
+    const year = labels('day', '2026-02-01T06:00:00Z', 338, 1);
+    expect([year[0], year.at(-1)]).toEqual(['1 feb', '4 ene']);
+    expect(new Set(year).size).toBe(338);
+    // El año en curso completo tampoco repite
     const ytd = labels('day', '2026-01-01T06:00:00Z', 365, 1);
     expect([ytd[0], ytd.at(-1)]).toEqual(['1 ene', '31 dic']);
     const five = labels('week', '2022-01-03T06:00:00Z', 262, 7);

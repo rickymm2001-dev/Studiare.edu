@@ -42,7 +42,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * Bajo el eje de una serie completa. Las horas de varios días llevan su día, como vie 14:00. Los días y las semanas que
- * cubren un año van como dic 26, porque si no el eje de 1A empezaría y terminaría con la misma fecha, como 4 ene y 4 ene
+ * cubren un año completo van como dic 26, porque una misma fecha de dos años se leería igual. 1A no llega a cubrirlo, pues la
+ * base lo empieza el día 1 de hace once meses, y ahí cada fecha sale una sola vez
  */
 function axisLabel({ bucket, points }: SalesSeries): (iso: string) => string {
   const span = Date.parse(points.at(-1)?.start ?? '') - Date.parse(points[0]?.start ?? '');
