@@ -107,20 +107,28 @@ export function AlumniReviewsAdmin({
             aria-label={text.statuses[status]}
             className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
           >
+            {/* La misma forma que Reseñas, el texto a la izquierda y las acciones a la derecha, que bajan en el teléfono */}
             {list.rows.map((review) => (
-              <li key={review.id} className="flex flex-col gap-2 py-3 text-sm">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-base font-semibold break-words text-fg">{review.name}</span>
-                  <Stars rating={review.rating} />
-                  {review.research ? <Badge>{text.research}</Badge> : null}
-                </div>
-                <p className="m-0 max-w-[75ch] text-base break-words whitespace-pre-line text-fg">
-                  {review.body}
-                </p>
-                <div className="flex flex-wrap gap-x-4 break-words text-fg-muted">
-                  <span>{review.subjects.join(', ')}</span>
-                  <span>{alumniLaneText.course.withTeachers(teacherNames(review.teachers))}</span>
-                  <span className="break-all">{review.email ?? text.noEmail}</span>
+              <li
+                key={review.id}
+                className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3 text-sm"
+              >
+                <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="text-base font-semibold break-words text-fg">
+                      {review.name}
+                    </span>
+                    <Stars rating={review.rating} />
+                    {review.research ? <Badge>{text.research}</Badge> : null}
+                  </div>
+                  <p className="m-0 max-w-[75ch] text-base break-words whitespace-pre-line text-fg">
+                    {review.body}
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 break-words text-fg-muted">
+                    <span>{review.subjects.join(', ')}</span>
+                    <span>{alumniLaneText.course.withTeachers(teacherNames(review.teachers))}</span>
+                    <span className="break-all">{review.email ?? text.noEmail}</span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {review.status !== 'published' ? (
@@ -155,7 +163,6 @@ export function AlumniReviewsAdmin({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="ml-auto"
                     disabled={busy}
                     aria-label={text.removeFor(review.name)}
                     onClick={() => {
@@ -167,18 +174,20 @@ export function AlumniReviewsAdmin({
                   </Button>
                 </div>
                 {removing?.id === review.id ? (
-                  <ConfirmPanel
-                    title={text.removeTitle(removing.name)}
-                    body={text.removeBody}
-                    confirmLabel={text.removeConfirm}
-                    busy={busy}
-                    onConfirm={() =>
-                      void act(() => api.remove(removing.id), text.removed(removing.name))
-                    }
-                    onCancel={() => {
-                      setRemoving(null);
-                    }}
-                  />
+                  <div className="basis-full">
+                    <ConfirmPanel
+                      title={text.removeTitle(removing.name)}
+                      body={text.removeBody}
+                      confirmLabel={text.removeConfirm}
+                      busy={busy}
+                      onConfirm={() =>
+                        void act(() => api.remove(removing.id), text.removed(removing.name))
+                      }
+                      onCancel={() => {
+                        setRemoving(null);
+                      }}
+                    />
+                  </div>
                 ) : null}
               </li>
             ))}

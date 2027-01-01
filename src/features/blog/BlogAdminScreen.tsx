@@ -11,6 +11,7 @@ import { ActionNote, ConfirmPanel } from '@/features/admin/CourseAdminShared';
 import { showDate } from '@/features/admin/courseAdminDates';
 import { BLOG_LIMITS, type AdminBlogPost, type BlogPostInput } from '@/data/blog/blogApi';
 import { isValidBlogSlug, suggestBlogSlug } from '@/engines/blogSlug';
+import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { useLoaded } from '@/features/store/useLoaded';
 import { blogLaneText } from '@/i18n/lanes/blog';
 import { panelsLaneText } from '@/i18n/lanes/panels';
@@ -52,7 +53,7 @@ function BlogAdmin({ api }: { api: BlogAdminApi }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
-  const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [note, setNote] = useState<{ kind: 'ok'; text: string } | null>(null);
   const load = useCallback(() => {
     // reloadKey cambia la identidad de la lectura para que se repita
     return Promise.resolve(reloadKey).then(() => api.list());
@@ -223,7 +224,7 @@ function BlogAdmin({ api }: { api: BlogAdminApi }) {
 interface EditorProps {
   api: BlogAdminApi;
   initial: AdminBlogPost | null;
-  onNote: (note: { kind: 'ok' | 'error'; text: string } | null) => void;
+  onNote: (note: { kind: 'ok'; text: string } | null) => void;
   onChanged: () => void;
   onClose: () => void;
 }
@@ -257,16 +258,7 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
   useEffect(() => {
     heading.current?.focus();
   }, []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  useLeaveGuard(dirty);
   const errors = {
     title:
       input.title.length < BLOG_LIMITS.titleMin || input.title.length > BLOG_LIMITS.title
@@ -292,9 +284,8 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
     if (!valid) return null;
     const saved = await api.save(id, input);
     if (!saved.ok) {
-      const message = blogFailureText(saved);
-      setServerError(message);
-      onNote({ kind: 'error', text: message });
+      // El error se dice una sola vez, en el editor. El aviso de arriba queda para lo que sí se hizo
+      setServerError(blogFailureText(saved));
       return null;
     }
     setId(saved.value);
@@ -313,8 +304,10 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
     }
   };
 
-  const save = () =>
-    run(async () => {
+  const save = () => {
+    // Guardar contesta cualquier pregunta abierta. Lo que decía ya no es cierto
+    setAsking(null);
+    return run(async () => {
       const savedId = await persist();
       if (!savedId) return;
       onNote({
@@ -324,6 +317,7 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
       });
       onChanged();
     });
+  };
 
   // Publicar se ve en el sitio, así que primero se revisa lo escrito y luego se pide el sí
   const askPublish = () => {
@@ -345,9 +339,7 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
       if (!savedId) return;
       const changed = await api.setStatus(savedId, next);
       if (!changed.ok) {
-        const message = blogFailureText(changed);
-        setServerError(message);
-        onNote({ kind: 'error', text: message });
+        setServerError(blogFailureText(changed));
         onChanged();
         return;
       }
@@ -423,7 +415,7 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
           }}
         />
       ) : null}
-      {asking === 'discard' ? (
+      {asking === 'discard' && dirty ? (
         <ConfirmPanel
           title={copy.form.discard.title}
           body={copy.form.discard.body}

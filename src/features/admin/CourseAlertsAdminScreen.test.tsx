@@ -45,6 +45,11 @@ function Where() {
   };
   return <p data-testid="donde">{`${pathname}${hash} ${JSON.stringify(state)}`}</p>;
 }
+function Address() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="direccion">{`${pathname}${search}`}</p>;
+}
+
 const ALERT = (patch: object = {}) => ({
   id: 7,
   kind: 'device_switching',
@@ -477,6 +482,22 @@ describe('CourseAlertsAdminScreen. Pestañas', () => {
     await user.click(screen.getByRole('tab', { name: tabs.notice }));
     expect(await screen.findByRole('region', { name: noticeHeading })).toBeInTheDocument();
     expect(notice.readNotice).toHaveBeenCalled();
+  });
+
+  it('la pestaña va en la dirección, así se puede enlazar al aviso y recargar sin perderla', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={[`${panelsNav.paths.adminAlerts}?tab=aviso`]}>
+        <CourseAlertsAdminScreen api={fakeApi()} notice={fakeOpeningApi()} />
+        <Address />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('tab', { name: tabs.notice })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: tabs.alerts }));
+    expect(screen.getByTestId('direccion')).toHaveTextContent(panelsNav.paths.adminAlerts);
+    expect(screen.getByTestId('direccion').textContent).not.toContain('?');
+    await user.click(screen.getByRole('tab', { name: tabs.notice }));
+    expect(screen.getByTestId('direccion')).toHaveTextContent('?tab=aviso');
   });
 
   it('con limit es solo la lista, sin pestañas', async () => {

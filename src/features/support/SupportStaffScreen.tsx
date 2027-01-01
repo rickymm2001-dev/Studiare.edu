@@ -51,7 +51,6 @@ type StaffVoice = Record<
   | 'noLiveNotice'
   | 'saved'
   | 'credentialHint'
-  | 'replyMin'
   | 'serviceHours'
   | 'liveUrlHint',
   string
@@ -303,6 +302,9 @@ function HoursField({
   );
 }
 
+/** Solo un plazo que se puede guardar se enseña como lo leerá el alumno */
+const validReplyWindow = (min: number, max: number): boolean => min >= 1 && max <= 72 && min <= max;
+
 const numberOr = (raw: string, fallback: number): number => {
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) ? value : fallback;
@@ -451,132 +453,148 @@ function SubjectSheet({
         ) : null}
 
         <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+          {/* Cada columna se acomoda según su propio ancho, con lo corto en el mismo renglón */}
           <div className="grid items-start gap-5 @2xl:grid-cols-2">
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="sr-only">{text.sections.whatsapp}</legend>
-              <ColumnTitle icon={<MessageCircle aria-hidden />}>
-                {text.sections.whatsapp}
-              </ColumnTitle>
-              <TextField
-                label={text.whatsapp}
-                hint={text.whatsappHint}
-                type="tel"
-                inputMode="tel"
-                autoComplete="off"
-                placeholder="+52"
-                value={form.whatsapp}
-                maxLength={20}
-                onChange={(event) => {
-                  set('whatsapp', event.target.value);
-                }}
-              />
-              <TextField
-                label={text.credential}
-                hint={voice.credentialHint}
-                value={form.instructorCredential}
-                maxLength={120}
-                onChange={(event) => {
-                  set('instructorCredential', event.target.value);
-                }}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <HoursField
-                  label={voice.replyMin}
-                  value={form.replyHoursMin}
-                  onValue={(value) => {
-                    set('replyHoursMin', value);
-                  }}
-                />
-                <HoursField
-                  label={text.replyMax}
-                  value={form.replyHoursMax}
-                  onValue={(value) => {
-                    set('replyHoursMax', value);
+              <div className="@container flex flex-col gap-3">
+                <ColumnTitle icon={<MessageCircle aria-hidden />}>
+                  {text.sections.whatsapp}
+                </ColumnTitle>
+                <div className="grid items-start gap-3 @xs:grid-cols-2">
+                  <TextField
+                    label={text.whatsapp}
+                    hint={text.whatsappHint}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="+52"
+                    value={form.whatsapp}
+                    maxLength={20}
+                    onChange={(event) => {
+                      set('whatsapp', event.target.value);
+                    }}
+                  />
+                  <TextField
+                    label={text.credential}
+                    hint={voice.credentialHint}
+                    value={form.instructorCredential}
+                    maxLength={120}
+                    onChange={(event) => {
+                      set('instructorCredential', event.target.value);
+                    }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 items-end gap-3">
+                  <HoursField
+                    label={text.replyMin}
+                    value={form.replyHoursMin}
+                    onValue={(value) => {
+                      set('replyHoursMin', value);
+                    }}
+                  />
+                  <HoursField
+                    label={text.replyMax}
+                    value={form.replyHoursMax}
+                    onValue={(value) => {
+                      set('replyHoursMax', value);
+                    }}
+                  />
+                </div>
+                {validReplyWindow(form.replyHoursMin, form.replyHoursMax) ? (
+                  <p className="m-0 text-sm text-fg-muted">
+                    {voice.replyPreview(
+                      supportLaneText.replyWindow(form.replyHoursMin, form.replyHoursMax),
+                    )}
+                  </p>
+                ) : null}
+                <TextField
+                  label={voice.serviceHours}
+                  hint={text.serviceHoursHint}
+                  value={form.serviceHours}
+                  maxLength={60}
+                  onChange={(event) => {
+                    set('serviceHours', event.target.value);
                   }}
                 />
               </div>
-              <p className="m-0 text-sm text-fg-muted">
-                {voice.replyPreview(
-                  supportLaneText.replyWindow(form.replyHoursMin, form.replyHoursMax),
-                )}
-              </p>
-              <TextField
-                label={voice.serviceHours}
-                hint={text.serviceHoursHint}
-                value={form.serviceHours}
-                maxLength={60}
-                onChange={(event) => {
-                  set('serviceHours', event.target.value);
-                }}
-              />
             </fieldset>
 
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="sr-only">{text.sections.live}</legend>
-              <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
-              <TextField
-                label={text.liveUrl}
-                hint={voice.liveUrlHint}
-                type="url"
-                placeholder="https://meet.google.com/abc-defg-hij"
-                value={form.liveUrl}
-                maxLength={300}
-                onChange={(event) => {
-                  set('liveUrl', event.target.value);
-                }}
-              />
-              <SelectField
-                label={text.liveDay}
-                value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
-                options={dayOptions}
-                onChange={(event) => {
-                  set('liveWeekday', event.target.value === '' ? null : Number(event.target.value));
-                }}
-              />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="@container flex flex-col gap-3">
+                <ColumnTitle icon={<Video aria-hidden />}>{text.sections.live}</ColumnTitle>
                 <TextField
-                  label={text.liveTime}
-                  hint={text.liveTimeHint}
-                  inputMode="numeric"
-                  placeholder="20:00"
-                  value={form.liveTime}
-                  maxLength={5}
+                  label={text.liveUrl}
+                  hint={voice.liveUrlHint}
+                  type="url"
+                  placeholder="https://meet.google.com/abc-defg-hij"
+                  value={form.liveUrl}
+                  maxLength={300}
                   onChange={(event) => {
-                    set('liveTime', event.target.value);
+                    set('liveUrl', event.target.value);
                   }}
                 />
-                <TextField
-                  label={text.liveMinutes}
-                  type="number"
-                  min={15}
-                  max={240}
-                  value={String(form.liveMinutes)}
-                  onChange={(event) => {
-                    set('liveMinutes', numberOr(event.target.value, form.liveMinutes));
-                  }}
-                />
+                <div className="grid grid-cols-2 items-start gap-3 @xs:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]">
+                  <div className="col-span-2 min-w-0 @xs:col-span-1">
+                    <SelectField
+                      label={text.liveDay}
+                      value={form.liveWeekday === null ? '' : String(form.liveWeekday)}
+                      options={dayOptions}
+                      onChange={(event) => {
+                        set(
+                          'liveWeekday',
+                          event.target.value === '' ? null : Number(event.target.value),
+                        );
+                      }}
+                    />
+                  </div>
+                  <TextField
+                    label={text.liveTime}
+                    hint={text.liveTimeHint}
+                    inputMode="numeric"
+                    placeholder="20:00"
+                    value={form.liveTime}
+                    maxLength={5}
+                    onChange={(event) => {
+                      set('liveTime', event.target.value);
+                    }}
+                  />
+                  <TextField
+                    label={text.liveMinutes}
+                    type="number"
+                    min={15}
+                    max={240}
+                    value={String(form.liveMinutes)}
+                    onChange={(event) => {
+                      set('liveMinutes', numberOr(event.target.value, form.liveMinutes));
+                    }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 items-start gap-3">
+                  <TextField
+                    label={text.threshold}
+                    hint={text.thresholdHint}
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={String(form.liveThresholdPct)}
+                    onChange={(event) => {
+                      set('liveThresholdPct', numberOr(event.target.value, form.liveThresholdPct));
+                    }}
+                  />
+                  <TextField
+                    label={text.groupMax}
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={String(form.groupMax)}
+                    onChange={(event) => {
+                      set('groupMax', numberOr(event.target.value, form.groupMax));
+                    }}
+                  />
+                </div>
               </div>
-              <TextField
-                label={text.threshold}
-                hint={text.thresholdHint}
-                type="number"
-                min={1}
-                max={100}
-                value={String(form.liveThresholdPct)}
-                onChange={(event) => {
-                  set('liveThresholdPct', numberOr(event.target.value, form.liveThresholdPct));
-                }}
-              />
-              <TextField
-                label={text.groupMax}
-                type="number"
-                min={2}
-                max={30}
-                value={String(form.groupMax)}
-                onChange={(event) => {
-                  set('groupMax', numberOr(event.target.value, form.groupMax));
-                }}
-              />
             </fieldset>
           </div>
 

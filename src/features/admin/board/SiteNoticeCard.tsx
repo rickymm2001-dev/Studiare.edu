@@ -3,7 +3,7 @@
 // cambios, porque es una acción con su propia confirmación. Prenderlo o cambiar lo que ya se ve pide confirmar. La vista
 // previa usa la misma franja que verán los demás. Mientras el servidor no tenga la función, dice que llega con la
 // próxima actualización
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   NOTICE_MAX_LENGTH,
   openingToolsApi,
@@ -53,10 +53,12 @@ export function SiteNoticeCard({
   heading?: string;
 }) {
   const { state, reload } = useOpeningLoad(() => api.readNotice(), 'aviso');
+  // Mientras Ajustes conserve su copia puede haber dos en la misma página
+  const titleId = useId();
   return (
-    <Card aria-labelledby="aviso-general-titulo" className="flex flex-col gap-4">
+    <Card aria-labelledby={titleId} className="flex flex-col gap-4">
       <CardHeader>
-        <CardTitle id="aviso-general-titulo">{heading}</CardTitle>
+        <CardTitle id={titleId}>{heading}</CardTitle>
         <CardDescription>{copy.hint}</CardDescription>
       </CardHeader>
       {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}

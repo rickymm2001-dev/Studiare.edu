@@ -536,8 +536,6 @@ describe('el panel del staff', () => {
     expect(screen.queryByRole('navigation', { name: text.staff.coursesLabel })).toBeNull();
     expect(screen.getByText(text.staffAdmin.offHint)).toBeVisible();
     // El formulario tampoco le habla como si él contestara las dudas
-    expect(screen.getByLabelText(text.staffAdmin.replyMin)).toBeVisible();
-    expect(screen.queryByLabelText(text.staff.replyMin)).toBeNull();
     expect(screen.getByLabelText(text.staffAdmin.serviceHours)).toBeVisible();
     expect(screen.queryByLabelText(text.staff.serviceHours)).toBeNull();
     expect(screen.getByText(text.staffAdmin.credentialHint)).toBeVisible();
@@ -581,8 +579,14 @@ describe('el panel del staff', () => {
       />,
     );
     expect(await screen.findByText(text.staffAdmin.replyPreview('4 a 6 horas'))).toBeVisible();
-    fireEvent.change(screen.getByLabelText(text.staffAdmin.replyMin), { target: { value: '6' } });
+    const min = screen.getByLabelText(text.staff.replyMin);
+    fireEvent.change(min, { target: { value: '6' } });
     expect(screen.getByText(text.staffAdmin.replyPreview('6 horas'))).toBeVisible();
+    // Un plazo que no se puede guardar no se enseña, ni al revés ni fuera de 1 a 72
+    for (const value of ['8', '0']) {
+      fireEvent.change(min, { target: { value } });
+      expect(screen.queryByText(/Recibe respuesta en/)).toBeNull();
+    }
   });
 
   it('prendido y sin enlace de Meet avisa que los alumnos no ven la sesión en vivo', async () => {

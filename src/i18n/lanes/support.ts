@@ -231,13 +231,13 @@ export const supportLaneText = {
     whatsappHint: 'Con + y lada, por ejemplo +52 y los diez dígitos.',
     credential: 'Quién contesta',
     credentialHint: 'Se ve en la ficha del curso. Por ejemplo tu formación. Máximo 120 letras.',
-    replyMin: 'Respondes en, mínimo de horas',
-    replyMax: 'Máximo de horas',
+    replyMin: 'Respuesta mínima, horas',
+    replyMax: 'Respuesta máxima, horas',
     serviceHours: 'Horario en que contestas',
     /** Lo que lee el alumno con las horas que están escritas, con la misma forma que la ficha */
-    replyPreview: (window: string) => `Tus alumnos leen «Recibe respuesta en ${window}».`,
+    replyPreview: (window: string) => `Así lo leerán tus alumnos, «Recibe respuesta en ${window}».`,
     serviceHoursHint: 'Por ejemplo, de 8 a 22 h.',
-    threshold: 'Porcentaje para la sesión en vivo',
+    threshold: 'Porcentaje mínimo',
     thresholdHint:
       'Quien tiene este porcentaje del curso o más entra a la sesión y puede armar grupo.',
     liveUrl: 'Enlace de Google Meet',
@@ -348,9 +348,8 @@ export const supportLaneText = {
     // Los campos del formulario que al instructor le hablan de sus datos. El admin los llena por quien contesta
     credentialHint:
       'Se ve en la ficha del curso. Por ejemplo, la formación de quien contesta. Máximo 120 letras.',
-    replyMin: 'Se responde en, mínimo de horas',
     serviceHours: 'Horario en que se contesta',
-    replyPreview: (window: string) => `Los alumnos leen «Recibe respuesta en ${window}».`,
+    replyPreview: (window: string) => `Así lo leerán los alumnos, «Recibe respuesta en ${window}».`,
     liveUrlHint:
       'Crea en Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
     errors: {

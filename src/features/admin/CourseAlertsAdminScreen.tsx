@@ -7,8 +7,8 @@
 // En el apartado los avisos se pueden ver por grupo (dinero, cuentas, comisiones), con cuántos hay de cada uno. El servidor
 // los entrega por páginas, así que el filtro y sus cuentas son de la página que está a la vista, y lo dice
 import { Bell, CircleDollarSign, Percent, UserRound, type LucideIcon } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
-import { Link } from 'react-router';
+import { lazy, Suspense, use, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { commissionsApi, type CommissionsApi } from '@/data/admin/commissions/api';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import {
@@ -18,14 +18,18 @@ import {
   type CourseAdminResult,
 } from '@/data/admin/courses/courseAdminApi';
 import type { OpeningToolsApi } from '@/data/admin/openingTools';
+import { PanelPlaceContext } from '@/features/shared/panels/panelPlace';
+import { SECTION_CARD } from '@/features/shared/panels/panelSections';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
-import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
 import { FilterChip } from '@/ui/components/filter-chip';
 import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
+import { SUBJECT_TONE_CLASSES, type SubjectTone } from '@/ui/tones';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager } from './CourseAdminShared';
 import {
   failureOf,
@@ -66,17 +70,21 @@ function orderIdOf(detail: Record<string, unknown>): string | null {
     : null;
 }
 
+/** Lo que va en ?tab= con el aviso para todos abierto. Los avisos del sistema van sin nada */
+const NOTICE_TAB = 'aviso';
+
 const NO_SUBJECTS: CourseAdminResult<AdminSubject[]> = { ok: true, value: [] };
 
 /** Los grupos del filtro. Son los lugares donde se arregla cada aviso, más uno para los que la app no conoce */
 type AlertGroup = AlertPlace | 'other';
 const GROUPS: readonly AlertGroup[] = ['sales', 'person', 'commissions', 'other'];
 const groupOf = (kind: string): AlertGroup => alertPlace(kind) ?? 'other';
-const GROUP_ICONS: Record<AlertGroup, LucideIcon> = {
-  sales: CircleDollarSign,
-  person: UserRound,
-  commissions: Percent,
-  other: Bell,
+/** El icono y el tono pastel de cada grupo, para recorrer la lista de un vistazo. El nombre del grupo va escrito al lado */
+const GROUP_MARKS: Record<AlertGroup, { Icon: LucideIcon; tone: SubjectTone }> = {
+  sales: { Icon: CircleDollarSign, tone: 1 },
+  person: { Icon: UserRound, tone: 5 },
+  commissions: { Icon: Percent, tone: 4 },
+  other: { Icon: Bell, tone: 6 },
 };
 
 function targetOf(alert: AdminAlert, place: AlertPlace): PanelTarget {
@@ -104,7 +112,21 @@ export function CourseAlertsAdminScreen({
   /** Cambia cuando algo se atendió en otra parte, para volver a leer */
   version?: number;
 }) {
-  const [tab, setTab] = useState<'alerts' | 'notice'>('alerts');
+  // La pestaña va en la dirección (?tab=), como en los otros apartados, para recargar, regresar o enlazar al aviso.
+  // Escondido el apartado se queda en la que estaba, porque la dirección es de otro
+  const place = use(PanelPlaceContext);
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const wanted = new URLSearchParams(search).get(TAB_PARAM) === NOTICE_TAB ? 'notice' : 'alerts';
+  const [tab, setTab] = useState<'alerts' | 'notice'>(wanted);
+  if (!place?.hidden && tab !== wanted) setTab(wanted);
+  const openTab = (next: 'alerts' | 'notice') => {
+    const params = new URLSearchParams(search);
+    if (next === 'notice') params.set(TAB_PARAM, NOTICE_TAB);
+    else params.delete(TAB_PARAM);
+    const query = params.toString();
+    void navigate({ search: query === '' ? '' : `?${query}` });
+  };
   const [includeResolved, setIncludeResolved] = useState(false);
   const [page, setPage] = useState(0);
   const alerts = useCourseAdminLoad(
@@ -291,38 +313,44 @@ export function CourseAlertsAdminScreen({
             const orderId = orderIdOf(alert.detail);
             const binge = playbackBingeOf(alert.kind, alert.detail);
             const kindGroup = groupOf(alert.kind);
-            const Icon = GROUP_ICONS[kindGroup];
+            const { Icon, tone } = GROUP_MARKS[kindGroup];
             const who = [alert.alias, alert.email]
               .filter((part) => part !== null && part !== '')
               .join(', ');
             return (
               <li key={alert.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                <span
-                  aria-hidden
-                  className="grid size-10 shrink-0 place-items-center self-start rounded-md bg-primary-soft text-heading"
-                >
-                  <Icon className="size-5" />
-                </span>
-                <span className="flex min-w-0 flex-1 basis-60 flex-col text-sm">
-                  <span className="font-semibold text-fg">{label}</span>
-                  {known ? null : <span className="text-xs text-fg-muted">{alert.kind}</span>}
-                  {binge ? (
-                    <span className="text-fg">
-                      {copy.binge(
-                        binge.lessonsSeen,
-                        binge.lessonsTotal,
-                        binge.windowHours,
-                        (binge.subjectId ? titles.get(binge.subjectId) : null) ?? null,
-                      )}
-                    </span>
-                  ) : null}
-                  <span className="flex flex-wrap gap-x-4 text-fg-muted">
-                    <span className="font-semibold">{copy.groups.names[kindGroup]}</span>
-                    {who ? <span className="min-w-0 break-all">{who}</span> : null}
-                    <span className="tabular-nums">{showDate(alert.createdAt)}</span>
-                    {alert.resolvedAt ? (
-                      <span>{copy.attendedOn(showDate(alert.resolvedAt))}</span>
+                {/* El icono y el texto no se separan. En el teléfono solo las acciones bajan de renglón */}
+                <span className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'grid size-10 shrink-0 place-items-center rounded-md',
+                      SUBJECT_TONE_CLASSES[tone].tile,
+                    )}
+                  >
+                    <Icon className="size-5" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col text-sm">
+                    <span className="font-semibold text-fg">{label}</span>
+                    {known ? null : <span className="text-xs text-fg-muted">{alert.kind}</span>}
+                    {binge ? (
+                      <span className="text-fg">
+                        {copy.binge(
+                          binge.lessonsSeen,
+                          binge.lessonsTotal,
+                          binge.windowHours,
+                          (binge.subjectId ? titles.get(binge.subjectId) : null) ?? null,
+                        )}
+                      </span>
                     ) : null}
+                    <span className="flex flex-wrap gap-x-4 text-fg-muted">
+                      <span className="font-semibold">{copy.groups.names[kindGroup]}</span>
+                      {who ? <span className="min-w-0 break-all">{who}</span> : null}
+                      <span className="tabular-nums">{showDate(alert.createdAt)}</span>
+                      {alert.resolvedAt ? (
+                        <span>{copy.attendedOn(showDate(alert.resolvedAt))}</span>
+                      ) : null}
+                    </span>
                   </span>
                 </span>
                 {alert.resolvedAt ? null : (
@@ -397,6 +425,9 @@ export function CourseAlertsAdminScreen({
     </div>
   );
   if (limit !== undefined) return list;
+  // Si el mapa de paneles deja este apartado sin su marco (bare), cada pestaña pone el suyo, como en Comunidad
+  const framed = (panel: ReactNode) =>
+    place?.section.bare ? <div className={SECTION_CARD}>{panel}</div> : panel;
   // El total cuenta los abiertos solo mientras no se pidan también los atendidos
   const openTotal = !includeResolved && ready ? ready.total : 0;
   return (
@@ -404,21 +435,21 @@ export function CourseAlertsAdminScreen({
       label={copy.tabs.label}
       keepVisited
       value={tab}
-      onChange={setTab}
+      onChange={openTab}
       tabs={[
         {
           id: 'alerts',
           label: copy.tabs.alerts,
           ...(openTotal > 0 ? { count: openTotal } : {}),
-          panel: list,
+          panel: framed(list),
         },
         {
           id: 'notice',
           label: copy.tabs.notice,
-          panel: (
+          panel: framed(
             <Suspense fallback={<LoadingState />}>
               <SiteNoticeCard heading={copy.noticeHeading} {...(notice ? { api: notice } : {})} />
-            </Suspense>
+            </Suspense>,
           ),
         },
       ]}
