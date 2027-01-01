@@ -242,8 +242,8 @@ describe('DataTable', () => {
         constructor(onChange: () => void) {
           resized = onChange;
         }
-        observe() {}
-        disconnect() {}
+        observe = vi.fn();
+        disconnect = vi.fn();
       },
     );
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
