@@ -1,6 +1,7 @@
 // El árbol de mazos de Repasar y Mazos en una sola pantalla. Junta cada mazo con lo que toca hoy y lo que lleva visto,
 // contando lo de los mazos que tiene adentro. Sin React, para probarlo solo
 import { isEditableDeck, type Deck } from '@/data/schemas/decks';
+import { DECK_STATES, decksMovedWith, type DeckState } from '@/engines/deckState';
 import { buildDeckTree, rollupCounts, type DeckNode } from '@/engines/deckTree';
 
 /** La clave del grupo de mazos sueltos. No es el ID de ningún mazo y no se guarda */
@@ -29,6 +30,11 @@ export interface HubNode {
   /** Cuántos mazos tiene adentro, a cualquier nivel */
   inside: number;
   children: readonly HubNode[];
+  /**
+   * Los mazos que cuenta este renglón cuando su curso está repartido entre varios estados. Sin él cuenta todo lo que tiene
+   * adentro
+   */
+  only?: readonly string[];
 }
 
 /** Lo que tiene cada mazo por sí mismo, sin contar los de adentro */
@@ -161,4 +167,106 @@ export function countByDeck(deckIds: Iterable<string>): Map<string, number> {
   const counts = new Map<string, number>();
   for (const id of deckIds) counts.set(id, (counts.get(id) ?? 0) + 1);
   return counts;
+}
+
+/** Los mazos de un estado, en el orden y con la forma del árbol */
+export interface StateGroup {
+  state: DeckState;
+  nodes: readonly HubNode[];
+}
+
+type StateOf = (deckId: string) => DeckState;
+
+/** Lo que el mazo tiene por sí mismo, sin los de adentro */
+const own = (node: HubNode, key: 'fresh' | 'seen' | 'total' | 'active') =>
+  node[key] - sum(node.children, key);
+
+/** El curso que solo junta clases no tiene tarjetas suyas, y entonces su estado es el de sus clases */
+const standsAlone = (node: HubNode) =>
+  node.deck !== null && (node.children.length === 0 || own(node, 'total') > 0);
+
+/** Los mazos con tarjetas que cuenta un renglón, el suyo y los de adentro */
+function countedDecks(node: HubNode): string[] {
+  return (
+    node.only?.slice() ?? [
+      ...(standsAlone(node) ? [node.id] : []),
+      ...node.children.flatMap(countedDecks),
+    ]
+  );
+}
+
+/**
+ * El árbol repartido por estado, sin los estados que nadie usa. Un curso con clases en varios estados sale en cada uno, y
+ * ahí solo cuenta las clases que están así. dueIn dice cuántas tocan hoy al repasar juntos solo esos mazos
+ */
+export function splitByState(
+  tree: readonly HubNode[],
+  stateOf: StateOf,
+  dueIn: (deckIds: readonly string[]) => number,
+): StateGroup[] {
+  const take = (node: HubNode, state: DeckState): HubNode | null => {
+    const children = node.children.flatMap((child) => take(child, state) ?? []);
+    const mine = standsAlone(node);
+    const isHere = mine && stateOf(node.id) === state;
+    if (!isHere && children.length === 0) return null;
+    const isWhole =
+      mine === isHere &&
+      children.length === node.children.length &&
+      children.every((child, index) => child === node.children[index]);
+    if (isWhole) return node;
+    const only = [...(isHere ? [node.id] : []), ...children.flatMap(countedDecks)];
+    const count = (key: 'fresh' | 'seen' | 'total' | 'active') =>
+      (isHere ? own(node, key) : 0) + sum(children, key);
+    return {
+      ...node,
+      due: dueIn(only),
+      fresh: count('fresh'),
+      seen: count('seen'),
+      total: count('total'),
+      active: count('active'),
+      inside: children.reduce((total, child) => total + 1 + child.inside, 0),
+      children,
+      only,
+    };
+  };
+  return DECK_STATES.map((state) => ({
+    state,
+    nodes: tree.flatMap((node) => take(node, state) ?? []),
+  })).filter((group) => group.nodes.length > 0);
+}
+
+/**
+ * Cómo está un mazo y cuántos de los suyos están así. Con clases en varios estados vale preferred, que es el grupo desde
+ * donde se abrió, y si ya no hay ninguna así, el del mazo
+ */
+export function stateIn(
+  node: HubNode,
+  stateOf: StateOf,
+  preferred: DeckState | null,
+): { state: DeckState; decks: number; of: number } {
+  const states = countedDecks(node).map(stateOf);
+  const has = (state: DeckState | null): state is DeckState =>
+    state !== null && states.includes(state);
+  const first = states[0];
+  const state = has(preferred)
+    ? preferred
+    : first !== undefined && (states.every((other) => other === first) || !has(stateOf(node.id)))
+      ? first
+      : stateOf(node.id);
+  return {
+    state,
+    decks: states.filter((other) => other === state).length,
+    of: states.length,
+  };
+}
+
+/** Los mazos que cambian al mover un renglón de un estado a otro. El grupo de sueltos mueve los de cada mazo */
+export function decksToMove(
+  decks: readonly Deck[],
+  node: HubNode,
+  from: DeckState,
+  states: ReadonlyMap<string, DeckState>,
+): string[] {
+  const roots = node.deck === null ? node.children : [node];
+  return roots.flatMap((root) => decksMovedWith(decks, root.id, from, states));
 }

@@ -2,12 +2,14 @@
 // debajo, la hoja del mazo o de la tarjeta que se abrió. A la derecha los mazos o lo que encuentra la búsqueda. Sin un curso activo
 // los mazos se consultan y se exportan, y no se repasa ni se crea, igual que en Mazos. Las pantallas de antes siguen
 // intactas para el ENARM y para cuando la bandera está apagada
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useDataApi } from '@/data/context';
 import type { Deck } from '@/data/schemas/decks';
+import { changeDeckState } from '@/data/usecases/deckState';
 import { exportDecksCsv } from '@/data/usecases/exportDecks';
+import type { DeckState } from '@/engines/deckState';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { studyHubText } from '@/i18n/lanes/studyHub';
@@ -24,14 +26,15 @@ import { useShortcuts } from '../../shared/useShortcuts';
 import { useToolsMode } from '../../shared/useToolsMode';
 import type { UseToolsAccessOptions } from '../../shared/useToolsAccess';
 import { presetFromRouteState, useStartRequest } from '../reviewPreset';
-import { useReviewSource, type ReviewSource } from '../reviewContent';
+import type { ReviewSource } from '../reviewContent';
+import { useStudySource } from '../session/studyQueue';
 import { useReviewSettingsPanel } from '../settings/panelParam';
-import { DeckList } from './DeckList';
+import { DeckList, type StateFilter } from './DeckList';
 import type { DeckActions } from './DeckMenuItems';
 import { DeckSheet } from './DeckSheet';
 import { downloadCsv } from './downloadCsv';
 import type { HubDrawerKind } from './drawers/HubDrawer';
-import { ancestorIds, findNode, type HubNode } from './hubModel';
+import { ancestorIds, decksToMove, findNode, type HubNode } from './hubModel';
 import { HubSheet } from './HubSheet';
 import { HubMenu, HubSearchBox, HubTabs } from './HubToolbar';
 import { SearchResults, type SearchControls } from './SearchResults';
@@ -71,7 +74,7 @@ export function StudyHubScreen({
 }
 
 function HubLoader({ session, access }: { session: ReadySession; access?: UseToolsAccessOptions }) {
-  const source = useReviewSource(session);
+  const source = useStudySource(session);
   return (
     <>
       <ScreenHeader title={t.screens.review.title} />
@@ -137,6 +140,9 @@ function Hub({
     () => new Map(asked === null ? [] : ancestorIds(hub.tree, asked).map((id) => [id, true])),
   );
   const [focusSheet, setFocusSheet] = useState(false);
+  const [filter, setFilter] = useState<StateFilter>('all');
+  /** El grupo desde donde se abrió la hoja. Un curso con clases en varios estados sale en cada uno */
+  const [openedFrom, setOpenedFrom] = useState<DeckState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<HubDrawerKind | null>(null);
   const [removing, setRemoving] = useState<HubNode | null>(null);
@@ -150,14 +156,18 @@ function Hub({
   const closeSheet = () => {
     setSelectedId(null);
   };
-  const rowOf = (id: string) =>
-    listRef.current?.querySelector<HTMLElement>(`[data-deck-open="${id}"]`) ?? null;
+  const rowOf = (id: string, state: DeckState | null = openedFrom) => {
+    const row = `[data-deck-open="${id}"]`;
+    const find = (selector: string) => listRef.current?.querySelector<HTMLElement>(selector);
+    return (state ? find(`[data-deck-state="${state}"] ${row}`) : null) ?? find(row) ?? null;
+  };
   /** Cerrarla con la X o con Escape regresa el foco a su renglón. En el teléfono lo regresa la hoja */
   const dismissSheet = () => {
     if (desktop && selectedId !== null) rowOf(selectedId)?.focus();
     closeSheet();
   };
-  const selectDeck = (id: string, withFocus: boolean) => {
+  const selectDeck = (id: string, withFocus: boolean, from: DeckState | null = null) => {
+    setOpenedFrom(from);
     setToggled((current) => {
       const next = new Map(current);
       for (const above of ancestorIds(hub.tree, id)) next.set(above, true);
@@ -170,6 +180,7 @@ function Hub({
   const openNewDeck = (deck: Deck) => {
     setDrawer(null);
     search.close();
+    setFilter('all');
     selectDeck(deck.id, true);
     const { parentId } = deck;
     if (!parentId) return;
@@ -216,21 +227,65 @@ function Hub({
       showToast({ text: text.deck.downloadError });
     }
   };
+  // El renglón que se acaba de mover ya no está donde estaba, y con él se va el foco. Regresa al mismo mazo en su grupo nuevo
+  const movedRow = useRef<{ id: string; state: DeckState; byKeyboard: boolean } | null>(null);
+  useEffect(() => {
+    const moved = movedRow.current;
+    if (moved === null) return;
+    movedRow.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-deck-state="${moved.state}"] [data-deck-open="${moved.id}"]`,
+    );
+    // Con el mouse la lista no se recorre sola hasta donde quedó
+    (row ?? listRef.current)?.focus({ preventScroll: !moved.byKeyboard });
+  }, [hub.groups]);
+  const changeState = async (node: HubNode, from: DeckState, to: DeckState) => {
+    const names = text.states.names;
+    const ids = decksToMove(hub.decks, node, from, hub.deckStates);
+    const save = async (state: DeckState, done: () => void) => {
+      const byKeyboard = document.activeElement?.matches(':focus-visible') ?? false;
+      movedRow.current = { id: node.id, state, byKeyboard };
+      try {
+        await changeDeckState(api, session.user, ids, state);
+        setOpenedFrom(state);
+        done();
+      } catch {
+        movedRow.current = null;
+        showToast({ text: text.states.failed });
+      }
+    };
+    await save(to, () => {
+      showToast({
+        text: text.states.moved(node.name, names[to]),
+        action: {
+          label: text.states.undo,
+          onSelect: () => {
+            void save(from, () => {
+              showToast({ text: text.states.undone(node.name, names[from]) });
+            });
+          },
+        },
+      });
+    });
+  };
   /** El editor va en su propia pantalla. Sin un mazo elegido, ahí se elige o se crea el primero */
   const openEditor = (deck?: Deck | null) => {
     const query = deck ? `?${new URLSearchParams({ mazo: deck.id }).toString()}` : '';
     void navigate(`${shellNavText.paths.cardEditor}${query}`);
   };
   const actions: DeckActions = {
-    open: (node, withFocus) => {
-      if (node.id === selectedId) closeSheet();
-      else selectDeck(node.id, withFocus);
+    open: (node, withFocus, from) => {
+      // El mismo curso en otro grupo no se cierra, pasa a ese grupo
+      if (node.id === selectedId && (from ?? null) === openedFrom) closeSheet();
+      else selectDeck(node.id, withFocus, from);
     },
     review: (node) => {
-      hub.start('today', node.units);
+      hub.startNode('today', node);
     },
     studyAll: (node) => {
-      hub.start('topic', node.units);
+      hub.startNode('topic', node);
     },
     edit: openEditor,
     search: (deck) => {
@@ -243,6 +298,9 @@ function Hub({
       void download(deck);
     },
     remove: setRemoving,
+    changeState: (node, from, to) => {
+      void changeState(node, from, to);
+    },
   };
 
   const openOverdue = () => {
@@ -297,6 +355,7 @@ function Hub({
           hub={hub}
           node={selected}
           deck={selected.deck}
+          from={openedFrom}
           timeZone={session.user.timeZone}
           canStudy={canStudy}
           actions={actions}
@@ -361,6 +420,7 @@ function Hub({
               onChange={search.change}
               onOpenDeck={(deck) => {
                 search.close();
+                setFilter('all');
                 selectDeck(deck.id, true);
               }}
               onClose={closeSearch}
@@ -374,6 +434,9 @@ function Hub({
             </SideColumn>
             <DeckList
               tree={hub.tree}
+              groups={hub.groups}
+              filter={filter}
+              onFilter={setFilter}
               listRef={listRef}
               toggled={toggled}
               onToggle={(id, expanded) => {

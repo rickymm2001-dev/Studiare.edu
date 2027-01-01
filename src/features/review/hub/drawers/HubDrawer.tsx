@@ -128,7 +128,7 @@ export function HubDrawer({
           title: t.overdue.title,
           body: (
             <div className="flex flex-col gap-4">
-              <OverdueTools session={session} cards={hub.cards} events={hub.events} />
+              <OverdueTools session={session} cards={hub.arriving} events={hub.events} />
             </div>
           ),
         };

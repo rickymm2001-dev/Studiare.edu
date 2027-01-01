@@ -1,6 +1,7 @@
 // Lo que se hace con un mazo, igual en su renglón y en su hoja
 import { FileDown, FolderTree, Layers, PencilLine, Plus, Search, Trash2 } from 'lucide-react';
 import type { Deck } from '@/data/schemas/decks';
+import type { DeckState } from '@/engines/deckState';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { MenuItem, MenuSeparator } from '@/ui/components/menu';
 import type { HubNode } from './hubModel';
@@ -8,8 +9,8 @@ import type { HubNode } from './hubModel';
 const text = studyHubText.deck;
 
 export interface DeckActions {
-  /** focusSheet lleva el foco a la hoja, para quien abre el mazo con el teclado */
-  open: (node: HubNode, focusSheet: boolean) => void;
+  /** focusSheet lleva el foco a la hoja, para quien abre el mazo con el teclado. from es el grupo de donde se abrió */
+  open: (node: HubNode, focusSheet: boolean, from?: DeckState) => void;
   review: (node: HubNode) => void;
   studyAll: (node: HubNode) => void;
   /** Abre el editor de tarjetas del mazo */
@@ -18,20 +19,22 @@ export interface DeckActions {
   organize: (deck: Deck) => void;
   download: (deck: Deck) => void;
   remove: (node: HubNode) => void;
+  /** Mueve el mazo, y los de adentro que están igual, a otro estado */
+  changeState: (node: HubNode, from: DeckState, to: DeckState) => void;
 }
 
 export function DeckMenuItems({
   node,
   deck,
   canEdit,
-  inRow = false,
+  inRow,
   actions,
 }: {
   node: HubNode;
   deck: Deck;
   canEdit: boolean;
-  /** En el renglón. Ahí Estudiar todo no cabe en pantallas medianas y va aquí */
-  inRow?: boolean;
+  /** En el renglón Estudiar todo no cabe en pantallas medianas y va aquí. Dice desde qué ancho ya se ve allá */
+  inRow?: 'xl:hidden' | '2xl:hidden';
   actions: DeckActions;
 }) {
   const own = canEdit && node.editable;
@@ -39,7 +42,7 @@ export function DeckMenuItems({
     <>
       {inRow && canEdit && node.units.length > 0 && node.active > 0 ? (
         <MenuItem
-          className="xl:hidden"
+          className={inRow}
           onSelect={() => {
             actions.studyAll(node);
           }}

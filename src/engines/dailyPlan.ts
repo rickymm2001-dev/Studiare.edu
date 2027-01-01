@@ -25,6 +25,7 @@
  * alumno decide si las aplica
  */
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { studyDayOf } from './studyDay';
 
 /**
@@ -165,7 +166,7 @@ export function planFeasibility(input: {
  */
 export function newCardsStudiedToday(events: readonly AppEvent[], today: string): number {
   let count = 0;
-  for (const event of events) {
+  for (const event of effectiveEvents(events)) {
     if (event.type !== 'card_reviewed' || studyDayOf(new Date(event.at), event.tz) !== today)
       continue;
     const before = event.payload.stateBefore;

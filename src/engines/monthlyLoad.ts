@@ -15,6 +15,7 @@
 // Realizados son los card_reviewed de cada mes. Los meses usan el día de estudio, que corta a las
 // 4 a. m. en la zona del alumno, igual que el resto de la app.
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { daysBetween, studyDayOf } from './studyDay';
 import { suspendedCardIds } from './suspension';
 
@@ -52,7 +53,8 @@ export function monthlyReviewLoad(input: {
   monthsAhead: number;
   activeCardIds?: ReadonlySet<string>;
 }): MonthlyLoad {
-  const { events, timeZone, today, monthsBack, monthsAhead, activeCardIds } = input;
+  const { timeZone, today, monthsBack, monthsAhead, activeCardIds } = input;
+  const events = effectiveEvents(input.events);
   const current = today.slice(0, 7);
   const months = Array.from({ length: monthsBack + monthsAhead + 1 }, (_, index) =>
     addMonths(current, index - monthsBack),

@@ -42,7 +42,10 @@ import { EvidenceSchema } from './activity';
  * fila. Un registro que falla el esquema estricto cuenta como rechazado y el cursor avanza, así que sus
  * cambios de esquema deben ser aditivos y opcionales hasta que exista una versión en la fila.
  */
-export const EVENT_SCHEMA_VERSION = 1;
+export const EVENT_SCHEMA_VERSION = 2;
+
+/** La versión de los eventos que ya existían antes de los de la versión 2 */
+const FIRST_EVENT_VERSION = 1;
 
 const Ms = z
   .int()
@@ -308,10 +311,46 @@ export const EventPayloadSchemas = {
         (payload.kind === 'spread' || payload.kind === 'postpone') === (payload.days !== null),
       { message: 'Solo repartir y posponer llevan días', path: ['days'] },
     ),
+  /**
+   * El alumno deshizo una calificación (versión 2). undoes es el id del card_reviewed, tal cual. El repaso se
+   * queda en la bitácora y deja de contar. La regla vive en src/engines/reviewUndo.ts y es la misma del servidor
+   */
+  card_review_undone: z.strictObject({
+    cardId: IdSchema,
+    undoes: IdSchema,
+  }),
+  /**
+   * El alumno cambió el estado de uno o varios mazos (versión 2). Manda el último evento de cada mazo
+   * (src/engines/deckState.ts). Un lote lleva hasta 500 mazos
+   */
+  deck_state_changed: z.strictObject({
+    deckIds: z.array(IdSchema).min(1).max(500),
+    /** active llega completo, maintenance solo repasos, paused nada y low al final */
+    state: z.enum(['active', 'maintenance', 'paused', 'low']),
+  }),
 } as const;
 
 export type EventType = keyof typeof EventPayloadSchemas;
 export const EVENT_TYPES = Object.keys(EventPayloadSchemas) as EventType[];
+
+/** Los tipos que nacieron después de la versión 1. Una app anterior pausa su bajada al encontrarlos */
+const EVENT_TYPE_VERSION: Partial<Record<EventType, number>> = {
+  card_review_undone: 2,
+  deck_state_changed: 2,
+};
+
+/**
+ * La versión que lleva un evento al escribirse. Es la primera que lo entiende y no la de esta app, así un
+ * repaso normal no pausa la bajada de quien todavía no actualiza
+ */
+export function eventVersionOf(type: EventType): number {
+  return EVENT_TYPE_VERSION[type] ?? FIRST_EVENT_VERSION;
+}
+
+/** Un evento que solo entiende la app nueva. No se escribe hasta prender reviewEventsV2 (recordEvent.ts) */
+export function needsNewerApp(type: EventType): boolean {
+  return eventVersionOf(type) > FIRST_EVENT_VERSION;
+}
 
 /**
  * Cómo se leen los payloads guardados. Igual que al escribir, salvo cause_reported, que acepta también
@@ -332,14 +371,14 @@ const EventEnvelopeShape = {
   at: UtcDateTimeSchema,
   /** Zona horaria del alumno en ese momento, para calcular el día de estudio */
   tz: TimeZoneSchema,
-  /** De la versión 1 a la actual. Los eventos de versiones anteriores siguen siendo válidos */
-  schemaVersion: z.int().min(1).max(EVENT_SCHEMA_VERSION),
   sessionId: IdSchema.nullable(),
 };
 
 function eventSchemaFor<T extends EventType>(type: T) {
   return z.strictObject({
     ...EventEnvelopeShape,
+    /** De la versión en que nació el tipo a la actual. Los eventos de versiones anteriores siguen siendo válidos */
+    schemaVersion: z.int().min(eventVersionOf(type)).max(EVENT_SCHEMA_VERSION),
     type: z.literal(type),
     payload: StoredPayloadSchemas[type],
   });
@@ -384,6 +423,8 @@ export const AppEventSchema = z.discriminatedUnion('type', [
   eventSchemaFor('cards_rescheduled'),
   eventSchemaFor('card_controversy_resolved'),
   eventSchemaFor('question_card_created'),
+  eventSchemaFor('card_review_undone'),
+  eventSchemaFor('deck_state_changed'),
 ]);
 
 export type AppEvent = z.infer<typeof AppEventSchema>;

@@ -4,6 +4,7 @@ import type { PlanKey } from '@/config/billing';
 import { PAGE_SIZE, eventToWire } from '@/engines/sync';
 import { createEvent } from '../events/createEvent';
 import type { Card, Deck, Note } from '../schemas/decks';
+import { EVENT_SCHEMA_VERSION } from '../schemas/events';
 import type { Outline } from '../schemas/outlines';
 import { UserSettingsSchema } from '../schemas/people';
 import { makeUser, newId, testApi } from '../testing/fixtures';
@@ -965,8 +966,8 @@ describe('versiones mezcladas de la app (D-146)', () => {
       event: {
         ...eventToWire(xpEvent(d, seconds)),
         id,
-        type: 'evento_de_la_version_2',
-        schemaVersion: 2,
+        type: 'evento_de_una_version_futura',
+        schemaVersion: EVENT_SCHEMA_VERSION + 1,
         payload: { campo: 'nuevo' },
       },
       seq: server.seq,
@@ -1087,7 +1088,41 @@ describe('versiones mezcladas de la app (D-146)', () => {
     expect((await localIds(b)).has(after.id)).toBe(true);
   });
 
-  it('una app que declara entender la versión 2 ya no se frena con esa versión', async () => {
+  it('una página que no se ha actualizado pausa antes de un deshacer y de un estado de mazo, y al actualizar los lee', async () => {
+    const server = createMemoryServer();
+    const a = device(server);
+    const before = laterEvent(server, a, 200);
+    const ctx = { userId: a.userId, tz: 'America/Merida', clock: { now: () => at(201) } };
+    const fresh = [
+      createEvent('card_review_undone', { cardId: newId(), undoes: newId() }, ctx),
+      createEvent('deck_state_changed', { deckIds: [newId()], state: 'paused' }, ctx),
+    ];
+    for (const event of fresh) {
+      server.seq += 1;
+      server.events.set(event.id, { event: eventToWire(event), seq: server.seq });
+    }
+    const after = laterEvent(server, a, 202);
+
+    const b = device(server);
+    b.clock.seconds = 300;
+    const own = xpEvent(b, 299);
+    await b.api.repos.events.append(own);
+    const old = ok(await b.sync({ supportedEventVersion: 1 }));
+    expect(old.blockedByNewerVersion).toBe(true);
+    expect(old.rejected).toBe(0);
+    // Lo suyo sube igual y no avanza de ahí, así no se pierde nada
+    expect(server.events.has(own.id)).toBe(true);
+    expect(await localIds(b)).toEqual(new Set([before.id, own.id]));
+
+    b.clock.seconds = 500;
+    const updated = ok(await b.sync());
+    expect(updated.blockedByNewerVersion).toBeUndefined();
+    expect(updated.rejected).toBe(0);
+    const ids = await localIds(b);
+    expect([...fresh, after].every((event) => ids.has(event.id))).toBe(true);
+  });
+
+  it('una app que declara entender la versión que sigue ya no se frena con esa versión', async () => {
     const server = createMemoryServer();
     const a = device(server);
     futureEvent(server, a, 200);
@@ -1095,8 +1130,8 @@ describe('versiones mezcladas de la app (D-146)', () => {
 
     const b = device(server);
     b.clock.seconds = 300;
-    // El payload de esta fila no cumple el esquema de la versión 1, así que cuenta como rechazada
-    const result = ok(await b.sync({ supportedEventVersion: 2 }));
+    // El payload de esta fila no cumple ningún esquema de esta app, así que cuenta como rechazada
+    const result = ok(await b.sync({ supportedEventVersion: EVENT_SCHEMA_VERSION + 1 }));
     expect(result.blockedByNewerVersion).toBeUndefined();
     expect(result.rejected).toBe(1);
     expect((await localIds(b)).has(after.id)).toBe(true);
@@ -1126,7 +1161,9 @@ describe('versiones mezcladas de la app (D-146)', () => {
     expect(ok(await b.sync({ transport: spy })).blockedByNewerVersion).toBe(true);
     expect(limits).toEqual([PAGE_SIZE, 1]);
     // Una app que ya entiende esa versión baja el resto con páginas completas
-    const row = [...server.events.values()].find((entry) => entry.event.schemaVersion === 2);
+    const row = [...server.events.values()].find(
+      (entry) => entry.event.schemaVersion > EVENT_SCHEMA_VERSION,
+    );
     if (!row) throw new Error('Falta el evento nuevo');
     row.event = { ...eventToWire(xpEvent(a, 200)), id: row.event.id };
     b.clock.seconds = 500;

@@ -112,6 +112,9 @@ export const reviewStudyText = {
     suspended: 'Tarjeta suspendida. Ya no sale al repasar.',
     undo: 'Deshacer',
     undone: 'La tarjeta vuelve a salir al repasar.',
+    undoRating: 'Deshacer la última calificación',
+    ratingUndone: 'Deshiciste la calificación. Respuesta a la vista, califica del 1 al 4.',
+    undoFailed: 'No se pudo deshacer. Intenta de nuevo.',
     actionFailed: 'No se pudo guardar el cambio. Intenta de nuevo.',
     outline: 'Ver el apunte del tema',
     left: (n: number, of: number) =>

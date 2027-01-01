@@ -1,8 +1,12 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
 import { createEvent } from '../events/createEvent';
-import { makeUser, testApi } from '../testing/fixtures';
-import { recordEventOnce } from './recordEvent';
+import { createDexieRepositories } from '../repos/dexie/createRepositories';
+import { AppEventSchema, type AppEvent } from '../schemas/events';
+import { freshDb, makeUser, newId, testApi } from '../testing/fixtures';
+import { recordEvent, recordEventOnce } from './recordEvent';
 
 const disposers: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -56,5 +60,63 @@ describe('registrar un evento una sola vez', () => {
     const conflict = Object.assign(new Error('ya existe'), { name: 'ConstraintError' });
     const broken = { repos: api.repos, recordEvent: () => Promise.reject(conflict) };
     await expect(recordEventOnce(broken, event)).rejects.toBe(conflict);
+  });
+});
+
+describe('los eventos de la versión 2', () => {
+  // Aquí no hay navegador, así que la copia de las banderas vive en un almacén de memoria
+  const withFlag = () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+    writeStoredFlags({ reviewEventsV2: true });
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** La función de verdad, la que usa la app. La de testApi solo agrega a la bitácora */
+  function real() {
+    const db = freshDb('real');
+    disposers.push(() => db.delete());
+    const repos = createDexieRepositories(db);
+    const { user, ctx } = setup();
+    return {
+      user,
+      record: (event: AppEvent) => recordEvent(db, repos.events, event),
+      stored: () => repos.events.query({ userId: user.id }),
+      undone: createEvent('card_review_undone', { cardId: newId(), undoes: newId() }, ctx),
+      paused: createEvent('deck_state_changed', { deckIds: [newId()], state: 'paused' }, ctx),
+      usual: createEvent('session_started', { kind: 'review', config: {} }, ctx),
+    };
+  }
+
+  it('con reviewEventsV2 apagada no se guardan, y los de siempre sí', async () => {
+    const { record, stored, undone, paused, usual } = real();
+    await expect(record(undone)).rejects.toThrow('reviewEventsV2');
+    await expect(record(paused)).rejects.toThrow('reviewEventsV2');
+    expect(await stored()).toEqual([]);
+    // Un evento de siempre sigue llevando la versión 1, así no pausa la bajada de quien no ha actualizado
+    expect(usual.schemaVersion).toBe(1);
+    await record(usual);
+    expect(await stored()).toEqual([usual]);
+  });
+
+  it.runIf(isPregradoBuild())('con la bandera prendida se guardan con la versión 2', async () => {
+    withFlag();
+    const { record, stored, undone, paused } = real();
+    expect([undone.schemaVersion, paused.schemaVersion]).toEqual([2, 2]);
+    await record(undone);
+    await record(paused);
+    expect(await stored()).toEqual(expect.arrayContaining([undone, paused]));
+  });
+
+  it('su sobre no acepta la versión 1, que los haría pasar por eventos viejos', () => {
+    const { undone } = real();
+    expect(AppEventSchema.safeParse(undone).success).toBe(true);
+    expect(AppEventSchema.safeParse({ ...undone, schemaVersion: 1 }).success).toBe(false);
   });
 });

@@ -66,6 +66,7 @@ import {
   type Insight,
   type InsightReport,
 } from './insights';
+import { effectiveEvents } from './reviewUndo';
 import { addDays, daysBetween, studyDayEnd, studyDayOf } from './studyDay';
 import {
   analyzeCategories,
@@ -342,7 +343,8 @@ function withFatigue(
 // ===================================================================== El modelo
 
 export function buildStudentModel(input: StudentModelInput): StudentModelBuild {
-  const { events, bank, taxonomy, thresholds, now } = input;
+  const { bank, taxonomy, thresholds, now } = input;
+  const events = effectiveEvents(input.events);
   const today = studyDayOf(now, input.timeZone);
   const minStudents = Math.max(
     input.settings?.populationMinStudents ?? MIN_PRIVACY_GROUP,

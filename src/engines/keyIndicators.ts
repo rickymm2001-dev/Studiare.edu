@@ -4,6 +4,7 @@
 // de insights (fatigueSignal en behavior.ts). Sin React ni Dexie.
 import { EXAM_SECONDS_PER_QUESTION } from './exam';
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { addDays, studyDayOf } from './studyDay';
 
 /** Lo mínimo para que cada indicador diga algo, los mismos umbrales del pulso de estudio */
@@ -74,7 +75,7 @@ export function retentionByWeek(input: {
   );
   const first = starts[0] ?? currentStart;
   const counts = starts.map(() => ({ reviews: 0, recalled: 0 }));
-  for (const event of events) {
+  for (const event of effectiveEvents(events)) {
     if (event.type !== 'card_reviewed') continue;
     const day = studyDayOf(new Date(event.at), timeZone);
     if (day > today || day < first) continue;

@@ -5,6 +5,7 @@
 // ciento que vale 0 a 95 que vale todo). Hasta llegar a su umbral dice calibrando y cuánto falta
 // (4.3). Es una función pura sobre eventos, sin React ni Dexie. No predice el puntaje del ENARM.
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { addDays, studyDayOf } from './studyDay';
 
 export interface PulseInput {
@@ -90,7 +91,7 @@ export function pulseInputFromEvents(input: {
   let correct = 0;
   let reviews = 0;
   let recalled = 0;
-  for (const event of events) {
+  for (const event of effectiveEvents(events)) {
     if (event.type !== 'card_reviewed' && event.type !== 'question_answered') continue;
     const day = studyDayOf(new Date(event.at), timeZone);
     if (day > today || day < since30) continue;

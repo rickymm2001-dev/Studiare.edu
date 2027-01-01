@@ -79,6 +79,14 @@ export function TodayColumn({
       </Notice>
     );
   }
+  if (hub.allPaused) {
+    return (
+      <Notice title={studyHubText.states.allPausedTitle} body={studyHubText.states.allPausedBody}>
+        <StudyDeckMenu hub={hub} />
+        {compact ? null : <Done hub={hub} />}
+      </Notice>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       {today.total === 0 ? (

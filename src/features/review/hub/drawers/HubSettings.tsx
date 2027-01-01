@@ -21,7 +21,7 @@ export function HubSettings({
       session={session}
       focus={focus}
       onClose={onClose}
-      dailyLoad={<DailyLoadPanel session={session} cards={hub.cards} events={hub.events} />}
+      dailyLoad={<DailyLoadPanel session={session} cards={hub.arriving} events={hub.events} />}
     />
   );
 }

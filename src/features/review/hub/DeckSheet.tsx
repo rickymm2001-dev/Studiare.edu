@@ -12,8 +12,11 @@ import { ProgressBar } from '@/ui/components/progress-bar';
 import { DeckStatsPanel } from '../../decks/DeckStatsPanel';
 import { DeckTopics } from '../../decks/DeckTopics';
 import type { Deck } from '@/data/schemas/decks';
+import type { DeckState } from '@/engines/deckState';
 import { DeckMenuItems, type DeckActions } from './DeckMenuItems';
-import type { HubNode } from './hubModel';
+import { DeckStateMenu } from './DeckStateMenu';
+import { statusOf } from './deckStatus';
+import { stateIn, type HubNode } from './hubModel';
 import { SEARCH_PARAM } from './hubSearch';
 import type { StudyHub } from './useStudyHub';
 
@@ -24,6 +27,7 @@ export function DeckSheet({
   hub,
   node,
   deck,
+  from,
   timeZone,
   canStudy,
   actions,
@@ -32,6 +36,8 @@ export function DeckSheet({
   hub: StudyHub;
   node: HubNode;
   deck: Deck;
+  /** El grupo de la lista desde donde se abrió. null si llegó de otro lado */
+  from: DeckState | null;
   timeZone: string;
   canStudy: boolean;
   actions: DeckActions;
@@ -53,6 +59,11 @@ export function DeckSheet({
     mazo: deck.id,
   }).toString()}`;
   const reviewable = canStudy && node.units.length > 0;
+  const current = hub.groups
+    ? stateIn(node, (deckId) => hub.deckStates.get(deckId) ?? 'active', from)
+    : null;
+  // Con mazos en varios estados el renglón dice lo de todos juntos
+  const uniform = current !== null && current.decks === current.of ? current.state : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -79,11 +90,9 @@ export function DeckSheet({
       ) : (
         <div className="flex flex-col gap-2">
           <p className="font-semibold tabular-nums">
-            {node.due > 0
+            {node.due > 0 && uniform !== 'paused'
               ? text.due(node.due, node.total)
-              : node.fresh > 0
-                ? row.waiting(node.fresh)
-                : row.clear(node.total)}
+              : statusOf(node, uniform)}
           </p>
           <ProgressBar
             className="h-2"
@@ -94,6 +103,25 @@ export function DeckSheet({
           <p className="text-sm text-fg-muted tabular-nums">{text.seen(node.seen, node.total)}</p>
         </div>
       )}
+
+      {current && canStudy ? (
+        <div className="flex flex-col items-start gap-1">
+          <DeckStateMenu
+            name={node.name}
+            state={current.state}
+            align="start"
+            onChange={(next) => {
+              actions.changeState(node, current.state, next);
+            }}
+          />
+          <p className="text-sm text-fg-muted">
+            {studyHubText.states.meaning[current.state]}
+            {current.decks < current.of
+              ? ` ${studyHubText.states.some(current.decks, current.of)}`
+              : null}
+          </p>
+        </div>
+      ) : null}
 
       {reviewable && node.active > 0 ? (
         <div className="flex flex-wrap gap-2">

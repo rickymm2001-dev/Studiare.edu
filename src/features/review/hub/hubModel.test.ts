@@ -1,13 +1,17 @@
 // El árbol de mazos de la pantalla unida. Lo que cuenta cada mazo, con cuál se repasa y cómo se agrupan los sueltos
 import { describe, expect, it } from 'vitest';
 import type { Deck } from '@/data/schemas/decks';
+import type { DeckState } from '@/engines/deckState';
 import {
   ancestorIds,
   buildHubTree,
   countByDeck,
+  decksToMove,
   findNode,
   flatNodes,
   LOOSE_GROUP_ID,
+  splitByState,
+  stateIn,
   type OwnCounts,
 } from './hubModel';
 
@@ -153,4 +157,99 @@ it('countByDeck cuenta cuántas veces sale cada mazo', () => {
     ['a', 2],
     ['b', 1],
   ]);
+});
+
+describe('los mazos repartidos por estado', () => {
+  const stateOf = (chosen: Record<string, DeckState>) => (id: string) => chosen[id] ?? 'active';
+  const rows = (groups: ReturnType<typeof splitByState>) =>
+    groups.map(({ state, nodes }) => [state, flatNodes(nodes).map((node) => node.id)]);
+  const total = new Map([
+    ['clase-a', 3],
+    ['clase-b', 4],
+    ['x', 2],
+    ['y', 5],
+  ]);
+
+  it('si todos están igual es un solo grupo con los mismos renglones', () => {
+    const tree = build(COURSES, { total });
+    const groups = splitByState(tree, stateOf({}), () => 99);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.nodes[0]).toBe(tree[0]);
+    // El curso solo junta clases, así que su propio estado no lo saca del grupo de ellas
+    const paused = { 'clase-a': 'paused', 'clase-b': 'paused' } as const;
+    expect(rows(splitByState(tree, stateOf(paused), () => 0))).toEqual([
+      ['paused', ['curso', 'clase-a', 'clase-b']],
+    ]);
+  });
+
+  it('un curso con clases en dos estados sale en los dos, cada vez con las suyas', () => {
+    const tree = build(COURSES, { total, active: total });
+    const asked: string[][] = [];
+    const groups = splitByState(tree, stateOf({ 'clase-b': 'paused' }), (ids) => {
+      asked.push([...ids]);
+      return ids.length * 10;
+    });
+    expect(rows(groups)).toEqual([
+      ['active', ['curso', 'clase-a']],
+      ['paused', ['curso', 'clase-b']],
+    ]);
+    expect(groups[0]?.nodes[0]).toMatchObject({
+      total: 3,
+      active: 3,
+      inside: 1,
+      due: 10,
+      only: ['clase-a'],
+    });
+    expect(groups[1]?.nodes[0]).toMatchObject({ total: 4, inside: 1, only: ['clase-b'] });
+    expect(asked).toEqual([['clase-a'], ['clase-b']]);
+  });
+
+  it('un mazo con tarjetas suyas cuenta las suyas en su estado y las de adentro en el de ellas', () => {
+    const tree = build([deck('a'), deck('b', 'a')], {
+      total: new Map([
+        ['a', 2],
+        ['b', 7],
+      ]),
+    });
+    const groups = splitByState(tree, stateOf({ b: 'low' }), () => 0);
+    expect(groups.map(({ state, nodes }) => [state, nodes[0]?.total, nodes[0]?.only])).toEqual([
+      ['active', 2, ['a']],
+      ['low', 7, ['b']],
+    ]);
+  });
+
+  it('el grupo de sueltos también se reparte y se mueve mazo por mazo', () => {
+    const decks = [...COURSES, deck('x'), deck('y')];
+    const tree = build(decks, { total });
+    const states = new Map<string, DeckState>([['y', 'maintenance']]);
+    const groups = splitByState(
+      tree,
+      (id) => states.get(id) ?? 'active',
+      () => 0,
+    );
+    expect(rows(groups)).toEqual([
+      ['active', ['curso', 'clase-a', 'clase-b', LOOSE_GROUP_ID, 'x']],
+      ['maintenance', [LOOSE_GROUP_ID, 'y']],
+    ]);
+    const loose = findNode(groups[1]?.nodes ?? [], LOOSE_GROUP_ID);
+    expect(loose && decksToMove(decks, loose, 'maintenance', states)).toEqual(['y']);
+    const course = findNode(tree, 'curso');
+    expect(course && decksToMove(decks, course, 'active', states)).toEqual([
+      'curso',
+      'clase-a',
+      'clase-b',
+    ]);
+  });
+
+  it('dice cómo está un mazo completo, y con varios estados manda de dónde se abrió', () => {
+    const course = findNode(build(COURSES, { total }), 'curso');
+    if (course === null) throw new Error('Falta el curso');
+    const both = { 'clase-a': 'paused', 'clase-b': 'paused' } as const;
+    expect(stateIn(course, stateOf(both), null)).toEqual({ state: 'paused', decks: 2, of: 2 });
+    const mixed = { 'clase-b': 'paused' } as const;
+    expect(stateIn(course, stateOf(mixed), null)).toEqual({ state: 'active', decks: 1, of: 2 });
+    expect(stateIn(course, stateOf(mixed), 'paused')).toEqual({ state: 'paused', decks: 1, of: 2 });
+    // Ya no hay ninguna sin prioridad, así que no se queda con ese
+    expect(stateIn(course, stateOf(mixed), 'low').state).toBe('active');
+  });
 });

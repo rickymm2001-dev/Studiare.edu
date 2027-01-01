@@ -32,12 +32,12 @@ import { ToolsGate } from '../../shared/ToolsGate';
 import { useShortcuts } from '../../shared/useShortcuts';
 import { CardTimerBar } from '../CardTimerBar';
 import { LeechPanel } from '../LeechPanel';
-import { buildQueue, intervalLabel } from '../queue';
-import { useReviewCards, useReviewSource, type ReviewSource } from '../reviewContent';
+import { intervalLabel } from '../queue';
+import { useReviewCards, type ReviewSource } from '../reviewContent';
 import { schedulerConfig } from '../schedulerConfig';
 import type { ReviewMode, ReviewSelection } from '../selection';
 import { InlineCardEditor } from './InlineCardEditor';
-import { LastRating } from './LastRating';
+import { LastRating, LastRatingWithUndo } from './LastRating';
 import { RatingButtons } from './RatingButtons';
 import { SessionCard } from './SessionCard';
 import { SessionClosing } from './SessionClosing';
@@ -50,8 +50,11 @@ import {
   withoutRated,
   type SessionProgress,
 } from './sessionRoute';
+import { deckStatesOf } from './deckStates';
+import { buildStudyQueue, useStudySource } from './studyQueue';
 import { CONFIDENCE_ORDER, useReviewSession, type ReviewSessionInput } from './useReviewSession';
 import { useTapGuard } from './useTapGuard';
+import { useUndoShortcut } from './useUndoShortcut';
 
 const text = reviewStudyText.session;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -114,7 +117,7 @@ interface SessionSetup {
 
 function SessionLoader(setup: SessionSetup) {
   const { session } = setup;
-  const source = useReviewSource(session);
+  const source = useStudySource(session);
   if (source === undefined) return <PreparingSession />;
   return <SessionReady {...setup} source={source} />;
 }
@@ -126,14 +129,17 @@ function SessionReady({
   source,
 }: SessionSetup & { source: ReviewSource }) {
   const { cards, inSelection, editableDecks, deckNames } = useReviewCards(session, source);
+  // Como estaban al entrar. Cambiar el estado de un mazo en otra pestaña no cambia esta sesión
+  const [deckStates] = useState(() => deckStatesOf(source.content.decks, source.events));
   // Las tarjetas y la primera cola se fijan al entrar. Suspender una a media sesión no cambia las demás
   const [sessionCards] = useState(() => cards.filter((card) => inSelection(card, selection)));
   const [round, setRound] = useState<{ id: number; queue: readonly string[] }>(() => {
     const known = new Set(sessionCards.map((card) => card.id));
     const queue =
       progress?.queue?.filter((id) => known.has(id)) ??
-      buildQueue({
+      buildStudyQueue({
         cards: sessionCards,
+        deckStates,
         events: source.events,
         config: schedulerConfig(session),
         timeZone: session.user.timeZone,
@@ -171,6 +177,11 @@ function SessionReady({
   const goOn = useCallback((queue: readonly string[]) => {
     setRound((current) => ({ id: current.id + 1, queue }));
   }, []);
+  // El cierre dice lo que toca mañana, y de un mazo en pausa no toca nada
+  const expected = useMemo(
+    () => cards.filter((card) => deckStates.get(card.deckId) !== 'paused'),
+    [cards, deckStates],
+  );
   // Sin nada que repasar, como al recargar después de terminar, se vuelve a elegir
   if (round.queue.length === 0) return <Navigate to={screenPath('review')} replace />;
   return (
@@ -178,7 +189,7 @@ function SessionReady({
       key={round.id}
       session={session}
       cards={sessionCards}
-      allCards={cards}
+      allCards={expected}
       mode={selection.mode}
       notes={source.content.notes}
       editableDecks={editableDecks}
@@ -194,7 +205,7 @@ function SessionReady({
 interface RoundProps {
   session: ReadySession;
   cards: CardEntity[];
-  /** Todas las tarjetas activas, para decir en el cierre qué toca mañana */
+  /** Todas las que pueden tocar otro día, para decir en el cierre qué toca mañana */
   allCards: readonly CardEntity[];
   mode: ReviewMode;
   notes: Note[];
@@ -279,7 +290,12 @@ const ActiveSession = memo(function ActiveSession({
     });
   };
 
+  const undoRating = async () => {
+    if (review.canUndo && !(await review.undoLast())) showToast({ text: text.undoFailed });
+  };
+
   const onCard = step === 'front' || step === 'back' || step === 'confidence';
+  const canUndo = onCard && review.canUndo;
   // Lo seguro que estabas sale donde estaba Mostrar respuesta, igual que las calificaciones
   const tooSoon = useTapGuard(step);
   const keys: Record<string, () => void> = { ...review.keys };
@@ -296,6 +312,11 @@ const ActiveSession = memo(function ActiveSession({
       onLeave(review.reviewed, review.remaining);
     };
   }
+  if (canUndo) {
+    keys.z = () => {
+      void undoRating();
+    };
+  }
   const guarded = Object.fromEntries(
     Object.entries(keys).map(([key, action]) => [
       key,
@@ -305,6 +326,9 @@ const ActiveSession = memo(function ActiveSession({
     ]),
   );
   useShortcuts(guarded, review.keysActive);
+  useUndoShortcut(() => {
+    guarded.z?.();
+  }, review.keysActive && canUndo);
 
   const extras = (
     <>
@@ -385,7 +409,11 @@ const ActiveSession = memo(function ActiveSession({
       {extras}
       {/* Lo que cambia sin mover el foco, para el lector de pantalla */}
       <p role="status" className="sr-only">
-        {step === 'back' ? text.revealed : review.lastRated}
+        {step !== 'back'
+          ? review.lastRated
+          : review.backFromUndo
+            ? text.ratingUndone
+            : text.revealed}
       </p>
       <div className={COLUMN}>
         <div className="flex items-center gap-3.5">
@@ -483,7 +511,20 @@ const ActiveSession = memo(function ActiveSession({
                 />
               ) : (
                 <>
-                  <LastRating last={review.lastRating} />
+                  {review.undoAllowed ? (
+                    <LastRatingWithUndo
+                      last={review.lastRating}
+                      onUndo={
+                        canUndo
+                          ? () => {
+                              void undoRating();
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <LastRating last={review.lastRating} />
+                  )}
                   {/* El mismo lugar y el mismo alto para mostrar y para calificar. Se queda a la vista cuando la tarjeta es
                       más alta que la ventana */}
                   <div className="sticky bottom-0 z-10 -mx-1 flex min-h-17 flex-col justify-center gap-2 bg-canvas px-1 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:min-h-16 lg:pb-1">

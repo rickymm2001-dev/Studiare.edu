@@ -22,6 +22,7 @@ import {
   type StoredErrorCause,
 } from '@/data/schemas/common';
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 
 // Las listas viven en el esquema, que es la fuente de verdad del modelo de datos (6.1)
 export { ERROR_MOTIVES, LEGACY_ERROR_CAUSES };
@@ -96,7 +97,7 @@ export function errorMotives(
   const latest = new Map<string, { id: string; failed: boolean }>();
   const entries = new Map<string, MotiveEntry>();
   // Solo importan los intentos y los reportes, así no se ordena toda la bitácora
-  const relevant = events.filter(
+  const relevant = effectiveEvents(events).filter(
     (event) =>
       event.type === 'question_answered' ||
       event.type === 'card_reviewed' ||

@@ -10,6 +10,7 @@ import type { AppEvent } from '@/data/schemas/events';
 import { personalPace, responseSignals } from './behavior';
 import { READING_MOTIVES, errorMotives, motivesByAttempt, reportedMotives } from './errorCauses';
 import type { AnswerFact, InsightInput, ReviewFact } from './insights';
+import { effectiveEvents } from './reviewUndo';
 import { isProbableMisread } from './structure';
 import { daysBetween, studyDayOf } from './studyDay';
 
@@ -42,7 +43,8 @@ export function buildInsightInput(input: {
    */
   freeSubjectCards?: ReadonlySet<string>;
 }): InsightInput {
-  const { events, bank, timeZone } = input;
+  const { bank, timeZone } = input;
+  const events = effectiveEvents(input.events);
   const freeSubjectCards = input.freeSubjectCards ?? new Set<string>();
   const sessionStart = new Map<string, number>();
   const shown = new Map<string, Extract<AppEvent, { type: 'question_shown' }>>();

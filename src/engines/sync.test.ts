@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { WidgetLayout } from '@/data/schemas/activity';
 import type { Card, Deck, Note } from '@/data/schemas/decks';
 import { createEvent } from '@/data/events/createEvent';
-import { AppEventSchema } from '@/data/schemas/events';
+import { AppEventSchema, EVENT_SCHEMA_VERSION } from '@/data/schemas/events';
 import type { Outline } from '@/data/schemas/outlines';
 import {
   MAX_CLOCK_SKEW_MS,
@@ -36,6 +36,8 @@ import {
 import { RETRY_MAX_MS, retryDelayMs } from './syncRetry';
 
 const nextId = monotonicFactory();
+/** La versión que sigue, que esta app todavía no entiende */
+const NEXT_VERSION = EVENT_SCHEMA_VERSION + 1;
 const USER = nextId();
 const OTHER = nextId();
 const T0 = '2026-10-08T10:00:00.000Z';
@@ -477,9 +479,9 @@ describe('bitácora', () => {
   it('una fila de una versión más nueva se deja esperando y no se descarta (D-146)', () => {
     const wire = eventToWire(xp(T1));
     // Aunque el tipo sea desconocido o el payload no encaje, una versión mayor no es un dato dañado
-    expect(classifyEventRow({ ...wire, schemaVersion: 2 }, USER)).toEqual({
+    expect(classifyEventRow({ ...wire, schemaVersion: NEXT_VERSION }, USER)).toEqual({
       kind: 'newer_version',
-      version: 2,
+      version: NEXT_VERSION,
     });
     expect(
       classifyEventRow(
@@ -487,13 +489,26 @@ describe('bitácora', () => {
         USER,
       ),
     ).toEqual({ kind: 'newer_version', version: 7 });
-    // Con una app que entiende la versión 2 la misma fila ya no espera
-    expect(classifyEventRow({ ...wire, schemaVersion: 2 }, USER, 2)).toEqual({ kind: 'rejected' });
+    // Con una app que entiende esa versión la misma fila ya no espera
+    expect(classifyEventRow({ ...wire, schemaVersion: NEXT_VERSION }, USER, NEXT_VERSION)).toEqual({
+      kind: 'rejected',
+    });
+  });
+
+  it('una página que solo entiende la versión 1 espera con un repaso deshecho y esta lo lee', () => {
+    const undone = createEvent(
+      'card_review_undone',
+      { cardId: nextId(), undoes: nextId() },
+      { userId: USER, tz: 'America/Merida', clock: clockAt(T1) },
+    );
+    const wire = eventToWire(undone);
+    expect(classifyEventRow(wire, USER, 1)).toEqual({ kind: 'newer_version', version: 2 });
+    expect(classifyEventRow(wire, USER)).toEqual({ kind: 'event', event: undone });
   });
 
   it('solo las versiones dentro de la ventana por encima de la soportada se toman por una app más nueva', () => {
     const wire = eventToWire(xp(T1));
-    const top = 1 + NEWER_VERSION_WINDOW;
+    const top = EVENT_SCHEMA_VERSION + NEWER_VERSION_WINDOW;
     expect(classifyEventRow({ ...wire, schemaVersion: top }, USER)).toEqual({
       kind: 'newer_version',
       version: top,
@@ -507,17 +522,17 @@ describe('bitácora', () => {
     });
   });
 
-  it('el sobre acepta la versión 1 y rechaza una mayor, que la clasificación toma por versión nueva', () => {
+  it('el sobre acepta la versión 1 y rechaza una que esta app no entiende, que la clasificación toma por versión nueva', () => {
     const event = xp(T1);
     const wire = eventToWire(event);
     // Un evento válido de la versión 1 sigue pasando el esquema
     expect(AppEventSchema.safeParse(event).success).toBe(true);
     expect(AppEventSchema.safeParse({ ...event, schemaVersion: 0 }).success).toBe(false);
     // Uno de una versión mayor no cumple el esquema de esta app, pero no se descarta, se deja esperando
-    expect(AppEventSchema.safeParse({ ...event, schemaVersion: 2 }).success).toBe(false);
-    expect(classifyEventRow({ ...wire, schemaVersion: 2 }, USER)).toEqual({
+    expect(AppEventSchema.safeParse({ ...event, schemaVersion: NEXT_VERSION }).success).toBe(false);
+    expect(classifyEventRow({ ...wire, schemaVersion: NEXT_VERSION }, USER)).toEqual({
       kind: 'newer_version',
-      version: 2,
+      version: NEXT_VERSION,
     });
   });
 

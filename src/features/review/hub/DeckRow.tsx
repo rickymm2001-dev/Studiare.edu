@@ -1,25 +1,20 @@
 // Un mazo en la lista. La flecha muestra los mazos de adentro, el nombre abre su hoja y a la derecha va lo que se hace con
 // él. Estudiar todo solo cabe en pantallas anchas, y en las demás va en el menú para no quitarle lugar al nombre. En
 // computadora las acciones salen al pasar el puntero, al llegar con el teclado o con el mazo elegido, así la lista
-// se lee limpia. En el teléfono queda solo Repasar y lo demás vive en la hoja
+// se lee limpia. En el teléfono queda solo Repasar y lo demás vive en la hoja. Con los mazos repartidos por estado, el renglón
+// lleva su icono y, en pantallas anchas, el botón que lo cambia
 import { ChevronRight, Ellipsis } from 'lucide-react';
+import type { DeckState } from '@/engines/deckState';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Menu } from '@/ui/components/menu';
 import { DeckMenuItems, type DeckActions } from './DeckMenuItems';
+import { DeckStateIcon, DeckStateMenu } from './DeckStateMenu';
+import { statusOf } from './deckStatus';
 import type { HubNode } from './hubModel';
 
 const text = studyHubText.decks;
-
-/** Lo que dice el renglón debajo del nombre */
-function statusOf(node: HubNode): string {
-  if (node.total === 0) return text.none;
-  if (node.due > 0) return text.due(node.due);
-  // El límite de nuevas del día ya se gastó en otros mazos, pero este no está al día
-  if (node.fresh > 0) return text.waiting(node.fresh);
-  return text.clear(node.total);
-}
 
 export function DeckRow({
   node,
@@ -27,6 +22,7 @@ export function DeckRow({
   expanded,
   selected,
   canStudy,
+  state,
   actions,
   onToggle,
 }: {
@@ -37,6 +33,8 @@ export function DeckRow({
   selected: boolean;
   /** Con un curso activo. Sin él los mazos solo se consultan */
   canStudy: boolean;
+  /** El estado del grupo donde va. Sin él la lista no está repartida por estado */
+  state?: DeckState | undefined;
   actions: DeckActions;
   onToggle: () => void;
 }) {
@@ -67,6 +65,7 @@ export function DeckRow({
       ) : (
         <span aria-hidden className="w-touch shrink-0 pointer-fine:w-9" />
       )}
+      {state ? <DeckStateIcon state={state} className="mr-1" /> : null}
       <button
         type="button"
         // El grupo de mazos sueltos no es un mazo, así que no tiene hoja y solo se abre
@@ -74,7 +73,7 @@ export function DeckRow({
         data-deck-open={node.id}
         onClick={(event) => {
           // Con el teclado o un lector de pantalla el toque llega sin conteo, y entonces el foco pasa a la hoja
-          if (deck) actions.open(node, event.detail === 0);
+          if (deck) actions.open(node, event.detail === 0, state);
           else onToggle();
         }}
         className="flex min-h-touch min-w-0 flex-1 flex-col justify-center rounded-md py-1.5 text-left"
@@ -88,10 +87,20 @@ export function DeckRow({
           {node.name}
         </span>
         <span className="w-full truncate text-sm text-fg-muted tabular-nums">
-          {statusOf(node)}
+          {statusOf(node, state)}
           {node.inside > 0 ? `, ${text.inside(node.inside)}` : null}
         </span>
       </button>
+      {state && canStudy ? (
+        <DeckStateMenu
+          name={node.name}
+          state={state}
+          className="hidden xl:inline-flex"
+          onChange={(next) => {
+            actions.changeState(node, state, next);
+          }}
+        />
+      ) : null}
       {reviewable && node.active > 0 ? (
         <div className="flex shrink-0 items-center gap-1">
           {node.due > 0 ? (
@@ -111,7 +120,9 @@ export function DeckRow({
             variant="ghost"
             size="sm"
             className={cn(
-              'hidden min-h-touch pointer-fine:min-h-9 xl:inline-flex',
+              'hidden min-h-touch pointer-fine:min-h-9',
+              // Con el botón del estado ya no cabe junto al nombre hasta una pantalla más ancha
+              state ? '2xl:inline-flex' : 'xl:inline-flex',
               !selected && HOVER_ONLY,
             )}
             aria-label={text.studyAllOf(node.name)}
@@ -132,7 +143,13 @@ export function DeckRow({
               </Button>
             }
           >
-            <DeckMenuItems node={node} deck={deck} canEdit={canStudy} inRow actions={actions} />
+            <DeckMenuItems
+              node={node}
+              deck={deck}
+              canEdit={canStudy}
+              inRow={state ? '2xl:hidden' : 'xl:hidden'}
+              actions={actions}
+            />
           </Menu>
         </div>
       ) : null}

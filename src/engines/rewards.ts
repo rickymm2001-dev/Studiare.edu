@@ -13,6 +13,7 @@
  */
 import { MISSION_TARGETS } from '@/config/rewards';
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { studyDayOf } from './studyDay';
 
 export interface DayTotals {
@@ -36,7 +37,7 @@ export function dayTotals(events: readonly AppEvent[]): Map<string, DayTotals> {
     }
     return entry;
   };
-  for (const event of events) {
+  for (const event of effectiveEvents(events)) {
     const day = studyDayOf(new Date(event.at), event.tz);
     switch (event.type) {
       case 'card_reviewed':

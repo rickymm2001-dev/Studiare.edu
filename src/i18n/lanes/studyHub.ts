@@ -99,6 +99,53 @@ export const studyHubText = {
     addDeck: 'Mazo',
     addDeckLabel: 'Agregar un mazo',
     empty: 'Aquí van a aparecer tus mazos.',
+    /** Un mazo en pausa no está al día, así que solo dice cuántas tiene */
+    held: (n: number) => cards(n),
+  },
+
+  /** El estado de cada mazo, con las banderas studyHub y reviewEventsV2 prendidas */
+  states: {
+    filter: 'Ver mazos por estado',
+    all: 'Todos',
+    names: {
+      active: 'Activo',
+      maintenance: 'En mantenimiento',
+      paused: 'En pausa',
+      low: 'Sin prioridad',
+    },
+    plurals: {
+      active: 'Activos',
+      maintenance: 'En mantenimiento',
+      paused: 'En pausa',
+      low: 'Sin prioridad',
+    },
+    meaning: {
+      active: 'Te llegan nuevas y repasos todos los días.',
+      maintenance: 'Solo te llegan repasos, para no olvidar lo que ya sabes.',
+      paused: 'No te llega nada hasta que lo vuelvas a activar.',
+      low: 'Te llegan al final, después de tus mazos activos.',
+    },
+    menu: 'Estado del mazo',
+    of: (name: string, state: string) => `Estado de ${name}, ${state}`,
+    help: (state: string) => `Qué significa ${state}`,
+    none: {
+      active: 'No tienes mazos activos.',
+      maintenance: 'No tienes mazos en mantenimiento.',
+      paused: 'No tienes mazos en pausa.',
+      low: 'No tienes mazos sin prioridad.',
+    },
+    noneHint: 'Abre un mazo para cambiar su estado.',
+    moved: (name: string, state: string) => `Moviste ${name} a ${state}.`,
+    undo: 'Deshacer',
+    undone: (name: string, state: string) => `${name} regresó a ${state}.`,
+    failed: 'No se pudo cambiar el estado. Intenta de nuevo.',
+    /** Un curso con clases en varios estados */
+    some: (n: number, of: number) =>
+      n === 1
+        ? `Así está 1 de sus ${count(of)} mazos.`
+        : `Así están ${count(n)} de sus ${count(of)} mazos.`,
+    allPausedTitle: 'Todos tus mazos están en pausa',
+    allPausedBody: 'No te llega ninguna tarjeta hasta que actives alguno en tu lista de mazos.',
   },
 
   deck: {

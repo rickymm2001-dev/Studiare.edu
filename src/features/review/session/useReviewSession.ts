@@ -5,10 +5,12 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } 
 import { reportClientError } from '@/app/errorReporter';
 import { canUse } from '@/config/billing';
 import { isPregradoBuild } from '@/config/audience';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { useDataApi } from '@/data/context';
 import { createEvent } from '@/data/events/createEvent';
 import { newId } from '@/data/ids';
+import type { FsrsCardState } from '@/data/schemas/common';
 import type { Card as CardEntity, Deck, Note } from '@/data/schemas/decks';
 import type { AppEvent } from '@/data/schemas/events';
 import { isFromOutline } from '@/data/usecases/manualDecks';
@@ -16,6 +18,7 @@ import { setSuspended } from '@/data/usecases/organize';
 import { remainingCounters } from '@/engines/counters';
 import { scheduleReview, type FsrsRating, type SchedulerConfig } from '@/engines/fsrs';
 import { leechHit } from '@/engines/leech';
+import { effectiveEvents } from '@/engines/reviewUndo';
 import { awardXp } from '@/engines/xp';
 import { t } from '@/i18n/es-MX';
 import { RATING_ORDER, reviewStudyText } from '@/i18n/reviewStudy';
@@ -35,6 +38,20 @@ export const CONFIDENCE_ORDER: readonly Confidence[] = ['dont_know', 'unsure', '
 export type Cause = keyof typeof t.review.causes;
 /** Tope del tiempo que se registra por tarjeta. Una pausa larga no distorsiona los análisis */
 const CARD_TIME_CAP_MS = DEFAULT_THRESHOLDS.daily.cardTimeCapSeconds * 1000;
+
+/** La última calificación, con lo que había antes de ponerla. Deshacer regresa ahí */
+interface LastReview {
+  eventId: string;
+  cardId: string;
+  rating: FsrsRating;
+  xp: number;
+  stateBefore: FsrsCardState | null;
+  confidence: Confidence | null;
+  queue: string[];
+  position: number;
+  msToReveal: number;
+  msToRate: number;
+}
 
 /** Reloj de la sesión. Solo se llama desde manejadores de eventos */
 function clock(): number {
@@ -85,7 +102,7 @@ export function useReviewSession({
       ? [...startQueue]
       : buildQueue({ cards, events: initialEvents, config, timeZone: user.timeZone, mode }),
   );
-  const [states, setStates] = useState(() => latestCardStates(initialEvents));
+  const [states, setStates] = useState(() => latestCardStates(effectiveEvents(initialEvents)));
   const [position, setPosition] = useState(0);
   const [step, setStep] = useState<'confidence' | 'front' | 'back' | 'cause' | 'leech' | 'done'>(
     settings.cardConfidenceStep ? 'confidence' : 'front',
@@ -118,6 +135,12 @@ export function useReviewSession({
   const [lastRating, setLastRating] = useState<{ rating: FsrsRating; interval: string } | null>(
     null,
   );
+  // Deshacer guarda un evento que las páginas sin actualizar no leen, así que espera a su bandera (recordEvent.ts)
+  const [undoAllowed] = useState(() => isFeatureEnabled('reviewEventsV2'));
+  // Solo se deshace la última. Queda vacía al deshacerla o si su tarjeta sale del repaso
+  const [lastReview, setLastReview] = useState<LastReview | null>(null);
+  // La tarjeta a la vista es la que se acaba de deshacer, para decírselo al lector de pantalla
+  const [backFromUndo, setBackFromUndo] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [xpGained, setXpGained] = useState(0);
   const [lastXp, setLastXp] = useState(0);
@@ -128,6 +151,8 @@ export function useReviewSession({
   // Lo mismo que reviewed y xpGained, pero al día. finish corre en la misma vuelta que la última
   // calificación, antes de que el estado cambie
   const totals = useRef({ reviewed: 0, xp: 0 });
+  // Lo que ya se había tardado en la tarjeta que se deshizo. Se suma al volver a calificarla
+  const spent = useRef<Pick<LastReview, 'msToReveal' | 'msToRate'> | null>(null);
   // Hay una calificación guardándose. Un segundo toque no cuenta otro repaso de la misma tarjeta
   const ratingBusy = useRef(false);
 
@@ -252,6 +277,8 @@ export function useReviewSession({
     while (nextPosition < upcoming.length && skipped.has(upcoming[nextPosition] as string)) {
       nextPosition += 1;
     }
+    spent.current = null;
+    setBackFromUndo(false);
     setPosition(nextPosition);
     setConfidence(null);
     if (nextPosition >= upcoming.length) void finish({ reason: 'completed' });
@@ -281,8 +308,14 @@ export function useReviewSession({
     const now = new Date();
     const before = states.get(card.id) ?? null;
     const outcome = scheduleReview(before, rating, now, config, card.id);
-    const msToReveal = Math.min(revealedAt.current - shownAt.current, CARD_TIME_CAP_MS);
-    const msToRate = Math.min(now.getTime() - revealedAt.current, CARD_TIME_CAP_MS);
+    const msToReveal = Math.min(
+      spent.current?.msToReveal ?? revealedAt.current - shownAt.current,
+      CARD_TIME_CAP_MS,
+    );
+    const msToRate = Math.min(
+      (spent.current?.msToRate ?? 0) + now.getTime() - revealedAt.current,
+      CARD_TIME_CAP_MS,
+    );
     const reviewedEvent = await api.recordEvent(
       createEvent(
         'card_reviewed',
@@ -303,7 +336,8 @@ export function useReviewSession({
       ),
     );
     recorded.current.push(reviewedEvent);
-    const allEvents = [...known, ...recorded.current];
+    // Lo que se deshizo hoy no gasta el tope de XP del día
+    const allEvents = effectiveEvents([...known, ...recorded.current]);
     const snapshot = buildSnapshot({ events: allEvents, user, settings, now });
     const awards = awardXp({
       activity: { kind: 'card', msToRate, eventId: reviewedEvent.id },
@@ -329,6 +363,18 @@ export function useReviewSession({
       ),
     );
     setStates((current) => new Map(current).set(card.id, outcome.state));
+    setLastReview({
+      eventId: reviewedEvent.id,
+      cardId: card.id,
+      rating,
+      xp: gained,
+      stateBefore: before,
+      confidence,
+      queue,
+      position,
+      msToReveal: Math.max(0, msToReveal),
+      msToRate: Math.max(0, msToRate),
+    });
     // Una tarjeta fallada vuelve al final de la sesión
     if (rating === 'again') {
       setQueue((current) => [...current, card.id]);
@@ -351,6 +397,65 @@ export function useReviewSession({
       return;
     }
     next();
+  };
+
+  /**
+   * Regresa a la tarjeta que se acaba de calificar, con su respuesta a la vista. El repaso no se borra, se agrega un evento
+   * que lo deshace (reviewUndo.ts) y la sesión queda como estaba antes de calificarla. Solo es false si no se pudo guardar
+   */
+  const undoLast = async (): Promise<boolean> => {
+    // Un segundo toque mientras se guarda no es una falla
+    if (!undoAllowed || !lastReview || ratingBusy.current) return true;
+    ratingBusy.current = true;
+    try {
+      const undone = await api.recordEvent(
+        createEvent(
+          'card_review_undone',
+          { cardId: lastReview.cardId, undoes: lastReview.eventId },
+          ctx(),
+        ),
+      );
+      recorded.current.push(undone);
+    } catch (error) {
+      reportClientError('rejection', error);
+      return false;
+    } finally {
+      ratingBusy.current = false;
+    }
+    const { cardId: undoneId, rating, stateBefore, xp } = lastReview;
+    totals.current = {
+      reviewed: totals.current.reviewed - 1,
+      xp: totals.current.xp - xp,
+    };
+    spent.current = { msToReveal: lastReview.msToReveal, msToRate: lastReview.msToRate };
+    revealedAt.current = clock();
+    setXpGained((value) => value - xp);
+    setLastXp(0);
+    setReviewed((value) => value - 1);
+    setTally((current) => ({ ...current, [rating]: current[rating] - 1 }));
+    setStates((current) => {
+      const restored = new Map(current);
+      if (stateBefore) restored.set(undoneId, stateBefore);
+      else restored.delete(undoneId);
+      return restored;
+    });
+    setQueue(lastReview.queue);
+    setPosition(lastReview.position);
+    setConfidence(lastReview.confidence);
+    setPendingCause(null);
+    setLeech(null);
+    setLastReview(null);
+    setLastRating(null);
+    setLastRated('');
+    setSaveFailed(false);
+    setBackFromUndo(true);
+    setStep('back');
+    return true;
+  };
+
+  /** Una tarjeta que salió del repaso ya no se puede regresar a calificar */
+  const forgetLastReview = (id: string) => {
+    setLastReview((current) => (current?.cardId === id ? null : current));
   };
 
   const reportCause = async (cause: Cause | null) => {
@@ -378,6 +483,7 @@ export function useReviewSession({
       });
       const skipped = new Set(removed).add(leech.cardId);
       setRemoved(skipped);
+      forgetLastReview(leech.cardId);
       closeLeech(skipped);
     } finally {
       setLeechBusy(false);
@@ -389,6 +495,7 @@ export function useReviewSession({
     if (!card) return;
     const skipped = new Set(removed).add(card.id);
     setRemoved(skipped);
+    forgetLastReview(card.id);
     setLeech(null);
     next(skipped);
   };
@@ -519,6 +626,11 @@ export function useReviewSession({
     finishedMs,
     lastRated,
     lastRating,
+    /** Si la última calificación se puede deshacer desde aquí */
+    canUndo: undoAllowed && lastReview !== null,
+    undoAllowed,
+    undoLast,
+    backFromUndo,
     saveFailed,
     xpGained,
     lastXp,

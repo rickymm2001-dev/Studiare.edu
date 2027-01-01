@@ -4,6 +4,7 @@
 // el radar y las últimas sesiones para la tabla. Funciones puras sobre la bitácora, sin React ni
 // Dexie. Cada cifra dice cuánto necesita antes de mostrarse (4.3) y nada se inventa.
 import type { AppEvent } from '@/data/schemas/events';
+import { effectiveEvents } from './reviewUndo';
 import { addDays, studyDayOf } from './studyDay';
 
 /** Respuestas mínimas para que un porcentaje de aciertos diga algo, como en Conócete */
@@ -69,7 +70,7 @@ export function progressSummary(input: {
   const current = emptyTally();
   const previous = emptyTally();
   const byDay = new Map<string, { answered: number; correct: number; cards: number }>();
-  for (const event of events) {
+  for (const event of effectiveEvents(events)) {
     if (event.type !== 'question_answered' && event.type !== 'card_reviewed') continue;
     const day = studyDayOf(new Date(event.at), timeZone);
     if (day > today || day < previousStart) continue;

@@ -1,7 +1,7 @@
 // Lo que la pantalla de Repasar y Mazos saca de los datos de este dispositivo. La cola de hoy, el tiempo que pide, el árbol
 // de mazos con sus cifras y cómo se abre una sesión. Cada mazo cuenta la cola que abre su propio botón Repasar. Como el
 // límite diario vale completo en cada repaso, los mazos pueden sumar más que el total de arriba
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { counterKindOf, remainingCounters } from '@/engines/counters';
@@ -15,14 +15,15 @@ import { deckTopicOutlines } from '../../decks/topicPaths';
 import { buildSnapshot } from '../../home/snapshot';
 import type { ReadySession } from '../../shared/RequireSession';
 import { timeSamplesOf } from '../dailyLoadData';
-import { buildQueue } from '../queue';
 import { useReviewCards, type ReviewSource } from '../reviewContent';
 import { returningSession, returningToday } from '../returningToday';
 import { schedulerConfig } from '../schedulerConfig';
 import { wholeDecks, type ReviewMode } from '../selection';
+import { arrivingCards, deckStatesEnabled, deckStatesOf } from '../session/deckStates';
 import { sessionRouteState } from '../session/sessionRoute';
+import { buildStudyQueue } from '../session/studyQueue';
 import { latestCardStates } from '../study';
-import { buildHubTree, countByDeck } from './hubModel';
+import { buildHubTree, countByDeck, splitByState, type HubNode } from './hubModel';
 
 const RULES = DEFAULT_THRESHOLDS.daily;
 
@@ -36,9 +37,29 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
   );
   const states = useMemo(() => latestCardStates(events), [events]);
   const config = useMemo(() => schedulerConfig(session), [session]);
+  const [withStates] = useState(deckStatesEnabled);
+  const deckStates = useMemo(() => deckStatesOf(content.decks, events), [content.decks, events]);
+  /** Lo que abre Repasar con esas tarjetas. La sesión arma la suya con la misma función */
+  const queueFor = useCallback(
+    (mode: ReviewMode, picked: typeof cards) =>
+      buildStudyQueue({
+        cards: picked,
+        events,
+        config,
+        timeZone: user.timeZone,
+        mode,
+        deckStates,
+      }),
+    [events, config, user.timeZone, deckStates],
+  );
+  /** Las que pueden llegar solas. Un mazo en pausa no da ninguna y uno en mantenimiento no da nuevas */
+  const arriving = useMemo(
+    () => arrivingCards(cards, deckStates, states),
+    [cards, deckStates, states],
+  );
 
   const today = useMemo(() => {
-    const queue = buildQueue({ cards, events, config, timeZone: user.timeZone, mode: 'today' });
+    const queue = queueFor('today', cards);
     const counters = remainingCounters(queue, (cardId) => states.get(cardId) ?? null);
     const times = estimateCardTimes(timeSamplesOf(events), {
       minReviewsToMeasure: RULES.minReviewsToMeasure,
@@ -75,12 +96,12 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
       },
       studyDays: snapshot.streak.current,
     };
-  }, [cards, events, config, states, user, settings]);
+  }, [cards, events, queueFor, states, user, settings]);
 
   /** Con lo de hoy hecho, las que regresan hoy mismo */
   const returning = useMemo(
-    () => returningToday({ cards, states, timeZone: user.timeZone, now: new Date() }),
-    [cards, states, user.timeZone],
+    () => returningToday({ cards: arriving, states, timeZone: user.timeZone, now: new Date() }),
+    [arriving, states, user.timeZone],
   );
 
   // La sesión elige por mazo de primer nivel. Si su regla ya acepta un mazo de adentro, cada mazo se repasa solo. Se le
@@ -121,9 +142,7 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
         const inside = new Set(units.flatMap((id) => [...descendantIds(content.decks, id)]));
         const picked = cards.filter((card) => inside.has(card.deckId));
         if (picked.length === 0) return new Map();
-        const queue = new Set(
-          buildQueue({ cards: picked, events, config, timeZone: user.timeZone, mode: 'today' }),
-        );
+        const queue = new Set(queueFor('today', picked));
         return countByDeck(deckOf(picked.filter((card) => queue.has(card.id))));
       },
       counts: {
@@ -136,7 +155,25 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
       userId: user.id,
       looseName: studyHubText.decks.mine,
     });
-  }, [decks, content.decks, cards, owned, events, config, states, reviewUnitOf, user]);
+  }, [decks, content.decks, cards, owned, queueFor, states, reviewUnitOf, user]);
+  /** La misma lista repartida por estado, o null mientras los mazos no lo tengan */
+  const groups = useMemo(
+    () =>
+      withStates
+        ? splitByState(
+            tree,
+            (deckId) => deckStates.get(deckId) ?? 'active',
+            (deckIds) => {
+              const inside = new Set(deckIds);
+              return queueFor(
+                'today',
+                cards.filter((card) => inside.has(card.deckId)),
+              ).length;
+            },
+          )
+        : null,
+    [withStates, tree, deckStates, queueFor, cards],
+  );
   const topics = useMemo(
     () => deckTopicOutlines({ decks: content.decks, notes: noteById, cards: owned }),
     [content.decks, noteById, owned],
@@ -153,6 +190,24 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     );
   const start = (mode: ReviewMode, units?: readonly string[]) => {
     void navigate(shellNavText.paths.reviewSession, { state: sessionOf(mode, units) });
+  };
+  /** Un renglón de la lista. Si su curso está repartido entre varios estados, solo las de los mazos que cuenta */
+  const startNode = (mode: ReviewMode, node: HubNode) => {
+    if (node.only === undefined) {
+      start(mode, node.units);
+      return;
+    }
+    const inside = new Set(node.only);
+    const queue = queueFor(
+      mode,
+      cards.filter((card) => inside.has(card.deckId)),
+    );
+    void navigate(shellNavText.paths.reviewSession, {
+      state: sessionRouteState(wholeDecks(mode, node.units, topicOfCard), {
+        startedAt: Date.now(),
+        queue,
+      }),
+    });
   };
   /** Con esas tarjetas y no con la cola del día, que ya no las trae */
   const startWith = (queue: readonly string[]) => {
@@ -171,6 +226,8 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     decks,
     /** Las tarjetas que entran al repaso, sin las suspendidas */
     cards,
+    /** De esas, las que pueden llegar en el repaso del día según el estado de su mazo */
+    arriving,
     /** Todas las suyas, también las suspendidas */
     owned,
     states,
@@ -178,13 +235,18 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     today,
     returning,
     tree,
+    groups,
+    deckStates,
+    /** Tiene tarjetas y todas son de mazos en pausa */
+    allPaused: cards.length > 0 && cards.every((card) => deckStates.get(card.deckId) === 'paused'),
     topics,
     leeches,
     leechLapses: config.thresholds.leechLapses,
     /** Ya hay tarjetas con repasos, así que cambiar fechas sirve de algo */
-    hasScheduled: cards.some((card) => counterKindOf(states.get(card.id) ?? null) !== 'new'),
+    hasScheduled: arriving.some((card) => counterKindOf(states.get(card.id) ?? null) !== 'new'),
     sessionOf,
     start,
+    startNode,
     startWith,
   };
 }

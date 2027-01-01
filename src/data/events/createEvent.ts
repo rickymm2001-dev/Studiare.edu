@@ -4,7 +4,7 @@ import { monotonicFactory } from 'ulid';
 import type { Id } from '../schemas/common';
 import {
   AppEventSchema,
-  EVENT_SCHEMA_VERSION,
+  eventVersionOf,
   parseWritablePayload,
   type EventOf,
   type EventPayload,
@@ -44,7 +44,7 @@ export function createEvent<T extends EventType>(
     userId: context.userId,
     at: now.toISOString(),
     tz: context.tz,
-    schemaVersion: EVENT_SCHEMA_VERSION,
+    schemaVersion: eventVersionOf(type),
     sessionId: context.sessionId ?? null,
     // Lo que ya solo se lee, como una causa de error de antes de B5, no se vuelve a escribir (4.23)
     payload: parseWritablePayload(type, payload),
