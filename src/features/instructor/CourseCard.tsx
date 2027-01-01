@@ -87,7 +87,7 @@ export function CourseCard({
       <div className="flex flex-col gap-0.5">
         <Link
           to={text.subjectPath(subject.id)}
-          state={fromInstructor}
+          state={{ ...fromInstructor, slug: subject.slug }}
           className="min-w-0 text-xl font-bold break-words text-heading after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {subject.title}
@@ -133,7 +133,7 @@ export function CourseCard({
           <Button asChild size="sm" className="relative max-lg:min-h-touch">
             <Link
               to={text.subjectPath(subject.id)}
-              state={fromInstructor}
+              state={{ ...fromInstructor, slug: subject.slug }}
               aria-label={
                 action.kind === 'lessons'
                   ? copy.addLessonsFor(subject.title)

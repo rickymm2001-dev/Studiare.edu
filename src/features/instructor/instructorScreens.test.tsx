@@ -262,10 +262,15 @@ describe('CoursesListPanel, las tarjetas', () => {
           loadCatalog={() => Promise.resolve({ ok: false, reason: 'failed' })}
           {...props}
         />
+        <Arrived />
       </MemoryRouter>,
     );
     return api;
   };
+  /** Con qué llega la navegación a la página siguiente */
+  function Arrived() {
+    return <output data-testid="llega">{JSON.stringify(useLocation().state)}</output>;
+  }
   const cards = async () =>
     within(await screen.findByRole('list', { name: copy.listLabel }))
       .getAllByRole('listitem')
@@ -291,6 +296,19 @@ describe('CoursesListPanel, las tarjetas', () => {
     const [, draft] = await cards();
     expect(draft?.querySelector('[data-actions]')).toBeNull();
     expect(first?.querySelector('[data-actions]')).not.toBeNull();
+  });
+
+  it('sus enlaces llevan la dirección del curso, para que su página pinte la portada desde el principio', async () => {
+    const user = userEvent.setup();
+    for (const name of ['Anatomía', copy.addMaterialFor('Anatomía')]) {
+      open();
+      await user.click(await screen.findByRole('link', { name }));
+      expect(JSON.parse(screen.getByTestId('llega').textContent)).toEqual({
+        from: 'instructor',
+        slug: 'a-slug',
+      });
+      cleanup();
+    }
   });
 
   it('al esconder un curso solo se vuelve a leer ese, sin pedir otra vez los accesos', async () => {

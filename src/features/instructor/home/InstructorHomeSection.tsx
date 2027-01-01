@@ -236,7 +236,7 @@ function Courses({
             <span className="flex min-w-0 flex-1 flex-col">
               <Link
                 to={panelText.subjectPath(course.id)}
-                state={fromInstructor}
+                state={{ ...fromInstructor, slug: course.slug }}
                 className="text-base font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
               >
                 {course.title}
