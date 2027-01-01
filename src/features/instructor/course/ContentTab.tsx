@@ -136,6 +136,24 @@ export function ContentTab({
     };
   }, [arrival]);
 
+  // Las unidades que había al agregar una. La que no estaba es la nueva
+  const justAdded = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const before = justAdded.current;
+    const fresh = before && tree.blocks.find((block) => !before.has(block.id));
+    if (!fresh) return;
+    justAdded.current = null;
+    const frame = requestAnimationFrame(() => {
+      const title = focusOf('block', fresh.id);
+      title?.focus({ preventScroll: true });
+      if (title && typeof title.scrollIntoView === 'function')
+        title.scrollIntoView({ block: 'center' });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [tree]);
+
   const onPlace = (kind: 'block' | 'lesson', id: string, to: number) => {
     const parent =
       kind === 'block'
@@ -230,7 +248,9 @@ export function ContentTab({
               course={course}
               asked={adding}
               onAdded={() => {
-                onAdding(true);
+                // El formulario se cierra y la unidad creada queda a la vista, con el foco en ella
+                justAdded.current = new Set(tree.blocks.map((block) => block.id));
+                onAdding(false);
               }}
               onCancel={
                 tree.blocks.length > 0
@@ -318,7 +338,7 @@ function useFolds(tree: SubjectTree, arrivalUnit: string | undefined) {
   };
 }
 
-/** Una unidad nueva, al final de la lista. Después de agregarla sigue abierto, para la siguiente */
+/** Una unidad nueva, al final de la lista. Al agregarla se cierra */
 function AddUnit({
   api,
   subjectId,
@@ -332,9 +352,9 @@ function AddUnit({
   course: CourseActions;
   /** Se pidió con el botón, así que el foco pasa aquí */
   asked: boolean;
-  /** Quedó agregada. Deja el formulario abierto aunque haya sido la primera */
+  /** Quedó agregada */
   onAdded: () => void;
-  /** null cuando el curso no tiene ninguna, y entonces no se cierra */
+  /** null cuando el curso no tiene ninguna. Entonces no se puede cancelar y agregarla es lo principal */
   onCancel: (() => void) | null;
 }) {
   const [title, setTitle] = useState('');
@@ -352,9 +372,7 @@ function AddUnit({
           setTitle('');
           setDescription('');
           onAdded();
-        }
-        // El botón se apaga al quedar vacío el nombre. El foco pasa al nombre de la siguiente
-        keepFocus(field.current);
+        } else keepFocus(field.current);
       });
   };
   return (
@@ -390,7 +408,11 @@ function AddUnit({
             {text.cancel}
           </Button>
         ) : null}
-        <Button type="submit" variant="tint" disabled={course.busy || title.trim() === ''}>
+        <Button
+          type="submit"
+          variant={onCancel ? 'tint' : 'primary'}
+          disabled={course.busy || title.trim() === ''}
+        >
           {copy.newBlockButton}
         </Button>
       </div>

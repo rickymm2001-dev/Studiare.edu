@@ -21,6 +21,7 @@ export function SummaryCard<T>({
   controls,
   reading,
   className,
+  card,
   children,
 }: {
   title: string;
@@ -33,12 +34,18 @@ export function SummaryCard<T>({
   controls?: ReactNode;
   reading: Reading<T>;
   className?: string;
+  /** Su nombre para medirla (useBalance) */
+  card?: string;
   children: (value: T) => ReactNode;
 }) {
   const id = useId();
   const { state, retry } = reading;
   return (
-    <section aria-labelledby={id} className={cn(SURFACE, 'flex flex-col gap-3', className)}>
+    <section
+      data-card={card}
+      aria-labelledby={id}
+      className={cn(SURFACE, 'flex flex-col gap-3', className)}
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         {/* Lo que cambia la tarjeta es ancho. Si no cabe junto al título baja a su propio renglón, en lugar de encimarse */}
         <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', controls && 'basis-64')}>

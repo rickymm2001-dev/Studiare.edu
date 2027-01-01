@@ -299,6 +299,9 @@ export const instructorCoursesText = {
     filesLabel: 'Videos de las clases',
     drop: 'Arrastra aquí los videos de esta unidad',
     dropMore: 'Arrastra aquí más videos',
+    // Con el dedo no se arrastra nada
+    dropTouch: 'Elige los videos de esta unidad',
+    dropMoreTouch: 'Elige más videos',
     dropHint: 'Cada video se vuelve una clase en borrador. Antes de empezar revisas los nombres.',
     choose: 'Elegir videos',
     none: 'Ningún video elegido',
@@ -361,7 +364,7 @@ export const instructorCoursesText = {
     running: (current: number, total: number) =>
       `Va la clase ${String(current)} de ${String(total)}.`,
     keepOpen:
-      'Deja esta página abierta hasta que terminen todas. Si la cierras o te vas a otra sección, el video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
+      'Quédate en esta pantalla hasta que terminen todas. Aquí las clases se crean una por una, así que si sales o cierras la página, el video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
     // Salir a media subida. Dice lo que de verdad se pierde, que no es algo escrito. Para seguir pide solo el que iba a
     // medias y los que faltan, porque uno que ya subió y al que se le cambió el nombre no se reconoce y se crearía otra vez
     leaveRunning: (remaining: number) => ({
@@ -390,7 +393,7 @@ export const instructorCoursesText = {
       creating: 'Creando',
       paused: 'Sin conexión',
       uploading: 'Subiendo',
-      done: 'Lista',
+      done: 'Procesando',
       failed: 'No se subió',
       notCreated: 'No se creó',
       cancelled: 'Cancelada',
@@ -428,7 +431,7 @@ export const instructorCoursesText = {
         } No cierres esta página.`,
       uploadOffline: (percent: number) =>
         `No hay internet. El video va en ${String(percent)} por ciento y se vuelve a intentar solo cuando regrese. No cierres esta página.`,
-      done: 'Lista. El video se está procesando y se pone solo en la clase.',
+      done: 'Subida, procesando el video. Se pone solo en la clase.',
       createFailed: (why: string) => `No se creó la clase. ${why}`,
       uploadFailed: (why: string) => `La clase quedó creada, pero sin video. ${why}`,
       cancelledCreated: 'Se canceló. La clase quedó creada, pero sin video.',
@@ -571,7 +574,9 @@ export const instructorCoursesText = {
         uploading: 'Se está subiendo su video',
       },
       more: (rest: number) =>
-        rest === 1 ? 'Y 1 clase más por terminar.' : `Y ${String(rest)} clases más por terminar.`,
+        rest === 1 ? 'Ver 1 clase más por terminar' : `Ver ${String(rest)} clases más por terminar`,
+      less: 'Ver menos',
+      emptySend: 'Para enviar el curso a aprobación necesita al menos una clase.',
       allPublished: 'Todas las clases están publicadas.',
       /** Hay alguna escondida, así que no se dice que todas estén publicadas */
       nothingLeft: 'No queda ninguna clase por terminar.',

@@ -1,7 +1,8 @@
 // Resumen del Panel del instructor. Su encabezado, sus cifras, lo que tiene por atender, la actividad por semana, sus cursos,
 // donde peor les va a sus alumnos, sus reseñas y los exámenes que se acercan. Cada lectura va por su lado y una que falla se
 // queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Las columnas son independientes,
-// para que cada tarjeta mida lo que trae. Sin gráfica, las reseñas y los exámenes toman su lugar en la columna ancha
+// para que cada tarjeta mida lo que trae. En computadora las reseñas y los exámenes van donde las columnas terminen parejas
+// (balance.ts). Sin gráfica y en pantallas angostas toman su lugar en la columna ancha
 import { ChevronRight, Star, Video } from 'lucide-react';
 import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
@@ -19,11 +20,13 @@ import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { SubjectTile } from '@/ui/components/subject-tile';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { CalibratingNote } from '@/ui/states/states';
 import { openCourseForm } from '../courseList';
 import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
+import type { Spot } from './balance';
 import { Figures } from './Figures';
 import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews, HomeStudents } from './homeData';
 import { InstructorHomeContext } from './homeContext';
@@ -32,6 +35,7 @@ import { SummaryCard } from './SummaryCard';
 import { SURFACE } from './surface';
 import { toAttend, type ToAttend } from './toAttend';
 import { ToAttendCard } from './ToAttendCard';
+import { useBalance } from './useBalance';
 import { useReading, type ReadingState } from './useReading';
 
 // La gráfica solo se descarga cuando hay de dónde leer la actividad
@@ -48,6 +52,9 @@ const livePath = `${to(ids.profile)}?${TAB_PARAM}=${panelsNav.instructorTabs.pro
 
 /** Cuántos cursos caben en la tarjeta. Los demás están en Mis cursos */
 const COURSES_ON_CARD = 6;
+
+/** Desde aquí Resumen tiene dos columnas, el xl de Tailwind */
+const WIDE_QUERY = '(min-width: 80rem)';
 
 export function InstructorHomeSection() {
   const readers = use(InstructorHomeContext);
@@ -84,13 +91,17 @@ export function InstructorHomeSection() {
             ),
           };
 
+  const wide = useMediaQuery(WIDE_QUERY);
+  const { at, setGrid } = useBalance(wide);
+
   const reviewsCard = withReviews ? (
-    <SummaryCard title={text.reviews.title} reading={reviews}>
+    <SummaryCard card="reviews" title={text.reviews.title} reading={reviews}>
       {(value) => <Reviews reviews={value} />}
     </SummaryCard>
   ) : null;
   const datesCard = withDates ? (
     <SummaryCard
+      card="dates"
       title={text.dates.title}
       note={text.dates.period}
       link={{
@@ -104,6 +115,24 @@ export function InstructorHomeSection() {
     </SummaryCard>
   ) : null;
 
+  // Dónde va cada una. En computadora lo dice balance, y en lo angosto lo de siempre, según haya gráfica
+  const spots = wide
+    ? at
+    : ({
+        reviews: hasChart ? 'side' : 'courses',
+        dates: hasChart ? 'side' : 'quizzes',
+      } as const);
+  const extras = (spot: Spot) => (
+    <>
+      {spots.reviews === spot ? reviewsCard : null}
+      {spots.dates === spot ? datesCard : null}
+    </>
+  );
+  const aside = [
+    spots.reviews === 'side' ? reviewsCard : null,
+    spots.dates === 'side' ? datesCard : null,
+  ].some((one) => one !== null);
+
   return (
     <>
       <InstructorHeader
@@ -112,12 +141,15 @@ export function InstructorHomeSection() {
       />
       <Figures students={students} sales={sales} />
       {isFeatureEnabled('courseSupport') ? <LiveLine /> : null}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
+      <div
+        ref={setGrid}
+        className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]"
+      >
         <ToAttendCard
           reading={{ state: attend, retry: courses.retry }}
           pricesUnread={courses.state.status === 'ready' && courses.state.value.pricesUnread}
           onRetryProfile={profile.state.status === 'failed' ? profile.retry : undefined}
-          className="xl:col-start-2 xl:row-start-1"
+          className="min-w-0 xl:col-start-2 xl:row-start-1"
         />
         <div className="flex min-w-0 flex-col gap-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {hasChart ? (
@@ -128,6 +160,7 @@ export function InstructorHomeSection() {
           <div className="grid items-start gap-5 md:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-5">
               <SummaryCard
+                card="courses"
                 title={text.courses.title}
                 link={{
                   to: to(ids.courses),
@@ -143,10 +176,11 @@ export function InstructorHomeSection() {
                   />
                 )}
               </SummaryCard>
-              {hasChart ? null : reviewsCard}
+              {extras('courses')}
             </div>
             <div className="flex min-w-0 flex-col gap-5">
               <SummaryCard
+                card="quizzes"
                 title={text.quizzes.title}
                 link={{
                   to: studentsTab(studentTabs.results),
@@ -157,14 +191,13 @@ export function InstructorHomeSection() {
               >
                 {(value) => <Quizzes quizzes={value} />}
               </SummaryCard>
-              {hasChart ? null : datesCard}
+              {extras('quizzes')}
             </div>
           </div>
         </div>
-        {hasChart && (reviewsCard ?? datesCard) ? (
+        {aside ? (
           <div className="grid items-start gap-5 md:grid-cols-2 xl:col-start-2 xl:row-start-2 xl:grid-cols-1">
-            {reviewsCard}
-            {datesCard}
+            {extras('side')}
           </div>
         ) : null}
       </div>

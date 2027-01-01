@@ -23,6 +23,7 @@ import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import {
   fileKey,
@@ -47,6 +48,7 @@ import {
   type WaitToRetry,
 } from './bulkUpload';
 import { afterDialog } from './course/courseActions';
+import { TOUCH_QUERY } from './touch';
 import { failureText, text } from './instructorState';
 import { LESSON_TITLE_MAX } from './lessonLimits';
 import { useUnsavedChanges } from './useUnsavedChanges';
@@ -154,7 +156,8 @@ function badgeOf(state: BulkRowState, online: boolean) {
         ? ({ variant: 'info', name: names.uploading } as const)
         : ({ variant: 'warning', name: names.paused } as const);
     case 'done':
-      return { variant: 'success', name: names.done } as const;
+      // Igual que en la lista de la unidad, porque es la misma clase
+      return { variant: 'neutral', name: names.done } as const;
     case 'createFailed':
       return { variant: 'danger', name: names.notCreated } as const;
     case 'uploadFailed':
@@ -298,6 +301,7 @@ export function BulkLessonUpload({
   });
   const unavailable = useVideoUploadUnavailable();
   const online = useOnlineStatus();
+  const touch = useMediaQuery(TOUCH_QUERY);
 
   useEffect(() => {
     let alive = true;
@@ -537,7 +541,15 @@ export function BulkLessonUpload({
             fileName={rows.length === 0 ? null : copy.chosen(rows.length)}
             chooseText={copy.choose}
             emptyText={copy.none}
-            dropText={rows.length === 0 ? copy.drop : copy.dropMore}
+            dropText={
+              rows.length === 0
+                ? touch
+                  ? copy.dropTouch
+                  : copy.drop
+                : touch
+                  ? copy.dropMoreTouch
+                  : copy.dropMore
+            }
             {...(rows.length === 0
               ? {
                   zoneIcon: <Film aria-hidden />,

@@ -52,6 +52,7 @@ export function ToAttendCard({
     <SummaryCard
       title={text.title}
       reading={reading}
+      card="attend"
       {...(className ? { className } : {})}
       badge={
         count > 0 ? (

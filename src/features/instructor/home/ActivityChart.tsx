@@ -25,6 +25,7 @@ export function ActivityChart({
       title={text.title}
       note={chosen === 'active' ? text.period : text.ordersPeriod}
       reading={reading}
+      card="chart"
       {...(className ? { className } : {})}
       controls={
         reading.state.status === 'ready' ? (

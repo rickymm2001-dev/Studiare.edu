@@ -102,7 +102,11 @@ export function LessonIndex({
           variant="ghost"
           size="sm"
           className="shrink-0 px-3 text-primary-ink pointer-coarse:min-h-touch"
-          onClick={onTour}
+          onClick={() => {
+            // El paso 1 explica el renglón plegado. Con la lista abierta el globo la taparía
+            setUnfolded(false);
+            onTour();
+          }}
         >
           {copy.tour}
         </Button>

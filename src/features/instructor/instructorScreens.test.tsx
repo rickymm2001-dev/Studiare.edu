@@ -1319,7 +1319,7 @@ describe('SubjectEditorScreen', () => {
     });
   });
 
-  it('agrega una unidad y deja el campo listo para la siguiente', async () => {
+  it('agrega una unidad y cierra el formulario', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
@@ -1336,10 +1336,8 @@ describe('SubjectEditorScreen', () => {
       expect(api.createBlock).toHaveBeenCalledWith(S1, 'Pelvis', '');
     });
     expect(await screen.findByText(text.subject.blockAdded)).toBeVisible();
-    expect(field).toHaveValue('');
-    // Se guardó con el botón, y el foco regresa al campo para la siguiente
     await waitFor(() => {
-      expect(field).toHaveFocus();
+      expect(screen.queryByRole('form', { name: text.subject.newBlockForm })).toBeNull();
     });
   });
 
@@ -1455,11 +1453,10 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(api.createBlock).toHaveBeenCalledWith(S1, 'Pelvis', 'Huesos y órganos de la pelvis');
     });
-    // Los dos campos quedan listos para la siguiente
+    // Al guardarla el formulario se cierra
     await waitFor(() => {
-      expect(details).toHaveValue('');
+      expect(screen.queryByRole('form', { name: text.subject.newBlockForm })).toBeNull();
     });
-    expect(screen.getByLabelText(text.subject.newBlockTitle)).toHaveValue('');
   });
 
   it('la clase nueva sigue pidiendo solo el nombre', async () => {

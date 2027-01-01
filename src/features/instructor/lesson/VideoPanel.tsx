@@ -19,12 +19,14 @@ import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { LoadingState } from '@/ui/states/states';
 import { focusLost } from '../course/courseActions';
 import { ActionNote } from '../InstructorShared';
 import { text, useActionNote } from '../instructorState';
 import { useVideoSwap, type SwapAction } from '../useVideoSwap';
+import { TOUCH_QUERY } from '../touch';
 import { readVideoDuration } from '../videoFileDuration';
 import { useVideoUploadUnavailable } from '../videoUploadAvailability';
 import { VideoSwapClosed, VideoSwapList } from '../VideoSwapList';
@@ -100,6 +102,7 @@ export function VideoPanel({
   });
   const upload = useVideoUpload(lesson.id);
   const online = useOnlineStatus();
+  const touch = useMediaQuery(TOUCH_QUERY);
   // El video que se está subiendo ahora, desde que empieza hasta que el servidor dice en qué va
   const uploading = upload !== null && upload.phase !== 'ended' ? upload.part : null;
   const busy = uploading !== null;
@@ -608,11 +611,19 @@ export function VideoPanel({
                       dropText: first
                         ? copy.videoEmpty
                         : onlyComing
-                          ? copy.videoDropAgain
-                          : copy.videoDrop,
+                          ? touch
+                            ? copy.videoDropAgainTouch
+                            : copy.videoDropAgain
+                          : touch
+                            ? copy.videoDropTouch
+                            : copy.videoDrop,
                       zoneHint: (
                         <div className="flex max-w-[52ch] flex-col gap-1 text-sm text-fg-muted">
-                          {first ? <p className="m-0">{copy.videoDropFirst}</p> : null}
+                          {first ? (
+                            <p className="m-0">
+                              {touch ? copy.videoDropFirstTouch : copy.videoDropFirst}
+                            </p>
+                          ) : null}
                           {limits ? (
                             <p className="m-0">
                               {copy.videoLimits(sizeLabel(limits.maxBytes), typesLabel(limits))}

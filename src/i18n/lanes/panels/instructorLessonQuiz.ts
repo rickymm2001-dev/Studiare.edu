@@ -74,7 +74,7 @@ export const instructorLessonQuizText = {
     done: 'Terminar',
     index: 'Aquí están las clases del curso. Elige una y la editas a un lado.',
     /** La lista va arriba y plegada */
-    indexPhone: 'Aquí están las clases del curso. Ábrela y elige cuál editar.',
+    indexPhone: 'Aquí están las clases del curso. Toca este renglón y elige cuál editar.',
     tabs: 'Cada parte de la clase tiene su pestaña.',
     video:
       'Aquí subes el video, lo cambias o agregas otro. Mientras sube puedes pasar a otra clase.',
@@ -185,6 +185,10 @@ export const instructorLessonQuizText = {
     videoDrop: 'Arrastra aquí otro video',
     /** El primero se cortó o no se pudo procesar, y se vuelve a subir */
     videoDropAgain: 'Arrastra aquí el video',
+    // Con el dedo no se arrastra nada
+    videoDropFirstTouch: 'Elígelo de tu equipo.',
+    videoDropTouch: 'Elige otro video',
+    videoDropAgainTouch: 'Vuelve a elegir el video',
     // Qué hacer con un video que salió mal en una clase que los alumnos ya tienen
     videoFix:
       'Si el video salió mal, cámbialo aquí. Los alumnos que ya tienen la clase ven el nuevo en cuanto esté listo, sin perder su acceso.',

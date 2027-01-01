@@ -479,18 +479,20 @@ function SubjectBody({
           title: only.title,
         }
       : null;
+  // Sin ninguna clase no hay qué enviar. Lo principal es agregar la primera unidad, y el resumen dice por qué
+  const noLessons = tree.blocks.every((block) => block.lessons.length === 0);
   const headerActions = (
     <>
       {tree.status === 'published' && !removed && extras.slug !== null ? (
-        <Button asChild variant="secondary" className="max-sm:size-touch max-sm:p-0">
+        <Button asChild variant="secondary">
           <Link to={coursePath(extras.slug)}>
             <Eye aria-hidden />
-            <span className="max-sm:sr-only">{copy.viewAsStudent}</span>
+            {copy.viewAsStudent}
           </Link>
         </Button>
       ) : null}
       {/* Un solo botón lleno, que dice qué se manda. Lo demás va en los menús */}
-      {sendsAll ? (
+      {noLessons ? null : sendsAll ? (
         <HeldButton
           held={busy}
           onClick={() => {
@@ -517,7 +519,7 @@ function SubjectBody({
         course={course}
         deletion={deletion}
         deletions={mine}
-        sendsAll={sendsAll}
+        sendsAll={sendsAll && !noLessons}
         onDeleting={setLeaving}
         onSaid={(said) => {
           setNote({ kind: 'ok', text: said });

@@ -1,6 +1,7 @@
 // Cómo va el curso, a un lado de su contenido. Cuántas clases lleva y en qué van, y cuáles faltan por terminar con su motivo,
 // que al tocarlas llevan a su renglón. Todo sale del contenido del curso (courseProgress.ts)
-import { ChevronRight, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, Users } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/ui/cn';
 import { text } from '../instructorState';
@@ -33,7 +34,8 @@ export function CourseSummaryAside({
   /** Lleva al renglón de esa clase */
   onGo: (lessonId: string, unitId: string) => void;
 }) {
-  const shown = progress.unfinished.slice(0, SHOWN);
+  const [all, setAll] = useState(false);
+  const shown = all ? progress.unfinished : progress.unfinished.slice(0, SHOWN);
   const rest = progress.unfinished.length - shown.length;
   return (
     <aside
@@ -50,7 +52,9 @@ export function CourseSummaryAside({
           ) : null}
         </div>
         {progress.lessons === 0 ? (
-          <p className="m-0 text-sm text-fg-muted">{copy.empty}</p>
+          <p className="m-0 text-sm text-fg-muted">
+            {needsApproval ? `${copy.empty} ${copy.emptySend}` : copy.empty}
+          </p>
         ) : (
           <>
             {/* La barra es adorno. Los números van abajo con su nombre */}
@@ -126,7 +130,19 @@ export function CourseSummaryAside({
               ))}
             </ul>
           )}
-          {rest > 0 ? <p className="m-0 text-sm text-fg-muted">{copy.more(rest)}</p> : null}
+          {progress.unfinished.length > SHOWN ? (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => {
+                setAll(!all);
+              }}
+              className="-mx-2 flex min-h-touch cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-primary-ink hover:bg-primary-soft"
+            >
+              <span className="min-w-0 flex-1">{all ? copy.less : copy.more(rest)}</span>
+              <ChevronDown aria-hidden className={cn('size-4 shrink-0', all && 'rotate-180')} />
+            </button>
+          ) : null}
         </section>
       )}
       {students ? (
