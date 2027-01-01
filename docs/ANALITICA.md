@@ -52,6 +52,8 @@ La lista cerrada vive en src/data/analytics/catalog.ts. Una prueba compara la de
 | survey_dismissed | La esconde con Ahora no o con No quiero contestarla | how (later o never) |
 | survey_completed | Envía la encuesta | answered (7 o 8, cuántas preguntas contestó, con o sin comentario) |
 
+Desde el 1 de enero de 2027, con el recorrido de pregrado por capítulos, tour_completed manda el paso study, que antes era account. El paso account se mide en el capítulo Tu cuenta y cada paso se cuenta una vez por apertura. Las cifras de antes no se comparan con las de ahora.
+
 Dos aclaraciones.
 
 - La mayoría sale de la bitácora de eventos que ya existía, traducida por src/data/analytics/fromAppEvents.ts. Solo cuenta lo que pasa en este dispositivo. Lo que la sincronización baja de otros dispositivos no se mide dos veces.
