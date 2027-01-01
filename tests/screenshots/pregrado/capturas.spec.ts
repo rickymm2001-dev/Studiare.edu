@@ -426,20 +426,36 @@ test.describe('capturas del panel de administración', () => {
     await signIn(page, cloud, courses, ADMIN, 'admin');
   });
 
-  // Inicio y después cada apartado del menú
+  // Inicio, cada apartado del menú y las pestañas que tienen su propia dirección
+  const { admin } = panelsNav.paths;
   const sections = [
-    [20, 'admin-tablero', '', 'Inicio'],
-    [21, 'admin-ventas', panelsNav.adminPanels.sales, board.panels.sales.title],
-    [22, 'admin-cursos', panelsNav.adminPanels.courses, board.panels.courses.title],
-    [23, 'admin-cupones', panelsNav.adminPanels.coupons, board.panels.coupons.title],
-    [24, 'admin-comisiones', panelsNav.adminPanels.commissions, board.panels.commissions.title],
-    [25, 'admin-avisos', panelsNav.adminDrawers.alerts, adminBoardText.alerts.title],
-    [26, 'admin-ajustes', panelsNav.adminDrawers.settings, adminBoardText.settings.title],
-    [44, 'admin-encuestas', panelsNav.adminPanels.waitlist, board.panels.waitlist.title],
+    [20, 'admin-tablero', admin, 'Inicio'],
+    [21, 'admin-ventas', panelsNav.paths.adminSales, board.panels.sales.title],
+    [22, 'admin-cursos', panelsNav.paths.adminCourses, board.panels.courses.title],
+    [23, 'admin-cupones', `${admin}/${panelsNav.adminPanels.coupons}`, board.panels.coupons.title],
+    [24, 'admin-comisiones', panelsNav.paths.adminPromoters, board.panels.commissions.title],
+    [25, 'admin-avisos', panelsNav.paths.adminAlerts, adminBoardText.alerts.title],
+    [26, 'admin-ajustes', panelsNav.paths.adminSettings, adminBoardText.settings.title],
+    [
+      44,
+      'admin-encuestas',
+      `${admin}/${panelsNav.adminPanels.waitlist}`,
+      board.panels.waitlist.title,
+    ],
+    [45, 'admin-compras', panelsNav.paths.adminOrders, 'Ventas, Compras'],
+    [46, 'admin-devoluciones', `${admin}/ventas?ver=devoluciones`, 'Ventas, Devoluciones'],
+    [47, 'admin-facturas', panelsNav.paths.adminInvoices, 'Ventas, Facturas'],
+    [48, 'admin-aprobar', panelsNav.paths.adminApprovals, 'Cursos, Por aprobar'],
+    [
+      49,
+      'admin-reglas',
+      `${admin}/ajustes?tab=${panelsNav.adminTabs.settings.rules}`,
+      'Ajustes, Reglas',
+    ],
   ] as const;
-  for (const [number, slug, panel, label] of sections) {
+  for (const [number, slug, address, label] of sections) {
     capture(number, slug, `Administración, ${label}`, async ({ page }, snap) => {
-      await page.goto(panel === '' ? panelsNav.paths.admin : `${panelsNav.paths.admin}/${panel}`);
+      await page.goto(address);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
@@ -485,6 +501,8 @@ test.describe('capturas del panel de administración', () => {
       await page.getByRole('textbox', { name: people.search.label }).fill(STUDENT.email);
       await page.getByRole('button', { name: people.search.button, exact: true }).click();
       await page.getByRole('button', { name: people.table.open(STUDENT.alias) }).click();
+      await page.getByRole('button', { name: people.drawer.openFile }).click();
+      await page.getByRole('tab', { name: people.card.tabs.log }).click();
       await expect(page.getByText(people.log.promoterAdd(ADMIN.alias, 20, 10))).toBeVisible();
       await page.waitForLoadState('networkidle');
       await snap();
