@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { cleanup, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
@@ -18,6 +18,12 @@ import { t } from '@/i18n/es-MX';
 import { billingCloudText } from '@/i18n/billingCloud';
 import { homePlanText } from '@/i18n/homePlan';
 import { DEFAULT_APPEARANCE } from '@/ui/appearance';
+
+// El router trae Inicio la primera vez que se abre. Esa carga tarda varios segundos con la máquina ocupada y no es lo que se
+// prueba, así que se hace antes y ninguna prueba la paga
+beforeAll(async () => {
+  await import('@/features/home/HomeScreen');
+}, 60_000);
 
 let app: RenderedApp | undefined;
 afterEach(async () => {
