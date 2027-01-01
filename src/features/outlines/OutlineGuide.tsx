@@ -35,7 +35,7 @@ export function OutlineGuide({ userId }: { userId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <TopicList current={topic?.key ?? ''} />
+        <TopicList current={topic?.key ?? ''} from={params.get('desde')} />
         <div className="flex min-w-0 flex-col gap-4">
           {topic ? <Topic key={topic.key} topic={topic} /> : null}
           <Practice userId={userId} />
@@ -46,7 +46,14 @@ export function OutlineGuide({ userId }: { userId: string }) {
   );
 }
 
-function TopicList({ current }: { current: string }) {
+function TopicList({
+  current,
+  from,
+}: {
+  current: string;
+  /** El apunte desde donde se abrió la guía, para no perderlo al cambiar de tema */
+  from: string | null;
+}) {
   return (
     <nav
       aria-label={text.topicsLabel}
@@ -63,7 +70,7 @@ function TopicList({ current }: { current: string }) {
                 return (
                   <li key={topic.key}>
                     <Link
-                      to={guideHref(topic.key)}
+                      to={guideHref(topic.key, from)}
                       replace
                       preventScrollReset
                       aria-current={active ? 'true' : undefined}

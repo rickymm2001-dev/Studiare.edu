@@ -23,6 +23,8 @@ export function OutlineFolders({
   total,
   selected,
   onToday,
+  onPick,
+  className,
 }: {
   folders: readonly OutlineFolder[];
   /** Cuántos apuntes hay en total */
@@ -31,15 +33,26 @@ export function OutlineFolders({
   selected: string | null;
   /** Abre el apunte de hoy y lo crea si falta. Sin él, por ejemplo solo para leer, no se ofrece */
   onToday?: () => void;
+  /** Avisa que se tocó una carpeta, por ejemplo para soltar la búsqueda */
+  onPick?: () => void;
+  className?: string;
 }) {
   return (
     <nav
       aria-label={text.label}
-      className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-lg lg:border lg:border-line lg:bg-surface lg:p-2"
+      className={cn(
+        'min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-lg lg:border lg:border-line lg:bg-surface lg:p-2',
+        className,
+      )}
     >
       <ul className="m-0 flex list-none gap-2 p-0 max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:p-1 lg:flex-col lg:gap-0.5">
         <li className="flex shrink-0">
-          <FolderLink href={folderHref(null)} active={selected === null} count={total}>
+          <FolderLink
+            href={folderHref(null)}
+            active={selected === null}
+            count={total}
+            onPick={onPick}
+          >
             <Files aria-hidden />
             <span className="truncate">{text.all}</span>
           </FolderLink>
@@ -57,7 +70,12 @@ export function OutlineFolders({
           </li>
         ) : null}
         {folders.map((folder) => (
-          <FolderItem key={folder.key} folder={folder} active={selected === folder.key} />
+          <FolderItem
+            key={folder.key}
+            folder={folder}
+            active={selected === folder.key}
+            onPick={onPick}
+          />
         ))}
       </ul>
       <p className="px-3 pt-2 pb-1 text-sm text-fg-muted max-lg:hidden">{text.hint}</p>
@@ -69,16 +87,19 @@ function FolderLink({
   href,
   active,
   count,
+  onPick,
   children,
 }: {
   href: string;
   active: boolean;
   count: number;
+  onPick: (() => void) | undefined;
   children: ReactNode;
 }) {
   return (
     <Link
       to={href}
+      onClick={onPick}
       aria-current={active ? 'true' : undefined}
       className={cn(item, active ? chosen : 'text-fg hover:bg-muted')}
     >
@@ -90,7 +111,15 @@ function FolderLink({
   );
 }
 
-function FolderItem({ folder, active }: { folder: OutlineFolder; active: boolean }) {
+function FolderItem({
+  folder,
+  active,
+  onPick,
+}: {
+  folder: OutlineFolder;
+  active: boolean;
+  onPick: (() => void) | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const name = folder.name === '' ? lessonStudyLaneText.outlines.looseTitle : folder.name;
@@ -98,7 +127,12 @@ function FolderItem({ folder, active }: { folder: OutlineFolder; active: boolean
   return (
     <li className="flex shrink-0 flex-col">
       <span className="flex items-center">
-        <FolderLink href={folderHref(folder.key)} active={active} count={folder.rows.length}>
+        <FolderLink
+          href={folderHref(folder.key)}
+          active={active}
+          count={folder.rows.length}
+          onPick={onPick}
+        >
           <Icon aria-hidden />
           <span className="max-w-48 truncate">{name}</span>
         </FolderLink>
@@ -125,7 +159,7 @@ function FolderItem({ folder, active }: { folder: OutlineFolder; active: boolean
                 <Link
                   to={outlineHref(outline.id)}
                   aria-label={t.outlines.open(outline.title)}
-                  className="flex min-h-9 items-center rounded-sm px-3 text-sm hover:bg-muted"
+                  className="flex min-h-touch items-center rounded-sm px-3 text-sm hover:bg-muted"
                 >
                   <span className="truncate">{outline.title}</span>
                 </Link>

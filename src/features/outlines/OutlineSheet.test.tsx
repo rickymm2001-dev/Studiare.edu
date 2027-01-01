@@ -8,7 +8,7 @@ import type { OutlineNode } from '@/engines/outline';
 import { t } from '@/i18n/es-MX';
 import { outlinesViewText } from '@/i18n/lanes/outlinesView';
 import { OutlineSheet } from './OutlineSheet';
-import { outlineRows, previewLines, touchedLabel } from './sheetModel';
+import { outlineRows, previewLines, resumeLine, touchedLabel } from './sheetModel';
 
 const node = (id: string, text: string, ...children: OutlineNode[]): OutlineNode => ({
   id,
@@ -62,6 +62,12 @@ describe('la hoja de un apunte', () => {
   it('un hueco no enseña su respuesta', () => {
     const [line] = previewLines([node('a', 'La capital es {{París}}')], 2);
     expect(line?.rest).toBe('La capital es […]');
+  });
+
+  it('se sigue en la primera línea en blanco, o en la última si no hay', () => {
+    expect(resumeLine([])).toBeNull();
+    expect(resumeLine([node('a', 'Uno', node('b', '')), node('c', 'Dos')])).toBe('b');
+    expect(resumeLine([node('a', 'Uno'), node('b', 'Dos', node('c', 'Tres'))])).toBe('c');
   });
 
   it('la fecha dice hoy, ayer o el día', () => {

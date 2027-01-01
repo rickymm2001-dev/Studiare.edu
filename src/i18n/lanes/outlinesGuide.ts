@@ -29,6 +29,7 @@ export const outlinesGuideText = {
   title: 'Guía de apuntes',
   description: 'Mira cómo una línea se vuelve tarjeta y pruébalo aquí mismo.',
   back: 'Todos los apuntes',
+  backToOutline: 'Volver al apunte',
   topicsLabel: 'Temas de la guía',
   groups: { buttons: 'Botones', marks: 'Marcas al escribir', keys: 'Teclado' },
   topics: [
@@ -36,7 +37,7 @@ export const outlinesGuideText = {
       key: 'tarjeta',
       group: 'buttons',
       name: 'Tarjeta',
-      body: 'Escribe una línea y pulsa Tarjeta. La línea se parte en los dos puntos y se vuelve pregunta y respuesta. No necesitas saber ninguna marca.',
+      body: 'Escribe una línea, pulsa Tarjeta y elige Pregunta y respuesta. La línea se parte en los dos puntos. No necesitas saber ninguna marca.',
       lines: [line('Capital de Francia: París')],
       after: 'Capital de Francia >> París',
     },
@@ -44,17 +45,10 @@ export const outlinesGuideText = {
       key: 'duda',
       group: 'buttons',
       name: 'Guardar duda',
-      body: 'Está en los apuntes de cada clase. Guarda la línea donde escribes en Mis dudas, para mandarla después a tu instructor.',
+      body: 'Está en los apuntes de cada clase. Guarda la línea donde escribes en Mis dudas, para mandarla después a tu instructor. Si el video está abierto, la línea recuerda en qué minuto ibas.',
       lines: [line('¿Esto viene en el parcial?')],
-      outcome: 'La línea se queda en tus apuntes y también en Mis dudas.',
-    },
-    {
-      key: 'minuto',
-      group: 'buttons',
-      name: 'Minuto',
-      body: 'Cuando guardas una duda con el video abierto, la línea recuerda en qué minuto ibas. El minuto aparece junto a la línea y te regresa a ese momento de la clase.',
-      lines: [line('Volver a ver esta parte')],
-      outcome: 'Al abrir el apunte, cada minuto está junto a su línea y te lleva a la clase.',
+      outcome:
+        'La línea se queda en tus apuntes y también en Mis dudas. Su minuto aparece junto a ella y te regresa a ese momento de la clase.',
     },
     {
       key: 'practicar',
@@ -135,7 +129,7 @@ export const outlinesGuideText = {
   ] satisfies readonly GuideTopicText[] as readonly GuideTopicText[],
   demo: {
     writing: 'Lo que escribes',
-    pressed: 'Pulsas Tarjeta y la línea queda así',
+    pressed: 'Pulsas Tarjeta, eliges Pregunta y respuesta y la línea queda así',
     cards: 'La tarjeta que sale',
     manyCards: 'Las tarjetas que salen',
     outcome: 'Lo que pasa',

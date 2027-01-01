@@ -39,6 +39,14 @@ export const outlinesViewText = {
     leaveClassMode: 'Salir del modo clase',
     chooseDeck: 'Elegir mazo',
     closeSettings: 'Cerrar mazo y tema',
+    /** Resumen de Enlaces. Sin ninguno no dice nada */
+    links: (linked: number, mentions: number) =>
+      [
+        linked === 0 ? '' : linked === 1 ? '1 enlace' : `${linked} enlaces`,
+        mentions === 0 ? '' : mentions === 1 ? '1 mención' : `${mentions} menciones`,
+      ]
+        .filter((part) => part !== '')
+        .join(' y '),
     moments: (n: number) => (n === 1 ? '1 minuto' : `${n} minutos`),
   },
 } as const;

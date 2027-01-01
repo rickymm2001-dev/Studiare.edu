@@ -255,18 +255,21 @@ export function OutlineWorkspace(props: OutlineViewProps) {
             ) : null}
           </div>
           {outline.lesson ? <LessonLink lesson={outline.lesson} /> : null}
-          <Suspense fallback={<LoadingState label={text.loading} />}>
-            <OutlineEditor
-              nodes={doc.nodes}
-              onChange={doc.onNodes}
-              badgeOf={lineBadge}
-              autoFocus={classMode}
-              initialLine={initialLine}
-              jumpRef={jumpRef}
-              readOnly={readOnly}
-              {...(lineAside ? { lineAside } : {})}
-            />
-          </Suspense>
+          {/* La tarjeta ya es la hoja, así que aquí el editor va sin su propio recuadro (outline.css) */}
+          <div className="outline-plain">
+            <Suspense fallback={<LoadingState label={text.loading} />}>
+              <OutlineEditor
+                nodes={doc.nodes}
+                onChange={doc.onNodes}
+                badgeOf={lineBadge}
+                autoFocus={classMode}
+                initialLine={initialLine}
+                jumpRef={jumpRef}
+                readOnly={readOnly}
+                {...(lineAside ? { lineAside } : {})}
+              />
+            </Suspense>
+          </div>
         </Card>
         {classMode ? null : (
           <OutlineAside

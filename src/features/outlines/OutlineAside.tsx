@@ -47,6 +47,9 @@ export function OutlineAside({
   onCreateLink: (title: string) => void;
 }) {
   const moments = Object.keys(outline.moments ?? {}).length;
+  const linked = links.targets.length + links.missing.length;
+  // Un apunte que menciona a este en varias líneas cuenta una vez, igual que en su lista
+  const mentions = new Set(links.backlinks.map((entry) => entry.outlineId)).size;
   // Sin los planes a la venta la sección de IA no pinta nada, y su caja tampoco
   const withAi = !isPregradoBuild() || isFeatureEnabled('coursePlans');
   return (
@@ -65,7 +68,11 @@ export function OutlineAside({
           <LessonMoments outline={outline} nodes={nodes} />
         </Disclosure>
       ) : null}
-      <Disclosure title={t.outlines.links.title}>
+      <Disclosure
+        title={t.outlines.links.title}
+        summary={outlinesViewText.page.links(linked, mentions)}
+        defaultOpen={linked + mentions > 0}
+      >
         <OutlineLinks
           titled={false}
           targets={links.targets}
@@ -87,7 +94,7 @@ export function OutlineAside({
         </Card>
       )}
       <Button asChild variant="link" className="self-start px-1">
-        <Link to={guideHref()}>
+        <Link to={guideHref('', outline.id)}>
           <BookOpen aria-hidden />
           {outlinesViewText.guide}
         </Link>

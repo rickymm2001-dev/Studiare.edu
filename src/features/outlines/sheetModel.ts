@@ -5,6 +5,7 @@ import { maskCloze } from '@/engines/cloze';
 import {
   cardCountOf,
   countNodes,
+  firstBlankLine,
   normalizeTitle,
   parseLine,
   planCards,
@@ -133,6 +134,15 @@ export function touchedLabel(
     month: 'short',
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
   });
+}
+
+/** Dónde seguir escribiendo en un apunte, su primera línea en blanco o, si no hay, la última. Null sin líneas */
+export function resumeLine(nodes: readonly OutlineNode[]): string | null {
+  const blank = firstBlankLine(nodes);
+  if (blank !== null) return blank;
+  let last = nodes.at(-1);
+  while (last && last.children.length > 0) last = last.children.at(-1);
+  return last?.id ?? null;
 }
 
 /** El texto de cada línea por su id */

@@ -7,7 +7,9 @@
 import { CircleHelp, Plus, Search } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { track } from '@/data/analytics/catalog';
 import { useDataApi } from '@/data/context';
+import { newId } from '@/data/ids';
 import type { Deck } from '@/data/schemas/decks';
 import type { Outline } from '@/data/schemas/outlines';
 import { createOutline } from '@/data/usecases/outlines';
@@ -26,7 +28,7 @@ import { OutlineFolders } from './OutlineFolders';
 import { guideHref, outlineHref } from './outlineNav';
 import { OutlineRows } from './OutlineRows';
 import { OutlineSheet } from './OutlineSheet';
-import { folderNameOf, outlineFolders, outlineRows } from './sheetModel';
+import { folderNameOf, outlineFolders, outlineRows, resumeLine } from './sheetModel';
 import { readSheetView, writeSheetView, type SheetView } from './sheetView';
 import { useOutlineSearch } from './useOutlineSearch';
 
@@ -72,14 +74,19 @@ export function OutlineShelf({
     const title = text.folders.todayTitle(date);
     const existing = outlines.find((outline) => outline.title === title);
     if (existing) {
-      void navigate(outlineHref(existing.id));
+      void navigate(outlineHref(existing.id, { line: resumeLine(existing.nodes) }));
       return;
     }
     setBusy(true);
     setProblem(null);
     try {
-      const outline = await createOutline(api, session.user, { title });
-      void navigate(outlineHref(outline.id));
+      const outline = await createOutline(api, session.user, {
+        title,
+        // Nace con una línea en blanco, así abre con el cursor en ella
+        nodes: [{ id: newId(), text: '', children: [] }],
+      });
+      track('outline_created', { template: 'blank', class_mode: false });
+      void navigate(outlineHref(outline.id, { line: resumeLine(outline.nodes) }));
     } catch {
       setProblem(text.folders.todayFailed);
       setBusy(false);
@@ -105,6 +112,11 @@ export function OutlineShelf({
       </Link>
     </Button>
   );
+  const alert = problem ? (
+    <p role="alert" className="text-sm text-danger">
+      {problem}
+    </p>
+  ) : null;
   const drawer = creating ? (
     <NewOutlineDrawer
       session={session}
@@ -127,13 +139,28 @@ export function OutlineShelf({
           }
           action={
             <div className="flex flex-wrap gap-2 pt-1">
-              {readOnly ? null : newButton()}
-              <Button asChild variant="secondary">
+              {readOnly ? null : (
+                <>
+                  {newButton()}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      void openToday();
+                    }}
+                  >
+                    {text.folders.today}
+                  </Button>
+                </>
+              )}
+              <Button asChild variant={readOnly ? 'secondary' : 'ghost'}>
                 <Link to={guideHref()}>{text.guide}</Link>
               </Button>
             </div>
           }
         />
+        {alert}
         {drawer}
       </>
     );
@@ -158,18 +185,21 @@ export function OutlineShelf({
             }}
           />
         </div>
-        <SegmentedControl
-          label={text.views.label}
-          value={view}
-          options={[
-            { value: 'sheets', label: text.views.sheets },
-            { value: 'list', label: text.views.list },
-          ]}
-          onChange={(next) => {
-            setView(next);
-            writeSheetView(next);
-          }}
-        />
+        {/* Los resultados siempre salen en renglones, así que mientras busca no hay vista que elegir */}
+        {searching ? null : (
+          <SegmentedControl
+            label={text.views.label}
+            value={view}
+            options={[
+              { value: 'sheets', label: text.views.sheets },
+              { value: 'list', label: text.views.list },
+            ]}
+            onChange={(next) => {
+              setView(next);
+              writeSheetView(next);
+            }}
+          />
+        )}
         {guide}
         {/* En el teléfono queda fijo abajo a la derecha, encima del menú, a la mano del pulgar */}
         {readOnly
@@ -178,36 +208,37 @@ export function OutlineShelf({
               'max-sm:fixed max-sm:right-5 max-sm:bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+1rem)] max-sm:z-20 max-sm:shadow-raised',
             )}
       </div>
-      {problem ? (
-        <p role="alert" className="text-sm text-danger">
-          {problem}
-        </p>
-      ) : null}
-      {searching ? (
-        <section aria-label={text.resultsLabel} className="flex flex-col gap-2">
-          <p role="status" className="text-sm text-fg-muted">
-            {found.length === 0 ? t.outlines.noMatches : t.outlines.searchResults(found.length)}
-          </p>
-          {found.length > 0 ? (
-            <ListCard>
-              <OutlineRows rows={found} hits={hits} detailOf={folderNameOf} />
-            </ListCard>
-          ) : null}
-        </section>
-      ) : (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-          <OutlineFolders
-            folders={folders}
-            total={rows.length}
-            selected={folder?.key ?? null}
-            {...(readOnly
-              ? {}
-              : {
-                  onToday: () => {
-                    void openToday();
-                  },
-                })}
-          />
+      {alert}
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+        {/* En computadora las carpetas se quedan en su lugar al buscar. La búsqueda recorre todas, y tocar una la suelta */}
+        <OutlineFolders
+          folders={folders}
+          total={rows.length}
+          selected={searching ? null : (folder?.key ?? null)}
+          className={cn(searching && 'max-lg:hidden')}
+          onPick={() => {
+            setQuery('');
+          }}
+          {...(readOnly
+            ? {}
+            : {
+                onToday: () => {
+                  void openToday();
+                },
+              })}
+        />
+        {searching ? (
+          <section aria-label={text.resultsLabel} className="flex min-w-0 flex-col gap-2">
+            <p role="status" className="text-sm text-fg-muted">
+              {found.length === 0 ? t.outlines.noMatches : t.outlines.searchResults(found.length)}
+            </p>
+            {found.length > 0 ? (
+              <ListCard>
+                <OutlineRows rows={found} hits={hits} detailOf={folderNameOf} />
+              </ListCard>
+            ) : null}
+          </section>
+        ) : (
           <section aria-label={text.sheetsLabel} className="min-w-0">
             {view === 'sheets' ? (
               <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] gap-3 p-0">
@@ -223,8 +254,8 @@ export function OutlineShelf({
               </ListCard>
             )}
           </section>
-        </div>
-      )}
+        )}
+      </div>
       {drawer}
     </div>
   );

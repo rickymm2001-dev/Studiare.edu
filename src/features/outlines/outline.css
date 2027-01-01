@@ -13,6 +13,16 @@
   overflow-wrap: anywhere;
 }
 
+/* En la página del apunte de pregrado la tarjeta ya es la hoja, así que el recuadro del editor pierde su borde y su
+   relleno y el texto gana ese ancho. El foco se sigue viendo, separado del texto. A la derecha manda el lugar que el
+   editor aparta para los minutos. En la clase y en el ENARM el recuadro sigue igual */
+.outline-plain > div > .rounded-lg {
+  border-width: 0;
+  /* Lo justo para que el botón de la línea, que cubre la viñeta, no toque el texto */
+  padding: 0 0 0 0.25rem;
+  outline-offset: 0.25rem;
+}
+
 .outline-editor ul {
   margin: 0;
   padding-left: 1.4rem;

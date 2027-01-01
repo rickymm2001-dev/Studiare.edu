@@ -5,12 +5,22 @@ import 'fake-indexeddb/auto';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { screenPath } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import {
+  resetAnalytics,
+  setAnalyticsConsent,
+  setAnalyticsSink,
+  type AnalyticsRecord,
+} from '@/data/analytics/catalog';
+import type { Outline } from '@/data/schemas/outlines';
 import { ensureLessonOutline, type LessonContext } from '@/data/usecases/lessonStudy';
 import { createOutline } from '@/data/usecases/outlines';
 import { t } from '@/i18n/es-MX';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
+import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
 import { outlinesViewText } from '@/i18n/lanes/outlinesView';
+import { reviewPresetState } from '../review/reviewPreset';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 vi.mock('@/data/cloud/client', () => ({
@@ -44,6 +54,7 @@ beforeAll(() => {
 let app: RenderedApp | undefined;
 afterEach(async () => {
   cleanup();
+  resetAnalytics();
   await resetApp(app?.api);
   app = undefined;
 });
@@ -97,6 +108,13 @@ describe('Apuntes de una clase', () => {
     await user.type(screen.getByLabelText(t.outlines.search), 'clase');
     expect(await screen.findByText(t.outlines.searchResults(3))).toBeVisible();
     expect(screen.queryByText('Mi apunte libre')).toBeNull();
+    // Las carpetas se quedan, la vista no se elige mientras busca y tocar una carpeta suelta la búsqueda
+    expect(screen.queryByRole('button', { name: outlinesViewText.views.list })).toBeNull();
+    await user.click(folders.getByRole('link', { name: 'Anatomía 2' }));
+    expect(screen.getByLabelText(t.outlines.search)).toHaveValue('');
+    await waitFor(() => {
+      expect(sheets()).toHaveLength(2);
+    });
   });
 
   it('Apunte nuevo se crea en un cajón, en la carpeta de su materia', async () => {
@@ -137,6 +155,152 @@ describe('Apuntes de una clase', () => {
     }
     await screen.findByRole('button', today, WAIT);
     expect(await app.api.repos.outlines.list()).toHaveLength(2);
+  });
+
+  it('sin apuntes también ofrece el de hoy, y abre con el cursor en su primera línea', async () => {
+    const user = userEvent.setup();
+    const seen: AnalyticsRecord[] = [];
+    app = await renderApp('/apuntes');
+    const today = await screen.findByRole('button', { name: outlinesViewText.folders.today }, WAIT);
+    setAnalyticsSink((record) => seen.push(record));
+    setAnalyticsConsent(true);
+    await user.click(today);
+    const editor = await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
+    await waitFor(() => {
+      expect(editor).toHaveFocus();
+    });
+    const [outline] = await app.api.repos.outlines.list();
+    expect(outline?.nodes).toHaveLength(1);
+    expect(seen).toContainEqual(
+      expect.objectContaining({
+        event: 'outline_created',
+        properties: { template: 'blank', class_mode: false },
+      }),
+    );
+    expect(app.router.state.location.search).toContain(`linea=${outline?.nodes[0]?.id ?? ''}`);
+  });
+
+  /** Un apunte con una tarjeta, ya abierto */
+  const openWithCard = async (change: Partial<Outline> = {}) => {
+    let outline: Outline | undefined;
+    app = await renderApp('/apuntes', {
+      seed: async (api, student) => {
+        const created = await createOutline(api, student, {
+          title: 'Saludos',
+          nodes: [{ id: L1, text: 'Hola >> Hello', children: [] }],
+        });
+        outline = await api.repos.outlines.put({ ...created, ...change });
+      },
+    });
+    await waitFor(() => {
+      expect(outline).toBeDefined();
+    });
+    if (!outline) throw new Error('Falta el apunte');
+    await app.router.navigate(`/apuntes?apunte=${outline.id}`);
+    await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
+    return { app, outline };
+  };
+  const page = outlinesViewText.page;
+  const titleField = () => screen.getByLabelText(t.outlines.editor.titleLabel);
+
+  it('Practicar guarda lo que falta y abre Repasar con el mazo del apunte', async () => {
+    const user = userEvent.setup();
+    const { app: opened, outline } = await openWithCard();
+    const visited: { pathname: string; state: unknown }[] = [];
+    opened.router.subscribe(({ location }) => {
+      visited.push({ pathname: location.pathname, state: location.state as unknown });
+    });
+    await user.type(titleField(), ' y más');
+    await user.click(screen.getByRole('button', { name: page.practice }));
+    await waitFor(() => {
+      expect(visited).toContainEqual({
+        pathname: screenPath('review'),
+        state: reviewPresetState({ mode: 'today', unitId: outline.deckId }),
+      });
+    }, WAIT);
+    expect((await opened.api.repos.outlines.get(outline.id))?.title).toBe('Saludos y más');
+  });
+
+  it('Practicar no se va si lo escrito no se pudo guardar', async () => {
+    const user = userEvent.setup();
+    const { app: opened, outline } = await openWithCard();
+    // Otra ventana lo guardó después
+    await opened.api.repos.outlines.put({
+      ...outline,
+      title: 'Desde otra ventana',
+      updatedAt: '2999-01-01T00:00:00.000Z',
+    });
+    await user.type(titleField(), ' y más');
+    await user.click(screen.getByRole('button', { name: page.practice }));
+    expect(await screen.findByText(t.outlines.editor.conflict, undefined, WAIT)).toBeVisible();
+    expect(opened.router.state.location.pathname).toBe('/apuntes');
+    expect(titleField()).toHaveValue('Saludos y más');
+  });
+
+  it('el modo clase deja solo la hoja y se sale con su botón', async () => {
+    const user = userEvent.setup();
+    const { app: opened } = await openWithCard();
+    // La hoja es la única caja. El recuadro del editor se queda sin borde con esta regla de outline.css
+    expect(document.querySelector('.outline-plain > div > .rounded-lg .outline-editor')).not.toBe(
+      null,
+    );
+    expect(screen.getByRole('link', { name: outlinesViewText.guide })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: page.more }));
+    await user.click(await screen.findByRole('menuitem', { name: t.outlines.editor.classMode }));
+    const leave = await screen.findByRole('button', { name: page.leaveClassMode });
+    expect(opened.router.state.location.search).toContain('modo=clase');
+    expect(screen.queryByRole('link', { name: outlinesViewText.guide })).toBeNull();
+    expect(screen.queryByRole('button', { name: page.practice })).toBeNull();
+    await user.click(leave);
+    expect(await screen.findByRole('button', { name: page.practice })).toBeVisible();
+    expect(opened.router.state.location.search).not.toContain('modo=');
+  });
+
+  it('si su mazo ya no existe lo avisa, y en el cajón Mazo y tema se elige otro', async () => {
+    const user = userEvent.setup();
+    const { app: opened, outline } = await openWithCard({ deckId: L2 });
+    expect(screen.getByText(t.outlines.editor.deckMissing)).toBeVisible();
+    expect(screen.queryByRole('button', { name: page.practice })).toBeNull();
+    await user.click(screen.getByRole('button', { name: page.chooseDeck }));
+    const drawer = within(await screen.findByRole('dialog', { name: t.outlines.settings.title }));
+    await user.selectOptions(
+      drawer.getByLabelText(t.outlines.editor.deckLabel),
+      t.outlines.form.deckAutomatic,
+    );
+    await user.click(drawer.getByRole('button', { name: t.outlines.settings.save }));
+    expect(await drawer.findByText(t.outlines.settings.saved, undefined, WAIT)).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByText(t.outlines.editor.deckMissing)).toBeNull();
+    });
+    expect((await opened.api.repos.outlines.get(outline.id))?.deckId).not.toBe(L2);
+  });
+
+  it('Enlaces se abre solo cuando hay alguno, con su cuenta', async () => {
+    await openWithCard({
+      nodes: [{ id: L1, text: 'Ver también [[Despedidas]]', children: [] }],
+    });
+    const box = () => screen.getByText(t.outlines.links.title).closest('details');
+    expect(box()).toHaveAttribute('open');
+    expect(box()).toHaveTextContent(page.links(1, 0));
+    expect(page.links(0, 0)).toBe('');
+    expect(page.links(2, 1)).toBe('2 enlaces y 1 mención');
+    cleanup();
+    await resetApp(app?.api);
+    await openWithCard();
+    expect(box()).not.toHaveAttribute('open');
+  });
+
+  it('la guía abierta desde un apunte regresa a él, aunque cambies de tema', async () => {
+    const user = userEvent.setup();
+    const { outline } = await openWithCard();
+    await user.click(screen.getByRole('link', { name: outlinesViewText.guide }));
+    const topics = within(
+      await screen.findByRole('navigation', { name: outlinesGuideText.topicsLabel }, WAIT),
+    );
+    await user.click(topics.getByRole('link', { name: 'Guardar duda' }));
+    await user.click(screen.getByRole('link', { name: outlinesGuideText.backToOutline }));
+    await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
+    expect(app?.router.state.location.search).toBe(`?apunte=${outline.id}`);
   });
 
   it('desde el menú del apunte se borra, con su confirmación', async () => {

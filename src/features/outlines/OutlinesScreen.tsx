@@ -18,7 +18,8 @@
 // OutlinePage
 //
 // Medición de uso (B15, 1.5). Solo con el permiso, con conteos y claves, nunca el texto del alumno
-//   - outline_created, en NewOutline.tsx y NewOutlineDrawer.tsx, con la plantilla y si es modo clase
+//   - outline_created, en NewOutline.tsx, NewOutlineDrawer.tsx y OutlineShelf.tsx (Apunte de hoy), con la plantilla y si es
+//     modo clase
 //   - outline_line_to_card, en OutlineEditor.tsx, con el tipo de tarjeta de la línea
 //   - outline_search_used, en useOutlineSearch.ts, con los resultados en rangos, cuando deja de teclear
 //   - paywall_viewed con outlines, en OutlinesLocked.tsx, cuando se ve la vista previa de Gratis
@@ -42,6 +43,7 @@ import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { useToolsMode } from '../shared/useToolsMode';
 import { StudyMethodsCard } from '../shared/StudyMethodsCard';
 import { RequireSession, type ReadySession } from '../shared/RequireSession';
+import { outlineHref } from './outlineNav';
 import { OutlinePage } from './OutlinePage';
 import { OutlinesList } from './OutlinesList';
 import { OutlinesLocked } from './OutlinesLocked';
@@ -101,6 +103,8 @@ function PregradoScreen({
 }) {
   const [params] = useSearchParams();
   const guide = params.has('guia');
+  // La guía abierta desde un apunte regresa a ese apunte
+  const from = params.get('desde');
   // Con un apunte abierto su título ya dice dónde estás, así que la explicación de la pantalla solo va en la lista
   const description = guide
     ? outlinesGuideText.description
@@ -117,9 +121,9 @@ function PregradoScreen({
       {guide ? (
         <>
           <Button asChild variant="ghost" size="sm" className="self-start">
-            <Link to={screenPath('outlines')}>
+            <Link to={from ? outlineHref(from) : screenPath('outlines')}>
               <ArrowLeft aria-hidden />
-              {outlinesGuideText.back}
+              {from ? outlinesGuideText.backToOutline : outlinesGuideText.back}
             </Link>
           </Button>
           <Suspense fallback={<LoadingState />}>
