@@ -1,8 +1,9 @@
 // Fechas importantes del alumno con la bandera studentDates prendida (docs/cierre/partes/calendario.md). La alumna anota
-// un parcial, lo ve al recargar, su instructor lo ve con su nombre completo, y una fecha privada, de otra materia o de quien no
-// tiene acceso no aparece. El servidor de las fechas es simulado y los datos son inventados
+// un parcial, lo ve al recargar, su instructor lo ve con su nombre completo, y una fecha privada, de otra materia, de quien no
+// tiene acceso o que no es un examen no aparece. El servidor de las fechas es simulado y los datos son inventados. Casi todas
+// van con el calendario nuevo, y una con la base que todavía no tiene sus funciones
 import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
@@ -11,9 +12,11 @@ import { addDays, studyDayOf } from '@/engines/studyDay';
 import { platformToday } from '@/features/instructor/studentDates';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { isPhone } from '../support/navigation';
 import { chooseSection } from './support/panelMenu';
@@ -23,6 +26,7 @@ import { expect, INSTRUCTOR, signIn, STUDENT, test as base } from './support/fix
 import { installStudentDatesServer, type StudentDatesServer } from './support/studentDatesServer';
 
 const text = studentDatesText.calendar;
+const next = calendarDatesText;
 const panel = studentDatesText.instructor;
 const CALENDAR = '/calendario';
 const SUBJECT = 'Materia de prueba Uno';
@@ -66,28 +70,43 @@ const enableFlag = async (
   );
 };
 
+/** La fecha nueva abierta desde el botón de agregar. En la computadora es una burbuja y en el teléfono un diálogo */
+const openNew = async (page: Page): Promise<Locator> => {
+  await page.getByRole('button', { name: next.add, exact: true }).click();
+  const form = page.getByRole('dialog', { name: text.form.newTitle });
+  await expect(form).toBeVisible();
+  return form;
+};
+/** Lo que sigue, a un lado del calendario, con las fechas que vienen */
+const upNext = (page: Page) =>
+  page.getByRole('region', { name: studentCalendarText.next.title }).getByRole('listitem');
+
 const addExam = async (
   page: Page,
-  input: { day: string; note: string; onlyMe?: boolean; accept?: boolean },
+  input: { day: string; note: string; share?: boolean; accept?: boolean },
 ): Promise<void> => {
-  const section = page.getByRole('region', { name: text.title });
-  await section.getByRole('button', { name: text.add }).click();
-  await section.getByLabel(text.form.kind, { exact: true }).selectOption('partial');
-  await section.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
-  await section.getByLabel(text.form.day, { exact: true }).fill(input.day);
-  await section.getByLabel(text.form.note).fill(input.note);
-  // Ninguna de las dos opciones viene puesta
-  await expect(section.getByText(studentDatesText.audience.undecided)).toBeVisible();
-  if (input.onlyMe) {
-    await section.getByRole('radio', { name: text.form.onlyMe }).click();
-    await expect(section.getByText(studentDatesText.audience.onlyMe)).toBeVisible();
-  } else {
-    await section.getByRole('radio', { name: text.form.visible }).click();
-    await expect(section.getByText(studentDatesText.audience.instructor)).toBeVisible();
-    if (input.accept) await section.getByLabel(text.form.accept).check();
+  const form = await openNew(page);
+  await form.getByRole('radio', { name: studentDatesText.kinds.partial, exact: true }).check();
+  await form.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
+  await form.getByLabel(text.form.day, { exact: true }).fill(input.day);
+  // La casilla nunca viene marcada, y mientras tanto dice que solo la verá el alumno
+  const share = form.getByRole('checkbox', { name: next.form.share });
+  await expect(share).not.toBeChecked();
+  await expect(form.getByText(next.form.shareOff)).toBeVisible();
+  // La nota está en Más opciones, que conserva lo que ya se eligió
+  await form.getByRole('button', { name: next.form.more }).click();
+  await expect(form.getByLabel(text.form.day, { exact: true })).toHaveValue(input.day);
+  await form.getByLabel(text.form.note).fill(input.note);
+  if (input.share) {
+    await share.check();
+    await expect(form.getByText(next.form.shareOn)).toBeVisible();
+    const accept = form.getByRole('checkbox', { name: text.form.accept });
+    if (input.accept) await accept.check();
+    else await expect(accept).toHaveCount(0);
   }
-  await section.getByRole('button', { name: text.form.save }).click();
-  await expect(section.getByText(text.saved)).toBeVisible();
+  await form.getByRole('button', { name: text.form.save }).click();
+  await expect(form).toBeHidden();
+  await expect(upNext(page).filter({ hasText: input.note })).toBeVisible();
 };
 
 test('el parcial que anota el alumno llega a su instructor con su nombre completo, y lo privado no', async ({
@@ -102,16 +121,27 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
 
   // La alumna anota un parcial y otro solo para sí
   await page.goto(CALENDAR);
-  await addExam(page, { day: inTen, note: 'Temas <b>1</b> a 4', accept: true });
-  await addExam(page, { day: inTwelve, note: 'Nota privada', onlyMe: true });
+  await addExam(page, { day: inTen, note: 'Temas <b>1</b> a 4', share: true, accept: true });
+  await addExam(page, { day: inTwelve, note: 'Nota privada' });
 
   // Siguen ahí al recargar, y la nota se ve como texto
   await page.reload();
-  const list = page.getByRole('list', { name: text.listLabel });
-  await expect(list.getByRole('listitem')).toHaveCount(2);
-  await expect(list.getByText('Temas <b>1</b> a 4')).toBeVisible();
-  await expect(list.getByText(text.seenByInstructor)).toBeVisible();
-  await expect(list.getByText(text.onlyMe)).toBeVisible();
+  await expect(upNext(page)).toHaveCount(2);
+  for (const [note, shared, said] of [
+    ['Temas <b>1</b> a 4', true, text.seenByInstructor],
+    ['Nota privada', false, next.form.shareOff],
+  ] as const) {
+    // El detalle dice quién la ve
+    await upNext(page).filter({ hasText: note }).getByRole('button').click();
+    const detail = page.getByRole('dialog', { name: next.detail.label });
+    await expect(detail.getByText(note)).toBeVisible();
+    await expect(detail.getByText(said)).toBeVisible();
+    await expect(detail.getByRole('checkbox', { name: next.form.share })).toBeChecked({
+      checked: shared,
+    });
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  }
 
   // Lo que el instructor no debe ver. Una fecha de otra materia y la de alguien sin acceso a la suya
   const otherSubject = courses.world.subjects.find((subject) => subject.id !== IDS.subjectOne);
@@ -149,6 +179,15 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
       email: NO_NAME.email,
       subjectId: IDS.subjectOne,
       note: '',
+    },
+    // De antes del calendario nuevo. Estaba visible y no es un examen, así que ya no sale
+    {
+      ...seed,
+      id: '00000099-0000-4000-8000-000000000004',
+      email: STUDENT.email,
+      kind: 'other',
+      subjectId: IDS.subjectOne,
+      note: 'No es un examen',
     },
   );
   dates.instructorSubjects = [IDS.subjectOne];
@@ -197,11 +236,12 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   await expect(names.getByText(STUDENT.alias)).toHaveCount(0);
   await expect(names.getByText('Temas <b>1</b> a 4')).toBeVisible();
 
-  // Solo esos dos. Ni la privada, ni la de otra materia, ni la de quien no tiene acceso, ni el correo
+  // Solo esos dos. Ni la privada, ni la de otra materia, ni la de quien no tiene acceso, ni la que no es un examen
   for (const hidden of [
     'Nota privada',
     'De otra materia',
     'De alguien sin acceso',
+    'No es un examen',
     'Nombre Que No Sale',
     'Nombre Sin Permiso',
   ]) {
@@ -228,17 +268,21 @@ test('quien retira su aceptación deja de tener su nombre a la vista del instruc
   await enableFlag(page, cloud);
   await signIn(page, cloud, courses, STUDENT);
   await page.goto(CALENDAR);
-  await addExam(page, { day: inTen, note: 'Primera', accept: true });
+  await addExam(page, { day: inTen, note: 'Primera', share: true, accept: true });
   expect(Object.keys(dates.consents)).toEqual([STUDENT.email]);
-  const section = page.getByRole('region', { name: text.title });
-  await section.getByRole('button', { name: text.consent.withdraw }).click();
-  await expect(section.getByText(text.consent.withdrawn)).toBeVisible();
-  await expect(section.getByRole('button', { name: text.consent.withdraw })).toHaveCount(0);
+  const consent = page.getByRole('region', { name: next.consentLabel });
+  await consent.getByRole('button', { name: text.consent.withdraw }).click();
+  // El aviso también se anuncia en un texto oculto que empieza con «Aviso»
+  await expect(page.getByText(text.consent.withdrawn, { exact: true })).toBeVisible();
+  await expect(consent).toHaveCount(0);
   expect(dates.consents).toEqual({});
   // La fecha sigue ahí, y una nueva visible vuelve a pedir la aceptación
-  await expect(section.getByRole('list', { name: text.listLabel })).toBeVisible();
-  await addExam(page, { day: inTwelve, note: 'Segunda', accept: true });
+  await expect(upNext(page)).toHaveCount(1);
+  await addExam(page, { day: inTwelve, note: 'Segunda', share: true, accept: true });
   expect(Object.keys(dates.consents)).toEqual([STUDENT.email]);
+  // Con la aceptación vigente la siguiente ya no la pide
+  await addExam(page, { day: addDays(today, 14), note: 'Tercera', share: true });
+  expect(dates.dates.filter((date) => !date.isPrivate)).toHaveLength(3);
 });
 
 test('quien no ha aceptado el aviso de privacidad vigente lo acepta antes de guardar una fecha visible', async ({
@@ -252,21 +296,21 @@ test('quien no ha aceptado el aviso de privacidad vigente lo acepta antes de gua
   cloud.createUser({ ...STUDENT, role: 'student', noticeVersion: '2026-12-15b' });
   await signIn(page, cloud, courses, STUDENT);
   await page.goto(CALENDAR);
-  const section = page.getByRole('region', { name: text.title });
-  await section.getByRole('button', { name: text.add }).click();
-  await section.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
-  await section.getByLabel(text.form.day, { exact: true }).fill(inTen);
-  await section.getByRole('radio', { name: text.form.visible }).click();
+  const form = await openNew(page);
+  await form.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
+  await form.getByLabel(text.form.day, { exact: true }).fill(inTen);
+  await form.getByRole('checkbox', { name: next.form.share }).check();
   // El enlace al aviso está en el bloque y junto a la casilla, y abre la página del aviso
-  const notice = section.getByRole('region', { name: text.notice.title });
+  const notice = form.getByRole('region', { name: text.notice.title });
   await expect(notice.getByRole('link', { name: text.notice.read })).toHaveAttribute(
     'href',
     SCREENS.privacyNotice.path,
   );
-  await expect(section.getByRole('link', { name: text.form.readNotice })).toBeVisible();
-  await section.getByLabel(text.form.accept).check();
-  await section.getByRole('button', { name: text.form.save }).click();
-  await expect(section.getByText(text.problems.notice_required)).toBeVisible();
+  await expect(form.getByRole('link', { name: text.form.readNotice })).toBeVisible();
+  const accept = form.getByRole('checkbox', { name: text.form.accept });
+  await accept.check();
+  await form.getByRole('button', { name: next.form.save, exact: true }).click();
+  await expect(form.getByText(text.problems.notice_required)).toBeVisible();
   expect(cloud.acceptancesOf(STUDENT.email)).toEqual(['2026-12-15b']);
   expect(dates.dates).toHaveLength(0);
 
@@ -274,10 +318,45 @@ test('quien no ha aceptado el aviso de privacidad vigente lo acepta antes de gua
   await expect(notice).toHaveCount(0);
   expect(cloud.acceptancesOf(STUDENT.email)).toEqual(['2026-12-15b', PRIVACY_NOTICE_VERSION]);
   // Lo escrito sigue ahí, con la casilla marcada
-  await expect(section.getByLabel(text.form.accept)).toBeChecked();
-  await section.getByRole('button', { name: text.form.save }).click();
-  await expect(section.getByText(text.saved)).toBeVisible();
-  expect(dates.dates).toHaveLength(1);
+  await expect(accept).toBeChecked();
+  await form.getByRole('button', { name: next.form.save, exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(upNext(page)).toHaveCount(1);
+  expect(dates.dates).toMatchObject([{ kind: 'partial', day: inTen, isPrivate: false }]);
+});
+
+test('un pendiente se anota con su hora, no se comparte y se palomea en Mi día', async ({
+  page,
+  cloud,
+  courses,
+  dates,
+}) => {
+  await enableFlag(page, cloud);
+  await signIn(page, cloud, courses, STUDENT);
+  await page.goto(CALENDAR);
+  const form = await openNew(page);
+  await form.getByRole('button', { name: next.groups.pending }).click();
+  // Solo un examen se puede compartir
+  await expect(form.getByRole('checkbox', { name: next.form.share })).toHaveCount(0);
+  await form.getByRole('textbox', { name: next.form.title }).fill('Entregar la práctica');
+  await form.getByRole('checkbox', { name: next.allDay }).uncheck();
+  await form.getByLabel(next.form.startsAt).fill('16:00');
+  await form.getByRole('button', { name: next.form.save, exact: true }).click();
+  await expect(form).toBeHidden();
+  const done = page
+    .getByRole('region', { name: studentCalendarText.day.title })
+    .getByRole('checkbox', { name: next.detail.markDoneFor('Entregar la práctica') });
+  await expect(done).not.toBeChecked();
+  await done.click();
+  await expect.poll(() => dates.dates[0]?.doneAt ?? null).not.toBeNull();
+  await page.reload();
+  await expect(done).toBeChecked();
+  expect(dates.dates).toMatchObject([
+    { kind: 'pending', title: 'Entregar la práctica', startsAt: '16:00', isPrivate: true },
+  ]);
+  // Con el calendario nuevo no se usan las lecturas de antes, que no traen los pendientes
+  expect(dates.calls).toContain('my_calendar_dates');
+  expect(dates.calls).not.toContain('my_student_dates');
 });
 
 test('sin conexión se ven las últimas conocidas y no se puede guardar', async ({
@@ -289,14 +368,15 @@ test('sin conexión se ven las últimas conocidas y no se puede guardar', async 
   await enableFlag(page, cloud);
   await signIn(page, cloud, courses, STUDENT);
   await page.goto(CALENDAR);
-  await addExam(page, { day: inTen, note: 'Temas 1 a 4', accept: true });
-  await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
+  await addExam(page, { day: inTen, note: 'Temas 1 a 4', share: true, accept: true });
   await context.setOffline(true);
   await expect(page.getByText(text.offline)).toBeVisible();
-  await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
-  await expect(page.getByRole('button', { name: text.add })).toBeDisabled();
+  await expect(upNext(page).filter({ hasText: 'Temas 1 a 4' })).toBeVisible();
+  // Sin conexión agregar no se ofrece
+  const add = page.getByRole('button', { name: next.add, exact: true });
+  await expect(add).toHaveCount(0);
   await context.setOffline(false);
-  await expect(page.getByRole('button', { name: text.add })).toBeEnabled();
+  await expect(add).toBeVisible();
 });
 
 test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async ({
@@ -308,8 +388,18 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   await enableFlag(page, cloud);
   await signIn(page, cloud, courses, STUDENT);
   await page.goto(CALENDAR);
-  await addExam(page, { day: inTen, note: 'Nota del archivo', onlyMe: true });
-  await expect(page.getByRole('list', { name: text.listLabel })).toBeVisible();
+  await addExam(page, { day: inTen, note: 'Nota del archivo' });
+  dates.dates.push({
+    id: '00000099-0000-4000-8000-000000000005',
+    email: STUDENT.email,
+    kind: 'pending',
+    subjectId: null,
+    day: inTwelve,
+    title: 'Pendiente del archivo',
+    startsAt: '09:00',
+    note: '',
+    isPrivate: true,
+  });
 
   await page.goto(`${SCREENS.settings.path}#privacidad`);
   const [download] = await Promise.all([
@@ -321,7 +411,10 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
   };
   expect(file.courseCloud.studentDates).toMatchObject({
     status: 'included',
-    data: [{ kind: 'partial', day: inTen, note: 'Nota del archivo', isPrivate: true }],
+    data: [
+      { kind: 'partial', day: inTen, note: 'Nota del archivo', isPrivate: true },
+      { kind: 'pending', day: inTwelve, title: 'Pendiente del archivo', startsAt: '09:00' },
+    ],
   });
 
   await page.getByRole('button', { name: settingsTabsText.privacy.erase, exact: true }).click();
@@ -339,14 +432,54 @@ test('Descargar mis datos trae las fechas y Borrar mis datos las quita', async (
     .toBeNull();
 });
 
+test('si la base todavía no tiene el calendario nuevo, queda la sección de antes', async ({
+  page,
+  cloud,
+  courses,
+  dates,
+}) => {
+  dates.details = false;
+  await enableFlag(page, cloud);
+  await signIn(page, cloud, courses, STUDENT);
+  await page.goto(CALENDAR);
+  const section = page.getByRole('region', { name: text.title });
+  await section.getByRole('button', { name: text.add }).click();
+  await section.getByLabel(text.form.kind, { exact: true }).selectOption('partial');
+  await section.getByLabel(text.form.subject, { exact: true }).selectOption({ label: SUBJECT });
+  await section.getByLabel(text.form.day, { exact: true }).fill(inTen);
+  await section.getByLabel(text.form.note).fill('Temas 1 a 4');
+  // Ninguna de las dos opciones viene puesta
+  await expect(section.getByText(studentDatesText.audience.undecided)).toBeVisible();
+  await section.getByRole('radio', { name: text.form.onlyMe }).click();
+  await expect(section.getByText(studentDatesText.audience.onlyMe)).toBeVisible();
+  await section.getByRole('radio', { name: text.form.visible }).click();
+  await expect(section.getByText(studentDatesText.audience.instructor)).toBeVisible();
+  await section.getByLabel(text.form.accept).check();
+  await section.getByRole('button', { name: text.form.save }).click();
+  await expect(section.getByText(text.saved)).toBeVisible();
+
+  await page.reload();
+  const list = page.getByRole('list', { name: text.listLabel });
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list.getByText('Temas 1 a 4')).toBeVisible();
+  await expect(list.getByText(text.seenByInstructor)).toBeVisible();
+  expect(Object.keys(dates.consents)).toEqual([STUDENT.email]);
+  expect(dates.dates).toMatchObject([{ kind: 'partial', day: inTen, isPrivate: false }]);
+  // Se guardó con la función de antes, sin intentar la que no existe
+  expect(dates.calls).toContain('save_student_date');
+  expect(dates.calls).not.toContain('save_calendar_date');
+});
+
 test('con la bandera apagada el calendario no trae la sección', async ({
   page,
   cloud,
   courses,
+  dates,
 }) => {
   await signIn(page, cloud, courses, STUDENT);
   await page.goto(CALENDAR);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: text.title })).toHaveCount(0);
-  expect(cloud.rpcCalls('my_student_dates')).toHaveLength(0);
+  await expect(page.getByRole('button', { name: next.add, exact: true })).toHaveCount(0);
+  expect(dates.calls).toEqual([]);
 });

@@ -338,7 +338,7 @@ function Dashboard({ session }: { session: ReadySession }) {
             ownDates={
               datesOn
                 ? {
-                    dates: dates.dates,
+                    dates: dates.entries,
                     loading: dates.loading,
                     // Sin las funciones en el servidor no hay fechas suyas que leer, y no es una falla que avisar
                     failed: dates.failure === 'failed',

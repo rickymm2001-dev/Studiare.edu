@@ -1,7 +1,8 @@
 // Cuentas puras del tablero del alumno en Inicio (pregrado). Reutilizan la lógica de Mis cursos (la clase en que
 // va, los vencimientos), sin duplicarla
 import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
-import type { StudentDate } from '@/data/catalog/studentDates';
+import type { CalendarDate } from '@/data/catalog/studentDates';
+import { isExamKind } from '@/data/schemas/studentDates';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { daysBetween } from '@/engines/studyDay';
 import { nextLessonToWatch, subjectFirstEnd, subjectLessons } from '@/features/store/myCoursesView';
@@ -151,10 +152,10 @@ const localDay = (iso: string): string => {
 
 /**
  * Las próximas fechas del alumno, de la más cercana a la más lejana. Las que anotó en su Calendario y el vencimiento
- * de cada curso, que es el primero de sus clases, como en Mis cursos. Lo que ya pasó no sale
+ * de cada curso, que es el primero de sus clases, como en Mis cursos. Lo que ya pasó y los pendientes hechos no salen
  */
 export function homeDates(
-  own: readonly StudentDate[],
+  own: readonly CalendarDate[],
   subjects: readonly MySubject[],
   today: string,
   now: Date,
@@ -162,19 +163,23 @@ export function homeDates(
 ): HomeDate[] {
   const slugOf = new Map(subjects.map((subject) => [subject.id, subject.slug]));
   const rows: Omit<HomeDate, 'days'>[] = own
-    .filter((date) => date.day >= today)
+    .filter((date) => date.day >= today && date.doneAt === null)
     .map((date) => ({
       id: date.id,
       kind: 'own',
       day: date.day,
-      title: studentDatesText.dateTitle(date.kind, date.subjectTitle),
+      // Con el título que le puso, y si no le puso, por su tipo y su materia
+      title:
+        date.title.trim() === ''
+          ? studentDatesText.dateTitle(date.kind, date.subjectTitle)
+          : date.title.trim(),
       note: date.note === '' ? null : date.note,
       slug: null,
       // De una materia que no tiene, el tono sale de su id, y sigue siendo siempre el mismo
       tone: subjectTone(
         date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
       ),
-      exam: date.kind !== 'other',
+      exam: isExamKind(date.kind),
     }));
   for (const subject of subjects) {
     if (subjectLessons(subject).length === 0) continue;

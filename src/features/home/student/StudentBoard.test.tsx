@@ -73,8 +73,13 @@ const ownDate = {
   subjectId: IDS.subject,
   subjectTitle: 'Bioquímica',
   day: '2027-01-20',
+  title: '',
   note: 'Temas 1 a 4',
+  startsAt: null,
+  endsAt: null,
+  color: null,
   isPrivate: true,
+  doneAt: null,
 };
 const ownDate2 = { ...ownDate, id: 'fecha-3', day: '2027-04-08' };
 

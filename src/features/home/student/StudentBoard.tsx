@@ -21,7 +21,7 @@ import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
-import type { StudentDate } from '@/data/catalog/studentDates';
+import type { CalendarDate } from '@/data/catalog/studentDates';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { CARD_KINDS } from '@/features/review/cardKinds';
 import { startReviewState } from '@/features/review/reviewPreset';
@@ -65,9 +65,9 @@ export interface StudyCounts {
   outlineSubjects: number;
 }
 
-/** Las fechas que el alumno anotó en su Calendario */
+/** Las fechas y los pendientes que el alumno anotó en su Calendario */
 export interface OwnDates {
-  dates: readonly StudentDate[];
+  dates: readonly CalendarDate[];
   loading: boolean;
   /** No se pudieron leer. Las fechas son las últimas que este equipo conoce */
   failed: boolean;

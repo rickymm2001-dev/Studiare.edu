@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
-import type { StudentDate } from '@/data/catalog/studentDates';
+import type { CalendarDate } from '@/data/catalog/studentDates';
 import { NEUTRAL_TONE, subjectTone } from '@/ui/tones';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
@@ -163,14 +163,19 @@ describe('tablero del alumno, cuentas', () => {
   });
 
   describe('Tus fechas importantes', () => {
-    const own = (patch: Partial<StudentDate>): StudentDate => ({
+    const own = (patch: Partial<CalendarDate>): CalendarDate => ({
       id: 'a',
       kind: 'partial',
       subjectId: IDS.subject,
       subjectTitle: 'Bioquímica',
       day: '2027-01-20',
+      title: '',
       note: '',
+      startsAt: null,
+      endsAt: null,
+      color: null,
       isPrivate: true,
+      doneAt: null,
       ...patch,
     });
     const today = '2027-01-15';
@@ -188,6 +193,24 @@ describe('tablero del alumno, cuentas', () => {
         ['own', '2027-02-03', 19, 'Parcial de Bioquímica', 'Temas 1 a 4'],
       ]);
       expect(rows[1]?.slug).toBe('materia-de-prueba');
+    });
+
+    it('un pendiente sale con lo que hay que hacer y se va al marcarlo hecho, y un título propio manda', () => {
+      const pending = own({ id: 'p', kind: 'pending', subjectId: null, subjectTitle: null });
+      const rows = homeDates(
+        [
+          own({ id: 'titulo', title: ' Parcial de histología ' }),
+          { ...pending, day: '2027-01-21', title: 'Entregar práctica' },
+          { ...pending, id: 'hecho', title: 'Ya hecho', doneAt: '2027-01-14T18:00:00Z' },
+        ],
+        [],
+        today,
+        NOW,
+      );
+      expect(rows.map((row) => [row.id, row.title, row.exam])).toEqual([
+        ['titulo', 'Parcial de histología', true],
+        ['p', 'Entregar práctica', false],
+      ]);
     });
 
     it('solo los exámenes cuentan como examen, y ni otra fecha ni un vencimiento lo son', () => {

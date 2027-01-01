@@ -8,7 +8,7 @@ import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { ADMIN, expect, INSTRUCTOR, signIn, STUDENT, test } from './support/fixtures';
 
-const { admin, instructor, student, reasonLabel } = courseDeletionText;
+const { admin, hints, instructor, student, reasonLabel } = courseDeletionText;
 const { prices } = panelsLaneText.courseAdmin;
 const TITLE = 'Materia de prueba Uno';
 
@@ -24,9 +24,15 @@ test('el instructor solicita eliminar su curso y puede cancelar', async ({
   if (!course) throw new Error('Falta el curso de prueba');
   course.instructorId = cloud.userByEmail(INSTRUCTOR.email)?.id ?? null;
   await page.goto(panelsLaneText.instructor.subjectPath(IDS.subjectOne));
-  await page.getByRole('button', { name: instructor.button }).click();
+  // Está en el menú del curso. Sin motivo el botón no se apaga, dice qué falta y no manda nada
+  await page
+    .getByRole('button', { name: panelsLaneText.instructor.subjects.menuFor(TITLE) })
+    .click();
+  await page.getByRole('menuitem', { name: instructor.button }).click();
   const send = page.getByRole('button', { name: instructor.confirm });
-  await expect(send).toBeDisabled();
+  await send.click();
+  await expect(page.getByText(hints.reason_required ?? '')).toBeVisible();
+  expect(course.status).toBe('published');
   await page.getByRole('textbox', { name: reasonLabel }).fill('Se junta con otro curso');
   await send.click();
   await expect(page.getByText(instructor.sent)).toBeVisible();
