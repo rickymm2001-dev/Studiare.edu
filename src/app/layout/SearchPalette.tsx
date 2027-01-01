@@ -12,10 +12,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { examPaths } from '@/i18n/lanes/examPaths';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { useReturnFocus } from '@/ui/hooks/use-return-focus';
@@ -38,8 +39,11 @@ const plain = (value: string) =>
     .toLowerCase()
     .trim();
 
-/** Las páginas a las que puede ir esta persona, sin repetir */
-function entriesOf(nav: RoleNav): Entry[] {
+const { admin, instructor } = panelsNav.paths;
+const PANELS: readonly string[] = [admin, instructor];
+
+/** Las páginas a las que puede ir esta persona, sin repetir. De sus paneles, también los apartados y las pestañas */
+function entriesOf(nav: RoleNav, panels: readonly Entry[]): Entry[] {
   const extra: Entry[] = [
     { path: screenPath('decks'), label: text.decks, icon: Layers },
     { path: screenPath('explore'), label: text.cardSearch, icon: Search },
@@ -59,10 +63,37 @@ function entriesOf(nav: RoleNav): Entry[] {
     ...extra,
     ...nav.pinned,
     ...nav.groups.flatMap((group) => group.items),
+    ...panels,
   ];
   return all.filter(
     (entry, index) => all.findIndex((other) => other.path === entry.path) === index,
   );
+}
+
+/** Los apartados de los paneles de esta persona. Bajan aparte, y a un alumno no le bajan */
+function usePanelEntries(nav: RoleNav): readonly Entry[] {
+  const [entries, setEntries] = useState<readonly Entry[]>([]);
+  const paths = nav.groups
+    .flatMap((group) => group.items)
+    .map((item) => item.path)
+    .filter((path) => PANELS.includes(path))
+    .join(' ');
+  useEffect(() => {
+    if (paths === '') return;
+    let here = true;
+    import('@/features/admin/panelSearch').then(
+      ({ panelEntries }) => {
+        if (here) setEntries(paths.split(' ').flatMap(panelEntries));
+      },
+      () => {
+        // Sin red no bajan. El buscador sigue con las demás páginas
+      },
+    );
+    return () => {
+      here = false;
+    };
+  }, [paths]);
+  return entries;
 }
 
 export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => void }) {
@@ -76,7 +107,8 @@ export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => v
   const id = useId();
   const typed = query.trim();
   const words = plain(query).split(/\s+/).filter(Boolean);
-  const options: Entry[] = entriesOf(nav).filter((entry) => {
+  const panels = usePanelEntries(nav);
+  const options: Entry[] = entriesOf(nav, panels).filter((entry) => {
     const label = plain(entry.label);
     return words.every((word) => label.includes(word));
   });

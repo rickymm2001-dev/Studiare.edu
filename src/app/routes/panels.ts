@@ -16,7 +16,8 @@ const PaintedByFrame = () => null;
 const section = (path: string): RouteObject => ({ path, Component: PaintedByFrame });
 const home: RouteObject = { index: true, Component: PaintedByFrame };
 
-/** Inicio y los apartados de administración, para adentro de /admin */
+/** Inicio y los apartados de administración, para adentro de /admin. Van también los que hoy son una pestaña de otro, que el
+ * marco lleva a la suya sin perder el estado de la navegación */
 export const adminSectionRoutes: RouteObject[] = [
   home,
   ...[...Object.values(panelsNav.adminPanels), ...Object.values(panelsNav.adminDrawers)].map(
@@ -25,6 +26,9 @@ export const adminSectionRoutes: RouteObject[] = [
 ];
 
 const course = () => import('@/features/instructor/SubjectEditorScreen');
+const bulk = () => import('@/features/instructor/BulkUploadScreen');
+const lesson = () => import('@/features/instructor/lesson/LessonEditorScreen');
+const quiz = () => import('@/features/instructor/QuizEditorScreen');
 
 const instructorRoutes: RouteObject = {
   path: panelsNav.paths.instructor,
@@ -32,14 +36,17 @@ const instructorRoutes: RouteObject = {
   children: [
     home,
     ...Object.values(panelsNav.instructorPanels).map(section),
-    // La página de un curso. Una clase se abre ahí mismo, y la dirección que tenía antes lleva a su renglón
+    // La página de un curso
     { path: 'materias/:subjectId', ...lazyScreen(course, 'SubjectEditorScreen') },
+    // Cada una con su archivo de entrada. Por ahora llevan a la página del curso, donde hoy se hace lo suyo
     {
-      path: 'materias/:subjectId/clases/:lessonId',
-      loader: ({ params }) =>
-        replace(
-          `${panelsNav.paths.instructor}/materias/${params.subjectId ?? ''}#clase-${params.lessonId ?? ''}`,
-        ),
+      path: 'materias/:subjectId/unidades/:blockId/subir',
+      ...lazyScreen(bulk, 'BulkUploadScreen'),
+    },
+    { path: 'materias/:subjectId/clases/:lessonId', ...lazyScreen(lesson, 'LessonEditorScreen') },
+    {
+      path: 'materias/:subjectId/cuestionarios/:quizId',
+      ...lazyScreen(quiz, 'QuizEditorScreen'),
     },
   ],
 };

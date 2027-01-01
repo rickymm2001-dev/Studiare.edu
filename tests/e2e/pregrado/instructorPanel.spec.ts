@@ -27,19 +27,19 @@ test.describe('panel del instructor', () => {
     await signIn(page, cloud, courses, INSTRUCTOR, 'instructor');
   });
 
-  test('abre en Inicio con sus cursos, y alumnos y ventas se abren desde el menú', async ({
+  test('abre en Resumen con sus cursos, y alumnos y ventas se abren desde el menú', async ({
     page,
   }) => {
     await page.goto(panelsNav.paths.instructor);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     await expect(page.getByText('Materia de prueba Uno').first()).toBeVisible();
-    await chooseSection(page, board.panelsLabel, board.panels.students.title);
+    await chooseSection(page, board.panelsLabel, board.sections.students.title);
     await expect(page).toHaveURL(/\/instructor\/alumnos$/);
     await expect(page.getByText('Alumna Prueba').first()).toBeVisible();
-    await chooseSection(page, board.panelsLabel, board.panels.sales.title);
+    await chooseSection(page, board.panelsLabel, board.sections.sales.title);
     await expect(page).toHaveURL(/\/instructor\/ventas$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: board.panels.sales.title }),
+      page.getByRole('heading', { level: 1, name: board.sections.sales.title }),
     ).toBeVisible();
   });
 

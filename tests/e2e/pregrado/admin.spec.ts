@@ -77,9 +77,9 @@ test.describe('tablero de administración', () => {
     // Los accesos directos dicen cómo va cada apartado
     await expect(page.getByText(board.status.nothingToSolve)).toBeVisible();
     for (const [panel, path] of [
-      [board.panels.sales, paths.adminSales],
-      [board.panels.commissions, paths.adminCommissions],
-      [board.panels.people, paths.adminPeople],
+      [board.sections.sales, paths.adminSales],
+      [board.sections.settings, paths.adminSettings],
+      [board.sections.people, paths.adminPeople],
     ] as const) {
       await chooseSection(page, board.panelsLabel, panel.title);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -88,12 +88,55 @@ test.describe('tablero de administración', () => {
     // Recargar se queda ahí y atrás regresa al anterior
     await page.reload();
     await expect(
-      page.getByRole('heading', { level: 1, name: board.panels.people.title }),
+      page.getByRole('heading', { level: 1, name: board.sections.people.title }),
     ).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`${paths.adminCommissions}$`));
+    await expect(page).toHaveURL(new RegExp(`${paths.adminSettings}$`));
     await chooseSection(page, board.panelsLabel, panelFrameText.home);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
+  });
+
+  test('las pestañas de un apartado viven en la dirección, se abren con el teclado y atrás regresa', async ({
+    page,
+  }) => {
+    await page.goto(paths.adminSales);
+    const orders = page.getByRole('tab', { name: board.tabs.orders, exact: true });
+    const payments = page.getByRole('tab', { name: board.tabs.payments, exact: true });
+    await expect(orders).toHaveAttribute('aria-selected', 'true');
+    await orders.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(payments).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL((url) => url.href.endsWith(paths.adminCommissions));
+    await expect(payments).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 2, name: board.panels.commissions.title }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(payments).toHaveAttribute('aria-selected', 'true');
+    await page.goBack();
+    await expect(orders).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(new RegExp(`${paths.adminSales}$`));
+  });
+
+  test('el buscador lleva a un apartado y a una pestaña del panel', async ({ page }) => {
+    await page.goto(paths.admin);
+    await expect(page.getByText(board.nothing)).toBeVisible();
+    const open = page.getByRole('button', { name: shellNavText.search.title });
+    // El teléfono no lleva la barra del título
+    test.skip(!(await open.isVisible()), 'Sin buscador en el teléfono');
+    await open.click();
+    await page.getByRole('combobox', { name: shellNavText.search.title }).fill('bitacora');
+    // Los apartados de los paneles bajan al abrir el buscador
+    await expect(
+      page.getByRole('option', { name: `${board.panelsName}, ${board.tabs.log}` }),
+    ).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/admin\/ajustes\?tab=bitacora$/);
+    await expect(page.getByRole('tab', { name: board.tabs.log })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   test('en computadora el menú no se mueve al bajar por el contenido', async ({ page }) => {
@@ -149,7 +192,7 @@ test.describe('tablero de administración', () => {
     adminServers: { money },
   }) => {
     await page.goto(paths.admin);
-    await chooseSection(page, board.panelsLabel, settings.title);
+    await chooseSection(page, board.panelsLabel, board.sections.settings.title);
     await expect(page).toHaveURL(/\/admin\/ajustes$/);
     const screen = section(page, 'ajustes');
     await screen.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
@@ -509,7 +552,7 @@ test.describe('tablero de administración', () => {
     await page.getByRole('link', { name: t.lanes.panels.instructor.subject.backToAdmin }).click();
     await expect(page).toHaveURL(/\/admin\/cursos$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: board.panels.courses.title }),
+      page.getByRole('heading', { level: 1, name: board.sections.courses.title }),
     ).toBeVisible();
   });
 
@@ -648,16 +691,21 @@ test.describe('tablero de administración', () => {
     for (const [old, now] of Object.entries(MOVED_PANELS)) {
       if (!old.startsWith('/admin')) continue;
       await page.goto(old);
-      await expect(page).toHaveURL(new RegExp(`${now}$`));
+      await expect(page).toHaveURL((url) => url.href.endsWith(now));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       // Con el título puesto el marco ya decidió a dónde va la dirección, así que se revisa otra vez después de pintarlo
-      await expect(page).toHaveURL(new RegExp(`${now}$`));
+      await expect(page).toHaveURL((url) => url.href.endsWith(now));
     }
   });
 
   test('la dirección vieja de un apartado apagado lleva a Inicio', async ({ page, cloud }) => {
-    // Con courseReviews apagada en el servidor y en la copia del navegador, Reseñas no existe
-    await setFlags(page, cloud, { courseCart: true, courseReviews: false });
+    // Con courseReviews apagada en el servidor y en la copia del navegador, y sin las otras dos pestañas, Comunidad no existe
+    await setFlags(page, cloud, {
+      courseCart: true,
+      courseReviews: false,
+      courseSupport: false,
+      alumniReviews: false,
+    });
     await page.goto('/admin/cursos/resenas');
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${paths.admin}$`));

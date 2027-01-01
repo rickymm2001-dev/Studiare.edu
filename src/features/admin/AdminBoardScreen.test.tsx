@@ -19,6 +19,7 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import type { StatusReaders } from '@/features/shared/panels/panelStatus';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { AdminBoardScreen } from './AdminBoardScreen';
@@ -55,7 +56,6 @@ afterEach(() => {
 const text = boardsText.admin;
 const top = adminBoardText;
 const { adminSales, adminAlerts, adminCourses, adminPeople, adminSettings } = panelsNav.paths;
-const FLAGGED = [text.panels.coupons, text.panels.reviews, text.panels.alumni, text.panels.blog];
 
 // Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
 const NO_STATUS: StatusReaders = {};
@@ -161,44 +161,100 @@ describe('AdminBoardScreen', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: text.title })).toBeInTheDocument();
     const links = within(menu()).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(
-      [
-        '',
-        '/cursos',
-        '/ventas',
-        '/proximos',
-        '/personas',
-        '/comisiones',
-        '/avisos',
-        '/sitio',
-        '/funciones',
-        '/bitacora',
-        '/ajustes',
-      ].map((end) => `/admin${end}`),
-    );
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/',
+      ...['', '/cursos', '/ventas', '/personas', '/avisos', '/ajustes'].map(
+        (end) => `/admin${end}`,
+      ),
+    ]);
     expect(entry(panelFrameText.home)).toHaveAttribute('aria-current', 'page');
     expect(links.filter((link) => link.hasAttribute('aria-current'))).toHaveLength(1);
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
-    expect(shortcut(text.panels.people.title)).toHaveTextContent(text.panels.people.hint);
+    expect(shortcut(text.sections.people.title)).toHaveTextContent(text.sections.people.hint);
   });
 
-  it('cupones, reseñas, exalumnos y blog salen solo con su bandera prendida', async () => {
+  it('con todo prendido son ocho apartados, y Comunidad y Blog salen solo con su bandera', async () => {
+    holder.flags = new Set([
+      'courseCart',
+      'courseSupport',
+      'courseReviews',
+      'alumniReviews',
+      'blog',
+    ]);
     show();
     await screen.findByText(text.nothing);
-    for (const panel of FLAGGED) {
-      expect(within(menu()).queryByRole('link', { name: panel.title })).not.toBeInTheDocument();
-    }
+    expect(
+      within(menu())
+        .getAllByRole('link')
+        .slice(1)
+        .map((link) => link.textContent.trim()),
+    ).toEqual([
+      'Inicio',
+      'Cursos',
+      'Ventas',
+      'Personas',
+      'Comunidad',
+      'Por revisar',
+      'Blog',
+      'Ajustes',
+    ]);
     cleanup();
-    holder.flags = new Set(['courseCart', 'courseReviews', 'alumniReviews', 'blog']);
+    holder.flags = new Set();
     show();
     await screen.findByText(text.nothing);
-    for (const panel of FLAGGED) expect(entry(panel.title)).toBeInTheDocument();
+    for (const { title } of [text.sections.community, text.sections.blog]) {
+      expect(within(menu()).queryByRole('link', { name: title })).not.toBeInTheDocument();
+    }
   });
 
-  it('un apartado apagado con su bandera no se abre con su dirección, lleva a Inicio', () => {
-    show({}, `${panelsNav.paths.admin}/${panelsNav.adminPanels.coupons}`);
-    expect(entry(panelFrameText.home)).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { level: 1, name: text.title })).toBeInTheDocument();
+  it.each([
+    ['blog', text.title, panelFrameText.home],
+    ['resenas', text.title, panelFrameText.home],
+    ['cupones', text.sections.courses.title, text.sections.courses.title],
+  ])('apagado con su bandera, /admin/%s no se abre y lleva a %s', async (id, heading, active) => {
+    show({}, `${panelsNav.paths.admin}/${id}`);
+    expect(entry(active)).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    if (active === text.sections.courses.title)
+      await screen.findByRole('tab', { name: text.tabs.prices });
+    expect(screen.queryByRole('tab', { name: text.tabs.coupons })).toBeNull();
+  });
+
+  it.each([
+    ['cupones', text.sections.courses.title, text.tabs.coupons],
+    ['proximos', text.sections.courses.title, text.tabs.waitlist],
+    ['comisiones', text.sections.sales.title, text.tabs.payments],
+    ['seguimiento', text.sections.community.title, text.tabs.support],
+    ['resenas', text.sections.community.title, text.tabs.reviews],
+    ['exalumnos', text.sections.community.title, text.tabs.alumni],
+    ['funciones', text.sections.settings.title, text.tabs.features],
+    ['bitacora', text.sections.settings.title, text.tabs.log],
+    ['sitio', text.sections.settings.title, text.tabs.site],
+  ])('/admin/%s y /admin#%s de antes abren %s en su pestaña', async (id, title, tab) => {
+    holder.flags = new Set(['courseCart', 'courseSupport', 'courseReviews', 'alumniReviews']);
+    for (const old of [`${panelsNav.paths.admin}/${id}`, `${panelsNav.paths.admin}#${id}`]) {
+      show({}, old);
+      expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+      expect(entry(title)).toHaveAttribute('aria-current', 'page');
+      expect(await screen.findByRole('tab', { name: tab })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      cleanup();
+    }
+  });
+
+  it('Pagos dice cómo va con los promotores, y trae las regalías y las comisiones', async () => {
+    const status: StatusReaders = {
+      [panelsNav.adminPanels.commissions]: () =>
+        Promise.resolve({ status: text.status.nothingToPay }),
+    };
+    show({}, panelsNav.paths.adminCommissions, status);
+    expect(await screen.findByText(text.status.nothingToPay)).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: text.panels.commissions.title }),
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { name: royaltyTaxesText.report.title })).toBeVisible();
   });
 
   it('lo que espera a alguien sale en Inicio, y cada cosa lleva a su apartado', async () => {
@@ -216,14 +272,11 @@ describe('AdminBoardScreen', () => {
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     // Cada apartado dice lo suyo, y el menú cuánto espera. Ventas junta las tres cosas de dinero
-    expect(shortcut(text.panels.courses.title)).toHaveTextContent(text.approvals(4));
-    expect(shortcut(text.panels.people.title)).toHaveTextContent(text.profiles(1));
-    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.status.toSolve(6));
-    expect(entry(text.panels.sales.title)).toHaveTextContent(panelFrameText.pending(6));
-    expect(entry(top.settings.title)).toHaveTextContent(panelFrameText.pending(2));
-    expect(entry(text.panels.commissions.title)).toHaveTextContent(
-      new RegExp(`^${text.panels.commissions.title}$`),
-    );
+    expect(shortcut(text.sections.courses.title)).toHaveTextContent(text.approvals(4));
+    expect(shortcut(text.sections.people.title)).toHaveTextContent(text.profiles(1));
+    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.status.toSolve(6));
+    expect(entry(text.sections.sales.title)).toHaveTextContent(panelFrameText.pending(6));
+    expect(entry(text.sections.settings.title)).toHaveTextContent(panelFrameText.pending(2));
     expect(card(top.alerts.title).getByText(top.alerts.toReview(1))).toBeInTheDocument();
   });
 
@@ -248,10 +301,10 @@ describe('AdminBoardScreen', () => {
     };
     show({}, panelsNav.paths.admin, status);
     await waitFor(() => {
-      expect(shortcut(text.panels.courses.title)).toHaveTextContent('Faltan 5 precios en 2 cursos');
+      expect(shortcut(text.sections.courses.title)).toHaveTextContent(
+        'Faltan 5 precios en 2 cursos',
+      );
     });
-    expect(shortcut(text.panels.commissions.title)).toHaveTextContent(text.panels.commissions.hint);
-    expect(shortcut(text.panels.waitlist.title)).toHaveTextContent(text.panels.waitlist.hint);
   });
 
   it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los apartados', async () => {
@@ -263,7 +316,7 @@ describe('AdminBoardScreen', () => {
     show();
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
     expect(attention().queryByRole('link')).not.toBeInTheDocument();
-    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.status.nothingToSolve);
+    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.status.nothingToSolve);
   });
 
   it('si algo no se pudo revisar no dice que no hay nada, y se puede revisar otra vez', async () => {
@@ -278,7 +331,7 @@ describe('AdminBoardScreen', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText(text.incomplete)).toBeInTheDocument();
-    expect(shortcut(text.panels.sales.title)).toHaveTextContent(text.panels.sales.hint);
+    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.sections.sales.hint);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: text.checkAgain }));
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
@@ -305,18 +358,20 @@ describe('AdminBoardScreen', () => {
     show({ alerts: 2 });
     const before = menu();
     await user.click(await screen.findByRole('link', { name: text.alerts(2) }));
-    expect(screen.getByRole('heading', { level: 1, name: top.alerts.title })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: text.sections.review.title }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('checkbox', { name: panelsLaneText.courseAdmin.alerts.showResolved }),
     ).toBeVisible();
-    expect(entry(top.alerts.title)).toHaveAttribute('aria-current', 'page');
+    expect(entry(text.sections.review.title)).toHaveAttribute('aria-current', 'page');
     expect(menu()).toBe(before);
   });
 
   it('las direcciones de antes, con # de por medio, abren su apartado', async () => {
     show({}, `${panelsNav.paths.admin}#${panelsNav.adminDrawers.alerts}`);
     expect(
-      await screen.findByRole('heading', { level: 1, name: top.alerts.title }),
+      await screen.findByRole('heading', { level: 1, name: text.sections.review.title }),
     ).toBeInTheDocument();
   });
 
@@ -395,7 +450,7 @@ describe('AdminBoardScreen', () => {
     // Sin cuentas inyectadas, para que cuente con lo mismo que lee el panel
     show(null, adminSales);
     await waitFor(() => {
-      expect(entry(text.panels.sales.title)).toHaveTextContent(panelFrameText.pending(1));
+      expect(entry(text.sections.sales.title)).toHaveTextContent(panelFrameText.pending(1));
     });
     await user.click(
       await screen.findByRole('button', { name: invoicesText.admin.invoices.markIssued }),
@@ -407,8 +462,8 @@ describe('AdminBoardScreen', () => {
       }),
     );
     expect(await screen.findByText(text.status.nothingToSolve)).toBeInTheDocument();
-    expect(entry(text.panels.sales.title)).not.toHaveTextContent(panelFrameText.pending(1));
-    expect(entry(text.panels.sales.title)).toHaveAttribute('aria-current', 'page');
+    expect(entry(text.sections.sales.title)).not.toHaveTextContent(panelFrameText.pending(1));
+    expect(entry(text.sections.sales.title)).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByText(invoicesText.admin.invoices.markedIssued('Alumna de prueba')),
     ).toBeInTheDocument();
@@ -431,7 +486,11 @@ describe('AdminBoardScreen', () => {
   it('Sitio y registros abre los errores del navegador y cómo nos conocieron', async () => {
     holder.cloud = { rpc: vi.fn(() => Promise.resolve({ data: [], error: null })) };
     show({}, `${panelsNav.paths.admin}/${panelsNav.adminPanels.site}`);
-    expect(entry(text.panels.site.title)).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('tab', { name: text.tabs.site })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(entry(text.sections.settings.title)).toHaveAttribute('aria-current', 'page');
     expect(
       await screen.findByRole('region', { name: adminText.clientErrors.title }),
     ).toBeInTheDocument();

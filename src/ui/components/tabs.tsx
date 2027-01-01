@@ -3,7 +3,7 @@
 // se pide antes. En el teléfono la barra se recorre de lado si no caben. Quien la usa guarda cuál está abierta, por
 // ejemplo en la dirección
 import { Tabs as RadixTabs } from 'radix-ui';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
 export interface TabOption<Id extends string> {
@@ -21,6 +21,7 @@ export function Tabs<Id extends string>({
   value,
   onChange,
   manual = false,
+  keepVisited = false,
   className,
   listClassName,
   panelClassName,
@@ -32,12 +33,16 @@ export function Tabs<Id extends string>({
   onChange: (id: Id) => void;
   /** Las flechas solo mueven el foco y se abre con Enter o Espacio. Para pestañas que tardan en cargar */
   manual?: boolean;
+  /** Las que ya se abrieron se quedan puestas y escondidas, para no perder lo que se estaba escribiendo */
+  keepVisited?: boolean;
   className?: string;
   listClassName?: string;
   panelClassName?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
+  const [visited, setVisited] = useState<readonly Id[]>([value]);
+  if (!visited.includes(value)) setVisited([...visited, value]);
   // Vuelve a medir cuando entran o salen pestañas o cambia un conteo
   const shape = tabs.map((tab) => `${tab.id}:${tab.label}:${String(tab.count ?? '')}`).join('|');
 
@@ -113,6 +118,9 @@ export function Tabs<Id extends string>({
         <RadixTabs.Content
           key={tab.id}
           value={tab.id}
+          {...(keepVisited && visited.includes(tab.id)
+            ? { forceMount: true as const, hidden: tab.id !== value }
+            : {})}
           className={cn('min-w-0 outline-offset-4', panelClassName)}
         >
           {tab.panel}

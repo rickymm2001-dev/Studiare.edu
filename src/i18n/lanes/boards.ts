@@ -1,5 +1,5 @@
-// Textos de los dos paneles, Administración y Panel del instructor. El título de cada apartado, la línea que dice qué se
-// hace adentro y los grupos del menú. Lo de Inicio vive en panelHome.ts. Las direcciones viven en panelsNav.ts, que va en el JavaScript inicial
+// Textos de los dos paneles, Administración y Panel del instructor. El título de cada apartado y de cada pestaña, y la
+// línea que dice qué se hace adentro. Lo de Inicio vive en panelHome.ts. Las direcciones viven en panelsNav.ts, que va en el JavaScript inicial
 import { panelsNav } from './panelsNav';
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
@@ -9,11 +9,34 @@ export const boardsText = {
     title: 'Panel de Administración',
     panelsLabel: 'Menú de administración',
     panelsName: 'Administración',
-    groups: {
-      sell: 'Cursos y ventas',
-      people: 'Personas',
-      reach: 'Difusión',
-      platform: 'Plataforma',
+    // Las entradas del menú. panels, más abajo, son las pantallas, que hoy son la única de su apartado o una pestaña
+    sections: {
+      courses: { title: 'Cursos', hint: 'Precios, próximos cursos y cupones' },
+      sales: { title: 'Ventas', hint: 'Compras, devoluciones, facturas y pagos' },
+      people: { title: 'Personas', hint: 'Busca a alguien, cambia su rol o dale un curso' },
+      community: { title: 'Comunidad', hint: 'Seguimiento de los cursos y reseñas' },
+      review: { title: 'Por revisar' },
+      blog: { title: 'Blog', hint: 'Escribe y publica artículos' },
+      settings: { title: 'Ajustes', hint: 'Configuración, funciones, bitácora y sitio' },
+    },
+    /** El nombre corto de cada pestaña */
+    tabs: {
+      prices: 'Precios',
+      waitlist: 'Próximos cursos',
+      coupons: 'Cupones',
+      orders: 'Compras',
+      payments: 'Pagos',
+      support: 'Seguimiento',
+      reviews: 'Reseñas',
+      alumni: 'Exalumnos',
+      general: 'Configuración',
+      features: 'Funciones y reglas',
+      log: 'Bitácora',
+      site: 'Sitio',
+    },
+    payments: {
+      title: 'Pagos a instructores y promotores',
+      hint: 'Las regalías del mes y las comisiones',
     },
     counting: 'Contando lo pendiente.',
     nothing: 'No hay nada pendiente por atender.',
@@ -79,10 +102,21 @@ export const boardsText = {
     title: panelsNav.instructor.nav,
     panelsLabel: 'Menú del instructor',
     panelsName: 'Panel del instructor',
-    groups: {
-      teach: 'Mis clases',
-      students: 'Mis alumnos',
-      account: 'Mi cuenta',
+    sections: {
+      home: 'Resumen',
+      courses: { title: 'Mis cursos', hint: 'Sube clases, videos, archivos y cuestionarios' },
+      students: { title: 'Alumnos', hint: 'Quién tiene acceso, cómo le va al grupo y sus fechas' },
+      sales: { title: 'Ventas', hint: 'Lo cobrado y lo que te toca' },
+      profile: { title: 'Perfil y contacto', hint: 'Lo que ven de ti y cómo te encuentran' },
+    },
+    /** El nombre corto de cada pestaña */
+    tabs: {
+      list: 'Lista',
+      results: 'Resultados',
+      dates: 'Fechas',
+      profile: 'Perfil público',
+      support: 'WhatsApp y sesión en vivo',
+      booking: 'Citas',
     },
     status: {
       students: (n: number, courses: number, more: boolean) =>

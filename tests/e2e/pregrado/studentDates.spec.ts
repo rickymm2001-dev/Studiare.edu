@@ -164,8 +164,9 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   await chooseSection(
     page,
     boardsText.instructor.panelsLabel,
-    boardsText.instructor.panels.dates.title,
+    boardsText.instructor.sections.students.title,
   );
+  await page.getByRole('tab', { name: boardsText.instructor.tabs.dates }).click();
   const upcoming = page.getByRole('list', { name: panel.upcomingLabel });
   const title = studentDatesText.dayAndTitle(
     studentDatesText.dayLabel(inTen, today),

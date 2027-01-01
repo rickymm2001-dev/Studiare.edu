@@ -1,9 +1,13 @@
 // Las direcciones y las etiquetas del menú de los dos tableros, el de administración y el del instructor. Viven aparte
 // de los textos (boards.ts y panels.ts) porque el menú y las rutas van en el JavaScript inicial y los textos no.
 // Cada panel tiene su menú a la izquierda y cada apartado su propia dirección, debajo de la del panel. Inicio es la del
-// panel, sin nada después
+// panel, sin nada después. Lo que antes era un apartado y hoy es una pestaña va en la dirección como ?tab=
 const admin = '/admin';
 const instructor = '/instructor';
+
+/** El nombre de la pestaña en la dirección. No cambia la ruta, así que el foco se queda en la pestaña al cambiar */
+export const TAB_PARAM = 'tab';
+const tabOf = (path: string, tab: string) => `${path}?${TAB_PARAM}=${tab}`;
 
 export const panelsNav = {
   paths: {
@@ -12,19 +16,21 @@ export const panelsNav = {
     adminPeople: `${admin}/personas`,
     adminSales: `${admin}/ventas`,
     adminAlerts: `${admin}/avisos`,
-    adminCommissions: `${admin}/comisiones`,
-    adminSite: `${admin}/sitio`,
+    adminCommissions: tabOf(`${admin}/ventas`, 'pagos'),
+    adminSite: tabOf(`${admin}/ajustes`, 'sitio'),
     adminSettings: `${admin}/ajustes`,
     instructor,
     instructorCourses: `${instructor}/cursos`,
   },
   /**
-   * El nombre de cada apartado en la dirección. No cambian, porque los enlaces guardados apuntan ahí. Los de antes lo
-   * llevaban después de #, y el marco de los paneles los sigue entendiendo
+   * El nombre de cada apartado en la dirección. No cambian, porque los enlaces guardados apuntan ahí. Los que hoy son una
+   * pestaña de otro (panelMap.ts) siguen siendo una dirección que lleva a ella, con su estado y su búsqueda. Los de antes lo
+   * llevaban después de #, y el marco de los paneles también los entiende
    */
   adminPanels: {
     courses: 'cursos',
     people: 'personas',
+    community: 'comunidad',
     sales: 'ventas',
     coupons: 'cupones',
     commissions: 'comisiones',
@@ -49,6 +55,17 @@ export const panelsNav = {
     support: 'seguimiento',
     profile: 'perfil',
   },
+  /** Las pestañas de cada apartado, en su orden. La primera es la que abre sin nada en la dirección */
+  adminTabs: {
+    courses: { prices: 'precios', waitlist: 'proximos', coupons: 'cupones' },
+    sales: { orders: 'compras', payments: 'pagos' },
+    community: { support: 'seguimiento', reviews: 'resenas', alumni: 'exalumnos' },
+    settings: { general: 'general', features: 'funciones', log: 'bitacora', site: 'sitio' },
+  },
+  instructorTabs: {
+    students: { list: 'lista', results: 'resultados', dates: 'fechas' },
+    profile: { profile: 'publico', support: 'seguimiento', booking: 'citas' },
+  },
   admin: { nav: 'Administración' },
   instructor: { nav: 'Panel del instructor' },
 } as const;
@@ -60,14 +77,14 @@ export const MOVED_PANELS: Readonly<Record<string, string>> = {
   '/admin/cursos/accesos': `${admin}/personas`,
   '/admin/cursos/compras': `${admin}/ventas`,
   '/admin/cursos/devoluciones': `${admin}/ventas`,
-  '/admin/cursos/invitaciones': `${admin}/comisiones`,
-  '/admin/cursos/comisiones': `${admin}/comisiones`,
+  '/admin/cursos/invitaciones': panelsNav.paths.adminCommissions,
+  '/admin/cursos/comisiones': panelsNav.paths.adminCommissions,
   '/admin/cursos/avisos': `${admin}/avisos`,
-  '/admin/cursos/resenas': `${admin}/resenas`,
-  '/admin/cursos/cupones': `${admin}/cupones`,
+  '/admin/cursos/resenas': tabOf(`${admin}/comunidad`, 'resenas'),
+  '/admin/cursos/cupones': tabOf(`${admin}/cursos`, 'cupones'),
   '/admin/cursos/perfiles': `${admin}/personas`,
   '/admin/cursos/blog': `${admin}/blog`,
-  '/admin/cursos/registro-anticipado': `${admin}/proximos`,
+  '/admin/cursos/registro-anticipado': tabOf(`${admin}/cursos`, 'proximos'),
   '/admin/usuarios': `${admin}/personas`,
   '/admin/pagos': `${admin}/ventas`,
   '/admin/configuracion': `${admin}/ajustes`,

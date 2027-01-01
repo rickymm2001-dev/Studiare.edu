@@ -1,0 +1,72 @@
+// Las pestañas de un apartado de los paneles. Cada una muestra una pantalla que antes era un apartado, y cuál está abierta
+// vive en la dirección (?tab=), así que se puede guardar y atrás regresa a la anterior. Las que hay, su orden y sus banderas
+// salen de panelMap.ts. Aquí solo llega qué pantalla abre cada una. Las flechas mueven el foco y Enter abre, porque cada
+// pantalla lee sus datos al abrirse
+import { Suspense, use, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { panelFrameText } from '@/i18n/lanes/panelFrame';
+import { CardNestingContext } from '@/ui/components/cardNesting';
+import { Tabs } from '@/ui/components/tabs';
+import { LoadingState } from '@/ui/states/states';
+import { PanelPlaceContext, type PanelPlaceValue } from './panelPlace';
+import { activeTab, SECTION_CARD, searchOfTab, type PanelTab } from './panelSections';
+
+type Screens = Readonly<Record<string, ComponentType>>;
+
+export function SectionTabs({ screens }: { screens: Screens }) {
+  const place = use(PanelPlaceContext);
+  return place ? <PlaceTabs place={place} screens={screens} /> : null;
+}
+
+function PlaceTabs({ place, screens }: { place: PanelPlaceValue; screens: Screens }) {
+  const { section, visit, hidden, keepVisited } = place;
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const tabs = section.tabs ?? [];
+  const [shown, setShown] = useState(() => activeTab(section, search)?.id ?? '');
+  const [seen, setSeen] = useState('');
+  const [visits, setVisits] = useState<Readonly<Record<string, number>>>({});
+  // Escondido se queda en la que estaba, porque la dirección es de otro apartado
+  const id = hidden ? shown : (activeTab(section, search)?.id ?? '');
+  if (id !== shown) setShown(id);
+  // Regresar a la pestaña, o al apartado con ella abierta, cuenta como otra visita
+  const opening = `${String(visit)} ${id}`;
+  if (!hidden && opening !== seen) {
+    setSeen(opening);
+    setVisits((before) => ({ ...before, [id]: (before[id] ?? 0) + 1 }));
+  }
+  return (
+    <Tabs
+      label={panelFrameText.tabs(section.title)}
+      manual
+      keepVisited={keepVisited}
+      value={id}
+      onChange={(next) => {
+        void navigate({ search: searchOfTab(section, next, search) });
+      }}
+      tabs={tabs.map((tab) => {
+        const Screen = screens[tab.id];
+        return {
+          id: tab.id,
+          label: tab.label,
+          panel: Screen ? (
+            <TabBody tab={tab} visit={visits[tab.id] ?? 0}>
+              <Screen />
+            </TabBody>
+          ) : null,
+        };
+      })}
+    />
+  );
+}
+
+function TabBody({ tab, visit, children }: { tab: PanelTab; visit: number; children: ReactNode }) {
+  const nesting = useMemo(() => ({ title: tab.title, visit, page: true }), [tab.title, visit]);
+  return (
+    <div data-panel-tab={tab.id} className={tab.bare ? 'flex flex-col gap-5' : SECTION_CARD}>
+      <CardNestingContext value={nesting}>
+        <Suspense fallback={<LoadingState />}>{children}</Suspense>
+      </CardNestingContext>
+    </div>
+  );
+}

@@ -2,8 +2,10 @@
 // Las rutas de los dos tableros, Administración y Panel del instructor, y las direcciones de antes. Cada pantalla se baja
 // aparte, y una dirección vieja lleva al apartado donde quedó lo suyo. Las direcciones viejas se prueban con el router
 // completo, para que ninguna otra ruta les gane
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, matchRoutes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { ADMIN_PLACES, INSTRUCTOR_PLACES } from '@/features/shared/panels/panelMap';
+import { searchOfTab, sectionPath, type PanelPlace } from '@/features/shared/panels/panelSections';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { routes } from '../router';
@@ -13,6 +15,13 @@ import { adminSectionRoutes, panelsRoutes } from './panels';
 vi.setConfig({ testTimeout: 60_000 });
 
 const { paths } = panelsNav;
+const addresses = (base: string, places: readonly PanelPlace[]) =>
+  places.flatMap((place) => [
+    sectionPath(base, place.id),
+    ...(place.tabs ?? []).map(
+      (tab) => `${sectionPath(base, place.id)}${searchOfTab(place, tab.id)}`,
+    ),
+  ]);
 type Loaded = () => Promise<{ Component: { name: string } }>;
 
 /** Abre la app en una dirección guardada y dice en cuál se queda */
@@ -26,8 +35,8 @@ async function land(to: string) {
     },
     { timeout: 50_000 },
   );
-  const { pathname, hash } = router.state.location;
-  return { router, before, at: `${pathname}${hash}` };
+  const { pathname, search, hash } = router.state.location;
+  return { router, before, at: `${pathname}${search}${hash}` };
 }
 
 describe('rutas de los tableros', () => {
@@ -42,7 +51,12 @@ describe('rutas de los tableros', () => {
     const names = await Promise.all(
       screens.map(async (child) => [child.path, (await (child.lazy as Loaded)()).Component.name]),
     );
-    expect(names).toEqual([['materias/:subjectId', 'SubjectEditorScreen']]);
+    expect(names).toEqual([
+      ['materias/:subjectId', 'SubjectEditorScreen'],
+      ['materias/:subjectId/unidades/:blockId/subir', 'BulkUploadScreen'],
+      ['materias/:subjectId/clases/:lessonId', 'LessonEditorScreen'],
+      ['materias/:subjectId/cuestionarios/:quizId', 'QuizEditorScreen'],
+    ]);
   });
 
   it('cada apartado de administración tiene su ruta dentro de /admin, e Inicio es la de /admin', () => {
@@ -93,11 +107,9 @@ describe('las direcciones de antes', () => {
   });
 
   it('cada una apunta a un apartado que existe en su panel, o a su Inicio', () => {
-    const known: string[] = [
-      paths.admin,
-      ...Object.values(panelsNav.adminPanels).map((id) => `${paths.admin}/${id}`),
-      ...Object.values(panelsNav.adminDrawers).map((id) => `${paths.admin}/${id}`),
-      ...Object.values(panelsNav.instructorPanels).map((id) => `${paths.instructor}/${id}`),
+    const known = [
+      ...addresses(paths.admin, ADMIN_PLACES),
+      ...addresses(paths.instructor, INSTRUCTOR_PLACES),
     ];
     for (const [from, to] of Object.entries(MOVED_PANELS)) {
       expect(known, from).toContain(to);
@@ -121,10 +133,13 @@ describe('las direcciones de antes', () => {
     );
   });
 
-  it('la dirección que tenía una clase lleva a la página de su curso con la clase abierta', async () => {
-    const { at } = await land(`${paths.instructor}/materias/curso-uno/clases/clase-dos`);
-    expect(at).toBe(panelsLaneText.instructor.lessonPath('curso-uno', 'clase-dos'));
-    expect(at).toBe('/instructor/materias/curso-uno#clase-clase-dos');
+  // A dónde lleva cada archivo se prueba en src/features/instructor/entryScreens.test.tsx
+  it('las direcciones de una clase, un cuestionario y una subida tienen su archivo de entrada', () => {
+    for (const end of ['clases/clase-dos', 'cuestionarios/uno', 'unidades/uno/subir']) {
+      const children = panelsRoutes.find((route) => route.path === paths.instructor)?.children;
+      const match = matchRoutes(children ?? [], `/materias/curso-uno/${end}`);
+      expect(match?.[0]?.route.lazy, end).toBeDefined();
+    }
   });
 
   it('la página de un curso no redirige', async () => {

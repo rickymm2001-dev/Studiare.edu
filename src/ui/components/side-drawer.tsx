@@ -16,6 +16,7 @@ export function SideDrawer({
   closeLabel,
   footer,
   side = 'right',
+  tone = 'surface',
   onCloseAutoFocus,
   children,
 }: {
@@ -29,6 +30,8 @@ export function SideDrawer({
   footer?: ReactNode;
   /** De qué lado entra */
   side?: 'left' | 'right';
+  /** El fondo del contenido, de orilla a orilla. menu es el azul del menú de los paneles */
+  tone?: 'surface' | 'menu';
   /** Para mandar el foco a otra parte al cerrar */
   onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
@@ -79,7 +82,14 @@ export function SideDrawer({
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+          <div
+            className={cn(
+              'flex-1 overflow-y-auto py-5',
+              tone === 'menu' ? 'rounded-br-[1.3rem] bg-menu px-3 text-menu-fg' : 'px-5',
+            )}
+          >
+            {children}
+          </div>
           {footer ? (
             <div className="border-t border-line px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
               {footer}

@@ -1,9 +1,10 @@
 // Pregrado, el menú lateral y la barra del título. En computadora toman el lugar de la barra de arriba en todos los
-// perfiles con sesión. El menú se abate y lo recuerda, y los paneles ponen ahí sus apartados. En el teléfono siguen la barra compacta y el dock
+// perfiles con sesión. El menú se abate y lo recuerda, y los paneles ponen ahí su propio menú. En el teléfono siguen la barra compacta y el dock
 import type { Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
+import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { expectNoSeriousA11yViolations } from '../support/fixtures';
@@ -167,7 +168,7 @@ test('en una computadora angosta el buscador va solo con su icono y el saludo ca
   expect((await search.boundingBox())?.width).toBeGreaterThan(100);
 });
 
-test('el panel de Administración pone sus apartados en el mismo menú', async ({
+test('el panel de Administración pone su propio menú, con la salida a la app', async ({
   page,
   cloud,
   courses,
@@ -180,8 +181,13 @@ test('el panel de Administración pone sus apartados en el mismo menú', async (
   await expect(panel).toBeVisible();
   await expect(page.locator('aside')).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
-  // Las secciones del alumno siguen ahí
-  await openFromMenu(page, 'Mis cursos');
-  await expect(page).toHaveURL(/\/mis-cursos$/);
+  // Las secciones del alumno y la entrada para invitar no van a la vez, para no repetir nombres
+  await expect(mainNav(page).getByRole('link', { name: 'Mis cursos', exact: true })).toBeHidden();
+  await expect(
+    side(page).getByRole('link', { name: shellNavText.side.inviteRewards }),
+  ).toBeHidden();
+  await panel.getByRole('link', { name: panelFrameText.backToApp }).click();
+  await expect(page).toHaveURL(new RegExp(`${SCREENS.home.path}$`));
+  await expect(mainNav(page).getByRole('link', { name: 'Mis cursos', exact: true })).toBeVisible();
   await expect(panel).toHaveCount(0);
 });

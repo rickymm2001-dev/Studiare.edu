@@ -130,4 +130,21 @@ describe('SearchPalette', () => {
     await field();
     expect(screen.queryByRole('option', { name: panelsNav.admin.nav })).toBeNull();
   });
+
+  it('de un panel trae sus apartados y sus pestañas, y al alumno no le salen', async () => {
+    const person = userEvent.setup();
+    const router = show(SCREENS.home.path, 'admin');
+    await person.keyboard('/');
+    await person.type(await field(), 'administracion bitacora');
+    const option = await screen.findByRole('option', { name: 'Administración, Bitácora' });
+    await person.click(option);
+    expect(where(router)).toBe('/admin/ajustes?tab=bitacora');
+    cleanup();
+    show();
+    await person.keyboard('/');
+    await person.type(await field(), 'administracion bitacora');
+    // Solo queda buscar lo escrito en sus tarjetas
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(screen.getByRole('option')).toHaveTextContent('administracion bitacora');
+  });
 });

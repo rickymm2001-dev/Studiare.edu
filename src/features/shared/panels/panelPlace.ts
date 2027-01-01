@@ -1,0 +1,16 @@
+// El apartado que se está pintando, para que sus pestañas (SectionTabs) sepan cuáles son y cuál está abierta
+import { createContext } from 'react';
+import type { PanelSection } from './panelSections';
+
+export interface PanelPlaceValue {
+  /** Ya sin las pestañas que apagan las banderas */
+  section: PanelSection;
+  /** Cuántas veces se ha abierto el apartado */
+  visit: number;
+  /** Está puesto pero escondido, así que la dirección es de otro */
+  hidden: boolean;
+  /** Las pestañas ya abiertas se quedan puestas, para no perder lo que se estaba escribiendo */
+  keepVisited: boolean;
+}
+
+export const PanelPlaceContext = createContext<PanelPlaceValue | null>(null);
