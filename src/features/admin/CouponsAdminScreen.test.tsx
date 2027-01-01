@@ -495,6 +495,14 @@ describe('un cupón pedido desde otro panel', () => {
     expect(form.getByLabelText(copy.form.until)).toHaveValue('');
   });
 
+  it('ya cancelado, Crear cupón abre el formulario limpio', () => {
+    mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 'ECO25', percent: 25 } } });
+    fireEvent.click(newForm().getByRole('button', { name: panelsLaneText.courseAdmin.cancel }));
+    openForm();
+    expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
+    expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
+  });
+
   it('sin porcentaje solo pone el código, y un estado raro no pone nada', () => {
     const first = mount(fakeApi([]), targets, {
       panelTarget: { coupon: { code: 'ECO25', percent: null } },

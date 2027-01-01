@@ -3,6 +3,7 @@
 // de la base o de lo que teclea el admin
 import { Archive } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { approvalApi } from '@/data/admin/approval/api';
 import type { ApprovalApi } from '@/data/admin/approval/types';
@@ -30,6 +31,7 @@ import { LoadingState } from '@/ui/states/states';
 import { ActionNote, FailureNotice } from './CourseAdminShared';
 import { text, useActionNote, useCourseAdminLoad } from './courseAdminState';
 import { buildQueue } from './courses/approvalQueueModel';
+import { queuePlaceOf, withQueuePlace } from './courses/queueAddress';
 import { CourseList, CourseSearch } from './prices/CourseFinder';
 import { CourseSheetPanel } from './prices/CourseSheetPanel';
 import {
@@ -113,7 +115,12 @@ export function CoursesPanel({
   const recount = useRecount();
   const [chosen, setChosen] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [view, setView] = useState<'prices' | 'approvals'>('prices');
+  // La vista va en la dirección, así que atrás, recargar y un enlace guardado regresan a ella
+  const [params, setParams] = useSearchParams();
+  const view = queuePlaceOf(params) ? 'approvals' : 'prices';
+  const setView = (next: 'prices' | 'approvals') => {
+    setParams((before) => withQueuePlace(before, next === 'approvals' ? {} : null));
+  };
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showRemoved, setShowRemoved] = useState(false);
 
@@ -170,10 +177,11 @@ export function CoursesPanel({
     },
   };
   const deletionState = deletions.state;
+  const requests = deletionState.status === 'ready' ? deletionState.value.pending : [];
   const queue = buildQueue(
     sheets,
     catalog.state.value.map((tree) => tree.subject),
-    deletionState.status === 'ready' ? deletionState.value.pending : [],
+    requests,
   );
   const top = (
     <>
@@ -196,6 +204,17 @@ export function CoursesPanel({
       />
       {deletionState.status === 'failed' ? (
         <DeletionsFailed message={deletionState.message} onRetry={deletions.reload} />
+      ) : null}
+      {view === 'prices' && requests.length > 0 ? (
+        <p className="m-0 flex flex-wrap items-center gap-x-4 rounded-md bg-warning-soft px-3 py-1 text-sm text-fg">
+          <span>{copy.deletionsWaiting(requests.length)}</span>
+          <Link
+            to={{ search: withQueuePlace(params, { filter: 'deletions' }).toString() }}
+            className="inline-flex min-h-touch items-center font-semibold text-primary-ink underline underline-offset-4 sm:min-h-7"
+          >
+            {copy.deletionsReview(requests.length)}
+          </Link>
+        </p>
       ) : null}
       {view === 'approvals' ? (
         <Suspense fallback={<LoadingState />}>
@@ -280,7 +299,7 @@ export function CoursesPanel({
       {top}
       {/* Se esconde en vez de quitarse, para no perder lo tecleado ni cortar un video que se está subiendo */}
       <div hidden={view !== 'prices'}>
-        <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 xl:grid-cols-[14rem_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             <CourseSearch
               sheets={sheets}
@@ -319,7 +338,8 @@ export function CoursesPanel({
                 catalog.refresh();
                 recount();
               }}
-              focusKey={focusKey}
+              // Hasta que la hoja esté a la vista, porque escondida no puede tomar el foco
+              focusKey={view === 'prices' ? focusKey : null}
               onFocused={() => {
                 setFocusKey(null);
               }}

@@ -142,12 +142,12 @@ export function CourseList({
 }) {
   return (
     <nav aria-label={copy.coursesTitle} className="flex flex-col gap-3">
-      <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+      <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 pb-1 xl:flex-col xl:overflow-visible xl:pb-0">
         {statuses.map((status) => {
           const shown = statusText(status);
           const selected = status.subjectId === current;
           return (
-            <li key={status.subjectId} className="max-w-64 shrink-0 lg:max-w-none">
+            <li key={status.subjectId} className="max-w-64 shrink-0 xl:max-w-none">
               <button
                 type="button"
                 aria-current={selected ? 'true' : undefined}

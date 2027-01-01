@@ -174,6 +174,17 @@ describe('el administrador', () => {
     expect(w.courses[0]?.status).toBe('hidden');
   });
 
+  it('una solicitud se avisa en el catálogo, y su enlace abre la cola en Eliminaciones', async () => {
+    const w = world();
+    await w.asOwner.request(S1, 'Se junta con otro');
+    const user = showAdmin(w);
+    expect(await screen.findByText(prices.deletionsWaiting(1))).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: prices.deletionsReview(1) }));
+    expect(await screen.findByText(admin.reason('Se junta con otro'))).toBeInTheDocument();
+    expect(button(`${queue.filters.deletions} 1`)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(prices.deletionsWaiting(1))).toBeNull();
+  });
+
   it('autoriza una solicitud, y la restaura', async () => {
     const w = world();
     await w.asOwner.request(S1, 'Se junta con otro');

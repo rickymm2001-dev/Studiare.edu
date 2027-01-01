@@ -4,7 +4,7 @@
 // clases de muestra y el buscador. Los montos de estas pruebas son valores de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
@@ -16,6 +16,7 @@ import { CardNestingContext } from '@/ui/components/cardNesting';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { CoursesPanel } from './CoursesPanel';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
+import { targetState } from './panelTarget';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -53,12 +54,28 @@ function fakeApproval() {
   };
 }
 
-const show = (api: CourseAdminApi, approval = fakeApproval(), recount = vi.fn<() => void>()) => {
+/** A dónde mandó la pantalla, con lo que lleva consigo */
+function Where() {
+  const { pathname, search, state } = useLocation() as {
+    pathname: string;
+    search: string;
+    state: unknown;
+  };
+  return <output data-testid="donde">{JSON.stringify({ to: pathname + search, state })}</output>;
+}
+
+const show = (
+  api: CourseAdminApi,
+  approval = fakeApproval(),
+  recount = vi.fn<() => void>(),
+  at = '/admin/cursos',
+) => {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <RecountContext value={recount}>
         <CoursesPanel api={api} approval={approval} />
       </RecountContext>
+      <Where />
     </MemoryRouter>,
   );
   return { approval, recount, user: userEvent.setup() };
@@ -320,7 +337,12 @@ describe('CoursesPanel. La tabla', () => {
     const { user } = show(api);
     await user.clear(await priceBox('Codo'));
     await user.type(await priceBox('Codo'), '9');
+    // Guardar sale al tocar la casilla, aunque quede el mismo precio
+    expect(screen.queryByRole('button', { name: copy.quick.savePrice('Anatomía') })).toBeNull();
+    await user.clear(await quickPrice());
+    await user.type(await quickPrice(), '2');
     await user.click(button(copy.quick.savePrice('Anatomía')));
+    expect(await quickPrice()).toHaveFocus();
     expect(await screen.findByText(copy.quick.samePrice)).toBeInTheDocument();
     expect(await priceBox('Codo')).toHaveValue('2');
     await user.click(button(copy.useSumFor('Miembro superior')));
@@ -506,6 +528,22 @@ describe('CoursesPanel. La vista Por aprobar', () => {
       expect(await priceBox('Codo')).toHaveFocus();
     });
     expect(await priceBox('Hombro')).toHaveValue('3');
+  });
+
+  it('va en la dirección sin quitar lo demás, y desde ella se abre', async () => {
+    const { user } = show(anatomyApi([]), undefined, undefined, '/admin/cursos?tab=precios');
+    await priceBox('Hombro');
+    const queueName = new RegExp(`^${copy.views.approvals}`);
+    await user.click(screen.getByRole('button', { name: queueName }));
+    expect(screen.getByTestId('donde')).toHaveTextContent('?tab=precios&vista=aprobar');
+    await user.click(button(copy.views.prices));
+    expect(screen.getByTestId('donde')).not.toHaveTextContent('vista');
+    cleanup();
+    show(anatomyApi([]), undefined, undefined, '/admin/cursos?vista=aprobar');
+    expect(await screen.findByRole('button', { name: queueName })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });
 
@@ -745,6 +783,37 @@ describe('CoursesPanel. Clases ocultas', () => {
 });
 
 describe('CoursesPanel. El instructor y el buscador', () => {
+  it('el menú del curso lleva a crear el perfil de quien lo da, y sin instructor no sale', async () => {
+    const api = anatomyApi([], {
+      listInstructors: () => Promise.resolve(ok([INSTRUCTOR])),
+      listSubjects: () =>
+        Promise.resolve(
+          ok([
+            subject('s1', 'Anatomía', {
+              instructorId: INSTRUCTOR.userId,
+              instructorAlias: INSTRUCTOR.alias,
+            }),
+            subject('s2', 'Fisiología'),
+          ]),
+        ),
+    });
+    const { user } = show(api);
+    await screen.findByLabelText(owners.ownerLabelFor('Anatomía'));
+    const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
+    await user.click(courses.getByRole('button', { name: /Fisiología/ }));
+    expect(screen.queryByRole('button', { name: copy.courseMenu('Fisiología') })).toBeNull();
+    await user.click(courses.getByRole('button', { name: /Anatomía/ }));
+    await user.click(button(copy.courseMenu('Anatomía')));
+    await user.click(inMenu(owners.createProfile));
+    const { userId, email, alias } = INSTRUCTOR;
+    expect(screen.getByTestId('donde')).toHaveTextContent(
+      JSON.stringify({
+        to: panelsNav.paths.adminPeople,
+        state: targetState({ person: { userId, email, alias }, instructorFile: true }),
+      }),
+    );
+  });
+
   it('asigna al instructor sin borrar lo tecleado, y al volver al curso sigue ahí', async () => {
     let owner: object = {};
     const api = anatomyApi([product({})], {
@@ -946,9 +1015,41 @@ describe('CoursesPanel. Las unidades se abren y se cierran', () => {
     expect(await priceBox('Codo')).toBeInvalid();
   });
 
-  it('en el teléfono empieza cerrada, y el buscador abre la de la clase elegida', async () => {
+  it('cerrada cuenta sus cambios sin guardar', async () => {
+    const { user } = show(
+      anatomyApi([product({ prices: price(1.5) }), product({ ...CODO, prices: price(2) })]),
+    );
+    await user.clear(await priceBox('Codo'));
+    await user.type(await priceBox('Codo'), '3');
+    await user.click(unit());
+    expect(
+      rowOf('Miembro superior').getByText(`${copy.units.lessons(2)} • ${copy.units.unsaved(1)}`),
+    ).toBeInTheDocument();
+  });
+
+  it('en el teléfono empieza abierta si una clase pide algo, o si trae un borrador', async () => {
     stubViewport('narrow');
-    const { user } = show(anatomyApi([]));
+    show(anatomyApi([product({ prices: price(1.5) })]));
+    await priceBox('Miembro superior');
+    expect(unit()).toHaveAttribute('aria-expanded', 'true');
+    cleanup();
+    const approval = fakeApproval();
+    approval.readDraft.mockResolvedValue(
+      ok({ rows: [{ key: 'lesson:l2', amountMxn: 4.5, months: null }], savedAt: AT }),
+    );
+    show(
+      anatomyApi([product({ prices: price(1.5) }), product({ ...CODO, prices: price(2) })]),
+      approval,
+    );
+    expect(await priceBox('Codo')).toHaveValue('4.50');
+    expect(unit()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('en el teléfono empieza cerrada si nada falta, y el buscador abre la de la clase elegida', async () => {
+    stubViewport('narrow');
+    const { user } = show(
+      anatomyApi([product({ prices: price(1.5) }), product({ ...CODO, prices: price(2) })]),
+    );
     await priceBox('Miembro superior');
     expect(unit()).toHaveAttribute('aria-expanded', 'false');
     await user.type(screen.getByRole('combobox', { name: copy.searchLabel }), 'codo');

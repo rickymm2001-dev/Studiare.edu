@@ -41,6 +41,12 @@ export const adminCoursesText = {
       prices: 'Catálogo y precios',
       approvals: 'Por aprobar',
     },
+    // En el catálogo, para que una solicitud no espere sin que se vea
+    deletionsWaiting: (n: number) =>
+      n === 1
+        ? 'Un instructor pide eliminar su curso.'
+        : `Hay ${String(n)} solicitudes para eliminar cursos.`,
+    deletionsReview: (n: number) => (n === 1 ? 'Revisar la solicitud' : 'Revisar las solicitudes'),
     removedOpen: (n: number) => `Cursos eliminados (${String(n)})`,
     removedClose: 'Cerrar los cursos eliminados',
     courseMenu: (course: string) => `Más acciones de ${course}`,
@@ -142,6 +148,8 @@ export const adminCoursesText = {
       openAll: 'Abrir todas las unidades',
       closeAll: 'Cerrar todas las unidades',
       lessons: (n: number) => (n === 1 ? '1 clase' : `${String(n)} clases`),
+      unsaved: (n: number) =>
+        n === 1 ? '1 cambio sin guardar' : `${String(n)} cambios sin guardar`,
     },
     approve: 'Aprobar',
     approveFor: (name: string) => `${name} está pendiente. Aprobar`,
@@ -308,17 +316,14 @@ export const adminCoursesText = {
   },
   instructors: {
     listEmpty: 'Todavía no hay instructores. Dale ese rol a alguien en Personas.',
-    name: 'Nombrar instructor',
-    createProfile: 'Crear perfil',
+    save: 'Guardar',
+    createProfile: 'Crear perfil del instructor',
     choose: 'Seleccionar instructor',
-    pickFirst:
-      'Elige primero a otra persona en la lista. Ahí salen los instructores y los administradores. Si no aparece, dale el rol de instructor en Personas.',
-    profileNeedsOwner: 'Elige primero a un instructor en la lista.',
     ownerLabel: 'Instructor',
     ownerLabelFor: (title: string) => `Instructor de ${title}`,
     noOwner: 'Sin instructor, lo maneja la administración',
     assigned: 'El instructor quedó asignado.',
-    assignFor: (title: string) => `Nombrar instructor de ${title}`,
+    assignFor: (title: string) => `Guardar al instructor de ${title}`,
     unknownOwner: 'su instructor actual',
     noOwnerShort: 'nadie, lo maneja la administración',
     current: (name: string) => `Lo da ${name}`,

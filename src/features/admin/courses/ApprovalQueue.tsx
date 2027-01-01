@@ -3,7 +3,7 @@
 // curso, una clase sin precio que no es de muestra se queda pendiente y se dice cuál
 import { ClipboardCheck, ExternalLink } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { DeletionRequestDetail } from '@/features/courseDeletion/AdminDeletions';
@@ -25,6 +25,7 @@ import {
   type QueueFilter,
   type QueueItem,
 } from './approvalQueueModel';
+import { queuePlaceOf, withQueuePlace, type QueuePlace } from './queueAddress';
 
 const copy = text.approvals;
 
@@ -77,26 +78,47 @@ export function ApprovalQueue({
   onPrice: (item: ContentItem) => void;
 }) {
   const wide = useMediaQuery(SPLIT_QUERY);
-  const [filter, setFilter] = useState<QueueFilter>('all');
+  const [params, setParams] = useSearchParams();
+  // La dirección dice dónde empezar y guarda lo que se va eligiendo, para regresar aquí después de ver un contenido
+  const [place, setPlace] = useState<QueuePlace>(
+    () => queuePlaceOf(params) ?? { filter: 'all', item: null },
+  );
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Por qué no se aprobó lo que se pidió desde su detalle. Sale ahí mismo, porque el cajón tapa el aviso de la página */
+  const [failed, setFailed] = useState<{ key: string; text: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const filter = withDeletions ? place.filter : 'all';
   const shown = filterQueue(items, filter, query);
   // En computadora siempre hay un detalle a la vista. En el teléfono solo al tocar un renglón
-  const current = shown.find((item) => item.key === selected) ?? (wide ? (shown[0] ?? null) : null);
+  const current =
+    shown.find((item) => item.key === place.item) ?? (wide ? (shown[0] ?? null) : null);
 
-  const approve = async (item: ContentItem) => {
+  const go = (next: Partial<QueuePlace>) => {
+    const to = { ...place, ...next };
+    setPlace(to);
+    setFailed(null);
+    setParams((before) => withQueuePlace(before, to), { replace: true });
+  };
+  // Al terminar algo el renglón ya no está. La dirección no se toca, porque para entonces puede ser la de otra pantalla
+  const unselect = () => {
+    setPlace((before) => ({ ...before, item: null }));
+  };
+
+  const approve = async (item: ContentItem, from: 'row' | 'detail') => {
     setBusy(true);
+    setFailed(null);
     onNote(null);
     const result = await approval.approve(item.kind, item.row.targetId);
     setBusy(false);
     if (!result.ok) {
-      onNote({ kind: 'error', text: failureText(failureOf(result)) });
+      const message = failureText(failureOf(result));
+      if (from === 'detail') setFailed({ key: item.key, text: message });
+      else onNote({ kind: 'error', text: message });
       return;
     }
     onNote(approvalNote(item.title, result.value));
-    setSelected(null);
+    unselect();
     onApproved();
     // El renglón se va con su botón. Sin esto quien usa teclado volvería al inicio de la página
     box.current?.focus();
@@ -134,7 +156,7 @@ export function ApprovalQueue({
               className="max-sm:min-h-touch"
               aria-label={copy.reviewFor(item.title)}
               onClick={() => {
-                setSelected(item.key);
+                go({ item: item.key });
               }}
             >
               {copy.review}
@@ -160,7 +182,7 @@ export function ApprovalQueue({
             className="max-sm:min-h-touch"
             disabled={busy}
             aria-label={copy.approveFor(item.title)}
-            onClick={() => void approve(item)}
+            onClick={() => void approve(item, 'row')}
           >
             {text.prices.approve}
           </Button>
@@ -183,7 +205,7 @@ export function ApprovalQueue({
         api={deletion}
         request={current.request}
         onDone={(message) => {
-          setSelected(null);
+          unselect();
           onDeletionDone(message);
         }}
       />
@@ -191,7 +213,8 @@ export function ApprovalQueue({
       <ContentDetail
         item={current}
         busy={busy}
-        onApprove={() => void approve(current)}
+        error={failed?.key === current.key ? failed.text : null}
+        onApprove={() => void approve(current, 'detail')}
         onPrice={() => {
           onPrice(current);
         }}
@@ -215,7 +238,7 @@ export function ApprovalQueue({
           columns={columns}
           selected={current?.key ?? null}
           onOpen={(item) => {
-            setSelected(item.key);
+            go({ item: item.key });
           }}
           empty={items.length === 0 ? copy.empty : copy.noMatch}
           footer={shown.length > 0 ? copy.count(shown.length) : null}
@@ -225,7 +248,9 @@ export function ApprovalQueue({
                 <SegmentedControl
                   label={copy.filtersLabel}
                   value={filter}
-                  onChange={setFilter}
+                  onChange={(next) => {
+                    go({ filter: next });
+                  }}
                   options={filters.map((id) => ({
                     value: id,
                     label: (
@@ -266,7 +291,7 @@ export function ApprovalQueue({
         <SideDrawer
           open={current !== null}
           onClose={() => {
-            setSelected(null);
+            go({ item: null });
           }}
           icon={ClipboardCheck}
           title={current ? current.title : ''}
@@ -283,16 +308,20 @@ export function ApprovalQueue({
 function ContentDetail({
   item,
   busy,
+  error,
   onApprove,
   onPrice,
 }: {
   item: ContentItem;
   busy: boolean;
+  /** Por qué no se pudo aprobar */
+  error: string | null;
   onApprove: () => void;
   onPrice: () => void;
 }) {
   const { facts } = copy;
   const { row } = item;
+  const months = row.product?.accessMonths ?? null;
   const price =
     row.kind === 'lesson' && row.free
       ? copy.states.sample
@@ -304,7 +333,7 @@ function ContentDetail({
     ...(item.unit === null ? [] : [[facts.unit, item.unit] as [string, string]]),
     [facts.instructor, item.instructor ?? copy.noInstructor],
     [facts.price, price],
-    [facts.months, row.product ? String(row.product.accessMonths) : copy.noMonths],
+    [facts.months, months === null ? copy.noMonths : String(months)],
     ...(item.inside > 0
       ? [[facts.pending, copy.pendingInside(item.inside)] as [string, string]]
       : []),
@@ -319,6 +348,11 @@ function ContentDetail({
           </div>
         ))}
       </dl>
+      {error ? (
+        <p role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {item.state === 'noPrice' ? (
           <Button size="sm" className="max-sm:min-h-touch" onClick={onPrice}>

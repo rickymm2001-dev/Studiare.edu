@@ -2,8 +2,9 @@
 // de todas sus clases y sus meses de una vez, y la tabla para cambiar cada renglón. Lo de la tabla se guarda junto, con una
 // confirmación que enseña qué cambia, o se deja como borrador que solo ve el admin. El cobro siempre lee el precio vigente
 // de la base
-import { Ellipsis, EyeOff, Trash2 } from 'lucide-react';
+import { EyeOff, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { ApprovalApi, DraftRow } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type {
@@ -14,6 +15,7 @@ import type {
 import { parseMoneyInput } from '@/data/admin/courses/money';
 import { t } from '@/i18n/es-MX';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -25,10 +27,12 @@ import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { showDate } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureOf, failureText, text, useActionNote, type LoadState } from '../courseAdminState';
+import { targetState } from '../panelTarget';
 import { SubjectOwner } from '../SubjectOwner';
 import { afterMenu } from './afterMenu';
 import { courseIcon } from './courseIcon';
 import { CourseVisibility } from './CourseVisibility';
+import { MoreButton } from './MoreButton';
 import { PriceTable } from './PriceTable';
 import {
   courseMonths,
@@ -55,6 +59,11 @@ import { ReviewChanges } from './ReviewChanges';
 const copy = text.prices;
 const owners = text.instructors;
 const mxn = (value: number) => t.billing.price(value);
+
+/** Lo que pide algo del admin, aprobarse o su precio. En el teléfono su unidad empieza abierta para que se vea */
+const needsAttention = (row: PriceRow) =>
+  row.status === 'pending' || (row.status === 'published' && !row.free && row.currentMxn === null);
+
 const NOTHING: ReadonlySet<string> = new Set();
 
 type Edits = Record<string, string>;
@@ -141,7 +150,7 @@ export function CourseSheetPanel({
   /** El siguiente curso con precios pendientes, si hay */
   next: CourseStatus | null;
   onNext: () => void;
-  /** Abre la confirmación de eliminar. Sin ella no sale el menú del curso */
+  /** Abre la confirmación de eliminar. Sin ella no se ofrece en el menú del curso */
   onDelete?: (() => void) | undefined;
   /** La confirmación de eliminar, debajo del encabezado */
   deleting?: ReactNode;
@@ -158,10 +167,23 @@ export function CourseSheetPanel({
   const [saved, setSaved] = useState<number | null>(null);
   const { note, setNote } = useActionNote();
   const box = useRef<HTMLDivElement>(null);
-  // En el teléfono las unidades empiezan cerradas, porque un curso entero no cabe en la pantalla
+  // En el teléfono las unidades empiezan cerradas, porque un curso entero no cabe en la pantalla, menos las que piden algo
   const wide = useMediaQuery(TABLE_QUERY);
   const unitKeys = sheet.rows.filter((row) => row.kind === 'block').map((row) => row.key);
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(wide ? [] : unitKeys));
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    if (wide) return NOTHING;
+    const asking = new Set(sheet.rows.filter(needsAttention).map((row) => row.blockKey));
+    return new Set(unitKeys.filter((key) => !asking.has(key)));
+  });
+  // Los renglones de un borrador recuperado. Sus unidades se abren para que se vea lo que se va a guardar
+  const [recovered, setRecovered] = useState<readonly string[]>([]);
+  if (recovered.length > 0) {
+    const units = new Set(
+      sheet.rows.filter((row) => recovered.includes(row.key)).map((row) => row.blockKey),
+    );
+    setRecovered([]);
+    setFolded(new Set([...folded].filter((key) => !units.has(key))));
+  }
   // Lo que se busca puede estar en una unidad cerrada. Se abre antes de llevar el foco a su casilla
   const wanted = focusKey ? sheet.rows.find((row) => row.key === focusKey)?.blockKey : null;
   if (wanted && folded.has(wanted)) {
@@ -207,6 +229,7 @@ export function CourseSheetPanel({
       setTyped((before) => ({ ...amounts, ...before }));
       setTypedMonths((before) => ({ ...spans, ...before }));
       setDraftAt(draft.savedAt);
+      setRecovered(draft.rows.map((row) => row.key));
     });
     return () => {
       stopped = true;
@@ -435,8 +458,23 @@ export function CourseSheetPanel({
     onSaved();
   };
 
+  // A quién se le crea su perfil desde el menú. Es quien ya da el curso
+  const ownerId = subject?.instructorId ?? null;
+  const person =
+    instructors.status === 'ready'
+      ? instructors.value.find((item) => item.userId === ownerId)
+      : undefined;
+  const owner =
+    ownerId === null
+      ? null
+      : {
+          userId: ownerId,
+          email: person?.email ?? null,
+          alias: person?.alias ?? subject?.instructorAlias ?? null,
+        };
+
   return (
-    <div className="min-w-0 lg:border-l lg:border-line lg:pl-4" ref={box}>
+    <div className="min-w-0 xl:border-l xl:border-line xl:pl-4" ref={box}>
       <section aria-labelledby="curso-abierto" className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 items-center gap-3">
@@ -478,29 +516,39 @@ export function CourseSheetPanel({
                 }}
               />
             ) : null}
-            {onDelete ? (
+            {onDelete || owner ? (
               <Menu
                 trigger={
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={copy.courseMenu(sheet.title)}
-                    className="grid size-touch cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 data-[state=open]:bg-muted sm:size-9"
-                  >
-                    <Ellipsis aria-hidden className="size-5" />
-                  </button>
+                  <MoreButton
+                    label={copy.courseMenu(sheet.title)}
+                    busy={busy}
+                    className="sm:size-9"
+                  />
                 }
               >
-                <MenuItem
-                  danger
-                  onSelect={() => {
-                    touch();
-                    afterMenu(onDelete);
-                  }}
-                >
-                  <Trash2 aria-hidden />
-                  {courseDeletionText.admin.button}
-                </MenuItem>
+                {owner ? (
+                  <MenuItem asChild>
+                    <Link
+                      to={panelsNav.paths.adminPeople}
+                      state={targetState({ person: owner, instructorFile: true })}
+                    >
+                      <UserRound aria-hidden />
+                      {owners.createProfile}
+                    </Link>
+                  </MenuItem>
+                ) : null}
+                {onDelete ? (
+                  <MenuItem
+                    danger
+                    onSelect={() => {
+                      touch();
+                      afterMenu(onDelete);
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                    {courseDeletionText.admin.button}
+                  </MenuItem>
+                ) : null}
               </Menu>
             ) : null}
           </div>
@@ -522,11 +570,12 @@ export function CourseSheetPanel({
           />
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,3fr)]">
+        {/* Una sola línea desde la tableta. Guardar sale al lado de su casilla cuando se cambia */}
+        <div className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
           {subject ? (
             instructors.status === 'ready' ? (
               <SubjectOwner
-                className="sm:col-span-2 xl:col-span-1"
+                className="sm:col-span-2 md:col-span-1"
                 api={api}
                 subject={subject}
                 instructors={instructors.value}
@@ -534,7 +583,7 @@ export function CourseSheetPanel({
               />
             ) : (
               // Sin la lista no se puede cambiar, pero se dice quién lo da hoy
-              <div className="flex flex-col gap-2 sm:col-span-2 xl:col-span-1">
+              <div className="flex flex-col gap-2 sm:col-span-2 md:col-span-1">
                 <p className="m-0 text-sm font-semibold">{owners.ownerLabel}</p>
                 <p className="text-sm">
                   {subject.instructorId === null
@@ -647,7 +696,8 @@ export function CourseSheetPanel({
               </span>
             </p>
           ) : null}
-          {/* La tabla se recorre por dentro, así el botón de guardar no se pierde de vista en un curso largo */}
+          {/* La tabla se recorre por dentro. Con cambios, la barra de guardar se pega al borde de la ventana mientras la tabla
+              siga a la vista, porque en una laptop su final queda más abajo */}
           <div className="min-w-0 overflow-clip rounded-lg border border-line">
             <div className="relative overflow-x-auto sm:max-h-[min(70vh,42rem)] sm:overflow-y-auto">
               <PriceTable
@@ -689,7 +739,7 @@ export function CourseSheetPanel({
             <div
               className={cn(
                 'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-3 py-2',
-                count > 0 && 'max-sm:sticky max-sm:bottom-0',
+                count > 0 && 'sticky bottom-0 z-10',
               )}
             >
               <p className="m-0 min-w-0 flex-1 basis-40 text-sm text-fg-muted">

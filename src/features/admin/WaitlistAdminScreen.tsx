@@ -3,7 +3,7 @@
 // que ya abrió manda el correo de apertura a quienes se registraron, después de confirmar a cuántos.
 // Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
 // de baja a alguien no deben depender de que la página pública esté abierta
-import { Ellipsis, Mail, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Mail, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -27,6 +27,7 @@ import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import { failureOf, failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
 import { targetState } from './panelTarget';
 import { afterMenu } from './prices/afterMenu';
+import { MoreButton } from './prices/MoreButton';
 import { SurveyEntries } from './surveys/SurveyEntries';
 import { SurveyForm } from './surveys/SurveyForm';
 import { SurveyOpenNotice } from './surveys/SurveyOpenNotice';
@@ -299,17 +300,20 @@ export function WaitlistAdminScreen({
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:border-l lg:border-line lg:pl-5">
             {open?.kind === 'new' ? newForm : action(current)}
-            <SurveyEntries
-              key={current.slug}
-              api={entries}
-              slug={current.slug}
-              title={current.title}
-              total={current.registered}
-              onRemoved={() => {
-                list.refresh();
-                recount();
-              }}
-            />
+            {/* Al crear una encuesta no salen los registros de otra */}
+            {open?.kind === 'new' ? null : (
+              <SurveyEntries
+                key={current.slug}
+                api={entries}
+                slug={current.slug}
+                title={current.title}
+                total={current.registered}
+                onRemoved={() => {
+                  list.refresh();
+                  recount();
+                }}
+              />
+            )}
           </div>
         </div>
       ) : open?.kind === 'new' ? (
@@ -376,18 +380,7 @@ function SurveyItem({
             </span>
             <Switch labelledBy={id} checked={survey.active} disabled={busy} onChange={onToggle} />
             <span className="ml-auto">
-              <Menu
-                trigger={
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={listCopy.menuFor(survey.title)}
-                    className="grid size-touch cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 data-[state=open]:bg-muted sm:size-8"
-                  >
-                    <Ellipsis aria-hidden className="size-4" />
-                  </button>
-                }
-              >
+              <Menu trigger={<MoreButton label={listCopy.menuFor(survey.title)} busy={busy} />}>
                 <MenuItem
                   aria-label={copy.editLabel(survey.title)}
                   onSelect={() => {

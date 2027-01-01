@@ -387,6 +387,23 @@ describe('los registros de una encuesta', () => {
 });
 
 describe('crear y editar una encuesta', () => {
+  it('al abrirse lleva el foco al formulario, y al crear no salen los registros de otra', async () => {
+    const { user } = mount();
+    const entriesBox = () =>
+      screen.queryByRole('region', { name: copy.entriesTitle('Investigación') });
+    await table();
+    expect(entriesBox()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: copy.newSurvey }));
+    expect(screen.getByRole('form', { name: form.newTitle })).toHaveFocus();
+    expect(entriesBox()).toBeNull();
+    await user.click(screen.getByRole('button', { name: panelsLaneText.courseAdmin.cancel }));
+    expect(entriesBox()).toBeInTheDocument();
+    await choose(user, copy.editLabel('Investigación'));
+    await waitFor(() => {
+      expect(screen.getByRole('form', { name: form.editTitle('Investigación') })).toHaveFocus();
+    });
+  });
+
   it('crea una, que nace apagada', async () => {
     const { surveys, user } = mount(fakeSurveys([]));
     await user.click(await screen.findByRole('button', { name: copy.newSurvey }));

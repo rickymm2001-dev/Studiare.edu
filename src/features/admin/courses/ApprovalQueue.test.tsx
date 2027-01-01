@@ -3,7 +3,7 @@
 // que se queda esperando su precio y las solicitudes de eliminar. Los montos y nombres de aquí son valores de prueba
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { AdminProduct, AdminSubject } from '@/data/admin/courses/courseAdminApi';
@@ -79,6 +79,7 @@ function show(
   width: 'wide' | 'narrow' = 'wide',
   approve: ApprovalApi['approve'] = () => Promise.resolve(ok({ approved: 1, missingPrice: [] })),
   withDeletions = true,
+  at = '/admin/cursos?vista=aprobar',
 ) {
   stubViewport(width);
   const spies = {
@@ -90,7 +91,7 @@ function show(
     onPrice: vi.fn(),
   };
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <ApprovalQueue
         items={withDeletions ? items : items.filter((item) => item.type === 'content')}
         approval={{ approve: spies.approve } as unknown as ApprovalApi}
@@ -101,9 +102,14 @@ function show(
         onDeletionDone={spies.onDeletionDone}
         onPrice={spies.onPrice}
       />
+      <Where />
     </MemoryRouter>,
   );
   return { ...spies, user: userEvent.setup() };
+}
+/** La búsqueda de la dirección, ya sin codificar */
+function Where() {
+  return <output data-testid="donde">{decodeURIComponent(useLocation().search)}</output>;
 }
 const button = (name: string) => screen.getByRole('button', { name });
 
@@ -192,6 +198,66 @@ describe('ApprovalQueue', () => {
     );
     await user.click(drawer.getByRole('button', { name: copy.close }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('si falla al aprobar desde el cajón, el error sale ahí mismo y se puede repetir', async () => {
+    const replies = [fail('invalid', 'Sube un video o un archivo')];
+    const { user, onNote, onApproved } = show('narrow', () =>
+      Promise.resolve(replies.pop() ?? ok({ approved: 1, missingPrice: [] })),
+    );
+    await user.click(button('Hombro Clase de Anatomía'));
+    const drawer = within(screen.getByRole('dialog', { name: 'Hombro' }));
+    await user.click(drawer.getByRole('button', { name: prices.approve }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent('Sube un video o un archivo');
+    // El aviso de la página queda detrás del velo
+    expect(onNote).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
+    expect(onApproved).not.toHaveBeenCalled();
+    await user.click(drawer.getByRole('button', { name: prices.approve }));
+    expect(onApproved).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('el filtro y el renglón elegido van en la dirección, y desde ella se abren', async () => {
+    const first = show('wide', undefined, true, '/admin/cursos?tab=precios&vista=aprobar');
+    await first.user.click(
+      within(screen.getByRole('group', { name: copy.filtersLabel })).getByRole('button', {
+        name: new RegExp(`^${copy.filters.deletions}`),
+      }),
+    );
+    await first.user.click(button(copy.reviewFor('Fisiología')));
+    const at = screen.getByTestId('donde').textContent;
+    expect(at).toMatch(/^\?tab=precios&vista=aprobar&filtro=eliminaciones&renglon=.+/);
+    cleanup();
+    show('wide', undefined, true, `/admin/cursos${at}`);
+    expect(screen.getByText(courseDeletionText.admin.reason('Ya no se da'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: copy.approveFor('Hombro') })).toBeNull();
+  });
+
+  it('un producto sin meses dice que están sin definir', async () => {
+    stubViewport('wide');
+    const open = { ...product, accessMonths: null } as unknown as AdminProduct;
+    const only = buildSheet(
+      { id: 's1', title: 'Anatomía', status: 'published' },
+      [{ id: 'b1', title: 'Miembro superior', status: 'published' }],
+      new Map([['b1', [{ id: 'l1', title: 'Hombro', status: 'pending' }]]]),
+      [open],
+    );
+    render(
+      <MemoryRouter>
+        <ApprovalQueue
+          items={buildQueue([only], [subject], [])}
+          approval={{} as ApprovalApi}
+          deletion={{} as CourseDeletionApi}
+          withDeletions={false}
+          onNote={vi.fn()}
+          onApproved={vi.fn()}
+          onDeletionDone={vi.fn()}
+          onPrice={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    await userEvent.setup().click(button('Hombro Clase de Anatomía'));
+    expect(screen.getByText(copy.noMonths)).toBeInTheDocument();
   });
 
   it('con eliminar cursos apagado no sale su filtro, y lo que no coincide se dice', async () => {

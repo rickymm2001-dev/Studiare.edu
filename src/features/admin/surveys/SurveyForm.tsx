@@ -1,6 +1,6 @@
 // Crear o editar una encuesta sobre un próximo curso. El descuento y las condiciones los teclea el admin. La validación que
 // cuenta es la de la base (admin_create_upcoming y admin_update_upcoming) y su mensaje en español se muestra tal cual
-import { useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import type { UpcomingSurvey, UpcomingSurveyInput } from '@/data/admin/upcoming/types';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
@@ -39,6 +39,20 @@ export function SurveyForm({
   const [limit, setLimit] = useState(survey?.codeLimit ? String(survey.codeLimit) : '');
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+
+  // En una pantalla angosta se abre debajo de toda la lista. Se lleva a la vista con el foco, y al cerrarse lo regresa
+  useEffect(() => {
+    const before = document.activeElement;
+    const form = box.current;
+    form?.focus({ preventScroll: true });
+    // jsdom no lo trae
+    if (form && 'scrollIntoView' in form) form.scrollIntoView({ block: 'nearest' });
+    return () => {
+      const lost = document.activeElement === null || document.activeElement === document.body;
+      if (lost && before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, []);
 
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -73,10 +87,12 @@ export function SurveyForm({
 
   return (
     <form
+      ref={box}
+      tabIndex={-1}
       aria-label={survey ? copy.editTitle(survey.title) : copy.newTitle}
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="flex flex-col gap-4 rounded-lg border-[1.5px] border-line-strong bg-panel p-4"
+      className="flex scroll-mt-32 flex-col gap-4 rounded-lg border-[1.5px] border-line-strong bg-panel p-4"
     >
       <h3 className="m-0 text-base font-bold">
         {survey ? copy.editTitle(survey.title) : copy.newTitle}

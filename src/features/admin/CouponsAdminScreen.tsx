@@ -1,7 +1,7 @@
 // Cupones del carrito, un panel de Administración (lámina 7 de Ricardo). El catálogo con lo que lleva usado cada código, su buscador
 // y las acciones en el menú de cada renglón. Crear cupón abre el formulario arriba. El código no cambia después de creado, lo demás sí y solo cuenta para
 // compras nuevas. Eliminar lo quita del catálogo y conserva sus compras (lo hace cumplir la base)
-import { Ellipsis, Pencil, Plus, Power, RotateCcw, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Power, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { loadCloud } from '@/data/cloud/client';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -27,6 +27,7 @@ import { endOfDayIso, showDate, todayInMerida } from './courseAdminDates';
 import { useCourseAdminLoad } from './courseAdminState';
 import { usePanelTarget, type PanelTarget } from './panelTarget';
 import { afterMenu } from './prices/afterMenu';
+import { MoreButton } from './prices/MoreButton';
 import { statusTone } from './tableStyles';
 
 const copy = t.lanes.cart.admin;
@@ -106,12 +107,13 @@ export function CouponsAdminScreen({
   const [open, setOpen] = useState<Open | null>(null);
   const list = useCourseAdminLoad(() => api.list(), 'cupones');
   const { target, key: targetKey } = usePanelTarget();
-  const prefill = prefillOf(target);
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   // Con un cupón pedido desde otro panel el formulario nace abierto, hasta que se cierra
   const [closedFor, setClosedFor] = useState<string | null>(null);
-  const formOpen = creating || (prefill !== undefined && closedFor !== targetKey);
+  // Ya creado o cancelado no se vuelve a proponer, porque ese código puede existir
+  const prefill = closedFor === targetKey ? undefined : prefillOf(target);
+  const formOpen = creating || prefill !== undefined;
   const closeForm = () => {
     setCreating(false);
     setClosedFor(targetKey);
@@ -364,14 +366,7 @@ export function CouponsAdminScreen({
                 return (
                   <Menu
                     trigger={
-                      <button
-                        type="button"
-                        disabled={busyId !== null}
-                        aria-label={listCopy.menuFor(coupon.code)}
-                        className="grid size-touch cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 data-[state=open]:bg-muted sm:size-8"
-                      >
-                        <Ellipsis aria-hidden className="size-4" />
-                      </button>
+                      <MoreButton label={listCopy.menuFor(coupon.code)} busy={busyId !== null} />
                     }
                   >
                     {status === 'ended' ? (
