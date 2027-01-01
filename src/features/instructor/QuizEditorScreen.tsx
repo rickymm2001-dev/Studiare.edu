@@ -19,6 +19,7 @@ import { SideDrawer } from '@/ui/components/side-drawer';
 import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
 import { afterDialog } from './course/courseActions';
+import { HeldButton } from './course/HeldButton';
 import { Loaded, StatusBadge } from './InstructorShared';
 import {
   failureOf,
@@ -235,9 +236,11 @@ function QuizParts({
                       {copy.noQuestions}
                     </p>
                   ) : null}
-                  <Button
+                  {/* Mientras publica no suelta el foco, para regresar a él si el servidor no lo acepta */}
+                  <HeldButton
                     variant={writing ? 'secondary' : 'primary'}
-                    disabled={busy || empty}
+                    held={busy}
+                    disabled={empty}
                     aria-label={text.publishFor(quiz.title)}
                     aria-describedby={empty ? emptyId : undefined}
                     onClick={() => {
@@ -247,7 +250,7 @@ function QuizParts({
                     }}
                   >
                     {text.publish}
-                  </Button>
+                  </HeldButton>
                 </>
               ) : null}
               <Menu

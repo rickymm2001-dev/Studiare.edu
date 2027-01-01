@@ -39,6 +39,7 @@ import {
   focusOf,
   freeToMove,
   keepFocus,
+  screenName,
   type Act,
   type Attempt,
   type CourseActions,
@@ -47,6 +48,7 @@ import {
 import { CourseDataTab } from './course/CourseDataTab';
 import { CourseDeletionNotice, CourseMenu } from './course/CourseMenu';
 import { lacksMaterial } from './course/courseProgress';
+import { HeldButton } from './course/HeldButton';
 import { useCourseExtras } from './course/useCourseExtras';
 import { lessonInHash } from './course/lessonReturn';
 import { courseOriginFor, courseOriginSearch } from './courseOrigin';
@@ -240,9 +242,7 @@ function SubjectBody({
   const closeNote = () => {
     const before = beforeClose.current;
     setNote(null);
-    (before?.isConnected ? before : document.querySelector<HTMLElement>('h1'))?.focus({
-      preventScroll: true,
-    });
+    (before?.isConnected ? before : screenName())?.focus({ preventScroll: true });
   };
   const [busy, setBusy] = useState(false);
   // Al borrar el curso se sale de la página, y ahí ya no hay nada que perder
@@ -268,8 +268,9 @@ function SubjectBody({
     const result = await run();
     setBusy(false);
     if (!result.ok) {
-      // Un botón apagado mientras se guardaba pierde el foco. Como no cambió nada, regresa a él para intentarlo otra vez
-      keepFocus(before);
+      // Como no cambió nada, el foco regresa a donde estaba para intentarlo otra vez. Si era el botón de una pregunta que ya se
+      // cerró, ella lo regresó a lo que la abrió, y si eso tampoco está, pasa al nombre del curso
+      keepFocus(before, screenName);
       return explain(failureOf(result));
     }
     setNote({ kind: 'ok', text: typeof okText === 'string' ? okText : okText(result.value) });
@@ -490,17 +491,17 @@ function SubjectBody({
       ) : null}
       {/* Un solo botón lleno, que dice qué se manda. Lo demás va en los menús */}
       {sendsAll ? (
-        <Button
-          disabled={busy}
+        <HeldButton
+          held={busy}
           onClick={() => {
             setAskingAll(true);
           }}
         >
           {sendingAll ? text.submitAll.working : text.submitAll.button}
-        </Button>
+        </HeldButton>
       ) : words && !removed ? (
-        <Button
-          disabled={busy}
+        <HeldButton
+          held={busy}
           aria-label={text.sendOne.named(words.full, words.title)}
           onClick={() => {
             if (only && only.kind !== 'subject') setAskingAll(true);
@@ -509,7 +510,7 @@ function SubjectBody({
         >
           <span className="sm:hidden">{words.short}</span>
           <span className="max-sm:hidden">{words.full}</span>
-        </Button>
+        </HeldButton>
       ) : null}
       <CourseMenu
         tree={tree}
@@ -537,7 +538,7 @@ function SubjectBody({
     );
     if (!result.ok) return;
     // El aviso se va con su botón
-    document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    screenName()?.focus({ preventScroll: true });
     deletions.reload();
   };
 

@@ -60,13 +60,20 @@ export const freeToMove = (lesson: Pick<TreeLesson, 'status'>, needsApproval: bo
 export const lessonButton = (lessonId: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-lesson="${CSS.escape(lessonId)}"] a[href]`);
 
+/** El nombre de la pantalla, arriba. Recibe el foco cuando ya no queda a dónde regresarlo */
+export const screenName = (): HTMLElement | null => document.querySelector<HTMLElement>('h1');
+
+/** Se usa con el dedo. Ahí llevar el foco a un campo puede sacar el teclado encima de lo que se acaba de decir */
+export const touchScreen = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
 /** Lo que conserva el foco cuando se va lo que lo tenía. Con el contenido escondido, el título de la pantalla */
 export function focusOf(kind: Kind, id: string): HTMLElement | null {
   const found =
     kind === 'lesson'
       ? lessonButton(id)
       : document.getElementById(kind === 'block' ? `unidad-${id}` : 'curso-contenido');
-  return found && !found.closest('[hidden]') ? found : document.querySelector<HTMLElement>('h1');
+  return found && !found.closest('[hidden]') ? found : screenName();
 }
 
 /** El foco se quedó en nada, porque lo que lo tenía se fue o se apagó. Un botón apagado ya no recibe el teclado */

@@ -2,7 +2,7 @@
 // Panel del instructor (D1). Los paneles y la página de un curso con una API falsa: la lista de cursos, el contenido de
 // un curso, alumnos, ventas y página de citas. Lo de adentro de una clase se prueba en lesson/LessonEditorScreen.test.tsx
 // y lesson/LessonMedia.test.tsx, y abrirla desde la dirección en lessonHash.test.tsx
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -834,6 +834,44 @@ describe('SubjectEditorScreen', () => {
       await user.click(ask.getByRole('button', { name: sendOne.lesson.short }));
       expect(await screen.findByText(text.statusSaid.lesson.pending)).toBeVisible();
       expect(api.setStatus).toHaveBeenCalledExactlyOnceWith('lesson', L1, 'published');
+    });
+
+    it('si el servidor no acepta lo único que quedaba, el foco regresa al botón de arriba', async () => {
+      const one = {
+        ...TREE,
+        status: 'published',
+        blocks: TREE.blocks.map((block) => ({ ...block, status: 'published' })),
+      };
+      let answer: (value: unknown) => void = () => undefined;
+      const api = withTree({
+        getSubject: () => Promise.resolve(ok(one)),
+        setStatus: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      });
+      const user = userEvent.setup();
+      open(api);
+      const send = await screen.findByRole('button', { name: sendTop('lesson', 'Corazón') });
+      await user.click(send);
+      await user.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: sendOne.lesson.short }),
+      );
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+      // Mientras se envía no se apaga, así que la pregunta le regresa el foco, y otro toque no lo manda dos veces
+      expect(send).toHaveFocus();
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      await user.click(send);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      act(() => {
+        answer(fail('invalid', 'needs_content'));
+      });
+      expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
+      expect(send).toHaveFocus();
+      expect(send).not.toHaveAttribute('aria-disabled');
+      expect(api.setStatus).toHaveBeenCalledTimes(1);
     });
 
     it('avisa cuáles clases van sin un video listo ni archivos, y deja enviar', async () => {

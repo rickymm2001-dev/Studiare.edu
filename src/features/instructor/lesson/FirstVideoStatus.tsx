@@ -57,6 +57,7 @@ const canChange = ({ swap }: Row): boolean =>
 export function FirstVideoStatus({
   id,
   lessonId,
+  unheard,
   parts,
   swaps,
   arrived,
@@ -67,6 +68,8 @@ export function FirstVideoStatus({
   /** Para llevarle el foco cuando se va lo que lo tenía */
   id: string;
   lessonId: string;
+  /** Se sabe que hay uno en camino, y el servidor todavía no contesta en qué va o no se le pudo preguntar */
+  unheard: boolean;
   /** Los que van en camino, sin el que esta página está subiendo. Su avance ya se ve en la barra */
   parts: readonly number[];
   swaps: readonly VideoSwap[];
@@ -97,7 +100,7 @@ export function FirstVideoStatus({
     keepFocus(before, next);
   };
   const failed = failure !== null;
-  if (rows.length === 0 && !failed) return null;
+  if (rows.length === 0 && !failed && !unheard) return null;
   return (
     <div
       id={id}
@@ -107,6 +110,7 @@ export function FirstVideoStatus({
       className="flex flex-col gap-3 rounded-lg bg-muted p-3 outline-offset-2"
     >
       <ul aria-live="polite" className="m-0 flex list-none flex-col gap-3 p-0 empty:hidden">
+        {rows.length === 0 && unheard ? <li className="text-sm">{copy.onWay(!failed)}</li> : null}
         {rows.map((row) => {
           const { part, swap } = row;
           const said = messageOf(row, lessonId);
@@ -150,7 +154,11 @@ export function FirstVideoStatus({
           );
         })}
       </ul>
-      {failed && error === null ? <p className="m-0 text-sm">{copy.checkFailed}</p> : null}
+      {failed && error === null ? (
+        <p className="m-0 text-sm">
+          {failure === 'unavailable' ? copy.checkMissing : copy.checkFailed}
+        </p>
+      ) : null}
       {error !== null ? (
         <p role="alert" className="m-0 text-sm">
           {error}

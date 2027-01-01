@@ -779,6 +779,125 @@ describe('el video de la clase', () => {
     expect(screen.queryByLabelText(chooser(text.lesson.videoChoose))).toBeNull();
   });
 
+  /** El curso como queda cuando el primer video ya va en camino, por ejemplo desde otra visita */
+  const courseOnWay = (videoPending = true) => {
+    const course = courseWith('draft');
+    return {
+      ...course,
+      blocks: course.blocks.map((block) => ({
+        ...block,
+        lessons: block.lessons.map((lesson) => ({ ...lesson, videoPending })),
+      })),
+    };
+  };
+  const noChooser = () => {
+    expect(screen.queryByLabelText(chooser(text.lesson.videoChoose))).toBeNull();
+  };
+
+  it('con el primero en camino desde otra visita no dice que está vacía mientras el servidor no contesta', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    open(
+      withLesson({
+        getSubject: () => Promise.resolve(ok(courseOnWay())),
+        lessonVideoStatus: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    );
+    // Todavía no se sabe si sigue subiendo o ya se procesa, así que solo dice que va en camino
+    expect(await screen.findByText(firstCopy.onWay(true))).toBeVisible();
+    noSecondVideo();
+    noChooser();
+    act(() => {
+      answer(status(swap('processing', { progress: 40 })));
+    });
+    expect(await screen.findByText(firstCopy.processing(40))).toBeVisible();
+    expect(screen.queryByText(firstCopy.onWay(true))).toBeNull();
+    noSecondVideo();
+  });
+
+  it.each([
+    ['failed', firstCopy.checkFailed],
+    ['unavailable', firstCopy.checkMissing],
+  ])(
+    'si no se pudo saber en qué va el primero (%s), lo dice sin hablar de una clase vacía ni de alumnos que ya la ven',
+    async (reason, message) => {
+      let up = false;
+      const user = userEvent.setup();
+      open(
+        withLesson({
+          getSubject: () => Promise.resolve(ok(courseOnWay())),
+          lessonVideoStatus: () => Promise.resolve(up ? status() : { ok: false, reason }),
+        }),
+      );
+      expect(await screen.findByText(message)).toBeVisible();
+      expect(screen.getByText(firstCopy.onWay(false))).toBeVisible();
+      noSecondVideo();
+      noChooser();
+      expect(screen.queryByText(swapCopy.closedUnknown)).toBeNull();
+      expect(screen.queryByText(swapCopy.closedMissing)).toBeNull();
+      // Lo que conteste el servidor después manda sobre lo que decía el curso. El botón se va y el foco pasa a elegir el video
+      up = true;
+      await user.click(screen.getByRole('button', { name: swapCopy.check }));
+      const input = await screen.findByLabelText(chooser(text.lesson.videoChoose));
+      expect(screen.getByText(text.lesson.videoEmpty)).toBeVisible();
+      await waitFor(() => {
+        expect(input).toHaveFocus();
+      });
+    },
+  );
+
+  it.each([true, false])(
+    'mientras el curso se lee no dice que está vacía. Después, con uno en camino en %s, dice lo que es',
+    async (videoPending) => {
+      let arrive: (value: unknown) => void = () => undefined;
+      open(
+        withLesson({
+          getSubject: () =>
+            new Promise((resolve) => {
+              arrive = resolve;
+            }),
+          lessonVideoStatus: () => new Promise(() => undefined),
+        }),
+      );
+      expect(await screen.findByText(text.lesson.videoChecking)).toBeInTheDocument();
+      expect(screen.queryByText(text.lesson.videoEmpty)).toBeNull();
+      noChooser();
+      act(() => {
+        arrive(ok(courseOnWay(videoPending)));
+      });
+      expect(
+        await screen.findByText(videoPending ? firstCopy.onWay(true) : text.lesson.videoEmpty),
+      ).toBeVisible();
+      expect(screen.queryByText(text.lesson.videoChecking)).toBeNull();
+    },
+  );
+
+  it('quitar el primero que iba en camino vuelve a leer la clase, que otra vez está sin video', async () => {
+    let there = true;
+    const user = userEvent.setup();
+    const { rereads } = open(
+      withLesson({
+        getSubject: () => Promise.resolve(ok(courseOnWay(there))),
+        lessonVideoStatus: (input: { action?: string }) => {
+          if (input.action === 'cancel') there = false;
+          return Promise.resolve(there ? status(swap('processing')) : status());
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: firstCopy.remove }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: firstCopy.removeConfirm,
+      }),
+    );
+    expect(await screen.findByText(text.lesson.videoEmpty)).toBeVisible();
+    await waitFor(() => {
+      expect(rereads()).toBe(1);
+    });
+  });
+
   it('mientras el primer video sube tampoco dice que la clase está vacía', async () => {
     let finish: (() => void) | undefined;
     let sent = false;

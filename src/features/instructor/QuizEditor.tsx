@@ -10,7 +10,7 @@ import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/components/dialog';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
-import { keepFocus } from './course/courseActions';
+import { keepFocus, screenName, touchScreen } from './course/courseActions';
 import { QuestionForm, type SaveQuestion } from './QuestionForm';
 import { failureOf, failureText, moved, text } from './instructorState';
 import type { ScreenSaid } from './lesson/ScreenNote';
@@ -86,8 +86,9 @@ export function QuizEditor({
     }
     setDeleting(null);
     onSaid({ kind: 'ok', text: copy.questionDeleted });
-    // Su menú se fue con ella. El foco pasa a la pregunta que queda abierta
-    keepFocus(null, promptField);
+    // Su menú se fue con ella. El foco pasa a la pregunta que queda abierta, o con el dedo al nombre del cuestionario, para no
+    // sacar el teclado encima del aviso
+    keepFocus(null, touchScreen() ? screenName : promptField);
     // Si era la abierta, sigue la que toma su lugar, o una nueva si ya no queda ninguna
     if (deleting === open.id) onOpen(ids[doomed + 1] ?? ids[doomed - 1] ?? null, true);
     reload();
@@ -98,13 +99,18 @@ export function QuizEditor({
   useEffect(() => {
     if (shownKey.current === open.key) return;
     shownKey.current = open.key;
-    // El botón que la abrió puede irse, como Guardar y agregar otra o Descartar
-    keepFocus(null, () => form.current?.querySelector('textarea') ?? null);
+    // El botón que la abrió puede irse, como Guardar y agregar otra o Descartar. Con el dedo el teclado solo sale para escribir una
+    // nueva
+    keepFocus(null, () =>
+      touchScreen() && open.id !== null
+        ? screenName()
+        : (form.current?.querySelector('textarea') ?? null),
+    );
     const box = form.current;
     if (!box || !('scrollIntoView' in box)) return;
     const { top } = box.getBoundingClientRect();
     if (top > window.innerHeight * 0.6 || top < 0) box.scrollIntoView({ block: 'start' });
-  }, [open.key]);
+  }, [open.key, open.id]);
 
   return (
     <div className="@container">

@@ -7,7 +7,13 @@ import {
   type InstructorResult,
   type SubjectTree,
 } from '@/data/instructor/instructorApi';
-import { keepFocus, type Act, type Attempt, type CourseActions } from '../course/courseActions';
+import {
+  keepFocus,
+  screenName,
+  type Act,
+  type Attempt,
+  type CourseActions,
+} from '../course/courseActions';
 import { statusSaid } from '../course/statusSaid';
 import { failureOf, failureText, text, type Failure } from '../instructorState';
 import type { ScreenSaid } from './ScreenNote';
@@ -41,8 +47,9 @@ export function useLessonActions({
     const result = await run();
     setBusy(false);
     if (!result.ok) {
-      // El botón se apagó mientras se guardaba. Como no cambió nada, el foco regresa a él
-      keepFocus(before);
+      // Como no cambió nada, el foco regresa a donde estaba. Si era el botón de una pregunta que ya se cerró, ella lo regresó a lo
+      // que la abrió, y si eso tampoco está, pasa al nombre de la clase
+      keepFocus(before, screenName);
       return explain(failureOf(result));
     }
     onSaid({ kind: 'ok', text: typeof okText === 'string' ? okText : okText(result.value) });

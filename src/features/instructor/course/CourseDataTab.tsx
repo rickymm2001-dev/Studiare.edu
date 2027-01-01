@@ -11,6 +11,7 @@ import { text } from '../instructorState';
 import { useUnsavedChanges } from '../useUnsavedChanges';
 import type { CourseActions } from './courseActions';
 import { unitCounts } from './courseProgress';
+import { HeldButton } from './HeldButton';
 
 const copy = text.subject;
 
@@ -37,8 +38,7 @@ export function CourseDataTab({
   const [description, setDescription] = useState(tree.description);
   const changed = title.trim() !== tree.title || description.trim() !== tree.description;
   useUnsavedChanges(!leaving && changed);
-  // Sin nada que guardar el botón se queda en la página con aria-disabled, en vez de apagarse. Apagado perdería el foco justo al
-  // guardar, y quien usa teclado volvería al inicio
+  // Sin nada que guardar el botón se detiene en vez de apagarse. Apagado perdería el foco justo al guardar
   const saveButton = useRef<HTMLButtonElement>(null);
   const idle = course.busy || !changed || title.trim() === '';
   const save = (event: SyntheticEvent) => {
@@ -95,14 +95,9 @@ export function CourseDataTab({
               {copy.data.discard}
             </Button>
           ) : null}
-          <Button
-            ref={saveButton}
-            type="submit"
-            aria-disabled={idle || undefined}
-            className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
-          >
+          <HeldButton ref={saveButton} type="submit" held={idle}>
             {copy.data.save}
-          </Button>
+          </HeldButton>
         </div>
       </form>
       <section aria-labelledby="curso-vista" className="flex flex-col gap-2">

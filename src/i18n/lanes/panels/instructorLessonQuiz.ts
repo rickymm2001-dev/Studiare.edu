@@ -148,6 +148,8 @@ export const instructorLessonQuizText = {
     removeUnderstood: 'Entendido',
     videoTitle: 'Video',
     videoEmpty: 'Esta clase todavía no tiene video.',
+    /** Solo lo oye el lector de pantalla */
+    videoChecking: 'Revisando si la clase ya tiene un video en camino',
     videoListLabel: 'Videos de la clase',
     videoPart: (part: number) => `Video ${part}`,
     videoFallback: 'Todavía en YouTube. Falta subir el original',
@@ -239,6 +241,9 @@ export const instructorLessonQuizText = {
     // El primer video de una clase mientras no está listo. Todavía no hay otro, así que no se habla de cambiar ni de dejar nada
     firstVideo: {
       listLabel: 'Video en camino',
+      /** El curso dice que hay uno, y el servidor todavía no contesta si sigue subiendo, se procesa o espera un sí */
+      onWay: (checking: boolean) =>
+        `Ya hay un video en camino para esta clase.${checking ? ' Se está revisando en qué va.' : ''}`,
       processing: (percent: number | null) =>
         `El video ya subió y se está procesando${
           percent === null ? '' : `, va en ${String(Math.round(percent))} por ciento`
@@ -259,6 +264,8 @@ export const instructorLessonQuizText = {
       remove: 'Quitar este video',
       drop: 'Descartar esta subida',
       checkFailed: 'No se pudo revisar en qué va el video. Inténtalo en un momento.',
+      checkMissing:
+        'Desde aquí todavía no se puede ver en qué va el video, porque falta una parte en el servidor. Avísale al administrador.',
       removeBody:
         'El archivo que subiste se descarta y la clase se queda sin video. Para tenerlo otra vez hay que subirlo desde el principio.',
       removeConfirm: 'Sí, quitar video',

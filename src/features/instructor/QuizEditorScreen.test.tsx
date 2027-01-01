@@ -61,6 +61,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   usePreferences.setState(DEFAULT_PREFERENCES);
 });
 
@@ -268,6 +269,29 @@ describe('las preguntas de un cuestionario', () => {
     });
   });
 
+  it('con el dedo, borrar una no lleva el foco al texto de la que sigue, para no sacar el teclado', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const me = user();
+    const { world } = open(TWO);
+    const title = await loaded();
+    await me.click(screen.getByRole('button', { name: copy.questionMenuFor(1) }));
+    await me.click(await screen.findByRole('menuitem', { name: copy.deleteQuestion }));
+    world.quiz = { ...TWO, questionCount: 1, questions: [P2] };
+    await me.click(await screen.findByRole('button', { name: words.questionDeleteConfirm }));
+    await waitFor(() => {
+      expect(prompt()).toHaveValue(P2.prompt);
+    });
+    await waitFor(() => {
+      expect(title).toHaveFocus();
+    });
+    expect(screen.getByText(words.questionDeleted)).toBeVisible();
+  });
+
   it('con intentos de alumnos el tipo no se cambia, y lo dice', async () => {
     const me = user();
     open({ ...TWO, hasAttempts: true });
@@ -439,6 +463,28 @@ describe('lo demás de un cuestionario', () => {
       expect(api.setQuizStatus).toHaveBeenCalledWith(Q1, 'published');
       expect(api.saveQuestion).not.toHaveBeenCalled();
       expect(prompt()).toHaveValue(`${P1.prompt} De relleno`);
+    });
+
+    it('si el servidor no lo acepta, el foco regresa al botón de publicar', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      const { me } = await halfway({
+        setQuizStatus: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      });
+      await me.click(screen.getByRole('button', { name: ask.skip }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      const publish = screen.getByRole('button', { name: text.publishFor('Repaso') });
+      expect(publish).toHaveFocus();
+      expect(publish).toHaveAttribute('aria-disabled', 'true');
+      act(() => {
+        answer(fail('network'));
+      });
+      expect(await screen.findByText(text.failed.network)).toBeVisible();
+      expect(publish).toHaveFocus();
     });
 
     it('o guardarla y publicar, en ese orden', async () => {

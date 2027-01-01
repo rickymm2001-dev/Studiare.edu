@@ -56,6 +56,7 @@ const noProgress = () => Promise.resolve(false);
 export function VideoPanel({
   api,
   lesson,
+  videoPending,
   reload,
   open: editorOpen,
   onStep,
@@ -66,6 +67,8 @@ export function VideoPanel({
 }: {
   api: InstructorApi;
   lesson: LessonDetail;
+  /** El curso dice que el primer video ya va en camino. undefined es que el curso todavía no se lee */
+  videoPending: boolean | undefined;
   reload: () => void;
   /** false es que su pestaña está escondida. Un video abierto se cierra */
   open: boolean;
@@ -136,6 +139,12 @@ export function VideoPanel({
     videos.length === 0 &&
     parts.length > 0 &&
     !swap.parts.some((p) => p.state === 'reverted' || p.canRestore || p.canYoutube);
+  // Mientras el servidor no dice en qué va, o si no se pudo saber, ya se sabe que hay uno. Lo dice el curso, o llegó completo en
+  // esta visita. Entonces la clase no está vacía, y elegir otro se lo encimaría
+  const unheard = videos.length === 0 && !busy && swap.ready !== 'yes';
+  const waiting = unheard && (videoPending === true || onlyComing);
+  // Todavía no se sabe ni eso, porque el curso se está leyendo. Se espera un momento en lugar de decir que está vacía
+  const unknown = unheard && !waiting && videoPending === undefined;
   const suggested = pending === undefined ? '' : String(pending);
   const choices = onlyComing ? unfinished : parts;
   const replaces =
@@ -144,7 +153,7 @@ export function VideoPanel({
       ? choice
       : suggested;
   // Con el primero completo en camino no hay nada que subir
-  const canChoose = !onlyComing || unfinished.length > 0;
+  const canChoose = !waiting && !unknown && (!onlyComing || unfinished.length > 0);
   // Al volver a la clase sigue elegido el archivo de la subida que se cortó, para intentarlo otra vez
   const [chosen, setFile] = useState<File | null>(() =>
     upload?.outcome?.kind === 'failed' ? upload.file : null,
@@ -302,9 +311,12 @@ export function VideoPanel({
   useEffect(() => {
     onStep?.(step);
   }, [onStep, step]);
-  const runSwap = (action?: SwapAction) => {
+  const runSwap = async (action?: SwapAction) => {
     if (action?.action === 'cancel') forgetUpload(lesson.id, action.part);
-    return run(action);
+    const result = await run(action);
+    // Sin el que iba en camino la clase vuelve a estar sin video, y eso lo dicen el índice y la pregunta antes de enviarla
+    if (action?.action === 'cancel' && result.ok && videos.length === 0) reload();
+    return result;
   };
   // Lo que ya tienen los alumnos no se borra ni se esconde porque el video salió mal. Se cambia, y eso se dice donde se hace
   const fixable =
@@ -318,9 +330,10 @@ export function VideoPanel({
   return (
     <LessonSection title={copy.videoTitle} id={sectionId} className={className}>
       <ActionNote note={said} />
+      {unknown ? <LoadingState label={copy.videoChecking} /> : null}
       {videos.length === 0 ? (
         // Con uno subiendo o en camino no está vacía. Y la zona para elegirlo ya lo dice
-        busy || onlyComing || (first && !closed && file === null) ? null : (
+        busy || waiting || unknown || onlyComing || (first && !closed && file === null) ? null : (
           <p className="m-0 text-sm text-fg-muted">{copy.videoEmpty}</p>
         )
       ) : (
@@ -417,10 +430,11 @@ export function VideoPanel({
           <p className="m-0 text-sm text-fg-muted">{copy.videoViewHint}</p>
         </div>
       ) : null}
-      {swap.ready !== 'yes' ? null : onlyComing ? (
+      {waiting || (swap.ready === 'yes' && onlyComing) ? (
         <FirstVideoStatus
           id={`${labelId}-camino`}
           lessonId={lesson.id}
+          unheard={waiting}
           parts={parts.filter((part) => part !== uploading)}
           swaps={swap.parts}
           arrived={arrived}
@@ -428,7 +442,7 @@ export function VideoPanel({
           run={runSwap}
           next={() => videoSpot(labelId)}
         />
-      ) : (
+      ) : swap.ready !== 'yes' ? null : (
         <VideoSwapList
           lessonId={lesson.id}
           parts={swap.parts}
@@ -443,7 +457,7 @@ export function VideoPanel({
         <p role="status" className="m-0 rounded-lg bg-muted p-3 text-sm">
           {copy.videoUnavailable}
         </p>
-      ) : swap.ready === 'no' && !busy ? (
+      ) : swap.ready === 'no' && !busy && !waiting && !unknown ? (
         <VideoSwapClosed missing={swap.failure === 'unavailable'} run={() => run()} />
       ) : !busy && !canChoose ? null : (
         <>

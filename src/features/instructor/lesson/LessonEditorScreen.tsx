@@ -28,7 +28,14 @@ import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
 import { BareLessonAsk } from '../course/BareLessonAsk';
 import { ContentDialogs, type ContentAsk } from '../course/ContentDialogs';
-import { afterDialog, focusLost, keepFocus } from '../course/courseActions';
+import {
+  afterDialog,
+  focusLost,
+  keepFocus,
+  screenName,
+  touchScreen,
+} from '../course/courseActions';
+import { HeldButton } from '../course/HeldButton';
 import { bareLessonSaid } from '../course/statusSaid';
 import { Loaded, StatusBadge } from '../InstructorShared';
 import { movedTo, text, useInstructorLoad } from '../instructorState';
@@ -61,12 +68,6 @@ const viewOf = (search: string): View => {
   if (asked === 'datos' || asked === 'cuestionarios') return asked;
   return asked === 'transcripcion' && isFeatureEnabled('lessonTranscript') ? asked : 'video';
 };
-
-/** El nombre de la clase, arriba. Recibe el foco cuando ya no queda a dónde regresarlo */
-const lessonName = (): HTMLElement | null => document.querySelector<HTMLElement>('h1');
-
-const touchScreen = (): boolean =>
-  typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
 /** La pestaña abierta, en la dirección. Cambiarla no es salir, así que no pregunta por lo que está sin guardar */
 function useView(): [View, (next: View) => void] {
@@ -155,6 +156,7 @@ export function LessonEditorScreen({
           subjectId={subjectId}
           lessonId={lessonId}
           tree={tree}
+          treeLoading={course.state.status === 'loading'}
           uploading={uploading}
           reloadTree={course.reload}
           loadPlayback={loadPlayback}
@@ -201,13 +203,15 @@ interface WorkspaceProps extends VideoTools {
   lessonId: string;
   /** null mientras carga o si no se pudo leer. La clase se edita igual */
   tree: SubjectTree | null;
+  /** El curso se está leyendo por primera vez */
+  treeLoading: boolean;
   uploading: ReadonlySet<string>;
   reloadTree: () => void;
 }
 
 /** Lo de una clase. Lleva su llave, así que al pasar a otra empieza de cero y no se mezcla lo escrito */
 function LessonWorkspace(props: WorkspaceProps) {
-  const { api, subjectId, lessonId, tree, reloadTree } = props;
+  const { api, subjectId, lessonId, tree, treeLoading, reloadTree } = props;
   const navState: unknown = useLocation().state;
   const lesson = useInstructorLoad(() => api.getLesson(lessonId), `lesson-${lessonId}`);
   const ready = lesson.state.status === 'ready' ? lesson.state.value : null;
@@ -244,7 +248,7 @@ function LessonWorkspace(props: WorkspaceProps) {
             {...props}
             lesson={value}
             quizCount={listed?.quizCount}
-            videoPending={listed?.videoPending ?? false}
+            videoPending={treeLoading ? undefined : (listed?.videoPending ?? false)}
             actionsSlot={actionsSlot}
             reload={() => {
               lesson.reload();
@@ -273,8 +277,8 @@ function LessonParts({
   lesson: LessonDetail;
   /** Sin el curso no se sabe */
   quizCount: number | undefined;
-  /** Su primer video ya subió y se está procesando */
-  videoPending: boolean;
+  /** Ya tiene su primer video en camino, según el curso. undefined mientras el curso se lee */
+  videoPending: boolean | undefined;
   actionsSlot: HTMLElement | null;
   reload: () => void;
 }) {
@@ -315,7 +319,7 @@ function LessonParts({
     if (shownStatus.current === status) return;
     shownStatus.current = status;
     afterDialog(() => {
-      if (focusLost()) lessonName()?.focus({ preventScroll: true });
+      if (focusLost()) screenName()?.focus({ preventScroll: true });
     });
   }, [status]);
 
@@ -326,7 +330,7 @@ function LessonParts({
   useEffect(() => {
     const before = wasDirty.current;
     wasDirty.current = draft.dirty;
-    if (before && !draft.dirty) keepFocus(touchScreen() ? null : lastSpot.current, lessonName);
+    if (before && !draft.dirty) keepFocus(touchScreen() ? null : lastSpot.current, screenName);
   }, [draft.dirty]);
 
   // Cambiar el nombre abre Datos con el nombre listo para escribir
@@ -370,7 +374,7 @@ function LessonParts({
   const sendText = asksApproval ? text.sendOne.lesson.send : text.sendOne.lesson.publish;
   // Sin un video listo ni archivos se avisa antes, y de todos modos se puede
   const bare = lesson.assets.length === 0;
-  const onWay = sendingVideo || videoPending;
+  const onWay = sendingVideo || videoPending === true;
   const sendSaved = () => {
     setSendAsk(null);
     void actions.setStatus('lesson', id, 'published');
@@ -400,9 +404,9 @@ function LessonParts({
   const header = (
     <>
       {sends ? (
-        <Button
+        <HeldButton
           variant={elsewhere ? 'secondary' : 'primary'}
-          disabled={actions.busy}
+          held={actions.busy}
           aria-label={text.sendOne.named(sendText, title)}
           onClick={send}
         >
@@ -411,7 +415,7 @@ function LessonParts({
             {asksApproval ? text.sendOne.lesson.short : text.sendOne.lesson.publish}
           </span>
           <span className="max-sm:hidden">{sendText}</span>
-        </Button>
+        </HeldButton>
       ) : null}
       <Menu
         trigger={
@@ -578,6 +582,7 @@ function LessonParts({
                     sectionId="clase-video"
                     api={api}
                     lesson={lesson}
+                    videoPending={videoPending}
                     reload={reload}
                     open={view === 'video'}
                     onStep={setVideoStep}

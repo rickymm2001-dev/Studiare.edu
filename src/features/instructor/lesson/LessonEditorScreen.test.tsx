@@ -487,6 +487,73 @@ describe('la pantalla de una clase', () => {
     expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
   });
 
+  describe('si el servidor no acepta el envío', () => {
+    /** Contesta cuando la prueba lo dice, para ver dónde está el foco mientras se envía */
+    function heldStatus() {
+      const held: { answer?: (value: unknown) => void } = {};
+      const setStatus = () =>
+        new Promise((resolve) => {
+          held.answer = resolve;
+        });
+      return { held, setStatus };
+    }
+    const closed = async () => {
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+    };
+
+    it('tras el aviso de que no lleva nada listo, el foco regresa al botón de arriba', async () => {
+      const user = userEvent.setup();
+      const { held, setStatus } = heldStatus();
+      const { api } = open(undefined, {
+        getSubject: () => Promise.resolve(ok(tree({ quizCount: 1 }))),
+        setStatus,
+      });
+      await heading('Corazón');
+      const send = await screen.findByRole('button', { name: sendLesson('Corazón') });
+      await user.click(send);
+      await user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: text.bareLesson.confirm(true),
+        }),
+      );
+      await closed();
+      // Mientras se envía no se apaga, así que la pregunta le regresa el foco, y otro toque no lo manda dos veces
+      expect(send).toHaveFocus();
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      await user.click(send);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      act(() => held.answer?.(fail('invalid', 'needs_content')));
+      expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
+      expect(send).toHaveFocus();
+      expect(send).not.toHaveAttribute('aria-disabled');
+      expect(api.setStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('tras la pregunta por lo que no se guardó, también', async () => {
+      const user = userEvent.setup();
+      const { held, setStatus } = heldStatus();
+      open(`${text.lessonScreenPath(S1, L1)}?vista=datos`, {
+        getSubject: () => Promise.resolve(ok(tree({ hasVideo: true, assetCount: 1 }))),
+        getLesson: (id: string) => Promise.resolve(ok(detail(id, { assets: [VIDEO] }))),
+        setStatus,
+      });
+      await user.type(await screen.findByLabelText(text.lesson.titleLabel), ' sano');
+      const send = screen.getByRole('button', { name: sendLesson('Corazón') });
+      await user.click(send);
+      await user.click(
+        await screen.findByRole('button', { name: text.lessonScreen.publishAsk.skip(true) }),
+      );
+      await closed();
+      expect(send).toHaveFocus();
+      act(() => held.answer?.(fail('network')));
+      expect(await screen.findByText(text.failed.network)).toBeVisible();
+      expect(send).toHaveFocus();
+    });
+  });
+
   it('enviarla vuelve a leer la clase sin borrar lo que se estaba escribiendo, y si esa lectura falla tampoco', async () => {
     const user = userEvent.setup();
     let online = true;
