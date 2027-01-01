@@ -17,7 +17,7 @@ export interface HubNode {
   reviewedWith: { id: string; name: string } | null;
   /** Es del alumno y se puede editar */
   editable: boolean;
-  /** Tarjetas de la cola de hoy, con las de los mazos de adentro */
+  /** Las que abre Repasar en este mazo. Si se repasa con el de arriba, las suyas dentro de ese repaso */
   due: number;
   /** Las que nunca ha visto, sin las suspendidas */
   fresh: number;
@@ -33,14 +33,15 @@ export interface HubNode {
 
 /** Lo que tiene cada mazo por sí mismo, sin contar los de adentro */
 export interface OwnCounts {
-  due: ReadonlyMap<string, number>;
   fresh: ReadonlyMap<string, number>;
   seen: ReadonlyMap<string, number>;
   total: ReadonlyMap<string, number>;
   active: ReadonlyMap<string, number>;
 }
 
-const sum = (nodes: readonly HubNode[], key: 'due' | 'fresh' | 'seen' | 'total' | 'active') =>
+const addUp = (counts: ReadonlyMap<string, number>) =>
+  [...counts.values()].reduce((total, value) => total + value, 0);
+const sum = (nodes: readonly HubNode[], key: 'fresh' | 'seen' | 'total' | 'active') =>
   nodes.reduce((total, node) => total + node[key], 0);
 
 /**
@@ -51,18 +52,28 @@ const sum = (nodes: readonly HubNode[], key: 'due' | 'fresh' | 'seen' | 'total' 
 export function buildHubTree(input: {
   decks: readonly Deck[];
   counts: OwnCounts;
+  /** La cola de hoy al repasar esos mazos juntos, contada por mazo. El límite diario vale completo en cada repaso */
+  queueOf: (units: readonly string[]) => ReadonlyMap<string, number>;
   /** El mazo por el que la sesión elige cada mazo */
   unitOf: (deckId: string) => string;
   userId: string;
   looseName: string;
 }): HubNode[] {
-  const { decks, counts, unitOf, userId } = input;
+  const { decks, counts, queueOf, unitOf, userId } = input;
   const totals = {
-    due: rollupCounts(decks, counts.due),
     fresh: rollupCounts(decks, counts.fresh),
     seen: rollupCounts(decks, counts.seen),
     total: rollupCounts(decks, counts.total),
     active: rollupCounts(decks, counts.active),
+  };
+  const queues = new Map<string, ReadonlyMap<string, number>>();
+  const dueOf = (deckId: string, unit: string) => {
+    let queue = queues.get(unit);
+    if (queue === undefined) {
+      queue = rollupCounts(decks, queueOf([unit]));
+      queues.set(unit, queue);
+    }
+    return queue.get(deckId) ?? 0;
   };
   const names = new Map(decks.map((deck) => [deck.id, deck.name]));
   const grow = ({ deck, children }: DeckNode<Deck>): HubNode => {
@@ -75,7 +86,7 @@ export function buildHubTree(input: {
       units: unit === deck.id ? [deck.id] : [],
       reviewedWith: unit === deck.id ? null : { id: unit, name: names.get(unit) ?? deck.name },
       editable: isEditableDeck(deck, userId),
-      due: totals.due.get(deck.id) ?? 0,
+      due: dueOf(deck.id, unit),
       fresh: totals.fresh.get(deck.id) ?? 0,
       seen: totals.seen.get(deck.id) ?? 0,
       total: totals.total.get(deck.id) ?? 0,
@@ -99,16 +110,17 @@ export function buildHubTree(input: {
   const rest = roots.filter((node) => !isLoose(node));
   const hasCourses = rest.some((node) => isCourse(node) || node.children.some(isCourse));
   if (!hasCourses || loose.length < 2) return [...rest, ...loose];
+  const looseUnits = loose.flatMap((node) => node.units);
   return [
     ...rest,
     {
       id: LOOSE_GROUP_ID,
       name: input.looseName,
       deck: null,
-      units: loose.flatMap((node) => node.units),
+      units: looseUnits,
       reviewedWith: null,
       editable: false,
-      due: sum(loose, 'due'),
+      due: addUp(queueOf(looseUnits)),
       fresh: sum(loose, 'fresh'),
       seen: sum(loose, 'seen'),
       total: sum(loose, 'total'),
@@ -127,6 +139,16 @@ export function findNode(nodes: readonly HubNode[], id: string): HubNode | null 
     if (below) return below;
   }
   return null;
+}
+
+/** Los mazos que contienen a ese, de afuera hacia adentro. Vacío si es de primer nivel o no está */
+export function ancestorIds(nodes: readonly HubNode[], id: string): string[] {
+  for (const node of nodes) {
+    if (node.children.some((child) => child.id === id)) return [node.id];
+    const below = ancestorIds(node.children, id);
+    if (below.length > 0) return [node.id, ...below];
+  }
+  return [];
 }
 
 /** Todos los nodos en el orden en que se ven */

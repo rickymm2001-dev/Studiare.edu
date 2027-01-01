@@ -1,5 +1,6 @@
 // Un mazo en la lista. La flecha muestra los mazos de adentro, el nombre abre su hoja y a la derecha va lo que se hace con
-// él. En computadora las acciones salen al pasar el puntero, al llegar con el teclado o con el mazo elegido, así la lista
+// él. Estudiar todo solo cabe en pantallas anchas, y en las demás va en el menú para no quitarle lugar al nombre. En
+// computadora las acciones salen al pasar el puntero, al llegar con el teclado o con el mazo elegido, así la lista
 // se lee limpia. En el teléfono queda solo Repasar y lo demás vive en la hoja
 import { ChevronRight, Ellipsis } from 'lucide-react';
 import { studyHubText } from '@/i18n/lanes/studyHub';
@@ -56,7 +57,7 @@ export function DeckRow({
           aria-expanded={expanded}
           aria-label={expanded ? text.collapse(node.name) : text.expand(node.name)}
           onClick={onToggle}
-          className="grid h-touch w-9 shrink-0 place-items-center rounded-md text-fg-muted hover:text-heading"
+          className="grid h-touch w-touch shrink-0 pointer-fine:w-9 place-items-center rounded-md text-fg-muted hover:text-heading"
         >
           <ChevronRight
             aria-hidden
@@ -64,14 +65,16 @@ export function DeckRow({
           />
         </button>
       ) : (
-        <span aria-hidden className="w-9 shrink-0" />
+        <span aria-hidden className="w-touch shrink-0 pointer-fine:w-9" />
       )}
       <button
         type="button"
         // El grupo de mazos sueltos no es un mazo, así que no tiene hoja y solo se abre
         {...(deck ? { 'aria-pressed': selected } : { 'aria-expanded': expanded })}
-        onClick={() => {
-          if (deck) actions.open(node);
+        data-deck-open={node.id}
+        onClick={(event) => {
+          // Con el teclado o un lector de pantalla el toque llega sin conteo, y entonces el foco pasa a la hoja
+          if (deck) actions.open(node, event.detail === 0);
           else onToggle();
         }}
         className="flex min-h-touch min-w-0 flex-1 flex-col justify-center rounded-md py-1.5 text-left"
@@ -95,7 +98,7 @@ export function DeckRow({
             <Button
               variant={selected ? 'light' : 'tint'}
               size="sm"
-              className="min-h-touch lg:min-h-9"
+              className="min-h-touch pointer-fine:min-h-9"
               aria-label={text.reviewOf(node.name)}
               onClick={() => {
                 actions.review(node);
@@ -107,7 +110,7 @@ export function DeckRow({
           <Button
             variant="ghost"
             size="sm"
-            className="hidden lg:inline-flex"
+            className="hidden min-h-touch pointer-fine:min-h-9 xl:inline-flex"
             aria-label={text.studyAllOf(node.name)}
             onClick={() => {
               actions.studyAll(node);
@@ -126,7 +129,7 @@ export function DeckRow({
               </Button>
             }
           >
-            <DeckMenuItems node={node} deck={deck} canEdit={canStudy} actions={actions} />
+            <DeckMenuItems node={node} deck={deck} canEdit={canStudy} inRow actions={actions} />
           </Menu>
         </div>
       ) : null}

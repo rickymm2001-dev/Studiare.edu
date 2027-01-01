@@ -1,5 +1,5 @@
 // Lo que se hace con un mazo, igual en su renglón y en su hoja
-import { FileDown, FolderTree, PencilLine, Plus, Search, Trash2 } from 'lucide-react';
+import { FileDown, FolderTree, Layers, PencilLine, Plus, Search, Trash2 } from 'lucide-react';
 import type { Deck } from '@/data/schemas/decks';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { MenuItem, MenuSeparator } from '@/ui/components/menu';
@@ -8,7 +8,8 @@ import type { HubNode } from './hubModel';
 const text = studyHubText.deck;
 
 export interface DeckActions {
-  open: (node: HubNode) => void;
+  /** focusSheet lleva el foco a la hoja, para quien abre el mazo con el teclado */
+  open: (node: HubNode, focusSheet: boolean) => void;
   review: (node: HubNode) => void;
   studyAll: (node: HubNode) => void;
   /** Abre el editor de tarjetas del mazo */
@@ -23,16 +24,30 @@ export function DeckMenuItems({
   node,
   deck,
   canEdit,
+  inRow = false,
   actions,
 }: {
   node: HubNode;
   deck: Deck;
   canEdit: boolean;
+  /** En el renglón. Ahí Estudiar todo no cabe en pantallas medianas y va aquí */
+  inRow?: boolean;
   actions: DeckActions;
 }) {
   const own = canEdit && node.editable;
   return (
     <>
+      {inRow && canEdit && node.units.length > 0 && node.active > 0 ? (
+        <MenuItem
+          className="xl:hidden"
+          onSelect={() => {
+            actions.studyAll(node);
+          }}
+        >
+          <Layers aria-hidden />
+          {studyHubText.decks.studyAll}
+        </MenuItem>
+      ) : null}
       {own ? (
         <MenuItem
           onSelect={() => {

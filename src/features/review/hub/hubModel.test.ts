@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Deck } from '@/data/schemas/decks';
 import {
+  ancestorIds,
   buildHubTree,
   countByDeck,
   findNode,
@@ -33,7 +34,6 @@ const COURSES = [
 ];
 const EMPTY = new Map<string, number>();
 const counts = (own: Partial<OwnCounts>): OwnCounts => ({
-  due: EMPTY,
   fresh: EMPTY,
   seen: EMPTY,
   total: EMPTY,
@@ -42,9 +42,17 @@ const counts = (own: Partial<OwnCounts>): OwnCounts => ({
 });
 const build = (
   decks: readonly Deck[],
-  own: Partial<OwnCounts> = {},
+  { due = EMPTY, ...own }: Partial<OwnCounts> & { due?: ReadonlyMap<string, number> } = {},
   unitOf: (id: string) => string = (id) => id,
-) => buildHubTree({ decks, counts: counts(own), unitOf, userId: USER, looseName: 'Mis tarjetas' });
+) =>
+  buildHubTree({
+    decks,
+    counts: counts(own),
+    queueOf: () => due,
+    unitOf,
+    userId: USER,
+    looseName: 'Mis tarjetas',
+  });
 
 describe('buildHubTree', () => {
   it('suma en cada mazo lo de los que tiene adentro', () => {
@@ -61,6 +69,40 @@ describe('buildHubTree', () => {
     expect(findNode(tree, 'b')).toMatchObject({ due: 5, inside: 1 });
     expect(findNode(tree, 'otro')).toBeNull();
     expect(flatNodes(tree).map((node) => node.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('cada mazo cuenta su propia cola, y el que va con otro, su parte en la de ese', () => {
+    const asked: string[] = [];
+    const tree = buildHubTree({
+      decks: [deck('a'), deck('b', 'a'), deck('c')],
+      counts: counts({}),
+      queueOf: (units) => {
+        asked.push(units.join());
+        return units.includes('a')
+          ? new Map([
+              ['a', 4],
+              ['b', 1],
+            ])
+          : new Map([['c', 20]]);
+      },
+      unitOf: (id) => (id === 'b' ? 'a' : id),
+      userId: USER,
+      looseName: 'Mis tarjetas',
+    });
+    expect(flatNodes(tree).map((node) => [node.id, node.due])).toEqual([
+      ['a', 5],
+      ['b', 1],
+      ['c', 20],
+    ]);
+    // Una sola cola por mazo que se repasa
+    expect(asked).toEqual(['a', 'c']);
+  });
+
+  it('dice qué mazos contienen a otro', () => {
+    const tree = build([deck('a'), deck('b', 'a'), deck('c', 'b')]);
+    expect(ancestorIds(tree, 'c')).toEqual(['a', 'b']);
+    expect(ancestorIds(tree, 'a')).toEqual([]);
+    expect(ancestorIds(tree, 'otro')).toEqual([]);
   });
 
   it('un mazo que no se repasa solo dice con cuál', () => {

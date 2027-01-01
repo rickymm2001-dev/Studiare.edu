@@ -1,7 +1,7 @@
 // Todos los mazos en una sola lista, cada uno con los de adentro. Los de primer nivel empiezan abiertos y los demás se
-// abren con su flecha
+// abren con su flecha, o solos cuando se abre un mazo de adentro
 import { Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, type Ref } from 'react';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -13,6 +13,9 @@ const text = studyHubText.decks;
 
 export function DeckList({
   tree,
+  listRef,
+  toggled,
+  onToggle,
   selectedId,
   canStudy,
   actions,
@@ -20,6 +23,10 @@ export function DeckList({
   onAddDeck,
 }: {
   tree: readonly HubNode[];
+  listRef: Ref<HTMLDivElement>;
+  /** Los que ya no están como empiezan, abiertos o cerrados */
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (id: string, expanded: boolean) => void;
   selectedId: string | null;
   canStudy: boolean;
   actions: DeckActions;
@@ -27,12 +34,10 @@ export function DeckList({
   onAddDeck: () => void;
 }) {
   const titleId = useId();
-  // Solo se guarda lo que el alumno cambió. Un mazo nuevo de primer nivel sale abierto como los demás
-  const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   const renderNodes = (nodes: readonly HubNode[], depth: number) =>
     nodes.map((node) => {
-      const expanded = changed.get(node.id) ?? depth === 0;
+      const expanded = toggled.get(node.id) ?? depth === 0;
       return (
         <li key={node.id}>
           <DeckRow
@@ -43,7 +48,7 @@ export function DeckList({
             canStudy={canStudy}
             actions={actions}
             onToggle={() => {
-              setChanged((current) => new Map(current).set(node.id, !expanded));
+              onToggle(node.id, !expanded);
             }}
           />
           {expanded && node.children.length > 0 ? (
@@ -75,7 +80,9 @@ export function DeckList({
       {tree.length === 0 ? (
         <p className="px-2 py-3 text-fg-muted">{text.empty}</p>
       ) : (
-        <ul className="flex flex-col gap-0.5">{renderNodes(tree, 0)}</ul>
+        <div ref={listRef}>
+          <ul className="flex flex-col gap-0.5">{renderNodes(tree, 0)}</ul>
+        </div>
       )}
     </Card>
   );
@@ -94,7 +101,7 @@ function AddButton({
     <Button
       variant="ghost"
       size="sm"
-      className="min-h-touch px-3 text-primary-ink sm:min-h-9"
+      className="min-h-touch px-3 text-primary-ink pointer-fine:min-h-9"
       aria-label={label}
       onClick={onClick}
     >

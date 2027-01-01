@@ -132,13 +132,17 @@ export const studyHubText = {
     moveHere: 'Mover aquí',
     moved: 'Tarjeta movida.',
     moveError: 'No se pudo mover. Intenta de nuevo.',
-    remove: 'Borrar tarjeta',
-    removeTitle: '¿Borrar esta tarjeta?',
+    remove: 'Eliminar tarjeta',
+    removeTitle: '¿Eliminar esta tarjeta?',
     removeBody:
-      'Se borra de tu mazo junto con las que salen de la misma nota. Tus repasos de antes se quedan en tu historial.',
+      'Sale de tu mazo junto con las que salen de la misma nota. Tus repasos de antes se quedan en tu historial.',
     keep: 'Conservar',
-    removed: 'Tarjeta borrada.',
-    removeError: 'No se pudo borrar. Intenta de nuevo.',
+    removed: 'Tarjeta eliminada.',
+    removeError: 'No se pudo eliminar. Intenta de nuevo.',
+    more: 'Más opciones de la tarjeta',
+    resetTitle: '¿Reiniciar esta tarjeta?',
+    resetBody: 'Vuelve a ser nueva. Sus repasos de antes se quedan en tu historial.',
+    reset: 'Reiniciar tarjeta',
   },
 
   menu: {

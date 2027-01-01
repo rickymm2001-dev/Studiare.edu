@@ -13,6 +13,9 @@ import { activeFilterCount, FIRST_DIRECTION, type SearchView } from '../../explo
 const text = studyHubText.search;
 const SORTS = ['created', 'deck', 'lapses'] as const satisfies readonly CardSortKey[];
 
+/** 44 px con el dedo. Con puntero vuelven a su alto de siempre */
+const CHIP = 'min-h-touch pointer-fine:min-h-10';
+
 /** Elegir en un menú de varias opciones no lo cierra */
 const keepOpen = (event: Event) => {
   event.preventDefault();
@@ -41,7 +44,7 @@ export function SearchFilters({
       <Menu
         align="start"
         trigger={
-          <FilterMenuChip active={deckName !== undefined} expanded={false}>
+          <FilterMenuChip className={CHIP} active={deckName !== undefined} expanded={false}>
             {deckName === undefined
               ? t.cardSearch.deck
               : t.cardSearch.chipValue(t.cardSearch.deck, deckName)}
@@ -79,7 +82,7 @@ export function SearchFilters({
       <Menu
         align="start"
         trigger={
-          <FilterMenuChip active={states.length > 0} expanded={false}>
+          <FilterMenuChip className={CHIP} active={states.length > 0} expanded={false}>
             {states.length === 0
               ? t.cardSearch.status
               : t.cardSearch.chipValue(t.cardSearch.status, t.cardSearch.someStatuses(states))}
@@ -106,6 +109,7 @@ export function SearchFilters({
         ))}
       </Menu>
       <FilterChip
+        className={CHIP}
         pressed={view.due}
         count={facets.due.toLocaleString('es-MX')}
         onPressedChange={(due) => {
@@ -117,7 +121,7 @@ export function SearchFilters({
       <Menu
         align="start"
         trigger={
-          <FilterMenuChip active={moreActive} expanded={false}>
+          <FilterMenuChip className={CHIP} active={moreActive} expanded={false}>
             {text.more}
           </FilterMenuChip>
         }
@@ -161,7 +165,12 @@ export function SearchFilters({
         ))}
       </Menu>
       {activeFilterCount(view) > 0 ? (
-        <Button variant="link" size="sm" className="min-h-10 px-2" onClick={onClear}>
+        <Button
+          variant="link"
+          size="sm"
+          className="min-h-touch px-2 pointer-fine:min-h-10"
+          onClick={onClear}
+        >
           {t.cardSearch.clear}
         </Button>
       ) : null}

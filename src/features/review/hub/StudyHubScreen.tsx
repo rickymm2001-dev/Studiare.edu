@@ -3,7 +3,7 @@
 // los mazos se consultan y se exportan, y no se repasa ni se crea, igual que en Mazos. Las pantallas de antes siguen
 // intactas para el ENARM y para cuando la bandera está apagada
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useDataApi } from '@/data/context';
 import type { Deck } from '@/data/schemas/decks';
@@ -23,6 +23,7 @@ import { ToolsModeNotice } from '../../shared/ToolsGate';
 import { useShortcuts } from '../../shared/useShortcuts';
 import { useToolsMode } from '../../shared/useToolsMode';
 import type { UseToolsAccessOptions } from '../../shared/useToolsAccess';
+import { presetFromRouteState } from '../reviewPreset';
 import { useReviewSource, type ReviewSource } from '../reviewContent';
 import { useReviewSettingsPanel } from '../settings/panelParam';
 import { DeckList } from './DeckList';
@@ -30,7 +31,7 @@ import type { DeckActions } from './DeckMenuItems';
 import { DeckSheet } from './DeckSheet';
 import { downloadCsv } from './downloadCsv';
 import type { HubDrawerKind } from './drawers/HubDrawer';
-import { findNode, type HubNode } from './hubModel';
+import { ancestorIds, findNode, type HubNode } from './hubModel';
 import { HubSheet } from './HubSheet';
 import { HubMenu, HubSearchBox, HubTabs } from './HubToolbar';
 import { SearchResults, type SearchControls } from './SearchResults';
@@ -110,7 +111,19 @@ function Hub({
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const settings = useReviewSettingsPanel();
   const search = useHubSearch();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const location = useLocation();
+  // Practicar un apunte, o repasar las tarjetas de una clase o de un cuestionario, llega aquí con su mazo pedido. Se abre
+  // su hoja, con los mazos que lo contienen desplegados
+  const [asked] = useState(() => {
+    const unitId = presetFromRouteState(location.state)?.unitId;
+    return unitId !== undefined && findNode(hub.tree, unitId)?.deck ? unitId : null;
+  });
+  const [selectedId, setSelectedId] = useState<string | null>(asked);
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(asked === null ? [] : ancestorIds(hub.tree, asked).map((id) => [id, true])),
+  );
+  const [focusSheet, setFocusSheet] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<HubDrawerKind | null>(null);
   const [removing, setRemoving] = useState<HubNode | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +136,27 @@ function Hub({
   const closeSheet = () => {
     setSelectedId(null);
   };
+  /** Cerrarla con la X o con Escape regresa el foco a su renglón. En el teléfono lo regresa la hoja */
+  const dismissSheet = () => {
+    if (desktop && selectedId !== null) {
+      listRef.current?.querySelector<HTMLElement>(`[data-deck-open="${selectedId}"]`)?.focus();
+    }
+    closeSheet();
+  };
+  const selectDeck = (id: string, withFocus: boolean) => {
+    setToggled((current) => {
+      const next = new Map(current);
+      for (const above of ancestorIds(hub.tree, id)) next.set(above, true);
+      return next;
+    });
+    setFocusSheet(withFocus);
+    setSelectedId(id);
+  };
+  const closeSearch = () => {
+    search.close();
+    // El botón que cerró la búsqueda ya no está. En el teléfono enfocar la caja abriría el teclado
+    if (desktop) inputRef.current?.focus();
+  };
   const openSearch = (patch: Partial<SearchView> = {}) => {
     closeSheet();
     search.openWith(patch);
@@ -130,12 +164,12 @@ function Hub({
   /** Los resultados preguntan antes si hay una tarjeta a medio editar */
   const leaveSearch = () => {
     if (controls.current) controls.current.leave();
-    else search.close();
+    else closeSearch();
   };
   useShortcuts(
     {
       escape: () => {
-        if (!search.open) closeSheet();
+        if (!search.open) dismissSheet();
         else if (controls.current?.closeOpenCard() !== true) leaveSearch();
       },
     },
@@ -161,8 +195,9 @@ function Hub({
     void navigate(`${shellNavText.paths.cardEditor}${query}`);
   };
   const actions: DeckActions = {
-    open: (node) => {
-      setSelectedId(node.id === selectedId ? null : node.id);
+    open: (node, withFocus) => {
+      if (node.id === selectedId) closeSheet();
+      else selectDeck(node.id, withFocus);
     },
     review: (node) => {
       hub.start('today', node.units);
@@ -222,7 +257,8 @@ function Hub({
         key={selected.id}
         desktop={desktop}
         label={text.deck.label(selected.name)}
-        onClose={closeSheet}
+        focusOnOpen={focusSheet}
+        onClose={dismissSheet}
       >
         <DeckSheet
           hub={hub}
@@ -231,7 +267,7 @@ function Hub({
           timeZone={session.user.timeZone}
           canStudy={canStudy}
           actions={actions}
-          onClose={closeSheet}
+          onClose={dismissSheet}
         />
       </HubSheet>
     ) : null;
@@ -251,6 +287,7 @@ function Hub({
             }}
             onOpen={() => {
               openSearch();
+              if (desktop) inputRef.current?.focus();
             }}
             onClose={leaveSearch}
             onEnter={() => {
@@ -291,9 +328,9 @@ function Hub({
               onChange={search.change}
               onOpenDeck={(deck) => {
                 search.close();
-                setSelectedId(deck.id);
+                selectDeck(deck.id, true);
               }}
-              onClose={search.close}
+              onClose={closeSearch}
             />
           </FeatureGate>
         ) : (
@@ -304,6 +341,11 @@ function Hub({
             </SideColumn>
             <DeckList
               tree={hub.tree}
+              listRef={listRef}
+              toggled={toggled}
+              onToggle={(id, expanded) => {
+                setToggled((current) => new Map(current).set(id, expanded));
+              }}
               selectedId={selectedId}
               canStudy={canStudy}
               actions={actions}

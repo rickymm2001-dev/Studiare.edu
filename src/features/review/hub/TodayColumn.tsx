@@ -96,7 +96,12 @@ export function TodayColumn({
       {hub.leeches > 0 && !compact ? (
         <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
           {text.hard(hub.leeches)}
-          <Button variant="link" size="sm" className="min-h-touch px-1 sm:min-h-9" onClick={onHard}>
+          <Button
+            variant="link"
+            size="sm"
+            className="min-h-touch px-1 pointer-fine:min-h-9"
+            onClick={onHard}
+          >
             {text.hardOpen}
           </Button>
         </p>
@@ -131,11 +136,11 @@ function TodayCard({
       <StackedBar
         parts={CARD_KINDS.map(({ key, fill }) => ({ key, fill, value: today.counters[key] }))}
       />
-      <dl aria-label={text.figures} className="grid grid-cols-3 gap-3">
-        {CARD_KINDS.map(({ key, icon: Icon, ink }) => (
-          <div key={key} className="flex min-w-0 flex-col-reverse">
-            <dt className="flex items-center gap-1 text-sm text-fg-muted">
-              <Icon aria-hidden className={cn('size-4 shrink-0', ink)} />
+      <dl aria-label={text.figures} className="flex justify-between gap-2">
+        {CARD_KINDS.map(({ key, fill }) => (
+          <div key={key} className="flex flex-col-reverse justify-end">
+            <dt className="flex items-center gap-1.5 text-sm whitespace-nowrap text-fg-muted">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', fill)} />
               {text.kinds[key]}
             </dt>
             <dd className="text-2xl font-bold tabular-nums">

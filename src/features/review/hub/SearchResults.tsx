@@ -45,6 +45,9 @@ import { SideColumn } from './SideColumn';
 
 const text = studyHubText.search;
 
+/** En la barra fija del teléfono las acciones van sin su propio recuadro */
+const PLAIN_SECTION = '[&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0';
+
 /** Lo que la caja de búsqueda le pide a los resultados con el teclado */
 export interface SearchControls {
   openFirst: () => void;
@@ -196,9 +199,13 @@ function Results({
   };
 
   const sheet = openRow ? (
-    <HubSheet desktop={desktop} label={studyHubText.card.label} onClose={closeCard}>
+    <HubSheet
+      key={openRow.cardId}
+      desktop={desktop}
+      label={studyHubText.card.label}
+      onClose={closeCard}
+    >
       <CardSheet
-        key={openRow.cardId}
         session={session}
         readOnly={!canEdit}
         row={openRow}
@@ -214,17 +221,19 @@ function Results({
   ) : null;
   const bulk =
     canEdit && selectedRows.length > 0 ? (
-      <BulkActions
-        session={session}
-        selected={selectedRows}
-        ownDecks={data.ownDecks}
-        onNotice={(next) => {
-          setNotice(next === null ? null : { ...next, key });
-        }}
-        onClear={() => {
-          setSelected(new Set());
-        }}
-      />
+      <div className={cn('pointer-coarse:[&_button]:min-h-touch', !desktop && PLAIN_SECTION)}>
+        <BulkActions
+          session={session}
+          selected={selectedRows}
+          ownDecks={data.ownDecks}
+          onNotice={(next) => {
+            setNotice(next === null ? null : { ...next, key });
+          }}
+          onClear={() => {
+            setSelected(new Set());
+          }}
+        />
+      </div>
     ) : null;
 
   return (
@@ -249,7 +258,7 @@ function Results({
           <Button
             variant="link"
             size="sm"
-            className="min-h-10 px-2"
+            className="min-h-touch px-2 pointer-fine:min-h-10"
             onClick={() => {
               guard(onClose);
             }}
@@ -287,16 +296,17 @@ function Results({
           </section>
         ) : null}
 
+        {desktop ? bulk : null}
         <Card aria-labelledby={cardsId} className="flex flex-col gap-2 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 px-2">
-            <h2 id={cardsId} role="status" className="text-lg font-bold">
-              {text.cardsFound(found.length)}
+            <h2 id={cardsId} className="text-lg font-bold">
+              <span role="status">{text.cardsFound(found.length)}</span>
             </h2>
             {canEdit && found.length > 0 ? (
               <Button
                 variant="link"
                 size="sm"
-                className="min-h-touch px-1 sm:min-h-9"
+                className="min-h-touch px-1 pointer-fine:min-h-9"
                 onClick={() => {
                   setSelected(allSelected ? new Set() : new Set(found.map((row) => row.cardId)));
                 }}
@@ -314,7 +324,6 @@ function Results({
           >
             {shownNotice?.text ?? ''}
           </p>
-          {desktop ? bulk : null}
           {found.length === 0 ? (
             <div className="flex flex-col items-start gap-2 px-2 py-3">
               <p className="font-semibold">{text.none}</p>
@@ -323,7 +332,7 @@ function Results({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-touch sm:min-h-9"
+                  className="min-h-touch pointer-fine:min-h-9"
                   onClick={() => {
                     onChange(clearedView(view));
                   }}
@@ -369,7 +378,12 @@ function Results({
           )}
           {count < found.length ? (
             <div ref={sentinelRef} className="flex justify-center pt-2">
-              <Button variant="secondary" size="sm" onClick={loadMore}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-h-touch pointer-fine:min-h-9"
+                onClick={loadMore}
+              >
                 {t.cardSearch.showMore(Math.min(ROWS_STEP, found.length - count))}
               </Button>
             </div>

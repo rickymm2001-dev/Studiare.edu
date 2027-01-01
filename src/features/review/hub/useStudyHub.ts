@@ -1,13 +1,13 @@
 // Lo que la pantalla de Repasar y Mazos saca de los datos de este dispositivo. La cola de hoy, el tiempo que pide, el árbol
-// de mazos con sus cifras y cómo se abre una sesión. La cola se arma una sola vez y de ahí salen todas las cuentas de hoy,
-// así la suma de los mazos siempre da lo mismo que el total de arriba
+// de mazos con sus cifras y cómo se abre una sesión. Cada mazo cuenta la cola que abre su propio botón Repasar. Como el
+// límite diario vale completo en cada repaso, los mazos pueden sumar más que el total de arriba
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { counterKindOf, remainingCounters } from '@/engines/counters';
 import { estimateCardTimes } from '@/engines/dailyLoad';
 import { dailyPlan, newCardsStudiedToday } from '@/engines/dailyPlan';
-import { deckChain } from '@/engines/deckTree';
+import { deckChain, descendantIds } from '@/engines/deckTree';
 import { isLeech } from '@/engines/fsrs';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { studyHubText } from '@/i18n/lanes/studyHub';
@@ -61,7 +61,6 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
       },
     });
     return {
-      queue: new Set(queue),
       counters,
       total: counters.new + counters.learning + counters.review,
       minutes:
@@ -110,8 +109,17 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     const deckOf = (list: typeof owned) => list.map((card) => card.deckId);
     return buildHubTree({
       decks,
+      // Se arma igual que en la sesión, con las tarjetas de esos mazos y el límite completo
+      queueOf: (units) => {
+        const inside = new Set(units.flatMap((id) => [...descendantIds(content.decks, id)]));
+        const picked = cards.filter((card) => inside.has(card.deckId));
+        if (picked.length === 0) return new Map();
+        const queue = new Set(
+          buildQueue({ cards: picked, events, config, timeZone: user.timeZone, mode: 'today' }),
+        );
+        return countByDeck(deckOf(picked.filter((card) => queue.has(card.id))));
+      },
       counts: {
-        due: countByDeck(deckOf(cards.filter((card) => today.queue.has(card.id)))),
         fresh: countByDeck(deckOf(cards.filter((card) => isFresh(card.id)))),
         seen: countByDeck(deckOf(owned.filter((card) => !isFresh(card.id)))),
         total: countByDeck(deckOf(owned)),
@@ -121,7 +129,7 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
       userId: user.id,
       looseName: studyHubText.decks.mine,
     });
-  }, [decks, cards, owned, today.queue, states, reviewUnitOf, user.id]);
+  }, [decks, content.decks, cards, owned, events, config, states, reviewUnitOf, user]);
   const topics = useMemo(
     () => deckTopicOutlines({ decks: content.decks, notes: noteById, cards: owned }),
     [content.decks, noteById, owned],
