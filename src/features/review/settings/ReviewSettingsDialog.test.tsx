@@ -12,6 +12,7 @@ import { engagementTexts } from '@/i18n/engagement';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { t } from '@/i18n/es-MX';
+import { reviewSettingsPath } from './panelParam';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -214,13 +215,9 @@ describe('Ajustes del repaso', () => {
     expect(app.router.state.historyAction).toBe('REPLACE');
   });
 
-  it('Configurar en la tarjeta del Pomodoro abre el panel en la parte del Pomodoro', async () => {
-    const typing = userEvent.setup();
-    app = await renderApp(SCREENS.review.path, withCards(1));
-    await typing.click(await screen.findByRole('button', { name: t.reviewSetup.start(1) }, WAIT));
-    // La tarjeta del Pomodoro va al lado de la tarjeta de repaso, a la vista desde el inicio (D-150)
-    const card = await screen.findByRole('group', { name: t.pomodoro.label });
-    await typing.click(within(card).getByRole('button', { name: t.pomodoro.settings }));
+  it('el enlace del Pomodoro abre el panel en la parte del Pomodoro', async () => {
+    // Inicio enlaza aquí. En la sesión de pregrado el Pomodoro es un solo botón y no lleva a los ajustes
+    app = await renderApp(reviewSettingsPath('pomodoro'), withCards(1));
     const dialog = await panel();
     const pomodoro = within(dialog).getByRole('region', { name: t.settings.pomodoroTitle });
     await waitFor(() => {

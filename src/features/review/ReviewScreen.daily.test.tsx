@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Carga diaria en Repasar (D-085, fila 8). Los tres contadores, el temporizador opcional y el flujo
+// Carga diaria en Repasar (D-085, fila 8). El tipo de cada tarjeta, el temporizador opcional y el flujo
 // de sanguijuelas, con una tarjeta que ya se olvidó 7 veces y se olvida la octava.
 import 'fake-indexeddb/auto';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -15,6 +15,7 @@ import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import { newId } from '@/data/testing/fixtures';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { t } from '@/i18n/es-MX';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -102,36 +103,26 @@ async function startSession(typing: ReturnType<typeof userEvent.setup>) {
   );
 }
 
-describe('contadores del repaso', () => {
-  it('muestran Nuevas, Aprendizaje y Programadas y bajan al calificar', async () => {
+describe('tipo de la tarjeta en la sesión', () => {
+  it('la tarjeta dice si es nueva o de repaso, y las tres cifras no salen durante la sesión', async () => {
     const typing = userEvent.setup();
+    app = await renderApp(SCREENS.review.path, { seed: seedLeech({ editable: true, lapses: 0 }) });
+    await startSession(typing);
+    const card = await screen.findByRole('article', {
+      name: t.review.deck('Mazo de sanguijuelas'),
+    });
+    expect(within(card).getByText(t.review.reviewCard)).toBeVisible();
+    // Durante la sesión el avance dice cuántas faltan. Las cifras por tipo se ven antes de empezar
+    expect(screen.queryByRole('list', { name: t.review.counters.label })).toBeNull();
+    cleanup();
+    await resetApp(app.api);
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
-        await seedManualCards(api, user, { count: 3, suspended: 0 });
+        await seedManualCards(api, user, { count: 1, suspended: 0 });
       },
     });
-    await typing.click(
-      await screen.findByRole('button', { name: t.reviewSetup.start(3) }, { timeout: 10_000 }),
-    );
-    const list = await screen.findByRole('list', { name: t.review.counters.label });
-    const numbers = () =>
-      within(list)
-        .getAllByRole('listitem')
-        .map((item) => item.querySelector('strong')?.textContent);
-    expect(numbers()).toEqual(['3', '0', '0']);
-    // La tarjeta de ahora es nueva y por eso cuenta en Nuevas
-    expect(
-      within(list)
-        .getAllByRole('listitem')
-        .map((item) => item.getAttribute('aria-current')),
-    ).toEqual(['true', null, null]);
-    await typing.click(await screen.findByRole('button', { name: t.review.show }));
-    await typing.click(
-      screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
-    );
-    await waitFor(() => {
-      expect(numbers()).toEqual(['2', '0', '0']);
-    });
+    await startSession(typing);
+    expect(await screen.findByText(t.review.newCard)).toBeVisible();
   });
 });
 
@@ -261,15 +252,12 @@ describe('flujo de sanguijuelas', () => {
     app = await renderApp(SCREENS.review.path, { seed: seedLeech({ editable: true }) });
     await failLeech(typing);
     await typing.click(await screen.findByRole('button', { name: t.review.leech.edit }));
-    const dialog = await screen.findByRole('dialog');
+    const editor = await screen.findByRole('form', { name: reviewStudyText.session.editing });
     // El editor ya trae la tarjeta cargada para editar
     expect(
-      await within(dialog).findByDisplayValue('¿Cuál es el tratamiento de primera línea?'),
+      await within(editor).findByDisplayValue('¿Cuál es el tratamiento de primera línea?'),
     ).toBeVisible();
-    await typing.click(within(dialog).getByRole('button', { name: t.decks.editor.close }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    await typing.click(within(editor).getByRole('button', { name: t.decks.editor.cancel }));
     expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
   });
 });

@@ -12,6 +12,7 @@ import { seedManualCards } from '@/data/testing/seedCards';
 import { changePlan } from '@/data/usecases/subscription';
 import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import { t } from '@/i18n/es-MX';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 import { DEFAULT_APPEARANCE } from '@/ui/appearance';
 
 // El confeti usa un canvas que jsdom no trae
@@ -191,7 +192,14 @@ describe('pantalla de Repasar', () => {
     await typing.click(
       await screen.findByRole('button', { name: t.reviewSetup.start(1) }, { timeout: 10_000 }),
     );
-    const link = await screen.findByRole('link', {
+    await typing.click(
+      await screen.findByRole(
+        'button',
+        { name: reviewStudyText.session.more },
+        { timeout: 10_000 },
+      ),
+    );
+    const link = await screen.findByRole('menuitem', {
       name: t.lanes.lessonStudy.review.seeInLesson('5:07'),
     });
     expect(link).toHaveAttribute('href', `/clase/${lessonId}?t=307&parte=2`);

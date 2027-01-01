@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// La sesión de repaso al estilo de la portada (D-150). Pestañas con el avance arriba, la tarjeta en
-// crema con su rama y el vencimiento, los cuatro botones con su tecla, Esta sesión con cifras reales,
-// la tarjeta del Pomodoro y las acciones sobre la tarjeta.
+// De Repasar a la sesión de pregrado, en su propia pantalla. El avance arriba, el vencimiento y la fuente de la tarjeta,
+// los cuatro botones con su tecla, editar en el mismo lugar y el Pomodoro. Lo demás de la sesión está en
+// session/ReviewSessionScreen.test.tsx y lo del ENARM en tests/enarm-en-pausa
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,6 +13,8 @@ import { newId } from '@/data/testing/fixtures';
 import { seedManualCards, seedOverdueCards } from '@/data/testing/seedCards';
 import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -66,13 +68,14 @@ async function start(typing: ReturnType<typeof userEvent.setup>, count: number) 
   await typing.click(
     await screen.findByRole('button', { name: t.reviewSetup.start(count) }, { timeout: 10_000 }),
   );
+  await screen.findByRole('button', { name: t.review.show }, { timeout: 10_000 });
 }
 
 const rating = (value: keyof typeof t.review.ratings) =>
   screen.getByRole('button', { name: new RegExp(`^${t.review.ratings[value]}`) });
 
 describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
-  it('lleva el avance y Esta sesión con cifras reales que suben al calificar', async () => {
+  it('lleva el avance y el renglón de la anterior, que cambian al calificar', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
@@ -80,42 +83,33 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
       },
     });
     await start(typing, 3);
-    // En la sesión no hay pestañas que distraigan. Arriba va solo el avance con su barra
+    expect(app.router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    // En la sesión no hay menú ni pestañas que distraigan. Arriba va solo el avance con su barra
     expect(screen.queryByRole('navigation', { name: t.studyTabs.label })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
     expect(screen.getByText(t.review.progress(1, 3))).toBeVisible();
     const bar = screen.getByRole('progressbar', { name: t.review.progressLabel });
     expect(bar).toHaveAttribute('aria-valuenow', '0');
     expect(bar).toHaveAttribute('aria-valuemax', '3');
-    // El título de la pantalla sigue para el lector de pantalla, aunque no se vea
-    expect(
-      screen.getByRole('heading', { level: 1, name: t.screens.review.title }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: t.screens.review.title })).toBeVisible();
+    expect(screen.queryByText(/^La anterior/)).toBeNull();
 
-    const stats = screen.getByRole('region', { name: t.review.sessionStats.title });
-    const cell = (label: string) =>
-      within(stats).getByText(label).previousSibling as HTMLElement | null;
-    expect(cell(t.review.sessionStats.done)).toHaveTextContent('0');
-
-    // La respuesta sale con su título y los cuatro botones llevan nombre, tecla e intervalo
+    // La respuesta sale en su lugar y los cuatro botones llevan nombre, tecla e intervalo
     await typing.click(screen.getByRole('button', { name: t.review.show }));
-    expect(screen.getByText(t.review.answer)).toBeVisible();
+    expect(screen.getByRole('group', { name: t.review.answer })).toBeVisible();
     expect(rating('again')).toHaveAccessibleName(/^Otra vez en \d/);
     expect(rating('good')).toHaveAccessibleName(/^Bien en \d/);
     await typing.click(rating('good'));
 
     expect(await screen.findByText(t.review.progress(2, 3))).toBeVisible();
     expect(bar).toHaveAttribute('aria-valuenow', '1');
-    expect(cell(t.review.sessionStats.done)).toHaveTextContent('1');
-    expect(cell(t.review.sessionStats.good)).toHaveTextContent('1');
-    expect(cell(t.review.sessionStats.again)).toHaveTextContent('0');
+    expect(screen.getByText(/^La anterior, Bien, vuelve en \d/)).toBeVisible();
 
-    // Otra vez cuenta en su celda. En pregrado no pregunta la causa y sigue con la tarjeta siguiente
+    // Otra vez regresa la tarjeta al final. En pregrado no pregunta la causa y sigue con la siguiente
     await typing.click(screen.getByRole('button', { name: t.review.show }));
     await typing.click(rating('again'));
-    await waitFor(() => {
-      expect(cell(t.review.sessionStats.done)).toHaveTextContent('2');
-    });
-    expect(cell(t.review.sessionStats.again)).toHaveTextContent('1');
+    expect(await screen.findByText(t.review.progress(3, 4))).toBeVisible();
+    expect(screen.getByText(/^La anterior, Otra vez, vuelve en \d/)).toBeVisible();
     expect(screen.queryByText(t.review.causeQuestion)).toBeNull();
     expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
   });
@@ -180,7 +174,7 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     ).toBeVisible();
   });
 
-  it('Editar esta tarjeta abre la tarjeta propia y al cerrar sigue en la misma', async () => {
+  it('editar cambia la tarjeta en su mismo lugar y cancelar la deja como estaba', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
@@ -188,52 +182,60 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
       },
     });
     await start(typing, 2);
-    const actions = await screen.findByRole('region', { name: t.review.actions.title });
-    // No sale de un apunte, así que no ofrece abrirlo
-    expect(within(actions).queryByRole('link', { name: t.review.actions.outline })).toBeNull();
-    await typing.click(within(actions).getByRole('button', { name: t.review.actions.edit }));
-    const dialog = await screen.findByRole('dialog');
-    await typing.click(within(dialog).getByRole('button', { name: t.decks.editor.close }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    // Se queda en la primera tarjeta, sin calificar nada
+    await typing.click(screen.getByRole('button', { name: t.review.actions.edit }));
+    const editor = await screen.findByRole('form', { name: reviewStudyText.session.editing });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await typing.click(within(editor).getByRole('button', { name: t.decks.editor.cancel }));
+    // Se queda en la primera tarjeta, sin calificar nada, con el foco de vuelta en ella
     expect(screen.getByText(t.review.progress(1, 2))).toBeVisible();
     expect(screen.getByText('Pregunta 1')).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: reviewStudyText.session.question })).toHaveFocus();
+    });
+
+    await typing.keyboard('e');
+    const front = await screen.findByRole('textbox', { name: t.decks.editor.front });
+    expect(front).toHaveFocus();
+    await typing.clear(front);
+    await typing.type(front, 'Pregunta corregida');
+    // Lo que se escribe no dispara los atajos de la sesión
+    expect(screen.getByRole('form', { name: reviewStudyText.session.editing })).toBeVisible();
+    await typing.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: reviewStudyText.session.editing })).toBeNull();
+    });
+    expect(screen.getByText('Pregunta corregida')).toBeVisible();
+    expect(screen.getByText(t.review.progress(1, 2))).toBeVisible();
     const events = await app.api.repos.events.query({ userId: app.user.id });
     expect(events.some((event) => event.type === 'card_reviewed')).toBe(false);
   });
 
-  it('una tarjeta generada no se edita desde Acciones y la tarjeta no aparece', async () => {
+  it('una tarjeta generada no ofrece editarla', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, { seed: seedSourcedCard() });
     await start(typing, 1);
-    await screen.findByRole('button', { name: t.review.show });
-    expect(screen.queryByRole('region', { name: t.review.actions.title })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.review.actions.edit })).toBeNull();
+    expect(screen.getByRole('button', { name: reviewStudyText.session.more })).toBeVisible();
   });
 
-  it('la tarjeta del Pomodoro arranca, pausa y reinicia la fase sin salir del repaso', async () => {
+  it('el Pomodoro arranca, se pausa y sigue sin salir del repaso', async () => {
     const typing = userEvent.setup();
+    const text = reviewStudyText.session;
     app = await renderApp(SCREENS.review.path, {
       seed: async (api, user) => {
         await seedManualCards(api, user, { count: 1, suspended: 0 });
       },
     });
     await start(typing, 1);
-    const card = await screen.findByRole('group', { name: t.pomodoro.label });
-    expect(within(card).getByText(t.pomodoro.ofFocus(25, 5))).toBeVisible();
-    expect(within(card).getByRole('button', { name: t.pomodoro.reset })).toBeDisabled();
-    await typing.click(within(card).getByRole('button', { name: t.pomodoro.start }));
-    await typing.click(within(card).getByRole('button', { name: t.pomodoro.pause }));
-    expect(within(card).getByRole('button', { name: t.pomodoro.resume })).toBeVisible();
-    await typing.click(within(card).getByRole('button', { name: t.pomodoro.reset }));
-    // Reiniciar vuelve la fase al principio sin arrancarla
-    expect(within(card).getByRole('button', { name: t.pomodoro.start })).toBeVisible();
-    expect(within(card).getByText(t.pomodoro.phases.focus)).toBeVisible();
-    const events = await app.api.repos.events.query({ userId: app.user.id });
-    expect(events.map((event) => event.type).filter((type) => type.startsWith('pomodoro'))).toEqual(
-      ['pomodoro_started', 'pomodoro_interrupted'],
+    await typing.click(screen.getByRole('button', { name: text.pomodoro(25) }));
+    await typing.click(
+      await screen.findByRole('button', { name: new RegExp(`^${text.pomodoroPause}`) }),
     );
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`^${text.pomodoroResume}`) }),
+    ).toBeVisible();
+    const events = await app.api.repos.events.query({ userId: app.user.id });
+    expect(events.some((event) => event.type === 'pomodoro_started')).toBe(true);
     // El repaso sigue en su lugar
     expect(screen.getByRole('button', { name: t.review.show })).toBeVisible();
   });
