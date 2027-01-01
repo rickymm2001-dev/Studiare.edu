@@ -113,6 +113,32 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado', () => {
       'subject:',
     );
     expect(screen.getByRole('switch', { name: own.calendars.onlyExams })).not.toBeChecked();
+
+    // Donde las casillas no están a la vista, un renglón lo avisa y Ver todo las prende
+    expect(screen.getByText(own.filtered.some)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: own.filtered.showAll }));
+    expect(cell()).toHaveAccessibleName(/Parcial de Bioquímica/);
+    expect(screen.queryByText(own.filtered.some)).toBeNull();
+    expect(document.activeElement).toHaveAttribute('id', 'calendario-centro');
+    await user.click(screen.getByRole('switch', { name: own.calendars.onlyExams }));
+    expect(screen.getByText(own.filtered.onlyExams)).toBeInTheDocument();
+  });
+
+  it('en una laptop se va la columna izquierda y Mi día queda al lado del mes', async () => {
+    app = await renderApp(SCREENS.calendar.path);
+    const day = await ready();
+    // jsdom no mide, así que se fijan los cortes. A 1280 px el contenido mide unos 62rem
+    const table = screen.getByRole('table', { name: /^Calendario de/ });
+    const center = table.closest('section');
+    const surface = center?.parentElement;
+    expect(surface).toHaveClass(
+      '@[56rem]:grid-cols-[minmax(0,1fr)_15.75rem]',
+      '@[66rem]:grid-cols-[13rem_minmax(0,1fr)_15.75rem]',
+    );
+    expect(center?.previousElementSibling).toHaveClass('hidden', '@[66rem]:flex');
+    expect(center?.previousElementSibling).not.toHaveClass('@[56rem]:flex');
+    expect(center?.nextElementSibling).toContainElement(day);
+    expect(center?.nextElementSibling?.className).not.toContain('col-span');
   });
 
   it('sin repasos para hoy no pinta Empezar ahora, que antes llevaba a un simulador que pregrado no tiene', async () => {

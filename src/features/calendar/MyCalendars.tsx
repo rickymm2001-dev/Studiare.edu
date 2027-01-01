@@ -26,15 +26,17 @@ export function MyCalendars({
   bare?: boolean;
 }) {
   const id = useId();
+  // En la columna es una zona de la pantalla. En el diálogo va debajo del título del diálogo
+  const Title = bare ? 'h3' : 'h2';
   return (
     <section aria-labelledby={id} className="flex flex-col gap-1">
-      <h3 id={id} className={cn('pl-1.5 text-sm font-bold', bare && 'sr-only')}>
+      <Title id={id} className={cn('pl-1.5 text-sm font-bold', bare && 'sr-only')}>
         {text.title}
-      </h3>
+      </Title>
       <ul className="flex flex-col">
         {options.map((option) => (
           <li key={option.key}>
-            <label className="flex min-h-touch cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-base hover:bg-muted @[56rem]:min-h-8">
+            <label className="flex min-h-touch cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-base hover:bg-muted @[66rem]:pointer-fine:min-h-8">
               <input
                 type="checkbox"
                 className="size-4.5 shrink-0 accent-(--color-indicator)"

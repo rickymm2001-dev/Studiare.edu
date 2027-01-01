@@ -96,8 +96,11 @@ describe('MiniMonth', () => {
     expect(onSelect).toHaveBeenCalledWith('2027-02-14');
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toHaveAttribute('data-mini-day', '2027-02-15');
+    // Al hojearlo dice su mes. Al seguir al centro calla, porque el título del centro ya lo dice
+    expect(document.querySelector('[aria-live]')).toHaveTextContent('febrero de 2027');
     rerender(<MiniMonth month={{ year: 2027, month: 3 }} {...props} />);
-    expect(screen.getByRole('heading', { name: 'marzo de 2027' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'marzo de 2027' })).toBeVisible();
+    expect(document.querySelector('[aria-live]')).toBeEmptyDOMElement();
   });
 });
 
@@ -177,7 +180,6 @@ describe('MyDayPanel', () => {
         info={info}
         onAdd={null}
         upcoming={MARKS.slice(0, 1).map((mark) => ({ mark, days: 11 }))}
-        busy={{ day: '2027-01-14', count: 41, days: 3 }}
         month={{
           day: '2027-01-01',
           scheduled: 366,
@@ -197,13 +199,15 @@ describe('MyDayPanel', () => {
     expect(within(day).queryByRole('button')).toBeNull();
     const next = screen.getByRole('region', { name: text.next.title });
     expect(within(next).getByText('Faltan 11 días')).toBeVisible();
+    // El día más cargado se dice una sola vez, en Este mes
+    expect(within(next).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('region', { name: t.calendar.month.title })).toHaveTextContent(
       '366 tarjetas programadas en enero. El día más cargado es el jueves 14, con 41.',
     );
   });
   it('sin fechas ni carga no pinta Lo que sigue, y agregar sale solo si se puede', async () => {
     const onAdd = vi.fn();
-    render(panel({ upcoming: [], busy: null, onAdd }));
+    render(panel({ upcoming: [], onAdd }));
     expect(screen.queryByRole('region', { name: text.next.title })).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Agregar el 11 de enero' }));
     expect(onAdd).toHaveBeenCalledTimes(1);

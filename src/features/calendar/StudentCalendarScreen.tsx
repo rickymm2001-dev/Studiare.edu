@@ -1,6 +1,7 @@
 // El Calendario de pregrado. Una sola superficie con tres zonas separadas por líneas finas. A la izquierda el calendario
-// chico y Mis calendarios, al centro el mes o la agenda, y a la derecha Mi día con lo que sigue. Con menos ancho Mi día baja
-// debajo del centro, y en el teléfono Mis calendarios pasa al menú Más opciones. Todo sale de datos que ya existen, los
+// chico y Mis calendarios, al centro el mes o la agenda, y a la derecha Mi día con lo que sigue. En una laptop se va primero
+// la columna izquierda, para que Mi día siga al lado del mes y tocar un día enseñe su detalle sin bajar. Mis calendarios
+// queda en Más opciones. En tableta y teléfono Mi día baja debajo del centro. Todo sale de datos que ya existen, los
 // repasos que proyecta FSRS, lo que el alumno hizo y, con la bandera studentDates, las fechas que anotó. Con la bandera
 // apagada no hay fechas, ni sus filtros, ni manera de agregar. El Calendario del ENARM vive en CalendarScreen.tsx
 import {
@@ -15,7 +16,7 @@ import {
   Layers,
   ListFilter,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
@@ -28,14 +29,7 @@ import {
   upcomingMarks,
   visibleMarks,
 } from '@/engines/agenda';
-import {
-  icsOf,
-  monthBounds,
-  monthSummary,
-  nextBusyDay,
-  shiftMonth,
-  yearMonthOf,
-} from '@/engines/studyCalendar';
+import { icsOf, monthBounds, monthSummary, shiftMonth, yearMonthOf } from '@/engines/studyCalendar';
 import { addDays, daysBetween, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
@@ -105,6 +99,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const [dialog, setDialog] = useState<OpenDialog>(null);
   // null mientras la sección de fechas no está montada. Sin ella no hay formulario que abrir
   const [datesForm, setDatesForm] = useState<ImportantDatesHandle | null>(null);
+  const centerTitle = useRef<HTMLHeadingElement>(null);
 
   const load = useFutureLoad(
     session,
@@ -187,7 +182,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     forecastEnd: load?.days.at(-1)?.day ?? null,
     sessions: new Map(),
   });
-  const busy = nextBusyDay(counts, today);
+  const filtered = filter.onlyExams || options.some((option) => hidden.has(option.key));
 
   const change = (next: CalendarPrefs) => {
     setPrefs(next);
@@ -271,8 +266,8 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     <>
       <ScreenHeader title={t.screens.calendar.title} />
       <div className="@container">
-        <div className="animate-rise grid grid-cols-1 overflow-clip rounded-xl border border-line bg-surface @[56rem]:grid-cols-[12.75rem_minmax(0,1fr)] @[66rem]:grid-cols-[13rem_minmax(0,1fr)_15.75rem]">
-          <div className="hidden flex-col gap-5 border-r border-line px-3 py-4 @[56rem]:flex">
+        <div className="animate-rise grid grid-cols-1 overflow-clip rounded-xl border border-line bg-surface @[56rem]:grid-cols-[minmax(0,1fr)_15.75rem] @[66rem]:grid-cols-[13rem_minmax(0,1fr)_15.75rem]">
+          <div className="hidden flex-col gap-5 border-r border-line px-3 py-4 @[66rem]:flex">
             <MiniMonth
               month={month}
               today={today}
@@ -288,10 +283,12 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
               <div className="flex min-w-0 flex-1 basis-full items-center @[40rem]:basis-0">
                 {/* Al cambiar de mes el lector de pantalla dice el nuevo, porque el foco se queda en el botón */}
                 <h2
+                  ref={centerTitle}
                   id="calendario-centro"
+                  tabIndex={-1}
                   aria-live="polite"
                   aria-atomic="true"
-                  className="min-w-0 flex-1 text-xl font-extrabold tracking-tight text-heading first-letter:uppercase @[40rem]:text-3xl"
+                  className="min-w-0 flex-1 text-xl font-extrabold tracking-tight text-heading outline-none first-letter:uppercase @[40rem]:text-3xl"
                 >
                   {isAgenda
                     ? text.agenda.range(shortDay(from), shortDay(addDays(from, AGENDA_DAYS - 1)))
@@ -385,6 +382,27 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
               </Menu>
             </div>
 
+            {filtered ? (
+              // Con la columna izquierda a la vista las casillas ya lo dicen
+              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line px-3 @[40rem]:px-4 @[66rem]:hidden">
+                <p className="text-sm text-fg-muted">
+                  {filter.onlyExams ? text.filtered.onlyExams : text.filtered.some}
+                </p>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="px-0 text-sm"
+                  onClick={() => {
+                    change({ ...prefs, hidden: [], onlyExams: false });
+                    // El renglón se va, y el foco pasa al título de lo que cambió
+                    centerTitle.current?.focus();
+                  }}
+                >
+                  {text.filtered.showAll}
+                </Button>
+              </div>
+            ) : null}
+
             {isAgenda ? (
               <AgendaView
                 days={agendaDays<DateMark>({
@@ -395,7 +413,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 })}
                 today={today}
                 selected={selected}
-                filtered={filter.onlyExams || options.some((option) => hidden.has(option.key))}
+                filtered={filtered}
                 onSelect={setSelected}
               />
             ) : (
@@ -410,7 +428,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             )}
           </section>
 
-          <div className="min-w-0 border-t border-line @[56rem]:col-span-2 @[66rem]:col-span-1 @[66rem]:border-t-0 @[66rem]:border-l">
+          <div className="min-w-0 border-t border-line @[56rem]:border-t-0 @[56rem]:border-l">
             <MyDayPanel
               today={today}
               info={myDay}
@@ -422,7 +440,6 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                   : null
               }
               upcoming={upcomingMarks(marks, today, UPCOMING)}
-              busy={busy ? { ...busy, days: daysBetween(today, busy.day) } : null}
               month={{
                 day: bounds.first,
                 scheduled: summary.scheduled,

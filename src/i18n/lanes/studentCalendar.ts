@@ -29,6 +29,14 @@ export const studentCalendarText = {
     onlyExams: 'Solo mis exámenes',
     hint: 'Cambia lo que ves en el mes y en la agenda. Mi día siempre trae todo.',
   },
+  /** El renglón que avisa que el mes no trae todo, donde las casillas no están a la vista */
+  filtered: {
+    some: 'Tienes calendarios apagados.',
+    onlyExams: 'Ves solo tus exámenes.',
+    showAll: 'Ver todo',
+  },
+  /** Al pedir una fecha nueva con otra abierta para editar */
+  finishEditing: 'Estás editando una fecha. Guárdala o cancela antes de agregar otra.',
   agenda: {
     label: 'Agenda de cuatro semanas',
     range: (from: string, to: string) => `${from} al ${to}`,
@@ -44,7 +52,6 @@ export const studentCalendarText = {
   },
   next: {
     title: 'Lo que sigue',
-    busiest: 'Tu día más cargado',
     left: (days: number) =>
       days === 0 ? 'Es hoy' : days === 1 ? 'Falta 1 día' : `Faltan ${count(days, 'día', 'días')}`,
   },

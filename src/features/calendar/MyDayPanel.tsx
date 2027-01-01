@@ -40,7 +40,6 @@ export function MyDayPanel({
   info,
   onAdd,
   upcoming,
-  busy,
   month,
 }: {
   today: string;
@@ -48,8 +47,6 @@ export function MyDayPanel({
   /** null si no se puede agregar ese día, y entonces no se ofrece */
   onAdd: (() => void) | null;
   upcoming: readonly { mark: DateMark; days: number }[];
-  /** El siguiente día con más tarjetas */
-  busy: { day: string; count: number; days: number } | null;
   month: {
     /** Cualquier día del mes que está a la vista */
     day: string;
@@ -64,7 +61,8 @@ export function MyDayPanel({
   const section = 'flex min-w-0 flex-col gap-3 border-line p-4';
   const heading = 'text-base font-bold';
   return (
-    <div className="grid min-w-0 content-start @[56rem]:@max-[66rem]:auto-cols-fr @[56rem]:@max-[66rem]:grid-flow-col">
+    // Debajo del mes en una tableta va en dos columnas, para que los botones no se estiren de lado a lado
+    <div className="grid min-w-0 content-start @[40rem]:@max-[56rem]:grid-cols-2 @[40rem]:@max-[56rem]:content-stretch">
       <section aria-labelledby={`${id}-dia`} className={section}>
         <div className="flex items-center gap-3">
           <span aria-hidden className="text-6xl font-light text-primary-ink tabular-nums">
@@ -150,71 +148,58 @@ export function MyDayPanel({
           </Button>
         ) : null}
         {onAdd ? (
-          <Button type="button" variant="tint" onClick={onAdd}>
+          <Button type="button" variant="tint" className="py-2 whitespace-normal" onClick={onAdd}>
             <Plus aria-hidden />
             {text.day.add(dayAndMonth(day))}
           </Button>
         ) : null}
       </section>
 
-      {upcoming.length > 0 || busy ? (
-        <section
-          aria-labelledby={`${id}-sigue`}
-          className={cn(
-            section,
-            'border-t @[56rem]:@max-[66rem]:border-t-0 @[56rem]:@max-[66rem]:border-l',
-          )}
-        >
-          <h3 id={`${id}-sigue`} className={heading}>
-            {text.next.title}
-          </h3>
-          <ul className="flex flex-col gap-3">
-            {upcoming.map(({ mark, days }) => (
-              <NextRow
-                key={mark.id}
-                day={mark.day}
-                tile={SUBJECT_TONE_CLASSES[mark.tone].tile}
-                title={mark.title}
-                line={text.next.left(days)}
-              />
-            ))}
-            {busy ? (
-              <NextRow
-                day={busy.day}
-                tile="bg-muted text-fg-muted"
-                title={text.next.busiest}
-                line={`${text.cardsScheduled(busy.count)}. ${text.next.left(busy.days)}`}
-              />
-            ) : null}
-          </ul>
-        </section>
-      ) : null}
+      <div className="min-w-0 border-t border-line @[40rem]:@max-[56rem]:border-t-0 @[40rem]:@max-[56rem]:border-l">
+        {upcoming.length > 0 ? (
+          <section aria-labelledby={`${id}-sigue`} className={section}>
+            <h3 id={`${id}-sigue`} className={heading}>
+              {text.next.title}
+            </h3>
+            <ul className="flex flex-col gap-3">
+              {upcoming.map(({ mark, days }) => (
+                <NextRow
+                  key={mark.id}
+                  day={mark.day}
+                  tile={SUBJECT_TONE_CLASSES[mark.tone].tile}
+                  title={mark.title}
+                  line={text.next.left(days)}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-      <section
-        aria-labelledby={`${id}-mes`}
-        className={cn(
-          section,
-          'gap-1.5 border-t @[56rem]:@max-[66rem]:border-t-0 @[56rem]:@max-[66rem]:border-l',
-        )}
-      >
-        <h3 id={`${id}-mes`} className={heading}>
-          {t.calendar.month.title}
-        </h3>
-        <p className="text-base text-fg-muted">
-          {month.scheduled > 0 ? (
-            <>
-              <strong className="font-bold text-fg">{text.cardsScheduled(month.scheduled)}</strong>{' '}
-              {text.month.scheduledIn(monthName(month.day))}
-              {month.busiest
-                ? ` ${text.month.busiest(weekdayAndNumber(month.busiest.day), month.busiest.count)}`
-                : null}
-            </>
-          ) : (
-            text.month.none(monthName(month.day))
-          )}
-        </p>
-        {month.note === null ? null : <p className="text-sm text-fg-muted">{month.note}</p>}
-      </section>
+        <section
+          aria-labelledby={`${id}-mes`}
+          className={cn(section, 'gap-1.5', upcoming.length > 0 && 'border-t')}
+        >
+          <h3 id={`${id}-mes`} className={heading}>
+            {t.calendar.month.title}
+          </h3>
+          <p className="text-base text-fg-muted">
+            {month.scheduled > 0 ? (
+              <>
+                <strong className="font-bold text-fg">
+                  {text.cardsScheduled(month.scheduled)}
+                </strong>{' '}
+                {text.month.scheduledIn(monthName(month.day))}
+                {month.busiest
+                  ? ` ${text.month.busiest(weekdayAndNumber(month.busiest.day), month.busiest.count)}`
+                  : null}
+              </>
+            ) : (
+              text.month.none(monthName(month.day))
+            )}
+          </p>
+          {month.note === null ? null : <p className="text-sm text-fg-muted">{month.note}</p>}
+        </section>
+      </div>
     </div>
   );
 }

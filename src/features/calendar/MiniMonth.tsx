@@ -29,9 +29,12 @@ export function MiniMonth({
 }) {
   const [month, setMonth] = useState(initial);
   const [followed, setFollowed] = useState(initial);
+  /** Se hojeó con sus propias flechas. Si solo sigue al centro, el título del centro ya dice el mes */
+  const [browsed, setBrowsed] = useState(false);
   if (followed.year !== initial.year || followed.month !== initial.month) {
     setFollowed(initial);
     setMonth(initial);
+    setBrowsed(false);
   }
   const [focused, setFocused] = useState<string | null>(null);
   const table = useRef<HTMLTableElement>(null);
@@ -46,6 +49,7 @@ export function MiniMonth({
     focused !== null && inMonth(focused) ? focused : inMonth(selected) ? selected : first;
   const move = (delta: number) => {
     setFocused(null);
+    setBrowsed(true);
     setMonth(shiftMonth(month.year, month.month, delta));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
@@ -57,14 +61,15 @@ export function MiniMonth({
     setFocused(next);
   };
   const arrow =
-    'press grid size-8 place-items-center rounded-full text-primary-ink hover:bg-primary-soft';
+    'press grid size-8 pointer-coarse:size-touch place-items-center rounded-full text-primary-ink hover:bg-primary-soft';
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-1 pl-1.5">
-        <h3 aria-live="polite" className="text-sm font-bold first-letter:uppercase">
-          {monthAndYear(first)}
-        </h3>
+        <h2 className="text-sm font-bold first-letter:uppercase">{monthAndYear(first)}</h2>
+        <p aria-live="polite" className="sr-only">
+          {browsed ? monthAndYear(first) : ''}
+        </p>
         <span className="flex">
           <button
             type="button"

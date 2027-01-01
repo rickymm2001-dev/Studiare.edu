@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import type * as CloudClient from '@/data/cloud/client';
 import { loadCloud } from '@/data/cloud/client';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { ImportantDates, type ImportantDatesHandle } from './ImportantDates';
 import type { StudentDatesState } from './useStudentDates';
@@ -114,6 +115,70 @@ describe('Tus fechas importantes', () => {
       expect(screen.getByLabelText(text.form.day)).toHaveValue(day);
       expect(screen.getByRole('heading', { name: text.form.newTitle })).toHaveFocus();
     }
+  });
+
+  it('con un alta a medias, otro día solo cambia el día y conserva lo escrito', async () => {
+    const user = userEvent.setup();
+    show({}, '2027-02-05');
+    act(() => handle.current?.openNew('2027-02-03'));
+    await screen.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(screen.getByLabelText(text.form.kind), 'ordinary');
+    await user.selectOptions(screen.getByLabelText(text.form.subject), SUBJECT);
+    await user.type(screen.getByLabelText(text.form.note), 'Temas 1 a 4');
+    await user.click(screen.getByRole('radio', { name: text.form.onlyMe }));
+    const kept = (day: string) => {
+      expect(screen.getByLabelText(text.form.day)).toHaveValue(day);
+      expect(screen.getByLabelText(text.form.kind)).toHaveValue('ordinary');
+      expect(screen.getByLabelText(text.form.subject)).toHaveValue(SUBJECT);
+      expect(screen.getByLabelText(text.form.note)).toHaveValue('Temas 1 a 4');
+      expect(screen.getByRole('radio', { name: text.form.onlyMe })).toBeChecked();
+      expect(screen.getByRole('heading', { name: text.form.newTitle })).toHaveFocus();
+    };
+    act(() => handle.current?.openNew('2027-02-04'));
+    kept('2027-02-04');
+    await user.click(screen.getByRole('button', { name: text.add }));
+    kept('2027-02-05');
+  });
+
+  it('con otra fecha en edición la conserva, le lleva el foco y lo dice', async () => {
+    const user = userEvent.setup();
+    show({ dates: [date({ note: 'Temas' })] });
+    await user.click(screen.getByRole('button', { name: /^Editar/ }));
+    await user.type(screen.getByLabelText(text.form.note), ' 1 a 4');
+    act(() => handle.current?.openNew('2027-02-20'));
+    expect(screen.getByLabelText(text.form.day)).toHaveValue('2027-02-03');
+    expect(screen.getByLabelText(text.form.note)).toHaveValue('Temas 1 a 4');
+    expect(screen.getByRole('heading', { name: text.form.editTitle })).toHaveFocus();
+    expect(screen.getByText(studentCalendarText.finishEditing)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.form.cancel }));
+    expect(screen.queryByText(studentCalendarText.finishEditing)).toBeNull();
+  });
+
+  it('mientras guarda no abre ni cambia nada, y al terminar se cierra', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    rpc.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    show({}, '2027-02-03');
+    await user.click(screen.getByRole('button', { name: text.add }));
+    await screen.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(screen.getByLabelText(text.form.subject), SUBJECT);
+    await user.click(screen.getByRole('radio', { name: text.form.onlyMe }));
+    await user.click(screen.getByRole('button', { name: text.form.save }));
+    act(() => handle.current?.openNew('2027-02-20'));
+    expect(screen.getByLabelText(text.form.day)).toHaveValue('2027-02-03');
+    await waitFor(() => {
+      expect(rpc).toHaveBeenCalled();
+    });
+    finish({ data: null, error: null });
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    expect(screen.queryByLabelText(text.form.day)).toBeNull();
+    // Ya guardada, se puede abrir otra
+    act(() => handle.current?.openNew('2027-02-20'));
+    expect(screen.getByLabelText(text.form.day)).toHaveValue('2027-02-20');
   });
 
   it('ninguna de las dos opciones viene puesta, y sin elegir no se guarda', async () => {

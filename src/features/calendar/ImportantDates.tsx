@@ -3,6 +3,7 @@
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
 import { Plus } from 'lucide-react';
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -34,7 +35,9 @@ import {
   type StudentDateKind,
 } from '@/data/schemas/studentDates';
 import { addDays } from '@/engines/studyDay';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
@@ -48,7 +51,8 @@ const formText = text.form;
 type Draft = StudentDateDraft;
 /** '' es que todavía no elige */
 type Visibility = 'visible' | 'private' | '';
-type Note = { kind: 'ok' | 'error'; text: string } | null;
+type Note = { kind: 'ok' | 'error' | 'hint'; text: string } | null;
+const NOTE_TONE = { ok: 'text-success', error: 'text-danger', hint: 'text-fg-muted' } as const;
 
 const failureText = (result: Extract<StudentDateSaveResult, { ok: false }>): string =>
   result.problem ? text.problems[result.problem] : text.saveFailed[result.reason];
@@ -151,8 +155,17 @@ function NoticeNeeded({
 
 /** Lo que Mi día le puede pedir a esta sección */
 export interface ImportantDatesHandle {
-  /** Abre el formulario con ese día puesto */
+  /**
+   * Abre el formulario con ese día puesto. Con un alta a medias solo le cambia el día, y con otra fecha en edición la
+   * conserva. Nunca tira lo escrito
+   */
   openNew: (day: string) => void;
+}
+
+/** Lo que la sección le pide al formulario abierto */
+interface DateFormHandle {
+  /** Lleva el foco al formulario y, si es un alta, le pone ese día. Dice si era un alta */
+  pickDay: (day: string) => boolean;
 }
 
 const newDate = (day: string): Draft => ({
@@ -184,6 +197,9 @@ export function ImportantDates({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const form = useRef<DateFormHandle>(null);
+  /** Lo mismo que busy, para leerlo desde Mi día sin rehacer lo que se le entrega */
+  const working = useRef(false);
 
   const canSave = canSaveDates(state);
   const upcoming = dates.filter((date) => date.day >= today);
@@ -194,21 +210,22 @@ export function ImportantDates({
     setAsking(null);
     setDraft(next);
   };
-  useImperativeHandle(
-    ref,
-    () => ({
-      openNew: (day) => {
-        setNote(null);
-        setAsking(null);
-        setDraft(newDate(day));
-        // Si ya estaba abierto con ese mismo día no se vuelve a montar, así que el foco se manda a mano
-        document.getElementById('fecha-formulario')?.focus();
-      },
-    }),
-    [],
-  );
+  const openNew = useCallback((day: string) => {
+    // Al terminar de guardar el formulario se cierra, y se llevaría lo que se abriera ahora
+    if (working.current) return;
+    setAsking(null);
+    if (form.current === null) {
+      setNote(null);
+      setDraft(newDate(day));
+      return;
+    }
+    const isNew = form.current.pickDay(day);
+    setNote(isNew ? null : { kind: 'hint', text: studentCalendarText.finishEditing });
+  }, []);
+  useImperativeHandle(ref, () => ({ openNew }), [openNew]);
   const close = () => {
     setDraft(null);
+    setNote((before) => (before?.kind === 'hint' ? null : before));
     // El formulario se va, y el foco regresa a un lugar conocido. El botón está fuera de él y sigue montado
     addButton.current?.focus();
   };
@@ -220,12 +237,14 @@ export function ImportantDates({
     ) => Promise<StudentDateSaveResult>,
     done: string,
   ): Promise<boolean> => {
+    working.current = true;
     setBusy(true);
     setNote(null);
     const cloud = await loadCloud();
     const result: StudentDateSaveResult = cloud
       ? await action(cloud)
       : { ok: false, reason: 'unavailable' };
+    working.current = false;
     setBusy(false);
     setNote(result.ok ? { kind: 'ok', text: done } : { kind: 'error', text: failureText(result) });
     // Si ya no existía, se vuelve a leer para quitarla de la lista. Si la aceptación se retiró en otro equipo o
@@ -296,8 +315,7 @@ export function ImportantDates({
           // Sin busy, porque al terminar de guardar el foco regresa aquí y un botón apagado no lo recibe
           disabled={!canSave}
           onClick={() => {
-            if (busy) return;
-            open(newDate(selected >= today ? selected : today));
+            openNew(selected >= today ? selected : today);
           }}
         >
           <Plus aria-hidden />
@@ -321,8 +339,8 @@ export function ImportantDates({
       ) : null}
       {note ? (
         <p
-          role={note.kind === 'ok' ? 'status' : 'alert'}
-          className={note.kind === 'ok' ? 'text-sm text-success' : 'text-sm text-danger'}
+          role={note.kind === 'error' ? 'alert' : 'status'}
+          className={cn('text-sm', NOTE_TONE[note.kind])}
         >
           {note.text}
         </p>
@@ -330,7 +348,8 @@ export function ImportantDates({
 
       {draft ? (
         <DateForm
-          key={draft.id ?? `nueva-${draft.day}`}
+          key={draft.id ?? 'nueva'}
+          ref={form}
           initial={draft}
           // El título de la materia de una fecha de un curso que ya no está en el catálogo
           current={dates.find((date) => date.id === draft.id) ?? null}
@@ -484,6 +503,7 @@ function DateRow({
 }
 
 function DateForm({
+  ref,
   initial,
   current,
   consented,
@@ -496,6 +516,7 @@ function DateForm({
   onSave,
   onCancel,
 }: {
+  ref: Ref<DateFormHandle>;
   initial: Draft;
   /** La fecha como está guardada, si se edita */
   current: StudentDate | null;
@@ -525,6 +546,18 @@ function DateForm({
   const change = (patch: Partial<Draft>) => {
     setDraft((before) => ({ ...before, ...patch }));
   };
+  useImperativeHandle(
+    ref,
+    () => ({
+      pickDay: (day) => {
+        const isNew = initial.id === null;
+        if (isNew) setDraft((before) => ({ ...before, day }));
+        heading.current?.focus();
+        return isNew;
+      },
+    }),
+    [initial.id],
+  );
   const needsConsent = needsNameConsent(draft, current, consented);
   const needsNotice = needsCurrentNotice(draft, noticeAccepted);
   const found =
