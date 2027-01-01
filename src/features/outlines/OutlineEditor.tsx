@@ -10,6 +10,10 @@
 // encabezado, así sigue a la mano con el teclado abierto, y sus botones miden 44 px. Si no cabe a lo
 // ancho se recorre de lado sin mover la página.
 //
+// La vista Esquema de la clase usa este mismo editor con look notes, para verse como los apuntes por minuto de al lado. Sin
+// recuadro, con las marcas como se leen, las herramientas en una fila discreta y, al pie, la barra que pinta la clase (foot).
+// Apuntes y el ENARM no lo piden y se quedan igual
+//
 // Con readOnly el apunte solo se lee, por ejemplo en pregrado sin curso activo. El editor no deja escribir y no pinta
 // la barra, el botón de tarjeta ni las ayudas de escritura. Saltar a una línea sigue igual.
 import type { Editor } from '@tiptap/core';
@@ -18,6 +22,7 @@ import {
   Hash,
   IndentDecrease,
   IndentIncrease,
+  Layers,
   Link2,
   Redo2,
   SquarePlus,
@@ -34,7 +39,6 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { track } from '@/data/analytics/catalog';
 import { newId } from '@/data/ids';
 import {
@@ -48,11 +52,36 @@ import type { LineCardKind, LineKind } from '@/engines/outlineLine';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { keepCaretInView } from './caretInView';
+import { keepCaretInView, keepMenuInView } from './caretInView';
 import { convertCurrentLine, currentLine, jumpToLine } from './editorCommands';
 import { LineCardMenu } from './LineCardMenu';
-import { outlineExtensions, type OutlineLimit } from './outlineExtensions';
+import {
+  outlineExtensions,
+  setLineFlag,
+  type LineFlag,
+  type OutlineLimit,
+} from './outlineExtensions';
 import './outline.css';
+
+/** Una herramienta del editor, para su fila y para el menú de quien lo usa */
+export interface OutlineTool {
+  key: 'indent' | 'outdent' | 'undo' | 'redo' | 'tag' | 'link';
+  label: string;
+  icon: ReactNode;
+  disabled?: boolean;
+  run: () => void;
+}
+
+/** Lo que el editor le da al pie para que lo acomode */
+export interface OutlineFoot {
+  /** El botón de tarjeta. Es el mismo de la barra, así Esc le sigue llevando el foco */
+  card: ReactNode;
+  tools: readonly OutlineTool[];
+  /** La fila de herramientas, si se pidió abajo */
+  toolbar: ReactNode;
+  /** Por qué no se aplicó un cambio que rebasa un tope. Siempre va en la página, así el lector de pantalla lo anuncia */
+  notice: ReactNode;
+}
 
 export interface OutlineEditorProps {
   /** Las líneas con las que arranca. Para cargar otro apunte se vuelve a montar con otra key */
@@ -86,18 +115,18 @@ export interface OutlineEditorProps {
    * derecha. Debe cambiar de identidad cuando cambia lo que pinta, y no debe leer el editor
    */
   lineAside?: (nodeId: string) => ReactNode;
-  /**
-   * Dónde se pinta el botón de tarjeta en lugar de la barra, por ejemplo debajo del recuadro en la clase. Es el
-   * mismo botón, así Esc le sigue llevando el foco. Con null todavía no hay dónde y no se pinta
-   */
-  cardSlot?: HTMLElement | null;
-  /** El texto del botón de tarjeta cuando va fuera de la barra */
-  cardText?: string;
-  /**
-   * Botones propios de quien usa el editor, que van en la barra después de Tarjeta, por ejemplo Guardar duda en la clase
-   * del teléfono. Así todo cabe en un renglón fijo y no en dos
-   */
-  toolbarExtra?: ReactNode;
+  /** notes es la forma de la clase. No cambia con el editor montado */
+  look?: 'page' | 'notes';
+  /** Otra etiqueta al final de la línea, como Duda. Debe cambiar de identidad cuando cambia lo que responde */
+  flagOf?: LineFlag;
+  /** Con look notes, la línea que va sonando, que se pinta sobre el pastel */
+  activeLine?: string | null;
+  /** Con look notes, lo que va al pie. Recibe el botón de tarjeta, que entonces ya no va en la barra */
+  foot?: (parts: OutlineFoot) => ReactNode;
+  /** La clase de ese botón, para que se vea como los que tiene a un lado */
+  cardClassName?: string;
+  /** Con look notes, la fila de herramientas va en el pie y no fija arriba */
+  toolsBelow?: boolean;
   /**
    * Solo para leer. No deja escribir ni avisa cambios, y no pinta la barra, el botón de tarjeta, el menú de tipos ni las
    * ayudas de escritura. Puede cambiar con el editor montado
@@ -109,10 +138,32 @@ export interface OutlineEditorProps {
 interface AsideSpot {
   id: string;
   top: number;
+  bottom: number;
+  /** Dónde va lo que se le pone al lado, centrado en su primer renglón */
+  aside: number;
 }
 
-/** Ancho que se reserva a la derecha cuando hay lineAside, el de un botón de minuto */
-const ASIDE_WIDTH = '4.25rem';
+/** Ancho que se reserva a la derecha cuando hay lineAside, el de un botón de minuto. En la clase lleva además su reloj */
+const ASIDE_WIDTH = { page: '4.25rem', notes: '5rem' } as const;
+/** El alto de lo que va al lado */
+const ASIDE_HEIGHT = 28;
+
+/** Cuánto baja algo de ese alto para quedar centrado en el primer renglón de una línea */
+function centerOnLine(line: HTMLElement, height: number): number {
+  const row = Number.parseFloat(getComputedStyle(line).lineHeight);
+  // Sin hoja de estilos, como en las pruebas, vale el renglón de Apuntes
+  return ((Number.isNaN(row) ? 28 : row) - height) / 2;
+}
+
+/** El orden de la fila de la clase. Lo que cambia la línea primero, y deshacer y rehacer al otro lado */
+const NOTES_TOOLS: readonly OutlineTool['key'][] = [
+  'indent',
+  'outdent',
+  'tag',
+  'link',
+  'undo',
+  'redo',
+];
 
 /** El id de la línea del cursor, o null */
 function activeLineId(editor: Editor): string | null {
@@ -159,7 +210,7 @@ function useActiveLine(
   }, [editor, enabled]);
 }
 
-/** Dónde está cada línea con id, para pintarle su aside. Solo trabaja si se pidió lineAside */
+/** Dónde está cada línea con id, para pintarle lo que lleva al lado o detrás. Solo trabaja si se pidió */
 function useAsideSpots(editor: Editor, box: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const [spots, setSpots] = useState<AsideSpot[]>([]);
   useEffect(() => {
@@ -175,13 +226,28 @@ function useAsideSpots(editor: Editor, box: RefObject<HTMLDivElement | null>, en
         // El párrafo es el primer hijo de la línea
         const dom = editor.view.nodeDOM(pos + 1);
         if (typeof nodeId === 'string' && dom instanceof HTMLElement) {
-          next.push({ id: nodeId, top: Math.round(dom.getBoundingClientRect().top - frame.top) });
+          const rect = dom.getBoundingClientRect();
+          const top = rect.top - frame.top;
+          next.push({
+            id: nodeId,
+            top: Math.round(top),
+            bottom: Math.round(rect.bottom - frame.top),
+            aside: Math.round(top + centerOnLine(dom, ASIDE_HEIGHT)),
+          });
         }
         return true;
       });
       setSpots((previous) =>
         previous.length === next.length &&
-        previous.every((spot, index) => spot.id === next[index]?.id && spot.top === next[index].top)
+        previous.every((spot, index) => {
+          const other = next[index];
+          return (
+            spot.id === other?.id &&
+            spot.top === other.top &&
+            spot.bottom === other.bottom &&
+            spot.aside === other.aside
+          );
+        })
           ? previous
           : next,
       );
@@ -189,7 +255,12 @@ function useAsideSpots(editor: Editor, box: RefObject<HTMLDivElement | null>, en
     measure();
     // La vista de ProseMirror se une al documento después de crear el editor, así que se vuelve a medir ya montada
     const frame = requestAnimationFrame(measure);
-    editor.on('create', measure);
+    // El editor avisa create antes de darse por listo. En un recuadro que no cambia de alto al llenarse, como el del panel de
+    // la clase, nadie volvía a medir y los minutos no salían hasta tocar los apuntes
+    const onCreate = () => {
+      queueMicrotask(measure);
+    };
+    editor.on('create', onCreate);
     editor.on('transaction', measure);
     window.addEventListener('resize', measure);
     // Un cambio de ancho recoloca los renglones aunque el documento no cambie
@@ -198,7 +269,7 @@ function useAsideSpots(editor: Editor, box: RefObject<HTMLDivElement | null>, en
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
-      editor.off('create', measure);
+      editor.off('create', onCreate);
       editor.off('transaction', measure);
       window.removeEventListener('resize', measure);
     };
@@ -213,6 +284,8 @@ interface LineSpot {
   bottom: number;
   /** Donde empieza su texto, a la derecha de su viñeta */
   left: number;
+  /** Dónde va su botón, centrado en su primer renglón */
+  button: number;
   kind: LineKind;
   empty: boolean;
 }
@@ -222,6 +295,7 @@ const sameSpot = (a: LineSpot, b: LineSpot) =>
   a.top === b.top &&
   a.bottom === b.bottom &&
   a.left === b.left &&
+  a.button === b.button &&
   a.kind === b.kind &&
   a.empty === b.empty;
 
@@ -235,6 +309,8 @@ const LINE_BUTTON = 24;
 function useLineSpot(editor: Editor, box: RefObject<HTMLDivElement | null>) {
   const [spot, setSpot] = useState<LineSpot | null>(null);
   const [focused, setFocused] = useState(false);
+  // Si ya se entró al editor. Al salir a un botón del pie se sigue viendo de qué línea se trata
+  const [entered, setEntered] = useState(false);
   useEffect(() => {
     const measure = () => {
       const outer = box.current;
@@ -252,6 +328,7 @@ function useLineSpot(editor: Editor, box: RefObject<HTMLDivElement | null>) {
         top: Math.round(rect.top - frame.top),
         bottom: Math.round(rect.bottom - frame.top),
         left: Math.round(rect.left - frame.left),
+        button: Math.round(rect.top - frame.top + centerOnLine(dom, LINE_BUTTON)),
         kind: line.kind,
         empty: line.text.trim() === '',
       };
@@ -259,6 +336,7 @@ function useLineSpot(editor: Editor, box: RefObject<HTMLDivElement | null>) {
     };
     const onFocus = () => {
       setFocused(true);
+      setEntered(true);
       measure();
     };
     const onBlur = () => {
@@ -278,13 +356,27 @@ function useLineSpot(editor: Editor, box: RefObject<HTMLDivElement | null>) {
       window.removeEventListener('resize', measure);
     };
   }, [editor, box]);
-  return { spot, focused };
+  return { spot, focused, entered };
 }
 
 /** Que el botón no le quite el foco al editor al tocarlo */
 const keepFocus = (event: { preventDefault: () => void }) => {
   event.preventDefault();
 };
+
+/** El fondo de una línea de la clase, detrás de su texto y del ancho del panel. No recibe clics */
+function LineBand({ top, bottom, sounding }: { top: number; bottom: number; sounding: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute inset-x-0 -z-10 rounded-[0.625rem] border',
+        sounding ? 'border-indicator bg-primary-soft' : 'border-transparent bg-muted',
+      )}
+      style={{ top: top - 6, height: bottom - top + 12 }}
+    />
+  );
+}
 
 export function OutlineEditor({
   nodes,
@@ -297,12 +389,16 @@ export function OutlineEditor({
   stickyTop,
   onActiveLine,
   lineAside,
-  cardSlot,
-  cardText,
-  toolbarExtra,
+  look = 'page',
+  flagOf,
+  activeLine,
+  foot,
+  cardClassName,
+  toolsBelow = false,
   readOnly = false,
 }: OutlineEditorProps) {
   const text = t.outlines.editor;
+  const notes = look === 'notes';
   const [initial] = useState(() => outlineToDoc(nodes, newId));
   // Cuando un cambio rebasaría un tope del apunte, el editor no lo aplica y aquí se explica por qué
   const [limit, setLimit] = useState<OutlineLimit | null>(null);
@@ -310,11 +406,12 @@ export function OutlineEditor({
     setLimit(hit);
   }, []);
   const extensions = useMemo(
-    () => outlineExtensions({ placeholder: text.placeholder, badgeOf, onLimit }),
-    [text.placeholder, badgeOf, onLimit],
+    () => outlineExtensions({ placeholder: text.placeholder, badgeOf, onLimit, drawn: notes }),
+    [text.placeholder, badgeOf, onLimit, notes],
   );
   const firstTool = useRef<HTMLButtonElement | null>(null);
   const toolbar = useRef<HTMLDivElement | null>(null);
+  const footer = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
   // El menú de tipos de la línea, abierto con el ratón o el dedo, o con el teclado
@@ -327,7 +424,7 @@ export function OutlineEditor({
     autofocus: !readOnly && autoFocus && !initialLine ? 'end' : false,
     editorProps: {
       attributes: {
-        class: 'outline-editor',
+        class: notes ? 'outline-editor outline-notes' : 'outline-editor',
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': text.label,
@@ -335,8 +432,15 @@ export function OutlineEditor({
       },
       // La barra fija de arriba y la de navegación de abajo no deben tapar la línea donde escribes. Cuando se desplaza la
       // página se mide lo que se ve (caretInView), y en un panel con su propio desplazamiento quedan estos márgenes
-      handleScrollToSelection: (view) => keepCaretInView(view, toolbar.current),
+      handleScrollToSelection: (view) => keepCaretInView(view, toolbar.current, footer.current),
       scrollMargin: { top: 140, bottom: 110, left: 0, right: 0 },
+      // En el panel de la clase el renglón de las vistas y el pie van fijos, y un cursor detrás de ellos contaba como visible
+      ...(notes
+        ? {
+            scrollMargin: { top: 72, bottom: 140, left: 0, right: 0 },
+            scrollThreshold: { top: 56, bottom: 120, left: 0, right: 0 },
+          }
+        : {}),
       // Tab sirve para meter líneas. Esc devuelve el foco a las herramientas, así el teclado no
       // queda atrapado en el editor
       handleKeyDown: (_view, event) => {
@@ -364,6 +468,21 @@ export function OutlineEditor({
   }, [editor, onReady]);
 
   useEffect(() => {
+    if (!flagOf) return;
+    const apply = () => {
+      if (!editor.isDestroyed) setLineFlag(editor, flagOf);
+    };
+    if (editor.isInitialized) {
+      apply();
+      return;
+    }
+    editor.on('create', apply);
+    return () => {
+      editor.off('create', apply);
+    };
+  }, [editor, flagOf]);
+
+  useEffect(() => {
     if (!jumpRef) return;
     jumpRef.current = (nodeId) => {
       jumpToLine(editor, nodeId);
@@ -378,7 +497,7 @@ export function OutlineEditor({
   useEffect(() => {
     const keep = () => {
       if (editor.isInitialized && !editor.isDestroyed && editor.isFocused) {
-        keepCaretInView(editor.view, toolbar.current);
+        keepCaretInView(editor.view, toolbar.current, footer.current);
       }
     };
     keep();
@@ -421,9 +540,10 @@ export function OutlineEditor({
     }),
   });
 
-  const { spot, focused } = useLineSpot(editor, box);
+  const { spot, focused, entered } = useLineSpot(editor, box);
   useActiveLine(editor, onActiveLine);
   const asideSpots = useAsideSpots(editor, box, lineAside !== undefined);
+  const sounding = notes ? asideSpots.find((one) => one.id === activeLine) : undefined;
   // El menú es de una línea. Si el cursor se va a otra, se cierra solo
   const openMenu = menu !== null && spot !== null && menu.pos === spot.pos ? menu : null;
 
@@ -456,7 +576,7 @@ export function OutlineEditor({
     if (kind !== 'none') track('outline_line_to_card', { card_kind: kind });
   };
 
-  const tools = [
+  const tools: readonly OutlineTool[] = [
     {
       key: 'indent',
       label: text.indent,
@@ -503,21 +623,31 @@ export function OutlineEditor({
           .run();
       },
     },
-  ] as const;
+  ];
 
   // El botón de la línea se ve mientras escribes en una línea con texto, o con su menú abierto. Solo para leer, nunca
   const showLineButton =
     !readOnly && spot !== null && !spot.empty && (focused || openMenu !== null);
   const menuOpen = readOnly ? null : openMenu;
+  // En la clase el pie tapaba los tipos de las últimas líneas. El recuadro crece lo que miden mientras están abiertos
+  const revealMenu = useCallback((panel: HTMLElement) => {
+    const frame = box.current;
+    if (!frame) return undefined;
+    frame.style.minHeight = `${String(panel.offsetTop + panel.offsetHeight + 8)}px`;
+    keepMenuInView(panel, toolbar.current, footer.current);
+    return () => {
+      frame.style.minHeight = '';
+    };
+  }, []);
 
-  // El botón de tarjeta. Va primero en la barra, o donde diga cardSlot
-  const outside = cardSlot !== undefined;
+  // El botón de tarjeta. Va primero en la barra, o en el pie de la clase
   const cardButton = (
     <Button
       ref={firstTool}
       type="button"
-      variant="secondary"
-      className={outside ? 'w-full px-3' : 'shrink-0 px-3 max-sm:gap-1.5 max-sm:text-sm'}
+      variant={notes ? 'light' : 'secondary'}
+      size={notes ? 'sm' : 'md'}
+      className={cardClassName ?? 'shrink-0 px-3 max-sm:gap-1.5 max-sm:text-sm'}
       title={text.cardLabel}
       aria-label={text.cardLabel}
       aria-expanded={openMenu !== null}
@@ -528,51 +658,89 @@ export function OutlineEditor({
         toggleMenu(event.detail === 0);
       }}
     >
-      <SquarePlus aria-hidden />
-      <span>{cardText ?? text.card}</span>
+      {notes ? <Layers aria-hidden /> : <SquarePlus aria-hidden />}
+      <span>{text.card}</span>
     </Button>
   );
 
-  return (
-    <div className="flex flex-col gap-2">
-      {readOnly ? null : (
-        <div
-          ref={toolbar}
-          role="toolbar"
-          aria-label={text.toolbar}
-          // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
-          className="sticky top-app-bar z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
-          {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
+  const shownTools = notes
+    ? NOTES_TOOLS.flatMap((key) => tools.filter((tool) => tool.key === key))
+    : tools;
+  const toolbarRow = (
+    <div
+      ref={toolbar}
+      role="toolbar"
+      aria-label={text.toolbar}
+      className={
+        notes
+          ? cn(
+              'flex items-center gap-0.5',
+              // En el teléfono va fija debajo del video, sobre el fondo de la página y de orilla a orilla
+              toolsBelow ? null : 'sticky z-10 -mx-5 bg-canvas px-5 py-0.5',
+            )
+          : // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
+            'sticky top-app-bar z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible'
+      }
+      {...(stickyTop !== undefined && !toolsBelow ? { style: { top: stickyTop } } : {})}
+    >
+      {foot ? null : cardButton}
+      {shownTools.map((tool) => (
+        <Button
+          key={tool.key}
+          type="button"
+          variant={notes ? 'ghost' : 'secondary'}
+          size="icon"
+          className={cn(
+            'shrink-0',
+            notes ? 'text-fg-muted hover:text-heading [&_svg]:size-[1.125rem]' : null,
+            notes && toolsBelow ? 'size-9 pointer-coarse:size-touch' : null,
+            notes && tool.key === 'undo' ? 'ml-auto' : null,
+          )}
+          title={tool.label}
+          aria-label={tool.label}
+          disabled={tool.disabled ?? false}
+          // Sin mousedown el botón le quita el foco al editor antes de actuar
+          onMouseDown={keepFocus}
+          onClick={() => {
+            tool.run();
+          }}
         >
-          {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}
-          {toolbarExtra}
-          {tools.map((tool) => (
-            <Button
-              key={tool.key}
-              type="button"
-              variant="secondary"
-              size="icon"
-              className="shrink-0"
-              title={tool.label}
-              aria-label={tool.label}
-              disabled={'disabled' in tool ? tool.disabled : false}
-              // Sin mousedown el botón le quita el foco al editor antes de actuar
-              onMouseDown={keepFocus}
-              onClick={() => {
-                tool.run();
-              }}
-            >
-              {tool.icon}
-            </Button>
-          ))}
-        </div>
+          {tool.icon}
+        </Button>
+      ))}
+    </div>
+  );
+  const notice = (
+    <p
+      role="status"
+      className={cn(
+        'text-sm font-medium text-warning',
+        // Vacío no ocupa lugar entre los renglones del pie
+        notes ? 'empty:-mb-2' : null,
       )}
+    >
+      {limit ? text.limits[limit] : ''}
+    </p>
+  );
+
+  return (
+    <div className={cn('flex flex-col gap-2', notes ? 'flex-1' : null)}>
+      {readOnly || toolsBelow ? null : toolbarRow}
       <div
         ref={box}
-        className="relative rounded-lg border border-line-strong bg-surface p-3 focus-within:outline-2 focus-within:outline-focus"
-        {...(lineAside ? { style: { paddingRight: ASIDE_WIDTH } } : {})}
+        className={
+          notes
+            ? // El texto llena lo que sobra, así un clic en cualquier parte deja el cursor en los apuntes
+              'relative isolate flex min-h-40 flex-1 flex-col pt-1'
+            : 'relative rounded-lg border border-line-strong bg-surface p-3 focus-within:outline-2 focus-within:outline-focus'
+        }
+        {...(lineAside ? { style: { paddingRight: ASIDE_WIDTH[look] } } : {})}
       >
-        <EditorContent editor={editor} />
+        {sounding ? <LineBand top={sounding.top} bottom={sounding.bottom} sounding /> : null}
+        {notes && entered && spot && spot.top !== sounding?.top ? (
+          <LineBand top={spot.top} bottom={spot.bottom} sounding={false} />
+        ) : null}
+        <EditorContent editor={editor} {...(notes ? { className: 'flex flex-1 flex-col' } : {})} />
         {lineAside
           ? asideSpots.map((aside) => {
               const content = lineAside(aside.id);
@@ -581,8 +749,11 @@ export function OutlineEditor({
                 <div
                   key={aside.id}
                   data-line-aside={aside.id}
-                  className="absolute right-1 flex justify-end"
-                  style={{ top: aside.top, width: `calc(${ASIDE_WIDTH} - 0.5rem)` }}
+                  className={cn(
+                    'absolute right-1 flex justify-end',
+                    notes ? 'h-7 items-center' : null,
+                  )}
+                  style={{ top: aside.aside, width: `calc(${ASIDE_WIDTH[look]} - 0.5rem)` }}
                 >
                   {content}
                 </div>
@@ -601,13 +772,16 @@ export function OutlineEditor({
             className={cn(
               // Se ve de 24 px sobre la viñeta y su área de toque mide 44 px hacia la izquierda,
               // arriba y abajo, nunca sobre el texto de la línea
-              'absolute flex items-center justify-center rounded-md border text-primary-ink',
+              'absolute flex items-center justify-center border text-primary-ink',
+              notes ? 'rounded-full' : 'rounded-md',
               "before:absolute before:-inset-y-2.5 before:right-0 before:-left-5 before:content-['']",
-              openMenu ? 'border-indicator bg-primary-soft' : 'border-line-strong bg-surface',
+              openMenu
+                ? 'border-indicator bg-primary-soft'
+                : cn('bg-surface', notes ? 'border-line' : 'border-line-strong'),
             )}
-            // Centrado en el primer renglón de la línea, que mide 28 px, y con aire antes del texto
+            // Centrado en el primer renglón de la línea y con aire antes del texto
             style={{
-              top: spot.top + 2,
+              top: spot.button,
               left: Math.max(0, spot.left - LINE_BUTTON - 4),
               width: LINE_BUTTON,
               height: LINE_BUTTON,
@@ -617,7 +791,11 @@ export function OutlineEditor({
               toggleMenu(false);
             }}
           >
-            <SquarePlus aria-hidden className="size-4" />
+            {notes ? (
+              <Layers aria-hidden className="size-3.5" />
+            ) : (
+              <SquarePlus aria-hidden className="size-4" />
+            )}
           </button>
         ) : null}
         {menuOpen && spot ? (
@@ -626,7 +804,8 @@ export function OutlineEditor({
             kind={spot.kind}
             empty={spot.empty}
             focusFirst={menuOpen.keyboard}
-            style={{ top: spot.bottom + 4 }}
+            style={{ top: spot.bottom + (notes ? 8 : 4) }}
+            {...(notes ? { reveal: revealMenu } : {})}
             onChoose={choose}
             onClose={(returnFocus) => {
               setMenu(null);
@@ -635,11 +814,19 @@ export function OutlineEditor({
           />
         ) : null}
       </div>
-      {readOnly ? null : (
+      {foot && !readOnly ? (
+        <div ref={footer} className="contents">
+          {foot({
+            card: cardButton,
+            tools,
+            toolbar: toolsBelow ? toolbarRow : null,
+            notice,
+          })}
+        </div>
+      ) : null}
+      {readOnly || notes ? null : (
         <>
-          <p role="status" className="text-sm font-medium text-warning">
-            {limit ? text.limits[limit] : ''}
-          </p>
+          {notice}
           {/* Las marcas siempre a la vista, también en el modo clase y en el teléfono. Cada marca va
           junta con lo que hace, y el renglón se parte en el espacio antes de cada punto, que queda
           fuera de lo que no se parte. Si ese espacio quedara dentro, el renglón no tendría dónde

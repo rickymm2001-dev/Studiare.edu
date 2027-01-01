@@ -20,6 +20,7 @@ import {
   setMoment,
   type LessonContext,
 } from '@/data/usecases/lessonStudy';
+import { setSuspended } from '@/data/usecases/organize';
 import { saveOutline } from '@/data/usecases/outlines';
 import type { LessonMoment } from '@/engines/lessonMoments';
 import type { OutlineNode } from '@/engines/outline';
@@ -585,6 +586,37 @@ describe('Atajos de la clase', () => {
     });
   });
 
+  it('la barra de abajo es la misma que por minuto, y Duda y Minuto toman la línea del cursor', async () => {
+    const user = userEvent.setup();
+    const { api, ids } = await openLesson({ text: 'Unidad funcional del riñón', at: 20 });
+    await user.click(await view(copy.view.outline));
+    await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(screen.getByText(t.outlines.editor.saved)).toBeVisible();
+    for (const name of [t.outlines.editor.cardLabel, notesText.saveDoubt, copy.composer.minute]) {
+      expect(screen.getByRole('button', { name })).toBeVisible();
+    }
+    expect(screen.getByRole('button', { name: notesText.saveDoubt })).toHaveTextContent(
+      copy.composer.doubt,
+    );
+    tick(95);
+    await user.click(screen.getByRole('button', { name: copy.composer.minute }));
+    await waitFor(async () => {
+      const outline = await api.repos.outlines.get(ids.outlineId);
+      expect(Object.values(outline?.moments ?? {})).toEqual([{ part: 1, seconds: 95 }]);
+    });
+    await user.click(screen.getByRole('button', { name: notesText.saveDoubt }));
+    await waitFor(() => {
+      expect(readDoubts(USER.id)).toHaveLength(1);
+    });
+    // La línea lo dice con la misma etiqueta que su nota
+    await waitFor(() => {
+      expect(document.querySelector('.outline-flag')).toHaveTextContent(copy.timeline.doubt);
+    });
+  });
+
   it('con el cursor en otro campo no tocan los apuntes', async () => {
     await openLesson({ text: 'Nota', at: 20 });
     await composer();
@@ -695,6 +727,29 @@ describe('Practicar en el panel', () => {
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
     // Fue a ver el video, no a voltear la tarjeta
     expect(within(await region()).queryByText('París')).toBeNull();
+  });
+
+  it('Tarjetas y Practicar cuentan lo mismo, también con un renglón que da dos', async () => {
+    const user = userEvent.setup();
+    const { api, ids } = await openLesson(...CARDS, { text: 'Hola :: Hello', at: 300 });
+    const ready = (count: number) =>
+      screen.findByRole('button', { name: copy.practice.openLabel(count) }, WAIT);
+    await ready(4);
+    await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.cards }));
+    const cards = lessonLaneText.cards;
+    expect(await screen.findByRole('heading', { name: cards.listTitle(4) })).toBeVisible();
+    // El renglón que da dos lo dice, así la cuenta cuadra con los tres que se ven
+    expect(screen.getAllByText(cards.given(2, 0))).toHaveLength(1);
+
+    const [note] = await api.repos.notes.listAllByDeck(ids.lessonDeckId);
+    const [card] = await api.repos.cards.listAllForNotes(note ? [note.id] : []);
+    if (!card) throw new Error('Sin tarjeta');
+    await act(async () => {
+      await setSuspended(api, USER, [card.id], true);
+    });
+    expect(await screen.findByRole('heading', { name: cards.listTitle(3, 1) })).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.notes }));
+    await ready(3);
   });
 
   it('desde Tarjetas regresa a Tarjetas', async () => {

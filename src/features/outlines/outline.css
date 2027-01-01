@@ -131,3 +131,180 @@
   white-space: nowrap;
   user-select: none;
 }
+
+/*
+  La vista Esquema de la clase (look notes). Se ve como los apuntes por minuto de al lado, con su misma letra (NoteItem y
+  NoteText). El texto es el de siempre. Las marcas se esconden con letra de tamaño cero, así siguen en la página, se copian
+  y el cursor las recorre, y la flecha se pinta antes de ellas
+*/
+.outline-notes {
+  min-height: 0;
+  flex: 1;
+  padding: 0 0 1rem;
+  /* Con menos de 16 px Safari en iPhone acerca la página al tocar el editor. La letra de cada línea va en su viñeta */
+  font-size: max(1rem, 16px);
+  line-height: 1.4;
+}
+
+.outline-notes li {
+  padding: 0.3125rem 0;
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+/* Con el dedo los renglones van más separados */
+@media (width < 64rem), (pointer: coarse) {
+  .outline-notes li {
+    padding-block: 0.4375rem;
+  }
+}
+
+.outline-notes li li {
+  font-size: var(--text-base);
+  font-weight: 400;
+  color: var(--enarm-fg-muted);
+}
+
+.outline-notes li::marker {
+  color: var(--enarm-fg-muted);
+}
+
+/* El botón de la línea cubre la viñeta, así que el texto empieza donde termina */
+.outline-notes > ul {
+  padding-left: 1.75rem;
+}
+
+/* Lo que cuelga de una línea va junto a una raya delgada. La última no lleva aire de más antes de la siguiente línea */
+.outline-notes ul ul {
+  margin-block: 0.3125rem -0.3125rem;
+  border-left: 1px solid var(--enarm-line);
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.outline-notes .outline-question {
+  font-weight: 700;
+  color: var(--enarm-heading);
+}
+
+.outline-notes .outline-hole {
+  border-bottom: 2px solid var(--enarm-indicator);
+  font-weight: 600;
+  color: var(--enarm-heading);
+}
+
+.outline-notes .outline-tag {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--enarm-fg-muted);
+}
+
+.outline-notes .outline-link {
+  color: var(--enarm-primary-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outline-notes .outline-mark {
+  font-size: 0;
+}
+
+.outline-arrow::before,
+.outline-labels > .outline-badge::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  background: currentcolor;
+  mask: var(--outline-icon) center / contain no-repeat;
+}
+
+.outline-arrow::before {
+  vertical-align: -0.15rem;
+  color: var(--enarm-fg-muted);
+}
+
+/* Los mismos dibujos de lucide que usa Por minuto */
+.outline-arrow--forward {
+  --outline-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5l7 7-7 7'/%3E%3C/svg%3E");
+}
+
+/* Por minuto pone la pregunta primero. Aquí el texto no se mueve, así que la flecha sale de ella hacia la izquierda */
+.outline-arrow--backward {
+  --outline-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19l-7-7 7-7M19 12H5'/%3E%3C/svg%3E");
+}
+
+.outline-arrow--both {
+  --outline-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3L4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4'/%3E%3C/svg%3E");
+}
+
+.outline-arrow--below {
+  --outline-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M19 12l-7 7-7-7'/%3E%3C/svg%3E");
+}
+
+/* Con el cursor en la marca se ve como se escribe, para corregirla con el teclado */
+.outline-notes.ProseMirror-focused .outline-mark.outline-here {
+  font-size: 1em;
+  font-weight: 600;
+  color: var(--enarm-primary-ink);
+}
+
+.outline-notes.ProseMirror-focused .outline-arrow.outline-here::before {
+  content: none;
+}
+
+/* Las etiquetas de una nota por minuto. La de tarjeta en gris con su dibujo y la de duda en su píldora */
+.outline-labels {
+  white-space: normal;
+  word-spacing: 0.25rem;
+  user-select: none;
+}
+
+/* Un espacio y no un margen, así las etiquetas que bajan de renglón empiezan en la orilla del texto */
+.outline-labels::before {
+  content: ' ';
+}
+
+.outline-labels > * {
+  vertical-align: middle;
+  word-spacing: 0;
+}
+
+.outline-labels > * + * {
+  margin-left: 0.5rem;
+}
+
+.outline-labels > .outline-badge {
+  --outline-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83zM2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'/%3E%3C/svg%3E");
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1rem;
+}
+
+.outline-flag {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  background: var(--enarm-warning-soft);
+  color: var(--enarm-warning);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+/* Con los colores del sistema un fondo propio se pierde, y con él la flecha y el dibujo */
+@media (forced-colors: active) {
+  .outline-arrow::before,
+  .outline-labels > .outline-badge::before {
+    background: CanvasText;
+  }
+}

@@ -268,40 +268,118 @@ const OutlineKeys = Extension.create({
 export interface OutlineMarksOptions {
   /** El texto de la insignia que va al final de una línea con tarjeta. null si no lleva */
   badgeOf: (line: ParsedLine) => string | null;
+  /** Las marcas se ven como se leen y no como se escriben (drawLine). Lo usa la clase */
+  drawn: boolean;
 }
 
-const marksKey = new PluginKey('outlineMarks');
+/** Otra etiqueta al final de la línea, como Duda en la clase. null si no lleva */
+export type LineFlag = (text: string) => string | null;
 
-function badgeElement(text: string): HTMLElement {
+interface MarksState {
+  flagOf: LineFlag | null;
+  set: DecorationSet;
+}
+
+const marksKey = new PluginKey<MarksState>('outlineMarks');
+const caretKey = new PluginKey('outlineCaretMark');
+
+function labelElement(className: string, text: string): HTMLElement {
   const element = document.createElement('span');
-  element.className = 'outline-badge';
+  element.className = className;
   element.textContent = text;
+  return element;
+}
+
+function badgeElement(label: string | null, flag: string | null, drawn: boolean): HTMLElement {
+  const element = drawn
+    ? document.createElement('span')
+    : labelElement('outline-badge', label ?? '');
+  if (drawn) {
+    element.className = 'outline-labels';
+    if (label) element.append(labelElement('outline-badge', label));
+    if (flag) element.append(labelElement('outline-flag', flag));
+  }
   element.contentEditable = 'false';
   // La misma información está en la lista de tarjetas de al lado, que sí lee el lector de pantalla
   element.setAttribute('aria-hidden', 'true');
   return element;
 }
 
-function decorate(doc: ProseNode, badgeOf: OutlineMarksOptions['badgeOf']): DecorationSet {
+interface LinePart {
+  start: number;
+  end: number;
+  className: string;
+}
+
+/** Un hueco con sus llaves, el número que a veces trae y la pista después de los dos puntos */
+const CLOZE_PARTS = /^(\{\{(?:c\d+::)?)([\s\S]*?)((?:::[\s\S]*)?\}\})$/;
+
+/**
+ * La línea como se lee en los apuntes por minuto (NoteText). La pregunta en negritas, una flecha en lugar de la marca y el
+ * hueco subrayado sin sus llaves. Son solo clases sobre el mismo texto, que no cambia ni se mueve. Lo que lleva
+ * outline-mark se esconde, y se vuelve a ver cuando el cursor llega a él (OutlineCaretMark)
+ */
+function drawLine(text: string): LinePart[] {
+  const { mark } = parseLine(text);
+  const parts: LinePart[] = [];
+  for (const { start, end, kind } of markTokens(text)) {
+    if (kind === 'tag') {
+      parts.push({ start, end, className: 'outline-tag' });
+    } else if (kind === 'separator' || kind === 'multiline') {
+      const arrow = kind === 'multiline' ? 'below' : mark.type;
+      parts.push({ start, end, className: `outline-mark outline-arrow outline-arrow--${arrow}` });
+      const question = arrow === 'backward' ? [end, text.length] : [0, start];
+      parts.push({ start: question[0] ?? 0, end: question[1] ?? 0, className: 'outline-question' });
+    } else {
+      const piece = text.slice(start, end);
+      const [, open = '', inside = '', close = ''] =
+        kind === 'cloze' ? (CLOZE_PARTS.exec(piece) ?? []) : ['', '[[', piece.slice(2, -2), ']]'];
+      // Un hueco dentro de otro se queda escrito tal cual, porque no se sabría de cuál son las llaves
+      if (open === '' || inside.includes('{{')) {
+        parts.push({ start, end, className: `outline-token outline-token--${kind}` });
+        continue;
+      }
+      parts.push({ start, end: start + open.length, className: 'outline-mark' });
+      parts.push({
+        start: start + open.length,
+        end: end - close.length,
+        className: kind === 'cloze' ? 'outline-hole' : 'outline-link',
+      });
+      parts.push({ start: end - close.length, end, className: 'outline-mark' });
+    }
+  }
+  return parts.filter((part) => part.end > part.start);
+}
+
+function decorate(
+  doc: ProseNode,
+  { badgeOf, drawn }: OutlineMarksOptions,
+  flagOf: LineFlag | null,
+): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'paragraph') return;
     const text = node.textContent;
     if (text.trim() === '') return false;
     const start = pos + 1;
-    for (const token of markTokens(text)) {
+    const parts = drawn
+      ? drawLine(text)
+      : markTokens(text).map((token) => ({
+          ...token,
+          className: `outline-token outline-token--${token.kind}`,
+        }));
+    for (const part of parts) {
       decorations.push(
-        Decoration.inline(start + token.start, start + token.end, {
-          class: `outline-token outline-token--${token.kind}`,
-        }),
+        Decoration.inline(start + part.start, start + part.end, { class: part.className }),
       );
     }
     const label = badgeOf(parseLine(text));
-    if (label) {
+    const flag = flagOf?.(text) ?? null;
+    if (label || flag) {
       decorations.push(
-        Decoration.widget(start + text.length, () => badgeElement(label), {
+        Decoration.widget(start + text.length, () => badgeElement(label, flag, drawn), {
           side: 1,
-          key: `${String(pos)}:${label}`,
+          key: `${String(pos)}:${label ?? ''}:${flag ?? ''}`,
         }),
       );
     }
@@ -314,22 +392,59 @@ function decorate(doc: ProseNode, badgeOf: OutlineMarksOptions['badgeOf']): Deco
 const OutlineMarks = Extension.create<OutlineMarksOptions>({
   name: 'outlineMarks',
   addOptions() {
-    return { badgeOf: () => null };
+    return { badgeOf: () => null, drawn: false };
   },
   addProseMirrorPlugins() {
-    const { badgeOf } = this.options;
+    const { options } = this;
     return [
-      new Plugin({
+      new Plugin<MarksState>({
         key: marksKey,
-        // Las decoraciones se recalculan solo cuando cambia el texto y no al mover el cursor
+        // Las decoraciones se recalculan solo cuando cambia el texto o sus etiquetas, y no al mover el cursor
         state: {
-          init: (_config, state) => decorate(state.doc, badgeOf),
-          apply: (transaction, previous) =>
-            transaction.docChanged ? decorate(transaction.doc, badgeOf) : previous,
+          init: (_config, state) => ({ flagOf: null, set: decorate(state.doc, options, null) }),
+          apply: (transaction, previous) => {
+            const next = transaction.getMeta(marksKey) as { flagOf: LineFlag | null } | undefined;
+            if (!transaction.docChanged && !next) return previous;
+            const flagOf = next ? next.flagOf : previous.flagOf;
+            return { flagOf, set: decorate(transaction.doc, options, flagOf) };
+          },
         },
         props: {
-          decorations(state) {
-            return marksKey.getState(state) as DecorationSet;
+          decorations: (state) => marksKey.getState(state)?.set,
+        },
+      }),
+    ];
+  },
+});
+
+/** Cambia la etiqueta de más de las líneas. No toca el apunte ni entra al historial de deshacer */
+export function setLineFlag(editor: Editor, flagOf: LineFlag | null): void {
+  editor.view.dispatch(editor.state.tr.setMeta(marksKey, { flagOf }));
+}
+
+/**
+ * La marca a la que llega el cursor se ve como se escribe, así se corrige con el teclado sin adivinar dónde va el cursor.
+ * Fuera del editor no cuenta, y de eso se encarga outline.css
+ */
+const OutlineCaretMark = Extension.create({
+  name: 'outlineCaretMark',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: caretKey,
+        props: {
+          decorations: ({ doc, selection }) => {
+            const { $from, $to } = selection;
+            if (!$from.sameParent($to) || $from.parent.type.name !== 'paragraph') return null;
+            const line = $from.start();
+            return DecorationSet.create(
+              doc,
+              markTokens($from.parent.textContent)
+                .filter(({ start, end }) => $from.parentOffset <= end && $to.parentOffset >= start)
+                .map(({ start, end }) =>
+                  Decoration.inline(line + start, line + end, { class: 'outline-here' }),
+                ),
+            );
           },
         },
       }),
@@ -341,7 +456,9 @@ export function outlineExtensions(input: {
   placeholder: string;
   badgeOf: OutlineMarksOptions['badgeOf'];
   onLimit: (limit: OutlineLimit) => void;
+  drawn?: boolean;
 }) {
+  const { drawn = false } = input;
   return [
     OutlineDocument,
     Paragraph,
@@ -354,6 +471,7 @@ export function outlineExtensions(input: {
     OutlineLimits.configure({ onLimit: input.onLimit }),
     OutlineKeys,
     OutlinePaste,
-    OutlineMarks.configure({ badgeOf: input.badgeOf }),
+    OutlineMarks.configure({ badgeOf: input.badgeOf, drawn }),
+    ...(drawn ? [OutlineCaretMark] : []),
   ];
 }

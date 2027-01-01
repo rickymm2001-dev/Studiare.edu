@@ -10,7 +10,7 @@ import type { ReadySession } from '../shared/RequireSession';
 import { htmlToText } from '@/data/content/plainText';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
-import { isLive, type Note } from '@/data/schemas/decks';
+import type { Note } from '@/data/schemas/decks';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
 import { lessonStudyIds, type LessonContext } from '@/data/usecases/lessonStudy';
 import { maskCloze } from '@/engines/cloze';
@@ -26,6 +26,7 @@ import { NoteDraftFields } from '../decks/NoteDraftFields';
 import { useLessonClock } from '../video/useLessonClock';
 import type { CardDraftMemory } from './cardDraftMemory';
 import { cardMoment } from './cardMoment';
+import { loadLessonCards, type NoteCards } from './lessonCards';
 import { useLessonStudyActions } from './lessonStudyActions';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
@@ -64,6 +65,18 @@ function facesOf(note: Note): { front: string; back: string } {
     : { front: oneLine(note.front), back: oneLine(note.back) };
 }
 
+/** Cuántas tarjetas da un renglón. Una sola, lo de siempre, no se dice */
+function CardsGiven({ ready, suspended }: NoteCards) {
+  const given = text.given(ready, suspended);
+  if (given === '') return null;
+  return (
+    <p className="flex items-center gap-1 text-xs text-fg-muted">
+      <Layers aria-hidden className="size-3.5 shrink-0" />
+      {given}
+    </p>
+  );
+}
+
 /** Primeras palabras de una tarjeta, para nombrar su botón de minuto */
 const previewOf = (front: string) => (front.length > 60 ? `${front.slice(0, 57)}…` : front);
 
@@ -97,20 +110,20 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
   const lessonDeck = useLiveData(async () => {
     const ids = lessonStudyIds(await errorOwnerKey(api, userId), context);
     const deck = await repos.decks.get(ids.lessonDeckId);
-    if (!deck) return { deck: null, cards: [] };
-    const [notes, outline] = await Promise.all([
-      repos.notes.listAllByDeck(deck.id),
+    if (!deck) return null;
+    const [{ notes, ready, suspended, byNote }, outline] = await Promise.all([
+      loadLessonCards(repos, userId, deck.id),
       repos.outlines.get(ids.outlineId),
     ]);
     const cards = notes
-      .filter(isLive)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((note) => ({
         id: note.id,
         ...facesOf(note),
         at: cardMoment(note, ids.outlineId, outline?.moments ?? {}),
+        gives: byNote.get(note.id),
       }));
-    return { deck, cards };
+    return { deck, cards, ready, suspended };
   }, [api, repos, userId, context]);
 
   const [draft, setDraft] = useState<NoteDraft>(() => memory?.read() ?? emptyDraft('basic'));
@@ -155,6 +168,8 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
     error === null ? null : error === 'save' ? text.saveFailed : t.decks.editor.errors[error];
   const cards = lessonDeck?.cards ?? [];
   const deck = lessonDeck?.deck ?? null;
+  // Las que de verdad salen al practicar, las mismas que dice el botón Practicar de Apuntes
+  const ready = lessonDeck?.ready ?? 0;
 
   return (
     <div className="@container flex flex-1 flex-col gap-2">
@@ -220,7 +235,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
       >
         <div className="flex min-h-touch flex-wrap items-center justify-between gap-x-3">
           <h3 id="clase-tarjetas-lista" className="text-sm font-semibold text-fg">
-            {text.listTitle(cards.length)}
+            {text.listTitle(ready, lessonDeck?.suspended ?? 0)}
           </h3>
           {deck && cards.length > 0 ? (
             <Button
@@ -248,6 +263,8 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
                   {card.back ? (
                     <p className="line-clamp-3 wrap-anywhere text-fg-muted">{card.back}</p>
                   ) : null}
+                  {/* Un renglón puede dar varias tarjetas. Dicho aquí, la cuenta de arriba cuadra con la lista */}
+                  {card.gives ? <CardsGiven {...card.gives} /> : null}
                 </div>
                 {card.at ? (
                   <MomentButton
@@ -263,7 +280,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
             ))}
           </ul>
         ) : null}
-        {deck && cards.length > 0 ? (
+        {ready > 0 ? (
           // En computadora queda al pie del panel aunque la lista sea larga. En el teléfono va al final de la lista
           // Baja sobre el relleno del panel (pb-3 en LessonWorkspace), para que la lista no asome por debajo
           <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:-bottom-3 lesson-wide:-mb-3 lesson-wide:border-t lesson-wide:border-line lesson-wide:bg-surface lesson-wide:pb-3">

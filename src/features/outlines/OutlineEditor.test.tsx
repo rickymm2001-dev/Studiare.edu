@@ -698,5 +698,125 @@ describe('OutlineEditor', () => {
       expect(document.querySelectorAll('[data-line-aside]')).toHaveLength(1);
       expect(document.querySelector(`[data-line-aside="${B}"]`)).not.toBeNull();
     });
+
+    describe('con look notes se ve como los apuntes por minuto', () => {
+      const LINES = [
+        node(A, 'FA >> Arritmia'),
+        node(B, 'Hola :: Hello'),
+        node(C, 'La {{c1::nefrona::unidad}} filtra #renal'),
+        node(E, 'Pasos >>>'),
+      ];
+      const view = () => screen.getByRole('textbox', { name: t.outlines.editor.label });
+      const shown = (selector: string) =>
+        [...view().querySelectorAll(selector)].map((element) => element.textContent);
+
+      it('las marcas son clases sobre el mismo texto, que no cambia', async () => {
+        const onChange = vi.fn();
+        await mountWith(LINES, { look: 'notes', onChange });
+        expect(shown('.outline-question')).toEqual(['FA ', 'Hola ', 'Pasos ']);
+        expect(shown('.outline-arrow--forward')).toEqual(['>>']);
+        expect(shown('.outline-arrow--both')).toEqual(['::']);
+        expect(shown('.outline-arrow--below')).toEqual(['>>>']);
+        expect(shown('.outline-hole')).toEqual(['nefrona']);
+        expect(shown('.outline-tag')).toEqual(['#renal']);
+        // Lo que no se ve sigue escrito en la página, así se copia y se corrige igual que siempre
+        expect(shown('.outline-mark')).toEqual(['>>', '::', '{{c1::', '::unidad}}', '>>>']);
+        expect(shown('p')[2]).toContain('La {{c1::nefrona::unidad}} filtra #renal');
+        expect(onChange).not.toHaveBeenCalled();
+        // La leyenda de marcas y la de Esc van en la ayuda de la clase
+        expect(screen.queryByText(t.outlines.editor.escapeHint)).toBeNull();
+      });
+
+      it('sin él las marcas se quedan como en Apuntes', async () => {
+        await mountWith(LINES, {});
+        expect(shown('.outline-mark')).toEqual([]);
+        expect(shown('.outline-token--separator')).toEqual(['>>', '::']);
+      });
+
+      it('una marca al revés apunta hacia la respuesta y un hueco dentro de otro se queda escrito', async () => {
+        await mountWith([node(A, 'Arritmia << FA'), node(B, 'La {{c1::a {{c2::b}} c}} d')], {
+          look: 'notes',
+        });
+        expect(shown('.outline-arrow--backward')).toEqual(['<<']);
+        expect(shown('.outline-question')).toEqual([' FA']);
+        expect(shown('p')[1]).toContain('La {{c1::a {{c2::b}} c}} d');
+      });
+
+      it('la marca se ve como se escribe cuando el cursor llega a ella', async () => {
+        const editor = await mountWith(LINES, { look: 'notes' });
+        act(() => {
+          editor.commands.setTextSelection(posIn(editor, 0, 1));
+        });
+        expect(shown('.outline-here')).toEqual([]);
+        act(() => {
+          editor.commands.setTextSelection(posIn(editor, 0, 3));
+        });
+        expect(shown('.outline-arrow.outline-here')).toEqual(['>>']);
+        // En un hueco se ven sus dos orillas
+        act(() => {
+          editor.commands.setTextSelection(posIn(editor, 2, 12));
+        });
+        expect(shown('.outline-mark.outline-here')).toEqual(['{{c1::', '::unidad}}']);
+        expect(shown('.outline-arrow.outline-here')).toEqual([]);
+      });
+
+      it('la etiqueta Duda sale y se quita sin tocar el apunte', async () => {
+        const onChange = vi.fn();
+        const nodes = [node(A, 'Uno'), node(B, 'Dos')];
+        const props = { nodes, onChange, badgeOf, look: 'notes' as const };
+        const { rerender } = render(<OutlineEditor {...props} flagOf={() => null} />);
+        await waitFor(() => {
+          expect(view()).toBeVisible();
+        });
+        expect(shown('.outline-flag')).toEqual([]);
+        rerender(<OutlineEditor {...props} flagOf={(text) => (text === 'Dos' ? 'Duda' : null)} />);
+        await waitFor(() => {
+          expect(shown('.outline-flag')).toEqual(['Duda']);
+        });
+        expect(shown('p')[1]).toBe('DosDuda');
+        rerender(<OutlineEditor {...props} flagOf={() => null} />);
+        await waitFor(() => {
+          expect(shown('.outline-flag')).toEqual([]);
+        });
+        expect(onChange).not.toHaveBeenCalled();
+      });
+
+      it('le da al pie su botón de tarjeta y sus herramientas, con nombre y título', async () => {
+        const text = t.outlines.editor;
+        await mountWith(LINES, {
+          look: 'notes',
+          toolsBelow: true,
+          foot: ({ card, tools, toolbar }) => (
+            <footer aria-label="Pie" data-tools={tools.map((tool) => tool.key).join(' ')}>
+              {toolbar}
+              {card}
+            </footer>
+          ),
+        });
+        const foot = screen.getByLabelText('Pie');
+        expect(foot).toHaveAttribute('data-tools', 'indent outdent undo redo tag link');
+        const names = within(within(foot).getByRole('toolbar', { name: text.toolbar }))
+          .getAllByRole('button')
+          .map((button) => [button.getAttribute('aria-label'), button.title]);
+        expect(names).toEqual(
+          [text.indent, text.outdent, text.insertTag, text.insertLink, text.undo, text.redo].map(
+            (name) => [name, name],
+          ),
+        );
+        fireEvent.keyDown(view(), { key: 'Escape' });
+        expect(within(foot).getByRole('button', { name: text.cardLabel })).toHaveFocus();
+      });
+
+      it('pinta la línea que va sonando', async () => {
+        await mountWith([node(A, 'Uno'), node(B, 'Dos')], {
+          look: 'notes',
+          activeLine: B,
+          lineAside: () => null,
+        });
+        await waitFor(() => {
+          expect(document.querySelectorAll('.bg-primary-soft')).toHaveLength(1);
+        });
+      });
+    });
   });
 });

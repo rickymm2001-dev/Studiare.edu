@@ -178,17 +178,11 @@ export function NoteItem({
             onSeek={onSeek}
             spokenSuffix={preview}
             withIcon
-            className={
-              canSeek
-                ? cn(
-                    'shrink-0',
-                    // Solo la que va sonando lleva el minuto en su píldora. En las demás es un texto que se toca
-                    active
-                      ? null
-                      : '-ml-2 border-transparent bg-transparent text-fg-muted hover:bg-surface hover:text-primary-ink',
-                  )
-                : 'shrink-0 font-semibold tabular-nums'
-            }
+            quiet={!active}
+            className={cn(
+              'shrink-0',
+              canSeek ? (active ? null : '-ml-2') : 'font-semibold tabular-nums',
+            )}
           />
         ) : (
           <span className="shrink-0 text-xs text-fg-muted">{text.noMoment}</span>

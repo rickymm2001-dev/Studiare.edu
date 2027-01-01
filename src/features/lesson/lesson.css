@@ -1,7 +1,7 @@
 /* Pantalla de la clase (rediseño de Ricardo, lámina 11 del PPT de vistas del 16 de diciembre de 2026). Las medidas
    salen de la lámina, a 1280 px de ancho. Los colores son los tokens de la app, así el modo oscuro sigue funcionando.
-   Aquí vive solo lo que Tailwind no dice bien, el azul detrás del video fijo del teléfono y la maqueta de los apuntes
-   con la columna de botones. Lo demás va con clases en los componentes */
+   Aquí vive solo lo que Tailwind no dice bien, las pestañas del teléfono y lo que corre por debajo de su video fijo. Lo
+   demás va con clases en los componentes, y la letra del esquema en outline.css */
 
 /* El visor ya no lleva franja de color (pedido de Ricardo del 17 de diciembre de 2026). El reproductor y los apuntes
    van cada uno dentro de un borde, con las clases de LessonWorkspace */
@@ -18,16 +18,54 @@ html:has([data-lesson-wide]) {
 /*
   Las pestañas del teléfono y la tableta vertical (Secciones de la clase). A 360 px no caben y se recorren de lado sin
   barra. La pestaña elegida se recorre a la vista con un margen a cada lado (scroll-padding), así de la pestaña vecina
-  siempre asoma un pedazo y se lee que hay más. No se desvanece la orilla, porque la app no usa degradados fuera de la
-  portada y la carga de repaso (D-150, src/ui/design.test.ts). Tabs marca en data-overflow hacia qué lado quedan más,
-  por si se pinta otra pista. El recorrido es suave salvo con movimiento reducido, y un deslizamiento en la barra no se
-  pasa a la página
+  siempre asoma un pedazo. Una palabra cortada sola parecía un error, así que del lado donde quedan más va una flecha
+  sobre el gris de la barra, que Tabs marca en data-overflow. No es un degradado, porque la app no los usa fuera de la
+  portada y la carga de repaso (D-150, src/ui/design.test.ts). La flecha no recibe el toque, le toca a la pestaña de
+  abajo. El recorrido es suave salvo con movimiento reducido, y un deslizamiento en la barra no se pasa a la página
 */
 @media (width < 64rem) {
   .lesson-tabs {
-    --lesson-tabs-peek: 2.5rem;
+    --lesson-tabs-peek: 4rem;
     scroll-padding-inline: var(--lesson-tabs-peek);
     overscroll-behavior-x: contain;
+  }
+
+  .lesson-tabs::before,
+  .lesson-tabs::after {
+    content: none;
+    position: sticky;
+    z-index: 1;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    /* Cubre el relleno de la barra, arriba, abajo y en la orilla, donde además se pasa un poco para no dejar un hilo */
+    margin-block: -0.25rem;
+    background: var(--enarm-muted);
+    color: var(--enarm-fg-muted);
+    font-size: 1.5rem;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .lesson-tabs[data-overflow='start']::before,
+  .lesson-tabs[data-overflow='both']::before {
+    content: '‹';
+    /* Es un dibujo y el lector de pantalla no lo dice. Un navegador viejo se queda con la línea de arriba */
+    content: '‹' / '';
+    left: -0.5rem;
+    /* Con los 2 px entre pestañas suma cero, así prender la flecha no cambia el ancho de la barra */
+    margin-inline: -0.5rem -1.875rem;
+    padding-left: 0.5rem;
+  }
+
+  .lesson-tabs[data-overflow='end']::after,
+  .lesson-tabs[data-overflow='both']::after {
+    content: '›';
+    content: '›' / '';
+    right: -0.5rem;
+    margin-inline: -1.875rem -0.5rem;
+    padding-right: 0.5rem;
   }
 }
 
@@ -73,146 +111,15 @@ html:has([data-lesson-wide]) {
 }
 
 /*
-  Las piezas del editor de apuntes (OutlineEditor) se acomodan desde aquí, ancladas en su barra de herramientas, que es
-  lo único suyo con rol. Después de la barra vienen el recuadro, el aviso de tope, la leyenda de marcas y la ayuda de
-  Esc. Si el editor cambia su marcado, la prueba «la maqueta de apuntes conoce las piezas del editor» de
-  LessonScreen.test.tsx lo avisa
+  En el teléfono lo de la clase corre por debajo del video fijo. Un renglón de botones que ya empezó a pasar se desvanece
+  entero, para que no quede una tira cortada pegada al video (useTuckUnder). Con el foco adentro se queda a la vista
 */
-
-/* La ayuda de Esc no se ve en la clase. Sigue para el lector de pantalla con una copia propia del panel, atada al
-   recuadro con aria-describedby */
-.lesson-notes__editor [role='toolbar'] ~ p:last-of-type {
-  display: none;
+.lesson-tabs,
+[data-notes-head] {
+  transition: opacity 120ms ease-out;
 }
 
-/* La leyenda de marcas del editor tampoco. En la clase la reemplaza la ayuda con ejemplos (MarksHelp), que Ricardo
-   pidió porque la leyenda sola no se entendía */
-.lesson-notes__editor [role='toolbar'] ~ p[role='status'] + p {
-  display: none;
-}
-
-/* El aviso de un tope del apunte no ocupa lugar mientras está vacío */
-.lesson-notes__editor [role='toolbar'] ~ p[role='status']:empty {
-  display: none;
-}
-
-/* En el teléfono los apuntes van sobre el fondo de la página, sin el panel blanco de computadora. La barra fija del editor
-   toma ese fondo y abajo aparta el renglón del estado del apunte, que pinta LessonNotesPanel (NOTE_TOP y BAR_HEIGHT) */
-.lesson-notes--bar .lesson-notes__editor [role='toolbar'] {
-  padding-bottom: 1.375rem;
-  background: var(--enarm-canvas);
-}
-
-/* La barra se recorre de lado con el dedo. La orilla donde asoma el botón que sigue es la pista, sin pintar barra */
-.lesson-notes--bar .lesson-notes__editor [role='toolbar'] {
-  scrollbar-width: none;
-}
-
-.lesson-notes--bar .lesson-notes__editor [role='toolbar']::-webkit-scrollbar {
-  display: none;
-}
-
-/* Apuntes en el panel de computadora. Sin :has, en un navegador viejo, queda la maqueta apilada de siempre */
-.lesson-notes--rail {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/*
-  Lámina 11. Una rejilla de dos columnas con el recuadro de apuntes a la izquierda y la columna de botones redondos a
-  la derecha, que va fija mientras el recuadro esté a la vista. El envoltorio del editor y su raíz se vuelven
-  transparentes para la rejilla (display contents). Debajo de la rejilla, fuera de ella, van el renglón de Crear
-  tarjeta, Guardar duda y WhatsApp, que mide lo mismo que la columna y por eso queda debajo de ella, y la ayuda de
-  las marcas. La rejilla toma el alto que le sobra al panel y se lo da al recuadro, así el renglón y la ayuda quedan al
-  pie. Con unos apuntes largos crece con ellos y corre el panel
-*/
-@supports selector(:has(*)) {
-  .lesson-notes--rail {
-    --lesson-rail-button: 2.75rem;
-    --lesson-rail-gap: 0.5rem;
-    /* El relleno de arriba del panel de la clase (lg:pt-4 y DESKTOP_STICKY en LessonWorkspace) */
-    --lesson-panel-pad: 1rem;
-    display: grid;
-    flex: 1 0 auto;
-    grid-template-rows: 1fr;
-    grid-template-columns: minmax(0, 1fr) var(--lesson-rail-button);
-    grid-auto-rows: auto;
-    gap: 0 0.5rem;
-  }
-
-  .lesson-notes--rail .lesson-notes__editor,
-  .lesson-notes--rail .lesson-notes__editor > div:has(> [role='toolbar']) {
-    display: contents;
-  }
-
-  /* Mientras baja el editor, su esqueleto ocupa el lugar del recuadro */
-  .lesson-notes--rail .lesson-notes__editor > div:not(:has(> [role='toolbar'])) {
-    grid-area: 1 / 1 / auto / -1;
-  }
-
-  /* La columna de botones, fija arriba mientras los apuntes corren. Sangrar, enlace, quitar sangría, deshacer,
-     rehacer y etiqueta, en ese orden. Tarjeta ya no va aquí, el editor la pinta en el renglón de abajo */
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] {
-    position: sticky;
-    z-index: 21;
-    display: flex;
-    overflow: visible;
-    flex-flow: column nowrap;
-    grid-area: 1 / 2;
-    align-self: start;
-    gap: var(--lesson-rail-gap);
-    margin: calc(-1 * var(--lesson-panel-pad)) 0 0;
-    padding: var(--lesson-panel-pad) 0 0;
-    background: transparent;
-  }
-
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] > button {
-    order: 3;
-    border-radius: 9999px;
-  }
-
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] > button:nth-child(1) {
-    order: 1;
-  }
-
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] > button:nth-child(6) {
-    order: 2;
-  }
-
-  /* El recuadro. Mide lo que la columna de botones, o más si los apuntes son largos */
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] + div {
-    display: flex;
-    grid-area: 1 / 1;
-    flex-direction: column;
-    min-height: calc(6 * var(--lesson-rail-button) + 5 * var(--lesson-rail-gap));
-  }
-
-  /* El texto llena el recuadro, así un clic en cualquier parte deja el cursor en los apuntes */
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] + div > div:first-child {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-  }
-
-  .lesson-notes--rail .outline-editor {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .lesson-notes--rail .lesson-notes__editor [role='toolbar'] ~ p[role='status'] {
-    grid-area: 2 / 1 / auto / -1;
-    margin-top: 0.5rem;
-  }
-
-  /* Guardado, discreto en la esquina de abajo del recuadro. No recibe clics */
-  .lesson-notes--rail .lesson-notes__status {
-    position: relative;
-    z-index: 1;
-    grid-area: 1 / 1;
-    place-self: end;
-    max-width: calc(100% - 1.5rem);
-    margin: 0 0.75rem 0.5rem;
-    pointer-events: none;
-  }
+[data-tucked]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }

@@ -22,6 +22,7 @@ export function LineCardMenu({
   empty,
   focusFirst,
   style,
+  reveal,
   onChoose,
   onClose,
 }: {
@@ -33,6 +34,8 @@ export function LineCardMenu({
   /** Se abrió con el teclado, así que el foco entra a la primera opción */
   focusFirst: boolean;
   style?: CSSProperties;
+  /** Otra forma de traerlo a la vista, cuando abajo hay algo fijo que lo taparía. Lo que regresa se llama al cerrarlo */
+  reveal?: (panel: HTMLElement) => (() => void) | undefined;
   onChoose: (kind: LineCardKind | 'none') => void;
   onClose: (returnFocus: boolean) => void;
 }) {
@@ -43,8 +46,10 @@ export function LineCardMenu({
     // Con el teclado del teléfono abierto queda poco espacio, así que el menú se trae a la vista.
     // jsdom no implementa scrollIntoView, por eso se revisa que exista
     const element = panel.current;
+    if (element && reveal) return reveal(element);
     if (element && 'scrollIntoView' in element) element.scrollIntoView({ block: 'nearest' });
-  }, []);
+    return undefined;
+  }, [reveal]);
   useEffect(() => {
     if (focusFirst) first.current?.focus();
   }, [focusFirst]);
@@ -105,7 +110,7 @@ export function LineCardMenu({
             }}
           >
             <span>{text.kinds[option]}</span>
-            <span aria-hidden className="font-mono text-xs text-fg-muted">
+            <span aria-hidden className="font-mono text-xs whitespace-nowrap text-fg-muted">
               {text.marks[option]}
             </span>
           </Button>

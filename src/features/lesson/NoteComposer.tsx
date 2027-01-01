@@ -1,12 +1,12 @@
 // El campo de una línea de los apuntes por minuto. Enter guarda la nota con el minuto en que se empezó a escribir, no con
-// el de cuando se terminó, porque mientras se escribe el video sigue. Debajo van Tarjeta, Duda y Minuto, la ayuda de marcas
-// y atajos y el menú con lo demás. Lo que falta se dice en el renglón de abajo del campo, nunca con un aviso aparte
+// el de cuando se terminó, porque mientras se escribe el video sigue. Debajo va la barra con Tarjeta, Duda y Minuto
+// (NoteBar). Lo que falta se dice en el renglón de abajo del campo, nunca con un aviso aparte
 //
 // Tab mete lo que se escribe dentro de la nota anterior y Mayús con Tab lo saca, como en el esquema. Solo cuando hay algo
 // que mover. Si no, Tab sigue al botón de junto, así nadie queda atrapado en el campo
 //
 // Un salto de línea no cabe en una línea del apunte, así que lo pegado con saltos se junta con espacios
-import { Bookmark, Clock, Ellipsis, Layers, Plus } from 'lucide-react';
+import { Layers, Plus } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -17,7 +17,6 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { Link } from 'react-router';
 import { normalizeMoment, type LessonMoment } from '@/engines/lessonMoments';
 import { cardGap, type CardGap } from '@/engines/lessonTimeline';
 import { OUTLINE_LIMITS } from '@/engines/outlineLimits';
@@ -26,19 +25,17 @@ import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { Bubble, Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
-import { guideHref } from '../outlines/outlineNav';
 import { useLessonClock } from '../video/useLessonClock';
 import type { AddDoubtResult } from './doubts';
 import { momentClock } from './momentLabel';
+import { NoteBar } from './NoteBar';
+import { noteRound, noteTool } from './noteBarClasses';
 import { EMPTY_NOTE, type NoteDraft, type NoteDraftMemory } from './noteDraftMemory';
 import { notePreview } from './notePreview';
-import { ShortcutList } from './ShortcutList';
 import { useLessonMinute } from './useLessonMinute';
 import { useLessonShortcuts } from './useLessonShortcuts';
 
 const text = lessonStudyPanelText.composer;
-const help = lessonStudyPanelText.help;
 const notes = lessonLaneText.notes;
 
 /** Lo que se queda a la vista un aviso de algo que ya quedó hecho */
@@ -127,8 +124,6 @@ export function NoteComposer({
   const field = useRef<HTMLTextAreaElement | null>(null);
   // Dónde poner el cursor en cuanto el texto nuevo esté en la página
   const cursor = useRef<number | null>(null);
-  // Si del menú salió algo que escribir, al cerrarse el foco va al campo y no a los tres puntos
-  const toField = useRef(false);
   const [draft, setDraft] = useState<NoteDraft>(() => {
     const kept = memory.read();
     return kept.under && !stillThere(kept.under.id) ? { ...kept, under: null } : kept;
@@ -312,12 +307,6 @@ export function NoteComposer({
     write(before + gap + piece + draft.text.slice(end), before.length + gap.length + offset);
   };
 
-  /** Lo que se elige en el menú y sigue en el campo */
-  const fromMenu = (action: () => void) => {
-    toField.current = true;
-    action();
-  };
-
   useLessonShortcuts(
     {
       card: () => {
@@ -337,12 +326,7 @@ export function NoteComposer({
     form,
   );
 
-  const tool = cn(
-    // En un teléfono de 320 px los botones aprietan su relleno, para que todo quede en un renglón
-    'gap-1.5 px-3 @max-[18.5rem]:px-2 [&_svg]:size-4',
-    rail ? 'pointer-coarse:min-h-touch' : 'min-h-touch',
-  );
-  const round = rail ? 'size-9 px-0 pointer-coarse:size-touch' : 'size-touch px-0';
+  const round = noteRound(rail);
   const shownHint = hint?.text ?? (draft.under ? text.under(draft.under.label) : '');
 
   return (
@@ -416,182 +400,53 @@ export function NoteComposer({
           </button>
         ) : null}
       </div>
-      {/* Con poco ancho los tres botones se quedan solo con su palabra, para caber en un renglón */}
-      <div className="@container">
-        <div className="flex flex-wrap items-center gap-1.5 @max-[27rem]:[&>button_svg]:hidden @max-[18.5rem]:gap-1">
+      <NoteBar
+        rail={rail}
+        card={
           <Button
             type="button"
             variant="light"
             size="sm"
             title={text.cardTitle}
             aria-keyshortcuts="Control+Enter"
-            className={tool}
+            className={noteTool(rail)}
             onClick={makeCard}
           >
             <Layers aria-hidden />
             {text.card}
           </Button>
-          <Button
-            type="button"
-            variant="light"
-            size="sm"
-            title={text.doubtTitle}
-            aria-keyshortcuts="Alt+Enter"
-            className={tool}
-            onClick={saveDoubt}
-          >
-            <Bookmark aria-hidden />
-            {text.doubt}
-          </Button>
-          <Button
-            type="button"
-            variant="light"
-            size="sm"
-            title={text.minuteTitle}
-            aria-keyshortcuts="Control+Shift+Enter"
-            className={tool}
-            onClick={markMinute}
-          >
-            <Clock aria-hidden />
-            {text.minute}
-          </Button>
-          <div className="ml-auto flex items-center gap-1">
-            {whatsapp}
-            <Bubble
-              label={help.open}
-              side="top"
-              align="end"
-              className="sm:w-[min(34rem,calc(100vw-1rem))]"
-              trigger={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    round,
-                    whatsapp
-                      ? rail
-                        ? '@max-[21.5rem]:hidden pointer-coarse:@max-[24rem]:hidden'
-                        : '@max-[24rem]:hidden'
-                      : null,
-                  )}
-                  title={help.open}
-                >
-                  <span aria-hidden className="text-base font-bold">
-                    ?
-                  </span>
-                  <span className="sr-only">{help.open}</span>
-                </Button>
-              }
-            >
-              <MarksAndShortcuts />
-            </Bubble>
-            <Menu
-              side="top"
-              trigger={
-                <Button type="button" variant="ghost" size="sm" className={round} title={text.more}>
-                  <Ellipsis aria-hidden />
-                  <span className="sr-only">{text.more}</span>
-                </Button>
-              }
-              onCloseAutoFocus={(event) => {
-                if (!toField.current) return;
-                toField.current = false;
-                event.preventDefault();
-                focus();
-              }}
-            >
-              <MenuItem
-                disabled={draft.under !== null}
-                onSelect={() => {
-                  fromMenu(indent);
-                }}
-              >
-                {text.indent}
-              </MenuItem>
-              <MenuItem
-                disabled={draft.under === null}
-                onSelect={() => {
-                  fromMenu(outdent);
-                }}
-              >
-                {text.outdent}
-              </MenuItem>
-              <MenuItem
-                onSelect={() => {
-                  fromMenu(() => {
-                    insert('#', 1);
-                  });
-                }}
-              >
-                {text.tag}
-              </MenuItem>
-              <MenuItem
-                onSelect={() => {
-                  fromMenu(() => {
-                    insert('[[]]', 2);
-                  });
-                }}
-              >
-                {text.link}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem disabled={!history.canUndo} onSelect={history.undo}>
-                {text.undo}
-              </MenuItem>
-              <MenuItem disabled={!history.canRedo} onSelect={history.redo}>
-                {text.redo}
-              </MenuItem>
-              {/* En el teléfono con el botón verde no cabe la burbuja de ayuda, así que la guía también se abre desde aquí */}
-              {whatsapp ? (
-                <>
-                  <MenuSeparator />
-                  <MenuItem asChild>
-                    <Link to={guideHref()} target="_blank" rel="noopener">
-                      {help.guideItem}
-                      <span className="sr-only">, {help.newTab}</span>
-                    </Link>
-                  </MenuItem>
-                </>
-              ) : null}
-            </Menu>
-          </div>
-        </div>
-      </div>
+        }
+        doubt={{ onClick: saveDoubt }}
+        onMinute={markMinute}
+        whatsapp={whatsapp}
+        menu={[
+          [
+            { key: 'indent', disabled: draft.under !== null, run: indent, toField: true },
+            { key: 'outdent', disabled: draft.under === null, run: outdent, toField: true },
+            {
+              key: 'tag',
+              disabled: false,
+              run: () => {
+                insert('#', 1);
+              },
+              toField: true,
+            },
+            {
+              key: 'link',
+              disabled: false,
+              run: () => {
+                insert('[[]]', 2);
+              },
+              toField: true,
+            },
+          ],
+          [
+            { key: 'undo', disabled: !history.canUndo, run: history.undo, toField: false },
+            { key: 'redo', disabled: !history.canRedo, run: history.redo, toField: false },
+          ],
+        ]}
+        onField={focus}
+      />
     </form>
-  );
-}
-
-/** Las marcas y los atajos, uno junto al otro. Sin teclado los atajos no se enseñan */
-function MarksAndShortcuts() {
-  return (
-    <>
-      <div className="grid gap-4 [@media(hover:hover)_and_(pointer:fine)]:sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-heading">{help.marksTitle}</h3>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-sm">
-            {t.outlines.editor.marks.map((row) => (
-              <div key={row.mark} className="contents">
-                <dt className="font-mono font-semibold text-primary-ink">{row.mark}</dt>
-                <dd className="text-fg">{row.what}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-        <ShortcutList className="gap-2">
-          <h3 className="text-sm font-semibold text-heading">{help.shortcutsTitle}</h3>
-        </ShortcutList>
-      </div>
-      {/* En otra pestaña, para no perder el video ni la nota a medias */}
-      <Link
-        to={guideHref()}
-        target="_blank"
-        rel="noopener"
-        className="inline-flex min-h-touch items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-4 lg:min-h-8 pointer-coarse:min-h-touch"
-      >
-        {help.guide}
-        <span className="sr-only">, {help.newTab}</span>
-      </Link>
-    </>
   );
 }

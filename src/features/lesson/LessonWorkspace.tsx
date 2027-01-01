@@ -102,6 +102,7 @@ import { useDesktopLayout } from './useDesktopLayout';
 import { useLessonShortcuts } from './useLessonShortcuts';
 import { useVideoPinned } from './useVideoPinned';
 import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
+import { useTuckUnder } from './useTuckUnder';
 import './lesson.css';
 
 // La transcripción, tras la bandera lessonTranscript, se pide solo al abrir su pestaña
@@ -175,6 +176,9 @@ const SIDE_NAV_STICKY = 'var(--lesson-video-height, 56.25vw)';
 /** Las mismas dos cuando el video no va fijo. Solo queda la barra de arriba, si la hay */
 const MOBILE_STICKY_FREE = 'var(--spacing-app-bar)';
 const SIDE_NAV_STICKY_FREE = '0px';
+
+/** Los renglones de botones que corren por debajo del video fijo del teléfono, las pestañas y las vistas de Apuntes */
+const TUCKED_ROWS = '.lesson-tabs, [data-notes-head]';
 
 /**
  * Practicar las tarjetas en el panel. Pausa el video al abrir y lo sigue al cerrar, solo si aquí se pausó y nadie lo movió
@@ -419,6 +423,7 @@ export function LessonWorkspace({
   useVideoHeight(videoRef, rootRef, watching && !desktop);
   usePanelTop(panelRef, watching && desktop);
   const pinned = useVideoPinned(videoRef, watching && !desktop);
+  useTuckUnder(rootRef, TUCKED_ROWS, pinned && !desktop);
   const phoneSticky = besideNav
     ? pinned
       ? SIDE_NAV_STICKY
@@ -798,7 +803,7 @@ export function LessonWorkspace({
                 )}
               >
                 {noQuiz && !files ? null : (
-                  <div className="flex min-w-0 flex-col gap-4 [&>:last-child]:flex-1">
+                  <div className="flex min-w-0 flex-col gap-4">
                     {quiz}
                     {files}
                   </div>

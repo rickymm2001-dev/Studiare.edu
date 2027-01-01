@@ -3,31 +3,29 @@
 // Apuntes, con su carga diferida para que TipTap solo baje al abrirlo. En las dos cada renglón se queda con el minuto en
 // que se escribió. Arriba van el cambio de vista y Practicar, que abre las tarjetas de la clase en este mismo panel
 //
-// El esquema agrega (lámina 11 del PPT de vistas, 16 de diciembre de 2026)
-//   - Guardar duda. Toma la línea donde estás escribiendo y la deja en Mis dudas, sin quitarle el foco al editor. Si
-//     el video informa el minuto, la duda lo lleva y la línea también queda atada a él
-//   - Los minutos guardados salen a la derecha de cada línea como botones Ir al minuto 12:34
-//   - El botón verde de WhatsApp, que manda todas las dudas pendientes del curso al instructor. Solo sale si el curso
-//     tiene seguimiento para este alumno
-//   - Una región viva que anuncia Duda guardada. El aviso se quita solo a los pocos segundos, y lo que no se pudo
-//     hacer se queda hasta que sigues escribiendo o cambias de línea
-//   - La ayuda de las marcas, cerrada, en lugar de la leyenda del editor
-// Con el reloj apagado (YouTube sin avisos, demostración o un reproductor que todavía no dice el tiempo) la duda se
-// guarda sin minuto
+// Las dos vistas comparten su forma, para que pasar de una a otra no parezca cambiar de app. Arriba el cambio de vista, el
+// estado del apunte y Practicar. Abajo, fija, la misma barra con Tarjeta, Duda, Minuto, el botón verde, la ayuda y los tres
+// puntos (NoteBar). Los minutos, las etiquetas de tarjeta y de duda y lo que va sonando también se ven igual
 //
-// Dos maquetas. En el panel de computadora, rail, el recuadro va arriba con los botones del editor en una columna a
-// su derecha, y debajo un renglón con Crear tarjeta, Guardar duda y WhatsApp. Crear tarjeta es el botón del editor,
-// que lo pinta en el hueco que se le pasa. En el teléfono, bar, hay una sola fila fija, la barra del editor, con Tarjeta,
-// Guardar duda y WhatsApp primero, y debajo un renglón delgado con el estado del apunte o el aviso de la duda. Antes eran
-// dos filas y con el teclado abierto no quedaba lugar para leer lo escrito. Las ayudas que no se ven siguen para el lector
-// de pantalla, atadas con aria-describedby
+// Lo propio del esquema
+//   - El editor de Apuntes con look notes, sin recuadro y con las marcas como se leen. Sus herramientas van en una fila
+//     discreta, en computadora arriba de la barra de abajo y en el teléfono fija debajo del video, para tenerla a la mano con
+//     el teclado abierto. Ahí la barra de abajo sube con el teclado (useKeyboardLift)
+//   - Duda y Minuto toman la línea del cursor, sin quitarle el foco al editor. La duda lleva el minuto del video y la línea
+//     también queda atada a él. Tarjeta es el botón del editor, que abre los tipos debajo de esa línea
+//   - Una región viva que anuncia Duda guardada. El aviso se quita solo a los pocos segundos, y lo que no se pudo hacer se
+//     queda hasta que sigues escribiendo o cambias de línea
+//   - El botón verde de WhatsApp manda todas las dudas pendientes del curso al instructor. Solo sale si el curso tiene
+//     seguimiento para este alumno
+// Con el reloj apagado (YouTube sin avisos, demostración o un reproductor que todavía no dice el tiempo) la duda se guarda sin
+// minuto
 //
 // Sin internet el apunte se guarda en este dispositivo y así lo dice, para que nadie crea que ya está en su cuenta
 //
 // El tiempo del video nunca llega aquí como estado. El panel solo se vuelve a pintar cuando el reloj se enciende o se
 // apaga, y va memoizado, así el editor no se entera de los timeupdate
 import type { Editor } from '@tiptap/core';
-import { Bookmark, Check, Ellipsis } from 'lucide-react';
+import { Check, Ellipsis } from 'lucide-react';
 import {
   lazy,
   memo,
@@ -54,6 +52,7 @@ import { SegmentedControl } from '@/ui/components/segmented';
 import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { lineBadge } from '../outlines/lineBadge';
+import type { OutlineTool } from '../outlines/OutlineEditor';
 import type { SaveStatus } from '../outlines/useOutlineAutosave';
 import { useLessonClock } from '../video/useLessonClock';
 import { useLoaded } from '../store/useLoaded';
@@ -66,16 +65,19 @@ import {
   type AddDoubtResult,
   type DoubtTarget,
 } from './doubts';
-import { MarksHelp } from './MarksHelp';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
+import { NoteBar } from './NoteBar';
+import { noteTool, notesFoot } from './noteBarClasses';
 import { createNoteDraftMemory, type NoteDraftMemory } from './noteDraftMemory';
 import { firstNotesView, rememberNotesView, type NotesView } from './notesView';
 import { PracticeButton } from './PracticeButton';
 import { sendDoubts } from './sendDoubts';
+import { soundingLine } from './soundingLine';
+import { useKeyboardLift } from './useKeyboardLift';
+import { useLessonMinute } from './useLessonMinute';
 import { useLessonOutline } from './useLessonOutline';
 import { useLessonShortcuts } from './useLessonShortcuts';
-import './lesson.css';
 
 const OutlineEditor = lazy(() =>
   import('../outlines/OutlineEditor').then((module) => ({ default: module.OutlineEditor })),
@@ -88,6 +90,7 @@ const LessonTimeline = lazy(() =>
 const text = lessonLaneText.notes;
 const views = lessonStudyPanelText.view;
 const minuteText = lessonStudyPanelText.composer;
+const doubtLabel = lessonStudyPanelText.timeline.doubt;
 
 const VIEW_OPTIONS = [
   { value: 'timeline', label: views.timeline },
@@ -101,13 +104,14 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   error: t.outlines.editor.saveFailed,
 };
 
-/** Dónde va el renglón del estado en el teléfono, bajo los botones de la barra fija. La barra le deja el lugar (lesson.css) */
-const NOTE_TOP = '3.125rem';
-/** Lo que mide la barra fija del teléfono con ese renglón */
-const BAR_HEIGHT = '4.375rem';
-
-/** rail es el panel de computadora, con la columna de botones. bar es el teléfono, con la barra horizontal */
+/** rail es el panel de computadora, que tiene su propio desplazamiento. bar es el teléfono, donde corre la página */
 export type LessonNotesLayout = 'rail' | 'bar';
+
+/** Las herramientas del editor en el menú de tres puntos, en los mismos grupos que por minuto */
+const MENU: readonly (readonly OutlineTool['key'][])[] = [
+  ['indent', 'outdent', 'tag', 'link'],
+  ['undo', 'redo'],
+];
 
 /** Cuánto se queda a la vista el aviso de Duda guardada */
 const SAVED_NOTICE_MS = 8000;
@@ -184,8 +188,7 @@ function NotesBody({
   );
   const [busy, setBusy] = useState(false);
   const activeLine = useRef<string | null>(null);
-  // Donde el editor pinta Crear tarjeta en computadora, junto a Guardar duda
-  const [cardSlot, setCardSlot] = useState<HTMLElement | null>(null);
+  const editorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     if (!fleeting || announcement === '') return;
@@ -221,6 +224,7 @@ function NotesBody({
   }, []);
   const onReady = useCallback((editor: Editor, makeCard: () => boolean) => {
     describeEditor(editor);
+    editorRef.current = editor;
     toCard.current = makeCard;
   }, []);
 
@@ -229,6 +233,7 @@ function NotesBody({
     setAnnouncement('');
     activeLine.current = null;
     toCard.current = null;
+    editorRef.current = null;
     // Cada vista arranca con lo último que se escribió en la otra, aunque todavía no se guarde
     if (next === 'outline') setEditorNodes([...read().nodes]);
     else refresh();
@@ -321,75 +326,38 @@ function NotesBody({
     root,
   );
 
+  const rail = layout === 'rail';
+  const timeline = view === 'timeline';
+  useKeyboardLift(root, !rail && !timeline);
+
+  const sounding = useLessonMinute((now) =>
+    timeline || now === null ? null : soundingLine(read().nodes, moments, normalizeMoment(now)),
+  );
   const lineAside = useCallback(
     (nodeId: string): ReactNode => {
       const moment = moments?.[nodeId];
       if (!moment) return null;
-      return <MomentButton moment={moment} canSeek={available} onSeek={seek} />;
+      return (
+        <MomentButton
+          moment={moment}
+          canSeek={available}
+          onSeek={seek}
+          withIcon
+          quiet={nodeId !== sounding}
+        />
+      );
     },
-    [moments, available, seek],
+    [moments, available, seek, sounding],
+  );
+  const flagOf = useCallback(
+    (line: string) =>
+      doubtTexts.size > 0 && doubtTexts.has(cleanDoubtText(line)) ? doubtLabel : null,
+    [doubtTexts],
   );
 
-  const rail = layout === 'rail';
-  const timeline = view === 'timeline';
   const online = useOnlineStatus();
   const statusText =
     status === 'saved' && !online ? t.outlines.editor.savedOffline : STATUS_TEXT[status];
-  const saveStatus = (
-    <p
-      role="status"
-      className={cn(
-        'lesson-notes__status min-w-0',
-        status === 'error'
-          ? cn('font-medium text-danger', rail ? 'text-sm' : 'text-xs')
-          : 'text-xs text-fg-muted',
-        // Sobre el recuadro, el aviso de que no se guardó lleva fondo para leerse encima del texto
-        rail && status === 'error' ? 'rounded-md bg-surface px-2 py-1' : null,
-      )}
-    >
-      {statusText}
-    </p>
-  );
-  // Región viva de la duda guardada. Siempre está en la página, así el lector de pantalla la anuncia. En el panel de
-  // computadora sale encima del renglón de botones, sobre el final del recuadro y sin tapar la columna de botones, y
-  // vacía no ocupa lugar
-  const feedback = (
-    <p
-      aria-live="polite"
-      className={cn(
-        'lesson-notes__feedback text-sm font-medium text-fg',
-        rail
-          ? 'absolute right-[3.25rem] bottom-[calc(100%+0.5rem)] left-0 z-10 rounded-md border border-line-strong bg-surface px-3 py-2 shadow-card empty:border-0 empty:p-0 empty:shadow-none'
-          : 'min-w-0 text-xs empty:hidden',
-      )}
-    >
-      {announcement}
-      {announcement !== '' && sendHint ? (
-        <span>. {support ? text.doubtSendHint : text.doubtKeptHint}</span>
-      ) : null}
-    </p>
-  );
-  // No se desactiva sin línea ni sin reloj. Al pulsarlo dice qué falta, o guarda la duda sin minuto
-  const doubtButton = (
-    <Button
-      type="button"
-      // En el teléfono va junto a Tarjeta y las dos pesan lo mismo. Lo principal ahí es escribir
-      variant={rail ? 'primary' : 'secondary'}
-      disabled={busy}
-      aria-describedby={HINT_ID}
-      className={rail ? 'min-w-0 flex-1 px-3' : 'shrink-0 px-3 max-sm:gap-1.5 max-sm:text-sm'}
-      // Sin mousedown el botón le quita el foco al editor y la línea donde escribías deja de ser la activa
-      onMouseDown={(event) => {
-        event.preventDefault();
-      }}
-      onClick={() => {
-        void saveDoubt();
-      }}
-    >
-      <Bookmark aria-hidden />
-      {text.saveDoubt}
-    </Button>
-  );
   const whatsapp = support ? (
     <button
       type="button"
@@ -397,8 +365,8 @@ function NotesBody({
       title={text.sendDoubts}
       className={cn(
         'relative inline-flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-success bg-surface text-success transition-colors hover:bg-success-soft',
-        // Por minuto va junto a los botones chicos del campo, salvo que se use con el dedo
-        timeline && rail ? 'size-9 pointer-coarse:size-touch' : 'size-touch',
+        // Va junto a los botones chicos de la barra, salvo que se use con el dedo
+        rail ? 'size-9 pointer-coarse:size-touch' : 'size-touch',
       )}
       onClick={() => {
         const sent = sendDoubts({
@@ -426,12 +394,13 @@ function NotesBody({
   const ownRow = status === 'error' || (status === 'saved' && !online);
   const head = (
     <div
-      // La lista mide esta orilla para no dejar una nota tapada (noteScroll.ts)
-      data-notes-head={timeline ? '' : undefined}
+      // La lista mide esta orilla para no dejar una nota tapada (noteScroll.ts). En el teléfono el video la tapa entera o nada
+      // (useTuckUnder)
+      data-notes-head=""
       className={cn(
         '@container',
-        // Por minuto la lista corre por debajo. En el esquema lo fijo es la barra del editor
-        timeline && rail ? 'sticky -top-4 z-10 -mt-4 bg-surface pt-4 pb-2' : null,
+        // Los apuntes corren por debajo
+        rail ? 'sticky -top-4 z-10 -mt-4 bg-surface pt-4 pb-2' : null,
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -446,24 +415,22 @@ function NotesBody({
             rail ? 'min-h-8 px-3' : 'px-3.5',
           )}
         />
-        {timeline ? (
-          <p
-            role="status"
-            className={cn(
-              'flex min-w-0 items-center gap-1 text-xs',
-              // En el ancho mínimo del panel y en un teléfono chico las vistas y Practicar llenan el renglón
-              ownRow ? 'order-last w-full' : '@max-[21rem]:sr-only',
-              status === 'error' ? 'font-medium text-danger' : 'text-fg-muted',
-            )}
-          >
-            {status === 'error' ? null : status === 'saved' ? (
-              <Check aria-hidden className="size-4 shrink-0" />
-            ) : (
-              <Ellipsis aria-hidden className="size-4 shrink-0" />
-            )}
-            <span className={ownRow ? undefined : '@max-[27rem]:sr-only'}>{statusText}</span>
-          </p>
-        ) : null}
+        <p
+          role="status"
+          className={cn(
+            'flex min-w-0 items-center gap-1 text-xs',
+            // En el ancho mínimo del panel y en un teléfono chico las vistas y Practicar llenan el renglón
+            ownRow ? 'order-last w-full' : '@max-[21rem]:sr-only',
+            status === 'error' ? 'font-medium text-danger' : 'text-fg-muted',
+          )}
+        >
+          {status === 'error' ? null : status === 'saved' ? (
+            <Check aria-hidden className="size-4 shrink-0" />
+          ) : (
+            <Ellipsis aria-hidden className="size-4 shrink-0" />
+          )}
+          <span className={ownRow ? undefined : '@max-[27rem]:sr-only'}>{statusText}</span>
+        </p>
         {onPractice ? (
           <PracticeButton
             userId={userId}
@@ -490,11 +457,8 @@ function NotesBody({
     </div>
   );
   return (
-    // En computadora los apuntes llenan el panel, y los botones con la ayuda quedan al pie (lesson.css)
-    <div
-      ref={root}
-      className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : 'lesson-notes--bar')}
-    >
+    // En computadora los apuntes llenan el panel y la barra queda al pie
+    <div ref={root} className={cn('lesson-notes flex flex-col gap-2', rail ? 'flex-1' : null)}>
       {head}
       <div aria-live="polite">
         {merged ? (
@@ -542,59 +506,69 @@ function NotesBody({
           <p id={ESCAPE_HINT_ID} className="sr-only">
             {t.outlines.editor.escapeHint}
           </p>
-          {/* En computadora la rejilla lleva solo el recuadro y la columna de botones, así la columna, que va fija, no
-          baja más allá del recuadro. En el teléfono este envoltorio no pinta nada. Va siempre, para que el editor no
-          se vuelva a montar al girar la pantalla */}
-          <div className={rail ? 'lesson-notes--rail' : 'contents'}>
-            <div className="lesson-notes__editor">
-              {/* El estado del apunte va bajo los botones, fijo con ellos. Mientras hay un aviso de la duda le cede su lugar. No
-              ocupa alto propio, lo aparta la barra, y un aviso de dos renglones cae sobre la orilla del recuadro */}
-              {rail ? null : (
-                <div className="pointer-events-none sticky z-20 h-0" style={{ top: stickyBase }}>
-                  <div
-                    className="lesson-notes__note absolute inset-x-0 min-h-5 bg-canvas"
-                    style={{ top: NOTE_TOP }}
+          <Suspense fallback={<LoadingState label={text.loading} />}>
+            <OutlineEditor
+              look="notes"
+              nodes={editorNodes}
+              onChange={onChange}
+              badgeOf={lineBadge}
+              flagOf={flagOf}
+              activeLine={sounding}
+              stickyTop={stickyBase}
+              toolsBelow={rail}
+              onActiveLine={onActiveLine}
+              lineAside={lineAside}
+              onReady={onReady}
+              cardClassName={noteTool(rail)}
+              foot={({ card, tools, toolbar, notice }) => (
+                <div className={cn(notesFoot(rail), 'flex flex-col gap-2')}>
+                  {notice}
+                  {/* Región viva. Siempre está en la página, así el lector de pantalla la anuncia, y vacía no ocupa lugar */}
+                  <p
+                    aria-live="polite"
+                    className="lesson-notes__feedback text-sm wrap-anywhere text-fg-muted empty:-mb-2"
                   >
-                    {feedback}
-                    {announcement === '' ? saveStatus : null}
-                  </div>
+                    {announcement}
+                    {announcement !== '' && sendHint ? (
+                      <span>. {support ? text.doubtSendHint : text.doubtKeptHint}</span>
+                    ) : null}
+                  </p>
+                  {toolbar}
+                  <NoteBar
+                    rail={rail}
+                    card={card}
+                    // No se apaga sin línea ni sin reloj. Al tocarla dice qué falta, o guarda la duda sin minuto
+                    doubt={{
+                      onClick: () => {
+                        void saveDoubt();
+                      },
+                      disabled: busy,
+                      name: text.saveDoubt,
+                      describedBy: HINT_ID,
+                    }}
+                    onMinute={() => {
+                      void saveMinute();
+                    }}
+                    keepFocus
+                    whatsapp={whatsapp}
+                    menu={MENU.map((group) =>
+                      tools
+                        .filter((tool) => group.includes(tool.key))
+                        .map(({ key, disabled = false, run }) => ({
+                          key,
+                          disabled,
+                          run,
+                          toField: true,
+                        })),
+                    )}
+                    onField={() => {
+                      editorRef.current?.commands.focus();
+                    }}
+                  />
                 </div>
               )}
-              <Suspense fallback={<LoadingState label={text.loading} />}>
-                <OutlineEditor
-                  nodes={editorNodes}
-                  onChange={onChange}
-                  badgeOf={lineBadge}
-                  stickyTop={stickyBase}
-                  onActiveLine={onActiveLine}
-                  lineAside={lineAside}
-                  onReady={onReady}
-                  {...(rail
-                    ? { cardSlot, cardText: text.createCard }
-                    : {
-                        toolbarExtra: (
-                          <>
-                            {doubtButton}
-                            {whatsapp}
-                          </>
-                        ),
-                      })}
-                />
-              </Suspense>
-            </div>
-            {rail ? saveStatus : null}
-          </div>
-          {rail ? (
-            // Fijo al pie del panel, para no bajar a buscarlo con unos apuntes largos. Baja sobre el relleno del panel (pb-3
-            // en LessonWorkspace), así el texto no asoma por debajo
-            <div className="lesson-notes__actions sticky -bottom-3 z-[22] -mb-2 flex items-center gap-2 bg-surface pb-3">
-              <div ref={setCardSlot} className="flex min-w-0 flex-1 empty:hidden" />
-              {doubtButton}
-              {whatsapp}
-              {feedback}
-            </div>
-          ) : null}
-          <MarksHelp {...(rail ? {} : { scrollMargin: `calc(${stickyBase} + ${BAR_HEIGHT})` })} />
+            />
+          </Suspense>
         </>
       )}
     </div>

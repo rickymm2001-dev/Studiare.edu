@@ -28,10 +28,10 @@ import {
 import { countNodes, OUTLINE_LIMITS } from '@/engines/outlineLimits';
 import type { LineCardKind } from '@/engines/outlineLine';
 import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
-import { cn } from '@/ui/cn';
 import { dismissToast, showToast } from '@/ui/components/toastStore';
 import { useLessonClock } from '../video/useLessonClock';
 import { cleanDoubtText, type AddDoubtResult } from './doubts';
+import { notesFoot } from './noteBarClasses';
 import { NoteComposer, type NewNote, type NoteComposerHandle } from './NoteComposer';
 import type { NoteDraftMemory } from './noteDraftMemory';
 import { focusNoteEdit, focusNoteMenu, noteElement } from './noteFocus';
@@ -315,16 +315,7 @@ export function LessonTimeline({
           </p>
         </div>
       )}
-      <div
-        ref={foot}
-        className={cn(
-          'z-10 mt-auto border-t border-line',
-          rail
-            ? 'sticky -bottom-3 -mx-4 -mb-3 bg-surface px-4 py-3'
-            : // Arriba de la barra de abajo del teléfono. Acostado no cabe fijo y se va con la página
-              'sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] -mx-5 bg-canvas px-5 py-2.5 lg:bottom-0 short:static',
-        )}
-      >
+      <div ref={foot} className={notesFoot(rail)}>
         <NoteComposer
           ref={composer}
           memory={memory}

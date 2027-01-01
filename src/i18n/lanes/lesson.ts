@@ -118,15 +118,13 @@ export const lessonLaneText = {
     doubtRepeated: 'Esa duda ya está en Mis dudas.',
     doubtNoLine: 'Escribe tu duda en una línea y quédate en ella para guardarla.',
     doubtFailed: 'No pudimos guardar la duda. Intenta de nuevo.',
-    createCard: 'Crear tarjeta',
+    createCard: 'Tarjeta',
     sendDoubts: 'Mandar mis dudas a mi instructor por WhatsApp',
     sendFailed: 'No pudimos abrir WhatsApp con tu instructor. Intenta más tarde.',
     // La ayuda de las marcas. Ricardo anotó que la leyenda sola no se entendía
     marksHelp: {
-      toggle: '¿Cómo hago tarjetas mientras escribo?',
       intro:
-        'Lo más fácil es el botón de tarjeta, el del cuadro con un signo de más. También puedes escribir una marca en la línea y esa línea se vuelve tarjeta, sin salir de tus apuntes. Tus tarjetas quedan en la pestaña Tarjetas.',
-      example: 'Ejemplo',
+        'Lo más fácil es el botón Tarjeta. También puedes escribir una marca en la línea y esa línea se vuelve tarjeta. Tus tarjetas quedan en la pestaña Tarjetas.',
       // Las primeras cuatro marcas hacen tarjetas. Las dos últimas solo ordenan los apuntes
       cardsTitle: 'Marcas que hacen tarjeta',
       notesTitle: 'Para ordenar tus apuntes',
@@ -238,10 +236,30 @@ export const lessonLaneText = {
     saved: 'Tarjeta guardada',
     savedAt: (clock: string) => `Tarjeta guardada en el minuto ${clock}`,
     saveFailed: 'No pudimos guardar la tarjeta. Intenta de nuevo.',
-    listTitle: (count: number) =>
-      count === 1
-        ? '1 tarjeta de esta clase'
-        : `${count.toLocaleString('es-MX')} tarjetas de esta clase`,
+    /** Las mismas que dice Practicar. Las suspendidas no salen al practicar y se dicen aparte */
+    listTitle: (count: number, suspended = 0) => {
+      const away = `${suspended.toLocaleString('es-MX')} ${suspended === 1 ? 'suspendida' : 'suspendidas'}`;
+      if (count === 0 && suspended > 0) {
+        return suspended === 1
+          ? '1 tarjeta suspendida de esta clase'
+          : `${suspended.toLocaleString('es-MX')} tarjetas suspendidas de esta clase`;
+      }
+      const ready =
+        count === 1
+          ? '1 tarjeta de esta clase'
+          : `${count.toLocaleString('es-MX')} tarjetas de esta clase`;
+      return suspended > 0 ? `${ready} y ${away}` : ready;
+    },
+    /** Lo que da un renglón de la lista. Vacío si da una sola, que es lo común */
+    given: (count: number, suspended: number) => {
+      const total = count + suspended;
+      if (suspended === 0) {
+        if (total < 2) return '';
+        return total === 2 ? 'Dos tarjetas' : `${total.toLocaleString('es-MX')} tarjetas`;
+      }
+      if (count === 0) return total === 1 ? 'Suspendida' : 'Suspendidas';
+      return `${total.toLocaleString('es-MX')} tarjetas, ${suspended.toLocaleString('es-MX')} ${suspended === 1 ? 'suspendida' : 'suspendidas'}`;
+    },
     empty:
       'Todavía no tienes tarjetas de esta clase. La primera que guardes queda en su mazo y aparece en Repasar.',
     loading: 'Cargando tus tarjetas',

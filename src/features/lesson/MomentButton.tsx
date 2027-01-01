@@ -13,6 +13,7 @@ export function MomentButton({
   onSeek,
   spokenSuffix,
   withIcon = false,
+  quiet = false,
   className,
 }: {
   moment: LessonMoment;
@@ -22,6 +23,8 @@ export function MomentButton({
   spokenSuffix?: string;
   /** Con un reloj antes del minuto, donde hay lugar. Junto a una línea de los apuntes no cabe */
   withIcon?: boolean;
+  /** Sin píldora, un texto que se toca. En los apuntes solo la nota que va sonando la lleva */
+  quiet?: boolean;
   className?: string;
 }) {
   const clock = momentClock(moment);
@@ -39,6 +42,9 @@ export function MomentButton({
       }}
       className={cn(
         "relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border border-line-strong bg-surface px-2 text-xs font-semibold tabular-nums text-primary-ink hover:bg-primary-soft before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']",
+        quiet
+          ? 'border-transparent bg-transparent text-fg-muted hover:bg-surface hover:text-primary-ink'
+          : null,
         className,
       )}
     >
