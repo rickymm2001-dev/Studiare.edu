@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Funciones y reglas. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
+// Funciones y Reglas, en sus dos pestañas de Ajustes. Con una API falsa, sin tocar la nube. Prender y apagar pide confirmar, las reglas mandan solo lo
 // que cambió y dentro de su rango, lo de dinero solo se lee y, si el servidor no tiene las funciones, todo queda en lectura
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,9 +9,11 @@ import { readStoredFlags, writeStoredFlags, type StoredFlags } from '@/config/fe
 import type { CourseAdminResult } from '@/data/admin/courses/courseAdminApi';
 import type { AdminSettingsApi, SettingsResult, SettingValues } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { SettingsPanel } from './SettingsPanel';
+import { AdminPlace } from '../placeFixture';
+import { AdminSettingsPanel } from './AdminSettingsPanel';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
@@ -73,12 +75,22 @@ function fakeApi(
   } satisfies AdminSettingsApi;
 }
 
-const TAB_PATH = `${panelsNav.paths.adminSettings}?tab=${panelsNav.adminTabs.settings.features}`;
+const tabPath = (tab: string) => `${panelsNav.paths.adminSettings}?tab=${tab}`;
+const tabs = boardsText.admin.tabs;
 
-/** El panel en su dirección, como lo abre el marco */
-const show = (api: AdminSettingsApi, at = TAB_PATH) => {
+/** Ajustes en su dirección, como lo abre el marco */
+const show = (api: AdminSettingsApi, at = tabPath(panelsNav.adminTabs.settings.features)) => {
   const router = createMemoryRouter(
-    [{ path: panelsNav.paths.adminSettings, element: <SettingsPanel api={api} /> }],
+    [
+      {
+        path: panelsNav.paths.adminSettings,
+        element: (
+          <AdminPlace id={panelsNav.adminDrawers.settings}>
+            <AdminSettingsPanel api={api} />
+          </AdminPlace>
+        ),
+      },
+    ],
     { initialEntries: [at] },
   );
   render(<RouterProvider router={router} />);
@@ -92,7 +104,7 @@ const rowOf = (name: string) => {
 };
 
 const openRules = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole('button', { name: copy.sections.rules }));
+  await user.click(screen.getByRole('tab', { name: tabs.rules }));
   await screen.findByText(rules.intro);
 };
 
@@ -254,7 +266,8 @@ describe('Funciones', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // Y Reglas también queda en lectura
     await openRules(user);
-    expect(screen.getByText(copy.readOnly)).toBeVisible();
+    const open = within(screen.getByRole('tabpanel', { name: tabs.rules }));
+    expect(open.getByText(copy.readOnly)).toBeVisible();
     expect(screen.queryByRole('button', { name: rules.save })).toBeNull();
     const form = await openRule(user, device.title);
     expect(form.getByLabelText(device.fields.windowHours.label)).toBeDisabled();
@@ -367,22 +380,22 @@ describe('Funciones', () => {
 });
 
 describe('Reglas', () => {
-  it('la parte que se ve queda en la dirección, y un enlace o atrás la abren', async () => {
+  it('es una pestaña con su dirección, y un enlace o atrás la abren', async () => {
     const user = userEvent.setup();
     const router = show(fakeApi());
     await screen.findByText(blog.name);
     await openRules(user);
-    expect(router.state.location.search).toBe('?tab=funciones&parte=reglas');
+    expect(router.state.location.search).toBe('?tab=reglas');
+    expect(screen.getByText(blog.name)).not.toBeVisible();
     await act(() => router.navigate(-1));
     expect(switchOf(blog.name)).toBeVisible();
     expect(screen.getByText(rules.intro)).not.toBeVisible();
-    // Otra pestaña a la vista no cambia la parte que estaba abierta aquí
-    await user.click(screen.getByRole('button', { name: copy.sections.rules }));
-    await act(() => router.navigate({ search: '?tab=bitacora' }));
-    expect(screen.getByText(rules.intro)).toBeVisible();
     cleanup();
-    show(fakeApi(), `${TAB_PATH}&parte=reglas`);
+    const api = fakeApi();
+    show(api, tabPath(panelsNav.adminTabs.settings.rules));
     expect(await screen.findByText(rules.intro)).toBeVisible();
+    // Las funciones no se leen si nadie las abre
+    expect(api.readFlags).not.toHaveBeenCalled();
   });
 
   it('muestra cada regla con lo guardado, o con el respaldo si no hay nada guardado', async () => {
@@ -414,9 +427,9 @@ describe('Reglas', () => {
     await user.type(hours, '48');
     await openRule(user, rules.items.course_refunds.title);
     expect(hours).not.toBeVisible();
-    await user.click(screen.getByRole('button', { name: copy.sections.flags }));
+    await user.click(screen.getByRole('tab', { name: tabs.features }));
     expect(switchOf(blog.name)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: copy.sections.rules }));
+    await user.click(screen.getByRole('tab', { name: tabs.rules }));
     const list = within(screen.getByRole('list', { name: rules.pick }));
     expect(list.getAllByText(rules.unsaved)).toHaveLength(1);
     const back = await openRule(user, device.title);

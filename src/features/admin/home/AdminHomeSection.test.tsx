@@ -218,12 +218,14 @@ const sales = {
 interface Extra {
   attention?: Partial<Attention>;
   lines?: Record<string, PanelStatus | null>;
+  /** Cómo van los precios. Por omisión lo mismo que dice el apartado de Cursos */
+  prices?: PanelStatus | null | undefined;
   recount?: () => void;
 }
 const show = (
   readers: Partial<AdminHomeReaders> = {},
   api = sales,
-  { attention = {}, lines = CLEAR, recount = vi.fn() }: Extra = {},
+  { attention = {}, lines = CLEAR, prices = lines.cursos, recount = vi.fn() }: Extra = {},
 ) =>
   render(
     <MemoryRouter>
@@ -231,9 +233,9 @@ const show = (
         value={{
           attention: { ...NO_ATTENTION, ...attention },
           lines,
+          prices,
           version: 0,
           recount,
-          sections: [],
           sales: api,
           readers: { ...EMPTY, ...readers },
         }}
@@ -256,8 +258,8 @@ describe('AdminHomeSection', () => {
     for (const [label, to] of [
       [home.figures.active, paths.adminPeople],
       [home.figures.newAccounts, paths.adminPeople],
-      [home.figures.paid, paths.adminSales],
-      [home.figures.pending, paths.adminSales],
+      [home.figures.paid, paths.adminOrders],
+      [home.figures.pending, paths.adminOrders],
     ] as const) {
       expect(tile(label)).toHaveAttribute('href', to);
     }
@@ -389,16 +391,17 @@ describe('Por atender', () => {
         cursos: { status: `${board.approvals(4)} • Faltan 5 precios`, alert: true },
         comisiones: { status: '$12 en comisiones' },
       },
+      prices: { status: 'Faltan 5 precios', alert: true },
     });
     await card(text.attention.title).findByRole('heading', { name: home.attention.zones.sales });
     expect(links()).toEqual([
       [`${home.attention.refundsToResolve(2)} ${formatMxn(30)}`, paths.adminSales],
       [`${home.attention.refundsToPay(1)} ${formatMxn(10)}`, paths.adminSales],
       [board.charges(1), paths.adminSales],
-      [board.invoices(3), paths.adminSales],
-      ['$12 en comisiones', paths.adminCommissions],
-      [board.approvals(4), paths.adminCourses],
-      [board.deletions(1), paths.adminCourses],
+      [board.invoices(3), paths.adminInvoices],
+      ['$12 en comisiones', paths.adminPromoters],
+      [board.approvals(4), paths.adminApprovals],
+      [board.deletions(1), `${paths.adminApprovals}&filtro=eliminaciones`],
       ['Faltan 5 precios', paths.adminCourses],
       [board.profiles(1), paths.adminPeople],
       [home.attention.alumniReviews(2), '/admin/exalumnos'],
@@ -570,12 +573,12 @@ describe('solicitudes para eliminar cursos en Por atender', () => {
   it.each([
     [1, '1 solicitud para eliminar un curso'],
     [2, '2 solicitudes para eliminar cursos'],
-  ])('con %i pendientes lo dice y lleva a Cursos', async (n, label) => {
+  ])('con %i pendientes lo dice y lleva a la cola con solo las solicitudes', async (n, label) => {
     const list = listOf(n);
     show({ deletions: () => readDeletionRequests({ list }, true) });
     expect(await attention().findByRole('link', { name: label })).toHaveAttribute(
       'href',
-      panelsNav.paths.adminCourses,
+      `${panelsNav.paths.adminApprovals}&filtro=eliminaciones`,
     );
     expect(attention().queryByText(board.nothing)).toBeNull();
   });

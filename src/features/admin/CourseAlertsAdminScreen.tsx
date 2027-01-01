@@ -58,7 +58,7 @@ const board = adminBoardText.alerts;
 const PATHS: Record<AlertPlace, string> = {
   sales: panelsNav.paths.adminSales,
   person: panelsNav.paths.adminPeople,
-  commissions: panelsNav.paths.adminCommissions,
+  commissions: panelsNav.paths.adminPromoters,
 };
 
 /** El id de la orden que trae el detalle de un aviso, si es un uuid */

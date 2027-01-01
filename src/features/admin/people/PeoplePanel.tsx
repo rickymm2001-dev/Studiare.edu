@@ -44,7 +44,7 @@ const text = peopleLaneText;
 /** De dónde se vino a nombrar a alguien, para regresar ahí */
 const CAME_FROM: Record<Naming, string> = {
   instructor: panelsNav.paths.adminCourses,
-  promoter: panelsNav.paths.adminCommissions,
+  promoter: panelsNav.paths.adminPromoters,
 };
 
 const FILTERS = ['all', 'student', 'instructor', 'admin', 'promoter', 'suspended'] as const;

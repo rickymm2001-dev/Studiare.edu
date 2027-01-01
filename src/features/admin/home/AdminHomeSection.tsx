@@ -20,7 +20,7 @@ const safe = <T,>(reading: Promise<CourseAdminResult<T>>): Promise<CourseAdminRe
   reading.catch(() => ({ ok: false, reason: 'network' }) as const);
 
 export function AdminHomeSection() {
-  const { attention, lines, version, recount, sales, readers } = useAdminHome();
+  const { attention, lines, prices, version, recount, sales, readers } = useAdminHome();
   // Al regresar a Inicio se vuelve a leer, sin quitar lo que ya se veía
   const visit = useCardNesting()?.visit ?? 0;
   const [range, setRange] = useState<SalesRange>('1M');
@@ -37,6 +37,7 @@ export function AdminHomeSection() {
       <AttentionBoard
         attention={attention}
         deletions={deletions.result}
+        prices={prices}
         lines={lines}
         onRetry={recount}
       />

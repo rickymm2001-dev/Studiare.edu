@@ -8,9 +8,6 @@ export const panelFrameText = {
   backToApp: 'Volver a la app',
   /** El nombre de la fila de pestañas, para quien usa lector de pantalla */
   tabs: (section: string) => `Pestañas de ${section}`,
-  /** En los accesos directos de Inicio, cómo va una pestaña de un apartado. La frase sigue, así que va en minúscula */
-  tabStatus: (tab: string, status: string) =>
-    `${tab}, ${status.charAt(0).toLocaleLowerCase('es-MX')}${status.slice(1)}`,
   /** En el buscador, para no confundir las Ventas de un panel con las del otro */
   searchEntry: (panel: string, place: string) => `${panel}, ${place}`,
   /** Va junto al nombre de un apartado, para quien usa lector de pantalla */

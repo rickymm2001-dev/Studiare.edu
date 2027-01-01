@@ -35,12 +35,6 @@ export const adminCoursesText = {
   prices: {
     searchLabel: 'Buscar un curso, unidad o clase',
     searchPlaceholder: 'Curso, unidad o clase',
-    // Dos vistas de los mismos cursos
-    views: {
-      label: 'Qué quieres ver',
-      prices: 'Catálogo y precios',
-      approvals: 'Por aprobar',
-    },
     // En el catálogo, para que una solicitud no espere sin que se vea
     deletionsWaiting: (n: number) =>
       n === 1
@@ -116,7 +110,6 @@ export const adminCoursesText = {
     // El interruptor del curso. Público es aprobado y a la venta, oculto es fuera de la tienda
     visibility: {
       public: 'Curso público',
-      hidden: 'Curso oculto',
       hiddenHint:
         'Está fuera de la tienda y nadie nuevo lo puede comprar. Quien ya lo compró lo sigue viendo.',
       hideTitle: 'Ocultar el curso',

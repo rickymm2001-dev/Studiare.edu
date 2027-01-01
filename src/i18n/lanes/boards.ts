@@ -11,17 +11,21 @@ export const boardsText = {
     panelsName: 'Administración',
     // Las entradas del menú. panels, más abajo, son las pantallas, que hoy son la única de su apartado o una pestaña
     sections: {
-      courses: { title: 'Cursos', hint: 'Precios, próximos cursos y cupones' },
+      courses: {
+        title: 'Cursos',
+        hint: 'Precios, lo que espera aprobación, próximos cursos y cupones',
+      },
       sales: { title: 'Ventas', hint: 'Compras, devoluciones, facturas y pagos' },
       people: { title: 'Personas', hint: 'Busca a alguien, cambia su rol o dale un curso' },
       community: { title: 'Comunidad', hint: 'Seguimiento de los cursos y reseñas' },
       review: { title: 'Por revisar' },
       blog: { title: 'Blog', hint: 'Escribe y publica artículos' },
-      settings: { title: 'Ajustes', hint: 'Configuración, funciones, bitácora y sitio' },
+      settings: { title: 'Ajustes', hint: 'Configuración, funciones, reglas, bitácora y sitio' },
     },
     /** El nombre corto de cada pestaña */
     tabs: {
       prices: 'Precios',
+      approvals: 'Por aprobar',
       waitlist: 'Próximos cursos',
       coupons: 'Cupones',
       orders: 'Compras',
@@ -30,7 +34,8 @@ export const boardsText = {
       reviews: 'Reseñas',
       alumni: 'Exalumnos',
       general: 'Configuración',
-      features: 'Funciones y reglas',
+      features: 'Funciones',
+      rules: 'Reglas',
       log: 'Bitácora',
       site: 'Sitio',
     },
@@ -75,6 +80,10 @@ export const boardsText = {
     },
     panels: {
       courses: { title: 'Cursos y precios', hint: 'Precio, instructor y contenido de cada curso' },
+      approvals: {
+        title: 'Por aprobar',
+        hint: 'Clases, unidades y solicitudes para eliminar un curso',
+      },
       people: { title: 'Personas', hint: 'Busca a alguien, cambia su rol o dale un curso' },
       sales: { title: 'Ventas', hint: 'Compras, devoluciones y facturas' },
       coupons: { title: 'Cupones', hint: 'Códigos de descuento' },

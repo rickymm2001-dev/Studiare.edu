@@ -1,5 +1,5 @@
-// Textos de los dos paneles con los que el administrador opera sin SQL, Funciones y reglas y Bitácora, y del libro de
-// comisiones dentro de Promotores y comisiones. Viven aparte de panels.ts para no chocar con las otras pantallas del panel
+// Textos de lo que el administrador opera sin SQL, Funciones, Reglas y Bitácora, y del libro de comisiones dentro de
+// Pagos, del lado de los promotores. Viven aparte de panels.ts para no chocar con las otras pantallas del panel
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 export const adminSettingsText = {
@@ -12,18 +12,17 @@ export const adminSettingsText = {
   },
   panels: {
     settings: {
-      title: 'Funciones y reglas',
-      hint: 'Prende o apaga funciones y cambia las reglas de la plataforma',
+      title: 'Funciones',
+      hint: 'Prende o apaga funciones para todos los alumnos',
+    },
+    rules: {
+      title: 'Reglas',
+      hint: 'Cambia las reglas de la plataforma, cada una con su rango',
     },
     log: {
       title: 'Bitácora',
       hint: 'Quién cambió qué y cuándo',
     },
-  },
-  sections: {
-    label: 'Qué quieres cambiar',
-    flags: 'Funciones',
-    rules: 'Reglas',
   },
   /** El servidor todavía no tiene las funciones de la migración. Todo queda en lectura */
   readOnly:

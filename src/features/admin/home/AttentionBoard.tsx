@@ -13,6 +13,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import type { Attention } from '../attention';
+import { withQueuePlace } from '../courses/queueAddress';
 import { HomeBlock } from './HomeBlock';
 import { hasFailed } from './homeReading';
 
@@ -28,13 +29,8 @@ interface Item {
   amount?: number | undefined;
 }
 
-/** Los precios que faltan. El marco los junta con las clases por aprobar, que aquí ya van en su renglón */
-function missingPrices(lines: Lines, approvals: number): string | null {
-  const line = lines[adminPanels.courses];
-  if (!line?.alert) return null;
-  const parts = line.status.split(' • ').filter((part) => part !== board.approvals(approvals));
-  return parts.length > 0 ? parts.join(' • ') : null;
-}
+/** La cola Por aprobar con solo las solicitudes para eliminar cursos */
+const DELETIONS_PATH = `${paths.adminCourses}?${withQueuePlace(new URLSearchParams(), { filter: 'deletions' }).toString()}`;
 
 /** Lo que se les debe a los promotores. Sin nada que pagar no espera a nadie */
 function promotersDue(lines: Lines): string | null {
@@ -71,10 +67,15 @@ function alertItems({ alerts, alertKinds: kinds = [] }: Attention): Item[] {
 const counted = (n: number, label: (n: number) => string, to: string, amount?: number): Item[] =>
   n > 0 ? [{ label: label(n), to, amount }] : [];
 
-function zonesOf(attention: Attention, deletions: number, lines: Lines) {
+function zonesOf(
+  attention: Attention,
+  deletions: number,
+  lines: Lines,
+  priced: PanelStatus | null | undefined,
+) {
   const toPay = attention.refundsToPay ?? 0;
   const { amounts } = attention;
-  const prices = missingPrices(lines, attention.approvals);
+  const prices = priced?.alert ? priced.status : null;
   const promoters = promotersDue(lines);
   return [
     {
@@ -89,16 +90,16 @@ function zonesOf(attention: Attention, deletions: number, lines: Lines) {
         ),
         ...counted(toPay, text.refundsToPay, paths.adminSales, amounts?.refundsToPay),
         ...counted(attention.charges, board.charges, paths.adminSales, amounts?.charges),
-        ...counted(attention.invoices, board.invoices, paths.adminSales),
-        ...(promoters ? [{ label: promoters, to: paths.adminCommissions }] : []),
+        ...counted(attention.invoices, board.invoices, paths.adminInvoices),
+        ...(promoters ? [{ label: promoters, to: paths.adminPromoters }] : []),
       ],
     },
     {
       title: text.zones.courses,
       n: attention.approvals + deletions + (prices ? 1 : 0),
       items: [
-        ...counted(attention.approvals, board.approvals, paths.adminCourses),
-        ...counted(deletions, board.deletions, paths.adminCourses),
+        ...counted(attention.approvals, board.approvals, paths.adminApprovals),
+        ...counted(deletions, board.deletions, DELETIONS_PATH),
         ...(prices ? [{ label: prices, to: paths.adminCourses }] : []),
       ],
     },
@@ -128,23 +129,26 @@ function zonesOf(attention: Attention, deletions: number, lines: Lines) {
 export function AttentionBoard({
   attention,
   deletions,
+  prices,
   lines,
   onRetry,
 }: {
   attention: Attention | null;
   /** Las solicitudes para eliminar cursos, que se leen aparte */
   deletions: HomeResult<number> | null;
+  /** Cómo van los precios de los cursos, sin las clases por aprobar, que ya van en su renglón */
+  prices: PanelStatus | null | undefined;
   lines: Lines;
   onRetry: () => void;
 }) {
   // Los precios que faltan y las comisiones por pagar llegan aparte. Sin dato siguen en camino y null es que no se pudo
-  const apart = [lines[adminPanels.courses], lines[adminPanels.commissions]];
+  const apart = [prices, lines[adminPanels.commissions]];
   const ready =
     attention !== null && deletions !== null && apart.every((line) => line !== undefined);
   const incomplete = attention?.incomplete === true || hasFailed(deletions) || apart.includes(null);
   // Lo que ya llegó se ve sin esperar a lo demás
   const zones = attention
-    ? zonesOf(attention, deletions?.ok === true ? deletions.value : 0, lines)
+    ? zonesOf(attention, deletions?.ok === true ? deletions.value : 0, lines, prices)
     : [];
   return (
     <HomeBlock title={panelHomeText.admin.attention.title}>

@@ -8,15 +8,21 @@ const instructor = '/instructor';
 /** El nombre de la pestaña en la dirección. No cambia la ruta, así que el foco se queda en la pestaña al cambiar */
 export const TAB_PARAM = 'tab';
 const tabOf = (path: string, tab: string) => `${path}?${TAB_PARAM}=${tab}`;
+const payments = tabOf(`${admin}/ventas`, 'pagos');
 
 export const panelsNav = {
   paths: {
     admin,
     adminCourses: `${admin}/cursos`,
+    adminApprovals: tabOf(`${admin}/cursos`, 'aprobar'),
     adminPeople: `${admin}/personas`,
     adminSales: `${admin}/ventas`,
+    // Ventas abre en Por resolver. Sus otras listas van en ?ver= (SalesTabs) y los promotores en ?de= (PaymentsTab)
+    adminOrders: `${admin}/ventas?ver=compras`,
+    adminInvoices: `${admin}/ventas?ver=facturas`,
     adminAlerts: `${admin}/avisos`,
-    adminCommissions: tabOf(`${admin}/ventas`, 'pagos'),
+    adminCommissions: payments,
+    adminPromoters: `${payments}&de=promotores`,
     adminSite: tabOf(`${admin}/ajustes`, 'sitio'),
     adminSettings: `${admin}/ajustes`,
     instructor,
@@ -57,10 +63,21 @@ export const panelsNav = {
   },
   /** Las pestañas de cada apartado, en su orden. La primera es la que abre sin nada en la dirección */
   adminTabs: {
-    courses: { prices: 'precios', waitlist: 'proximos', coupons: 'cupones' },
+    courses: {
+      prices: 'precios',
+      approvals: 'aprobar',
+      waitlist: 'proximos',
+      coupons: 'cupones',
+    },
     sales: { orders: 'compras', payments: 'pagos' },
     community: { support: 'seguimiento', reviews: 'resenas', alumni: 'exalumnos' },
-    settings: { general: 'general', features: 'funciones', log: 'bitacora', site: 'sitio' },
+    settings: {
+      general: 'general',
+      features: 'funciones',
+      rules: 'reglas',
+      log: 'bitacora',
+      site: 'sitio',
+    },
   },
   instructorTabs: {
     students: { list: 'lista', results: 'resultados', dates: 'fechas' },
@@ -77,8 +94,8 @@ export const MOVED_PANELS: Readonly<Record<string, string>> = {
   '/admin/cursos/accesos': `${admin}/personas`,
   '/admin/cursos/compras': `${admin}/ventas`,
   '/admin/cursos/devoluciones': `${admin}/ventas`,
-  '/admin/cursos/invitaciones': panelsNav.paths.adminCommissions,
-  '/admin/cursos/comisiones': panelsNav.paths.adminCommissions,
+  '/admin/cursos/invitaciones': panelsNav.paths.adminPromoters,
+  '/admin/cursos/comisiones': panelsNav.paths.adminPromoters,
   '/admin/cursos/avisos': `${admin}/avisos`,
   '/admin/cursos/resenas': tabOf(`${admin}/comunidad`, 'resenas'),
   '/admin/cursos/cupones': tabOf(`${admin}/cursos`, 'cupones'),

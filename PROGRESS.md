@@ -1577,3 +1577,36 @@ Preguntas para Ricardo que no frenan
   - Pruebas nuevas del marco de enfoque en /clase, /cuestionario y /simulador, en computadora y teléfono, de la barra del título, de Ver el recorrido en la hoja de Cuenta, de la elección de /repasar y del foco con teclado (e2e)
   - Quedan para otros lotes. Los apartados de los paneles en el buscador y el azul del cajón del teléfono (C3), y el curso de origen en la salida de la clase y del cuestionario (A07 y A05). Preguntas para Ricardo. Si la entrada para invitar al pie del menú va solo al alumno, qué lee el promotor y si el teléfono lleva buscador
   - El e2e completo de pregrado queda con las 4 fallas de contraste de access.spec.ts ya anotadas. «la compra se completa solo con el teclado» (a11y.spec.ts) falla a ratos, 6 de 32 corridas seguidas, igual con el marco anterior a estas correcciones. Parece que las flechas se presionan antes de que la opción se marque. Le toca al cierre E2
+- Lote C3, menú de los paneles (2026-12-31). Commits 8e74621d y e91bdc6f
+  - Cada panel trae su propio menú con Volver a la app. El del instructor pasa de nueve apartados a cinco y el de Administración de dieciséis a ocho, y lo que se fusionó son pestañas con su dirección (`?tab=`). Las direcciones de antes llevan a su lugar nuevo. Qué sale y en qué orden vive en panelMap.ts
+  - El buscador ya trae los apartados y las pestañas de los paneles. Pendiente, el teléfono sigue sin buscador
+- Lote I1, Resumen y Mis cursos del instructor (2026-12-31). Commits ff6ddaa5 y f2210dcf
+  - Resumen con cuatro cifras, Por atender con lo que el instructor puede resolver y Mis cursos en tarjetas con filtros y menú. Todo el dinero sale del servidor
+  - La gráfica de actividad por semana está hecha y no se muestra, porque su función no existe todavía en la base (D6)
+- Lote I2, Alumnos, Ventas y Perfil del instructor (2026-12-31). Commits 40c1d40e y fb74fee4
+  - Alumnos con avance, orden y CSV, Fechas con lo próximo arriba, Ventas en Por mes, Compras y Pagos, y Perfil público con «Ver mi página», que abre lo último autorizado
+  - No sale el promedio de reseñas, porque el servidor no lo entrega
+- Lote M1, Inicio de Administración (2026-12-31). Commits b25536c6 y a0add46e
+  - La gráfica de ventas ocupa media pantalla y abre en un mes con lo acumulado, con ocho periodos y tres vistas. Por atender va por zonas, con el monto cuando se conoce
+  - Salieron de Inicio los accesos directos, la tarjeta de Avisos y los alumnos recientes. Pregunta para Ricardo, si extraña ahí las tres compras en espera más nuevas, las cuentas nuevas de 7 días y cuántos errores distintos hubo
+- Lote M2, Por revisar, Comunidad y Blog (2026-12-31). Commits ffa9243e y ac0c269d
+  - Por revisar con Avisos del sistema y Aviso para todos en pestañas, reseñas y soporte más compactos, y el plazo que leerá el alumno a la vista, que es el guardado de cada curso. Publicar en el Blog pide confirmar
+- Lote M3, Cursos de Administración (2026-12-31). Commits 92e2adc5 y 76038c06
+  - Tabla de precios más angosta, con interruptor En venta, menú por renglón y unidades que se pliegan. Cola Por aprobar con filtros, buscador y detalle a un lado. Cupones y Próximos cursos en listas con menú
+- Lote M4, Personas (2026-12-31). Commits 91f913ce y c20ea6a2
+  - Cifras, directorio en tabla, vista rápida en cajón y ficha completa en pestañas con accesos, compras, historial y cuenta. El rol y la casilla de promotor se cambian en la ficha, ya no en el renglón
+  - Quedan fuera los filtros por estado y por materia, porque piden columnas nuevas en admin_list_people
+- Lote M5, Ventas de Administración (2026-12-31). Commits ef33caa1 y 7ce4ce0f
+  - Cinco pestañas, Por resolver, Compras, Devoluciones, Facturas y Pagos. Las barras de días y de lo visto leen la regla guardada, y sin ella salen los datos sin barra
+- Lote M6, Pagos (2026-12-31). Commits e0c57540 y b9c40df2
+  - Un lado para instructores y otro para promotores. Las tasas, la regalía, los pagos anotados y los libros van en cajones. La regalía de la plataforma se cambia aquí y pide confirmar
+- Lote M7, Ajustes de Administración (2026-12-31). Commits 72235388 y 6b03fc03
+  - Configuración se queda con el registro y los correos. Funciones con buscador e interruptores que no se mueven hasta confirmar, Reglas con lista y formulario, Bitácora y Sitio más compactos
+- Cierre E2b, paneles de instructor y administración juntos (2026-12-31)
+  - Por aprobar es ya una pestaña de Cursos con su cuenta (`/admin/cursos?tab=aprobar`). Comparte una sola lectura con Precios (courses/courseDesk.ts) y Cupones y Próximos cursos no la esperan. Volver, desde la página de un curso, regresa al mismo renglón de la cola
+  - Funciones y Reglas van en dos pestañas, y salieron los accesos directos del final de Resumen. Con eso se quitó ShortcutsCard
+  - Sin tarjeta dentro de tarjeta en Mis cursos, Alumnos, Ventas y Perfil del instructor, Personas y Por revisar. Lo dice `bare` en panelMap.ts
+  - Los enlaces abren justo donde se resuelve. Promotores en su lado de Pagos, facturas y compras en su pestaña de Ventas, y las solicitudes para eliminar un curso en la cola ya filtrada
+  - AdminBoardScreen.test.tsx vuelve a estar en verde, y admin.spec.ts, courseDeletion.spec.ts y blog.spec.ts quedaron al día con las pantallas nuevas, sin correrse. Una nueva revisa que Inicio a 320 px y Cursos a 1280 px no se salgan de la pantalla
+  - Verificado. typecheck, typecheck de funciones, vitest de las carpetas del cierre, lint y formato de lo cambiado, build y presupuesto con 295.9 KB de 300
+  - Pendiente para después de la unión con la rama del alumno. La propiedad que le falta a PriceLine para que Inicio no dependa de selectores de CSS, las direcciones de capturas.spec.ts, y el vitest, el lint y el e2e completos

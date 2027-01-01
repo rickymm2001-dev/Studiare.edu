@@ -512,8 +512,28 @@ describe('SubjectEditorScreen', () => {
     ['admin', fromInstructor, text.subject.back, panelsNav.paths.instructorCourses],
     ['owner', fromInstructor, text.subject.back, panelsNav.paths.instructorCourses],
     ['admin', fromAdmin, text.subject.backToAdmin, panelsNav.paths.adminCourses],
+    // Desde la cola regresa a la misma parte de ella
+    [
+      'admin',
+      { ...fromAdmin, search: '?tab=aprobar&renglon=lesson%3Al1' },
+      text.subject.backToApprovals,
+      `${panelsNav.paths.adminApprovals}&renglon=lesson%3Al1`,
+    ],
+    // Lo que no es una búsqueda no cuenta
+    [
+      'admin',
+      { ...fromAdmin, search: '//otro.sitio' },
+      text.subject.backToAdmin,
+      panelsNav.paths.adminCourses,
+    ],
     // Un instructor nunca regresa al panel de administración
     ['instructor', fromAdmin, text.subject.back, panelsNav.paths.instructorCourses],
+    [
+      'instructor',
+      { ...fromAdmin, search: '?tab=aprobar' },
+      text.subject.back,
+      panelsNav.paths.instructorCourses,
+    ],
   ] as const)(
     '%s que llegó desde %o regresa al panel de donde vino',
     async (role, state, label, to) => {

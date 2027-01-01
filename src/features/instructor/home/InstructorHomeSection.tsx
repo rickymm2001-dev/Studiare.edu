@@ -8,7 +8,6 @@ import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { Muted } from '@/features/shared/panels/HomeCard';
 import { sectionPath } from '@/features/shared/panels/panelSections';
-import { ShortcutsCard } from '@/features/shared/panels/ShortcutsCard';
 import { coursePath } from '@/features/store/paths';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
@@ -45,7 +44,7 @@ const studentsTab = (tab: string) => `${to(ids.students)}?${TAB_PARAM}=${tab}`;
 const COURSES_ON_CARD = 6;
 
 export function InstructorHomeSection() {
-  const { lines, sections, readers } = use(InstructorHomeContext);
+  const readers = use(InstructorHomeContext);
   const visit = useCardNesting()?.visit ?? 0;
   const withProfile = isFeatureEnabled('instructorProfiles');
   const withDates = isFeatureEnabled('studentDates');
@@ -161,13 +160,6 @@ export function InstructorHomeSection() {
           </div>
         ) : null}
       </div>
-      <ShortcutsCard
-        title={text.shortcuts.title}
-        period={text.shortcuts.period}
-        base={panelsNav.paths.instructor}
-        sections={sections}
-        lines={lines}
-      />
     </>
   );
 }

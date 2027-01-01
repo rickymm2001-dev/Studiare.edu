@@ -16,6 +16,7 @@ export function SideDrawer({
   closeLabel,
   footer,
   side = 'right',
+  size = 'normal',
   tone = 'surface',
   onCloseAutoFocus,
   children,
@@ -30,6 +31,8 @@ export function SideDrawer({
   footer?: ReactNode;
   /** De qué lado entra */
   side?: 'left' | 'right';
+  /** El ancho del que entra por la derecha. wide es para una lista con varias columnas */
+  size?: 'normal' | 'wide';
   /** El fondo del contenido, de orilla a orilla. menu es el azul del menú de los paneles */
   tone?: 'surface' | 'menu';
   /** Para mandar el foco a otra parte al cerrar */
@@ -56,7 +59,10 @@ export function SideDrawer({
           className={cn(
             'fixed inset-y-0 z-50 flex flex-col border-line bg-surface shadow-raised outline-none',
             side === 'right'
-              ? 'animate-drawer right-0 w-full max-w-xl border-l sm:rounded-l-[1.3rem]'
+              ? cn(
+                  'animate-drawer right-0 w-full border-l sm:rounded-l-[1.3rem]',
+                  size === 'wide' ? 'max-w-3xl' : 'max-w-xl',
+                )
               : 'animate-drawer-left left-0 w-[calc(100%-3rem)] max-w-xs rounded-r-[1.3rem] border-r',
           )}
         >

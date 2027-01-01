@@ -16,9 +16,10 @@ export const uiText = {
     hint: 'Con las flechas del teclado recorres cada punto.',
     noValue: 'Sin dato',
     ranges: 'Periodo de la gráfica',
-    /** Lo que sigue al texto del botón en su nombre, por ejemplo 1D, hoy */
+    /** Lo que sigue al texto del botón en su nombre, por ejemplo 1D, últimas 24 horas */
     rangeNames: {
-      '1D': 'hoy',
+      // La base cuenta las últimas 24 horas, no el día de hoy
+      '1D': 'últimas 24 horas',
       '5D': 'últimos 5 días',
       '1M': 'último mes',
       '6M': 'últimos 6 meses',

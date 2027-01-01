@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { AdminProduct, AdminSubject } from '@/data/admin/courses/courseAdminApi';
 import type { CourseDeletionApi, DeletionRequest } from '@/data/courses/deletion/types';
+import { courseOriginOf, courseOriginSearch } from '@/features/instructor/courseOrigin';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { stubViewport } from '@/ui/hooks/stubViewport';
@@ -15,6 +16,7 @@ import { fail, ok } from '../courseAdminFakeApi';
 import { buildSheet } from '../prices/pricesModel';
 import { ApprovalQueue } from './ApprovalQueue';
 import { buildQueue, filterQueue } from './approvalQueueModel';
+import { queuePlaceOf } from './queueAddress';
 
 afterEach(() => {
   cleanup();
@@ -79,7 +81,7 @@ function show(
   width: 'wide' | 'narrow' = 'wide',
   approve: ApprovalApi['approve'] = () => Promise.resolve(ok({ approved: 1, missingPrice: [] })),
   withDeletions = true,
-  at = '/admin/cursos?vista=aprobar',
+  at = '/admin/cursos?tab=aprobar',
 ) {
   stubViewport(width);
   const spies = {
@@ -107,9 +109,16 @@ function show(
   );
   return { ...spies, user: userEvent.setup() };
 }
-/** La búsqueda de la dirección, ya sin codificar */
+/** La búsqueda de la dirección, ya sin codificar, y lo que lleva un enlace al abrirse */
 function Where() {
-  return <output data-testid="donde">{decodeURIComponent(useLocation().search)}</output>;
+  const location = useLocation();
+  const state: unknown = location.state;
+  return (
+    <>
+      <output data-testid="donde">{decodeURIComponent(location.search)}</output>
+      <output data-testid="estado">{JSON.stringify(state)}</output>
+    </>
+  );
 }
 const button = (name: string) => screen.getByRole('button', { name });
 
@@ -218,7 +227,7 @@ describe('ApprovalQueue', () => {
   });
 
   it('el filtro y el renglón elegido van en la dirección, y desde ella se abren', async () => {
-    const first = show('wide', undefined, true, '/admin/cursos?tab=precios&vista=aprobar');
+    const first = show('wide', undefined, true, '/admin/cursos?otra=1&tab=aprobar');
     await first.user.click(
       within(screen.getByRole('group', { name: copy.filtersLabel })).getByRole('button', {
         name: new RegExp(`^${copy.filters.deletions}`),
@@ -226,11 +235,23 @@ describe('ApprovalQueue', () => {
     );
     await first.user.click(button(copy.reviewFor('Fisiología')));
     const at = screen.getByTestId('donde').textContent;
-    expect(at).toMatch(/^\?tab=precios&vista=aprobar&filtro=eliminaciones&renglon=.+/);
+    expect(at).toMatch(/^\?otra=1&tab=aprobar&filtro=eliminaciones&renglon=.+/);
     cleanup();
     show('wide', undefined, true, `/admin/cursos${at}`);
     expect(screen.getByText(courseDeletionText.admin.reason('Ya no se da'))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: copy.approveFor('Hombro') })).toBeNull();
+  });
+
+  it('Ver contenido se lleva el renglón, para que Volver regrese a él', async () => {
+    const { user } = show('wide', undefined, true, '/admin/cursos?tab=aprobar&filtro=contenido');
+    await user.click(button('Codo Clase de Anatomía'));
+    await user.click(screen.getByRole('link', { name: copy.openContent }));
+    const state: unknown = JSON.parse(screen.getByTestId('estado').textContent);
+    const search = courseOriginSearch(state);
+    const back = queuePlaceOf(new URLSearchParams(search));
+    expect(courseOriginOf(state)).toBe('admin');
+    expect(back?.filter).toBe('content');
+    expect(items.find((item) => item.key === back?.item)?.title).toBe('Codo');
   });
 
   it('un producto sin meses dice que están sin definir', async () => {

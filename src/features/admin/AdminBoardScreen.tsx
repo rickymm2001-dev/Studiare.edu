@@ -1,13 +1,13 @@
 // Administración. Le pone su pantalla a cada apartado del menú y dice lo que espera en cada apartado, y le da a Inicio lo que ya
 // contó. El marco (PanelFrame) pinta el menú y el apartado de la dirección, y deja puestos los ya abiertos para no perder
 // lo que se escribía. La base vuelve a pedir el rol y el dispositivo activo en cada función
-import { lazy, useCallback, useMemo, useState } from 'react';
+import { lazy, useCallback, useState } from 'react';
 import { RoleGuard } from '@/app/layout/RoleGuard';
 import { salesInsightsApi } from '@/data/admin/sales/api';
 import type { SalesInsightsApi } from '@/data/admin/sales/types';
 import { PanelFrame } from '@/features/shared/panels/PanelFrame';
 import { ADMIN_PLACES, groupOf } from '@/features/shared/panels/panelMap';
-import { HOME_SECTION, visibleGroups } from '@/features/shared/panels/panelSections';
+import { HOME_SECTION } from '@/features/shared/panels/panelSections';
 import {
   RecountContext,
   usePanelStatus,
@@ -115,13 +115,6 @@ function AdminBoard({
     recountStatus();
     setVersion((value) => value + 1);
   }, [recountAttention, recountStatus]);
-  const sections = useMemo(
-    () =>
-      visibleGroups(GROUPS)
-        .flatMap((group) => group.sections)
-        .filter((section) => section.id !== HOME_SECTION),
-    [],
-  );
   const { refunds, charges, invoices, emails, alerts, approvals, profiles } =
     attention ?? NO_ATTENTION;
   const courses = lines[ids.courses];
@@ -159,9 +152,9 @@ function AdminBoard({
   const home: AdminHome = {
     attention,
     lines: all,
+    prices: courses,
     version,
     recount,
-    sections,
     sales,
     readers,
   };

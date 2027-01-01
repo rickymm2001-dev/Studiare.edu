@@ -44,6 +44,7 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
         ...admin.panels.courses,
         was: adminPanels.courses,
       },
+      { id: adminTabs.courses.approvals, label: admin.tabs.approvals, ...admin.panels.approvals },
       { id: adminTabs.courses.waitlist, label: admin.tabs.waitlist, ...admin.panels.waitlist },
       {
         id: adminTabs.courses.coupons,
@@ -72,7 +73,7 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
       },
     ],
   },
-  { id: adminPanels.people, ...admin.sections.people, icon: Users },
+  { id: adminPanels.people, ...admin.sections.people, icon: Users, bare: true },
   {
     id: adminPanels.community,
     ...admin.sections.community,
@@ -104,6 +105,7 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
     screen: adminBoardText.alerts.title,
     hint: adminBoardText.alerts.hint,
     icon: Bell,
+    bare: true,
   },
   { id: adminPanels.blog, ...admin.sections.blog, icon: Newspaper, flag: 'blog' },
   {
@@ -124,6 +126,11 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
         label: admin.tabs.features,
         ...adminSettingsText.panels.settings,
       },
+      {
+        id: adminTabs.settings.rules,
+        label: admin.tabs.rules,
+        ...adminSettingsText.panels.rules,
+      },
       { id: adminTabs.settings.log, label: admin.tabs.log, ...adminSettingsText.panels.log },
       { id: adminTabs.settings.site, label: admin.tabs.site, ...admin.panels.site },
     ],
@@ -143,6 +150,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
     ...instructor.sections.courses,
     icon: BookOpen,
     also: ['materias'],
+    bare: true,
   },
   {
     id: instructorPanels.students,
@@ -154,6 +162,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         label: instructor.tabs.list,
         ...instructor.panels.students,
         was: instructorPanels.students,
+        bare: true,
       },
       // Solo agregados del grupo. Depende de la migración de resultados, y sin ella la pestaña lo dice adentro
       {
@@ -167,6 +176,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         label: instructor.tabs.dates,
         ...instructor.panels.dates,
         flag: 'studentDates',
+        bare: true,
       },
     ],
   },
@@ -175,6 +185,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
     ...instructor.sections.sales,
     screen: instructor.panels.sales.title,
     icon: Receipt,
+    bare: true,
   },
   {
     id: instructorPanels.profile,
@@ -188,6 +199,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         ...instructor.panels.profile,
         was: instructorPanels.profile,
         flag: 'instructorProfiles',
+        bare: true,
       },
       // WhatsApp de dudas y sesión semanal en Meet. Depende de la migración del seguimiento
       {
@@ -203,6 +215,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         label: instructor.tabs.booking,
         ...instructor.panels.booking,
         flag: 'courseBooking',
+        bare: true,
       },
     ],
   },

@@ -1,4 +1,4 @@
-// Reglas, la segunda parte de Funciones y reglas. La lista a la izquierda y el formulario de la elegida a la derecha. En el
+// Lo de adentro de la pestaña Reglas, en Ajustes. La lista a la izquierda y el formulario de la elegida a la derecha. En el
 // teléfono la lista es un selector. Todos los formularios quedan puestos, así que cambiar de regla no pierde lo tecleado y la
 // lista dice cuál tiene algo sin guardar. El rango de cada campo va a la vista. Guardar
 // pide confirmar con la lista de lo que cambia y pasa por una función de la base que valida otra vez y deja su renglón en

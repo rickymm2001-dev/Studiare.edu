@@ -80,9 +80,16 @@ export function ApprovalQueue({
   const wide = useMediaQuery(SPLIT_QUERY);
   const [params, setParams] = useSearchParams();
   // La dirección dice dónde empezar y guarda lo que se va eligiendo, para regresar aquí después de ver un contenido
-  const [place, setPlace] = useState<QueuePlace>(
-    () => queuePlaceOf(params) ?? { filter: 'all', item: null },
-  );
+  const at = queuePlaceOf(params);
+  const [place, setPlace] = useState<QueuePlace>(at ?? { filter: 'all', item: null });
+  // Otra pestaña la deja puesta y escondida, así que al regresar con otra dirección se acomoda a ella. Mientras está
+  // escondida la dirección es de otra pantalla y no cuenta
+  const address = at ? `${at.filter} ${at.item ?? ''}` : null;
+  const [seen, setSeen] = useState(address);
+  if (at && address !== seen) {
+    setSeen(address);
+    setPlace(at);
+  }
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   /** Por qué no se aprobó lo que se pidió desde su detalle. Sale ahí mismo, porque el cajón tapa el aviso de la página */
@@ -212,6 +219,8 @@ export function ApprovalQueue({
     ) : (
       <ContentDetail
         item={current}
+        // Volver de la página del curso abre la cola con este mismo renglón
+        from={`?${withQueuePlace(params, { ...place, item: current.key }).toString()}`}
         busy={busy}
         error={failed?.key === current.key ? failed.text : null}
         onApprove={() => void approve(current, 'detail')}
@@ -307,12 +316,15 @@ export function ApprovalQueue({
 /** Lo que conviene saber antes de aprobar algo, con el enlace para verlo como lo dejó el instructor */
 function ContentDetail({
   item,
+  from,
   busy,
   error,
   onApprove,
   onPrice,
 }: {
   item: ContentItem;
+  /** La búsqueda de la cola con este renglón elegido */
+  from: string;
   busy: boolean;
   /** Por qué no se pudo aprobar */
   error: string | null;
@@ -370,7 +382,7 @@ function ContentDetail({
                 ? panelsLaneText.instructor.lessonPath(item.subjectId, row.targetId)
                 : panelsLaneText.instructor.subjectPath(item.subjectId)
             }
-            state={fromAdmin}
+            state={{ ...fromAdmin, search: from }}
           >
             <ExternalLink aria-hidden />
             {copy.openContent}

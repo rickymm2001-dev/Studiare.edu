@@ -215,6 +215,7 @@ export function CommissionsAdminScreen({
           icon={Waypoints}
           title={attribution.attributionTitle}
           hint={copy.attributionHint}
+          size="wide"
         >
           <AttributionList
             promoters={promoters.state.status === 'ready' ? promoters.state.value : []}
@@ -276,6 +277,7 @@ function AccessDrawer({
   title,
   hint,
   note,
+  size = 'normal',
   children,
 }: {
   icon: LucideIcon;
@@ -283,6 +285,7 @@ function AccessDrawer({
   hint: string;
   /** Cómo va. Sin el dato, el renglón lleva la pista */
   note?: string | null;
+  size?: 'normal' | 'wide';
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -304,6 +307,7 @@ function AccessDrawer({
         title={title}
         hint={hint}
         icon={icon}
+        size={size}
         closeLabel={text.payments.close}
       >
         <div className="flex flex-col gap-3">{children}</div>

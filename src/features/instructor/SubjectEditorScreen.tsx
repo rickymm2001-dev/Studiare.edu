@@ -41,7 +41,7 @@ import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { BulkLessonUpload } from './BulkLessonUpload';
-import { courseOriginFor } from './courseOrigin';
+import { courseOriginFor, courseOriginSearch } from './courseOrigin';
 import {
   ActionNote,
   ConfirmPanel,
@@ -88,17 +88,23 @@ export function SubjectEditorScreen({
   const { subjectId = '' } = useParams();
   const tree = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
   // Se regresa al panel de donde se llegó. El admin que da clases y entra desde Mis cursos vuelve ahí, y desde su
-  // panel de cursos vuelve a Cursos y precios. Sin origen, el admin regresa a su panel y el instructor a sus cursos
+  // panel de cursos vuelve a Cursos, a la misma parte de la cola si venía de ella. Sin origen, el admin regresa a su panel
+  // y el instructor a sus cursos
   const role = usePreferences((state) => state.role);
   const admin = role === 'admin' || role === 'owner';
   const navState: unknown = useLocation().state;
   const toAdmin = courseOriginFor(admin, navState) === 'admin';
-  const home = toAdmin ? panelsNav.paths.adminCourses : panelsNav.paths.instructorCourses;
+  // Solo la cola Por aprobar manda su lugar
+  const queue = toAdmin ? courseOriginSearch(navState) : '';
+  const home = toAdmin
+    ? `${panelsNav.paths.adminCourses}${queue}`
+    : panelsNav.paths.instructorCourses;
+  const back = toAdmin ? (queue === '' ? copy.backToAdmin : copy.backToApprovals) : copy.back;
   const ready = tree.state.status === 'ready' ? tree.state.value : null;
   return (
     <>
       <Button asChild variant="link" size="sm" className="self-start px-0">
-        <Link to={home}>{toAdmin ? copy.backToAdmin : copy.back}</Link>
+        <Link to={home}>{back}</Link>
       </Button>
       <ScreenHeader
         title={ready?.title ?? copy.loadingTitle}

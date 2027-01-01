@@ -125,7 +125,7 @@ export function PersonPurchases({ api, person }: { api: OrderSearchApi; person: 
   }, [api, email, person.userId, tick]);
 
   const toSales = (
-    <Link to={panelsNav.paths.adminSales} className={salesLink}>
+    <Link to={panelsNav.paths.adminOrders} className={salesLink}>
       {copy.goSales}
     </Link>
   );

@@ -8,13 +8,16 @@ import { boardsText } from '@/i18n/lanes/boards';
 import { cartLaneText } from '@/i18n/lanes/cart';
 import { MOVED_PANELS, panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText as people } from '@/i18n/lanes/people';
+import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
+import { uiText } from '@/i18n/lanes/ui';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { installContentServer } from './support/contentServer';
-import { IDS } from './support/courseWorld';
+import { IDS, type CourseWorld, type ProductKind } from './support/courseWorld';
 import { pushAlert } from './support/courseServer';
 import { ADMIN, expect, setFlags, signIn, STUDENT, test } from './support/fixtures';
+import type { MoneyServer } from './support/moneyServer';
 import { chooseSection } from './support/panelMenu';
 import { TEST_PEOPLE } from './support/peopleServer';
 
@@ -25,6 +28,7 @@ const { sales, byInstructor, royalty, settings, alerts } = adminBoardText;
 const { prices, commissions } = admin;
 const coupons = cartLaneText.admin;
 const surveys = waitlistLaneText.admin;
+const { registration } = t.accounts.admin.invitations;
 const { paths, adminPanels } = panelsNav;
 
 function at<T>(list: readonly T[], index: number): T {
@@ -40,12 +44,71 @@ const nameOf = (person: { full_name: string | null; alias: string | null }) =>
 /** Lo que se ve de un apartado. Los que ya se abrieron siguen puestos, escondidos */
 const section = (page: Page, id: string) => page.locator(`[data-panel-section="${id}"]`);
 
-/** Busca a alguien por su correo y abre su ficha desde la tabla */
+/**
+ * Deja a Inicio sin nada que atender. Con precio todo lo publicado que se cobra, y a los promotores sin saldo. Cuesta uno
+ * cada cosa, porque aquí solo cuenta que haya precio
+ */
+function settleHome(world: CourseWorld, money: MoneyServer): void {
+  for (const row of money.state.promoters) row.paidMxn = row.earnedMxn;
+  const targets: [ProductKind, { id: string }[]][] = [
+    ['subject', world.subjects.filter((row) => row.status === 'published')],
+    ['block', world.blocks.filter((row) => row.status === 'published')],
+    ['lesson', world.lessons.filter((row) => row.status === 'published' && !row.isFreeSample)],
+  ];
+  const since = '2026-01-01T12:00:00.000Z';
+  let n = 0;
+  const next = (group: string) => {
+    n += 1;
+    return `${group}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  };
+  for (const [kind, rows] of targets)
+    for (const { id: targetId } of rows) {
+      let product = world.products.find((row) => row.targetId === targetId);
+      if (!product) {
+        product = {
+          id: next('00000a01'),
+          kind,
+          targetId,
+          plan: null,
+          accessMonths: 12,
+          visible: false,
+          createdAt: since,
+        };
+        world.products.push(product);
+      }
+      const { id: productId } = product;
+      if (world.prices.some((row) => row.productId === productId)) continue;
+      world.prices.push({
+        id: next('00000a02'),
+        productId,
+        amountMxn: 1,
+        billing: 'one_time',
+        validFrom: since,
+      });
+    }
+}
+
+/** Abre una unidad de la tabla de precios. En el teléfono empiezan cerradas */
+async function openUnit(page: Page, unit: string): Promise<void> {
+  const toggle = page.getByRole('button', { name: prices.units.toggle(unit) });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+}
+
+/** Cuántos pixeles se sale la página a lo ancho */
+const overflowOf = (page: Page) =>
+  page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return scrollWidth - clientWidth;
+  });
+
+/** Busca a alguien por su correo y abre su ficha completa desde la tabla */
 const openPerson = async (page: Page, email: string, name: string) => {
   await page.goto(paths.adminPeople);
   await page.getByRole('textbox', { name: people.search.label }).fill(email);
   await page.getByRole('button', { name: people.search.button, exact: true }).click();
   await page.getByRole('button', { name: people.table.open(name) }).click();
+  await page.getByRole('button', { name: people.drawer.openFile }).click();
   await expect(page.getByRole('heading', { level: 3, name })).toBeFocused();
 };
 
@@ -67,15 +130,13 @@ test.describe('tablero de administración', () => {
 
   test('abre en Inicio, sin nada que atender, y el menú se queda al cambiar de apartado', async ({
     page,
+    courses,
+    adminServers: { money },
   }) => {
+    settleHome(courses.world, money);
     await page.goto(paths.admin);
     await expect(page.getByRole('heading', { level: 1, name: board.title })).toBeVisible();
     await expect(page.getByText(board.nothing)).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: alerts.title, exact: true }).getByText(alerts.none),
-    ).toBeVisible();
-    // Los accesos directos dicen cómo va cada apartado
-    await expect(page.getByText(board.status.nothingToSolve)).toBeVisible();
     for (const [panel, path] of [
       [board.sections.sales, paths.adminSales],
       [board.sections.settings, paths.adminSettings],
@@ -100,26 +161,34 @@ test.describe('tablero de administración', () => {
     page,
   }) => {
     await page.goto(paths.adminSales);
-    const orders = page.getByRole('tab', { name: board.tabs.orders, exact: true });
+    // El nombre de la primera lleva detrás cuántas esperan, si espera alguna
+    const first = page.getByRole('tab', { name: admin.salesDesk.tabs.toSolve });
     const payments = page.getByRole('tab', { name: board.tabs.payments, exact: true });
-    await expect(orders).toHaveAttribute('aria-selected', 'true');
-    await orders.focus();
-    await page.keyboard.press('ArrowRight');
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await first.focus();
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowRight');
     await expect(payments).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.href.endsWith(paths.adminCommissions));
     await expect(payments).toBeFocused();
+    await page.getByRole('button', { name: admin.payments.promoters, exact: true }).click();
     await expect(
       page.getByRole('heading', { level: 2, name: board.panels.commissions.title }),
     ).toBeVisible();
+    await expect(page).toHaveURL((url) => url.href.endsWith(paths.adminPromoters));
     await page.reload();
     await expect(payments).toHaveAttribute('aria-selected', 'true');
     await page.goBack();
-    await expect(orders).toHaveAttribute('aria-selected', 'true');
+    await expect(first).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveURL(new RegExp(`${paths.adminSales}$`));
   });
 
-  test('el buscador lleva a un apartado y a una pestaña del panel', async ({ page }) => {
+  test('el buscador lleva a un apartado y a una pestaña del panel', async ({
+    page,
+    courses,
+    adminServers: { money },
+  }) => {
+    settleHome(courses.world, money);
     await page.goto(paths.admin);
     await expect(page.getByText(board.nothing)).toBeVisible();
     const open = page.getByRole('button', { name: shellNavText.search.title });
@@ -139,7 +208,30 @@ test.describe('tablero de administración', () => {
     );
   });
 
-  test('en computadora el menú no se mueve al bajar por el contenido', async ({ page }) => {
+  test('Inicio en el teléfono más angosto y Cursos en computadora no se salen de la pantalla', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(paths.admin);
+    await expect(page.getByRole('img', { name: new RegExp(`^${sales.title}`) })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: byInstructor.title }).getByText(/^Instructora de prueba/),
+    ).toBeVisible();
+    expect(await overflowOf(page)).toBe(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(paths.adminCourses);
+    await expect(
+      page.getByRole('textbox', { name: prices.priceFor(prices.wholeCourse) }),
+    ).toBeVisible();
+    expect(await overflowOf(page)).toBe(0);
+  });
+
+  test('en computadora el menú no se mueve al bajar por el contenido', async ({
+    page,
+    courses,
+    adminServers: { money },
+  }) => {
+    settleHome(courses.world, money);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(paths.admin);
     const menu = page.getByRole('navigation', { name: board.panelsLabel });
@@ -170,37 +262,64 @@ test.describe('tablero de administración', () => {
     adminServers: { money },
   }) => {
     await page.goto(paths.admin);
-    const ranges = page.getByRole('group', { name: sales.ranges });
-    const month = ranges.getByRole('button', {
-      name: new RegExp(`^1M, ${sales.rangeNames['1M']}`),
-    });
-    await expect(page.getByRole('img', { name: new RegExp(`^${sales.income}`) })).toBeVisible();
-    await month.click();
-    await expect(month).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => money.callsTo('admin_sales_series').at(-1)?.args.p_range).toBe('1M');
+    const ranges = page.getByRole('group', { name: uiText.chart.ranges });
+    const half = ranges.getByRole('radio', { name: `6M, ${uiText.chart.rangeNames['6M']}` });
+    await expect(page.getByRole('img', { name: new RegExp(`^${sales.title}`) })).toBeVisible();
+    await half.check();
+    await expect(half).toBeChecked();
+    await expect.poll(() => money.callsTo('admin_sales_series').at(-1)?.args.p_range).toBe('6M');
     await expect
       .poll(() => money.callsTo('admin_sales_by_instructor').at(-1)?.args.p_range)
-      .toBe('1M');
-    const table = page.getByRole('group', { name: byInstructor.title }).getByRole('table');
-    await expect(table.getByRole('rowheader', { name: /^Instructora de prueba/ })).toBeVisible();
-    await page.getByRole('button', { name: byInstructor.close }).click();
-    await expect(table).toBeHidden();
+      .toBe('6M');
+    // Tabla en pantalla ancha y lista de tarjetas en el teléfono, las dos adentro de su tarjeta
+    await expect(
+      page.getByRole('region', { name: byInstructor.title }).getByText(/^Instructora de prueba/),
+    ).toBeVisible();
   });
 
-  test('configuración tiene su apartado y guarda la regalía al final', async ({
-    page,
-    adminServers: { money },
-  }) => {
+  test('configuración tiene su apartado y guarda el registro al final', async ({ page }) => {
     await page.goto(paths.admin);
     await chooseSection(page, board.panelsLabel, board.sections.settings.title);
     await expect(page).toHaveURL(/\/admin\/ajustes$/);
     const screen = section(page, 'ajustes');
-    await screen.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
+    await screen.getByRole('button', { name: registration.closeAction }).click();
     await expect(screen.getByText(settings.pending(1))).toBeVisible();
+    await expect(screen.getByText(settings.willClose)).toBeVisible();
     // Antes de guardar no cambia nada
-    expect(money.callsTo('admin_set_royalty')).toHaveLength(0);
+    await expect(screen.getByText(registration.open)).toBeVisible();
     await screen.getByRole('button', { name: settings.save }).click();
     await expect(screen.getByText(settings.saved)).toBeVisible();
+    await expect(screen.getByText(registration.closed)).toBeVisible();
+  });
+
+  test('ajustes, Funciones y Reglas van en dos pestañas y la dirección dice cuál', async ({
+    page,
+  }) => {
+    await page.goto(paths.adminSettings);
+    await page.getByRole('tab', { name: board.tabs.features, exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/ajustes\?tab=funciones$/);
+    const rules = page.getByRole('tab', { name: board.tabs.rules, exact: true });
+    await rules.click();
+    await expect(page).toHaveURL(/\/admin\/ajustes\?tab=reglas$/);
+    await page.reload();
+    await expect(rules).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('pagos, la regalía de la plataforma se cambia en su cajón y pide confirmar', async ({
+    page,
+    adminServers: { money },
+  }) => {
+    const { platform } = royaltyTaxesText;
+    await page.goto(paths.adminCommissions);
+    await page.getByRole('button', { name: platform.title }).click();
+    const drawer = page.getByRole('dialog', { name: platform.title });
+    await drawer.getByRole('textbox', { name: royalty.pctOf(1) }).fill('7');
+    await expect(drawer.getByText(platform.unsaved)).toBeVisible();
+    await drawer.getByRole('button', { name: platform.save }).click();
+    // Antes de confirmar no cambia nada
+    expect(money.callsTo('admin_set_royalty')).toHaveLength(0);
+    await drawer.getByRole('button', { name: platform.confirm }).click();
+    await expect(page.getByText(platform.saved)).toBeVisible();
     expect(money.state.royalty.at(-1)?.shares.map((share) => share.pct)).toEqual([7, 4]);
   });
 
@@ -221,11 +340,11 @@ test.describe('tablero de administración', () => {
     expect(courses.grants.find((row) => row.id === grant.id)?.revokedAt).not.toBeNull();
   });
 
-  test('personas, le da el rol de instructor a una alumna desde la tabla', async ({
+  test('personas, le da el rol de instructor a una alumna desde su ficha', async ({
     page,
     courses,
   }) => {
-    await page.goto(paths.adminPeople);
+    await openPerson(page, STUDENT.email, STUDENT.alias);
     const role = page.getByRole('combobox', { name: people.table.roleOf(STUDENT.alias) });
     await role.selectOption({ label: people.roleName('instructor') });
     await page.getByRole('button', { name: people.role.confirm }).click();
@@ -250,7 +369,7 @@ test.describe('tablero de administración', () => {
     page,
     courses,
   }) => {
-    await page.goto(paths.adminPeople);
+    await openPerson(page, STUDENT.email, STUDENT.alias);
     await page.getByRole('checkbox', { name: people.table.promoterOf(STUDENT.alias) }).click();
     await page.getByRole('button', { name: people.promoter.addConfirm }).click();
     await expect(page.getByText(people.promoter.added(STUDENT.alias))).toBeVisible();
@@ -259,6 +378,7 @@ test.describe('tablero de administración', () => {
 
   test('personas, libera un solo dispositivo', async ({ page, adminServers }) => {
     await openPerson(page, PUPIL.email ?? '', nameOf(PUPIL));
+    await page.getByRole('tab', { name: people.card.tabs.account }).click();
     const [first, second] = adminServers.people.devices.get(PUPIL.user_id) ?? [];
     await page
       .getByRole('button', { name: people.device.releaseFor(first?.label ?? ''), exact: true })
@@ -279,6 +399,7 @@ test.describe('tablero de administración', () => {
     await page.goto(paths.admin);
     await page.getByRole('link', { name: board.profiles(1) }).click();
     await page.getByRole('button', { name: people.table.open(nameOf(TEACHER)) }).click();
+    await page.getByRole('button', { name: people.drawer.openFile }).click();
     await page.getByRole('button', { name: people.file.bio.approve }).click();
     await expect(page.getByText(people.file.bio.approvedNote)).toBeVisible();
     expect(file.bio_state).toBe('approved');
@@ -297,6 +418,8 @@ test.describe('tablero de administración', () => {
     await page.getByRole('link', { name: prices.newCourseLink }).click();
     await expect(page).toHaveURL(/\/admin\/personas$/);
     await expect(page.getByText(people.naming.hint.instructor)).toBeVisible();
+    // Al nombrar, el renglón abre la ficha directo
+    await page.getByRole('button', { name: people.table.open(STUDENT.alias) }).click();
     await page
       .getByRole('combobox', { name: people.table.roleOf(STUDENT.alias) })
       .selectOption({ label: people.roleName('instructor') });
@@ -331,10 +454,11 @@ test.describe('tablero de administración', () => {
       me.user_id,
     );
     expect(cloud.userByEmail(ADMIN.email)?.role).toBe('admin');
-    await page.getByRole('button', { name: owners.createProfile }).click();
+    await page.getByRole('button', { name: prices.courseMenu(title) }).click();
+    await page.getByRole('menuitem', { name: owners.createProfile }).click();
     await expect(page).toHaveURL(/\/admin\/personas$/);
     await expect(page.getByRole('heading', { level: 3, name: ADMIN.alias })).toBeVisible();
-    await expect(page.getByText(people.card.staffFile, { exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: people.card.staffFile })).toBeVisible();
     await expect(page.getByRole('region', { name: people.file.bio.title })).toBeVisible();
   });
 
@@ -344,6 +468,8 @@ test.describe('tablero de administración', () => {
   }) => {
     adminServers.people.know(ADMIN.email);
     await page.goto(paths.adminPeople);
+    await page.getByRole('button', { name: people.table.open(ADMIN.alias) }).click();
+    await page.getByRole('button', { name: people.drawer.openFile }).click();
     await page.getByRole('link', { name: people.role.teachFor(ADMIN.alias) }).click();
     await expect(page).toHaveURL(/\/admin\/cursos$/);
     await expect(page.getByRole('combobox', { name: /Instructor/ }).first()).toBeVisible();
@@ -420,6 +546,7 @@ test.describe('tablero de administración', () => {
     await expect(page.getByRole('textbox', { name: prices.priceFor(unit.title) })).toHaveValue(
       String(amount.amountMxn),
     );
+    await openUnit(page, unit.title);
     await expect(
       page.getByRole('textbox', { name: prices.priceFor('Clase de muestra de prueba') }),
     ).toHaveAttribute('placeholder', prices.samplePrice);
@@ -444,15 +571,22 @@ test.describe('tablero de administración', () => {
     expect(approval.drafts.size).toBe(0);
   });
 
-  test('cursos, una clase nueva se anuncia arriba y se aprueba con un clic', async ({
+  test('cursos, una clase nueva se anuncia arriba y se aprueba en la pestaña Por aprobar', async ({
     page,
-    adminServers: { approval },
+    courses,
+    adminServers: { approval, money },
   }) => {
     const title = 'Clase principal de prueba';
+    settleHome(courses.world, money);
     approval.submit('lesson', IDS.lessonMain);
     await page.goto(paths.admin);
     await page.getByRole('link', { name: board.approvals(1) }).click();
-    await page.getByRole('button', { name: prices.approveFor(title) }).click();
+    await expect(page).toHaveURL((url) => url.href.endsWith(paths.adminApprovals));
+    // La pestaña dice cuántas esperan
+    await expect(
+      page.getByRole('tab', { name: `${board.tabs.approvals} 1`, exact: true }),
+    ).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: admin.approvals.approveFor(title) }).click();
     await expect(page.getByText(prices.approved(title, 1))).toBeVisible();
     expect(approval.statusOf('lesson', IDS.lessonMain)).toBe('published');
     await chooseSection(page, board.panelsLabel, panelFrameText.home);
@@ -466,6 +600,7 @@ test.describe('tablero de administración', () => {
     const title = 'Clase del bloque B de prueba';
     approval.submit('lesson', IDS.lessonB);
     await page.goto(paths.adminCourses);
+    await openUnit(page, 'Bloque de prueba B');
     const approve = page.getByRole('button', { name: prices.approveFor(title) });
     await approve.click();
     await expect(page.getByText(prices.approveMissing([title]))).toBeVisible();
@@ -487,13 +622,12 @@ test.describe('tablero de administración', () => {
     if (!course) throw new Error('Falta el curso de prueba');
     const inStore = page.getByRole('link', { name: new RegExp(course.title) });
     await page.goto(paths.adminCourses);
-    const shown = page.getByRole('button', { name: prices.visibility.public });
-    const hidden = page.getByRole('button', { name: prices.visibility.hidden });
-    await expect(shown).toHaveAttribute('aria-pressed', 'true');
-    await hidden.click();
+    const open = page.getByRole('switch', { name: prices.visibility.public });
+    await expect(open).toBeChecked();
+    await open.click();
     await page.getByRole('button', { name: prices.visibility.hide }).click();
     await expect(page.getByText(prices.visibility.nowHidden(course.title))).toBeVisible();
-    await expect(hidden).toHaveAttribute('aria-pressed', 'true');
+    await expect(open).not.toBeChecked();
     expect(course.status).toBe('hidden');
     await page.goto(shellNavText.paths.catalog);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -504,14 +638,14 @@ test.describe('tablero de administración', () => {
       .getByRole('navigation', { name: prices.coursesTitle })
       .getByRole('button', { name: new RegExp(course.title) })
       .click();
-    await shown.click();
+    await open.click();
     await expect(page.getByText(prices.visibility.nowPublic(course.title))).toBeVisible();
     expect(course.status).toBe('published');
     await page.goto(shellNavText.paths.catalog);
     await expect(inStore.first()).toBeVisible();
   });
 
-  test('cursos, una clase se oculta de un clic, queda marcada y se vuelve a mostrar igual', async ({
+  test('cursos, una clase se oculta desde su menú, queda marcada y se vuelve a mostrar igual', async ({
     page,
     context,
     courses,
@@ -521,7 +655,10 @@ test.describe('tablero de administración', () => {
     const lesson = courses.world.lessons.find((row) => row.id === IDS.lessonMain);
     if (!lesson) throw new Error('Falta la clase de prueba');
     await page.goto(paths.adminCourses);
-    await page.getByRole('button', { name: prices.hiding.hideFor(title) }).click();
+    await openUnit(page, 'Bloque de prueba A');
+    const more = page.getByRole('button', { name: prices.rowMenu(title) });
+    await more.click();
+    await page.getByRole('menuitem', { name: prices.hiding.hideFor(title) }).click();
     await expect(page.getByText(prices.hiding.hidden(title))).toBeVisible();
     await expect(page.getByText(prices.hiding.badge, { exact: true })).toBeVisible();
     await expect(page.getByText(prices.hiding.alert(1))).toBeVisible();
@@ -532,7 +669,8 @@ test.describe('tablero de administración', () => {
     ).toBeVisible();
     expect(lesson.status).toBe('hidden');
 
-    await page.getByRole('button', { name: prices.hiding.showFor(title) }).click();
+    await more.click();
+    await page.getByRole('menuitem', { name: prices.hiding.showFor(title) }).click();
     await expect(page.getByText(prices.hiding.shown(title))).toBeVisible();
     await expect(page.getByText(prices.hiding.badge, { exact: true })).toHaveCount(0);
     expect(lesson.status).toBe('published');
@@ -545,6 +683,7 @@ test.describe('tablero de administración', () => {
   }) => {
     await installContentServer(context, courses);
     await page.goto(paths.adminCourses);
+    await openUnit(page, 'Bloque de prueba A');
     await page
       .getByRole('link', { name: prices.openContentFor('Clase principal de prueba') })
       .click();
@@ -567,13 +706,14 @@ test.describe('tablero de administración', () => {
       status: 'pending',
       method: 'oxxo',
     });
-    await page.goto(paths.adminSales);
+    await page.goto(paths.adminOrders);
     // Tabla en pantalla ancha y lista de tarjetas en el teléfono, las dos con el mismo título
     const table = page
       .getByRole('table', { name: admin.orders.title })
       .or(page.getByRole('list', { name: admin.orders.title }));
     await expect(table.getByText(admin.orders.statuses.paid)).toBeVisible();
     await expect(table.getByText(admin.orders.statuses.pending)).toBeVisible();
+    await page.getByRole('button', { name: admin.orders.search.more }).click();
     await page
       .getByRole('combobox', { name: admin.orders.search.statusLabel })
       .selectOption({ label: admin.orders.statuses.pending });
@@ -609,13 +749,16 @@ test.describe('tablero de administración', () => {
     adminServers: { money },
   }) => {
     await page.goto(`${paths.admin}/${adminPanels.coupons}`);
-    await page.getByRole('button', { name: coupons.editLabel('PRUEBA10') }).click();
+    const more = page.getByRole('button', { name: admin.couponList.menuFor('PRUEBA10') });
+    await more.click();
+    await page.getByRole('menuitem', { name: coupons.editLabel('PRUEBA10') }).click();
     const form = page.getByRole('form', { name: coupons.form.editTitle('PRUEBA10') });
     await form.getByRole('textbox', { name: coupons.form.uses, exact: true }).fill('250');
     await form.getByRole('button', { name: coupons.form.save }).click();
     await expect(page.getByText(coupons.updated('PRUEBA10'))).toBeVisible();
     expect(money.state.coupons[0]?.maxRedemptions).toBe(250);
-    await page.getByRole('button', { name: coupons.removeLabel('PRUEBA10') }).click();
+    await more.click();
+    await page.getByRole('menuitem', { name: coupons.removeLabel('PRUEBA10') }).click();
     await page.getByRole('button', { name: coupons.removeConfirm }).click();
     await expect(page.getByText(coupons.removed('PRUEBA10'))).toBeVisible();
     await expect(page.getByText(coupons.empty)).toBeVisible();
@@ -626,7 +769,7 @@ test.describe('tablero de administración', () => {
     adminServers: { money },
   }) => {
     const name = at(money.state.promoters, 0).alias;
-    await page.goto(paths.adminCommissions);
+    await page.goto(paths.adminPromoters);
     await page.getByRole('button', { name: commissions.payFor(name) }).click();
     await page.getByRole('button', { name: commissions.payConfirm }).click();
     await expect(page.getByText(commissions.referenceRequired)).toBeVisible();
@@ -650,8 +793,7 @@ test.describe('tablero de administración', () => {
     const download = page.waitForEvent('download');
     await entries.getByRole('button', { name: surveys.csv }).click();
     expect((await download).suggestedFilename()).toMatch(/\.csv$/);
-    await entries.getByRole('button', { name: surveys.closeEntries }).click();
-    await page.getByRole('button', { name: surveys.deactivateLabel(title) }).click();
+    await page.getByRole('switch', { name: admin.surveys.activeFor(title) }).click();
     await expect(page.getByText(surveys.deactivated(title))).toBeVisible();
     expect(money.state.upcoming[0]?.active).toBe(false);
   });
@@ -667,7 +809,12 @@ test.describe('tablero de administración', () => {
     expect(money.state.upcoming.find((row) => row.title === title)?.active).toBe(false);
   });
 
-  test('avisos, se anuncia arriba y al atenderlo deja de contar', async ({ page, courses }) => {
+  test('avisos, se anuncia arriba y al atenderlo deja de contar', async ({
+    page,
+    courses,
+    adminServers: { money },
+  }) => {
+    settleHome(courses.world, money);
     const kind = admin.alerts.kinds.device_switching ?? '';
     const alert = pushAlert(courses, 'device_switching');
     await page.goto(paths.admin);

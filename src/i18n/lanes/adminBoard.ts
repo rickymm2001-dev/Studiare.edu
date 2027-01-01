@@ -121,7 +121,7 @@ export const adminBoardText = {
     empty: 'No hay ventas en este periodo.',
     note: 'La regalía es lo que se queda la plataforma. El balance es lo que cobra el instructor, lo vendido sin IVA menos devoluciones, comisiones de promotores y regalía. No descuenta lo que ya le pagaste. Lo de los cursos sin instructor asignado no se le paga a nadie. La cuenta paso por paso está en Ventas, en Regalías del mes.',
     split: (parts: readonly string[]) => `Regalía del periodo, ${parts.join(' y ')}.`,
-    noRoyalty: 'No hay regalía capturada. Se pone en Configuración.',
+    noRoyalty: 'No hay regalía capturada. Se pone en Ventas, en Pagos.',
   },
   alerts: {
     title: 'Avisos',
@@ -138,7 +138,6 @@ export const adminBoardText = {
   },
   royalty: {
     title: 'Regalía de la plataforma',
-    hint: 'Lo que se retiene a cada instructor sobre sus ventas, ya sin IVA, sin devoluciones ni comisiones de promotores, y entre quiénes se reparte. Un cambio cuenta para ventas nuevas.',
     name: 'Para quién',
     nameOf: (n: number) => `Para quién, parte ${String(n)}`,
     pct: 'Por ciento',
@@ -147,8 +146,6 @@ export const adminBoardText = {
     remove: (name: string) => `Quitar la parte de ${name}`,
     total: (pct: number) => `En total ${pct.toLocaleString('es-MX')} %`,
     none: 'No se retiene nada',
-    unread:
-      'No pudimos leer la regalía. Entra a otro apartado y regresa a Configuración para intentar otra vez.',
     errors: {
       label: 'Escribe para quién es cada parte de la regalía.',
       pct: 'Cada parte de la regalía lleva un número mayor a 0, con hasta dos decimales.',
@@ -158,7 +155,7 @@ export const adminBoardText = {
   },
   settings: {
     title: 'Configuración',
-    hint: 'Quién puede crear cuenta, los correos automáticos, la regalía y el aviso para todos',
+    hint: 'Quién puede crear cuenta y los correos automáticos',
     save: 'Guardar cambios',
     saving: 'Guardando…',
     saved: 'Los cambios quedaron guardados.',

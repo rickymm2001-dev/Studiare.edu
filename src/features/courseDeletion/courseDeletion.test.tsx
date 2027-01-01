@@ -11,10 +11,12 @@ import { createFakeDeletionCloud, type FakeCourse } from '@/data/courses/deletio
 import { apiAs } from '@/data/courses/deletion/testing';
 import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { fakeApi as fakeInstructorApi } from '@/data/instructor/fakeApi';
-import { CoursesPanel } from '@/features/admin/CoursesPanel';
 import { fakeApi, ok } from '@/features/admin/courseAdminFakeApi';
+import { CoursesSection } from '@/features/admin/courses/CoursesSection';
+import { AdminPlace } from '@/features/admin/placeFixture';
 import { CoursesListPanel } from '@/features/instructor/CoursesListPanel';
 import { SubjectEditorScreen } from '@/features/instructor/SubjectEditorScreen';
+import { boardsText } from '@/i18n/lanes/boards';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -59,11 +61,10 @@ const dialog = () => within(screen.getByRole('alertdialog'));
 const prices = panelsLaneText.courseAdmin.prices;
 const queue = panelsLaneText.courseAdmin.approvals;
 type User = ReturnType<typeof userEvent.setup>;
-/** La vista Por aprobar, donde se resuelven las solicitudes */
+const tabs = boardsText.admin.tabs;
+/** La pestaña Por aprobar, donde se resuelven las solicitudes */
 const openQueue = async (user: User) => {
-  await user.click(
-    await screen.findByRole('button', { name: new RegExp(`^${prices.views.approvals}`) }),
-  );
+  await user.click(await screen.findByRole('tab', { name: new RegExp(`^${tabs.approvals}`) }));
 };
 const courseMenu = async (user: User, course: string) => {
   await user.click(await screen.findByRole('button', { name: prices.courseMenu(course) }));
@@ -84,12 +85,14 @@ function showAdmin({ courses, asAdmin }: World, enabled = true, api: CourseDelet
     );
   render(
     <MemoryRouter>
-      <CoursesPanel
-        api={fakeApi({ listSubjects })}
-        approval={{ readDraft: () => Promise.resolve(ok(null)) } as unknown as ApprovalApi}
-        deletion={api}
-        deletionEnabled={enabled}
-      />
+      <AdminPlace id={panelsNav.adminPanels.courses}>
+        <CoursesSection
+          api={fakeApi({ listSubjects })}
+          approval={{ readDraft: () => Promise.resolve(ok(null)) } as unknown as ApprovalApi}
+          deletion={api}
+          deletionEnabled={enabled}
+        />
+      </AdminPlace>
     </MemoryRouter>,
   );
   return userEvent.setup();
@@ -182,7 +185,7 @@ describe('el administrador', () => {
     await user.click(screen.getByRole('link', { name: prices.deletionsReview(1) }));
     expect(await screen.findByText(admin.reason('Se junta con otro'))).toBeInTheDocument();
     expect(button(`${queue.filters.deletions} 1`)).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText(prices.deletionsWaiting(1))).toBeNull();
+    expect(screen.getByText(prices.deletionsWaiting(1))).not.toBeVisible();
   });
 
   it('autoriza una solicitud, y la restaura', async () => {
@@ -194,7 +197,7 @@ describe('el administrador', () => {
     await user.click(button(admin.approveFor('Anatomía')));
     await user.click(button(admin.approveConfirm));
     expect(await screen.findByText(admin.approved('Anatomía'))).toBeInTheDocument();
-    await user.click(button(prices.views.prices));
+    await user.click(screen.getByRole('tab', { name: tabs.prices }));
     await user.click(await screen.findByRole('button', { name: prices.removedOpen(1) }));
     await user.click(await screen.findByRole('button', { name: admin.restoreFor('Anatomía') }));
     expect(screen.getByText(admin.restoreBody.published)).toBeInTheDocument();

@@ -3,7 +3,6 @@
 import { createContext, use } from 'react';
 import { salesInsightsApi } from '@/data/admin/sales/api';
 import type { SalesInsightsApi } from '@/data/admin/sales/types';
-import type { PanelSection } from '@/features/shared/panels/panelSections';
 import type { PanelStatus } from '@/features/shared/panels/panelStatus';
 import type { Attention } from '../attention';
 import { adminHomeReaders, type AdminHomeReaders } from './homeData';
@@ -12,10 +11,11 @@ export interface AdminHome {
   /** null mientras se cuenta */
   attention: Attention | null;
   lines: Readonly<Record<string, PanelStatus | null>>;
+  /** Cómo van los precios de los cursos. En lines van junto con las clases por aprobar. Sin dato sigue en camino */
+  prices?: PanelStatus | null | undefined;
   /** Cambia cada vez que algo se resolvió en un apartado */
   version: number;
   recount: () => void;
-  sections: readonly PanelSection[];
   sales: SalesInsightsApi;
   readers: AdminHomeReaders;
 }
@@ -25,7 +25,6 @@ export const AdminHomeContext = createContext<AdminHome>({
   lines: {},
   version: 0,
   recount: () => undefined,
-  sections: [],
   sales: salesInsightsApi,
   readers: adminHomeReaders,
 });

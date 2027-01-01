@@ -338,7 +338,7 @@ describe('PeoplePanel. La vista rápida', () => {
 describe('PeoplePanel. Venir de otro panel', () => {
   it.each([
     ['instructor', panelsNav.paths.adminCourses],
-    ['promoter', panelsNav.paths.adminCommissions],
+    ['promoter', panelsNav.paths.adminPromoters],
   ] as const)('para nombrar a un %s dice qué hacer y cómo volver', async (naming, back) => {
     show(fakeWorld(), namingState(naming));
     expect(screen.getByText(text.naming.hint[naming])).toBeVisible();

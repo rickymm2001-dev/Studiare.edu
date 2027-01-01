@@ -110,6 +110,8 @@ describe('las direcciones de antes', () => {
     const known = [
       ...addresses(paths.admin, ADMIN_PLACES),
       ...addresses(paths.instructor, INSTRUCTOR_PLACES),
+      // El lado de los promotores en Pagos
+      paths.adminPromoters,
     ];
     for (const [from, to] of Object.entries(MOVED_PANELS)) {
       expect(known, from).toContain(to);

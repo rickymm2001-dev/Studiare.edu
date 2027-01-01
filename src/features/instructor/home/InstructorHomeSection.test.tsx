@@ -99,18 +99,14 @@ const show = (
     <MemoryRouter>
       <InstructorHomeContext
         value={{
-          lines: {},
-          sections: [],
-          readers: {
-            ...createInstructorHomeReaders({
-              api,
-              loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
-              loadReviews,
-              loadProfile,
-              now: () => NOW,
-            }),
-            activity,
-          },
+          ...createInstructorHomeReaders({
+            api,
+            loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
+            loadReviews,
+            loadProfile,
+            now: () => NOW,
+          }),
+          activity,
         }}
       >
         <InstructorHomeSection />

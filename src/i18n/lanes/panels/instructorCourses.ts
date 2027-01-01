@@ -376,6 +376,8 @@ export const instructorCoursesText = {
     loadingTitle: 'Contenido del curso',
     back: 'Volver a mis cursos',
     backToAdmin: 'Volver a Cursos y precios',
+    /** Cuando se llegó desde la cola */
+    backToApprovals: 'Volver a Por aprobar',
     noun: 'el curso',
     dataTitle: 'Nombre y descripción del curso',
     dataHint: 'Lo que lee el alumno antes de comprar',

@@ -111,7 +111,7 @@ export function FigureTiles({
         <Tile
           label={text.figures.paid}
           value={shownOf(top.result, (value) => text.figures.atLeast(value.orders, value.capped))}
-          to={paths.adminSales}
+          to={paths.adminOrders}
         />
         <Tile
           label={text.figures.pending}
@@ -121,7 +121,7 @@ export function FigureTiles({
               ? text.figures.dueAmount(formatMxn(due.amountMxn))
               : undefined
           }
-          to={paths.adminSales}
+          to={paths.adminOrders}
           waiting={due !== null && due.total > 0}
         />
       </ul>

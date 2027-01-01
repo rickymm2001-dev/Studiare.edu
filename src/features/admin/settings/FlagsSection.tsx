@@ -1,4 +1,4 @@
-// Funciones, la primera parte de Funciones y reglas. Cada bandera de lanzamiento que aplica a esta construcción, con su
+// Lo de adentro de la pestaña Funciones, en Ajustes. Cada bandera de lanzamiento que aplica a esta construcción, con su
 // nombre, lo que hace y cómo está. Prender o apagar pide confirmar y pasa por una función de la base que acepta solo esta
 // lista y deja su renglón en la bitácora. Si el servidor todavía no tiene esa función, todo se ve y nada se cambia
 import { Info } from 'lucide-react';

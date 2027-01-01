@@ -90,20 +90,19 @@ describe('Panel del instructor', () => {
     expect(entry(board.sections.home)).toHaveAttribute('aria-current', 'page');
   });
 
-  it('los accesos directos de Resumen dicen también cómo van las pestañas', async () => {
+  it('Resumen no repite el menú en accesos directos, y cómo va una pestaña lo dice la pestaña', async () => {
     writeStoredFlags({ courseBooking: true, instructorProfiles: true });
     open();
-    const row = within(
-      screen.getByRole('region', { name: panelHomeText.instructor.shortcuts.title }),
-    )
-      .getByRole('link', { name: board.sections.profile.title })
-      .closest('li');
-    await waitFor(() => {
-      expect(row).toHaveTextContent(
-        panelFrameText.tabStatus(board.tabs.booking, board.status.noBooking),
-      );
-    });
-    expect(row).toHaveTextContent('Citas, todavía no pones tu enlace');
+    expect(
+      await screen.findByRole('region', { name: panelHomeText.instructor.attend.title }, WAIT),
+    ).toBeVisible();
+    // El único enlace a Perfil y contacto es el del menú
+    expect(screen.getAllByRole('link', { name: board.sections.profile.title })).toEqual([
+      entry(board.sections.profile.title),
+    ]);
+    cleanup();
+    open(`${at(ids.profile)}?tab=citas`);
+    expect(await screen.findByText(board.status.noBooking, {}, WAIT)).toBeVisible();
   });
 
   it('con algo escrito en Citas, cambiar de pestaña pregunta antes, y solo el ancla no', async () => {

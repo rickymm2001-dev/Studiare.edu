@@ -56,9 +56,15 @@ afterEach(() => {
 const text = boardsText.admin;
 const top = adminBoardText;
 const { adminSales, adminAlerts, adminCourses, adminPeople, adminSettings } = panelsNav.paths;
+const { adminApprovals, adminInvoices, adminOrders, adminPromoters } = panelsNav.paths;
 
-// Sin lecturas, para probar lo demás. Lo que dice cada una se prueba en adminStatus.test.ts
-const NO_STATUS: StatusReaders = {};
+// Los dos apartados que Por atender espera, leídos y sin nada pendiente. Lo que dice cada uno se prueba en adminStatus.test.ts
+const NO_STATUS: StatusReaders = {
+  [panelsNav.adminPanels.courses]: () =>
+    Promise.resolve({ status: boardsText.admin.status.allPriced }),
+  [panelsNav.adminPanels.commissions]: () =>
+    Promise.resolve({ status: boardsText.admin.status.nothingToPay }),
+};
 
 // Las tarjetas que leen por su lado, sin nada que decir
 const missing = () => Promise.resolve({ ok: false as const, missing: true });
@@ -151,9 +157,6 @@ const entry = (title: string) =>
   within(menu()).getByRole('link', { name: new RegExp(`^${title}( \\d+ por atender)?$`) });
 const card = (title: string) => within(screen.getByRole('region', { name: title }));
 const attention = () => card(panelHomeText.admin.attention.title);
-/** El renglón de un apartado en los accesos directos, que dice cómo va */
-const shortcut = (title: string) =>
-  card(panelHomeText.admin.shortcuts.title).getByRole('link', { name: title }).closest('li');
 
 describe('AdminBoardScreen', () => {
   it('abre en Inicio, con un solo título, y el menú trae cada apartado con su dirección', async () => {
@@ -170,7 +173,6 @@ describe('AdminBoardScreen', () => {
     expect(entry(panelFrameText.home)).toHaveAttribute('aria-current', 'page');
     expect(links.filter((link) => link.hasAttribute('aria-current'))).toHaveLength(1);
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
-    expect(shortcut(text.sections.people.title)).toHaveTextContent(text.sections.people.hint);
   });
 
   it('con todo prendido son ocho apartados, y Comunidad y Blog salen solo con su bandera', async () => {
@@ -228,6 +230,8 @@ describe('AdminBoardScreen', () => {
     ['resenas', text.sections.community.title, text.tabs.reviews],
     ['exalumnos', text.sections.community.title, text.tabs.alumni],
     ['funciones', text.sections.settings.title, text.tabs.features],
+    ['reglas', text.sections.settings.title, text.tabs.rules],
+    ['aprobar', text.sections.courses.title, text.tabs.approvals],
     ['bitacora', text.sections.settings.title, text.tabs.log],
     ['sitio', text.sections.settings.title, text.tabs.site],
   ])('/admin/%s y /admin#%s de antes abren %s en su pestaña', async (id, title, tab) => {
@@ -249,12 +253,18 @@ describe('AdminBoardScreen', () => {
       [panelsNav.adminPanels.commissions]: () =>
         Promise.resolve({ status: text.status.nothingToPay }),
     };
+    const user = userEvent.setup();
     show({}, panelsNav.paths.adminCommissions, status);
     expect(await screen.findByText(text.status.nothingToPay)).toBeVisible();
     expect(
+      await screen.findByRole('heading', { name: royaltyTaxesText.report.title }),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: panelsLaneText.courseAdmin.payments.promoters }),
+    );
+    expect(
       await screen.findByRole('heading', { name: text.panels.commissions.title }),
     ).toBeVisible();
-    expect(screen.getByRole('heading', { name: royaltyTaxesText.report.title })).toBeVisible();
   });
 
   it('lo que espera a alguien sale en Inicio, y cada cosa lleva a su apartado', async () => {
@@ -262,54 +272,62 @@ describe('AdminBoardScreen', () => {
     await attention().findByRole('link', { name: text.approvals(4) });
     const links = attention().getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      [text.approvals(4), adminCourses],
-      [text.profiles(1), adminPeople],
-      [text.refunds(2), adminSales],
+      [top.home.attention.refundsToResolve(2), adminSales],
       [text.charges(1), adminSales],
-      [text.invoices(3), adminSales],
-      [text.emails(2), adminSettings],
+      [text.invoices(3), adminInvoices],
+      [text.approvals(4), adminApprovals],
+      [text.profiles(1), adminPeople],
       [text.alerts(1), adminAlerts],
+      [text.emails(2), adminSettings],
     ]);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
-    // Cada apartado dice lo suyo, y el menú cuánto espera. Ventas junta las tres cosas de dinero
-    expect(shortcut(text.sections.courses.title)).toHaveTextContent(text.approvals(4));
-    expect(shortcut(text.sections.people.title)).toHaveTextContent(text.profiles(1));
-    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.status.toSolve(6));
+    // El menú dice cuánto espera en cada apartado. Ventas junta las tres cosas de dinero
+    expect(entry(text.sections.courses.title)).toHaveTextContent(panelFrameText.pending(4));
+    expect(entry(text.sections.people.title)).toHaveTextContent(panelFrameText.pending(1));
     expect(entry(text.sections.sales.title)).toHaveTextContent(panelFrameText.pending(6));
     expect(entry(text.sections.settings.title)).toHaveTextContent(panelFrameText.pending(2));
-    expect(card(top.alerts.title).getByText(top.alerts.toReview(1))).toBeInTheDocument();
+    expect(entry(text.sections.review.title)).toHaveTextContent(panelFrameText.pending(1));
   });
 
   it('un solo aviso dice cuál es, y con varios o uno que no conoce da la cuenta', async () => {
-    show({ alerts: 1, alertKind: 'course_refund_failed' });
+    show({ alerts: 1, alertKinds: ['course_refund_failed'] });
     expect(
       await screen.findByRole('link', {
         name: panelsLaneText.courseAdmin.alerts.kinds.course_refund_failed ?? '',
       }),
     ).toHaveAttribute('href', adminAlerts);
     cleanup();
-    show({ alerts: 1, alertKind: 'algo_nuevo' });
+    show({ alerts: 1, alertKinds: ['algo_nuevo'] });
     expect(await screen.findByRole('link', { name: text.alerts(1) })).toBeInTheDocument();
   });
 
-  it('cada apartado dice cómo va en lugar de su pista, y lo que no se pudo saber la deja', async () => {
+  it('los precios que faltan salen en Por atender, y lo que no se pudo saber pide revisar otra vez', async () => {
+    const commissions = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ status: text.status.nothingToPay });
     const status: StatusReaders = {
       [panelsNav.adminPanels.courses]: () =>
         Promise.resolve({ status: 'Faltan 5 precios en 2 cursos', alert: true }),
-      [panelsNav.adminPanels.commissions]: () => Promise.resolve(null),
+      [panelsNav.adminPanels.commissions]: commissions,
       [panelsNav.adminPanels.waitlist]: () => Promise.reject(new Error('sin red')),
     };
+    const user = userEvent.setup();
     show({}, panelsNav.paths.admin, status);
+    expect(
+      await attention().findByRole('link', { name: 'Faltan 5 precios en 2 cursos' }),
+    ).toHaveAttribute('href', adminCourses);
+    expect(await attention().findByText(text.incomplete)).toBeVisible();
+    // Los próximos cursos no se pudieron leer, así que no se dice nada de ellos
+    expect(screen.queryByText(/^Próximos cursos,/)).not.toBeInTheDocument();
+    await user.click(attention().getByRole('button', { name: text.checkAgain }));
     await waitFor(() => {
-      expect(shortcut(text.sections.courses.title)).toHaveTextContent(
-        'Faltan 5 precios en 2 cursos',
-      );
+      expect(attention().queryByText(text.incomplete)).not.toBeInTheDocument();
     });
-    expect(shortcut(text.sections.courses.title)).not.toHaveTextContent(text.tabs.waitlist);
-    expect(shortcut(text.sections.sales.title)).not.toHaveTextContent(text.tabs.payments);
+    expect(attention().getAllByRole('link')).toHaveLength(1);
   });
 
-  it('un acceso directo junta cómo van sus pestañas, también lo que se debe a promotores y los registrados', async () => {
+  it('lo que se debe a promotores sale en Por atender y los registrados en el renglón final', async () => {
     const status: StatusReaders = {
       [panelsNav.adminPanels.courses]: () => Promise.resolve({ status: text.status.allPriced }),
       [panelsNav.adminPanels.commissions]: () =>
@@ -318,28 +336,25 @@ describe('AdminBoardScreen', () => {
         Promise.resolve({ status: text.status.registered(3) }),
     };
     show({}, panelsNav.paths.admin, status);
-    const sales = shortcut(text.sections.sales.title);
-    await waitFor(() => {
-      expect(sales).toHaveTextContent(
-        panelFrameText.tabStatus(text.tabs.payments, text.status.toPay(formatMxn(12.5), 2)),
-      );
-    });
-    expect(sales).toHaveTextContent(text.status.nothingToSolve);
-    const courses = shortcut(text.sections.courses.title);
-    expect(courses).toHaveTextContent(text.status.allPriced);
-    expect(courses).toHaveTextContent('Próximos cursos, 3 personas registradas');
+    expect(
+      await attention().findByRole('link', { name: text.status.toPay(formatMxn(12.5), 2) }),
+    ).toHaveAttribute('href', adminPromoters);
+    expect(attention().getAllByRole('link')).toHaveLength(1);
+    expect(
+      card(top.home.rest.title).getByRole('link', {
+        name: top.home.rest.waitlist(text.status.registered(3)),
+      }),
+    ).toBeVisible();
   });
 
-  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los apartados', async () => {
+  it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces', async () => {
     show({ invoices: 1 });
     expect(await screen.findByRole('link', { name: text.invoices(1) })).toBeInTheDocument();
     expect(attention().getAllByRole('link')).toHaveLength(1);
-    expect(card(top.alerts.title).getByText(top.alerts.none)).toBeInTheDocument();
     cleanup();
     show();
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
     expect(attention().queryByRole('link')).not.toBeInTheDocument();
-    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.status.nothingToSolve);
   });
 
   it('si algo no se pudo revisar no dice que no hay nada, y se puede revisar otra vez', async () => {
@@ -354,7 +369,6 @@ describe('AdminBoardScreen', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText(text.incomplete)).toBeInTheDocument();
-    expect(shortcut(text.sections.sales.title)).toHaveTextContent(text.sections.sales.hint);
     expect(screen.queryByText(text.nothing)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: text.checkAgain }));
     expect(await screen.findByText(text.nothing)).toBeInTheDocument();
@@ -414,17 +428,15 @@ describe('AdminBoardScreen', () => {
         top.byInstructor.split([`Parte A ${formatMxn(18)}`, `Parte B ${formatMxn(12)}`]),
       ),
     ).toBeVisible();
-    expect(card.getByText(top.byInstructor.period(top.sales.rangeNames.MAX))).toBeVisible();
-    // Un botón de periodo mueve la gráfica y la tabla a la vez
-    await user.click(screen.getByRole('button', { name: `1M, ${top.sales.rangeNames['1M']}` }));
-    await waitFor(() => {
-      expect(sales.byInstructor).toHaveBeenLastCalledWith('1M');
-    });
     expect(card.getByText(top.byInstructor.period(top.sales.rangeNames['1M']))).toBeVisible();
-    expect(sales.series).toHaveBeenLastCalledWith('1M');
-    expect(sales.royaltySplit).toHaveBeenLastCalledWith('1M');
-    await user.click(card.getByRole('button', { name: top.byInstructor.close }));
-    expect(card.queryByText('Instructora de prueba')).not.toBeVisible();
+    // Un botón de periodo mueve la gráfica y la tabla a la vez
+    await user.click(screen.getByRole('radio', { name: /^MAX,/ }));
+    await waitFor(() => {
+      expect(sales.byInstructor).toHaveBeenLastCalledWith('MAX');
+    });
+    expect(card.getByText(top.byInstructor.period(top.sales.rangeNames.MAX))).toBeVisible();
+    expect(sales.series).toHaveBeenLastCalledWith('MAX');
+    expect(sales.royaltySplit).toHaveBeenLastCalledWith('MAX');
   });
 
   it('sin regalía capturada dice dónde se pone', async () => {
@@ -471,7 +483,7 @@ describe('AdminBoardScreen', () => {
     };
     const user = userEvent.setup();
     // Sin cuentas inyectadas, para que cuente con lo mismo que lee el panel
-    show(null, adminSales);
+    show(null, adminInvoices);
     await waitFor(() => {
       expect(entry(text.sections.sales.title)).toHaveTextContent(panelFrameText.pending(1));
     });
@@ -484,8 +496,9 @@ describe('AdminBoardScreen', () => {
         name: panelsLaneText.courseAdmin.confirms.invoiceIssued.confirm,
       }),
     );
-    expect(await screen.findByText(text.status.nothingToSolve)).toBeInTheDocument();
-    expect(entry(text.sections.sales.title)).not.toHaveTextContent(panelFrameText.pending(1));
+    await waitFor(() => {
+      expect(entry(text.sections.sales.title)).not.toHaveTextContent(panelFrameText.pending(1));
+    });
     expect(entry(text.sections.sales.title)).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByText(invoicesText.admin.invoices.markedIssued('Alumna de prueba')),
@@ -495,7 +508,7 @@ describe('AdminBoardScreen', () => {
   it('Ventas no trae los cobros de planes y pases, que son de la otra edición', async () => {
     const rpc = vi.fn(() => Promise.resolve({ data: [], error: null }));
     holder.cloud = { rpc };
-    show({}, adminSales);
+    show({}, adminOrders);
     // El buscador de compras sí se lee al abrir Ventas
     await waitFor(() => {
       expect(rpc).toHaveBeenCalledWith('admin_search_orders', expect.anything());

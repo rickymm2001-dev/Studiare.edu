@@ -4,9 +4,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
-import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { TAB_PARAM } from '@/i18n/lanes/panelsNav';
-import type { PanelStatus } from './panelStatus';
 
 /** El id de Inicio, que en la dirección no lleva nada */
 export const HOME_SECTION = '';
@@ -134,25 +132,6 @@ export function searchOfTab(section: PanelPlace, tab: string, search = ''): stri
 
 /** De dónde se lee cómo va una pestaña */
 export const lineKeyOf = (tab: PanelTab): string => tab.was ?? tab.id;
-
-/** Cómo va un apartado entero. Con pestañas junta lo de todas, y lo que no es del apartado de siempre dice de cuál es */
-export function summaryOf(
-  section: PanelPlace,
-  lines: Readonly<Record<string, PanelStatus | null>>,
-): PanelStatus[] {
-  const own = lines[section.id];
-  if (!section.tabs) return own ? [own] : [];
-  return section.tabs.flatMap((tab) => {
-    const key = lineKeyOf(tab);
-    const line = lines[key];
-    if (!line) return [];
-    return [
-      key === section.id
-        ? line
-        : { ...line, status: panelFrameText.tabStatus(tab.label, line.status) },
-    ];
-  });
-}
 
 export interface PanelTo {
   pathname: string;

@@ -2,78 +2,27 @@
 // lleva para resolver lo suyo
 const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString('es-MX')} ${n === 1 ? one : many}`;
-/** Con la lista topada no se sabe el total, solo que hay al menos eso */
-const atLeast = (n: number, more: boolean, one: string, many: string) =>
-  more ? `${n.toLocaleString('es-MX')} ${many} o más` : plural(n, one, many);
 
 export const panelHomeText = {
-  now: 'En este momento',
   admin: {
     attention: { title: 'Por atender' },
     glance: {
-      title: 'Ingresos',
-      period: 'Cobrado menos devuelto, con el día de hoy',
       today: 'Hoy',
       week: 'Últimos 7 días',
       month: 'Último mes',
-      link: 'Ir a Ventas',
-    },
-    pending: {
-      title: 'Compras en espera de pago',
-      period: 'En este momento',
-      count: (n: number) => plural(n, 'compra', 'compras'),
-      amount: (amount: string) => `${amount} por cobrar`,
-      more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
-      empty: 'Ninguna compra espera su pago.',
-      item: (title: string, who: string) => `${title}, ${who}`,
-      noTitle: 'Compra sin título',
-      noName: 'sin nombre',
-      link: 'Revisar las compras',
-    },
-    students: {
-      title: 'Alumnos nuevos',
-      period: 'Cuentas creadas en los últimos 30 días',
-      week: (n: number, more: boolean) =>
-        `${atLeast(n, more, 'cuenta', 'cuentas')} en los últimos 7 días`,
-      month: (n: number, more: boolean) => atLeast(n, more, 'cuenta nueva', 'cuentas nuevas'),
-      latest: 'Las más recientes',
-      noName: 'Sin nombre',
-      empty: 'Nadie ha creado su cuenta en los últimos 30 días.',
-      // Las cuentas que se cargaron del sitio anterior no son alumnos nuevos
-      migrated: (n: number) =>
-        `Sin contar ${plural(n, 'cuenta que se cargó', 'cuentas que se cargaron')} del sitio anterior`,
-      mayIncludeMigrated: 'Puede incluir cuentas que se cargaron del sitio anterior.',
-      link: 'Ir a Personas',
     },
     top: {
-      title: 'Lo más vendido',
-      period: 'Compras pagadas, últimos 30 días',
       sold: (n: number) => plural(n, 'compra', 'compras'),
       empty: 'No hay compras pagadas en los últimos 30 días.',
       unit: 'compras pagadas',
       capped: (n: number) => `Con las ${n.toLocaleString('es-MX')} compras más recientes.`,
       other: 'Sin título',
-      link: 'Ir a Cursos y precios',
     },
     videos: {
-      title: 'Videos de las clases',
-      period: 'En este momento',
       failed: (n: number) => `${plural(n, 'video', 'videos')} con error`,
       review: (n: number) => `${plural(n, 'video', 'videos')} por revisar`,
-      processing: (n: number) => `${plural(n, 'video', 'videos')} en proceso`,
-      empty: 'Ningún video tiene error ni está en proceso.',
-      link: 'Ir a los videos',
     },
-    errors: {
-      title: 'Errores que ven los alumnos',
-      period: 'Últimos 7 días',
-      times: (n: number, more: boolean) => atLeast(n, more, 'vez', 'veces'),
-      kinds: (n: number) => plural(n, 'error distinto', 'errores distintos'),
-      last: (when: string) => `El último fue el ${when}.`,
-      empty: 'No se registró ningún error.',
-      link: 'Ver los errores',
-    },
-    shortcuts: { title: 'Accesos directos', period: 'Cómo va cada parte en este momento' },
+    errors: { last: (when: string) => `El último fue el ${when}.` },
   },
   instructor: {
     header: {
@@ -182,6 +131,5 @@ export const panelHomeText = {
       link: 'Ver fechas',
       linkLabel: 'Ver fechas de tus alumnos',
     },
-    shortcuts: { title: 'Accesos directos', period: 'Cómo va cada parte en este momento' },
   },
 } as const;

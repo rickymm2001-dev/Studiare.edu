@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Cursos y precios (lámina 3), un panel de Administración. Elegir un curso, aprobarlo, quién lo da, un precio y unos meses
+// Cursos (lámina 3), un apartado de Administración, en sus pestañas Precios y Por aprobar. Elegir un curso, aprobarlo, quién lo da, un precio y unos meses
 // para todas sus clases, la tabla con cada renglón, guardar con una confirmación, el borrador que solo ve el admin, las
 // clases de muestra y el buscador. Los montos de estas pruebas son valores de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
@@ -10,13 +10,14 @@ import type { ApprovalApi } from '@/data/admin/approval/types';
 import type { CourseAdminApi } from '@/data/admin/courses/api';
 import type { AdminProduct } from '@/data/admin/courses/courseAdminApi';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
+import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { CardNestingContext } from '@/ui/components/cardNesting';
 import { stubViewport } from '@/ui/hooks/stubViewport';
-import { CoursesPanel } from './CoursesPanel';
 import { fail, fakeApi, ok } from './courseAdminFakeApi';
+import { CoursesSection } from './courses/CoursesSection';
 import { targetState } from './panelTarget';
+import { AdminPlace } from './placeFixture';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -73,7 +74,9 @@ const show = (
   render(
     <MemoryRouter initialEntries={[at]}>
       <RecountContext value={recount}>
-        <CoursesPanel api={api} approval={approval} />
+        <AdminPlace id={panelsNav.adminPanels.courses}>
+          <CoursesSection api={api} approval={approval} />
+        </AdminPlace>
       </RecountContext>
       <Where />
     </MemoryRouter>,
@@ -145,6 +148,8 @@ const quickPrice = () => screen.findByRole('textbox', { name: copy.quick.priceLa
 const quickMonths = () =>
   screen.findByRole('textbox', { name: copy.quick.monthsLabel('Anatomía') });
 const button = (name: string) => screen.getByRole('button', { name });
+const tabs = boardsText.admin.tabs;
+const tab = (name: string) => screen.getByRole('tab', { name });
 const ask = () => within(screen.getByRole('alertdialog'));
 const publicSwitch = () => screen.findByRole('switch', { name: copy.visibility.public });
 const saleSwitch = (name: string) => screen.findByRole('switch', { name: copy.onSaleFor(name) });
@@ -510,7 +515,7 @@ describe('CoursesPanel. Aprobar', () => {
   });
 });
 
-describe('CoursesPanel. La vista Por aprobar', () => {
+describe('CoursesSection. La pestaña Por aprobar', () => {
   it('lleva al precio de una clase que lo necesita, sin perder lo tecleado', async () => {
     const queue = admin.approvals;
     const { user } = show(
@@ -522,7 +527,7 @@ describe('CoursesPanel. La vista Por aprobar', () => {
       }),
     );
     await user.type(await priceBox('Hombro'), '3');
-    await user.click(screen.getByRole('button', { name: `${copy.views.approvals} 1` }));
+    await user.click(tab(`${tabs.approvals} 1`));
     await user.click(await screen.findByRole('button', { name: queue.goToPriceFor('Codo') }));
     await waitFor(async () => {
       expect(await priceBox('Codo')).toHaveFocus();
@@ -531,19 +536,38 @@ describe('CoursesPanel. La vista Por aprobar', () => {
   });
 
   it('va en la dirección sin quitar lo demás, y desde ella se abre', async () => {
-    const { user } = show(anatomyApi([]), undefined, undefined, '/admin/cursos?tab=precios');
+    const waiting = anatomyApi([product({ prices: price(1.5) })], {
+      listLessons: () =>
+        Promise.resolve(ok([lesson('l1', 'Hombro', { status: 'pending' }), lesson('l2', 'Codo')])),
+    });
+    const { user } = show(waiting, undefined, undefined, '/admin/cursos?otra=1');
     await priceBox('Hombro');
-    const queueName = new RegExp(`^${copy.views.approvals}`);
-    await user.click(screen.getByRole('button', { name: queueName }));
-    expect(screen.getByTestId('donde')).toHaveTextContent('?tab=precios&vista=aprobar');
-    await user.click(button(copy.views.prices));
-    expect(screen.getByTestId('donde')).not.toHaveTextContent('vista');
+    await user.click(tab(`${tabs.approvals} 1`));
+    expect(screen.getByTestId('donde')).toHaveTextContent('/admin/cursos?otra=1&tab=aprobar');
+    // El renglón elegido va en la dirección, y es solo de la cola
+    await user.click(await screen.findByRole('button', { name: 'Hombro Clase de Anatomía' }));
+    expect(screen.getByTestId('donde')).toHaveTextContent('renglon=');
+    await user.click(tab(tabs.prices));
+    expect(screen.getByTestId('donde')).toHaveTextContent('/admin/cursos?otra=1"');
+    expect(await priceBox('Hombro')).toBeVisible();
+    // Las dos pestañas salen de la misma lectura
+    expect(waiting.listSubjects).toHaveBeenCalledTimes(1);
     cleanup();
-    show(anatomyApi([]), undefined, undefined, '/admin/cursos?vista=aprobar');
-    expect(await screen.findByRole('button', { name: queueName })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    show(waiting, undefined, undefined, '/admin/cursos?tab=aprobar');
+    expect(
+      await screen.findByRole('button', { name: admin.approvals.approveFor('Hombro') }),
+    ).toBeVisible();
+    expect(tab(`${tabs.approvals} 1`)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('Próximos cursos y Cupones no leen el catálogo', async () => {
+    const api = anatomyApi([]);
+    const { user } = show(api, undefined, undefined, '/admin/cursos?tab=proximos');
+    expect(tab(tabs.waitlist)).toHaveAttribute('aria-selected', 'true');
+    expect(api.listSubjects).not.toHaveBeenCalled();
+    await user.click(tab(tabs.prices));
+    await priceBox('Hombro');
+    expect(api.listSubjects).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -847,9 +871,9 @@ describe('CoursesPanel. El instructor y el buscador', () => {
     const approval = fakeApproval();
     const board = (visit: number) => (
       <MemoryRouter>
-        <CardNestingContext value={{ title: 'Cursos y precios', visit }}>
-          <CoursesPanel api={api} approval={approval} />
-        </CardNestingContext>
+        <AdminPlace id={panelsNav.adminPanels.courses} visit={visit}>
+          <CoursesSection api={api} approval={approval} />
+        </AdminPlace>
       </MemoryRouter>
     );
     const user = userEvent.setup();
@@ -863,8 +887,8 @@ describe('CoursesPanel. El instructor y el buscador', () => {
     // Lo demás no se vuelve a leer y lo tecleado sigue ahí
     expect(api.listSubjects).toHaveBeenCalledTimes(1);
     expect(await priceBox('Hombro')).toHaveValue('3');
-    // Dentro de un panel el título del curso baja un nivel
-    expect(screen.getByRole('heading', { name: 'Anatomía', level: 3 })).toBeInTheDocument();
+    // El apartado ya lleva el h1, así que el título del curso es el siguiente nivel
+    expect(screen.getByRole('heading', { name: 'Anatomía', level: 2 })).toBeInTheDocument();
   });
 
   it('si la lista de instructores falla, dice quién da el curso y deja intentarlo otra vez', async () => {

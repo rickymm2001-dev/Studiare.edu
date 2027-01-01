@@ -1,9 +1,9 @@
-// Panel del instructor. Le pone su pantalla a cada apartado del menú y le da a Resumen cómo va cada apartado. El marco
+// Panel del instructor. Le pone su pantalla a cada apartado del menú y le da a Resumen de dónde lee lo suyo. El marco
 // (PanelFrame) pinta el menú y el apartado de la dirección. La página de un curso cuelga de Mis cursos y va adentro
-import { lazy, useMemo } from 'react';
+import { lazy } from 'react';
 import { PanelFrame } from '@/features/shared/panels/PanelFrame';
 import { groupOf, INSTRUCTOR_PLACES } from '@/features/shared/panels/panelMap';
-import { HOME_SECTION, visibleGroups } from '@/features/shared/panels/panelSections';
+import { HOME_SECTION } from '@/features/shared/panels/panelSections';
 import { RecountContext, usePanelStatus } from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -39,16 +39,9 @@ export function InstructorBoardScreen({
   readers?: InstructorHomeReaders;
 }) {
   const { lines, recount } = usePanelStatus(instructorStatus);
-  const sections = useMemo(
-    () =>
-      visibleGroups(GROUPS)
-        .flatMap((group) => group.sections)
-        .filter((section) => section.id !== HOME_SECTION),
-    [],
-  );
   return (
     <RecountContext value={recount}>
-      <InstructorHomeContext value={{ lines, sections, readers }}>
+      <InstructorHomeContext value={readers}>
         <PanelFrame
           base={panelsNav.paths.instructor}
           label={text.panelsLabel}

@@ -14,12 +14,25 @@ import { activeTab, lineKeyOf, SECTION_CARD, searchOfTab, type PanelTab } from '
 
 type Screens = Readonly<Record<string, ComponentType>>;
 
-export function SectionTabs({ screens }: { screens: Screens }) {
-  const place = use(PanelPlaceContext);
-  return place ? <PlaceTabs place={place} screens={screens} /> : null;
+interface SectionTabsProps {
+  screens: Screens;
+  /** Cuántas cosas esperan en una pestaña. En cero o sin dato no sale */
+  counts?: Readonly<Record<string, number>>;
+  /** Lo que una pestaña guarda en la dirección y a las demás no les dice nada. Se quita al cambiar de pestaña */
+  ownParams?: readonly string[];
 }
 
-function PlaceTabs({ place, screens }: { place: PanelPlaceValue; screens: Screens }) {
+export function SectionTabs(props: SectionTabsProps) {
+  const place = use(PanelPlaceContext);
+  return place ? <PlaceTabs place={place} {...props} /> : null;
+}
+
+function PlaceTabs({
+  place,
+  screens,
+  counts = {},
+  ownParams = [],
+}: SectionTabsProps & { place: PanelPlaceValue }) {
   const { section, visit, hidden, keepVisited, lines } = place;
   const { search } = useLocation();
   const navigate = useNavigate();
@@ -59,13 +72,17 @@ function PlaceTabs({ place, screens }: { place: PanelPlaceValue; screens: Screen
         ) : null
       }
       onChange={(next) => {
-        void navigate({ search: searchOfTab(section, next, search) });
+        const kept = new URLSearchParams(search);
+        for (const param of ownParams) kept.delete(param);
+        void navigate({ search: searchOfTab(section, next, kept.toString()) });
       }}
       tabs={tabs.map((tab) => {
         const Screen = screens[tab.id];
+        const count = counts[tab.id];
         return {
           id: tab.id,
           label: tab.label,
+          ...(count ? { count } : {}),
           panel: Screen ? (
             <TabBody tab={tab} visit={visits[tab.id] ?? 0}>
               <Screen />

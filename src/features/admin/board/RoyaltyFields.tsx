@@ -1,5 +1,5 @@
-// Regalía de la plataforma, en Configuración. Qué parte de las ventas de cada instructor se queda la
-// plataforma y entre quiénes se reparte. Queda en borrador hasta Guardar cambios
+// Los campos de la regalía de la plataforma, en el cajón de Pagos. Qué parte de las ventas de cada instructor se queda la
+// plataforma y entre quiénes se reparte. Quedan en borrador hasta guardar
 import { Plus, Trash2 } from 'lucide-react';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { Button } from '@/ui/components/button';
@@ -11,39 +11,6 @@ const text = adminBoardText.royalty;
 /** Más partes que estas ya no se leen en el tablero */
 const MAX_ROWS = 6;
 
-export function RoyaltySettings({
-  rows,
-  error,
-  disabled,
-  onChange,
-}: {
-  /** null es que no se pudieron leer */
-  rows: readonly RoyaltyRow[] | null;
-  error: string | null;
-  disabled: boolean;
-  onChange: (rows: RoyaltyRow[]) => void;
-}) {
-  return (
-    <section
-      aria-labelledby="regalia-plataforma"
-      className="flex flex-col gap-3 border-t border-line pt-5"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 id="regalia-plataforma" className="m-0 text-base font-bold">
-          {text.title}
-        </h3>
-        <p className="m-0 text-sm text-fg-muted">{text.hint}</p>
-      </div>
-      {rows === null ? (
-        <p className="m-0 text-sm text-warning">{text.unread}</p>
-      ) : (
-        <RoyaltyFields rows={rows} error={error} disabled={disabled} onChange={onChange} />
-      )}
-    </section>
-  );
-}
-
-/** Solo los campos, sin título. También los usa el cajón de la regalía en Pagos */
 export function RoyaltyFields({
   rows,
   error,

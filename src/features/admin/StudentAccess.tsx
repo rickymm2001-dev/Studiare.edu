@@ -356,13 +356,13 @@ function GiveAccess({
   };
 
   return (
-    <section aria-label={copy.giveTitle} className="flex flex-col gap-3 pt-2">
+    <section aria-label={copy.giveTitle} className="@container flex flex-col gap-3 pt-2">
       <h5 className="text-xl font-semibold text-fg">{copy.giveTitle}</h5>
       {/* Dos renglones en la computadora, como en la lámina. Qué se abre, el curso y la fecha, y abajo la nota y el botón */}
       <form
         noValidate
         onSubmit={submit}
-        className="grid items-start gap-x-5 gap-y-4 lg:grid-cols-[12.75rem_minmax(0,1fr)_12.75rem]"
+        className="grid items-start gap-x-5 gap-y-4 @2xl:grid-cols-[12.75rem_minmax(0,1fr)_12.75rem]"
       >
         <SelectField
           label={copy.scopeLabel}
@@ -376,7 +376,7 @@ function GiveAccess({
         {scope === 'course' ? (
           <CourseTargetPicker api={api} onChange={setTarget} error={errors.target ?? null} />
         ) : (
-          <span className="hidden lg:block" />
+          <span className="hidden @2xl:block" />
         )}
         <TextField
           label={copy.endsLabel}
@@ -389,7 +389,7 @@ function GiveAccess({
           }}
         />
         <TextField
-          className="lg:col-span-2"
+          className="@2xl:col-span-2"
           label={copy.noteLabel}
           placeholder={copy.noteHint}
           maxLength={500}
@@ -401,7 +401,7 @@ function GiveAccess({
         />
         {/* En la computadora va bajo la nota, y el botón se queda en su lugar */}
         <CheckboxField
-          className="lg:col-span-2 lg:row-start-3"
+          className="@2xl:col-span-2 @2xl:row-start-3"
           label={copy.notifyLabel}
           hint={copy.notifyHint}
           checked={notify}
@@ -410,7 +410,7 @@ function GiveAccess({
             setNotify(event.target.checked);
           }}
         />
-        <Button type="submit" disabled={busy || confirming} className="lg:mt-6">
+        <Button type="submit" disabled={busy || confirming} className="@2xl:mt-6">
           {busy ? copy.giving : copy.giveButton}
         </Button>
       </form>

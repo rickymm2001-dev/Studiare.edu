@@ -19,7 +19,7 @@ import {
   toRows,
   type RoyaltyRow,
 } from '../board/royaltyDraft';
-import { RoyaltyFields } from '../board/RoyaltySettings';
+import { RoyaltyFields } from '../board/RoyaltyFields';
 import { ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureOf, failureText, text as adminText, useCourseAdminLoad } from '../courseAdminState';
 import { AccessRow } from './AccessList';
