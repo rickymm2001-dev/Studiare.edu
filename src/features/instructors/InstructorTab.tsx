@@ -6,10 +6,10 @@ import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { useLoaded, type Loaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
-import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
 import { VerifiedBadge } from '@/ui/components/verified-badge';
+import { InstructorPhoto } from './InstructorPhoto';
 import {
   defaultLoadSubjectInstructor,
   type InstructorCardView,
@@ -30,7 +30,11 @@ function InstructorIdentity({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3.5">
-      <Avatar name={instructor.displayName} src={instructor.photoUrl} className={className} />
+      <InstructorPhoto
+        name={instructor.displayName}
+        url={instructor.photoUrl}
+        className={className}
+      />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="m-0 flex min-w-0 items-center gap-1.5 text-lg leading-snug font-bold text-heading">
           <span className="min-w-0 break-words">{instructor.displayName}</span>

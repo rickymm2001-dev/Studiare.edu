@@ -4,12 +4,12 @@ import { ArrowUpRight, Eye } from 'lucide-react';
 import { useCallback } from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { EXTRA_KEYS } from '@/data/instructor/extras';
+import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import type { LoadInstructor } from '@/features/instructors/loaders';
 import { instructorPath } from '@/features/instructors/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { profilePreviewText as copy } from '@/i18n/lanes/panels/instructorPeople';
-import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { VerifiedBadge } from '@/ui/components/verified-badge';
@@ -90,7 +90,7 @@ function PublicPage({ slug, load }: { slug: string; load: LoadInstructor }) {
   ];
   return (
     <div className="flex flex-col gap-3">
-      <Avatar name={page.displayName} src={page.photoUrl} className="size-24 text-2xl" />
+      <InstructorPhoto name={page.displayName} url={page.photoUrl} className="size-24 text-2xl" />
       <div>
         <div className="flex min-w-0 items-center gap-1.5">
           <h3 className="m-0 min-w-0 text-lg font-bold break-words text-fg">{page.displayName}</h3>

@@ -75,6 +75,7 @@ export const instructorsLaneText = {
     description:
       'Es lo que ven los alumnos en la portada y en tus cursos. Un administrador lo revisa antes de publicarlo.',
     loading: 'Cargando tu perfil',
+    loadFailed: 'No pudimos cargar tu perfil. Revisa tu conexión e inténtalo de nuevo.',
     retry: 'Intentar de nuevo',
     // Lo que un administrador pidió, arriba del formulario
     requestLabel: 'Lo que te pidieron',

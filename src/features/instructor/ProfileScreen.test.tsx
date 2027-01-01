@@ -197,6 +197,23 @@ describe('Mi perfil', () => {
     ).toHaveAttribute('href', '/instructores/ana-de-prueba');
   });
 
+  it('si no se puede leer el perfil lo dice así, sin hablar de guardar, y deja intentar otra vez', async () => {
+    const user = userEvent.setup();
+    const load = vi
+      .fn<ProfilePanelApi['load']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValueOnce({ ok: false, reason: 'unauthorized' })
+      .mockResolvedValue(loaded());
+    render(<InstructorProfileScreen enabled api={makeApi({ load })} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.loadFailed);
+    expect(screen.queryByText(copy.failures.failed)).toBeNull();
+    await user.click(screen.getByRole('button', { name: copy.retry }));
+    // Los fallos con nombre siguen diciendo el suyo
+    expect(await screen.findByText(copy.failures.unauthorized)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: copy.retry }));
+    expect(await screen.findByLabelText(copy.nameLabel)).toHaveValue('Ana de Prueba');
+  });
+
   it('con la bandera apagada no pide nada', () => {
     const api = makeApi();
     const { container } = render(<InstructorProfileScreen enabled={false} api={api} />);

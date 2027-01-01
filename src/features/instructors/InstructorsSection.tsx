@@ -4,7 +4,7 @@
 import { Link } from 'react-router';
 import { useLoaded } from '@/features/store/useLoaded';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
-import { Avatar } from '@/ui/components/avatar';
+import { InstructorPhoto } from './InstructorPhoto';
 import { defaultLoadInstructors, type LoadInstructors } from './loaders';
 import { instructorPath } from './paths';
 
@@ -35,9 +35,9 @@ export function InstructorsSection({ load = defaultLoadInstructors }: { load?: L
                 aria-label={text.openProfile(instructor.displayName)}
                 className="flex h-full min-h-11 flex-col items-center gap-3 rounded-[10px] border border-line bg-surface p-5 text-center hover:border-indicator"
               >
-                <Avatar
+                <InstructorPhoto
                   name={instructor.displayName}
-                  src={instructor.photoUrl}
+                  url={instructor.photoUrl}
                   className="size-24 text-2xl"
                 />
                 <span className="font-bold text-heading">{instructor.displayName}</span>

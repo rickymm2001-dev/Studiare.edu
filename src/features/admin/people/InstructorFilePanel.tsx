@@ -14,11 +14,11 @@ import type {
 import type { PeopleResult } from '@/data/admin/people/peopleApi';
 import { EXTRA_KEYS, sameExtras, type ExtraKey } from '@/data/instructor/extras';
 import { ExtrasFields } from '@/features/instructors/ExtrasFields';
+import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import { instructorPath } from '@/features/instructors/paths';
 import { t } from '@/i18n/es-MX';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { peopleLaneText } from '@/i18n/lanes/people';
-import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField, TextField } from '@/ui/components/field';
@@ -154,9 +154,9 @@ export function InstructorFilePanel({
         >
           <div className="flex flex-wrap items-start gap-5">
             <div className="flex flex-1 basis-36 flex-col items-center gap-2 text-sm text-fg-muted">
-              <Avatar
+              <InstructorPhoto
                 name={written ? file.displayName : personName(person)}
-                src={file?.photoUrl ?? null}
+                url={file?.photoUrl}
                 className="size-36 text-lg"
               />
               {file?.photoRequestedAt ? (

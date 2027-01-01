@@ -5,11 +5,11 @@ import { useContext } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '@/app/session';
 import { DataContext } from '@/data/context';
+import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import { instructorPath } from '@/features/instructors/paths';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
 import { VerifiedBadge } from '@/ui/components/verified-badge';
@@ -101,7 +101,7 @@ function Identity({
 }) {
   return (
     <>
-      <Avatar name={name} src={photo} className="size-14 shrink-0 text-lg" />
+      <InstructorPhoto name={name} url={photo} className="size-14 shrink-0 text-lg" />
       <div className="flex min-w-0 flex-col">
         <div className="flex min-w-0 items-center gap-1.5">
           <h2 className="m-0 min-w-0 text-2xl font-extrabold tracking-tight break-words text-heading">

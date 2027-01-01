@@ -21,6 +21,7 @@ import {
   type MyProfileView,
   type ProfilePanelApi,
 } from '@/features/instructors/loaders';
+import { InstructorPhoto } from '@/features/instructors/InstructorPhoto';
 import { instructorPath } from '@/features/instructors/paths';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
 import { TabControls } from '@/features/shared/panels/TabControls';
@@ -31,7 +32,6 @@ import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
-import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -52,6 +52,10 @@ const copy = instructorsLaneText.panel;
 type Profile = MyProfileView['profile'];
 
 const failureText = (reason: ProfileWriteFailure) => copy.failures[reason];
+
+/** Al leer, el fallo sin nombre no es de guardar. Los demás, como la sesión vencida, dicen lo mismo en los dos casos */
+const loadFailureText = (reason: ProfileWriteFailure) =>
+  reason === 'failed' ? copy.loadFailed : failureText(reason);
 
 const STATE_VARIANT = { review: 'warning', approved: 'success', hidden: 'neutral' } as const;
 
@@ -356,9 +360,9 @@ function ProfileForm({
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <Avatar
+                <InstructorPhoto
                   name={initial.displayName}
-                  src={initial.photoUrl}
+                  url={initial.photoUrl}
                   className="size-20 text-2xl"
                 />
                 <input
@@ -507,13 +511,9 @@ export function InstructorProfileScreen({
       {state.status === 'error' || (state.status === 'ready' && state.value?.ok === false) ? (
         <div className="flex flex-col items-start gap-2">
           <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-            {
-              copy.failures[
-                state.status === 'ready' && state.value?.ok === false
-                  ? state.value.reason
-                  : 'failed'
-              ]
-            }
+            {state.status === 'ready' && state.value?.ok === false
+              ? loadFailureText(state.value.reason)
+              : copy.loadFailed}
           </p>
           <Button variant="secondary" size="sm" onClick={retry}>
             {copy.retry}

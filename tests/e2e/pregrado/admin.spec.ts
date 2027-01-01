@@ -1,5 +1,6 @@
 // Pregrado, Administración con su menú a la izquierda. Se abre cada apartado y se hace ahí lo suyo, contra el servidor
 // simulado, que revisa el rol en cada llamada como el real. Las direcciones que había antes llevan a su apartado. Una alumna que entra a esas direcciones no ve el tablero y no se le hace ninguna llamada de administración
+import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
@@ -37,6 +38,8 @@ function at<T>(list: readonly T[], index: number): T {
   return item;
 }
 const TEACHER = at(TEST_PEOPLE, 0);
+/** Cualquier JPEG del repositorio, que aquí hace de foto */
+const PHOTO = new URL('../../../public/demo-media/paco-gyo/m-0010.jpg', import.meta.url);
 const PUPIL = at(TEST_PEOPLE, 1);
 const nameOf = (person: { full_name: string | null; alias: string | null }) =>
   person.full_name ?? person.alias ?? '';
@@ -406,10 +409,19 @@ test.describe('tablero de administración', () => {
     const file = adminServers.people.files.get(TEACHER.user_id);
     if (!file) throw new Error('Falta la ficha de prueba');
     file.bio_state = 'review';
+    file.photo_path = '00000000-0000-4000-8000-00000000f070/photo.jpg';
+    file.photo_state = 'approved';
+    adminServers.people.photos.set(file.photo_path, await readFile(PHOTO));
     await page.goto(paths.admin);
     await page.getByRole('link', { name: board.profiles(1) }).click();
     await page.getByRole('button', { name: people.table.open(nameOf(TEACHER)) }).click();
     await page.getByRole('button', { name: people.drawer.openFile }).click();
+    // La foto vive en otro sitio, que la política de la app no deja pintar. Se baja y se pinta desde la memoria
+    const photo = page.locator('img[src^="blob:"]');
+    await expect(photo).toBeVisible();
+    await expect
+      .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
     await page.getByRole('button', { name: people.file.bio.approve }).click();
     await expect(page.getByText(people.file.bio.approvedNote)).toBeVisible();
     expect(file.bio_state).toBe('approved');

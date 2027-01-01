@@ -15,7 +15,6 @@ import { blockPath, catalogPath, coursePath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
-import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Skeleton } from '@/ui/components/skeleton';
 import { SubjectTile } from '@/ui/components/subject-tile';
@@ -23,6 +22,7 @@ import { VerifiedBadge } from '@/ui/components/verified-badge';
 import { EmptyState } from '@/ui/states/states';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
+import { InstructorPhoto } from './InstructorPhoto';
 import {
   defaultLoadInstructor,
   defaultLoadInstructorReviews,
@@ -153,9 +153,9 @@ export function InstructorProfileScreen({
         <header className="overflow-hidden rounded-lg border border-line bg-surface">
           <div aria-hidden className="h-20 bg-primary-soft" />
           <div className="flex min-w-0 flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end sm:gap-5 sm:px-7">
-            <Avatar
+            <InstructorPhoto
               name={instructor.displayName}
-              src={instructor.photoUrl}
+              url={instructor.photoUrl}
               className="-mt-14 size-28 shrink-0 text-3xl ring-4 lg:size-32"
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:pt-4">

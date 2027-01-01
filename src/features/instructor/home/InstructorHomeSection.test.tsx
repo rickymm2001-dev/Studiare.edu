@@ -34,10 +34,13 @@ vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
   localStorage.clear();
   writeStoredFlags({ courseReviews: true, studentDates: true, instructorProfiles: false });
+  // La foto se baja. Aquí no hay red, así que salen las iniciales
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('sin red')));
 });
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const text = panelHomeText.instructor;

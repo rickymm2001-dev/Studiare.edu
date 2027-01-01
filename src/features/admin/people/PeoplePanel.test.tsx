@@ -62,6 +62,8 @@ beforeEach(() => {
   calls.resetMfa.mockReset();
   asCaller('admin');
   stubViewport('wide');
+  // La foto de un instructor se baja. Aquí no hay red, así que salen sus iniciales
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('sin red')));
 });
 afterEach(() => {
   cleanup();
