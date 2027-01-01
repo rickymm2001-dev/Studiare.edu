@@ -952,6 +952,9 @@ describe.skipIf(readAudience(process.env) !== 'pregrado')('precarga ligera de pr
       'HomeScreen',
       'ProgressScreen',
       'ReviewScreen',
+      // Repasar y Mazos en una sola pantalla. La bandera studyHub se prende sin volver a construir
+      'StudyHubScreen',
+      'HubDrawer',
       'DecksScreen',
       'LessonScreen',
       'MyCoursesScreen',
