@@ -80,6 +80,18 @@ const openNew = async (page: Page): Promise<Locator> => {
 /** Lo que sigue, a un lado del calendario, con las fechas que vienen */
 const upNext = (page: Page) =>
   page.getByRole('region', { name: studentCalendarText.next.title }).getByRole('listitem');
+/** El día elegido, con todo lo suyo */
+const myDay = (page: Page) => page.getByRole('region', { name: studentCalendarText.day.title });
+/**
+ * Al guardar, el calendario se va al día de la fecha y ahí se lee. Lo que sigue no repite lo del día elegido, y de regreso en
+ * hoy ya la trae
+ */
+const backToToday = async (page: Page, saved: string): Promise<void> => {
+  await expect(myDay(page).getByRole('listitem').filter({ hasText: saved })).toBeVisible();
+  await expect(upNext(page).filter({ hasText: saved })).toHaveCount(0);
+  await page.getByRole('button', { name: t.calendar.today, exact: true }).click();
+  await expect(upNext(page).filter({ hasText: saved })).toBeVisible();
+};
 
 const addExam = async (
   page: Page,
@@ -106,7 +118,7 @@ const addExam = async (
   }
   await form.getByRole('button', { name: text.form.save }).click();
   await expect(form).toBeHidden();
-  await expect(upNext(page).filter({ hasText: input.note })).toBeVisible();
+  await backToToday(page, input.note);
 };
 
 test('el parcial que anota el alumno llega a su instructor con su nombre completo, y lo privado no', async ({
@@ -323,6 +335,7 @@ test('quien no ha aceptado el aviso de privacidad vigente lo acepta antes de gua
   await expect(accept).toBeChecked();
   await form.getByRole('button', { name: next.form.save, exact: true }).click();
   await expect(form).toBeHidden();
+  await backToToday(page, SUBJECT);
   await expect(upNext(page)).toHaveCount(1);
   expect(dates.dates).toMatchObject([{ kind: 'partial', day: inTen, isPrivate: false }]);
 });
@@ -345,9 +358,9 @@ test('un pendiente se anota con su hora, no se comparte y se palomea en Mi día'
   await form.getByLabel(next.form.startsAt).fill('16:00');
   await form.getByRole('button', { name: next.form.save, exact: true }).click();
   await expect(form).toBeHidden();
-  const done = page
-    .getByRole('region', { name: studentCalendarText.day.title })
-    .getByRole('checkbox', { name: next.detail.markDoneFor('Entregar la práctica') });
+  const done = myDay(page).getByRole('checkbox', {
+    name: next.detail.markDoneFor('Entregar la práctica'),
+  });
   await expect(done).not.toBeChecked();
   await done.click();
   await expect.poll(() => dates.dates[0]?.doneAt ?? null).not.toBeNull();
