@@ -93,7 +93,16 @@ describe('OrdersSection', () => {
     // Las devoluciones y las comisiones se atienden en otro lado. Aquí solo se lee
     const names = screen.getAllByRole('button').map((button) => button.textContent);
     expect(new Set(names)).toEqual(
-      new Set([search.submit, search.clear, copy.exportCsv.button, labels.open]),
+      new Set([
+        search.submit,
+        search.periods.today,
+        search.periods.week,
+        search.periods.month,
+        search.more,
+        search.clear,
+        copy.exportCsv.button,
+        labels.open,
+      ]),
     );
     // Con el buscador en el servidor no se pide la lista de antes
     expect(api.listOrders).not.toHaveBeenCalled();
@@ -154,6 +163,12 @@ describe('OrdersSection', () => {
         FIRST_PAGE,
       );
     });
+    // Están plegados hasta abrir Más filtros, que dice cuántos hay puestos
+    const more = screen.getByRole('button', { name: new RegExp(`^${search.more}`) });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveTextContent('2');
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
     const methods = within(screen.getByLabelText(search.methodLabel)).getAllByRole('option');
     expect(methods.map((option) => option.textContent)).toEqual([
       search.methodAll,
@@ -162,6 +177,34 @@ describe('OrdersSection', () => {
       copy.methods.spei,
       copy.methods.mercadopago,
     ]);
+  });
+
+  it('Hoy, 7 días y Este mes buscan al oprimirse, y oprimirlo otra vez lo quita', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-10T18:00:00Z'), toFake: ['Date'] });
+    try {
+      const found = fakeSearch();
+      const user = userEvent.setup();
+      render(<OrdersSection api={fakeApi()} searchApi={found} />);
+      await screen.findByText(copy.emptyAll);
+      for (const [period, from] of [
+        ['today', '2027-03-10'],
+        ['week', '2027-03-04'],
+        ['month', '2027-03-01'],
+      ] as const) {
+        await user.click(screen.getByRole('button', { name: search.periods[period] }));
+        await waitFor(() => {
+          expect(found.search).toHaveBeenLastCalledWith({ ...NO_ORDER_FILTERS, from }, FIRST_PAGE);
+        });
+      }
+      const month = screen.getByRole('button', { name: search.periods.month });
+      expect(month).toHaveAttribute('aria-pressed', 'true');
+      await user.click(month);
+      await waitFor(() => {
+        expect(found.search).toHaveBeenLastCalledWith(NO_ORDER_FILTERS, FIRST_PAGE);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('un filtro mal escrito se dice junto a su campo y no busca', async () => {
@@ -175,7 +218,8 @@ describe('OrdersSection', () => {
     await user.type(screen.getByLabelText(search.toLabel), '2027-03-01');
     await user.click(screen.getByRole('button', { name: search.submit }));
     expect(screen.getByText(search.emailShort)).toBeInTheDocument();
-    expect(screen.getByText(search.referenceShort)).toBeInTheDocument();
+    // Lo mal escrito nunca queda plegado
+    expect(screen.getByText(search.referenceShort)).toBeVisible();
     expect(screen.getByText(search.datesOrder)).toBeInTheDocument();
     expect(screen.getByLabelText(search.emailLabel)).toBeInvalid();
     expect(found.search).toHaveBeenCalledTimes(1);

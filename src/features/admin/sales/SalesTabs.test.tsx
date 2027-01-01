@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+// Las cinco pestañas de Ventas. Cuál abre según la dirección, las cuentas, y el camino a una compra o a lo pendiente
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PanelSection } from '@/features/shared/panels/panelSections';
+import { PanelPlaceContext } from '@/features/shared/panels/panelPlace';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { panelsLaneText } from '@/i18n/lanes/panels';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { stubViewport } from '@/ui/hooks/stubViewport';
+import { targetState } from '../panelTarget';
+import { SalesTabs } from './SalesTabs';
+import { U, api, incident, request } from './refundFakes';
+import type { CourseRefundsApi } from './refundsApi';
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/data/cloud/client', async (importOriginal) => {
+  const actual: Record<string, unknown> = await importOriginal();
+  return { ...actual, loadCloud: () => Promise.resolve({ rpc }) };
+});
+vi.mock('../payments/PaymentsTab', () => ({ PaymentsTab: () => <p>Pagos de prueba</p> }));
+
+vi.setConfig({ testTimeout: 30_000 });
+const copy = panelsLaneText.courseAdmin.salesDesk;
+const orders = panelsLaneText.courseAdmin.orders;
+const refunds = commerceLaneText.refunds.admin;
+const sales = panelsNav.paths.adminSales;
+const ids = panelsNav.adminTabs.sales;
+
+const SECTION = {
+  id: 'ventas',
+  title: 'Ventas',
+  tabs: [
+    { id: ids.orders, label: 'Compras', title: 'Compras' },
+    { id: ids.payments, label: 'Pagos', title: 'Pagos', hint: 'Pista de Pagos' },
+  ],
+} as unknown as PanelSection;
+
+function Where() {
+  return <output data-testid="where">{useLocation().search}</output>;
+}
+const where = () => screen.getByTestId('where').textContent;
+
+function show(
+  path: string | { pathname: string; search?: string; state?: unknown },
+  fake: CourseRefundsApi = api([]),
+  section: PanelSection = SECTION,
+) {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <PanelPlaceContext value={{ section, visit: 1, hidden: false, keepVisited: true, lines: {} }}>
+        <SalesTabs refunds={fake} readSettings={() => Promise.resolve({ ok: true, value: {} })} />
+      </PanelPlaceContext>
+      <Where />
+    </MemoryRouter>,
+  );
+  return user;
+}
+const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+
+beforeEach(() => {
+  stubViewport('wide');
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: [], error: null });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('SalesTabs', () => {
+  it('abre en Por resolver con su cuenta, y las demás no piden sus datos', async () => {
+    show(sales, api([request(), request({ requestId: 'x', status: 'refunded' })], [incident]));
+    expect(
+      await screen.findByRole('heading', { name: `${refunds.pendingTitle} (1)` }),
+    ).toBeInTheDocument();
+    expect(tab(copy.tabs.toSolve)).toHaveAttribute('aria-selected', 'true');
+    expect(tab(copy.tabs.toSolve)).toHaveTextContent('2');
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(rpc).not.toHaveBeenCalledWith('admin_search_orders', expect.anything());
+  });
+
+  it('cada pestaña tiene su dirección, y Pagos conserva la suya', async () => {
+    const user = show(`${sales}?ver=facturas`);
+    expect(tab(copy.tabs.invoices)).toHaveAttribute('aria-selected', 'true');
+    await user.click(tab(copy.tabs.refunds));
+    expect(where()).toBe('?ver=devoluciones');
+    await user.click(tab('Pagos'));
+    expect(where()).toBe(`?tab=${ids.payments}`);
+    expect(await screen.findByText('Pagos de prueba')).toBeVisible();
+    expect(screen.getByText('Pista de Pagos')).toBeVisible();
+    await user.click(tab(orders.title));
+    expect(where()).toBe('?ver=compras');
+    await user.click(tab(copy.tabs.toSolve));
+    expect(where()).toBe('');
+    expect(await screen.findByText(refunds.nothingPending)).toBeVisible();
+  });
+
+  it('sin la bandera de Pagos salen cuatro', () => {
+    show(sales, api([]), { ...SECTION, tabs: SECTION.tabs?.slice(0, 1) });
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
+  });
+
+  it('un enlace a una compra abre Compras con esa compra', async () => {
+    show({ pathname: sales, state: targetState({ orderId: U }) });
+    expect(tab(orders.title)).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('button', { name: orders.showAll })).toBeInTheDocument();
+  });
+
+  it('desde un cobro por revisar se llega a su compra', async () => {
+    const user = show(sales, api([], [incident]));
+    await user.click(await screen.findByRole('link', { name: /compra/i }));
+    await waitFor(() => {
+      expect(tab(orders.title)).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByRole('button', { name: orders.showAll })).toBeInTheDocument();
+  });
+
+  it('al volver a Por resolver se lee otra vez sin quitar lo que había', async () => {
+    let rows = [request()];
+    const loadQueue = vi.fn(() => Promise.resolve({ ok: true as const, value: rows }));
+    const user = show(sales, api([], [], { loadQueue }));
+    await screen.findByText('Mediastino');
+    await user.click(tab(copy.tabs.invoices));
+    rows = [request(), request({ requestId: 'n', title: 'Tórax' })];
+    await user.click(tab(copy.tabs.toSolve));
+    expect(screen.getByText('Mediastino')).toBeInTheDocument();
+    expect(await screen.findByText('Tórax')).toBeInTheDocument();
+    expect(loadQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('lo que se escribió en el buscador de Compras sigue ahí al regresar', async () => {
+    const user = show(`${sales}?ver=compras`);
+    await user.type(await screen.findByLabelText(orders.search.emailLabel), 'ana@x.mx');
+    await user.click(tab(copy.tabs.toSolve));
+    await user.click(tab(orders.title));
+    expect(screen.getByLabelText(orders.search.emailLabel)).toHaveValue('ana@x.mx');
+  });
+
+  it('resolver desde Devoluciones lleva a Por resolver', async () => {
+    const user = show(`${sales}?ver=devoluciones`, api([request()]));
+    const table = await screen.findByRole('table');
+    await user.click(within(table).getByRole('button', { name: /^Resolver/ }));
+    expect(where()).toBe('');
+    expect(await screen.findByRole('button', { name: /^Aprobar/ })).toBeVisible();
+  });
+});

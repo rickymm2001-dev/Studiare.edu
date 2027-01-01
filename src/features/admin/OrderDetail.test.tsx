@@ -13,6 +13,7 @@ import {
   type OrderDetail,
   type OrderSearchApi,
 } from '@/data/admin/orders/types';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { stubViewport } from '@/ui/hooks/stubViewport';
@@ -39,6 +40,8 @@ afterEach(() => {
 const copy = panelsLaneText.courseAdmin.orders;
 const search = copy.search;
 const labels = copy.detail;
+const desk = panelsLaneText.courseAdmin.salesDesk;
+const refundText = commerceLaneText.refunds.admin;
 
 describe('bajar el resultado a CSV', () => {
   it('baja todas las compras de la búsqueda, no solo la página que se ve', async () => {
@@ -193,7 +196,8 @@ describe('el detalle de una compra', () => {
     expect(within(region).queryByRole('alert')).not.toBeInTheDocument();
     // Lo que la pasarela todavía no da se dice, no se esconde
     expect(within(region).getAllByText(labels.none).length).toBeGreaterThan(0);
-    // Abrir otra cierra la anterior
+    // Se cierra el cajón y se abre la otra
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Plan', 'Beto') }));
     const plan = await screen.findByRole('region', { name: labels.regionLabel('Plan') });
     expect(await within(plan).findByText(labels.accessByPlan)).toBeInTheDocument();
@@ -261,10 +265,46 @@ describe('el detalle de una compra', () => {
   it('se cierra con su botón', async () => {
     const found = one(() => Promise.resolve(ok(DETAIL())));
     const { user } = await open(found);
-    const close = screen.getByRole('button', { name: labels.closeFor('Anatomía', 'Ana') });
-    expect(close).toHaveAttribute('aria-expanded', 'true');
-    await user.click(close);
+    expect(screen.getByRole('dialog', { name: labels.title })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: labels.close }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
     expect(screen.queryByRole('region', { name: /^Detalle de la compra/ })).not.toBeInTheDocument();
+  });
+
+  it('una pagada sin solicitud se puede devolver con su motivo, y lleva a Por resolver', async () => {
+    const refundOrder = {
+      openException: vi.fn(() => Promise.resolve({ ok: true as const, value: { ok: true } })),
+      onDone: vi.fn(),
+      onSeeToSolve: vi.fn(),
+    };
+    const user = userEvent.setup();
+    const mountWith = (detail: OrderDetail) =>
+      render(
+        <MemoryRouter>
+          <OrderDetailPanel
+            order={FOUND()}
+            load={() => Promise.resolve(ok(detail))}
+            refundOrder={refundOrder}
+          />
+        </MemoryRouter>,
+      );
+    const plan = mountWith(DETAIL({ kind: 'plan' }));
+    await screen.findByText(labels.refundNone);
+    expect(screen.queryByRole('button', { name: desk.refundOrder.button })).toBeNull();
+    plan.unmount();
+    mountWith(DETAIL());
+    await user.click(await screen.findByRole('button', { name: desk.refundOrder.button }));
+    const open = screen.getByRole('button', { name: refundText.exceptionOpen });
+    expect(open).toBeDisabled();
+    await user.type(screen.getByLabelText(refundText.exceptionNote), 'Cobro doble');
+    await user.click(open);
+    expect(refundOrder.openException).toHaveBeenCalledWith(O1, 'Cobro doble');
+    expect(await screen.findByText(refundText.exceptionDone)).toBeInTheDocument();
+    expect(refundOrder.onDone).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: desk.refundOrder.seeToSolve }));
+    expect(refundOrder.onSeeToSolve).toHaveBeenCalledTimes(1);
   });
 
   it('si el detalle falla lo dice y se puede reintentar, y si la compra ya no existe también', async () => {
@@ -389,12 +429,14 @@ describe('volver a consultar el pago de una compra pendiente', () => {
     expect(within(cart).queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(within(cart).queryByRole('status')).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Sin carrito', 'Ana') }));
     const single = await screen.findByRole('region', { name: labels.regionLabel('Sin carrito') });
     expect(await within(single).findByText(labels.accessNone)).toBeInTheDocument();
     expect(within(single).queryByRole('button')).not.toBeInTheDocument();
     expect(within(single).queryByText(recheckCopy.title)).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Pagada', 'Ana') }));
     const paid = await screen.findByRole('region', { name: labels.regionLabel('Pagada') });
     expect(await within(paid).findByText(labels.accessStates.active)).toBeInTheDocument();

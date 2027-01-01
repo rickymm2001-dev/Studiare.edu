@@ -1,0 +1,119 @@
+// Los datos de una solicitud de devolución. Con la regla puesta, los días y lo visto van con una barra contra el plazo y el
+// límite que están hoy en Configuración. Aquí no se decide si procede, eso lo dice el servidor
+import type { ReactNode } from 'react';
+import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
+import { longDate } from '@/features/billing/planState';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { cn } from '@/ui/cn';
+import { ProgressBar } from '@/ui/components/progress-bar';
+import { text as adminText } from '../courseAdminState';
+import { pick } from './refundsApi';
+import type { RefundRule } from './useRefundRule';
+
+const text = commerceLaneText.refunds.admin;
+const facts = adminText.salesDesk.facts;
+
+const paidWith = (row: RefundQueueRow): string | null => {
+  if (row.chargedMxn === 0) return text.paidWithCredits;
+  if (row.method === null) return null;
+  return text.method(pick(commerceLaneText.purchase.methods, row.method, (entry) => entry.label));
+};
+const watchedOf = (row: RefundQueueRow): string =>
+  row.watchedPercentAtRequest === null
+    ? text.watchedUnknown
+    : text.watched(row.watchedPercentAtRequest);
+
+function Measure({
+  label,
+  value,
+  limit,
+  over,
+  limitText,
+}: {
+  label: string;
+  value: number;
+  limit: number;
+  over: boolean;
+  limitText: string;
+}) {
+  return (
+    <>
+      <ProgressBar
+        value={value}
+        max={limit}
+        label={`${label}. ${limitText}`}
+        className="h-1.5 bg-line-strong"
+      />
+      <span className={cn('text-sm', over ? 'font-semibold text-warning' : 'text-fg-muted')}>
+        {limitText}
+      </span>
+    </>
+  );
+}
+
+function Cell({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <li className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-semibold text-fg">{title}</span>
+      {children}
+    </li>
+  );
+}
+
+/** La franja con los cuatro datos que pesan para decidir */
+export function RefundFacts({ row, rule }: { row: RefundQueueRow; rule: RefundRule }) {
+  const days = row.daysSincePaid;
+  const watched = row.watchedPercentAtRequest;
+  const method = paidWith(row);
+  return (
+    <ul className="m-0 grid list-none grid-cols-2 gap-x-5 gap-y-4 rounded-lg bg-muted p-4 xl:grid-cols-4">
+      {days === null ? null : (
+        <Cell title={text.days(days)}>
+          {rule.windowDays === null ? null : (
+            <Measure
+              label={text.days(days)}
+              value={days}
+              limit={rule.windowDays}
+              over={days > rule.windowDays}
+              limitText={(days > rule.windowDays ? facts.daysOver : facts.daysLimit)(
+                rule.windowDays,
+              )}
+            />
+          )}
+        </Cell>
+      )}
+      <Cell title={watchedOf(row)}>
+        {watched === null || rule.maxWatchedPercent === null ? null : (
+          <Measure
+            label={text.watched(watched)}
+            value={watched}
+            limit={rule.maxWatchedPercent}
+            over={watched >= rule.maxWatchedPercent}
+            limitText={(watched >= rule.maxWatchedPercent ? facts.watchedOver : facts.watchedLimit)(
+              rule.maxWatchedPercent,
+            )}
+          />
+        )}
+      </Cell>
+      <Cell title={text.files(row.filesDownloaded)} />
+      {method === null ? null : (
+        <Cell title={method}>
+          <span className="text-sm text-fg-muted">{facts.paidOn(longDate(row.paidAt))}</span>
+        </Cell>
+      )}
+    </ul>
+  );
+}
+
+/** Los mismos datos en una línea, para lo que ya se decidió */
+export function RefundFactsLine({ row }: { row: RefundQueueRow }) {
+  const method = paidWith(row);
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-0.5 p-0 text-sm text-fg-muted">
+      {row.daysSincePaid === null ? null : <li>{text.days(row.daysSincePaid)}</li>}
+      <li>{watchedOf(row)}</li>
+      <li>{text.files(row.filesDownloaded)}</li>
+      {method === null ? null : <li>{method}</li>}
+    </ul>
+  );
+}

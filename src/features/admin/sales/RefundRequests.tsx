@@ -1,0 +1,242 @@
+// Las solicitudes de devolución que esperan algo, cada una con lo que sigue. Aprobar o rechazar, devolver el dinero o
+// registrar una transferencia. Aprobar no quita ningún acceso. Lo quita la confirmación del reembolso, o registrar la
+// transferencia, por una sola vía
+import { useState } from 'react';
+import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
+import { commerceLaneText } from '@/i18n/lanes/commerce';
+import { Button } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/dialog';
+import { TextAreaField, TextField } from '@/ui/components/field';
+import { text as adminText } from '../courseAdminState';
+import { RefundFacts, RefundFactsLine } from './RefundFacts';
+import { Notice, RefundHeader, RefundReason } from './RefundParts';
+import { actionError, failureText, money, titleOf, type CourseRefundsApi } from './refundsApi';
+import type { RefundRule } from './useRefundRule';
+
+const text = commerceLaneText.refunds.admin;
+const rejectText = adminText.confirms.rejectRefund;
+const desk = adminText.salesDesk;
+
+export interface RequestProps {
+  row: RefundQueueRow;
+  api: CourseRefundsApi;
+  /** Otra cosa se acaba de resolver y falta leer la lista. Mientras, nada se oprime */
+  locked: boolean;
+  onDone: (message: string) => void;
+}
+
+export function PendingRequest({
+  row,
+  api,
+  locked,
+  onDone,
+  rule,
+}: RequestProps & { rule: RefundRule }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Rechazar pasa por una confirmación con la nota que se va a mandar, porque aprobar y rechazar comparten el campo
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const needsNote = row.isException || row.manualReview;
+  const title = titleOf(row);
+  const student = text.student(row.studentAlias);
+  const noteMissing = (decision: 'approve' | 'reject') =>
+    (decision === 'reject' || needsNote) && note.trim().length < 3;
+  const askReject = () => {
+    if (noteMissing('reject')) {
+      setError(needsNote ? text.noteRequired : desk.rejectNeedsNote);
+      return;
+    }
+    setError(null);
+    setConfirmingReject(true);
+  };
+  const decide = async (decision: 'approve' | 'reject') => {
+    if (noteMissing(decision)) {
+      setError(text.noteRequired);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    const result = await api.resolve(row.requestId, decision, note.trim());
+    setBusy(false);
+    setConfirmingReject(false);
+    const problem = actionError(result);
+    setError(problem);
+    if (problem !== null) return;
+    onDone(
+      decision === 'reject'
+        ? text.rejectDone
+        : row.chargedMxn === 0
+          ? text.approveCreditsDone
+          : text.approveDone,
+    );
+  };
+  const off = busy || locked || confirmingReject;
+  return (
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+      <RefundHeader row={row} large />
+      <RefundFacts row={row} rule={rule} />
+      <RefundReason row={row} />
+      <TextAreaField
+        label={text.noteLabel}
+        value={note}
+        rows={2}
+        disabled={confirmingReject}
+        onChange={(event) => {
+          setNote(event.target.value);
+        }}
+        hint={needsNote ? text.noteRequired : desk.rejectNeedsNote}
+      />
+      <Notice message={error} error />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={off}
+          aria-label={text.approveFor(title, student)}
+          onClick={() => void decide('approve')}
+        >
+          {text.approve}
+        </Button>
+        <Button
+          variant="ghost"
+          className="border border-line-strong"
+          disabled={off}
+          aria-label={text.rejectFor(title, student)}
+          onClick={askReject}
+        >
+          {text.reject}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmingReject}
+        danger
+        title={rejectText.title}
+        body={rejectText.body(student, title, note.trim())}
+        confirmLabel={rejectText.confirm}
+        cancelLabel={adminText.cancel}
+        busy={busy}
+        onConfirm={() => void decide('reject')}
+        onCancel={() => {
+          setConfirmingReject(false);
+        }}
+      />
+    </li>
+  );
+}
+
+export function ApprovedRequest({ row, api, locked, onDone }: RequestProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [divertNote, setDivertNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  // Solo si Stripe ya falló al menos una vez y no hay un reembolso vivo guardado
+  const canDivert = row.status === 'approved' && row.attempts >= 1 && row.stripeRefundId === null;
+  const divert = async () => {
+    setError(null);
+    setBusy(true);
+    const result = await api.divert(row.requestId, divertNote.trim());
+    setBusy(false);
+    const problem = actionError(result);
+    setError(problem);
+    if (problem === null) onDone(text.divertDone);
+  };
+  const send = async () => {
+    setBusy(true);
+    const result = await api.send({ requestId: row.requestId });
+    setBusy(false);
+    setConfirming(false);
+    if (result.ok) onDone(text.sendDone[result.status]);
+    else setError(failureText(result.reason));
+  };
+  const off = busy || locked;
+  return (
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+      <RefundHeader row={row} />
+      <RefundFactsLine row={row} />
+      <RefundReason row={row} />
+      <Button
+        variant="tint"
+        className="self-start"
+        disabled={off}
+        onClick={() => {
+          setError(null);
+          setConfirming(true);
+        }}
+      >
+        {text.sendRefund}
+      </Button>
+      {canDivert ? (
+        <div className="flex flex-col gap-2">
+          <TextAreaField
+            label={text.divertNoteLabel}
+            value={divertNote}
+            rows={2}
+            onChange={(event) => {
+              setDivertNote(event.target.value);
+            }}
+            hint={text.divertHint}
+          />
+          <Button
+            variant="secondary"
+            className="self-start"
+            disabled={off || divertNote.trim().length < 3}
+            onClick={() => void divert()}
+          >
+            {text.divert}
+          </Button>
+        </div>
+      ) : null}
+      <Notice message={error} error />
+      <ConfirmDialog
+        open={confirming}
+        danger
+        title={text.confirmRefundTitle}
+        body={text.confirmRefundBody(money(row.chargedMxn), text.student(row.studentAlias))}
+        confirmLabel={text.confirmRefundYes}
+        cancelLabel={adminText.cancel}
+        busy={busy}
+        onConfirm={() => void send()}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+      />
+    </li>
+  );
+}
+
+export function TransferRequest({ row, api, locked, onDone }: RequestProps) {
+  const [reference, setReference] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const register = async () => {
+    setError(null);
+    setBusy(true);
+    const result = await api.completeTransfer(row.requestId, reference.trim());
+    setBusy(false);
+    const problem = actionError(result);
+    setError(problem);
+    if (problem === null) onDone(text.transferDone);
+  };
+  return (
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+      <RefundHeader row={row} />
+      <RefundFactsLine row={row} />
+      <RefundReason row={row} />
+      <TextField
+        label={text.referenceLabel}
+        value={reference}
+        onChange={(event) => {
+          setReference(event.target.value);
+        }}
+      />
+      <Button
+        variant="tint"
+        className="self-start"
+        disabled={busy || locked || reference.trim().length < 3}
+        onClick={() => void register()}
+      >
+        {text.registerTransfer}
+      </Button>
+      <Notice message={error} error />
+    </li>
+  );
+}

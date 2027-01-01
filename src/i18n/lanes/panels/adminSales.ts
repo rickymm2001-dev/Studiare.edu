@@ -3,6 +3,62 @@
 import { rateLimitedText } from '../rateLimited';
 
 export const adminSalesText = {
+  // Las pestañas de Ventas y lo que no viene de las devoluciones (commerce.ts) ni de las facturas (invoices.ts)
+  salesDesk: {
+    tabs: { toSolve: 'Por resolver', refunds: 'Devoluciones', invoices: 'Facturas' },
+    close: 'Cerrar',
+    emptyBody: 'Lo que llegue aparece aquí y en el contador del menú.',
+    seeOrders: 'Ver las compras',
+    rejectNeedsNote: 'Para rechazar escribe el motivo.',
+    studentReason: 'Motivo del alumno.',
+    facts: {
+      daysLimit: (days: number) =>
+        days === 1 ? 'El plazo es de 1 día' : `El plazo es de ${String(days)} días`,
+      daysOver: (days: number) =>
+        days === 1 ? 'Pasó el plazo de 1 día' : `Pasó el plazo de ${String(days)} días`,
+      watchedLimit: (percent: number) => `Debe ser menos de ${String(percent)} %`,
+      watchedOver: (percent: number) => `Llegó al límite de ${String(percent)} %`,
+      paidOn: (day: string) => `El ${day}`,
+    },
+    chargeData: 'Datos del cobro',
+    refunds: {
+      filterLabel: 'Ver las devoluciones por estado',
+      filters: {
+        all: 'Todas',
+        owed: 'Falta el dinero',
+        done: 'Devueltas',
+        rejected: 'Rechazadas',
+      },
+      empty: 'Todavía no hay devoluciones.',
+      emptyFilter: 'No hay devoluciones con ese estado.',
+      colRequested: 'Pedida',
+      colAmount: 'Monto',
+      solve: 'Resolver',
+      solveFor: (title: string, who: string) => `Resolver la devolución de ${title}, ${who}`,
+      detail: 'Ver detalle',
+      detailFor: (title: string, who: string) =>
+        `Ver el detalle de la devolución de ${title}, ${who}`,
+      reopenRow: 'Reabrir',
+      reopenRowFor: (title: string, who: string) => `Reabrir la solicitud de ${title}, ${who}`,
+      closeRow: 'Cerrar',
+      closeRowFor: (title: string, who: string) =>
+        `Cerrar el detalle de la devolución de ${title}, ${who}`,
+      resolved: (day: string) => `Se resolvió el ${day}.`,
+      reference: (value: string) => `Referencia de la transferencia ${value}`,
+      refundId: (value: string) => `Reembolso ${value}`,
+    },
+    refundOrder: {
+      button: 'Devolver esta compra',
+      hint: 'Se abre como excepción con tu motivo. El dinero se devuelve después, desde Por resolver.',
+      seeToSolve: 'Ir a Por resolver',
+      already: 'Esta compra ya tiene una solicitud. La encuentras en Devoluciones.',
+      notPaid: 'Esta compra ya no está pagada, así que no se puede devolver.',
+    },
+    invoices: {
+      rejectTitle: '¿Rechazar esta solicitud de factura?',
+      rejectBody: (alias: string) => `La de ${alias}. El motivo se ve en su Perfil.`,
+    },
+  },
   orders: {
     title: 'Compras',
     filterLabel: 'Ver las compras',
@@ -74,6 +130,9 @@ export const adminSalesText = {
       referenceShort: 'El identificador lleva al menos cuatro caracteres.',
       submit: 'Buscar',
       clear: 'Limpiar',
+      periodLabel: 'Periodo',
+      periods: { today: 'Hoy', week: '7 días', month: 'Este mes' },
+      more: 'Más filtros',
       empty: 'Ninguna compra cumple con esa búsqueda.',
       found: (n: number) => (n === 1 ? '1 compra' : `${String(n)} compras`),
       searching: 'Buscando',
@@ -111,6 +170,7 @@ export const adminSalesText = {
       ],
     },
     detail: {
+      title: 'Detalle de la compra',
       open: 'Ver detalle',
       openFor: (title: string, who: string) => `Ver el detalle de la compra de ${title}, ${who}`,
       close: 'Cerrar detalle',

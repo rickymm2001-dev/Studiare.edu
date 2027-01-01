@@ -1,10 +1,11 @@
-// El detalle de una compra, debajo de su renglón. Qué se compró con sus nombres, monto y moneda, cupón, pasarela e
+// El detalle de una compra, en el cajón que abre su renglón. Qué se compró con sus nombres, monto y moneda, cupón, pasarela e
 // identificadores, fechas, el acceso que generó con su vigencia y si tiene devolución. Sirve para contestar
 // «pagué y no tengo acceso», así que una pagada sin acceso se dice con todas sus letras. El enlace a la ficha del alumno
 // lleva su cuenta en el estado de la navegación y no en la dirección. Si el servidor todavía no tiene el detalle
 // (la migración sin aplicar) lo dice claro y deja a la vista lo que ya trae la lista. Solo lee, salvo en una compra del
-// carrito que sigue pendiente, donde deja volver a consultar el pago en la pasarela por si su aviso se perdió
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// carrito que sigue pendiente, donde deja volver a consultar el pago en la pasarela por si su aviso se perdió, y en una
+// pagada sin solicitud, que se puede devolver como excepción (sales/RefundException.tsx)
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -22,9 +23,13 @@ import { ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import { text, type Failure } from './courseAdminState';
 import { showDate } from './courseAdminDates';
 import { targetState } from './panelTarget';
+import { RefundThisOrder } from './sales/RefundException';
 
 const copy = text.orders;
 const labels = copy.detail;
+
+/** Lo que hace falta para abrir la excepción de una compra desde su detalle */
+export type RefundOrder = Omit<ComponentProps<typeof RefundThisOrder>, 'orderId'>;
 
 type DetailState =
   | { status: 'loading' }
@@ -37,15 +42,15 @@ const named = (map: Record<string, string>, key: string | null): string | null =
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <h4 className="text-sm font-bold">{title}</h4>
+    <div className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
+      <h3 className="m-0 text-sm font-bold text-heading">{title}</h3>
       {children}
     </div>
   );
 }
 
 function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">{children}</dl>;
+  return <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">{children}</dl>;
 }
 
 /** Un dato con su etiqueta. Sin valor no sale, salvo que se pida decir que falta */
@@ -62,7 +67,7 @@ function Fact({
   return (
     <div className="min-w-0">
       <dt className="text-xs text-fg-muted">{label}</dt>
-      <dd className="text-sm [overflow-wrap:anywhere]">
+      <dd className="m-0 text-sm [overflow-wrap:anywhere]">
         {value === null || value === '' ? labels.none : value}
       </dd>
     </div>
@@ -139,12 +144,15 @@ function AccessGroup({ detail }: { detail: OrderDetail }) {
   );
 }
 
-function RefundGroup({ detail }: { detail: OrderDetail }) {
+function RefundGroup({ detail, refundOrder }: { detail: OrderDetail; refundOrder?: RefundOrder }) {
   const { refund, reversal, dispute } = detail;
   if (refund === null && reversal === null && dispute === null) {
     return (
       <Group title={labels.refundTitle}>
         <p className="text-sm text-fg-muted">{labels.refundNone}</p>
+        {refundOrder && detail.status === 'paid' && detail.kind !== 'plan' ? (
+          <RefundThisOrder orderId={detail.id} {...refundOrder} />
+        ) : null}
       </Group>
     );
   }
@@ -187,7 +195,7 @@ function RefundGroup({ detail }: { detail: OrderDetail }) {
   );
 }
 
-function FullDetail({ detail }: { detail: OrderDetail }) {
+function FullDetail({ detail, refundOrder }: { detail: OrderDetail; refundOrder?: RefundOrder }) {
   // Los créditos cubrieron toda la compra. Ninguna pasarela cobró, así que no hay identificadores que buscar
   const withCredits = detail.chargedMxn === 0 && detail.creditsAppliedMxn > 0;
   return (
@@ -268,7 +276,7 @@ function FullDetail({ detail }: { detail: OrderDetail }) {
         </Facts>
       </Group>
       <AccessGroup detail={detail} />
-      <RefundGroup detail={detail} />
+      <RefundGroup detail={detail} {...(refundOrder ? { refundOrder } : {})} />
     </>
   );
 }
@@ -350,7 +358,7 @@ function RecheckGroup({
         <Button
           variant="secondary"
           size="sm"
-          className="self-start"
+          className="min-h-touch self-start sm:min-h-9"
           disabled={step === 'busy'}
           onClick={onAsk}
         >
@@ -384,12 +392,15 @@ export function OrderDetailPanel({
   order,
   load,
   recheck = recheckPayment,
+  refundOrder,
 }: {
   /** El renglón de la lista. Da el alumno y lo básico aunque el detalle no llegue */
   order: AdminOrder;
   load: OrderSearchApi['detail'];
   /** La consulta del pago en el servidor. Las pruebas inyectan la suya */
   recheck?: PaymentRecheck;
+  /** Devolver esta compra aunque el alumno no lo pida. Sin esto no se ofrece */
+  refundOrder?: RefundOrder | undefined;
 }) {
   const [state, setState] = useState<DetailState>({ status: 'loading' });
   const [tick, setTick] = useState(0);
@@ -434,10 +445,7 @@ export function OrderDetailPanel({
   };
 
   return (
-    <section
-      aria-label={labels.regionLabel(order.title ?? '—')}
-      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4"
-    >
+    <section aria-label={labels.regionLabel(order.title ?? '—')} className="flex flex-col gap-4">
       <Student order={order} />
       {state.status === 'loading' ? <LoadingState /> : null}
       {state.status === 'failed' ? (
@@ -478,7 +486,7 @@ export function OrderDetailPanel({
         />
       ) : null}
       {state.status === 'ready' && state.value !== null ? (
-        <FullDetail detail={state.value} />
+        <FullDetail detail={state.value} {...(refundOrder ? { refundOrder } : {})} />
       ) : null}
     </section>
   );
