@@ -242,7 +242,11 @@ export function AppShell() {
             )}
           >
             {focusExit ? <FocusBack exit={focusExit} className="-ml-3" /> : null}
-            <Link to={HOME_BY_ROLE[role]} className="shrink-0 rounded-sm">
+            <Link
+              to={HOME_BY_ROLE[role]}
+              // En la barra clara de pregrado se toca en 44 px de alto
+              className={cn('shrink-0 rounded-sm', light && 'inline-flex min-h-11 items-center')}
+            >
               {/* Sobre la pizarra va siempre la versión con letras blancas. En la barra clara de pregrado
                   va la de letras marino y, en tema oscuro, la blanca */}
               {light ? (

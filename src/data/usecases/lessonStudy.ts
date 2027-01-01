@@ -10,6 +10,7 @@ import { stableUlid } from '@/demo/stableId';
 import { hasWrittenText } from '../../engines/outlineMerge';
 import { pruneMoments, withMoment, type LessonMoment } from '../../engines/lessonMoments';
 import { subjectTags, type OutlineSubject } from '../../engines/outline';
+import { OUTLINE_LIMITS } from '../../engines/outlineLimits';
 import type { DataApi } from '../context';
 import { isLive, type Card, type Deck, type Note } from '../schemas/decks';
 import type { Outline } from '../schemas/outlines';
@@ -183,7 +184,8 @@ export async function ensureLessonOutline(
     return api.repos.outlines.put({
       id: outlineId,
       ownerId: user.id,
-      title: clip(ctx.lessonTitle, 200),
+      // El título de una clase puede ser más largo que el de un apunte
+      title: clip(ctx.lessonTitle, OUTLINE_LIMITS.maxTitleLength),
       deckId: lessonDeckId,
       subject: subjectOf(ctx),
       nodes: [],

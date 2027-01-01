@@ -11,7 +11,7 @@ const surface =
 // La opción resaltada lleva una sola marca. Con el puntero es el fondo pastel. Con el teclado es el anillo de foco por
 // dentro y sin fondo, porque el pastel da 1.1 a 1 sobre el blanco y solo no se distingue
 const itemClass =
-  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0';
+  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-9 pointer-coarse:min-h-touch [&_svg]:size-4 [&_svg]:shrink-0';
 const highlight =
   'data-highlighted:text-heading data-highlighted:not-focus-visible:bg-primary-soft';
 
@@ -47,7 +47,8 @@ export function Menu({
           {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
           className={cn(
             surface,
-            'max-h-[min(70vh,28.75rem)] max-w-[min(20rem,calc(100vw-1rem))] min-w-50 overflow-y-auto rounded-[1rem] p-1.5',
+            // Nunca pasa del lugar que hay entre su botón y la orilla de la ventana. Lo demás se recorre adentro
+            'max-h-[min(70vh,28.75rem,var(--radix-dropdown-menu-content-available-height))] max-w-[min(20rem,calc(100vw-1rem))] min-w-50 overflow-y-auto rounded-[1rem] p-1.5',
             className,
           )}
         >

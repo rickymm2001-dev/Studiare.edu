@@ -253,7 +253,7 @@ export function ReminderSettingsSection({
           {draft.frequency === 'custom' ? (
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1 text-sm font-medium">{text.days}</legend>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 pointer-coarse:gap-y-2">
                 {text.dayOrder.map((day) => {
                   const name = text.dayNames[day];
                   return (

@@ -189,7 +189,7 @@ export function RecallSprint({
                 <h3 id="recall-apunte" className="font-semibold">
                   {text.outlineHeading}
                 </h3>
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col gap-1 pointer-coarse:gap-2">
                   {shownLines.map((line) => (
                     <li key={line.id} style={{ paddingLeft: `${line.depth * 1.25}rem` }}>
                       <CheckboxField

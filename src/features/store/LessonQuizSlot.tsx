@@ -173,7 +173,12 @@ export function LessonQuizList({
         <p role="alert" className="text-sm text-danger">
           {text.slotError}
         </p>
-        <Button variant="secondary" size="sm" onClick={retry}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="pointer-coarse:min-h-touch"
+          onClick={retry}
+        >
           {text.slotRetry}
         </Button>
       </section>

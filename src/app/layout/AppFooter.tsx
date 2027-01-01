@@ -28,7 +28,7 @@ export function AppFooter() {
             <li key={link.to}>
               <Link
                 to={link.to}
-                className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline"
+                className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:text-fg hover:underline"
               >
                 {link.label}
               </Link>

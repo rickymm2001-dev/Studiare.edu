@@ -801,7 +801,7 @@ export function LessonPlayer({
               onClick={fullscreen.toggle}
               aria-pressed={fullscreen.active}
               aria-label={fullscreen.active ? text.fullscreen.exit : text.fullscreen.enter}
-              className="absolute top-2 right-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/50 text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              className="absolute top-2 right-2 z-20 flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full bg-black/50 text-white opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             >
               {fullscreen.active ? (
                 <Minimize2 aria-hidden className="size-4" />

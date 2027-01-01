@@ -78,7 +78,12 @@ export function LessonMaterials({
     body = (
       <div role="alert" className="flex flex-col items-start gap-2">
         <p className="text-sm text-danger">{text.materialsError}</p>
-        <Button variant="secondary" size="sm" onClick={retry}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="pointer-coarse:min-h-touch"
+          onClick={retry}
+        >
           {text.materialsRetry}
         </Button>
       </div>

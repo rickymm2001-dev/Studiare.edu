@@ -12,6 +12,8 @@ import { overflowOf, revealDelta } from './tabsScroll';
 export interface TabItem<Id extends string> {
   id: Id;
   label: string;
+  /** Algo breve junto al nombre, como cuántas dudas faltan por mandar. Solo se ve. El panel lo tiene que decir con palabras */
+  badge?: string | undefined;
   /** Solo se pinta cuando la pestaña está activa, así lo pesado no se pide antes */
   panel: ReactNode;
 }
@@ -157,6 +159,14 @@ export function Tabs<Id extends string>({
               )}
             >
               {tab.label}
+              {tab.badge ? (
+                <span
+                  aria-hidden
+                  className="ml-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary-soft px-1.5 text-sm font-semibold text-heading tabular-nums"
+                >
+                  {tab.badge}
+                </span>
+              ) : null}
             </button>
           );
         })}

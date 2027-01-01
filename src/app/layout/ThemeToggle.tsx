@@ -46,7 +46,7 @@ export function ThemeToggle({
   const label = next === 'dark' ? t.theme.toDark : t.theme.toLight;
   const dot =
     tone === 'light'
-      ? 'grid size-10 shrink-0 place-items-center rounded-full bg-muted text-topbar-fg transition-colors'
+      ? 'grid size-10 shrink-0 place-items-center rounded-full bg-muted text-topbar-fg transition-colors pointer-coarse:size-11'
       : 'grid size-10 shrink-0 place-items-center rounded-full bg-white/12 text-slate-fg transition-colors';
   const icon =
     current === 'dark' ? (

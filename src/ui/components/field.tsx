@@ -251,19 +251,23 @@ export function SelectField({
   );
 }
 
-/** La casilla sola. Sin marcar lleva el fondo y el borde del tema, que en oscuro el navegador la pinta blanca */
+/**
+ * La casilla sola. Sin marcar lleva el fondo y el borde del tema, que en oscuro el navegador la pinta blanca. Con el dedo se
+ * toca en 44 por 36 px sin cambiar el dibujo. No llega a 44 de alto para no quitarle toques a la de arriba en una lista
+ */
 export function CheckboxInput({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
   return (
     <span className={cn('relative grid size-5 shrink-0 place-items-center', className)}>
       <input
         type="checkbox"
-        className="peer col-start-1 row-start-1 m-0 size-5 appearance-none rounded border-[1.5px] border-line-strong bg-surface checked:border-indicator checked:bg-indicator disabled:opacity-50 forced-colors:appearance-auto"
+        className="peer relative col-start-1 row-start-1 m-0 size-5 appearance-none rounded border-[1.5px] border-line-strong bg-surface checked:border-indicator checked:bg-indicator disabled:opacity-50 pointer-coarse:before:absolute pointer-coarse:before:-inset-x-3 pointer-coarse:before:-inset-y-2 pointer-coarse:before:content-[''] forced-colors:appearance-auto"
         {...props}
       />
       <Check
         aria-hidden
         strokeWidth={3}
-        className="pointer-events-none col-start-1 row-start-1 size-3.5 text-surface opacity-0 peer-checked:opacity-100 forced-colors:hidden"
+        // relative la pone encima de la casilla, que también lo es
+        className="pointer-events-none relative col-start-1 row-start-1 size-3.5 text-surface opacity-0 peer-checked:opacity-100 forced-colors:hidden"
       />
     </span>
   );
@@ -282,7 +286,6 @@ export function CheckboxField({
     <div className={cn('flex items-start gap-3', className)}>
       <CheckboxInput
         id={id}
-        className="mt-1"
         aria-describedby={[hintId, describedBy].filter(Boolean).join(' ') || undefined}
         {...props}
       />

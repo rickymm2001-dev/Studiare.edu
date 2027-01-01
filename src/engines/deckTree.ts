@@ -19,7 +19,8 @@ export interface DeckNode<T extends DeckLike> {
 /** Niveles máximos de un árbol de mazos, contando el primero */
 export const MAX_DECK_DEPTH = 8;
 
-const byName = (a: DeckLike, b: DeckLike) => a.name.localeCompare(b.name, 'es');
+// Los números se ordenan por lo que valen. Sin eso salen 1, 13, 14, 2
+const byName = (a: DeckLike, b: DeckLike) => a.name.localeCompare(b.name, 'es', { numeric: true });
 
 /** Los mazos que cuelgan de cada uno. Se ignoran los padres que no existen y los que son él mismo */
 function childrenIndex<T extends DeckLike>(decks: readonly T[]): Map<string | null, T[]> {

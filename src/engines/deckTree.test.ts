@@ -39,6 +39,19 @@ describe('árbol de mazos', () => {
     expect(mi?.children[0]?.depth).toBe(2);
   });
 
+  it('los números de un nombre se ordenan por lo que valen', () => {
+    const decks = ['14. Sangre', '2. Hueso', '1. Epitelio', '13. Linfa'].map((name) => ({
+      id: name,
+      name,
+    }));
+    expect(buildDeckTree(decks).map((node) => node.deck.name)).toEqual([
+      '1. Epitelio',
+      '2. Hueso',
+      '13. Linfa',
+      '14. Sangre',
+    ]);
+  });
+
   it('un padre que no existe o él mismo deja el mazo en primer nivel', () => {
     const tree = buildDeckTree([deck('a', 'A', 'no-existe'), deck('b', 'B', 'b')]);
     expect(tree.map((node) => node.deck.id)).toEqual(['a', 'b']);

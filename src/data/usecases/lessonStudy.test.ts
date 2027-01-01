@@ -126,6 +126,15 @@ describe('lessonStudy', () => {
     expect(outline.deckId).toBe(lessonStudyIds(user.id, ctx).lessonDeckId);
   });
 
+  it('una clase con el título más largo que admite el panel también tiene su apunte', async () => {
+    const { api } = setup();
+    const lessonTitle = 'Regulación de la glucólisis '.repeat(6).slice(0, 160);
+    const outline = await ensureLessonOutline(api, makeUser(), { ...ctx, lessonTitle }, NOW);
+    expect(OutlineSchema.safeParse(outline).success).toBe(true);
+    expect(lessonTitle.startsWith(outline.title)).toBe(true);
+    expect(outline.lesson?.lessonTitle).toBe(lessonTitle);
+  });
+
   // El apunte pudo nacer antes de que este navegador supiera la cuenta. La clave del dueño cambia y con ella el ID
   it('el apunte escrito antes de conocer la cuenta sigue siendo el de la clase al volver', async () => {
     const { api } = setup();

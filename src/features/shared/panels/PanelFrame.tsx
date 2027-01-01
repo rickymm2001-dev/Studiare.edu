@@ -317,6 +317,7 @@ function MenuDrawer({
         ref={button}
         variant="secondary"
         size="sm"
+        className="pointer-coarse:min-h-touch"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {

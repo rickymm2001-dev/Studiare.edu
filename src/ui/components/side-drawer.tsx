@@ -86,7 +86,9 @@ export function SideDrawer({
                 {title}
               </Dialog.Title>
               {hint ? (
-                <Dialog.Description className="text-sm text-fg-muted">{hint}</Dialog.Description>
+                <Dialog.Description className="text-sm wrap-anywhere text-fg-muted">
+                  {hint}
+                </Dialog.Description>
               ) : null}
             </div>
             <Dialog.Close
