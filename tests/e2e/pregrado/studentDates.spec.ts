@@ -8,6 +8,7 @@ import { FLAGS_KEY } from '@/config/featureFlags';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { STUDENT_DATES_KEY } from '@/data/catalog/studentDatesLocal';
 import { addDays, studyDayOf } from '@/engines/studyDay';
+import { platformToday } from '@/features/instructor/studentDates';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
 import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
@@ -172,7 +173,9 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   await page.getByRole('tab', { name: boardsText.instructor.tabs.dates }).click();
   const upcoming = page.getByRole('list', { name: panel.upcomingLabel });
   const title = studentDatesText.dayAndTitle(
-    studentDatesText.dayLabel(inTen, today),
+    // El panel cuenta los días con el calendario y no con el día de estudio, que cambia a las cuatro de la mañana. En la
+    // madrugada del 1 de enero los dos caen en años distintos, y el año solo sale cuando no es el de hoy
+    studentDatesText.dayLabel(inTen, platformToday(new Date())),
     studentDatesText.dateTitle('partial', SUBJECT),
   );
   await expect(upcoming.getByText(title)).toBeVisible();
