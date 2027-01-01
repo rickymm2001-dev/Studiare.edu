@@ -23,10 +23,7 @@ export function PriceHistory({
 }) {
   const history = useCourseAdminLoad(() => load(productId), productId);
   return (
-    <section
-      aria-label={copy.title(label)}
-      className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3"
-    >
+    <section aria-label={copy.title(label)} className="flex flex-col gap-2 rounded-lg bg-muted p-3">
       <h4 className="m-0 text-sm font-bold">{copy.title(label)}</h4>
       {history.state.status === 'loading' ? <LoadingState /> : null}
       {history.state.status === 'failed' ? (

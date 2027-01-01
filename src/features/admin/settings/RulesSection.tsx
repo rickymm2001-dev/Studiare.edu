@@ -1,7 +1,9 @@
-// Reglas, la segunda parte de Funciones y reglas. Un formulario por regla, con el rango de cada campo a la vista. Guardar
+// Reglas, la segunda parte de Funciones y reglas. La lista a la izquierda y el formulario de la elegida a la derecha. En el
+// teléfono la lista es un selector. Todos los formularios quedan puestos, así que cambiar de regla no pierde lo tecleado y la
+// lista dice cuál tiene algo sin guardar. El rango de cada campo va a la vista. Guardar
 // pide confirmar con la lista de lo que cambia y pasa por una función de la base que valida otra vez y deja su renglón en
 // la bitácora. Las reglas de dinero solo se leen. Si el servidor todavía no tiene la función, todo se ve y nada se cambia
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import {
   EMAIL_SENDING_RULES,
   MONEY_SETTING_KEYS,
@@ -12,9 +14,9 @@ import {
 } from '@/data/admin/settings/rules';
 import type { AdminSettingsApi, RulePatch, SettingValues } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
-import { CheckboxField, TextField } from '@/ui/components/field';
+import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
@@ -34,6 +36,10 @@ const money = adminSettingsText.money;
 const moneyFields: Readonly<Record<string, string>> = money.fields;
 const ALL_KEYS: readonly string[] = [...RULE_KEYS, ...MONEY_SETTING_KEYS];
 
+type Choice = RuleKey | 'money';
+const CHOICES: readonly Choice[] = [...RULE_KEYS, 'money'];
+const nameOf = (choice: Choice) => (choice === 'money' ? money.title : ruleText(choice).title);
+
 export function RulesSection({
   api,
   writable,
@@ -43,6 +49,8 @@ export function RulesSection({
   writable: boolean;
   onUnavailable: () => void;
 }) {
+  const [chosen, setChosen] = useState<Choice>('device_policy');
+  const [dirty, setDirty] = useState<readonly RuleKey[]>([]);
   const settings = useCourseAdminLoad(() => api.readSettings(ALL_KEYS), 'rules');
   if (settings.state.status === 'loading') return <LoadingState />;
   if (settings.state.status === 'failed') {
@@ -50,22 +58,84 @@ export function RulesSection({
   }
   const values = settings.state.value;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
-      {RULE_KEYS.map((key) => (
-        <Disclosure key={key} title={ruleText(key).title} summary={ruleText(key).hint}>
-          <RuleForm
-            ruleKey={key}
-            stored={values[key]}
-            writable={writable}
-            save={api.updateSetting}
-            onUnavailable={onUnavailable}
-          />
-        </Disclosure>
-      ))}
-      <Disclosure title={money.title} summary={money.hint}>
-        <MoneyRules values={values} />
-      </Disclosure>
+      <SelectField
+        label={copy.pick}
+        className="@3xl:hidden"
+        value={chosen}
+        onChange={(event) => {
+          const next = CHOICES.find((choice) => choice === event.currentTarget.value);
+          if (next) setChosen(next);
+        }}
+        options={CHOICES.map((choice) => ({
+          value: choice,
+          label:
+            choice !== 'money' && dirty.includes(choice)
+              ? `${nameOf(choice)}, ${copy.unsaved.toLowerCase()}`
+              : nameOf(choice),
+        }))}
+      />
+      <div className="grid gap-x-8 @3xl:grid-cols-[17rem_minmax(0,1fr)]">
+        <ul aria-label={copy.pick} className="m-0 hidden list-none flex-col gap-1 p-0 @3xl:flex">
+          {CHOICES.map((choice) => {
+            const note =
+              choice === 'money' ? money.hint : dirty.includes(choice) ? copy.unsaved : null;
+            return (
+              <li key={choice}>
+                <button
+                  type="button"
+                  aria-pressed={chosen === choice}
+                  onClick={() => {
+                    setChosen(choice);
+                  }}
+                  className={cn(
+                    'flex min-h-touch w-full flex-col justify-center rounded-md px-3 py-1.5 text-left text-sm font-semibold press',
+                    chosen === choice ? 'bg-primary-soft text-heading' : 'text-fg hover:bg-muted',
+                  )}
+                >
+                  {nameOf(choice)}
+                  {note ? (
+                    <span
+                      className={cn(
+                        'text-xs font-normal',
+                        choice === 'money' ? 'text-fg-muted' : 'text-warning',
+                      )}
+                    >
+                      {note}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="@container min-w-0">
+          {RULE_KEYS.map((key) => (
+            <section key={key} aria-label={ruleText(key).title} hidden={chosen !== key}>
+              <RuleForm
+                ruleKey={key}
+                stored={values[key]}
+                writable={writable}
+                save={api.updateSetting}
+                onUnavailable={onUnavailable}
+                onDirty={(now) => {
+                  setDirty((before) =>
+                    before.includes(key) === now
+                      ? before
+                      : now
+                        ? [...before, key]
+                        : before.filter((item) => item !== key),
+                  );
+                }}
+              />
+            </section>
+          ))}
+          <section aria-label={money.title} hidden={chosen !== 'money'}>
+            <MoneyRules values={values} />
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
@@ -76,12 +146,15 @@ function RuleForm({
   writable,
   save,
   onUnavailable,
+  onDirty,
 }: {
   ruleKey: RuleKey;
   stored: unknown;
   writable: boolean;
   save: AdminSettingsApi['updateSetting'];
   onUnavailable: () => void;
+  /** Avisa a la lista si aquí hay algo sin guardar */
+  onDirty: (dirty: boolean) => void;
 }) {
   const text = ruleText(ruleKey);
   // Lo que regresó la última escritura manda sobre lo leído al abrir
@@ -97,6 +170,10 @@ function RuleForm({
   const changed = Object.keys(check.patch).length > 0;
   // Algo se tecleó, sirva o no. Con eso ya se puede pedir Guardar, que es donde sale lo que haya que corregir
   const dirty = changed || Object.keys(check.errors).length > 0;
+  const tellDirty = useEffectEvent(onDirty);
+  useEffect(() => {
+    tellDirty(dirty);
+  }, [dirty]);
   // La devolución lleva además su zona horaria y sus formas de pago. Sin su fila no hay política que cambiar
   const missing = ruleKey === 'course_refunds' && (saved === null || saved === undefined);
   const locked = !writable || missing || busy || asking !== null;
@@ -147,7 +224,7 @@ function RuleForm({
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="flex max-w-3xl flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         // Los botones de la confirmación viven dentro del formulario y también lo envían. Con la confirmación abierta
@@ -161,6 +238,10 @@ function RuleForm({
         if (changed) setAsking(check.patch);
       }}
     >
+      <div>
+        <h3 className="m-0 text-lg font-bold text-fg">{text.title}</h3>
+        <p className="m-0 text-sm text-fg-muted">{text.hint}</p>
+      </div>
       {missing ? (
         <p role="status" className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
           {copy.refundsMissing}
@@ -177,41 +258,43 @@ function RuleForm({
       {videoFallback ? (
         <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">{copy.videoNote}</p>
       ) : null}
-      {Object.entries(ruleFields(ruleKey)).map(([name, field]) => {
-        const label = text.fields[name]?.label ?? name;
-        const hint = text.fields[name]?.hint ?? '';
-        if (field.type === 'boolean') {
+      <div className="grid gap-x-6 gap-y-4 @xl:grid-cols-2">
+        {Object.entries(ruleFields(ruleKey)).map(([name, field]) => {
+          const label = text.fields[name]?.label ?? name;
+          const hint = text.fields[name]?.hint ?? '';
+          if (field.type === 'boolean') {
+            return (
+              <CheckboxField
+                key={name}
+                label={label}
+                hint={hint}
+                className="@xl:col-span-2"
+                checked={draft[name] === true}
+                disabled={locked}
+                onChange={(event) => {
+                  setDraft({ ...draft, [name]: event.currentTarget.checked });
+                }}
+              />
+            );
+          }
+          const value = draft[name];
           return (
-            <CheckboxField
+            <TextField
               key={name}
               label={label}
-              hint={hint}
-              checked={draft[name] === true}
+              hint={`${hint} ${copy.range(field.min, field.max)}`.trim()}
+              error={showErrors ? (check.errors[name] ?? null) : null}
+              inputMode="numeric"
+              autoComplete="off"
+              value={typeof value === 'string' ? value : ''}
               disabled={locked}
               onChange={(event) => {
-                setDraft({ ...draft, [name]: event.currentTarget.checked });
+                setDraft({ ...draft, [name]: event.currentTarget.value });
               }}
             />
           );
-        }
-        const value = draft[name];
-        return (
-          <TextField
-            key={name}
-            label={label}
-            hint={`${hint} ${copy.range(field.min, field.max)}`.trim()}
-            error={showErrors ? (check.errors[name] ?? null) : null}
-            inputMode="numeric"
-            autoComplete="off"
-            className="max-w-md"
-            value={typeof value === 'string' ? value : ''}
-            disabled={locked}
-            onChange={(event) => {
-              setDraft({ ...draft, [name]: event.currentTarget.value });
-            }}
-          />
-        );
-      })}
+        })}
+      </div>
       <ActionNote note={note} />
       {asking ? (
         <ConfirmPanel
@@ -269,7 +352,8 @@ function RuleForm({
 /** Las reglas que mueven dinero. Solo se leen. Se cambian con Ricardo */
 function MoneyRules({ values }: { values: SettingValues }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex max-w-3xl flex-col gap-4">
+      <h3 className="m-0 text-lg font-bold text-fg">{money.title}</h3>
       <p className="m-0 rounded-lg bg-muted p-3 text-sm">{money.note}</p>
       {MONEY_SETTING_KEYS.map((key) => {
         const value = values[key];
@@ -278,7 +362,11 @@ function MoneyRules({ values }: { values: SettingValues }) {
             ? Object.entries(value as Record<string, unknown>)
             : null;
         return (
-          <section key={key} aria-labelledby={`dinero-${key}`} className="flex flex-col gap-1">
+          <section
+            key={key}
+            aria-labelledby={`dinero-${key}`}
+            className="flex flex-col gap-1 border-t border-line pt-3"
+          >
             <h4 id={`dinero-${key}`} className="text-sm font-bold">
               {money.items[key]}
             </h4>

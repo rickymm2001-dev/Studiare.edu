@@ -96,24 +96,9 @@ export function ActionLogPanel({
   const columns = useMemo<readonly ResultColumn<ActionLogEntry & { key: string }>[]>(
     () => [
       {
-        id: 'when',
-        header: copy.colWhen,
-        className: 'whitespace-nowrap',
-        cell: (entry) => showDate(entry.at),
-      },
-      {
-        id: 'who',
-        header: copy.colWho,
-        cell: (entry) => (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{actorName(entry)}</span>
-            {actorRole(entry) ? <Badge>{actorRole(entry)}</Badge> : null}
-          </span>
-        ),
-      },
-      {
         id: 'what',
         header: copy.colWhat,
+        className: 'align-middle',
         title: true,
         cell: (entry) => {
           const summary = actionSummary(entry);
@@ -128,8 +113,26 @@ export function ActionLogPanel({
         },
       },
       {
+        id: 'when',
+        header: copy.colWhen,
+        className: 'align-middle whitespace-nowrap',
+        cell: (entry) => showDate(entry.at),
+      },
+      {
+        id: 'who',
+        header: copy.colWho,
+        className: 'align-middle',
+        cell: (entry) => (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">{actorName(entry)}</span>
+            {actorRole(entry) ? <Badge>{actorRole(entry)}</Badge> : null}
+          </span>
+        ),
+      },
+      {
         id: 'target',
         header: copy.colTarget,
+        className: 'align-middle',
         cell: (entry) => {
           const label = targetLabel(entry);
           if (label === null && entry.targetAlias === null) {
@@ -149,6 +152,8 @@ export function ActionLogPanel({
         id: 'actions',
         header: copy.colActions,
         actions: true,
+        align: 'right',
+        className: 'align-middle',
         cell: (entry) => {
           if (priceProductOf(entry) === null) return null;
           const open = entry.key === openKey;
@@ -184,59 +189,57 @@ export function ActionLogPanel({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
+    <div className="@container flex flex-col gap-4">
       <form
         aria-label={copy.filters}
         noValidate
-        className="flex flex-col gap-3"
+        className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-[16rem_11rem_11rem_auto] @3xl:items-start"
         onSubmit={(event) => {
           event.preventDefault();
           apply(draft);
         }}
       >
-        <div className="grid gap-3 sm:grid-cols-3">
-          <SelectField
-            label={copy.group}
-            value={draft.group ?? ALL}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDraft({ ...draft, group: isGroup(value) ? value : null });
-            }}
-            options={[
-              { value: ALL, label: copy.allGroups },
-              ...ACTION_GROUPS.map((group) => ({ value: group, label: copy.groups[group] })),
-            ]}
-          />
-          <TextField
-            label={copy.from}
-            type="date"
-            max={todayInMerida()}
-            value={draft.from}
-            onChange={(event) => {
-              setDraft({ ...draft, from: event.currentTarget.value });
-            }}
-          />
-          <TextField
-            label={copy.to}
-            type="date"
-            max={todayInMerida()}
-            value={draft.to}
-            error={datesError}
-            onChange={(event) => {
-              setDraft({ ...draft, to: event.currentTarget.value });
-            }}
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm">
+        <SelectField
+          label={copy.group}
+          className="@md:col-span-2 @3xl:col-span-1"
+          value={draft.group ?? ALL}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setDraft({ ...draft, group: isGroup(value) ? value : null });
+          }}
+          options={[
+            { value: ALL, label: copy.allGroups },
+            ...ACTION_GROUPS.map((group) => ({ value: group, label: copy.groups[group] })),
+          ]}
+        />
+        <TextField
+          label={copy.from}
+          type="date"
+          max={todayInMerida()}
+          value={draft.from}
+          onChange={(event) => {
+            setDraft({ ...draft, from: event.currentTarget.value });
+          }}
+        />
+        <TextField
+          label={copy.to}
+          type="date"
+          max={todayInMerida()}
+          value={draft.to}
+          error={datesError}
+          onChange={(event) => {
+            setDraft({ ...draft, to: event.currentTarget.value });
+          }}
+        />
+        {/* A la altura de los campos, que llevan su etiqueta arriba */}
+        <div className="flex flex-wrap items-center gap-2 @md:col-span-2 @3xl:col-span-1 @3xl:mt-7 @3xl:min-h-12">
+          <Button type="submit" variant="secondary">
             {copy.apply}
           </Button>
           {filtered ? (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               onClick={() => {
                 setDraft(NO_LOG_FILTERS);
                 apply(NO_LOG_FILTERS);
@@ -256,9 +259,6 @@ export function ActionLogPanel({
       ) : null}
       {rows.length > 0 ? (
         <>
-          <p role="status" className="m-0 text-sm text-fg-muted">
-            {copy.total(total)}
-          </p>
           <ResultTable
             caption={copy.caption}
             rows={rows.map((entry, index) => ({ ...entry, key: keyOf(entry, index) }))}
@@ -275,17 +275,23 @@ export function ActionLogPanel({
               ) : null;
             }}
           />
-          <Pager
-            page={page}
-            total={total}
-            pageSize={ACTION_LOG_PAGE_SIZE}
-            onPage={(next) => {
-              setOpenKey(null);
-              setPage(next);
-            }}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="m-0 text-sm text-fg-muted">
+              {copy.total(total)}
+            </p>
+            <Pager
+              page={page}
+              total={total}
+              pageSize={ACTION_LOG_PAGE_SIZE}
+              onPage={(next) => {
+                setOpenKey(null);
+                setPage(next);
+              }}
+            />
+          </div>
         </>
       ) : null}
+      <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
     </div>
   );
 }

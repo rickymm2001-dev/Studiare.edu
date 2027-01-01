@@ -15,17 +15,22 @@ type Part = 'flags' | 'rules';
 
 export function SettingsPanel({ api = adminSettingsApi }: { api?: AdminSettingsApi }) {
   const [part, setPart] = useState<Part>('flags');
+  // Las reglas se leen hasta que alguien las abre
+  const [rulesSeen, setRulesSeen] = useState(false);
   // Se sabe hasta el primer intento de guardar. Desde ahí todo queda en lectura, en las dos partes
   const [writable, setWritable] = useState(true);
   const lock = () => {
     setWritable(false);
   };
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <SegmentedControl
         label={copy.sections.label}
         value={part}
-        onChange={setPart}
+        onChange={(next) => {
+          setPart(next);
+          if (next === 'rules') setRulesSeen(true);
+        }}
         options={[
           { value: 'flags', label: copy.sections.flags },
           { value: 'rules', label: copy.sections.rules },
@@ -36,11 +41,15 @@ export function SettingsPanel({ api = adminSettingsApi }: { api?: AdminSettingsA
           {copy.readOnly}
         </p>
       )}
-      {part === 'flags' ? (
+      {/* Lo ya abierto se queda puesto, para no perder una regla a medio cambiar por ir a ver una función */}
+      <div hidden={part !== 'flags'}>
         <FlagsSection api={api} writable={writable} onUnavailable={lock} />
-      ) : (
-        <RulesSection api={api} writable={writable} onUnavailable={lock} />
-      )}
+      </div>
+      {rulesSeen ? (
+        <div hidden={part !== 'rules'}>
+          <RulesSection api={api} writable={writable} onUnavailable={lock} />
+        </div>
+      ) : null}
     </div>
   );
 }

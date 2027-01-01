@@ -2,7 +2,7 @@
 // la fecha, los intentos, a quién iba (sin su dirección) y el último error. Volver a intentar lo regresa a la cola, pide
 // confirmar porque es un correo que sale de verdad, y deja su renglón en la bitácora desde el servidor.
 // Mientras el servidor no tenga la lista (migración 20270122000002) aquí no se pinta nada
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   loadFailedEmails,
   requeueFailedEmail,
@@ -29,7 +29,46 @@ const recipientText = (row: FailedEmail): string =>
       : text.recipient.user
     : text.recipient[row.recipient];
 
-export function FailedEmails({ onChanged }: { onChanged: () => void }) {
+/** Cuántos se ven de entrada en Configuración. Los demás salen al pedirlos, para no empujar las pausas */
+const FIRST = 4;
+
+/** Plegada en el ENARM. En Configuración de pregrado va abierta, junto al interruptor, porque es lo que hay que atender */
+function Frame({
+  plain,
+  title,
+  summary,
+  children,
+}: {
+  plain: boolean;
+  title: string;
+  summary: string;
+  children: ReactNode;
+}) {
+  if (!plain) {
+    return (
+      <Disclosure title={title} summary={summary}>
+        {children}
+      </Disclosure>
+    );
+  }
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="m-0 font-semibold text-fg">{title}</h3>
+        <span className="text-sm text-fg-muted">{summary}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function FailedEmails({
+  onChanged,
+  plain = false,
+}: {
+  onChanged: () => void;
+  plain?: boolean;
+}) {
   // Lo último que se leyó se queda a la vista mientras se vuelve a leer, para que la nota del reintento no se pierda
   const [result, setResult] = useState<FailedEmailsResult | null>(null);
   const [tick, setTick] = useState(0);
@@ -37,6 +76,7 @@ export function FailedEmails({ onChanged }: { onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [all, setAll] = useState(!plain);
 
   useEffect(() => {
     let stopped = false;
@@ -81,7 +121,7 @@ export function FailedEmails({ onChanged }: { onChanged: () => void }) {
   if (!result.ok) {
     if (result.reason !== 'failed') return null;
     return (
-      <Disclosure title={text.title} summary={text.loadFailedSummary}>
+      <Frame plain={plain} title={text.title} summary={text.loadFailedSummary}>
         <p role="alert" className="m-0 text-sm text-danger">
           {text.loadFailed}
         </p>
@@ -90,20 +130,23 @@ export function FailedEmails({ onChanged }: { onChanged: () => void }) {
             {text.retryLoad}
           </Button>
         </div>
-      </Disclosure>
+      </Frame>
     );
   }
   const { rows, total } = result;
+  const shown = all ? rows : rows.slice(0, FIRST);
 
   return (
-    <Disclosure title={text.title} summary={text.summary(total)}>
-      <p className="m-0 text-sm text-fg-muted">{text.caption}</p>
+    <Frame plain={plain} title={text.title} summary={text.summary(total)}>
+      {plain ? null : <p className="m-0 text-sm text-fg-muted">{text.caption}</p>}
       <p role="status" aria-live="polite" className="m-0 text-sm text-fg-muted empty:hidden">
         {note ?? ''}
       </p>
-      {rows.length === 0 ? <p className="m-0 text-sm">{text.empty}</p> : null}
+      {rows.length === 0 ? (
+        <p className={plain ? 'm-0 text-sm text-fg-muted' : 'm-0 text-sm'}>{text.empty}</p>
+      ) : null}
       <ul className="flex flex-col divide-y divide-line">
-        {rows.map((row) => {
+        {shown.map((row) => {
           const label = kindNames[row.kind] ?? row.kind;
           return (
             <li key={row.id} className="flex flex-col gap-2 py-3 text-sm first:pt-0 last:pb-0">
@@ -157,9 +200,23 @@ export function FailedEmails({ onChanged }: { onChanged: () => void }) {
           );
         })}
       </ul>
-      {total > rows.length ? (
+      {plain && rows.length > FIRST ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          disabled={asking !== null}
+          aria-expanded={all}
+          onClick={() => {
+            setAll(!all);
+          }}
+        >
+          {all ? text.showLess : text.showAll(rows.length)}
+        </Button>
+      ) : null}
+      {shown.length === rows.length && total > rows.length ? (
         <p className="m-0 text-sm text-fg-muted">{text.more(rows.length, total)}</p>
       ) : null}
-    </Disclosure>
+    </Frame>
   );
 }

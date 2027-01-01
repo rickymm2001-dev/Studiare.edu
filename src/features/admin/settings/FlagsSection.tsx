@@ -1,18 +1,41 @@
 // Funciones, la primera parte de Funciones y reglas. Cada bandera de lanzamiento que aplica a esta construcción, con su
 // nombre, lo que hace y cómo está. Prender o apagar pide confirmar y pasa por una función de la base que acepta solo esta
 // lista y deja su renglón en la bitácora. Si el servidor todavía no tiene esa función, todo se ve y nada se cambia
-import { useState } from 'react';
+import { Info } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { AdminSettingsApi } from '@/data/admin/settings/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
-import { Badge } from '@/ui/components/badge';
-import { Button } from '@/ui/components/button';
+import { TextField } from '@/ui/components/field';
+import { FilterChip } from '@/ui/components/filter-chip';
+import { Switch } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
-import { flagRows, type FlagRow } from './flagCatalog';
+import { flagRows, type FlagGroup, type FlagRow } from './flagCatalog';
 
 const copy = adminSettingsText.flags;
+
+/** En qué columna va cada grupo, para que las tres midan parecido. El tipo obliga a ponerle columna a un grupo nuevo */
+const COLUMN_OF: Record<FlagGroup, 0 | 1 | 2> = {
+  access: 0,
+  store: 0,
+  invites: 0,
+  study: 1,
+  service: 1,
+  community: 2,
+};
+const COLUMNS = [0, 1, 2].map((column) =>
+  (Object.keys(COLUMN_OF) as FlagGroup[]).filter((group) => COLUMN_OF[group] === column),
+);
+
+/** Sin acentos ni mayúsculas, para buscar */
+const plain = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
 
 export function FlagsSection({
   api,
@@ -31,6 +54,8 @@ export function FlagsSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { note, setNote } = useActionNote();
+  const [query, setQuery] = useState('');
+  const [show, setShow] = useState<'all' | 'on' | 'off'>('all');
 
   if (flags.state.status === 'loading') return <LoadingState />;
   if (flags.state.status === 'failed') {
@@ -68,87 +93,192 @@ export function FlagsSection({
     setError(failureText(result));
   };
 
+  // Otra búsqueda deja atrás la confirmación abierta, para que nadie confirme algo que ya no ve
+  const narrow = () => {
+    if (busy) return;
+    setAsking(null);
+    setError(null);
+  };
+  const rows = groups.flatMap((group) => group.rows);
+  const counts = { all: rows.length, on: rows.filter(isOn).length };
+  const words = plain(query);
+  const matches = (row: FlagRow) =>
+    (show === 'all' || (show === 'on') === isOn(row)) &&
+    (words === '' || plain(`${row.name} ${row.what}`).includes(words));
+  const columns = COLUMNS.map((ids) =>
+    ids.flatMap((id) => {
+      const group = groups.find((entry) => entry.group === id);
+      const found = group?.rows.filter(matches) ?? [];
+      return group && found.length > 0 ? [{ ...group, rows: found }] : [];
+    }),
+  ).filter((column) => column.length > 0);
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="@container flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <TextField
+          label={copy.search}
+          labelHidden
+          type="search"
+          placeholder={copy.search}
+          autoComplete="off"
+          className="w-full @2xl:w-72"
+          value={query}
+          onChange={(event) => {
+            narrow();
+            setQuery(event.currentTarget.value);
+          }}
+        />
+        <div role="group" aria-label={copy.filter} className="flex flex-wrap gap-2">
+          {(
+            [
+              ['all', copy.all, counts.all],
+              ['on', copy.onOnes, counts.on],
+              ['off', copy.offOnes, counts.all - counts.on],
+            ] as const
+          ).map(([id, label, count]) => (
+            <FilterChip
+              key={id}
+              className="min-h-touch @2xl:min-h-10"
+              pressed={show === id}
+              count={count}
+              onPressedChange={() => {
+                narrow();
+                setShow(id);
+              }}
+            >
+              {label}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
       <ActionNote note={note} />
-      {groups.map((group) => (
-        <section
-          key={group.group}
-          aria-labelledby={`funciones-${group.group}`}
-          className="flex flex-col gap-2"
-        >
-          <h3 id={`funciones-${group.group}`} className="text-base font-bold">
-            {group.title}
-          </h3>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {group.rows.map((row) => (
-              <li
-                key={row.flag}
-                className="flex flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{row.name}</span>
-                      {row.serverUnsaved ? (
-                        <Badge variant="warning">{copy.serverUnsaved}</Badge>
-                      ) : (
-                        <>
-                          <Badge variant={row.enabled ? 'success' : 'neutral'}>
-                            {row.enabled ? copy.on : copy.off}
-                          </Badge>
-                          {row.stored ? null : <Badge>{copy.factory}</Badge>}
-                        </>
-                      )}
-                    </span>
-                    <span className="text-sm text-fg-muted">{row.what}</span>
-                  </div>
-                  {writable ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label={(isOn(row) ? copy.turnOffFor : copy.turnOnFor)(row.name)}
-                      disabled={busy}
-                      onClick={() => {
-                        setNote(null);
-                        setError(null);
-                        setAsking(row);
-                      }}
-                    >
-                      {isOn(row) ? copy.turnOff : copy.turnOn}
-                    </Button>
-                  ) : null}
-                </div>
-                {asking?.flag === row.flag ? (
-                  <ConfirmPanel
-                    title={(isOn(row) ? copy.confirmOffTitle : copy.confirmOnTitle)(row.name)}
-                    body={isOn(row) ? copy.confirmOff : copy.confirmOn}
-                    confirmLabel={isOn(row) ? copy.turnOff : copy.turnOn}
-                    tone={isOn(row) ? 'danger' : 'primary'}
-                    busy={busy}
-                    error={error}
-                    onConfirm={() => {
-                      void confirm(row);
-                    }}
-                    onCancel={() => {
-                      setAsking(null);
-                      setError(null);
-                    }}
-                  >
-                    {row.warning ? (
-                      <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
-                        {row.warning}
-                      </p>
-                    ) : null}
-                  </ConfirmPanel>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {columns.length === 0 ? (
+        <div role="status" className="flex flex-col gap-1 py-6 text-center">
+          <p className="m-0 font-semibold text-fg">{copy.noneTitle}</p>
+          <p className="m-0 text-sm text-fg-muted">{copy.noneHint}</p>
+        </div>
+      ) : (
+        <div className="grid gap-x-8 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-3">
+          {columns.map((column) => (
+            <div key={column[0]?.group} className="flex min-w-0 flex-col gap-5">
+              {column.map((group) => (
+                <section key={group.group} aria-labelledby={`funciones-${group.group}`}>
+                  <h3 id={`funciones-${group.group}`} className="m-0 pb-1 text-base font-bold">
+                    {group.title}
+                  </h3>
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {group.rows.map((row) => (
+                      <FlagItem
+                        key={row.flag}
+                        row={row}
+                        on={isOn(row)}
+                        disabled={busy || !writable}
+                        onAsk={() => {
+                          setNote(null);
+                          setError(null);
+                          setAsking(row);
+                        }}
+                      >
+                        {asking?.flag === row.flag ? (
+                          <ConfirmPanel
+                            title={(isOn(row) ? copy.confirmOffTitle : copy.confirmOnTitle)(
+                              row.name,
+                            )}
+                            body={isOn(row) ? copy.confirmOff : copy.confirmOn}
+                            confirmLabel={isOn(row) ? copy.turnOff : copy.turnOn}
+                            tone={isOn(row) ? 'danger' : 'primary'}
+                            busy={busy}
+                            error={error}
+                            onConfirm={() => {
+                              void confirm(row);
+                            }}
+                            onCancel={() => {
+                              setAsking(null);
+                              setError(null);
+                            }}
+                          >
+                            {row.warning ? (
+                              <p className="m-0 rounded-lg bg-warning-soft p-3 text-sm text-warning">
+                                {row.warning}
+                              </p>
+                            ) : null}
+                          </ConfirmPanel>
+                        ) : null}
+                      </FlagItem>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       <p className="m-0 text-sm text-fg-muted">{copy.hiddenNote}</p>
     </div>
+  );
+}
+
+/**
+ * Un renglón con su interruptor. Lo que hace la función se abre con el botón de información y mientras se confirma el
+ * cambio, para que la lista se recorra de un vistazo. El interruptor no se mueve hasta confirmar
+ */
+function FlagItem({
+  row,
+  on,
+  disabled,
+  onAsk,
+  children,
+}: {
+  row: FlagRow;
+  on: boolean;
+  disabled: boolean;
+  onAsk: () => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const nameId = `funcion-${row.flag}`;
+  const aboutId = `${nameId}-que-hace`;
+  const told = open || children !== null;
+  return (
+    <li className="flex flex-col gap-2 border-t border-line py-1">
+      <div className="flex min-h-touch items-center justify-between gap-3 @2xl:min-h-10">
+        <span className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-1">
+            <span id={nameId} className="min-w-0 text-sm font-semibold break-words text-fg">
+              {row.name}
+            </span>
+            <button
+              type="button"
+              aria-label={copy.about(row.name)}
+              aria-expanded={told}
+              aria-controls={aboutId}
+              onClick={() => {
+                setOpen(!open);
+              }}
+              className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted before:absolute before:-inset-2 before:content-[''] hover:bg-muted hover:text-fg"
+            >
+              <Info aria-hidden className="size-4" />
+            </button>
+          </span>
+          {row.serverUnsaved ? (
+            <span className="text-xs text-warning">{copy.serverUnsaved}</span>
+          ) : null}
+        </span>
+        <Switch
+          labelledBy={nameId}
+          describedBy={aboutId}
+          checked={on}
+          disabled={disabled}
+          onChange={onAsk}
+        />
+      </div>
+      <p id={aboutId} hidden={!told} className="m-0 pb-2 text-sm text-fg-muted">
+        {row.what}
+        {row.stored || row.serverUnsaved ? null : ` ${copy.factory}.`}
+      </p>
+      {children}
+    </li>
   );
 }

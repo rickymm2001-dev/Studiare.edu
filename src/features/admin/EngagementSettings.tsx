@@ -4,7 +4,7 @@
 // prueba para comprobar que las alertas de Sentry llegan. Los interruptores y los conteos viven en el
 // servidor y solo se leen y cambian con la cuenta de la nube conectada como admin con su segundo factor.
 // Todo nace apagado y se prende cuando Ricardo pone las llaves (docs/PENDIENTES_DE_RICARDO.md).
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useCloud } from '@/app/cloudState';
 import {
   readAnalyticsSwitch,
@@ -25,6 +25,8 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField } from '@/ui/components/field';
+import { cn } from '@/ui/cn';
+import { Switch, SwitchField } from '@/ui/components/switch';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../physician/secondFactor';
 import { bankCodeText } from './bankErrors';
@@ -66,21 +68,28 @@ export function EngagementSettings({
   const linked = useCloud((store) => store.state.status === 'linked');
   // Reintentar un correo fallido cambia los conteos, así que se vuelven a leer
   const [round, setRound] = useState(0);
+  const pregrado = isPregradoBuild();
+  const failed = (
+    <FailedEmails
+      plain={pregrado}
+      onChanged={() => {
+        setRound((value) => value + 1);
+      }}
+    />
+  );
   return (
     <Card aria-labelledby="correos-alertas-titulo" className="flex flex-col gap-4">
       <CardHeader>
         <CardTitle id="correos-alertas-titulo">{text.title}</CardTitle>
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
-      {linked ? (
+      {linked && pregrado ? (
+        <CourseEmails draft={draft} round={round} failed={failed} />
+      ) : linked ? (
         <>
           <EngagementFields sendBrowserTest={sendBrowserTest} draft={draft} round={round} />
           {/* Los fallidos, uno por uno, debajo de donde se lee cuántos son */}
-          <FailedEmails
-            onChanged={() => {
-              setRound((value) => value + 1);
-            }}
-          />
+          {failed}
         </>
       ) : (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
@@ -89,16 +98,9 @@ export function EngagementSettings({
   );
 }
 
-function EngagementFields({
-  sendBrowserTest,
-  draft,
-  round,
-}: {
-  sendBrowserTest: BrowserAlertTest | undefined;
-  draft: DeliveryDraft | undefined;
-  round: number;
-}) {
-  const { state, reload } = useBankAdminQuery<Loaded>(
+/** Los interruptores y los conteos, juntos. Cambiar round los vuelve a leer */
+function useEngagement(round: number) {
+  return useBankAdminQuery<Loaded>(
     async (cloud, onForbidden) => {
       const [delivery, analytics, overview] = await Promise.all([
         readEmailDelivery(cloud),
@@ -112,6 +114,204 @@ function EngagementFields({
     },
     `engagement-settings-${String(round)}`,
   );
+}
+
+/** Guarda en el servidor y vuelve a leer. Si no se pudo, puede faltar el código del segundo factor */
+function useCommit(reload: () => void) {
+  const recount = useRecount();
+  const [writing, setWriting] = useState(false);
+  const [saved, setSaved] = useState<'saved' | 'failed' | null>(null);
+  const commit = async (
+    write: (cloud: Awaited<ReturnType<typeof requireCloud>>) => Promise<boolean>,
+  ) => {
+    setWriting(true);
+    setSaved(null);
+    try {
+      const ok = await write(await requireCloud());
+      if (!ok) askSecondFactor();
+      setSaved(ok ? 'saved' : 'failed');
+      if (ok) {
+        reload();
+        recount();
+      }
+    } catch {
+      setSaved('failed');
+    } finally {
+      setWriting(false);
+    }
+  };
+  return { writing, saved, commit };
+}
+
+const STATUSES = ['queued', 'sent', 'skipped', 'failed'] as const;
+
+/**
+ * Los correos de los cursos, en Configuración de pregrado. El interruptor con lo de los últimos días a la izquierda, los
+ * fallidos a la derecha y cada tipo con su interruptor abajo. Los fallidos llegan hechos y siempre en el mismo lugar del
+ * árbol, para que volver a leer los conteos no borre lo que están diciendo
+ */
+function CourseEmails({
+  draft,
+  round,
+  failed,
+}: {
+  draft: DeliveryDraft | undefined;
+  round: number;
+  failed: ReactNode;
+}) {
+  const { state, reload } = useEngagement(round);
+  const { writing, saved, commit } = useCommit(reload);
+  const loaded = state.status === 'ready' ? state.value : null;
+  const delivery = draft?.value ?? loaded?.delivery;
+  const busy = writing || draft?.disabled === true;
+  // Un tipo que no pasa por la cola no se ofrece, porque pausarlo no haría nada
+  const kinds = (loaded?.overview.kinds ?? []).filter(
+    (row) => !NOT_QUEUED_KINDS.has(row.kind) && !ENARM_KINDS.has(row.kind),
+  );
+  const change = (next: EmailDelivery) => {
+    if (draft) draft.onChange(next);
+    else void commit((cloud) => saveEmailDelivery(cloud, next));
+  };
+
+  return (
+    <div className="@container">
+      <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
+          {state.status === 'loading' ? <LoadingState /> : null}
+          {state.status === 'failed' ? (
+            <ErrorState description={bankCodeText(state.code)} onRetry={reload} />
+          ) : null}
+          {loaded && delivery ? (
+            <>
+              <SwitchField
+                label={text.delivery.switchLabel}
+                hint={text.delivery.switchHint}
+                checked={delivery.enabled}
+                disabled={busy}
+                onChange={(enabled) => {
+                  change({ ...delivery, enabled });
+                }}
+              />
+              <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+                {saved === 'saved' ? text.saved : saved === 'failed' ? text.saveFailed : ''}
+              </p>
+              <dl
+                aria-label={text.counts.caption(loaded.overview.days)}
+                className="m-0 grid grid-cols-4 gap-2 border-t border-line pt-3"
+              >
+                {STATUSES.map((status) => {
+                  const total = kinds.reduce((sum, row) => sum + row[status], 0);
+                  return (
+                    <div key={status} className="flex min-w-0 flex-col-reverse">
+                      <dt className="text-xs text-fg-muted">{text.counts[status]}</dt>
+                      <dd
+                        className={cn(
+                          'm-0 text-xl font-bold tabular-nums',
+                          status === 'failed' && total > 0 ? 'text-danger' : 'text-fg',
+                        )}
+                      >
+                        {total.toLocaleString('es-MX')}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              <p className="m-0 text-xs text-fg-muted">
+                {text.counts.caption(loaded.overview.days)}
+              </p>
+            </>
+          ) : null}
+        </div>
+        <div className="min-w-0 empty:hidden">{failed}</div>
+        {loaded && delivery ? (
+          <section
+            aria-labelledby="correos-tipos-titulo"
+            className="flex min-w-0 flex-col gap-2 @3xl:col-span-2"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h3 id="correos-tipos-titulo" className="m-0 font-semibold text-fg">
+                {text.delivery.byKind}
+              </h3>
+              <p className="m-0 text-sm text-fg-muted">{text.delivery.byKindHint}</p>
+            </div>
+            <ul className="m-0 grid list-none gap-x-8 p-0 @3xl:grid-cols-2">
+              {kinds.map((row) => (
+                <KindRow
+                  key={row.kind}
+                  row={row}
+                  paused={delivery.paused.includes(row.kind)}
+                  disabled={busy}
+                  onChange={(paused) => {
+                    change({
+                      ...delivery,
+                      paused: paused
+                        ? [...delivery.paused, row.kind]
+                        : delivery.paused.filter((item) => item !== row.kind),
+                    });
+                  }}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Un tipo de correo. Lo que pasa con él en pausa se lee al pausarlo, antes de guardar */
+function KindRow({
+  row,
+  paused,
+  disabled,
+  onChange,
+}: {
+  row: EmailOverview['kinds'][number];
+  paused: boolean;
+  disabled: boolean;
+  onChange: (paused: boolean) => void;
+}) {
+  const label = text.kinds[row.kind] ?? row.kind;
+  const effect = PAUSE_EFFECTS[row.kind];
+  const nameId = `correo-${row.kind}`;
+  const detail = [
+    paused ? (effect ? text.pauseEffect[effect] : text.delivery.paused) : null,
+    text.counts.line(row),
+  ].filter(Boolean);
+  return (
+    <li className="flex min-h-touch items-center justify-between gap-4 border-t border-line py-2">
+      <span className="flex min-w-0 flex-col">
+        <span id={nameId} className="text-sm font-semibold break-words text-fg">
+          {label}
+        </span>
+        {detail.map((line) => (
+          <span key={line} className="text-xs text-fg-muted">
+            {line}
+          </span>
+        ))}
+      </span>
+      <Switch
+        labelledBy={nameId}
+        checked={!paused}
+        disabled={disabled}
+        onChange={(on) => {
+          onChange(!on);
+        }}
+      />
+    </li>
+  );
+}
+
+function EngagementFields({
+  sendBrowserTest,
+  draft,
+  round,
+}: {
+  sendBrowserTest: BrowserAlertTest | undefined;
+  draft: DeliveryDraft | undefined;
+  round: number;
+}) {
+  const { state, reload } = useEngagement(round);
   if (state.status === 'loading') return <LoadingState />;
   if (state.status === 'failed') {
     return <ErrorState description={bankCodeText(state.code)} onRetry={reload} />;
@@ -121,6 +321,7 @@ function EngagementFields({
   );
 }
 
+/** Los interruptores del ENARM, como estaban */
 function Panel({
   loaded,
   reload,
@@ -135,34 +336,10 @@ function Panel({
   const { analytics, overview } = loaded;
   const delivery = draft?.value ?? loaded.delivery;
   // Un tipo que no pasa por la cola no se ofrece, porque pausarlo no haría nada
-  const queued = overview.kinds.filter((row) => !NOT_QUEUED_KINDS.has(row.kind));
-  const kinds = isPregradoBuild() ? queued.filter((row) => !ENARM_KINDS.has(row.kind)) : queued;
+  const kinds = overview.kinds.filter((row) => !NOT_QUEUED_KINDS.has(row.kind));
   const total = (status: 'sent' | 'failed') => kinds.reduce((sum, row) => sum + row[status], 0);
-  const recount = useRecount();
-  const [writing, setBusy] = useState(false);
+  const { writing, saved, commit } = useCommit(reload);
   const busy = writing || draft?.disabled === true;
-  const [saved, setSaved] = useState<'saved' | 'failed' | null>(null);
-
-  /** Guarda en el servidor y vuelve a leer. Si no se pudo, puede faltar el código del segundo factor */
-  const commit = async (
-    write: (cloud: Awaited<ReturnType<typeof requireCloud>>) => Promise<boolean>,
-  ) => {
-    setBusy(true);
-    setSaved(null);
-    try {
-      const ok = await write(await requireCloud());
-      if (!ok) askSecondFactor();
-      setSaved(ok ? 'saved' : 'failed');
-      if (ok) {
-        reload();
-        recount();
-      }
-    } catch {
-      setSaved('failed');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const change = async (next: EmailDelivery) => {
     if (draft) draft.onChange(next);
@@ -178,7 +355,7 @@ function Panel({
   return (
     <div className="flex flex-col gap-5">
       <section aria-labelledby="correos-envio-titulo" className="flex flex-col gap-3">
-        <h3 id="correos-envio-titulo" className={isPregradoBuild() ? 'sr-only' : 'font-semibold'}>
+        <h3 id="correos-envio-titulo" className="font-semibold">
           {text.delivery.title}
         </h3>
         <CheckboxField
@@ -242,32 +419,30 @@ function Panel({
         </ul>
       </Disclosure>
 
-      {/* La medición y las alertas de prueba son de quien programa. En pregrado estorban y no salen */}
-      {isPregradoBuild() ? null : (
-        <Disclosure
-          title={text.technical.title}
-          summary={text.technical.summary}
-          bodyClassName="gap-5"
-        >
-          <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
-            <h3 id="correos-analitica-titulo" className="font-semibold">
-              {text.analytics.title}
-            </h3>
-            <CheckboxField
-              label={text.analytics.switchLabel}
-              hint={text.analytics.switchHint}
-              checked={analytics}
-              disabled={busy}
-              onChange={(event) => {
-                // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
-                const enabled = event.target.checked;
-                void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
-              }}
-            />
-          </section>
-          <AlertTest sendBrowserTest={sendBrowserTest} />
-        </Disclosure>
-      )}
+      {/* La medición y las alertas de prueba son de quien programa. En pregrado no salen */}
+      <Disclosure
+        title={text.technical.title}
+        summary={text.technical.summary}
+        bodyClassName="gap-5"
+      >
+        <section aria-labelledby="correos-analitica-titulo" className="flex flex-col gap-3">
+          <h3 id="correos-analitica-titulo" className="font-semibold">
+            {text.analytics.title}
+          </h3>
+          <CheckboxField
+            label={text.analytics.switchLabel}
+            hint={text.analytics.switchHint}
+            checked={analytics}
+            disabled={busy}
+            onChange={(event) => {
+              // El valor se lee ahora, porque cuando termine de guardar la casilla ya volvió a la de la base
+              const enabled = event.target.checked;
+              void commit((cloud) => saveAnalyticsSwitch(cloud, { enabled }));
+            }}
+          />
+        </section>
+        <AlertTest sendBrowserTest={sendBrowserTest} />
+      </Disclosure>
     </div>
   );
 }

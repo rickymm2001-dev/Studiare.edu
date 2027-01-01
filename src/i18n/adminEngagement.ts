@@ -26,6 +26,7 @@ export const adminEngagementText = {
     off: 'Apagado',
     paused: 'En pausa',
     byKind: 'Pausar un tipo de correo',
+    byKindHint: 'Apaga el que no quieras mandar.',
     byKindSummary: (sent: number, failed: number, days: number) =>
       `${plural(sent, 'mandado', 'mandados')} y ${plural(failed, 'fallido', 'fallidos')} en ${plural(days, 'día', 'días')}`,
   },
@@ -57,6 +58,16 @@ export const adminEngagementText = {
     sent: 'Mandados',
     skipped: 'Saltados',
     failed: 'Fallidos',
+    /** Lo de un tipo, sin los ceros. Vacío si no tuvo ninguno */
+    line: (row: { queued: number; sent: number; skipped: number; failed: number }) =>
+      [
+        row.sent > 0 ? plural(row.sent, 'mandado', 'mandados') : '',
+        row.queued > 0 ? `${String(row.queued)} en cola` : '',
+        row.skipped > 0 ? plural(row.skipped, 'saltado', 'saltados') : '',
+        row.failed > 0 ? plural(row.failed, 'fallido', 'fallidos') : '',
+      ]
+        .filter((part) => part !== '')
+        .join(', '),
   },
   /** Qué pasa con un tipo mientras está en pausa, junto a su nombre (emailPauseEffect.ts) */
   pauseEffect: {
@@ -95,6 +106,8 @@ export const adminEngagementText = {
     gone: 'Ese correo ya no estaba fallido. La lista se actualizó.',
     more: (shown: number, total: number) =>
       `Se muestran los ${String(shown)} más recientes de ${String(total)}.`,
+    showAll: (n: number) => `Ver los ${String(n)}`,
+    showLess: 'Ver menos',
     loadFailedSummary: 'No se pudo leer',
     loadFailed: 'No se pudo leer la lista de correos fallidos.',
     retryLoad: 'Reintentar',

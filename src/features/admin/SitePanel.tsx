@@ -7,9 +7,12 @@ import { SignupSourcesCard } from './SignupSourcesCard';
 
 export function SitePanel() {
   return (
-    <div className="flex flex-col gap-4">
-      <ClientErrorsCard />
-      <SignupSourcesCard />
+    <div className="@container">
+      <div className="grid items-start gap-x-8 gap-y-5 @4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <ClientErrorsCard compact />
+        {/* En dos columnas la raya de arriba sobra, porque ya no va debajo de la otra */}
+        <SignupSourcesCard compact className="@4xl:border-t-0 @4xl:pt-0" />
+      </div>
     </div>
   );
 }
