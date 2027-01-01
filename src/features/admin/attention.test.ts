@@ -7,9 +7,22 @@ import { loadMoneyIncidents, loadRefundQueue } from '@/data/admin/courseRefundsA
 import { loadFailedEmails } from '@/data/admin/failedEmails';
 import { directoryApi } from '@/data/admin/people/api';
 import { listInvoiceRequests } from '@/data/cloud/adminBilling';
+import type * as Flags from '@/config/featureFlags';
+import { alumniReviewsApi } from '@/data/alumniReviews/api';
 import { loadAttention, NO_ATTENTION } from './attention';
 
-const holder = vi.hoisted((): { cloud: unknown } => ({ cloud: null }));
+const holder = vi.hoisted((): { cloud: unknown; alumni: boolean } => ({
+  cloud: null,
+  alumni: false,
+}));
+vi.mock('@/config/featureFlags', async (importOriginal) => {
+  const actual = await importOriginal<typeof Flags>();
+  return {
+    ...actual,
+    isFeatureEnabled: (flag: Flags.FeatureFlag) =>
+      flag === 'alumniReviews' ? holder.alumni : actual.isFeatureEnabled(flag),
+  };
+});
 vi.mock('@/data/cloud/client', async (importOriginal) => {
   const actual: Record<string, unknown> = await importOriginal();
   return { ...actual, loadCloud: () => Promise.resolve(holder.cloud) };
@@ -34,13 +47,15 @@ const toReview = (profilesToReview: number) => ({
   value: { activeStudents: 20, activeInstructors: 2, profilesToReview },
 });
 
-/** Un renglón de prueba por cada estado de devolución */
+/** Un renglón de prueba por cada estado de devolución, de 10 pesos cada uno */
 const queue = (...statuses: string[]) =>
-  ({ ok: true, value: statuses.map((status) => ({ status })) }) as unknown as Awaited<
-    ReturnType<typeof loadRefundQueue>
-  >;
-const charges = (n: number) =>
-  ({ ok: true, value: Array.from({ length: n }, () => ({})) }) as unknown as Awaited<
+  ({
+    ok: true,
+    value: statuses.map((status) => ({ status, chargedMxn: 10 })),
+  }) as unknown as Awaited<ReturnType<typeof loadRefundQueue>>;
+/** Un cobro por cada monto, en centavos */
+const charges = (...cents: (number | null)[]) =>
+  ({ ok: true, value: cents.map((amountCents) => ({ amountCents })) }) as unknown as Awaited<
     ReturnType<typeof loadMoneyIncidents>
   >;
 const pendingInvoices = (n: number) =>
@@ -48,6 +63,9 @@ const pendingInvoices = (n: number) =>
     ok: true,
     value: { requests: Array.from({ length: n }, () => ({})), total: n },
   }) as unknown as Awaited<ReturnType<typeof listInvoiceRequests>>;
+
+/** Sin nada que atender y con los 20 alumnos activos que vienen en la misma lectura que los perfiles */
+const QUIET = { ...NO_ATTENTION, activeStudents: 20 };
 
 /** Correos fallidos de prueba, unos que ya gastaron sus intentos y otros que todavía vuelven a salir */
 const failed = (...exhausted: boolean[]) =>
@@ -59,8 +77,9 @@ const failed = (...exhausted: boolean[]) =>
 
 beforeEach(() => {
   holder.cloud = { rpc: vi.fn() };
+  holder.alumni = false;
   refunds.mockResolvedValue(queue());
-  incidents.mockResolvedValue(charges(0));
+  incidents.mockResolvedValue(charges());
   invoices.mockResolvedValue(pendingInvoices(0));
   emails.mockResolvedValue(failed());
   approvals().mockResolvedValue({ ok: true, value: { lessons: 0, subjects: 0 } });
@@ -74,7 +93,7 @@ describe('loadAttention', () => {
     refunds.mockResolvedValue(
       queue('requested', 'approved', 'refunding', 'refunded', 'rejected', 'canceled'),
     );
-    incidents.mockResolvedValue(charges(2));
+    incidents.mockResolvedValue(charges(5_050, 100));
     invoices.mockResolvedValue(pendingInvoices(1));
     // Solo los que ya no salen solos
     emails.mockResolvedValue(failed(true, false, true));
@@ -84,31 +103,54 @@ describe('loadAttention', () => {
       approvals: 5,
       profiles: 1,
       refunds: 3,
+      refundsToPay: 2,
       charges: 2,
+      amounts: { refundsToResolve: 10, refundsToPay: 20, charges: 51.5 },
       invoices: 1,
       emails: 2,
       alerts: 40,
+      activeStudents: 20,
     });
     expect(invoices).toHaveBeenCalledWith(holder.cloud, { status: 'pending' });
     expect(list).toHaveBeenCalledWith({ includeResolved: false, page: 0 });
   });
 
-  it('con un solo aviso dice de qué es', async () => {
-    const one = { rows: [{ kind: 'course_refund_failed' }], total: 1 };
-    alerts().mockResolvedValue({ ok: true, value: one } as unknown as Awaited<
+  it('dice de qué son los avisos más nuevos, hasta tres', async () => {
+    const rows = ['course_refund_failed', 'b', 'c', 'd'].map((kind) => ({ kind }));
+    alerts().mockResolvedValue({ ok: true, value: { rows, total: 9 } } as unknown as Awaited<
       ReturnType<typeof courseAdminApi.listAlerts>
     >);
     expect(await loadAttention()).toEqual({
-      ...NO_ATTENTION,
-      alerts: 1,
-      alertKind: 'course_refund_failed',
+      ...QUIET,
+      alerts: 9,
+      alertKinds: ['course_refund_failed', 'b', 'c'],
     });
+  });
+
+  it('si a un cobro le falta su monto no da una suma corta', async () => {
+    alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
+    incidents.mockResolvedValue(charges(5_000, null));
+    expect(await loadAttention()).toEqual({ ...QUIET, charges: 2 });
+  });
+
+  it('las reseñas de exalumnos solo se piden con su bandera', async () => {
+    alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
+    const list = vi
+      .spyOn(alumniReviewsApi, 'adminList')
+      .mockResolvedValue({ ok: true, value: { rows: [], total: 3 } });
+    expect(await loadAttention()).toEqual(QUIET);
+    expect(list).not.toHaveBeenCalled();
+    holder.alumni = true;
+    expect(await loadAttention()).toEqual({ ...QUIET, alumniReviews: 3 });
+    expect(list).toHaveBeenCalledWith('pending', 0);
+    list.mockRejectedValue(new Error('sin red'));
+    expect(await loadAttention()).toEqual({ ...QUIET, incomplete: true });
   });
 
   it('sin la lista de correos en el servidor no dice que faltó revisar, y si falla sí', async () => {
     alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
     emails.mockResolvedValue({ ok: false, reason: 'unavailable' });
-    expect(await loadAttention()).toEqual(NO_ATTENTION);
+    expect(await loadAttention()).toEqual(QUIET);
     alerts().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } });
     emails.mockResolvedValue({ ok: false, reason: 'failed' });
     expect(await loadAttention()).toMatchObject({ emails: 0, incomplete: true });

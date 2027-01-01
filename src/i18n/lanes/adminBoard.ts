@@ -1,13 +1,64 @@
-// Textos de la parte de arriba de Administración (lámina 2 de Ricardo). La gráfica de ventas, las ventas por instructor, la
-// tarjeta de Avisos, y los apartados de Avisos y de Configuración
-const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
+// Textos de Inicio de Administración y de sus apartados de Avisos y de Configuración. Lo que espera a alguien, las cifras,
+// la gráfica de ventas y las ventas por instructor
+const count = (n: number) => n.toLocaleString('es-MX');
+const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
 
 export const adminBoardText = {
+  /** Inicio, menos la gráfica y las ventas por instructor, que van abajo */
+  home: {
+    attention: {
+      zones: {
+        sales: 'Ventas',
+        courses: 'Cursos',
+        people: 'Personas y comunidad',
+        system: 'Avisos del sistema',
+      },
+      refundsToResolve: (n: number) =>
+        plural(n, 'devolución por resolver', 'devoluciones por resolver'),
+      refundsToPay: (n: number) => plural(n, 'devolución por pagar', 'devoluciones por pagar'),
+      alumniReviews: (n: number) =>
+        plural(n, 'reseña de exalumno por revisar', 'reseñas de exalumnos por revisar'),
+      /** El mismo aviso varias veces */
+      repeated: (name: string, n: number) => `${name} (${count(n)})`,
+      moreAlerts: (n: number) => plural(n, 'aviso más', 'avisos más'),
+    },
+    income: { title: 'Ingresos', basis: 'Cobrado menos devuelto, con IVA' },
+    figures: {
+      title: 'Alumnos y compras',
+      active: 'Alumnos activos',
+      newAccounts: 'Cuentas nuevas en 30 días',
+      paid: 'Compras en 30 días',
+      pending: 'Compras en espera de pago',
+      /** La lista llegó topada, así que hay al menos esas */
+      atLeast: (n: number, more: boolean) => (more ? `${count(n)} o más` : count(n)),
+      dueAmount: (amount: string) => `${amount} por cobrar`,
+      migrated: (n: number) => `Aparte, ${count(n)} del sitio anterior`,
+      mayIncludeMigrated: 'Puede incluir las del sitio anterior',
+      unread: 'Sin dato',
+      loading: 'Cargando',
+    },
+    top: {
+      title: 'Lo más vendido',
+      period: 'Compras pagadas en 30 días',
+      orders: 'compras',
+      rest: 'Los demás',
+    },
+    rest: {
+      title: 'Cómo va lo demás',
+      videosOk: 'Videos de las clases, ninguno con error',
+      videosWorking: (n: number) => plural(n, 'video en proceso', 'videos en proceso'),
+      errorsOk: 'Sin errores de la página en 7 días',
+      errors: (n: number, more: boolean) =>
+        `${more ? `${count(n)} o más` : count(n)} ${n === 1 && !more ? 'error' : 'errores'} de la página en 7 días`,
+      waitlist: (status: string) =>
+        `Próximos cursos, ${status.charAt(0).toLocaleLowerCase('es-MX')}${status.slice(1)}`,
+    },
+  },
   sales: {
     title: 'Ventas',
-    ranges: 'Periodo de la gráfica',
     rangeNames: {
-      '1D': 'Hoy',
+      // La base cuenta las últimas 24 horas, no el día de hoy
+      '1D': 'Últimas 24 horas',
       '5D': 'Últimos 5 días',
       '1M': 'Último mes',
       '6M': 'Últimos 6 meses',
@@ -16,32 +67,47 @@ export const adminBoardText = {
       '5A': 'Últimos 5 años',
       MAX: 'Desde el principio',
     },
-    /** Lo que se lee bajo el título. La flecha y el color dicen si subió, y el texto también */
-    change: (arrow: string, pct: string, amount: string) => `${arrow} ${pct} (${amount} MXN)`,
-    changeLabel: (up: boolean, pct: string, amount: string) =>
-      `${up ? 'Subió' : 'Bajó'} ${pct} contra el periodo anterior, ${amount} MXN`,
-    /** Sin ventas antes no hay con qué sacar un porcentaje */
-    fromZero: (amount: string) => `↑ ${amount} MXN`,
-    fromZeroLabel: (amount: string) =>
-      `${amount} MXN más que el periodo anterior, que no tuvo ventas`,
-    same: 'Igual que el periodo anterior',
-    total: (amount: string) => `${amount} en total`,
-    income: 'Ventas',
+    /** Qué se ve en la gráfica. El segundo depende de cada cuánto trae un punto la base */
+    views: 'Qué muestra la gráfica',
+    running: 'Acumulado',
     students: 'Alumnos',
-    incomeAxis: 'Ingreso por ventas',
-    studentsAxis: 'Número de alumnos',
+    per: {
+      hour: 'Por hora',
+      day: 'Por día',
+      week: 'Por semana',
+      month: 'Por mes',
+      year: 'Por año',
+    },
+    /** Arriba de la cifra. Sigue a la vista, por ejemplo Acumulado, último mes */
+    heading: (view: string, range: string) =>
+      `${view}, ${range.charAt(0).toLocaleLowerCase('es-MX')}${range.slice(1)}`,
+    /** Contra el periodo anterior del mismo largo */
+    more: (pct: string, amount: string) => `${pct} más que el periodo anterior, ${amount} MXN`,
+    less: (pct: string, amount: string) => `${pct} menos que el periodo anterior, ${amount} MXN`,
+    /** Sin ventas antes no hay con qué sacar un porcentaje */
+    fromZero: 'El periodo anterior no tuvo ventas',
+    same: 'Igual que el periodo anterior',
     studentsValue: (n: number) => plural(n, 'alumno', 'alumnos'),
-    caption: (range: string) => `Ventas y alumnos. ${range}`,
-    hint: 'Con las flechas del teclado recorres cada punto.',
+    caption: (view: string, range: string) =>
+      `Ventas, ${view.toLocaleLowerCase('es-MX')}. ${range}`,
+    income: 'Cobrado menos devuelto, con IVA.',
+    buyers: 'Alumnos distintos que compraron en cada punto.',
+    point: {
+      hour: 'Un punto por hora.',
+      day: 'Un punto por día.',
+      week: 'Un punto por semana.',
+      month: 'Un punto por mes.',
+      year: 'Un punto por año.',
+    },
+    single: 'Todavía hay un solo dato, así que no hay línea.',
     empty: 'No hay ventas en este periodo.',
     loading: 'Cargando las ventas…',
   },
   byInstructor: {
     title: 'Ventas por instructor',
-    toReview: (n: number) => plural(n, 'clase por aprobar', 'clases por aprobar'),
     period: (range: string) => `${range}, igual que la gráfica`,
-    open: 'Abrir Ventas por instructor',
-    close: 'Cerrar Ventas por instructor',
+    how: 'Cómo se calcula',
+    loading: 'Cargando las ventas por instructor…',
     columns: {
       instructor: 'Instructor',
       students: 'Alumnos',
@@ -50,9 +116,6 @@ export const adminBoardText = {
       royalty: 'Regalía',
       balance: 'Balance',
     },
-    /** En el teléfono las tres primeras columnas van en un renglón bajo el nombre, para que el balance quepa */
-    short: (students: number, promoter: string, refunds: string) =>
-      `${plural(students, 'alumno', 'alumnos')}, ${promoter} por promotor, ${refunds} en devoluciones`,
     noInstructor: 'Sin instructor asignado',
     noName: 'Instructor sin nombre',
     empty: 'No hay ventas en este periodo.',
