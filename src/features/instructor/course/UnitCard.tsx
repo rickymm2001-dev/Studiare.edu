@@ -115,7 +115,7 @@ export function UnitCard({
               aria-expanded={open}
               aria-controls={bodyId}
               onClick={onToggle}
-              className="max-w-full cursor-pointer text-left break-words outline-none after:absolute after:inset-0 after:rounded-lg after:outline-offset-1 after:outline-focus focus-visible:after:outline-2"
+              className="max-w-full cursor-pointer text-left wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-lg after:outline-offset-1 after:outline-focus focus-visible:after:outline-2"
             >
               {title}
             </button>

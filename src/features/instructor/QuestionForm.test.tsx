@@ -79,6 +79,32 @@ describe('el formulario de una pregunta', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('lo que falta se dice junto a su campo, con el foco en él, y se quita al corregirlo', async () => {
+    const onSave = open(QUESTION);
+    const prompt = screen.getByLabelText(copy.promptLabel);
+    const saveIt = () => userEvent.click(screen.getByRole('button', { name: copy.saveQuestion }));
+    await userEvent.clear(prompt);
+    await saveIt();
+    expect(prompt).toBeInvalid();
+    expect(prompt).toHaveAccessibleDescription(copy.needPrompt);
+    await waitFor(() => {
+      expect(prompt).toHaveFocus();
+    });
+    await userEvent.type(prompt, 'Pregunta');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(prompt).toBeValid();
+    // Con las opciones, el foco va a la primera vacía
+    await userEvent.clear(screen.getByLabelText(copy.optionLabel(2)));
+    await saveIt();
+    expect(
+      screen.getByRole('group', { name: new RegExp(copy.optionsLabel) }),
+    ).toHaveAccessibleDescription(copy.needOptions);
+    await waitFor(() => {
+      expect(screen.getByLabelText(copy.optionLabel(2))).toHaveFocus();
+    });
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('agregar y quitar opciones conserva lo escrito, y nunca quedan menos de dos', async () => {
     const onSave = open(QUESTION);
     expect(screen.getByRole('button', { name: copy.optionRemove(1) })).toBeDisabled();

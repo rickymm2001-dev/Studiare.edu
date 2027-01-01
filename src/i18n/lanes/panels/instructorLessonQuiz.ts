@@ -122,7 +122,7 @@ export const instructorLessonQuizText = {
     loadingLabel: 'Cargando la clase',
     titleLabel: 'Nombre de la clase',
     dataTitle: 'Nombre, descripción y duración',
-    dataHint: 'Lo que lee el alumno en la clase',
+    dataHint: 'Lo que lee el alumno en la clase.',
     minutesLabel: 'Duración en minutos',
     minutesHint:
       'Opcional. Cuando subes un video se llena sola con la suma de los videos de la clase, si cada uno tiene su duración. Si a alguno le falta, escribe tú el total.',
@@ -211,6 +211,12 @@ export const instructorLessonQuizText = {
     videoSettling: 'Revisando cómo quedó la subida',
     videoKeepsGoing:
       'Puedes pasar a otra clase o a otra pantalla y la subida sigue. Solo no cierres ni recargues esta página.',
+    /** Se cortó a media subida. 0 es que se intenta ahora mismo */
+    videoReconnecting: (seconds: number) =>
+      `Se cortó la conexión. Se vuelve a intentar sola${
+        seconds > 0 ? ` en ${String(seconds)} ${seconds === 1 ? 'segundo' : 'segundos'}` : ''
+      }. No cierres ni recargues esta página.`,
+    videoOffline: 'No hay internet y la subida está en pausa. No cierres ni recargues esta página.',
     videoProgress: (percent: number) => `Subiendo el video, ${percent} por ciento`,
     videoDone:
       'El video se subió. Falta que se procese, y puede tardar unos minutos. Al terminar se pone solo en la clase, aunque cierres esta página.',

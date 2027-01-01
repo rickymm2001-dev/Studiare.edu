@@ -50,7 +50,7 @@ export function CourseDataTab({
   const units = tree.blocks.filter((block) => block.status === 'published');
   const lessons = units.reduce((sum, block) => sum + unitCounts(block).published, 0);
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18.25rem]">
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18.25rem]">
       <form
         aria-labelledby="curso-datos"
         onSubmit={save}

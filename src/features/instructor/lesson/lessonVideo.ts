@@ -49,13 +49,20 @@ export function resumeUntil(expiresAt: string, now: Date = new Date()): string {
   return copy.videoSwap.keptUntil(day, clock.format(end));
 }
 
-/** Lo que se dice de una subida que ya terminó. null es que no hay nada que decir, o que ya lo dice otra parte */
-export function saidOf(upload: VideoUpload): { kind: 'ok' | 'error'; text: string } | null {
+/**
+ * Lo que se dice de una subida que ya terminó. null es que no hay nada que decir, o que ya lo dice otra parte. settled es
+ * que el servidor ya terminó con ese video, así que decir que falta que se procese sería falso
+ */
+export function saidOf(
+  upload: VideoUpload,
+  settled = false,
+): { kind: 'ok' | 'error'; text: string } | null {
   const { outcome, part, durationNote } = upload;
   if (outcome === null) return null;
   if (outcome.kind === 'done') {
     // Si nadie estaba viendo la clase, el servidor ya dice en qué va el video. Lo que falta revisar sí se dice
-    if (upload.unattended) return durationNote === null ? null : { kind: 'ok', text: durationNote };
+    if (upload.unattended || settled)
+      return durationNote === null ? null : { kind: 'ok', text: durationNote };
     return {
       kind: 'ok',
       text: durationNote === null ? copy.videoDone : `${copy.videoDone} ${durationNote}`,

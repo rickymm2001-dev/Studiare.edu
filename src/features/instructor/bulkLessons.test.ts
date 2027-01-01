@@ -137,6 +137,13 @@ describe('lessonTitleOf', () => {
     expect(lessonTitleOf('12. 5 claves del ECG.mp4')).toBe('5 claves del ECG');
   });
 
+  it('un número que empieza con cero es numeración aunque solo lo separe un espacio', () => {
+    expect(lessonTitleOf('01 Galactosa y fructosa.mp4')).toBe('Galactosa y fructosa');
+    expect(lessonTitleOf('005 Glucólisis.mp4')).toBe('Glucólisis');
+    expect(lessonTitleOf('01 02 Repaso.mp4')).toBe('01 02 Repaso');
+    expect(lessonTitleOf('10 pares craneales.mp4')).toBe('10 pares craneales');
+  });
+
   it('si quitar la numeración no deja nada, se queda con ella', () => {
     expect(lessonTitleOf('12.mp4')).toBe('12');
     expect(lessonTitleOf('7_.mp4')).toBe('7');

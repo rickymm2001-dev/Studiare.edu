@@ -21,6 +21,7 @@ interface Sending {
   lessonId: string;
   signal: AbortSignal;
   onProgress: (sent: number, total: number) => void;
+  onRetry: (waitMs: number) => void;
 }
 
 /** Una subida que avanza y termina cuando la prueba lo dice */
@@ -110,6 +111,30 @@ describe('las subidas de video', () => {
     await settle();
     expect([...running.result.current]).toEqual(['dos']);
     expect(at(1).input.signal.aborted).toBe(false);
+  });
+
+  it('si se corta guarda en cuánto se vuelve a intentar, y al avanzar se olvida', async () => {
+    const { api, at } = held();
+    const { result } = renderHook(() => useVideoUpload('uno'));
+    void start(api, 'uno');
+    act(() => {
+      at(0).input.onProgress(3, 10);
+    });
+    expect(result.current).toMatchObject({ retryIn: null });
+    act(() => {
+      at(0).input.onRetry(20_000);
+    });
+    expect(result.current).toMatchObject({ phase: 'sending', sent: 3, retryIn: 20 });
+    act(() => {
+      at(0).input.onProgress(5, 10);
+    });
+    expect(result.current).toMatchObject({ sent: 5, retryIn: null });
+    act(() => {
+      at(0).input.onRetry(0);
+      at(0).finish({ ok: true });
+    });
+    await settle();
+    expect(result.current).toMatchObject({ phase: 'ended', retryIn: null });
   });
 
   it('mientras hay una, cerrar la página pregunta antes. Después ya no', async () => {

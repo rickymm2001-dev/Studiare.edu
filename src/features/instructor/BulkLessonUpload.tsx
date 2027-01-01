@@ -586,7 +586,7 @@ export function BulkLessonUpload({
       {rows.length > 0 ? (
         <ol
           aria-label={copy.listLabel(blockTitle)}
-          className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+          className="@container m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
         >
           {rows.map((row, index) => {
             const skip = phase === 'review' ? skipOf(row) : null;
@@ -621,6 +621,7 @@ export function BulkLessonUpload({
             }
             const noteId = (key: string) => `${id}-fila-${String(index)}-${key}`;
             const describedBy = notes.map((note) => noteId(note.key)).join(' ') || undefined;
+            const fileId = noteId('archivo');
             const badge = state ? badgeOf(state, online) : null;
             return (
               <li key={row.key} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-3">
@@ -635,16 +636,14 @@ export function BulkLessonUpload({
                 </span>
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {phase === 'review' ? (
-                    <div className="flex items-start gap-1 sm:gap-2">
+                    // El archivo va a la derecha de su nombre. Donde le quitaría lugar al nombre va debajo
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-1 @2xl:grid-cols-[minmax(0,1fr)_13rem_auto] @2xl:gap-x-3">
                       <TextField
-                        className="min-w-0 flex-1"
+                        className="min-w-0"
                         label={copy.rowLabel(index + 1)}
                         labelHidden
-                        hint={fileLine}
-                        // Un nombre de archivo largo no se sale del renglón en el teléfono, y solo se parte si no cabe
-                        hintClassName="wrap-anywhere"
                         data-title=""
-                        describedBy={describedBy}
+                        describedBy={[fileId, describedBy].filter(Boolean).join(' ')}
                         value={row.title}
                         maxLength={LESSON_TITLE_MAX}
                         // La que ya es clase se renombra desde su editor
@@ -663,6 +662,13 @@ export function BulkLessonUpload({
                           );
                         }}
                       />
+                      {/* Un nombre de archivo largo no se sale del renglón, y solo se parte si no cabe */}
+                      <span
+                        id={fileId}
+                        className="text-sm wrap-anywhere text-fg-muted @max-2xl:col-span-2 @max-2xl:row-start-2 @2xl:flex @2xl:min-h-12 @2xl:items-center"
+                      >
+                        {fileLine}
+                      </span>
                       <Button
                         type="button"
                         variant="ghost"
@@ -737,6 +743,7 @@ export function BulkLessonUpload({
                         type="button"
                         variant="tint"
                         size="sm"
+                        className="pointer-coarse:min-h-touch"
                         aria-label={copy.openFor(row.title.trim())}
                         onClick={() => {
                           onOpenLesson(toOpen);

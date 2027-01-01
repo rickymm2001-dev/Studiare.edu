@@ -68,9 +68,9 @@ export function MoveManyBar({
           role="status"
           tabIndex={failed ? 0 : -1}
           className={cn(
-            'm-0 max-h-24 min-w-0 overflow-y-auto text-base font-semibold sm:flex-1 sm:basis-56',
+            'm-0 min-w-0 text-base font-semibold sm:flex-1 sm:basis-56',
             failed
-              ? 'rounded-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
+              ? 'max-h-24 overflow-y-auto rounded-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
               : 'text-fg outline-none',
           )}
         >
@@ -140,7 +140,7 @@ export function MoveManyNotes({ picking }: { picking: Picking }) {
       <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="flex min-w-0 flex-col gap-1.5">
         {[copy.toEndNote, ...picking.notes].map((note) => (
-          <p key={note} className="m-0 max-w-prose">
+          <p key={note} className="m-0 max-w-[100ch]">
             {note}
           </p>
         ))}

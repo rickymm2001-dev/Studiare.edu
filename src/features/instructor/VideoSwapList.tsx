@@ -142,6 +142,20 @@ export function VideoSwapList({
   };
   const failed = failure !== null;
   if (shown.length === 0 && !failed) return null;
+  const check =
+    failed || shown.some(canChange) ? (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="pointer-coarse:min-h-touch"
+        disabled={busy}
+        onClick={() => void act()}
+      >
+        {busy ? copy.checking : copy.check}
+      </Button>
+    ) : null;
+  // Con un solo video todo va en el mismo renglón de botones
+  const alone = shown.length === 1 && !failed;
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
       <ul
@@ -156,7 +170,8 @@ export function VideoSwapList({
               {actionsOf(swap).map(({ action, label }) => (
                 <Button
                   key={action}
-                  variant="light"
+                  // Poner el nuevo es lo que falta. Lo demás es dejarlo o regresar
+                  variant={action === 'confirm' && swap.state === 'review' ? 'primary' : 'light'}
                   size="sm"
                   // El nombre lleva el número del video y puede ser largo. En el teléfono se parte
                   className="max-w-full py-1 whitespace-normal pointer-coarse:min-h-touch"
@@ -166,6 +181,7 @@ export function VideoSwapList({
                   {label}
                 </Button>
               ))}
+              {alone ? check : null}
             </span>
           </li>
         ))}
@@ -176,19 +192,7 @@ export function VideoSwapList({
           {error}
         </p>
       ) : null}
-      {failed || shown.some(canChange) ? (
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-3 pointer-coarse:min-h-touch"
-            disabled={busy}
-            onClick={() => void act()}
-          >
-            {busy ? copy.checking : copy.check}
-          </Button>
-        </div>
-      ) : null}
+      {alone || check === null ? null : <div className="-ml-3">{check}</div>}
     </div>
   );
 }

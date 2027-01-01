@@ -1,7 +1,7 @@
 // El video de una clase. Los que ya tiene, los que van en camino y el lugar para subir uno. La subida vive en videoUploads.ts, así
 // que salir de la clase no la corta y al volver se ve en qué va. El navegador nunca ve el id del video. El instructor ve cada
 // uno con el mismo reproductor del alumno (LessonPlayer), que pide la dirección al servidor igual que en la clase
-import { Play, Plus, RefreshCw, Video, X } from 'lucide-react';
+import { Play, Plus, RefreshCw, TriangleAlert, Video, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { LessonDetail } from '@/data/instructor/instructorApi';
@@ -19,6 +19,7 @@ import { Button } from '@/ui/components/button';
 import { SelectField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { useOnlineStatus } from '@/ui/hooks/use-online-status';
 import { LoadingState } from '@/ui/states/states';
 import { focusLost } from '../course/courseActions';
 import { ActionNote } from '../InstructorShared';
@@ -98,6 +99,7 @@ export function VideoPanel({
     },
   });
   const upload = useVideoUpload(lesson.id);
+  const online = useOnlineStatus();
   // El video que se está subiendo ahora, desde que empieza hasta que el servidor dice en qué va
   const uploading = upload !== null && upload.phase !== 'ended' ? upload.part : null;
   const busy = uploading !== null;
@@ -277,19 +279,32 @@ export function VideoPanel({
   const resumable = kept !== null && kept.job === cut?.job ? kept : null;
   const continues = resumable !== null && file !== null && isSameFile(resumable, file);
 
+  // La subida no avanza. Se dice por qué, para que no parezca trabada y nadie cierre la página
+  const paused =
+    upload?.phase !== 'sending'
+      ? null
+      : !online
+        ? copy.videoOffline
+        : upload.retryIn !== null
+          ? copy.videoReconnecting(upload.retryIn)
+          : null;
   const percent =
     upload !== null && upload.total > 0 ? Math.round((upload.sent / upload.total) * 100) : 0;
   const shown = viewing !== null && videos.some((v) => v.part === viewing) ? viewing : null;
-  const said = note ?? (upload === null ? null : saidOf(upload));
+  // Listo, por revisar o ya puesto. Solo mientras se procesa sirve decir que falta eso
+  const settled =
+    upload !== null &&
+    swap.parts.some((p) => p.part === upload.part && ['review', 'live'].includes(p.state));
+  const said = note ?? (upload === null ? null : saidOf(upload, settled));
   const only = videos.length === 1 ? videos[0] : undefined;
   // Abrir o cerrar el único video cambia un botón por otro, y el foco pasa al que toma su lugar
   const [swapped, setSwapped] = useState(false);
   // Con un solo video va su lugar completo para verlo, en vez del botón de su renglón
   const tile = only !== undefined && shown === null && file === null ? only : null;
-  // Con un solo video cargado y nada pendiente no hace falta una lista para decir qué hacer con el que se suba. Hay un botón para
-  // cambiarlo y otro para agregar uno más, y cada uno abre de una vez la lista de archivos
+  // Con un solo video cargado y sin una subida a medias no hace falta una lista para decir qué hacer con el que se suba. Hay un
+  // botón para cambiarlo y otro para agregar uno más, y cada uno abre de una vez la lista de archivos
   const plain =
-    !busy && only?.source === 'bunny' && parts.length === 1 && waitingParts.length === 0
+    !busy && only?.source === 'bunny' && parts.length === 1 && unfinished.length === 0
       ? only
       : null;
   const toggle = (part: number | null) => {
@@ -526,7 +541,18 @@ export function VideoPanel({
                       ? copy.videoSent(percent, sizeLabel(upload.sent), sizeLabel(upload.total))
                       : copy.videoSettling}
                   </p>
-                  <p className="m-0 text-fg-muted">{copy.videoKeepsGoing}</p>
+                  {/* Siempre está, para que el lector de pantalla lo anuncie al llegar */}
+                  <p role="status" className="m-0 flex gap-2 text-warning empty:hidden">
+                    {paused === null ? null : (
+                      <>
+                        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                        {paused}
+                      </>
+                    )}
+                  </p>
+                  {paused === null ? (
+                    <p className="m-0 text-fg-muted">{copy.videoKeepsGoing}</p>
+                  ) : null}
                 </div>
               </>
             ) : plain !== null && file === null ? (

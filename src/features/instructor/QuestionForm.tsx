@@ -4,7 +4,7 @@
 // pregrado nada propone esas etiquetas todavía, así que su bloque no se pinta. El código se conserva para los
 // simuladores, y las etiquetas que ya traiga una pregunta se guardan tal como llegaron
 import { Check, Plus, X } from 'lucide-react';
-import { useId, useImperativeHandle, useState, type Ref, type SyntheticEvent } from 'react';
+import { useId, useImperativeHandle, useRef, useState, type Ref, type SyntheticEvent } from 'react';
 import { isPregradoBuild } from '@/config/audience';
 import type { QuestionInput, QuizQuestion } from '@/data/instructor/instructorApi';
 import { QUESTION_KINDS, type QuestionKind } from '@/data/instructor/schemas';
@@ -12,6 +12,7 @@ import { Button } from '@/ui/components/button';
 import { CheckboxField, CheckboxInput, TextAreaField, TextField } from '@/ui/components/field';
 import { segmentedItem } from '@/ui/components/segmented-classes';
 import { cn } from '@/ui/cn';
+import { afterDialog } from './course/courseActions';
 import { text } from './instructorState';
 import { useUnsavedChanges } from './useUnsavedChanges';
 
@@ -31,6 +32,12 @@ interface DraftTag {
   tag: string;
   aiGenerated: boolean;
 }
+
+/** Lo que falta se dice junto a su campo, y el foco va a ese campo. server es lo que contestó el servidor al guardar */
+type ProblemAt = 'prompt' | 'options' | 'correct' | 'truth' | 'server';
+
+/** Empieza de dos renglones y crece con lo escrito, para no recorrer de más ni leer por una ventana */
+const GROWS = '[&_textarea]:field-sizing-content [&_textarea]:max-h-96 [&_textarea]:min-h-18';
 
 const nextOptionId = (options: readonly DraftOption[]): string => {
   let n = options.length + 1;
@@ -85,7 +92,8 @@ export function QuestionForm({
   );
   const [explanation, setExplanation] = useState(question?.explanation ?? '');
   const [tags, setTags] = useState<DraftTag[]>(question?.biasTags.map((b) => ({ ...b })) ?? []);
-  const [problem, setProblem] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [failed, setFailed] = useState<{ at: ProblemAt; text: string; typed: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // Lo tecleado contra lo último guardado. Salir con algo distinto pide confirmación
   const typed = JSON.stringify([
@@ -102,20 +110,25 @@ export function QuestionForm({
   const dirty = typed !== saved;
   useUnsavedChanges(dirty);
 
+  // En cuanto se corrige algo, el aviso de lo que faltaba se va
+  const problem = failed?.typed === typed ? failed : null;
+  const problemAt = (...places: ProblemAt[]) =>
+    problem && places.includes(problem.at) ? problem.text : null;
+
   const choice = kind === 'single' || kind === 'multiple';
 
-  const build = (): QuestionInput | string => {
-    if (prompt.trim() === '') return copy.needPrompt;
+  const build = (): QuestionInput | { at: ProblemAt; text: string } => {
+    if (prompt.trim() === '') return { at: 'prompt', text: copy.needPrompt };
     const biasTags = tags
       .filter((t) => t.tag.trim() !== '')
       .map((t) => ({ tag: t.tag.trim(), aiGenerated: t.aiGenerated }));
     const base = { kind, prompt: prompt.trim(), explanation: explanation.trim(), biasTags };
     if (choice) {
       const filled = options.filter((o) => o.text.trim() !== '');
-      if (filled.length < 2) return copy.needOptions;
+      if (filled.length < 2) return { at: 'options', text: copy.needOptions };
       const marked = correct.filter((id) => filled.some((o) => o.id === id));
-      if (marked.length === 0) return copy.needCorrect;
-      if (kind === 'single' && marked.length !== 1) return copy.needSingle;
+      if (marked.length === 0) return { at: 'correct', text: copy.needCorrect };
+      if (kind === 'single' && marked.length !== 1) return { at: 'correct', text: copy.needSingle };
       return {
         ...base,
         options: filled.map((o) => ({ id: o.id, text: o.text.trim() })),
@@ -123,7 +136,7 @@ export function QuestionForm({
       };
     }
     if (kind === 'true_false') {
-      if (truth === '') return copy.needTrueFalse;
+      if (truth === '') return { at: 'truth', text: copy.needTrueFalse };
       return { ...base, options: [], correct: [truth] };
     }
     const answers = accepted
@@ -133,24 +146,33 @@ export function QuestionForm({
     return { ...base, options: [], correct: answers.length === 0 ? null : answers };
   };
 
+  /** El primer campo que hay que corregir. Puede estar muy arriba del botón de guardar */
+  const focusProblem = (at: ProblemAt) => {
+    afterDialog(() => {
+      const fields = [
+        ...(form.current?.querySelectorAll<HTMLInputElement>(`[data-falta="${at}"]`) ?? []),
+      ];
+      (fields.find((field) => field.value.trim() === '') ?? fields[0])?.focus();
+    });
+  };
   const save = async (another: boolean): Promise<boolean> => {
     if (busy) return false;
     const built = build();
-    if (typeof built === 'string') {
-      setProblem(built);
+    if ('at' in built) {
+      setFailed({ ...built, typed });
+      focusProblem(built.at);
       return false;
     }
-    setProblem(null);
+    setFailed(null);
     setBusy(true);
     const error = await onSave(built, another);
     setBusy(false);
     if (error === null) setSaved(typed);
-    else setProblem(error);
+    else setFailed({ at: 'server', text: error, typed });
     return error === null;
   };
   useImperativeHandle(saveRef, () => () => save(false));
   const pickKind = (next: QuestionKind) => {
-    setProblem(null);
     // De varias a una no se adivina cuál se queda, así que se marca otra vez
     if (next === 'single' && correct.length > 1) setCorrect([]);
     setKind(next);
@@ -158,6 +180,7 @@ export function QuestionForm({
 
   return (
     <form
+      ref={form}
       aria-label={heading}
       className="flex min-w-0 flex-col gap-5"
       onSubmit={(event: SyntheticEvent) => {
@@ -196,16 +219,22 @@ export function QuestionForm({
         {lockKind ? <p className="m-0 mt-1.5 text-sm text-fg-muted">{copy.lockedKind}</p> : null}
       </fieldset>
       <TextAreaField
+        className={GROWS}
         label={copy.promptLabel}
         value={prompt}
         maxLength={2000}
         rows={2}
+        data-falta="prompt"
+        error={problemAt('prompt')}
         onChange={(event) => {
           setPrompt(event.target.value);
         }}
       />
       {choice ? (
-        <fieldset className="min-w-0">
+        <fieldset
+          className="min-w-0"
+          aria-describedby={problemAt('options', 'correct') ? `${names}-opciones` : undefined}
+        >
           <legend className="mb-1.5 flex w-full flex-wrap items-baseline justify-between gap-x-4 text-base font-semibold">
             {copy.optionsLabel}{' '}
             <span className="text-sm font-normal text-fg-muted">
@@ -217,6 +246,7 @@ export function QuestionForm({
               const right = correct.includes(option.id);
               const mark = {
                 checked: right,
+                'data-falta': 'correct',
                 'aria-label': copy.optionCorrect(index + 1),
                 onChange: () => {
                   setCorrect(
@@ -252,6 +282,8 @@ export function QuestionForm({
                     className="min-w-0 flex-1 [&_input]:border-transparent [&_input]:bg-transparent [&_input]:px-2"
                     labelHidden
                     label={copy.optionLabel(index + 1)}
+                    placeholder={copy.optionLabel(index + 1)}
+                    data-falta="options"
                     value={option.text}
                     maxLength={500}
                     onChange={(event) => {
@@ -288,6 +320,11 @@ export function QuestionForm({
                 </div>
               );
             })}
+            {problemAt('options', 'correct') ? (
+              <p id={`${names}-opciones`} role="alert" className="m-0 text-sm text-danger">
+                {problemAt('options', 'correct')}
+              </p>
+            ) : null}
             {options.length < 8 ? (
               <div>
                 <Button
@@ -308,7 +345,10 @@ export function QuestionForm({
         </fieldset>
       ) : null}
       {kind === 'true_false' ? (
-        <fieldset className="min-w-0">
+        <fieldset
+          className="min-w-0"
+          aria-describedby={problemAt('truth') ? `${names}-verdad-falta` : undefined}
+        >
           <legend className="mb-1.5 text-base font-semibold">{copy.trueFalseLabel}</legend>
           <div className="grid max-w-md grid-cols-2 gap-2">
             {(['true', 'false'] as const).map((value) => (
@@ -325,6 +365,7 @@ export function QuestionForm({
                 <input
                   type="radio"
                   name={`${names}-verdad`}
+                  data-falta="truth"
                   className="size-5 shrink-0 accent-indicator outline-none"
                   checked={truth === value}
                   onChange={() => {
@@ -335,10 +376,16 @@ export function QuestionForm({
               </label>
             ))}
           </div>
+          {problemAt('truth') ? (
+            <p id={`${names}-verdad-falta`} role="alert" className="m-0 mt-1.5 text-sm text-danger">
+              {problemAt('truth')}
+            </p>
+          ) : null}
         </fieldset>
       ) : null}
       {kind === 'fill_blank' ? (
         <TextAreaField
+          className={GROWS}
           label={copy.acceptedLabel}
           hint={copy.acceptedHint}
           value={accepted}
@@ -348,6 +395,7 @@ export function QuestionForm({
         />
       ) : null}
       <TextAreaField
+        className={GROWS}
         label={copy.explanationLabel}
         hint={copy.explanationHint}
         value={explanation}
@@ -402,9 +450,9 @@ export function QuestionForm({
           ))}
         </fieldset>
       ) : null}
-      {problem ? (
+      {problemAt('server') ? (
         <p role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
-          {problem}
+          {problemAt('server')}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">

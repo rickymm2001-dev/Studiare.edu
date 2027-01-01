@@ -94,7 +94,7 @@ export function LessonIndex({
             )}
           />
         </button>
-        <p className="m-0 min-w-0 flex-1 truncate px-2 font-bold text-heading max-@4xl:hidden">
+        <p className="m-0 min-w-0 flex-1 truncate px-2 font-bold text-heading @max-4xl:hidden">
           {tree.title}
         </p>
         <Button
@@ -109,7 +109,7 @@ export function LessonIndex({
       </div>
       <div
         id={bodyId}
-        className={cn('flex min-h-0 flex-col gap-2', !unfolded && 'max-@4xl:hidden')}
+        className={cn('flex min-h-0 flex-col gap-2', !unfolded && '@max-4xl:hidden')}
       >
         <ul
           ref={list}

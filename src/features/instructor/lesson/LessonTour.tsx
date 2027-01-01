@@ -18,7 +18,9 @@ export interface TourStep {
 function anchorOf(selector: string): HTMLElement {
   const part = document.querySelector<HTMLElement>(selector);
   return (
-    (part && isTall(part) ? part.querySelector<HTMLElement>('h2') : null) ??
+    (part && isTall(part)
+      ? (part.querySelector<HTMLElement>('h2') ?? (part.firstElementChild as HTMLElement | null))
+      : null) ??
     part ??
     document.querySelector<HTMLElement>('h1') ??
     document.body

@@ -75,7 +75,7 @@ export function LessonRow({
 
   const name = (
     <>
-      <span className="max-w-full text-base leading-snug font-semibold break-words text-fg">
+      <span className="max-w-full text-base leading-snug font-semibold wrap-anywhere text-fg">
         {title}
       </span>
       {/* Lo mismo que dicen los iconos, con palabras para el lector de pantalla */}

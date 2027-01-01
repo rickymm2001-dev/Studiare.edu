@@ -101,6 +101,21 @@ export function FirstVideoStatus({
   };
   const failed = failure !== null;
   if (rows.length === 0 && !failed && !unheard) return null;
+  const check =
+    failed || rows.some(canChange) ? (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="pointer-coarse:min-h-touch"
+        disabled={busy}
+        onClick={() => void act()}
+      >
+        {busy ? shared.checking : shared.check}
+      </Button>
+    ) : null;
+  // Con un solo video que ya tiene sus botones, revisar va en el mismo renglón
+  const alone =
+    rows.length === 1 && !failed && rows[0]?.swap != null && rows[0].swap.state !== 'live';
   return (
     <div
       id={id}
@@ -132,6 +147,7 @@ export function FirstVideoStatus({
                   {swap.state === 'review' && swap.measuredSeconds !== null ? (
                     <Button
                       {...look}
+                      variant="primary"
                       {...named(copy.confirm)}
                       onClick={() => void act({ action: 'confirm', part, job: swap.job })}
                     >
@@ -148,6 +164,7 @@ export function FirstVideoStatus({
                   >
                     {row.whole ? copy.remove : copy.drop}
                   </Button>
+                  {alone ? check : null}
                 </span>
               )}
             </li>
@@ -164,19 +181,7 @@ export function FirstVideoStatus({
           {error}
         </p>
       ) : null}
-      {failed || rows.some(canChange) ? (
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-3 pointer-coarse:min-h-touch"
-            disabled={busy}
-            onClick={() => void act()}
-          >
-            {busy ? shared.checking : shared.check}
-          </Button>
-        </div>
-      ) : null}
+      {alone || check === null ? null : <div className="-ml-3">{check}</div>}
       <ConfirmDialog
         open={removing !== null}
         danger

@@ -232,7 +232,10 @@ function QuizParts({
               {publishes ? (
                 <>
                   {empty ? (
-                    <p id={emptyId} className="m-0 max-w-56 text-sm text-fg-muted">
+                    <p
+                      id={emptyId}
+                      className="m-0 max-w-56 text-sm text-fg-muted max-sm:min-w-36 max-sm:flex-1"
+                    >
                       {copy.noQuestions}
                     </p>
                   ) : null}
@@ -407,6 +410,7 @@ function QuizParts({
       />
       <ConfirmDialog
         open={asking?.what === 'hide'}
+        danger
         title={copy.hideTitle}
         body={copy.hideBody}
         confirmLabel={text.hideConfirm}

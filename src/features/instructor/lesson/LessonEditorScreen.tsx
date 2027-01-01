@@ -21,10 +21,12 @@ import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import type { LessonDetail, SubjectTree } from '@/data/instructor/instructorApi';
 import { afterMenu } from '@/features/admin/prices/afterMenu';
 import { MoreButton } from '@/features/admin/prices/MoreButton';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { SaveBar } from '@/ui/components/save-bar';
 import { Tabs } from '@/ui/components/tabs';
+import { Skeleton } from '@/ui/components/skeleton';
 import { LoadingState } from '@/ui/states/states';
 import { BareLessonAsk } from '../course/BareLessonAsk';
 import { ContentDialogs, type ContentAsk } from '../course/ContentDialogs';
@@ -123,7 +125,7 @@ export function LessonEditorScreen({
 
   return (
     <div className="@container">
-      <div className="grid items-start gap-4 @4xl:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-[16.5rem_minmax(0,1fr)]">
         {tree ? (
           <LessonIndex
             tree={tree}
@@ -148,7 +150,17 @@ export function LessonEditorScreen({
           </div>
         ) : (
           // Su lugar, para que la clase no se recorra cuando llega
-          <div aria-hidden className="h-15 rounded-lg border border-line bg-surface @4xl:h-64" />
+          <div
+            aria-hidden
+            className="flex h-15 flex-col gap-3 overflow-hidden rounded-lg border border-line bg-surface p-4 @4xl:h-64"
+          >
+            {['w-1/2', 'w-full', 'w-5/6', 'w-full', 'w-2/3'].map((width, index) => (
+              <Skeleton
+                key={index}
+                className={cn('h-6 shrink-0', width, index > 0 && 'hidden @4xl:block')}
+              />
+            ))}
+          </div>
         )}
         <LessonWorkspace
           key={lessonId}

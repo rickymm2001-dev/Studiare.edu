@@ -153,7 +153,7 @@ export function ContentTab({
   };
 
   return (
-    <div className="grid items-start gap-5 min-[70rem]:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-cols-[minmax(0,1fr)_18.25rem]">
+    <div className="grid grid-cols-1 items-start gap-5 min-[70rem]:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-cols-[minmax(0,1fr)_18.25rem]">
       <section aria-labelledby="curso-contenido" className="flex min-w-0 flex-col gap-3">
         <h2 id="curso-contenido" tabIndex={-1} className="sr-only">
           {copy.structureTitle}
@@ -377,7 +377,8 @@ function AddUnit({
         label={copy.newBlockDescription}
         hint={copy.blockDescriptionHint}
         value={description}
-        rows={3}
+        rows={1}
+        compact
         maxLength={UNIT_DESCRIPTION_MAX}
         onChange={(event) => {
           setDescription(event.target.value);

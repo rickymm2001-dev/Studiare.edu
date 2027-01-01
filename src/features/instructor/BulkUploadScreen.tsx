@@ -55,7 +55,7 @@ export function BulkUploadScreen({
       <Loaded state={tree.state} reload={tree.reload} label={copy.loading}>
         {(course) =>
           block ? (
-            <div className="grid items-start gap-5 min-[70rem]:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="grid grid-cols-1 items-start gap-5 min-[70rem]:grid-cols-[minmax(0,1fr)_20rem]">
               <BulkLessonUpload
                 key={block.id}
                 api={api}

@@ -355,6 +355,23 @@ describe('la pantalla de una clase', () => {
     expect(await inIndex('Hígado')).toHaveAttribute('aria-current', 'page');
   });
 
+  it('donde no cabe al lado, el índice llega plegado y su botón lo despliega', async () => {
+    const user = userEvent.setup();
+    open();
+    await heading('Corazón');
+    await inIndex('Corazón');
+    const fold = within(await index()).getByRole('button', {
+      name: text.lessonIndex.where('Tórax', 1, 2),
+    });
+    const list = document.getElementById(fold.getAttribute('aria-controls') ?? '');
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    // La variante va en este orden. Al revés Tailwind no la escribe y la lista se queda abierta en el teléfono
+    expect(list).toHaveClass('@max-4xl:hidden');
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(list).not.toHaveClass('@max-4xl:hidden');
+  });
+
   it('la pestaña va en la dirección, sin perder de dónde se llegó', async () => {
     const user = userEvent.setup();
     const { where } = open();

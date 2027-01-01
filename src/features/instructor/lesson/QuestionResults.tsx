@@ -157,7 +157,7 @@ export function QuestionResults({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="px-3 text-primary-ink max-@2xl:-ml-3 pointer-coarse:min-h-touch"
+                              className="px-3 text-primary-ink @max-2xl:-ml-3 pointer-coarse:min-h-touch"
                               aria-label={copy.editFor(question.position)}
                               onClick={edit}
                             >

@@ -14,9 +14,10 @@ const VIDEO_EXTENSION = /\.(?:mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g)$/i;
 
 /**
  * La numeración del principio, como «12. », «12 - », «12_», «12) » o «12.- ». Solo con su separador, para no comerse un
- * número que es parte del nombre, y nunca pegada a otro dígito, para no partir algo como «1.5»
+ * número que es parte del nombre, y nunca pegada a otro dígito, para no partir algo como «1.5». Un número que empieza con
+ * cero, como «01 », solo sirve para ordenar archivos, así que con un espacio basta
  */
-const NUMBERING = /^\s*\d{1,4}\s*(?:\.-|[.)_:–—-])\s*(?!\d)/;
+const NUMBERING = /^\s*(?:\d{1,4}\s*(?:\.-|[.)_:–—-])|0\d{1,3}\s)\s*(?!\d)/;
 
 const LEADING_NUMBER = /^\s*(\d+)/;
 

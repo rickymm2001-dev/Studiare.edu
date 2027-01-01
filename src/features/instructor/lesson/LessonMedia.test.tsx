@@ -581,6 +581,39 @@ describe('el video de la clase', () => {
     expect(signal?.aborted).toBe(false);
   });
 
+  it('si la conexión se corta dice que se vuelve a intentar sola, y al avanzar lo quita', async () => {
+    let input: Partial<{
+      onProgress: (sent: number, total: number) => void;
+      onRetry: (waitMs: number) => void;
+    }> = {};
+    const api = withLesson({
+      uploadLessonVideo: (next: typeof input) =>
+        new Promise(() => {
+          input = next;
+        }),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    act(() => input.onProgress?.(25, 100));
+    expect(screen.getByText(text.lesson.videoKeepsGoing)).toBeVisible();
+    act(() => input.onRetry?.(20_000));
+    expect(screen.getByText(text.lesson.videoReconnecting(20))).toBeVisible();
+    expect(screen.queryByText(text.lesson.videoKeepsGoing)).toBeNull();
+    // Sin internet en la computadora se dice eso, que es lo que hay que arreglar
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(screen.getByText(text.lesson.videoOffline)).toBeVisible();
+    online.mockRestore();
+    act(() => void window.dispatchEvent(new Event('online')));
+    act(() => input.onProgress?.(50, 100));
+    expect(screen.queryByText(text.lesson.videoReconnecting(20))).toBeNull();
+    expect(screen.getByText(text.lesson.videoKeepsGoing)).toBeVisible();
+  });
+
   it('con el original ya subido no lo vuelve a pedir, y si falló sí', async () => {
     for (const [state, asks] of [
       ['processing', false],
@@ -1019,7 +1052,9 @@ describe('el video de la clase', () => {
     up = false;
     await user.click(screen.getByRole('button', { name: swapCopy.check }));
     expect(await screen.findByText(swapCopy.checkFailed)).toBeVisible();
-    choose();
+    // Con el cambio ya arriba sigue habiendo un botón por cosa, sin la lista ni la zona para soltar
+    expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
+    await chooseFor(swapThis);
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
     cleanup();
     // Con el primero en camino lo dice sin hablar de un video de antes, y lo que se sabía sigue ahí
@@ -1146,6 +1181,8 @@ describe('el video de la clase', () => {
     live = true;
     await user.click(await screen.findByRole('button', { name: swapCopy.check }));
     expect(await screen.findByText(text.lesson.videoReady)).toBeVisible();
+    // Ya se procesó, así que no sigue diciendo que falta
+    expect(screen.queryByText(text.lesson.videoDone)).toBeNull();
     await goTo(user, tabs.data);
     await waitFor(() => {
       expect(screen.getByLabelText(text.lesson.minutesLabel)).toHaveValue('13');

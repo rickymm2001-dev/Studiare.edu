@@ -30,6 +30,8 @@ export interface VideoUpload {
   total: number;
   /** sending mientras viaja el archivo, settling mientras el servidor dice en qué va, y ended cuando ya se sabe cómo quedó */
   phase: 'sending' | 'settling' | 'ended';
+  /** Se cortó la conexión y se vuelve a intentar sola en esos segundos. Mientras tanto el avance no se mueve. null es que va bien */
+  retryIn: number | null;
   /** null mientras sigue */
   outcome: UploadOutcome | null;
   /** Lo que hay que revisar de la duración de la clase si sube bien. null es que se pone sola */
@@ -171,6 +173,7 @@ export async function startVideoUpload({
       sent: 0,
       total: file.size,
       phase: 'sending',
+      retryIn: null,
       outcome: null,
       durationNote,
       unattended: false,
@@ -192,10 +195,14 @@ export async function startVideoUpload({
       title: '',
       file,
       onProgress: (sent, total) => {
-        patch(lessonId, { sent, total });
+        patch(lessonId, { sent, total, retryIn: null });
         // Desde el primer avance el servidor ya tiene anotada la subida
         if (!noted) watchers.get(lessonId)?.changed();
         noted = true;
+      },
+      // Sin esto la barra se queda quieta hasta minuto y medio y parece trabada
+      onRetry: (waitMs) => {
+        patch(lessonId, { retryIn: Math.ceil(waitMs / 1000) });
       },
     })
     .catch(() => ({ ok: false, reason: 'failed', incomplete: false }) as const);
@@ -209,7 +216,7 @@ export async function startVideoUpload({
   }
 
   if (result.ok) markArrived(lessonId, part, true);
-  patch(lessonId, { phase: 'settling' });
+  patch(lessonId, { phase: 'settling', retryIn: null });
   const ask = (action?: SwapAction): Promise<unknown> =>
     watchers.get(lessonId)?.ask(action) ??
     api.lessonVideoStatus(action ? { lessonId, ...action } : { lessonId }).catch(() => null);
