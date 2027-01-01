@@ -797,8 +797,12 @@ test.describe('tablero de administración', () => {
     await page
       .getByRole('link', { name: prices.openContentFor('Clase principal de prueba') })
       .click();
-    await expect(page).toHaveURL(/\/instructor\/materias\//);
-    await page.getByRole('link', { name: t.lanes.panels.instructor.subject.backToAdmin }).click();
+    // La clase tiene su pantalla. De ahí se vuelve a su curso, y el curso sabe que se llegó desde el panel
+    const { lessonScreen, subject } = t.lanes.panels.instructor;
+    await expect(page).toHaveURL(/\/instructor\/materias\/[^/]+\/clases\/[^/]+$/);
+    await page.getByRole('link', { name: lessonScreen.back('Materia de prueba Uno') }).click();
+    await expect(page).toHaveURL(/\/instructor\/materias\/[^/]+$/);
+    await page.getByRole('link', { name: subject.backToAdmin }).click();
     await expect(page).toHaveURL(/\/admin\/cursos$/);
     await expect(
       page.getByRole('heading', { level: 1, name: board.sections.courses.title }),

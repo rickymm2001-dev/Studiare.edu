@@ -127,6 +127,8 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   // Siguen ahí al recargar, y la nota se ve como texto
   await page.reload();
   await expect(upNext(page)).toHaveCount(2);
+  // Las fechas guardadas en el equipo salen antes que los paneles del calendario, que se bajan aparte. Agregar sale con ellos
+  await expect(page.getByRole('button', { name: next.add, exact: true })).toBeVisible();
   for (const [note, shared, said] of [
     ['Temas <b>1</b> a 4', true, text.seenByInstructor],
     ['Nota privada', false, next.form.shareOff],
