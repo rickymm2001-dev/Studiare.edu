@@ -1,5 +1,5 @@
-// Textos de la guía de apuntes. Carga por demanda, solo con la guía. Los ejemplos no son de medicina a propósito, porque
-// nada médico se escribe sin su fuente. Son los mismos de la ayuda de marcas de la clase. Español de México, trato de tú
+// Textos de la guía de apuntes. Carga por demanda, solo con la guía. Los ejemplos son datos de primer semestre que nadie
+// discute, como la nefrona, y son los mismos de la ayuda de marcas de la clase. Español de México, trato de tú
 
 /** Una línea del ejemplo. depth es cuánta sangría lleva */
 export interface GuideLine {
@@ -38,8 +38,8 @@ export const outlinesGuideText = {
       group: 'buttons',
       name: 'Tarjeta',
       body: 'Escribe una línea, pulsa Tarjeta y elige Pregunta y respuesta. La línea se parte en los dos puntos. No necesitas saber ninguna marca.',
-      lines: [line('Capital de Francia: París')],
-      after: 'Capital de Francia >> París',
+      lines: [line('Unidad funcional del riñón: Nefrona')],
+      after: 'Unidad funcional del riñón >> Nefrona',
     },
     {
       key: 'duda',
@@ -63,7 +63,7 @@ export const outlinesGuideText = {
       mark: '>>',
       name: 'Pregunta y respuesta',
       body: 'Lo de la izquierda es la pregunta y lo de la derecha es la respuesta.',
-      lines: [line('Capital de Francia >> París')],
+      lines: [line('Unidad funcional del riñón >> Nefrona')],
     },
     {
       key: 'dos-sentidos',
@@ -79,7 +79,7 @@ export const outlinesGuideText = {
       mark: '{{ }}',
       name: 'Con hueco',
       body: 'Esconde lo que va entre las llaves. Puedes poner varios huecos en una línea y cada uno es una tarjeta.',
-      lines: [line('La capital de Francia es {{París}}')],
+      lines: [line('La unidad funcional del riñón es la {{nefrona}}')],
     },
     {
       key: 'respuesta-abajo',
@@ -101,7 +101,7 @@ export const outlinesGuideText = {
       mark: '#',
       name: 'Etiqueta',
       body: 'Pasa a la tarjeta de esa línea y a las de todo lo que cuelga de ella. Después encuentras juntas todas las que la llevan.',
-      lines: [line('Capital de Italia >> Roma #parcial1')],
+      lines: [line('Hueso más largo del cuerpo >> Fémur #parcial1')],
     },
     {
       key: 'enlace',
@@ -109,7 +109,7 @@ export const outlinesGuideText = {
       mark: '[[ ]]',
       name: 'Enlace a otro apunte',
       body: 'Escribe el título de otro apunte entre corchetes y los dos quedan unidos.',
-      lines: [line('Ver también [[Capitales de América]]')],
+      lines: [line('Ver también [[Partes de la nefrona]]')],
       outcome:
         'El enlace aparece a un lado del apunte, en Enlaces. Si ese apunte no existe, ahí mismo lo creas.',
     },
@@ -140,7 +140,7 @@ export const outlinesGuideText = {
     title: 'Práctica, no se guarda',
     hint: 'Escribe como en tus apuntes. Una línea con dos espacios al inicio queda debajo de la anterior.',
     label: 'Tu práctica',
-    placeholder: 'Capital de Francia >> París',
+    placeholder: 'Unidad funcional del riñón >> Nefrona',
     none: 'Todavía no sale ninguna tarjeta.',
     count: (n: number) =>
       n === 1

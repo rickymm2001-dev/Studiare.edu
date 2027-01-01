@@ -27,6 +27,9 @@ import { LessonCartBuy } from './LessonCartBuy';
 const text = contentLaneText.lesson;
 const store = contentLaneText.store;
 
+/** Los botones con palabras del encabezado. En el teléfono más angostos, para que quepan en un renglón a 360 px */
+export const HEADER_BUTTON = 'min-h-11 max-sm:gap-1 max-sm:px-2.5 [&_svg]:size-4';
+
 const CRUMB = 'inline-flex min-h-11 items-center underline underline-offset-4';
 
 /** Materia y clase, para la clase sin acceso. Con acceso la clase ya no lleva migas (lámina 11) */
@@ -65,10 +68,13 @@ function factsOf(page: LessonPage): string {
  */
 export function LessonHeader({
   page,
+  unitStep = null,
   tools,
   className,
 }: {
   page: LessonPage;
+  /** Lo que sigue al terminar la unidad. Si lleva a la misma clase que la flecha, la reemplaza */
+  unitStep?: UnitStep | null;
   /** Lo que va después de las flechas de las clases, Marcar como vista y el reloj de Enfoque */
   tools?: ReactNode;
   className?: string;
@@ -111,7 +117,7 @@ export function LessonHeader({
   );
   const controls = (
     <>
-      <LessonNav page={page} />
+      <LessonNav page={page} unitStep={unitStep} />
       {tools}
     </>
   );
@@ -171,35 +177,77 @@ export function LessonHeader({
   );
 }
 
+/** Lo que sigue al marcar como vista la última clase de la unidad. La unidad que viene si está abierta, o repasar */
+export interface UnitStep {
+  label: string;
+  /** El nombre completo del enlace, con el de la unidad */
+  name: string;
+  href: string;
+  /** Lo que anuncia el lector de pantalla cuando aparece */
+  announce: string;
+}
+
 /**
- * Clase anterior y siguiente, cada una en su botón redondo con flecha. El nombre de la clase va en el nombre del enlace y
- * en su ayuda al pasar el ratón, porque a la vista ya está en el temario. Si falta una, la otra queda sola. Sin ninguna de
- * las dos no se pinta
+ * Clase anterior y siguiente. La anterior es una flecha y la siguiente lleva además sus palabras, porque es la que dice por
+ * dónde seguir. El nombre de la clase va en el nombre del enlace y en su ayuda al pasar el ratón, porque a la vista ya está
+ * en el temario. Si falta una, la otra queda sola. Sin ninguna de las dos no se pinta
  */
-export function LessonNav({ page }: { page: LessonPage }) {
-  const { previous, next } = page;
+export function LessonNav({
+  page,
+  unitStep = null,
+}: {
+  page: LessonPage;
+  unitStep?: UnitStep | null;
+}) {
+  const { previous } = page;
+  // Al terminar la unidad el botón de lo que sigue lleva a la misma clase, y dos botones iguales confunden
+  const next = page.next && unitStep?.href === lessonPath(page.next.id) ? null : page.next;
   if (!previous && !next) return null;
-  const arrow = (
-    lesson: { id: string; title: string },
-    rel: 'prev' | 'next',
-    label: string,
-    icon: ReactNode,
-  ) => {
-    // La ayuda es idéntica al nombre. Si difieren en algo, el lector de pantalla lee las dos
-    const name = `${label} ${lesson.title}`;
-    return (
-      <Button asChild variant="light" size="icon">
-        <Link to={lessonPath(lesson.id)} rel={rel} aria-label={name} title={name}>
-          {icon}
-        </Link>
-      </Button>
-    );
-  };
+  // La ayuda es idéntica al nombre. Si difieren en algo, el lector de pantalla lee las dos
+  const previousName = previous ? `${text.previous} ${previous.title}` : '';
+  const nextName = next ? `${lessonLaneText.nextLesson} ${next.title}` : '';
   return (
     <nav aria-label={text.navLabel} className="flex shrink-0 gap-2 max-sm:gap-1">
-      {previous ? arrow(previous, 'prev', text.previous, <ChevronLeft aria-hidden />) : null}
-      {next ? arrow(next, 'next', text.next, <ChevronRight aria-hidden />) : null}
+      {previous ? (
+        <Button asChild variant="light" size="icon">
+          <Link
+            to={lessonPath(previous.id)}
+            rel="prev"
+            aria-label={previousName}
+            title={previousName}
+          >
+            <ChevronLeft aria-hidden />
+          </Link>
+        </Button>
+      ) : null}
+      {next ? (
+        <Button asChild variant="light" size="sm" className={HEADER_BUTTON}>
+          <Link to={lessonPath(next.id)} rel="next" aria-label={nextName} title={nextName}>
+            {/* En el teléfono va más corto, para que los botones sigan en un solo renglón */}
+            <span className="max-sm:hidden">{lessonLaneText.nextLesson}</span>
+            <span className="sm:hidden">{lessonLaneText.nextLessonShort}</span>
+            <ChevronRight aria-hidden />
+          </Link>
+        </Button>
+      ) : null}
     </nav>
+  );
+}
+
+/** El botón de lo que sigue, lleno porque es la acción del momento. Va después de Vista, así el que se pulsó no se mueve */
+export function UnitStepLink({ step }: { step: UnitStep }) {
+  return (
+    <>
+      <Button asChild size="sm" className={HEADER_BUTTON}>
+        <Link to={step.href} aria-label={step.name} title={step.name}>
+          {step.label}
+          <ChevronRight aria-hidden className="max-sm:hidden" />
+        </Link>
+      </Button>
+      <span role="status" className="sr-only">
+        {step.announce}
+      </span>
+    </>
   );
 }
 

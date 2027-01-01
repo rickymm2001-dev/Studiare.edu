@@ -20,7 +20,7 @@ export function loadSelection(
 ): ReviewSelection {
   // Un botón de Mazos pide un mazo y un modo de una sola vez. No toca lo guardado, que vuelve al salir
   const preset = activeReviewPreset();
-  if (preset && deckIds.includes(preset.unitId)) {
+  if (preset?.unitId && deckIds.includes(preset.unitId)) {
     const asked: ReviewSelection = {
       mode: preset.mode,
       decks: new Set([preset.unitId]),
@@ -66,6 +66,17 @@ export function loadSelection(
   } catch {
     return fallback;
   }
+}
+
+/** Esos mazos con todo lo que tienen, para abrir la sesión desde donde no se elige por tema */
+export function wholeDecks(
+  mode: ReviewMode,
+  decks: Iterable<string>,
+  topicOfCard: ReadonlyMap<string, string | null>,
+): ReviewSelection {
+  const topics = new Set<string>();
+  for (const topic of topicOfCard.values()) if (topic !== null) topics.add(topic);
+  return { mode, decks: new Set(decks), topics, includeUntagged: true };
 }
 
 /** deckIds son todos los mazos que había al guardar, para distinguir los nuevos después */

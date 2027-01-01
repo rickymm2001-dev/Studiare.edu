@@ -162,11 +162,15 @@ export function SessionClosing({
         <div className="flex flex-col gap-2 sm:flex-row">
           {remaining > 0 ? <Button onClick={onContinue}>{text.keepGoing}</Button> : null}
           <Button asChild variant={remaining > 0 ? 'light' : 'primary'}>
-            <Link to={screenPath('review')}>{text.backToStudy}</Link>
+            <Link to={screenPath('review')} replace>
+              {text.backToStudy}
+            </Link>
           </Button>
           {remaining > 0 ? null : (
             <Button asChild variant="light">
-              <Link to={screenPath('home')}>{t.onboarding.goHome}</Link>
+              <Link to={screenPath('home')} replace>
+                {t.onboarding.goHome}
+              </Link>
             </Button>
           )}
         </div>

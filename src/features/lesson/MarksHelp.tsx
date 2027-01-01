@@ -1,6 +1,6 @@
 // La ayuda de las marcas en los apuntes de la clase (lámina 11). Ricardo anotó que la leyenda de marcas sola no se
 // entendía. Aquí va cerrada, con una pregunta que dice para qué sirve, y al abrirla cada marca trae un ejemplo y lo
-// que hace. Los ejemplos no son de medicina a propósito, porque nada médico se escribe sin su fuente
+// que hace. Los ejemplos son datos de primer semestre que nadie discute, como la nefrona, para que se sientan de la carrera
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { lessonLaneText } from '@/i18n/lanes/lesson';

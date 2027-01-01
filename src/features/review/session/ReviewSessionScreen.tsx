@@ -149,7 +149,8 @@ function SessionReady({
   // Salir con Escape ofrece regresar a lo que faltaba. El aviso sigue a la vista ya en Repasar
   const leave = useCallback(
     (reviewed: number, remaining: readonly string[]) => {
-      void navigate(screenPath('review'));
+      // Toma el lugar de la sesión en el historial, para que Atrás no la vuelva a abrir
+      void navigate(screenPath('review'), { replace: true });
       const startedAt = progress?.startedAt ?? Date.now();
       showToast({
         text: text.left(reviewed, reviewed + remaining.length),

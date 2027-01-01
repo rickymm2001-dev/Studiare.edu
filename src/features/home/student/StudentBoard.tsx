@@ -1,9 +1,11 @@
 // El Inicio del alumno de pregrado, de la maqueta de interiores aprobada en enero de 2027. Arriba el día y lo que lleva,
 // luego la clase en la que va y su repaso de hoy, sus cursos con el siguiente evento, y Lo que sigue en una línea de cuatro
-// semanas. En el teléfono van uno debajo del otro. Cada bloque carga, se vacía y falla por su cuenta, así que un fallo de
-// la nube no tumba la pantalla. Nada aquí pronostica calificaciones. El mapa de actividad vive en Cómo vas
+// semanas. En el teléfono van uno debajo del otro, y la sesión en vivo de hoy o de mañana sube hasta arriba. Cada bloque
+// carga, se vacía y falla por su cuenta, así que un fallo de la nube no tumba la pantalla. Nada aquí pronostica
+// calificaciones. El mapa de actividad vive en Cómo vas
 import {
   ArrowRight,
+  CalendarDays,
   CalendarPlus,
   ChevronRight,
   Flame,
@@ -21,6 +23,7 @@ import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { CARD_KINDS } from '@/features/review/cardKinds';
+import { reviewPresetState } from '@/features/review/reviewPreset';
 import { StackedBar } from '@/features/review/StackedBar';
 import { defaultLoadCourseLessons, type LoadCourseLessons } from '@/features/store/loaders';
 import { courseProgress } from '@/features/store/myCoursesView';
@@ -45,6 +48,8 @@ import { UpcomingTimeline } from './UpcomingTimeline';
 import { useMySupport, type LoadMySupport } from './useMySupport';
 
 const text = t.lanes.homeStudent;
+/** Las de hoy de todos sus mazos, sin pasar por lo de elegir. El botón ya dijo cuántas son */
+const START_TODAY = reviewPresetState({ mode: 'today', unitId: null, start: true });
 const accessPaths = t.lanes.access.paths;
 
 /** Lo que Inicio cuenta de las herramientas del alumno */
@@ -141,13 +146,14 @@ export function StudentBoard({
   const subjects = useResolvedSubjects(serverSubjects);
   const classes = useMemo(() => homeClasses(subjects, lastLessonId), [subjects, lastLessonId]);
   const allSeen = useMemo(() => continueView(subjects).kind === 'done', [subjects]);
-  const { dates, live, timeline } = useMemo(
+  const { dates, live, liveSoon, timeline } = useMemo(
     () => {
       const rows = homeDates(ownDates?.dates ?? [], subjects, today, current);
       const sessions = timelineSessions(supports, today, current);
       return {
         dates: rows,
         live: nextLiveSupport(supports, sessions),
+        liveSoon: (sessions[0]?.days ?? Infinity) <= 1,
         timeline: buildTimeline({ today, dates: rows, sessions, reviews: scheduled }),
       };
     },
@@ -158,7 +164,8 @@ export function StudentBoard({
   const nextOwn = dates.find((date) => date.kind === 'own') ?? null;
   const nextExam = dates.find((date) => date.exam) ?? null;
   const hasEvent = live !== null || nextOwn !== null;
-  // Si la tarjeta del siguiente evento ya es ese examen, el renglón del día no lo repite
+  // Si la tarjeta del siguiente evento ya es ese examen, en computadora no se repite junto a la fecha. En el teléfono esa
+  // tarjeta queda muy abajo, así que ahí es la que no sale
   const examInCard = live === null && nextOwn !== null && nextOwn.id === nextExam?.id;
   const [first] = classes;
 
@@ -166,7 +173,8 @@ export function StudentBoard({
     <div className="flex min-w-0 flex-col gap-4">
       <DayRow
         today={today}
-        exam={nextExam && !examInCard ? text.today.exam(nextExam.days, nextExam.title) : null}
+        exam={nextExam ? text.today.exam(nextExam.days, nextExam.title) : null}
+        examInCard={examInCard}
         totals={totals}
       />
       {focusTimer}
@@ -185,7 +193,13 @@ export function StudentBoard({
         <ReviewCard review={review} counts={counts} className="lg:col-span-5" />
       </div>
       {/* Siempre está, para que la invitación no se vuelva a montar cuando llegan los cursos. Sin nada adentro no ocupa lugar */}
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:items-stretch [&:not(:has(>*:not(:empty)))]:hidden">
+      <div
+        className={cn(
+          'grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:items-stretch [&:not(:has(>*:not(:empty)))]:hidden',
+          // Sus tarjetas entran al orden de toda la pantalla, para que la sesión en vivo pueda subir
+          liveSoon && 'max-lg:contents',
+        )}
+      >
         {classes.length > 0 ? (
           <CoursesCard
             classes={classes}
@@ -196,7 +210,11 @@ export function StudentBoard({
           live={live}
           date={nextOwn}
           now={current}
-          className={classes.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}
+          className={cn(
+            classes.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12',
+            liveSoon && 'max-lg:-order-1',
+            examInCard && 'max-lg:hidden',
+          )}
         />
         {/* En el teléfono queda entre el siguiente evento y Tus cursos, y no al fondo de la pantalla */}
         <div className="min-w-0 empty:hidden lg:col-span-12">{invite}</div>
@@ -212,7 +230,8 @@ export function StudentBoard({
         }
         canAddDates={ownDates !== null}
         onRetryDates={ownDates?.failed ? ownDates.retry : null}
-        inCard={live === null && nextOwn ? nextOwn.id : null}
+        inCard={live === null && nextOwn && !examInCard ? nextOwn.id : null}
+        className={liveSoon ? 'max-lg:order-last' : undefined}
       />
     </div>
   );
@@ -225,10 +244,13 @@ export function StudentBoard({
 function DayRow({
   today,
   exam,
+  examInCard,
   totals,
 }: {
   today: string;
+  /** Cuánto falta para el siguiente examen */
   exam: string | null;
+  examInCard: boolean;
   totals: StudyTotals;
 }) {
   const copy = text.today;
@@ -245,11 +267,27 @@ function DayRow({
   return (
     <section
       aria-label={copy.label}
-      className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-8"
+      className="flex min-w-0 flex-col gap-3 max-lg:-order-2 lg:flex-row lg:items-center lg:justify-between lg:gap-8"
     >
-      <div className="min-w-0">
+      <div className="flex min-w-0 flex-col gap-1.5 lg:items-start">
         <p className="m-0 text-2xl font-bold text-heading">{titleDay(today)}</p>
-        {exam ? <p className="m-0 text-base text-fg-muted">{exam}</p> : null}
+        {exam ? (
+          <div
+            data-exam
+            className={cn(
+              'flex min-w-0 items-center justify-between gap-3 rounded-lg bg-primary-soft py-1 pr-1 pl-3',
+              examInCard && 'lg:hidden',
+            )}
+          >
+            <p className="m-0 min-w-0 text-base font-semibold break-words text-heading">{exam}</p>
+            <Button asChild size="sm" variant="light" className="min-h-touch shrink-0 lg:min-h-9">
+              <Link to={screenPath('calendar')}>
+                <CalendarDays aria-hidden />
+                {copy.examCta}
+              </Link>
+            </Button>
+          </div>
+        ) : null}
       </div>
       <ul
         aria-label={copy.stats}
@@ -575,7 +613,7 @@ function ReviewCard({
         )}
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
           <Button asChild variant="tint">
-            <Link to={screenPath('review')}>
+            <Link to={screenPath('review')} {...(due > 0 ? { state: START_TODAY } : {})}>
               <Layers aria-hidden />
               <span>
                 {copy.start}{' '}

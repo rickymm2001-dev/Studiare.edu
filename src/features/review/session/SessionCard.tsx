@@ -144,6 +144,11 @@ export function SessionCard({
                 </Button>
               ) : null}
               <Menu
+                // Al cerrar el menú el foco vuelve a la tarjeta y no a los tres puntos, donde las teclas de calificar no sirven
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  (revealed ? answerRef : questionRef).current?.focus({ preventScroll: true });
+                }}
                 trigger={
                   <Button
                     variant="ghost"

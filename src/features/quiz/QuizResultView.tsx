@@ -1,8 +1,8 @@
 // Resultado de un intento. La nota, cada pregunta con si salió bien, la respuesta correcta y la explicación. Todo
 // viene de la respuesta del servidor, que solo manda la correcta después de enviar. El estado se dice con texto y
 // con ícono, nunca solo con color
-import { Check, CircleHelp, Minus, RotateCcw, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { ArrowDown, Check, CircleHelp, Minus, RotateCcw, X } from 'lucide-react';
+import { useEffect, useRef, type Ref } from 'react';
 import { Link } from 'react-router';
 import type { QuestionResult, QuizQuestion, QuizResult } from '@/data/catalog/quizzes';
 import { assessmentText } from '@/i18n/lanes/assessment';
@@ -57,18 +57,20 @@ function ReviewItem({
   number,
   result,
   answer,
+  ref,
 }: {
   question: QuizQuestion;
   number: number;
   result: QuestionResult;
   answer: string | string[] | undefined;
+  ref?: Ref<HTMLLIElement> | undefined;
 }) {
   const status = STATUS[result.status];
   const Icon = status.icon;
   const yours = describe(question, answer);
   const missed = missedOf(question, result, answer);
   return (
-    <li className="border-t border-line">
+    <li ref={ref} className="scroll-mt-20 border-t border-line">
       {/* Solo lo que salió bien llega cerrado. En una abierta la explicación es lo único que recibe */}
       <Disclosure
         // El estado no se encoge cuando el enunciado es largo. El número nace donde el título de la tarjeta, lo de
@@ -146,11 +148,22 @@ export function QuizResultView({
   gradesHref?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const mistake = useRef<HTMLLIElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
   const byId = new Map(result.results.map((entry) => [entry.questionId, entry]));
   const percent = result.score === null ? null : String(Math.round(result.score));
+  const mistakes = questions.filter((question) => {
+    const status = byId.get(question.id)?.status;
+    return status === 'incorrect' || status === 'unanswered';
+  });
+  const [firstMistake] = mistakes;
+  /** La trae a la vista y le deja el foco, para leerla y seguir con las demás desde ahí */
+  const showMistake = () => {
+    mistake.current?.scrollIntoView({ block: 'start' });
+    mistake.current?.querySelector('summary')?.focus({ preventScroll: true });
+  };
   return (
     <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
@@ -193,6 +206,13 @@ export function QuizResultView({
               {text.lateNotice}
             </p>
           ) : null}
+          {firstMistake ? (
+            // En computadora la revisión está al lado y no hace falta
+            <Button variant="link" className="min-h-touch lg:hidden" onClick={showMistake}>
+              <ArrowDown aria-hidden />
+              {assessmentText.review.seeMistakes(mistakes.length)}
+            </Button>
+          ) : null}
           <div className="flex w-full flex-col gap-2">
             <Button onClick={onBack}>{backLabel}</Button>
             <Button variant="secondary" onClick={onRetry}>
@@ -229,6 +249,7 @@ export function QuizResultView({
                 number={index + 1}
                 result={entry}
                 answer={draft[question.id]}
+                ref={question.id === firstMistake?.id ? mistake : undefined}
               />
             ) : null;
           })}

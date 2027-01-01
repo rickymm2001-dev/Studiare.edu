@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeUser, newId } from '@/data/testing/fixtures';
-import { studyDayOf } from '@/engines/studyDay';
+import { addDays, studyDayOf } from '@/engines/studyDay';
 import { event, minute, state } from '../../tutor/testing/fixtures';
 import { cardsDueToday, cardsForecast } from './cardsForecast';
 
@@ -50,6 +50,22 @@ describe('pronóstico de tarjetas de Inicio', () => {
     expect(Object.values(result.byDay).reduce((sum, count) => sum + count, 0)).toBe(3);
     expect(result.byDay[studyDayOf(NOW, user.timeZone)]).toBe(1);
     expect(result.learningToday).toBe(0);
+  });
+
+  it('una estudiada hoy que vence hoy mismo se programa para mañana, que es cuando Repasar la da', () => {
+    const card = { id: newId(), noteId: newId() };
+    const base = reviewed(card.id, 130);
+    if (base.type !== 'card_reviewed') throw new Error('fixture');
+    const today = studyDayOf(NOW, user.timeZone);
+    const result = cardsForecast({
+      cards: [card],
+      activeCardIds: new Set([card.id]),
+      events: [{ ...base, at: new Date(minute(119)).toISOString() }],
+      session,
+      now: NOW,
+    });
+    expect(result.dueToday).toBe(0);
+    expect(result.byDay).toEqual({ [addDays(today, 1)]: 1 });
   });
 
   it('separa las que se están aprendiendo, sin pasar de lo que toca hoy', () => {

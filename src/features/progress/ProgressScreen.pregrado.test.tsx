@@ -10,7 +10,6 @@ import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { makeUser } from '@/data/testing/fixtures';
 import { landingLaneText } from '@/i18n/lanes/landing';
-import { t } from '@/i18n/es-MX';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
 import { recordStudyMark } from './studyMarks';
 
@@ -58,7 +57,7 @@ describe.runIf(isPregradoBuild())('Progreso de pregrado, racha', () => {
   it('trae los anillos por curso, la carga que viene y el mapa de actividad', async () => {
     app = await renderApp(SCREENS.progress.path);
     await card();
-    for (const name of [progressStudentText.courses.title, t.progress.futureLoad.title]) {
+    for (const name of [progressStudentText.courses.title, progressStudentText.load.title]) {
       expect(await screen.findByRole('region', { name }, WAIT)).toBeVisible();
     }
     expect(
@@ -73,7 +72,7 @@ describe.runIf(isPregradoBuild())('Progreso de pregrado, racha', () => {
     expect(
       await screen.findByRole('heading', { name: progressStudentText.activity.phoneTitle }, WAIT),
     ).toBeVisible();
-    const load = { name: t.progress.futureLoad.title };
+    const load = { name: progressStudentText.load.title };
     expect(screen.queryByRole('region', load)).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: progressStudentText.tabs.load }));
     expect(await screen.findByRole('region', load, WAIT)).toBeVisible();

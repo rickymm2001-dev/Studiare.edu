@@ -263,9 +263,11 @@ describe('Página de clase con acceso', () => {
     const previous = within(nav).getByRole('link', { name: /Clase anterior/ });
     expect(previous).toHaveAttribute('href', `/clase/${IDS.lesson1}`);
     expect(previous).toHaveAccessibleName('Clase anterior Clase uno');
-    const next = within(nav).getByRole('link', { name: /Clase siguiente/ });
+    const next = within(nav).getByRole('link', { name: /Siguiente clase/ });
     expect(next).toHaveAttribute('href', `/clase/${IDS.lesson3}`);
-    expect(next).toHaveAccessibleName('Clase siguiente Clase tres');
+    expect(next).toHaveAccessibleName('Siguiente clase Clase tres');
+    // La que sigue se lee, no es solo una flecha
+    expect(within(next).getByText(lessonLaneText.nextLesson)).toBeVisible();
     // La ayuda es igual al nombre, así el lector de pantalla no lo dice dos veces
     for (const link of [previous, next]) {
       expect(link).toHaveAttribute('title', link.getAttribute('aria-label'));
@@ -307,7 +309,7 @@ describe('Página de clase con acceso', () => {
     await screen.findByTestId('player');
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
     expect(within(nav).getAllByRole('link')).toHaveLength(1);
-    expect(within(nav).getByRole('link', { name: /Clase siguiente/ })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: /Siguiente clase/ })).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson2}`,
     );
@@ -328,7 +330,7 @@ describe('Página de clase con acceso', () => {
     expect(player).toHaveAttribute('data-next-href', '');
     // La píldora del encabezado sí lleva a la tres, donde se puede comprar
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
-    expect(within(nav).getByRole('link', { name: /Clase siguiente/ })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: /Siguiente clase/ })).toHaveAttribute(
       'href',
       `/clase/${IDS.lesson3}`,
     );
@@ -642,7 +644,7 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
     expect(syllabus).toBeVisible();
     expect(within(syllabus).getByText(/^0 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     // La clase siguiente solo sale en su flecha del encabezado
-    expect(screen.getAllByRole('link', { name: /Clase siguiente/ })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /Siguiente clase/ })).toHaveLength(1);
   });
 
   it('en computadora video, panel y lo de abajo son una sola rejilla, y el panel abarca las dos filas', async () => {
@@ -708,56 +710,57 @@ describe('Página de clase, debajo del video (lámina 11)', () => {
   });
 });
 
-describe('La clase cruza a la unidad que sigue', () => {
-  const NEXT = '33333333-3333-4333-8333-333333333341';
-  const twoUnits = () => {
-    const subject = CATALOG.subjects[0];
-    const first = subject?.blocks[0];
-    const second = subject?.blocks[1];
-    if (!subject || !first || !second) throw new Error('Falta la materia de prueba');
-    const lesson = {
-      id: NEXT,
-      blockId: second.id,
-      title: 'Clase cuatro',
-      description: '',
-      durationSeconds: 600,
-      position: 0,
-      isFreeSample: false,
-      offer: null,
-    };
-    return Promise.resolve({
-      ok: true as const,
-      catalog: { subjects: [{ ...subject, blocks: [first, { ...second, lessons: [lesson] }] }] },
-    });
+const NEXT_UNIT_LESSON = '33333333-3333-4333-8333-333333333341';
+/** El catálogo de prueba con una clase en la unidad dos */
+const withSecondUnit = () => {
+  const subject = CATALOG.subjects[0];
+  const first = subject?.blocks[0];
+  const second = subject?.blocks[1];
+  if (!subject || !first || !second) throw new Error('Falta la materia de prueba');
+  const lesson = {
+    id: NEXT_UNIT_LESSON,
+    blockId: second.id,
+    title: 'Clase cuatro',
+    description: '',
+    durationSeconds: 600,
+    position: 0,
+    isFreeSample: false,
+    offer: null,
   };
+  return Promise.resolve({
+    ok: true as const,
+    catalog: { subjects: [{ ...subject, blocks: [first, { ...second, lessons: [lesson] }] }] },
+  });
+};
 
-  it('en la última clase de la unidad, Clase siguiente y el aviso del video llevan a la unidad siguiente', async () => {
+describe('La clase cruza a la unidad que sigue', () => {
+  it('en la última clase de la unidad, Siguiente clase y el aviso del video llevan a la unidad siguiente', async () => {
     setDesktop(true);
-    renderLesson(IDS.lesson3, { ...owned, loadCatalog: twoUnits });
+    renderLesson(IDS.lesson3, { ...owned, loadCatalog: withSecondUnit });
     const playerBox = await screen.findByTestId('player');
     const nav = screen.getByRole('navigation', { name: contentLaneText.lesson.navLabel });
-    expect(within(nav).getByRole('link', { name: /Clase siguiente/ })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: /Siguiente clase/ })).toHaveAttribute(
       'href',
-      `/clase/${NEXT}`,
+      `/clase/${NEXT_UNIT_LESSON}`,
     );
-    expect(playerBox).toHaveAttribute('data-next-href', `/clase/${NEXT}`);
+    expect(playerBox).toHaveAttribute('data-next-href', `/clase/${NEXT_UNIT_LESSON}`);
     // El temario dice que es el de la unidad y ofrece la que sigue
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(
       within(syllabus).getByRole('link', { name: lessonLaneText.syllabus.nextUnit('Bloque dos') }),
-    ).toHaveAttribute('href', `/clase/${NEXT}`);
+    ).toHaveAttribute('href', `/clase/${NEXT_UNIT_LESSON}`);
   });
 
-  it('sin acceso a la unidad siguiente no hay Clase siguiente, y el temario manda a verla en el curso', async () => {
+  it('sin acceso a la unidad siguiente no hay Siguiente clase, y el temario manda a verla en el curso', async () => {
     setDesktop(true);
     // Acceso solo a la unidad uno
     renderLesson(IDS.lesson3, {
       loadCourseLessons: mine,
       loadAccess: access(accessEntry({ scope: 'block', blockId: IDS.block1 })),
-      loadCatalog: twoUnits,
+      loadCatalog: withSecondUnit,
     });
     const playerBox = await screen.findByTestId('player');
-    expect(screen.queryByRole('link', { name: /Clase siguiente/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Siguiente clase/ })).toBeNull();
     expect(playerBox).toHaveAttribute('data-next-href', '');
     const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
     expect(
@@ -796,6 +799,15 @@ describe('Marcar como vista', () => {
     loadCourseLessons: withMarks(marked),
     loadAccess: access(accessEntry()),
   });
+  /** Lo mismo con la clase tres también suya, que es la última de la unidad */
+  const wholeUnit = async () => {
+    const mineNow = await withMarks(false)();
+    const first = mineNow.courses.subjects[0]?.blocks[0];
+    const second = first?.lessons[1];
+    if (!first || !second) throw new Error('Falta la unidad de prueba');
+    first.lessons.push({ ...second, id: IDS.lesson3, title: 'Clase tres', position: 2 });
+    return mineNow;
+  };
 
   it('marca la clase, lo guarda en el servidor y el temario la cuenta como vista', async () => {
     localStorage.clear();
@@ -810,8 +822,62 @@ describe('Marcar como vista', () => {
     expect(await screen.findByRole('button', { name: marks.unmark })).toBeVisible();
     expect(within(syllabus).getByText(/^1 de \d+ clases vistas de esta unidad$/)).toBeVisible();
     expect(within(syllabus).getByText(marks.badge)).toBeVisible();
+    // Todavía queda una clase en la unidad, así que no ofrece pasar a otra cosa
+    expect(screen.queryByRole('link', { name: lessonLaneText.afterUnit.review })).toBeNull();
     // El reproductor sigue montado. Marcar no lo vuelve a cargar
     expect(screen.getByTestId('player')).toHaveTextContent(IDS.lesson2);
+  });
+
+  it('al marcar la última de la unidad ofrece la unidad que sigue, y antes no', async () => {
+    localStorage.clear();
+    const setLessonSeen = vi.fn(() => Promise.resolve({ ok: true as const, seen: true }));
+    renderLesson(IDS.lesson3, {
+      loadCourseLessons: wholeUnit,
+      loadAccess: access(accessEntry()),
+      setLessonSeen,
+      loadCatalog: withSecondUnit,
+    });
+    const name = lessonLaneText.afterUnit.nextUnitName('Bloque dos');
+    const button = await screen.findByRole('button', { name: marks.mark });
+    expect(screen.queryByRole('link', { name })).toBeNull();
+    fireEvent.click(button);
+    const step = await screen.findByRole('link', { name });
+    expect(step).toHaveAttribute('href', `/clase/${NEXT_UNIT_LESSON}`);
+    expect(step).toHaveTextContent(lessonLaneText.afterUnit.nextUnit);
+    expect(screen.getByText(lessonLaneText.afterUnit.announceUnit('Bloque dos'))).toHaveAttribute(
+      'role',
+      'status',
+    );
+    // Lleva a la misma clase que Siguiente clase, y queda un solo botón
+    expect(screen.queryByRole('link', { name: /Siguiente clase/ })).toBeNull();
+  });
+
+  it('al marcar la última sin otra unidad abierta ofrece repasar', async () => {
+    localStorage.clear();
+    const setLessonSeen = vi.fn(() => Promise.resolve({ ok: true as const, seen: true }));
+    renderLesson(IDS.lesson3, {
+      loadCourseLessons: wholeUnit,
+      loadAccess: access(accessEntry({ scope: 'block', blockId: IDS.block1 })),
+      setLessonSeen,
+      loadCatalog: withSecondUnit,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: marks.mark }));
+    expect(
+      await screen.findByRole('link', { name: lessonLaneText.afterUnit.review }),
+    ).toHaveAttribute('href', '/repasar');
+  });
+
+  it('en el temario una clase marcada dice Vista y no además su porcentaje', async () => {
+    localStorage.clear();
+    setDesktop(true);
+    const { recordLocalWatch } = await import('@/features/video/localWatch');
+    usePreferences.setState({ sessionUserId: USER.id });
+    recordLocalWatch(USER.id, IDS.lesson2, 1, 240, 600);
+    renderLesson(IDS.lesson2, ownedWithMarks(true));
+    await screen.findByTestId('player');
+    const syllabus = screen.getByRole('complementary', { name: lessonLaneText.syllabus.title });
+    expect(await within(syllabus).findByText(marks.badge)).toBeVisible();
+    expect(within(syllabus).queryByText('Visto 40 %')).toBeNull();
   });
 
   it('una clase que llega marcada ofrece desmarcarla, y al quitarla deja de contar', async () => {
@@ -1301,6 +1367,33 @@ describe('Apuntes de la clase', () => {
     const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
     expect(toolbar.children[0]).toHaveAttribute('aria-label', editor.cardLabel);
     expect(document.querySelector('.lesson-notes__actions')).toBeNull();
+    // Con su palabra a la vista en cualquier ancho, no solo el dibujo
+    const word = within(toolbar.children[0] as HTMLElement).getByText(editor.card);
+    expect(word.className).not.toMatch(/hidden|sr-only/);
+    // Guardar duda va en el mismo renglón y es secundario, para que lo primero sea hacer la tarjeta
+    const save = within(toolbar).getByRole('button', { name: lessonLaneText.notes.saveDoubt });
+    expect(save).not.toHaveClass('bg-primary');
+  });
+
+  it('sin internet dice que se guardó en este dispositivo, y con internet lo de siempre', async () => {
+    await openNotes();
+    const copy = t.outlines.editor;
+    await screen.findByText(copy.saved);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+      });
+      expect(await screen.findByText(copy.savedOffline)).toBeInTheDocument();
+      expect(screen.queryByText(copy.saved)).toBeNull();
+      online.mockReturnValue(true);
+      act(() => {
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(await screen.findByText(copy.saved)).toBeInTheDocument();
+    } finally {
+      online.mockRestore();
+    }
   });
 
   it('el minuto guardado sigue ahí cuando el reloj se apaga, pero solo como texto', async () => {

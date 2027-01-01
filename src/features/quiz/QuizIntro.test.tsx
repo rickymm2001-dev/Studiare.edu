@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // El reloj de la pantalla de inicio baja en vivo. Si el intento con tiempo se vence con la pantalla abierta, ya no se
 // ofrece continuar. Se dice qué pasó y solo queda empezar uno nuevo, limpio
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizOverview } from '@/data/catalog/quizzes';
@@ -105,6 +105,17 @@ describe('QuizIntro con un intento con tiempo corriendo', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent(text.intro.runningEstimated('4:00'));
     expect(screen.getByRole('button', { name: text.intro.resume })).toBeVisible();
+  });
+
+  it('con un intento a medias no dice que no lo has contestado, y sin ninguno sí', () => {
+    renderIntro({ kind: 'none' });
+    expect(screen.getByText(text.intro.neverTaken)).toBeVisible();
+    cleanup();
+    renderIntro({ kind: 'answers', count: 2, savedAt: 0 });
+    expect(screen.queryByText(text.intro.neverTaken)).toBeNull();
+    cleanup();
+    renderIntro({ kind: 'running', secondsLeft: 600, savedCount: 2, estimated: false });
+    expect(screen.queryByText(text.intro.neverTaken)).toBeNull();
   });
 
   it('sin intento corriendo no arranca ningún reloj', () => {

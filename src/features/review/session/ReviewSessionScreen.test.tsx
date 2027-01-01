@@ -122,6 +122,24 @@ describe('la sesión de repaso en su propia pantalla', () => {
       expect(screen.queryByRole('menuitem')).toBeNull();
     });
     expect(app?.router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    // El foco regresa a la respuesta y no a los tres puntos, así que la misma tecla ya califica
+    expect(screen.getByRole('group', { name: t.review.answer })).toHaveFocus();
+    await typing.keyboard('3');
+    await waitFor(async () => {
+      expect((await events()).filter((event) => event.type === 'card_reviewed')).toHaveLength(1);
+    });
+  });
+
+  it('al cerrar el menú antes de ver la respuesta, Espacio la muestra', async () => {
+    const { typing } = await open(1);
+    await typing.click(screen.getByRole('button', { name: text.more }));
+    await screen.findByRole('menuitem', { name: text.suspend });
+    await typing.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('menuitem')).toBeNull();
+    });
+    await typing.keyboard(' ');
+    expect(await screen.findByRole('group', { name: t.review.rateQuestion })).toBeVisible();
   });
 
   it('Escape sale a Repasar, guarda lo calificado y anota la sesión como dejada a medias', async () => {

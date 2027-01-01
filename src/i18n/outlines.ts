@@ -162,6 +162,8 @@ export const outlineText = {
       label: 'Líneas del apunte',
       placeholder: 'Escribe una línea y vuélvela tarjeta con el botón Tarjeta',
       saved: 'Guardado',
+      /** Sin internet. Lo escrito está a salvo, pero todavía no en la cuenta */
+      savedOffline: 'Guardado en este dispositivo. Se sube al volver el internet.',
       saving: 'Guardando…',
       unsaved: 'Cambios sin guardar',
       saveFailed:
@@ -184,7 +186,7 @@ export const outlineText = {
       lineButton: 'Tarjeta con esta línea',
       lineCard: {
         title: 'Tipo de tarjeta de esta línea',
-        hint: 'Se parte en los dos puntos, en lo que marcaste o donde está el cursor.',
+        hint: 'Lo de antes de los dos puntos es la pregunta y lo de después la respuesta.',
         emptyLine: 'Escribe algo en la línea para volverla tarjeta.',
         kinds: {
           forward: 'Pregunta y respuesta',

@@ -68,5 +68,7 @@ export const assessmentText = {
     unanswered: 'Sin responder',
     /** Lo correcto que no se eligió en una pregunta de varias */
     missed: (count: number) => plural(count, 'Te faltó', 'Te faltaron'),
+    /** En el teléfono, el enlace del resultado a la primera que salió mal o quedó en blanco */
+    seeMistakes: (count: number) => plural(count, 'Ver mi falla', `Ver mis ${n(count)} fallas`),
   },
 } as const;

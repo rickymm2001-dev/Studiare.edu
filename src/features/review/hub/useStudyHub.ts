@@ -18,7 +18,7 @@ import { timeSamplesOf } from '../dailyLoadData';
 import { buildQueue } from '../queue';
 import { useReviewCards, type ReviewSource } from '../reviewContent';
 import { schedulerConfig } from '../schedulerConfig';
-import type { ReviewMode } from '../selection';
+import { wholeDecks, type ReviewMode } from '../selection';
 import { sessionRouteState } from '../session/sessionRoute';
 import { latestCardStates } from '../study';
 import { buildHubTree, countByDeck } from './hubModel';
@@ -139,18 +139,13 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     [cards, states, config],
   );
 
-  /** Abre la sesión con esos mazos, o con todos. Lleva todos los temas, porque aquí no se elige por tema */
+  /** La sesión con esos mazos, o con todos. Lleva todos los temas, porque aquí no se elige por tema */
+  const sessionOf = (mode: ReviewMode, units?: readonly string[]) =>
+    sessionRouteState(
+      wholeDecks(mode, units ?? cards.map((card) => unitOf(card.deckId)), topicOfCard),
+    );
   const start = (mode: ReviewMode, units?: readonly string[]) => {
-    const topicKeys = new Set<string>();
-    for (const topic of topicOfCard.values()) if (topic !== null) topicKeys.add(topic);
-    void navigate(shellNavText.paths.reviewSession, {
-      state: sessionRouteState({
-        mode,
-        decks: new Set(units ?? cards.map((card) => unitOf(card.deckId))),
-        topics: topicKeys,
-        includeUntagged: true,
-      }),
-    });
+    void navigate(shellNavText.paths.reviewSession, { state: sessionOf(mode, units) });
   };
 
   return {
@@ -169,6 +164,7 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     leechLapses: config.thresholds.leechLapses,
     /** Ya hay tarjetas con repasos, así que cambiar fechas sirve de algo */
     hasScheduled: cards.some((card) => counterKindOf(states.get(card.id) ?? null) !== 'new'),
+    sessionOf,
     start,
   };
 }

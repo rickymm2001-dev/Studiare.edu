@@ -3,7 +3,7 @@
 // los mazos se consultan y se exportan, y no se repasa ni se crea, igual que en Mazos. Las pantallas de antes siguen
 // intactas para el ENARM y para cuando la bandera está apagada
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useDataApi } from '@/data/context';
 import type { Deck } from '@/data/schemas/decks';
@@ -23,7 +23,7 @@ import { ToolsModeNotice } from '../../shared/ToolsGate';
 import { useShortcuts } from '../../shared/useShortcuts';
 import { useToolsMode } from '../../shared/useToolsMode';
 import type { UseToolsAccessOptions } from '../../shared/useToolsAccess';
-import { presetFromRouteState } from '../reviewPreset';
+import { presetFromRouteState, useStartRequest } from '../reviewPreset';
 import { useReviewSource, type ReviewSource } from '../reviewContent';
 import { useReviewSettingsPanel } from '../settings/panelParam';
 import { DeckList } from './DeckList';
@@ -116,7 +116,19 @@ function Hub({
   // su hoja, con los mazos que lo contienen desplegados
   const [asked] = useState(() => {
     const unitId = presetFromRouteState(location.state)?.unitId;
-    return unitId !== undefined && findNode(hub.tree, unitId)?.deck ? unitId : null;
+    return unitId && findNode(hub.tree, unitId)?.deck ? unitId : null;
+  });
+  // El botón que ya dijo qué y cuánto empieza sin pasar por aquí. Sin tarjetas por repasar se queda en esta pantalla
+  const request = useStartRequest();
+  const [direct] = useState(() => {
+    if (request === null) return null;
+    if (request.unitId === null) {
+      return hub.today.total > 0 ? hub.sessionOf(request.mode) : null;
+    }
+    const node = findNode(hub.tree, request.unitId);
+    return node && node.units.length > 0 && node.due > 0
+      ? hub.sessionOf(request.mode, node.units)
+      : null;
   });
   const [selectedId, setSelectedId] = useState<string | null>(asked);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
@@ -221,6 +233,11 @@ function Hub({
   const openOverdue = () => {
     setDrawer({ kind: 'overdue' });
   };
+
+  // Ocupa el lugar de esta entrada del historial, y Atrás regresa a donde estaba el botón
+  if (direct !== null && canStudy) {
+    return <Navigate to={shellNavText.paths.reviewSession} replace state={direct} />;
+  }
 
   const today = (compact: boolean) =>
     tools.mode === 'unknown' ? (

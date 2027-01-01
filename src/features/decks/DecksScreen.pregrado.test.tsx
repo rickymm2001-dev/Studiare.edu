@@ -199,6 +199,35 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     expect(screen.queryByRole('region', { name: t.aiCards.title })).toBeNull();
   });
 
+  it('Repasar de un mazo empieza la sesión de una vez, solo con las suyas, y Atrás regresa a Mazos', async () => {
+    app = await renderApp(SCREENS.decks.path, {
+      seed: async (api, student) => {
+        await subscribe(api, student);
+        for (const [name, count] of [
+          ['Histología', 1],
+          ['Embriología', 2],
+        ] as const) {
+          const deck = await createManualDeck(api, student, { name });
+          for (let index = 0; index < count; index += 1) {
+            await saveManualNote(api, student, {
+              deckId: deck.id,
+              draft: { kind: 'basic', front: `${name} ${index}`, back: 'Reverso' },
+            });
+          }
+        }
+      },
+    });
+    const { router } = app;
+    const user = userEvent.setup();
+    const name = studyHubText.decks.reviewOf('Histología');
+    await user.click(await screen.findByRole('button', { name }, WAIT));
+    expect(await screen.findByText(t.review.progress(1, 1), undefined, WAIT)).toBeVisible();
+    expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole('button', { name }, WAIT)).toBeVisible();
+    expect(router.state.location.pathname).toBe(SCREENS.decks.path);
+  });
+
   it('con los planes a la venta sí sale Tarjetas con IA', async () => {
     writeStoredFlags({ coursePlans: true });
     app = await renderApp(SCREENS.decks.path, {

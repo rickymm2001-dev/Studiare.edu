@@ -211,7 +211,7 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado', () => {
   it('Este mes dice la carga del mes, sin Sesiones hechas, que en pregrado siempre diría cero', async () => {
     app = await renderApp(SCREENS.calendar.path);
     const month = await screen.findByRole('region', { name: t.calendar.month.title }, WAIT);
-    expect(month).toHaveTextContent('No hay tarjetas programadas en');
+    expect(month).toHaveTextContent('No hay tarjetas previstas en');
     expect(within(month).queryByText(t.calendar.month.sessionsDone)).toBeNull();
   });
 

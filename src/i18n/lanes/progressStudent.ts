@@ -25,7 +25,7 @@ export const progressStudentText = {
     emptyCta: 'Ver cursos',
   },
   /** Las dos pestañas del teléfono */
-  tabs: { label: 'Qué quieres ver', days: 'Días seguidos', load: 'Carga futura' },
+  tabs: { label: 'Qué quieres ver', days: 'Días seguidos', load: 'Próximas tarjetas' },
   totals: {
     cards: 'Tarjetas repasadas en total',
     minutes: 'Minutos de repaso y Pomodoro en total',
@@ -33,6 +33,9 @@ export const progressStudentText = {
   /** El renglón que abre la explicación de una tarjeta */
   how: 'Cómo se cuenta',
   load: {
+    title: 'Tarjetas que te van a tocar',
+    /** Qué es real y qué se supone, a la vista */
+    projected: 'Hoy es lo que te falta. Lo demás es una proyección.',
     /** El promedio por día. Con menos de 10 lleva un decimal, para que 0.4 no se lea como 0 */
     average: (n: number) =>
       n > 0 && n < 1

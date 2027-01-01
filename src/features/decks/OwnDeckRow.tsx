@@ -101,8 +101,15 @@ export function OwnDeckRow({
     !readOnly && active.length > 0 && selectionUnitId(decks, deck.id, CONTAINER_DECKS) === deck.id;
   const empty = active.length + paused.length === 0;
 
+  // Repasar empieza de una vez con las de hoy de este mazo. Estudiarlo completo se elige en Repasar
   const review = (mode: ReviewMode) => {
-    void navigate(screenPath('review'), { state: reviewPresetState({ mode, unitId: deck.id }) });
+    void navigate(screenPath('review'), {
+      state: reviewPresetState({
+        mode,
+        unitId: deck.id,
+        ...(mode === 'today' ? { start: true } : {}),
+      }),
+    });
   };
   const open = (next: Panel) => {
     opening.current = true;
