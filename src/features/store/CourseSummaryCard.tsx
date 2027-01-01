@@ -15,6 +15,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { examLaneText } from '@/i18n/lanes/exam';
 import { myCoursesText } from '@/i18n/lanes/myCourses';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -47,16 +48,21 @@ function ExpiryNote({
   now,
   course,
   removed,
+  className,
 }: {
   endsAt: string;
   now: Date;
   course: Pick<MySubject, 'slug' | 'title'>;
   removed: boolean;
+  className?: string;
 }) {
   return (
     <p
       role="note"
-      className="m-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg"
+      className={cn(
+        'm-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg',
+        className,
+      )}
     >
       <CalendarClock aria-hidden className="size-4 shrink-0 text-warning" />
       <Badge variant="warning">{text.soonBadge}</Badge>
@@ -102,6 +108,7 @@ export function CourseSummaryCard({
   booking,
   removed,
   primary,
+  solo = false,
 }: {
   subject: MySubject;
   /** Clases publicadas del curso. null si no se pudo leer el catálogo */
@@ -115,6 +122,8 @@ export function CourseSummaryCard({
   removed: boolean;
   /** El primer curso lleva el botón principal. Los demás van en contorno, para que solo uno resalte */
   primary: boolean;
+  /** Es su único curso. Con ancho de sobra la tarjeta va en una fila baja, para no quedar hueca */
+  solo?: boolean;
 }) {
   const lessons = subjectLessons(subject);
   const end = subjectFirstEnd(subject);
@@ -133,101 +142,114 @@ export function CourseSummaryCard({
     ? (varies ? text.accessOfFirst : text.accessOf)(lessons.length, total, date)
     : (varies ? text.accessCountFirst : text.accessCount)(lessons.length, date);
   return (
-    <Card aria-labelledby={`mi-materia-${subject.id}`} className="flex h-full flex-col gap-4">
-      <div className="flex items-start gap-3">
-        {/* En el teléfono el lugar es para el nombre y la fecha */}
-        <SubjectTile {...subjectLook(subject.slug)} className="max-sm:hidden" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2
-            id={`mi-materia-${subject.id}`}
-            className="m-0 text-lg leading-tight font-bold break-words text-fg"
-          >
-            {subject.title}
-          </h2>
-          <p className="m-0 text-sm text-fg-muted">{access}</p>
-          {removed ? (
-            <Badge className="self-start">{courseDeletionText.student.badge}</Badge>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 flex-col items-center gap-1">
-          <ProgressRing
-            size={60}
-            percent={percent}
-            label={(whole ? text.ringLabel : text.ringLabelOwned)(subject.title, percent)}
-          />
-          <span className="text-xs text-fg-muted">
-            {whole ? text.ringBottom : text.ringBottomOwned}
-          </span>
-        </div>
-      </div>
-      {daysLeft(end, now) <= EXPIRY_WARNING_DAYS ? (
-        <ExpiryNote endsAt={end} now={now} course={subject} removed={removed} />
-      ) : null}
-      {next ? (
-        <p className="m-0 text-base text-fg-muted">
-          {stage === 'done' ? (
-            card.allSeen
-          ) : (
-            <>
-              {stage === 'started' ? card.goingOn : card.upNext}{' '}
-              <strong className="font-semibold text-heading">{next.title}</strong>
-              {stage === 'started' ? (
-                <span className="tabular-nums">, {card.seen(shownPercent(next))}</span>
-              ) : null}
-            </>
-          )}
-        </p>
-      ) : null}
-      <div className="mt-auto flex items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {next ? (
-            <Button asChild variant={primary ? 'primary' : 'secondary'}>
-              <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
-                <Play aria-hidden className="fill-current" />
-                {card.continueShort}
-              </Link>
-            </Button>
-          ) : null}
-          {booking ? <BookingButton link={booking} /> : null}
-        </div>
-        <Menu
-          trigger={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={card.moreOptionsFor(subject.title)}
+    <Card aria-labelledby={`mi-materia-${subject.id}`} className="@container flex h-full flex-col">
+      <div
+        className={cn(
+          'flex flex-1 flex-col gap-4',
+          solo && '@3xl:flex-row @3xl:flex-wrap @3xl:items-center @3xl:gap-x-8',
+        )}
+      >
+        <div className={cn('flex items-start gap-3', solo && '@3xl:flex-1 @3xl:items-center')}>
+          {/* En el teléfono el lugar es para el nombre y la fecha */}
+          <SubjectTile {...subjectLook(subject.slug)} className="max-sm:hidden" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h2
+              id={`mi-materia-${subject.id}`}
+              className="m-0 text-lg leading-tight font-bold break-words text-fg"
             >
-              <Ellipsis aria-hidden />
-            </Button>
-          }
-        >
-          {/* Las calificaciones se guardan por unidad. Con una sola, una opción. Con varias, una por unidad */}
-          {units.map((unit) => (
-            <MenuItem key={unit.id} asChild>
-              <Link to={quizGradesPath(unit.id)}>
-                <ListChecks aria-hidden />
-                {units.length === 1 ? text.grades : text.gradesOfUnit(unit.title)}
-              </Link>
-            </MenuItem>
-          ))}
-          {examBlock ? (
-            <MenuItem asChild>
-              <Link to={examBlockPath(examBlock.id)}>
-                <Timer aria-hidden />
-                {examLaneText.blockLink}
-              </Link>
-            </MenuItem>
-          ) : null}
-          {removed ? null : (
-            <MenuItem asChild>
-              <Link to={coursePath(subject.slug)}>
-                <GraduationCap aria-hidden />
-                {text.seeCourse}
-              </Link>
-            </MenuItem>
-          )}
-        </Menu>
+              {subject.title}
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">{access}</p>
+            {removed ? (
+              <Badge className="self-start">{courseDeletionText.student.badge}</Badge>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-1">
+            <ProgressRing
+              size={60}
+              percent={percent}
+              label={(whole ? text.ringLabel : text.ringLabelOwned)(subject.title, percent)}
+            />
+            <span className="text-xs text-fg-muted">
+              {whole ? text.ringBottom : text.ringBottomOwned}
+            </span>
+          </div>
+        </div>
+        {daysLeft(end, now) <= EXPIRY_WARNING_DAYS ? (
+          <ExpiryNote
+            endsAt={end}
+            now={now}
+            course={subject}
+            removed={removed}
+            {...(solo ? { className: '@3xl:-order-1 @3xl:basis-full' } : {})}
+          />
+        ) : null}
+        {next ? (
+          <p className={cn('m-0 text-base text-fg-muted', solo && '@3xl:max-w-64')}>
+            {stage === 'done' ? (
+              card.allSeen
+            ) : (
+              <>
+                {stage === 'started' ? card.goingOn : card.upNext}{' '}
+                <strong className="font-semibold text-heading">{next.title}</strong>
+                {stage === 'started' ? (
+                  <span className="tabular-nums">, {card.seen(shownPercent(next))}</span>
+                ) : null}
+              </>
+            )}
+          </p>
+        ) : null}
+        <div className={cn('mt-auto flex items-center justify-between gap-2', solo && '@3xl:mt-0')}>
+          <div className="flex flex-wrap gap-2">
+            {next ? (
+              <Button asChild variant={primary ? 'primary' : 'secondary'}>
+                <Link to={lessonPath(next.id)} aria-label={text.continueFor(subject.title)}>
+                  <Play aria-hidden className="fill-current" />
+                  {card.continueShort}
+                </Link>
+              </Button>
+            ) : null}
+            {booking ? <BookingButton link={booking} /> : null}
+          </div>
+          <Menu
+            trigger={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={card.moreOptionsFor(subject.title)}
+              >
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            {/* Las calificaciones se guardan por unidad. Con una sola, una opción. Con varias, una por unidad */}
+            {units.map((unit) => (
+              <MenuItem key={unit.id} asChild>
+                <Link to={quizGradesPath(unit.id)}>
+                  <ListChecks aria-hidden />
+                  {units.length === 1 ? text.grades : text.gradesOfUnit(unit.title)}
+                </Link>
+              </MenuItem>
+            ))}
+            {examBlock ? (
+              <MenuItem asChild>
+                <Link to={examBlockPath(examBlock.id)}>
+                  <Timer aria-hidden />
+                  {examLaneText.blockLink}
+                </Link>
+              </MenuItem>
+            ) : null}
+            {removed ? null : (
+              <MenuItem asChild>
+                <Link to={coursePath(subject.slug)}>
+                  <GraduationCap aria-hidden />
+                  {text.seeCourse}
+                </Link>
+              </MenuItem>
+            )}
+          </Menu>
+        </div>
       </div>
     </Card>
   );

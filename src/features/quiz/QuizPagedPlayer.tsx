@@ -308,7 +308,7 @@ export function QuizPagedPlayer({
         // En el teléfono el reloj y la navegación se quedan a la vista, pegados bajo la barra de la app
         <div
           data-attempt-bar
-          className="sticky top-14 z-10 -mx-5 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2"
+          className="sticky top-14 z-10 -mx-5 -mt-4 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2"
         >
           <Button
             ref={navButtonRef}
@@ -323,11 +323,11 @@ export function QuizPagedPlayer({
             }}
           >
             <ListOrdered aria-hidden />
-            {/* Con reloj no caben los dos textos completos en un teléfono */}
+            {/* Con reloj no caben los dos textos completos en un teléfono de menos de 360 px */}
             {timed ? (
               <>
-                <span className="sm:hidden">{nav.openShort(answered, total)}</span>
-                <span className="max-sm:hidden">{nav.open(answered, total)}</span>
+                <span className="min-[22.5rem]:hidden">{nav.openShort(answered, total)}</span>
+                <span className="max-[22.5rem]:hidden">{nav.open(answered, total)}</span>
               </>
             ) : (
               nav.open(answered, total)
@@ -336,7 +336,7 @@ export function QuizPagedPlayer({
           {timer}
         </div>
       )}
-      <div className="mx-auto grid w-full max-w-[71.25rem] gap-10 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+      <div className="mx-auto grid w-full max-w-[71.25rem] gap-10 max-lg:-mt-3 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
         <div className="flex min-w-0 flex-col gap-5">
           {/* Solo en la página donde retoma. En las demás ya no es noticia */}
           {restored > 0 && !reviewing && page === (initialPlace?.page ?? 0) ? (
@@ -396,7 +396,10 @@ export function QuizPagedPlayer({
                   }}
                 />
                 {/* La clave vuelve a armar los controles al cambiar de pregunta */}
-                <div key={question.id} className="rounded-lg bg-primary-soft p-4 sm:p-6">
+                <div
+                  key={question.id}
+                  className="rounded-lg border border-transparent bg-primary-soft p-4 sm:p-6 dark:border-line dark:bg-surface"
+                >
                   <QuestionFields
                     question={question}
                     value={draft[question.id]}

@@ -187,8 +187,9 @@ function QuizBody({
     <>
       <ScreenHeader
         title={overview.quiz?.title ?? text.sectionTitle}
-        {...(overview.quiz ? { kicker: text.intro.kicker } : {})}
-        {...(overview.course ? { description: overview.course.title } : {})}
+        kicker={[overview.quiz ? text.intro.kicker : null, overview.course?.title]
+          .filter(Boolean)
+          .join(', ')}
       />
       <QuizIntro
         overview={overview}

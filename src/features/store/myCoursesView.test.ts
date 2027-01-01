@@ -9,7 +9,7 @@ import {
   endsVary,
   examUnitOf,
   expiredRows,
-  firstUnfinishedLesson,
+  nextLessonToWatch,
   lessonIdsOf,
   lessonQuizCell,
   lessonRows,
@@ -75,7 +75,17 @@ describe('Continuar donde te quedaste', () => {
         [lesson('a', '2027-06-01T00:00:00Z', 100), lesson('b', '2027-06-01T00:00:00Z', 40)],
       ]),
     ];
-    expect(firstUnfinishedLesson(subjects)?.id).toBe('b');
+    expect(nextLessonToWatch(subjects)?.id).toBe('b');
+  });
+
+  it('prefiere la que lleva a medias sobre una sin empezar que va antes, y entre varias la más reciente', () => {
+    const at = '2027-06-01T00:00:00Z';
+    const older: MyLesson = { ...lesson('b', at, 50), lastWatchedAt: '2027-01-02T00:00:00Z' };
+    const recent: MyLesson = { ...lesson('c', at, 20), lastWatchedAt: '2027-01-05T00:00:00Z' };
+    const one = subject([[lesson('a', at, 0), older]]);
+    expect(nextLessonToWatch([one])?.id).toBe('b');
+    expect(continueLessonOf(one)?.id).toBe('b');
+    expect(nextLessonToWatch([subject([[lesson('a', at, 0), older], [recent]])])?.id).toBe('c');
   });
 
   it('terminada es vista al 90 % o marcada a mano, el mismo umbral del temario', () => {
@@ -84,16 +94,14 @@ describe('Continuar donde te quedaste', () => {
     const subjects = [
       subject([[lesson('a', at, 90), marked, lesson('c', at, 89), lesson('d', at, null)]]),
     ];
-    expect(firstUnfinishedLesson(subjects)?.id).toBe('c');
+    expect(nextLessonToWatch(subjects)?.id).toBe('c');
   });
 
   it('sin dato de avance cuenta como pendiente, y con todo visto no hay botón', () => {
-    expect(
-      firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', null)]])])?.id,
-    ).toBe('a');
-    expect(
-      firstUnfinishedLesson([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])]),
-    ).toBeNull();
+    expect(nextLessonToWatch([subject([[lesson('a', '2027-06-01T00:00:00Z', null)]])])?.id).toBe(
+      'a',
+    );
+    expect(nextLessonToWatch([subject([[lesson('a', '2027-06-01T00:00:00Z', 100)]])])).toBeNull();
   });
 });
 

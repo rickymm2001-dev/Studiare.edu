@@ -239,7 +239,8 @@ describe('Cuestionario, pantalla de inicio', () => {
     expect(screen.getByText(`${text.questions(5)}. ${text.intro.noTimeLimit}`)).toBeVisible();
     expect(screen.getByText(text.intro.untimedRule)).toBeVisible();
     expect(screen.getByText(text.intro.neverTaken)).toBeVisible();
-    expect(screen.getByText(text.history.empty)).toBeVisible();
+    // Sin intentos no hay tarjeta de intentos que repita lo mismo
+    expect(screen.queryByRole('heading', { name: text.history.title })).toBeNull();
     // Ni preguntas ni envío antes de empezar
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('navigation', { name: flow.navigation.title })).toBeNull();

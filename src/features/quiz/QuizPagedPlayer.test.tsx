@@ -213,8 +213,12 @@ describe('QuizPagedPlayer, con tiempo', () => {
     mount({ quiz: timedQuiz, initialDraft: { q1: 'a' } });
     const opener = button(`${text.navigation.openHint}. ${text.navigation.open(1, 3)}`);
     // jsdom no aplica los anchos, así que se fija qué texto se ve en cada uno
-    expect(within(opener).getByText(text.navigation.openShort(1, 3))).toHaveClass('sm:hidden');
-    expect(within(opener).getByText(text.navigation.open(1, 3))).toHaveClass('max-sm:hidden');
+    expect(within(opener).getByText(text.navigation.openShort(1, 3))).toHaveClass(
+      'min-[22.5rem]:hidden',
+    );
+    expect(within(opener).getByText(text.navigation.open(1, 3))).toHaveClass(
+      'max-[22.5rem]:hidden',
+    );
     expect(screen.getByRole('timer', { name: text.timer.label })).toBeVisible();
     expect(screen.getByText(text.timer.label)).toHaveClass('max-sm:hidden');
   });

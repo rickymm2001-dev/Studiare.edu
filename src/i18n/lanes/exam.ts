@@ -29,9 +29,11 @@ export const examLaneText = {
   setup: {
     loading: 'Preparando tu simulador',
     countLegend: '¿Cuántas preguntas?',
+    /** Cuando solo hay una cantidad posible y no se elige */
+    countLabel: 'Preguntas',
     countOption: (count: number) => `${n(count)} preguntas`,
     countAll: (count: number) => `Todas (${n(count)})`,
-    countAllHint: 'Todas las disponibles, con el tope del simulador',
+    countAllHint: 'Todas las disponibles',
     timeRule: (seconds: number) =>
       `Tienes ${n(seconds)} segundos por pregunta. El reloj corre aunque cierres la pantalla y al terminar el tiempo se envía solo.`,
     totalLabel: 'Tiempo total',

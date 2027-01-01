@@ -223,8 +223,11 @@ const studentMain: readonly MainNavItem[] = [
     label: courseNav.myCourses,
     icon: GraduationCap,
     bar: true,
-    // El historial de compras es la segunda pestaña de Mis cursos
-    alsoActive: [shellNavText.paths.purchases],
+    // El historial de compras es la segunda pestaña de Mis cursos, y las calificaciones se abren desde cada curso
+    alsoActive: [
+      shellNavText.paths.purchases,
+      contentLaneText.paths.quizGrades.replace('/:blockId', ''),
+    ],
     flag: 'courseArea',
   },
   // Repasar y Mazos son una sola sección con pestañas (D-087). Apuntes ya tiene su lugar en el menú

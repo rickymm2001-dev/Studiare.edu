@@ -46,18 +46,13 @@ export const endsVary = (subject: MySubject): boolean =>
   Date.parse(subjectFirstEnd(subject)) !== Date.parse(subjectLastEnd(subject));
 
 /**
- * La primera clase, en el orden de Mis cursos, que no está terminada (vista al umbral o marcada a mano). Sin dato de
- * avance cuenta como pendiente
+ * La clase con la que sigue. Si lleva alguna a medias, la que vio más reciente, y si no, la primera sin empezar en el
+ * orden de Mis cursos. Es la que encabeza la tabla Tus clases, así el botón y la tabla dicen lo mismo. null si ya
+ * terminó todas
  */
-export function firstUnfinishedLesson(subjects: readonly MySubject[]): MyLesson | null {
-  for (const subject of subjects) {
-    for (const block of subject.blocks) {
-      for (const lesson of block.lessons) {
-        if (!isLessonDone(lesson)) return lesson;
-      }
-    }
-  }
-  return null;
+export function nextLessonToWatch(subjects: readonly MySubject[]): MyLesson | null {
+  const first = lessonRows(subjects)[0];
+  return first && first.stage !== 'done' ? first.lesson : null;
 }
 
 /**
@@ -136,7 +131,7 @@ export function catalogLessonTotals(catalog: StoreCatalog | null): Map<string, n
 
 /** La clase a la que lleva «Continúa donde te quedaste» en un curso. Si ya las vio todas, la primera */
 export function continueLessonOf(subject: MySubject): MyLesson | null {
-  return firstUnfinishedLesson([subject]) ?? subjectLessons(subject)[0] ?? null;
+  return nextLessonToWatch([subject]) ?? subjectLessons(subject)[0] ?? null;
 }
 
 /** El bloque de una clase dentro de su materia */

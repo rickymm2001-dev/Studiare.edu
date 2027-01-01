@@ -4,11 +4,7 @@ import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { daysBetween } from '@/engines/studyDay';
-import {
-  firstUnfinishedLesson,
-  subjectFirstEnd,
-  subjectLessons,
-} from '@/features/store/myCoursesView';
+import { nextLessonToWatch, subjectFirstEnd, subjectLessons } from '@/features/store/myCoursesView';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { subjectTone, type SubjectTone } from '@/ui/tones';
 
@@ -48,8 +44,8 @@ export type ContinueView =
 /**
  * La clase de Continuar. Con la última clase que abrió el alumno y sin terminar, esa. La última es la que recuerda
  * este dispositivo y, si no recuerda ninguna, la del aviso más reciente que guardó el servidor. Si ya la terminó,
- * la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la primera sin
- * terminar de siempre
+ * la siguiente sin terminar después de ella en el orden de Mis cursos. Si no hay o no la tiene, la que lleva a
+ * medias y, sin ninguna, la primera sin empezar
  */
 function pickContinueLesson(
   subjects: readonly MySubject[],
@@ -66,7 +62,7 @@ function pickContinueLesson(
       if (after) return after;
     }
   }
-  return firstUnfinishedLesson(subjects);
+  return nextLessonToWatch(subjects);
 }
 
 /** Con qué clase sigue el alumno. Vacío sin clases, terminado si ya vio todas */
@@ -102,7 +98,7 @@ function lessonAfter(subject: MySubject, lesson: MyLesson): MyLesson | null {
 }
 
 /**
- * Las clases de Tus clases, una por curso. Primero la de Continuar y después la primera sin terminar de cada uno de
+ * Las clases de Tus clases, una por curso. Primero la de Continuar y después la que sigue en cada uno de
  * los demás cursos, en el orden de Mis cursos. Un curso terminado no sale
  */
 export function homeClasses(
@@ -115,7 +111,7 @@ export function homeClasses(
   const targets: ContinueTarget[] = [first];
   for (const subject of subjects) {
     if (subject.id === first.subject.id) continue;
-    const lesson = firstUnfinishedLesson([subject]);
+    const lesson = nextLessonToWatch([subject]);
     const block = lesson ? subject.blocks.find((entry) => entry.lessons.includes(lesson)) : null;
     if (lesson && block) targets.push({ lesson, block, subject });
   }

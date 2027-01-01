@@ -97,7 +97,7 @@ function Sender({
       <h2 id={titleId} className="m-0 text-lg font-bold text-heading">
         {text.title}
       </h2>
-      <p className="m-0 text-fg-muted">{text.body(total)}</p>
+      <p className="m-0 text-base text-fg-muted">{text.body(total)}</p>
       <div role="status" className="flex flex-col gap-2">
         {off ? <p className="text-sm text-fg-muted">{text.off}</p> : null}
         {!off && closed ? <p className="text-sm text-fg-muted">{text.closed}</p> : null}

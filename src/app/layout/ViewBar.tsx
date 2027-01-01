@@ -62,7 +62,8 @@ export function ViewBar({
       <div
         className={cn(
           'mx-auto flex w-full max-w-content items-center gap-4 px-8',
-          exit ? 'min-h-topbar gap-3 py-2' : 'min-h-view-bar py-3',
+          // El título queda al ras del contenido de un cuestionario, con la flecha por fuera
+          exit ? 'min-h-topbar gap-1.5 py-2' : 'min-h-view-bar py-3',
         )}
       >
         {exit ? <FocusBack exit={exit} className="-ml-3" /> : null}

@@ -89,10 +89,9 @@ describe('Mis calificaciones', () => {
     );
     renderGrades(load);
     expect(screen.getByRole('status')).toHaveTextContent(grades.loading);
-    expect(await screen.findByText(grades.lead('Tórax'))).toBeVisible();
+    expect(await screen.findByText('Anatomía, Tórax')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: grades.title })).toBeVisible();
     expect(load).toHaveBeenCalledWith(BLOCK);
-    expect(screen.getByText('Anatomía')).toBeVisible();
     expect(screen.getByText(grades.summary(1, 2))).toBeVisible();
 
     const cards = within(screen.getByRole('list', { name: grades.listLabel })).getAllByRole(

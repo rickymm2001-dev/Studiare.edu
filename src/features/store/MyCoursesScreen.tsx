@@ -441,6 +441,7 @@ export function MyCoursesScreen({
                   booking={bookingBySubject.get(subject.id)}
                   removed={removed.has(subject.id)}
                   primary={index === 0}
+                  solo={subjects.length === 1}
                 />
               ))}
             </section>

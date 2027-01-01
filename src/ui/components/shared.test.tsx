@@ -271,9 +271,9 @@ describe('materia, insignia y aro', () => {
   it('el aro redondea hacia abajo y recorta lo que se pasa', () => {
     const { rerender } = render(<ProgressRing percent={99.6} label="Bioquímica, 99 % visto" />);
     expect(screen.getByRole('img', { name: 'Bioquímica, 99 % visto' })).toBeInTheDocument();
-    expect(screen.getByText('99%')).toBeInTheDocument();
+    expect(screen.getByText('99 %')).toBeInTheDocument();
     rerender(<ProgressRing percent={140} label="Listo" />);
-    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('100 %')).toBeInTheDocument();
     rerender(
       <ProgressRing percent={100} label="Listo">
         <Atom data-testid="centro" />

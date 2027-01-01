@@ -47,11 +47,9 @@ export function QuestionFields({
   meta,
 }: QuestionFieldsProps) {
   const name = `pregunta-${question.id}`;
-  const clearable =
-    onClear !== undefined &&
-    (question.kind === 'single' || question.kind === 'true_false') &&
-    typeof value === 'string' &&
-    value !== '';
+  const canClear =
+    onClear !== undefined && (question.kind === 'single' || question.kind === 'true_false');
+  const chosen = typeof value === 'string' && value !== '';
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0" disabled={disabled}>
       <legend className="mb-3 flex w-full flex-col gap-2 p-0">
@@ -97,19 +95,24 @@ export function QuestionFields({
           ))}
         </ul>
       )}
-      {clearable ? (
-        <Button
-          type="button"
-          variant="link"
-          className="self-start px-1"
-          onClick={(event) => {
-            // El botón se va al quitar la elección. El foco pasa a la primera opción para no perderse
-            event.currentTarget.closest('fieldset')?.querySelector('input')?.focus();
-            onClear();
-          }}
-        >
-          {assessmentText.question.clearChoice}
-        </Button>
+      {canClear ? (
+        // Su lugar está apartado desde antes, para que Siguiente página no baje al responder
+        <div className="min-h-touch">
+          {chosen ? (
+            <Button
+              type="button"
+              variant="link"
+              className="px-1"
+              onClick={(event) => {
+                // El botón se va al quitar la elección. El foco pasa a la primera opción para no perderse
+                event.currentTarget.closest('fieldset')?.querySelector('input')?.focus();
+                onClear();
+              }}
+            >
+              {assessmentText.question.clearChoice}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </fieldset>
   );

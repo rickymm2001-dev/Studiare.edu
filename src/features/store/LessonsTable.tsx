@@ -265,7 +265,7 @@ export function LessonsTable({
           {shown.map((row) => (
             <li
               key={row.lesson.id}
-              className="flex flex-col border-t border-line pt-1 pb-2.5 text-sm text-fg-muted has-data-quiz-link:pb-0.5"
+              className="flex flex-col border-t border-line pt-1 pb-2.5 text-sm text-fg-muted"
             >
               <span className="flex items-center justify-between gap-3">
                 <LessonName row={row} />
@@ -276,7 +276,8 @@ export function LessonsTable({
               <span className="flex items-center justify-between gap-3 pl-5">
                 <span className="min-w-0 break-words">{unitOf(row)}</span>
                 {showQuiz ? (
-                  <span className="shrink-0">
+                  // El enlace conserva sus 44 px de toque sin hacer más alto el renglón
+                  <span className="flex shrink-0 [&>a]:-my-3.5">
                     <QuizCell row={row} quizzes={quizzes} />
                   </span>
                 ) : null}

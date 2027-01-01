@@ -173,8 +173,7 @@ function Setup({
   const header = (
     <ScreenHeader
       title={overview.block.title}
-      kicker={text.index.title}
-      description={overview.block.subjectTitle}
+      kicker={`${text.index.title}, ${overview.block.subjectTitle}`}
     />
   );
 
@@ -221,7 +220,7 @@ function Setup({
   return (
     <>
       {header}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col gap-4">
           {blocked === 'rate_limited' ? (
             <div role="status">
@@ -251,19 +250,32 @@ function Setup({
             </Card>
           ) : (
             <Card className="flex flex-col gap-5">
-              <RadioCards
-                legend={text.setup.countLegend}
-                value={choice}
-                layout="row"
-                onValueChange={setChoice}
-                options={options.map((option) => ({
-                  value: String(option.count),
-                  label: option.all
-                    ? text.setup.countAll(option.count)
-                    : text.setup.countOption(option.count),
-                  ...(option.all ? { description: text.setup.countAllHint } : {}),
-                }))}
-              />
+              {options.length > 1 ? (
+                <RadioCards
+                  legend={text.setup.countLegend}
+                  value={choice}
+                  layout="row"
+                  {...(options.length === 2
+                    ? { className: '[&>[role=radiogroup]]:grid-cols-2' }
+                    : {})}
+                  onValueChange={setChoice}
+                  options={options.map((option) => ({
+                    value: String(option.count),
+                    label: option.all
+                      ? text.setup.countAll(option.count)
+                      : text.setup.countOption(option.count),
+                    ...(option.all ? { description: text.setup.countAllHint } : {}),
+                  }))}
+                />
+              ) : chosen ? (
+                // Con pocas preguntas no hay nada que elegir
+                <p className="m-0 flex flex-col">
+                  <span className="text-sm text-fg-muted">{text.setup.countLabel}</span>
+                  <span className="text-xl font-bold text-heading">
+                    {text.setup.countAll(chosen.count)}
+                  </span>
+                </p>
+              ) : null}
               <div className="flex flex-col gap-3 rounded-md bg-muted px-4 py-3 sm:flex-row sm:items-center sm:gap-5">
                 {chosen ? (
                   <p className="m-0 flex shrink-0 flex-col">
@@ -304,7 +316,7 @@ function History({ overview }: { overview: ExamOverview }) {
         {text.history.title}
       </h2>
       {overview.history.length === 0 ? (
-        <p className="m-0 text-fg-muted">{text.history.empty}</p>
+        <p className="m-0 text-base text-fg-muted">{text.history.empty}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col p-0">
           {overview.history.map((item) => (
@@ -328,7 +340,7 @@ function History({ overview }: { overview: ExamOverview }) {
                 />
               </span>
               <span className="flex min-w-0 flex-col">
-                <span className="font-semibold text-fg">
+                <span className="text-base font-semibold text-fg">
                   {text.history.row(item.correctCount, item.gradedCount)}
                 </span>
                 <span className="text-sm text-fg-muted">

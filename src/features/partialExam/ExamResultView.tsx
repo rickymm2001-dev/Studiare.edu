@@ -87,13 +87,14 @@ function ReviewItem({
   return (
     <li id={itemId(item.questionId)} className="border-t border-line">
       <Disclosure
-        // El estado no se encoge cuando el enunciado es largo
-        className="rounded-none border-0 [&_summary]:scroll-mt-24 [&_summary_.truncate]:shrink-0"
-        bodyClassName="border-t-0 px-3 pt-0 pb-5 sm:pl-[3.25rem]"
+        // El estado no se encoge cuando el enunciado es largo. El número nace donde el título de la tarjeta, lo de
+        // adentro donde el enunciado, y el foco va por dentro porque la tarjeta recorta sus orillas
+        className="rounded-none border-0 [&_summary]:scroll-mt-24 [&_summary_.truncate]:shrink-0 [&>summary]:rounded-none [&>summary]:px-5 [&>summary]:-outline-offset-2"
+        bodyClassName="border-t-0 pt-0 pr-5 pb-5 pl-13"
         defaultOpen={item.status !== 'correct'}
         title={
-          <span className="flex items-start gap-3 py-1.5 text-lg">
-            <span className="w-7 shrink-0 text-right font-bold text-fg-muted tabular-nums">
+          <span className="flex items-start gap-2 py-1.5 text-lg">
+            <span className="w-6 shrink-0 font-bold text-fg-muted tabular-nums">
               <span className="sr-only">{text.questionNumber(number)}. </span>
               <span aria-hidden>{number}</span>
             </span>
@@ -106,7 +107,7 @@ function ReviewItem({
             {lesson ? (
               <span className="max-w-40 truncate max-sm:hidden lg:max-xl:hidden">{lesson}</span>
             ) : null}
-            <Badge variant={status.variant} className="max-sm:ml-10">
+            <Badge variant={status.variant} className="max-sm:ml-8">
               <Icon aria-hidden className="size-3.5" />
               {status.label}
             </Badge>
@@ -160,7 +161,7 @@ export function ExamResultView({
   const rows = lessonBreakdown(result.byLesson);
   const lessons = new Map(result.byLesson.map((lesson) => [lesson.lessonId, lesson.title]));
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <Card aria-labelledby="simulador-resultado" className="flex flex-col gap-4">
           <h2
@@ -177,7 +178,7 @@ export function ExamResultView({
             </p>
           ) : null}
           {percent === null ? (
-            <p className="m-0 text-fg-muted">{text.noGraded}</p>
+            <p className="m-0 text-base text-fg-muted">{text.noGraded}</p>
           ) : (
             <p className="m-0 text-lg text-fg-muted">
               <span className="text-6xl font-extrabold text-heading tabular-nums">
@@ -229,7 +230,9 @@ export function ExamResultView({
               {rows.map((row) => (
                 <li key={row.lessonId} className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 font-semibold break-words text-fg">{row.title}</span>
+                    <span className="min-w-0 text-base font-semibold break-words text-fg">
+                      {row.title}
+                    </span>
                     <span className="shrink-0 text-sm tabular-nums text-fg-muted">
                       {text.byLessonRow(row.correct, row.graded)}
                     </span>
@@ -246,8 +249,8 @@ export function ExamResultView({
           </Card>
         ) : null}
       </div>
-      <Card aria-labelledby="simulador-revision" className="min-w-0 px-2 pt-5 pb-0 sm:px-3">
-        <h2 id="simulador-revision" className="m-0 px-3 pb-3 text-xl font-bold text-heading">
+      <Card aria-labelledby="simulador-revision" className="min-w-0 overflow-hidden px-0 pt-5 pb-0">
+        <h2 id="simulador-revision" className="m-0 px-5 pb-3 text-xl font-bold text-heading">
           {text.reviewTitle}
         </h2>
         <ol className="m-0 flex list-none flex-col p-0">

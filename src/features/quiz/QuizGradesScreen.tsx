@@ -30,8 +30,7 @@ const grades = text.grades;
 
 // Las seis columnas de la tabla, iguales en el encabezado y en cada renglón. Se miden contra la tarjeta y no contra la
 // ventana, porque el menú lateral le quita un ancho que cambia
-const COLUMNS =
-  '@4xl:grid-cols-[minmax(0,1fr)_9rem_4.5rem_4.5rem_8rem_11.5rem] @4xl:gap-x-4 gap-x-3';
+const COLUMNS = '@4xl:grid-cols-[minmax(0,1fr)_9rem_4.5rem_4.5rem_9rem_10rem] @4xl:gap-x-4 gap-x-3';
 
 export interface QuizGradesScreenProps {
   blockId?: string;
@@ -91,8 +90,7 @@ function Grades({
     <>
       <ScreenHeader
         title={grades.title}
-        kicker={data.course.subjectTitle}
-        description={grades.lead(data.course.title)}
+        kicker={[data.course.subjectTitle, data.course.title].filter(Boolean).join(', ')}
       />
       {data.quizzes.length === 0 ? (
         <EmptyState title={grades.emptyTitle} description={grades.emptyBody} action={back} />
@@ -133,7 +131,7 @@ function Grades({
             <span>{table.columns.questions}</span>
             <span className="text-right">{grades.bestLabel}</span>
             <span className="text-right">{grades.lastLabel}</span>
-            <span>{table.columns.attempts}</span>
+            <span className="pl-6">{table.columns.attempts}</span>
             <span />
           </div>
           <ul aria-label={grades.listLabel} className="m-0 flex list-none flex-col p-0">
@@ -228,8 +226,8 @@ function Score({
 
 /**
  * Un cuestionario por renglón. Con lugar para la tabla, sus datos van en las columnas del encabezado. En lo angosto, el
- * nombre con su mejor resultado, luego preguntas, último e intentos en una línea, y el botón. Es el mismo contenido una
- * sola vez, la línea de en medio se deshace en columnas con contents
+ * nombre, debajo una línea con preguntas, mejor y último, y al final los intentos con el botón a la derecha. Es el mismo
+ * contenido una sola vez, la línea de en medio se deshace en columnas con contents
  */
 function GradeRow({
   quiz,
@@ -247,9 +245,7 @@ function GradeRow({
   const scope = scopeLine(quiz);
   return (
     <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2', COLUMNS)}>
-      <div
-        className={cn('flex min-w-0 items-center gap-3', !taken && 'col-span-2 @4xl:col-span-1')}
-      >
+      <div className="col-span-2 flex min-w-0 items-center gap-3 @4xl:col-span-1">
         <span
           aria-hidden
           className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink [&_svg]:size-5"
@@ -264,46 +260,46 @@ function GradeRow({
           {quiz.canOpen ? null : <p className="m-0 text-sm text-fg-muted">{grades.noLongerOpen}</p>}
         </div>
       </div>
-      {taken ? (
-        <Score label={grades.bestLabel} score={quiz.bestScore} className="@4xl:order-2" />
-      ) : null}
-      <div className="col-span-2 flex flex-wrap items-center gap-x-5 @4xl:contents">
-        <p className="m-0 text-sm text-fg-muted tabular-nums @4xl:order-1">{questionsLine(quiz)}</p>
+      <div className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1 @4xl:contents">
+        <p className="m-0 text-sm text-fg-muted tabular-nums">{questionsLine(quiz)}</p>
         {taken ? (
           <>
-            <Score label={grades.lastLabel} score={quiz.lastScore} className="@4xl:order-3" />
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls={attemptsId}
-              aria-label={table.seeAttemptsFor(quiz.attemptCount, quiz.title)}
-              onClick={() => {
-                setOpen((now) => !now);
-              }}
-              className="inline-flex min-h-touch cursor-pointer items-center gap-1.5 justify-self-start rounded-sm text-sm font-semibold whitespace-nowrap text-primary-ink underline-offset-4 hover:underline @4xl:order-4"
-            >
-              {table.seeAttempts(quiz.attemptCount)}
-              <ChevronDown
-                aria-hidden
-                className={cn(
-                  'size-4 shrink-0 transition-transform duration-(--enarm-t-fast)',
-                  open && 'rotate-180',
-                )}
-              />
-            </button>
+            <Score label={grades.bestLabel} score={quiz.bestScore} />
+            <Score label={grades.lastLabel} score={quiz.lastScore} />
           </>
         ) : (
-          <span className="@4xl:order-2 @4xl:col-span-3">
+          <span className="@4xl:col-span-3">
             <Badge variant="neutral">{grades.notTaken}</Badge>
           </span>
         )}
       </div>
+      {taken ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={attemptsId}
+          aria-label={table.seeAttemptsFor(quiz.attemptCount, quiz.title)}
+          onClick={() => {
+            setOpen((now) => !now);
+          }}
+          className="inline-flex min-h-touch cursor-pointer items-center gap-1.5 justify-self-start rounded-sm text-sm font-semibold whitespace-nowrap text-primary-ink underline-offset-4 hover:underline @4xl:ml-6"
+        >
+          {table.seeAttempts(quiz.attemptCount)}
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              'size-4 shrink-0 transition-transform duration-(--enarm-t-fast)',
+              open && 'rotate-180',
+            )}
+          />
+        </button>
+      ) : null}
       {quiz.canOpen ? (
         <Button
           asChild
           variant={taken ? 'secondary' : 'primary'}
           size="sm"
-          className="col-span-2 justify-self-end max-lg:min-h-touch @4xl:order-5 @4xl:col-span-1"
+          className="col-start-2 justify-self-end max-lg:min-h-touch @4xl:col-start-6"
         >
           <Link
             to={quizPath(quiz.id, returnTo)}
@@ -318,7 +314,7 @@ function GradeRow({
         <div
           id={attemptsId}
           hidden={!open}
-          className="col-span-full max-w-2xl border-t border-line @4xl:order-6 @4xl:ml-13"
+          className="col-span-full max-w-2xl border-t border-line @4xl:ml-13"
         >
           <QuizAttemptList attempts={quiz.attempts} total={quiz.attemptCount} />
         </div>

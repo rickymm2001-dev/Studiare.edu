@@ -71,13 +71,14 @@ function ReviewItem({
     <li className="border-t border-line">
       {/* Solo lo que salió bien llega cerrado. En una abierta la explicación es lo único que recibe */}
       <Disclosure
-        // El estado no se encoge cuando el enunciado es largo
-        className="rounded-none border-0 [&_summary_.truncate]:shrink-0"
-        bodyClassName="border-t-0 px-3 pt-0 pb-5 sm:pl-[3.25rem]"
+        // El estado no se encoge cuando el enunciado es largo. El número nace donde el título de la tarjeta, lo de
+        // adentro donde el enunciado, y el foco va por dentro porque la tarjeta recorta sus orillas
+        className="rounded-none border-0 [&_summary_.truncate]:shrink-0 [&>summary]:rounded-none [&>summary]:px-5 [&>summary]:-outline-offset-2"
+        bodyClassName="border-t-0 pt-0 pr-5 pb-5 pl-13"
         defaultOpen={result.status !== 'correct'}
         title={
-          <span className="flex items-start gap-3 py-1.5 text-lg">
-            <span className="w-7 shrink-0 text-right font-bold text-fg-muted tabular-nums">
+          <span className="flex items-start gap-2 py-1.5 text-lg">
+            <span className="w-6 shrink-0 font-bold text-fg-muted tabular-nums">
               <span className="sr-only">{text.questionNumber(number)}. </span>
               <span aria-hidden>{number}</span>
             </span>
@@ -85,7 +86,7 @@ function ReviewItem({
           </span>
         }
         summary={
-          <Badge variant={status.variant} className="max-sm:ml-10">
+          <Badge variant={status.variant} className="max-sm:ml-8">
             <Icon aria-hidden className="size-3.5" />
             {status.label}
           </Badge>
@@ -166,7 +167,7 @@ export function QuizResultView({
             {text.resultTitle}
           </h2>
           {percent === null ? (
-            <p className="m-0 text-fg-muted">{text.noScore}</p>
+            <p className="m-0 text-base text-fg-muted">{text.noScore}</p>
           ) : (
             <>
               <RingChart
@@ -214,8 +215,8 @@ export function QuizResultView({
           />
         ) : null}
       </div>
-      <Card aria-labelledby="quiz-revision" className="min-w-0 px-2 pt-5 pb-0 sm:px-3">
-        <h2 id="quiz-revision" className="m-0 px-3 pb-3 text-xl font-bold text-heading">
+      <Card aria-labelledby="quiz-revision" className="min-w-0 overflow-hidden px-0 pt-5 pb-0">
+        <h2 id="quiz-revision" className="m-0 px-5 pb-3 text-xl font-bold text-heading">
           {text.reviewTitle}
         </h2>
         <ol className="m-0 flex list-none flex-col p-0">

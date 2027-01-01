@@ -604,7 +604,6 @@ export const contentLaneText = {
     // Historial de intentos, leído del servidor. Solo fecha y calificación, nunca las respuestas
     history: {
       title: 'Tus intentos',
-      empty: 'Aquí verás cada intento que envíes, con su fecha y su calificación.',
       unavailable: 'No pudimos leer tus intentos. Vuelve a cargar más tarde.',
       row: (correct: number, graded: number) =>
         graded === 1 ? `${correct} de 1 correcta` : `${correct} de ${graded} correctas`,
@@ -619,7 +618,6 @@ export const contentLaneText = {
     // Mis calificaciones de una unidad
     grades: {
       title: 'Mis calificaciones',
-      lead: (course: string) => `Tus cuestionarios de ${course}, con cada intento que has enviado.`,
       loading: 'Cargando tus calificaciones',
       summary: (done: number, total: number) =>
         total === 1
