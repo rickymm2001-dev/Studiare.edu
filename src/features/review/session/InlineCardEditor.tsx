@@ -119,78 +119,79 @@ export function InlineCardEditor({
   };
 
   return (
-    <form
-      aria-label={reviewStudyText.session.editing}
-      className="flex flex-1 flex-col gap-4 pt-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-      onKeyDown={(event) => {
-        // Lo que pasa en el aviso de cambios sin guardar es de él
-        if (asking) return;
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          if (dirty) setAsking(true);
-          else onCancel();
-        } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    <>
+      <form
+        aria-label={reviewStudyText.session.editing}
+        className="flex flex-1 flex-col gap-4 pt-3"
+        onSubmit={(event) => {
           event.preventDefault();
           void save();
-        }
-      }}
-    >
-      {draft.kind === 'cloze' ? (
-        <>
-          <Field
-            autoFocus
-            label={text.text}
-            value={draft.text}
-            onChange={(value) => {
-              change({ ...draft, text: value });
-            }}
-          />
-          <Field
-            label={text.extra}
-            value={draft.extra}
-            onChange={(value) => {
-              change({ ...draft, extra: value });
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <Field
-            autoFocus
-            label={draft.kind === 'basic' ? text.front : text.reverseFront}
-            value={draft.front}
-            onChange={(value) => {
-              change({ ...draft, front: value });
-            }}
-          />
-          <Field
-            label={draft.kind === 'basic' ? text.back : text.reverseBack}
-            value={draft.back}
-            onChange={(value) => {
-              change({ ...draft, back: value });
-            }}
-          />
-        </>
-      )}
-      <FormatLossNotice note={note} />
-      {error ? (
-        <p role="alert" className="text-base font-semibold text-danger">
-          {error === 'save' ? text.saveError : text.errors[error]}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button type="button" variant="light" onClick={onCancel}>
-          {text.cancel}
-        </Button>
-        <Button type="submit" disabled={saving} aria-keyshortcuts="Control+Enter">
-          {text.saveChanges}
-        </Button>
-      </div>
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            if (dirty) setAsking(true);
+            else onCancel();
+          } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            void save();
+          }
+        }}
+      >
+        {draft.kind === 'cloze' ? (
+          <>
+            <Field
+              autoFocus
+              label={text.text}
+              value={draft.text}
+              onChange={(value) => {
+                change({ ...draft, text: value });
+              }}
+            />
+            <Field
+              label={text.extra}
+              value={draft.extra}
+              onChange={(value) => {
+                change({ ...draft, extra: value });
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <Field
+              autoFocus
+              label={draft.kind === 'basic' ? text.front : text.reverseFront}
+              value={draft.front}
+              onChange={(value) => {
+                change({ ...draft, front: value });
+              }}
+            />
+            <Field
+              label={draft.kind === 'basic' ? text.back : text.reverseBack}
+              value={draft.back}
+              onChange={(value) => {
+                change({ ...draft, back: value });
+              }}
+            />
+          </>
+        )}
+        <FormatLossNotice note={note} />
+        {error ? (
+          <p role="alert" className="text-base font-semibold text-danger">
+            {error === 'save' ? text.saveError : text.errors[error]}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button type="button" variant="light" onClick={onCancel}>
+            {text.cancel}
+          </Button>
+          <Button type="submit" disabled={saving} aria-keyshortcuts="Control+Enter">
+            {text.saveChanges}
+          </Button>
+        </div>
+      </form>
+      {/* Fuera del formulario, para que Escape en un aviso no llegue a sus teclas y abra otro */}
       <UnsavedChangesGuard dirty={dirty && !saving} text={text.unsaved} />
       <UnsavedChangesAlert
         open={asking}
@@ -200,6 +201,6 @@ export function InlineCardEditor({
         }}
         onLeave={onCancel}
       />
-    </form>
+    </>
   );
 }

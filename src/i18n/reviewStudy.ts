@@ -96,6 +96,9 @@ export const reviewStudyText = {
     undone: 'La tarjeta vuelve a salir al repasar.',
     actionFailed: 'No se pudo guardar el cambio. Intenta de nuevo.',
     outline: 'Ver el apunte del tema',
+    left: (n: number, of: number) =>
+      n === 0 ? 'Saliste del repaso.' : `Saliste del repaso, llevas ${count(n)} de ${count(of)}.`,
+    resume: 'Seguir',
     last: (rating: string, interval: string) => `La anterior, ${rating}, vuelve ${interval}`,
     forgetsEdit: 'Edítala para hacerla más fácil de recordar.',
     editing: 'Editar esta tarjeta',
@@ -140,6 +143,8 @@ export const reviewStudyText = {
     deckLabel: 'Mazo',
     /** El mazo que se crea al guardar la primera tarjeta de quien todavía no tiene ninguno */
     firstDeck: 'Mis tarjetas',
+    deckMissing: (name: string) =>
+      `El mazo que buscabas ya no está o no se puede cambiar. La tarjeta se guardará en «${name}».`,
     kind: 'Tipo de tarjeta',
     kinds: {
       basic: 'Pregunta y respuesta',

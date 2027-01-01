@@ -10,6 +10,7 @@ import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import type { DataApi } from '@/data/context';
 import { isLive } from '@/data/schemas/decks';
 import type { User } from '@/data/schemas/people';
+import { seedManualCards } from '@/data/testing/seedCards';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import type { ToolsAccess } from '@/features/shared/useToolsAccess';
 import { t } from '@/i18n/es-MX';
@@ -34,7 +35,19 @@ afterEach(async () => {
   await resetApp(app?.api);
   app = undefined;
   access.current = null;
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
+
+/** Un teléfono no tiene puntero fino, una computadora sí */
+function pointer(fine: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(pointer: fine)' && fine,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
 
 /** Dos mazos propios, y el primero con una tarjeta */
 async function twoDecks(api: DataApi, user: User) {
@@ -102,6 +115,32 @@ describe('tarjeta nueva', () => {
     expect(await liveNotes(app.api)).toHaveLength(2);
   });
 
+  it('guardar incompleta desde la vista previa regresa a escribir en el campo que falta', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(path, { seed: twoDecks });
+    await typing.type(await field(text.question), 'Solo la pregunta');
+    await typing.click(screen.getByRole('button', { name: text.preview }));
+    expect(screen.queryByRole('textbox', { name: text.answer })).toBeNull();
+    await typing.click(screen.getByRole('button', { name: text.save }));
+    expect(await field(text.answer)).toHaveFocus();
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
+  it('un mazo que no existe lo dice junto al selector', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(`${path}?mazo=no-existe`, { seed: twoDecks });
+    await field(text.question);
+    const name = screen.getByRole('button', { name: /^Mazo / }).textContent;
+    expect(screen.getByText(text.deckMissing(name))).toBeVisible();
+    // Al elegir uno ya no hace falta
+    await typing.click(screen.getByRole('button', { name: /^Mazo / }));
+    await typing.click(await screen.findByRole('menuitemcheckbox', { name: 'Bioquímica' }));
+    await waitFor(() => {
+      expect(screen.queryByText(text.deckMissing('Bioquímica'))).toBeNull();
+    });
+    expect(screen.queryByText(text.deckMissing(name))).toBeNull();
+  });
+
   it('cambiar de mazo conserva lo escrito y guarda en el elegido', async () => {
     const typing = userEvent.setup();
     app = await renderApp(path, { seed: twoDecks });
@@ -165,6 +204,55 @@ describe('tarjeta nueva', () => {
 });
 
 describe('editar y borrar', () => {
+  it.each([
+    { where: 'en el teléfono', fine: false },
+    { where: 'en computadora', fine: true },
+  ])('$where, abrir una de la lista la lleva a la vista', async ({ fine }) => {
+    pointer(fine);
+    const scrolled = vi.fn();
+    // jsdom no lo trae
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) {
+        scrolled(this.textContent);
+      },
+    });
+    const typing = userEvent.setup();
+    app = await renderApp(path, { seed: twoDecks });
+    await field(text.question);
+    scrolled.mockClear();
+    await typing.click(
+      await screen.findByRole('button', {
+        name: t.decks.editor.editNote('¿Qué irriga el nodo sinusal?'),
+      }),
+    );
+    const title = await screen.findByRole('heading', { level: 1, name: text.editTitle });
+    expect(scrolled).toHaveBeenCalledWith(text.editTitle);
+    // En el teléfono el foco no abre el teclado
+    expect(fine ? await field(text.question) : title).toHaveFocus();
+  });
+
+  it('abrir una tarjeta no regresa la lista al principio', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(path, {
+      seed: async (api, user) => {
+        await seedManualCards(api, user, { count: 62, suspended: 0 });
+      },
+    });
+    await field(text.question);
+    const list = screen.getByRole('region', { name: text.list });
+    const rows = () => within(list).getAllByRole('listitem');
+    expect(rows()).toHaveLength(60);
+    await typing.click(within(list).getByRole('button', { name: text.more }));
+    expect(rows()).toHaveLength(62);
+    await typing.click(
+      within(list).getByRole('button', { name: t.decks.editor.editNote('Pregunta 30') }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: text.editTitle })).toBeVisible();
+    expect(list).toBeInTheDocument();
+    expect(rows()).toHaveLength(62);
+  });
+
   it('desde la lista abre la tarjeta, guarda los cambios y vuelve a una nueva', async () => {
     const typing = userEvent.setup();
     app = await renderApp(path, { seed: twoDecks });

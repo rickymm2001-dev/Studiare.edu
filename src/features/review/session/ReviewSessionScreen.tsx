@@ -2,7 +2,7 @@
 // un solo lugar abajo, donde está el botón para ver la respuesta y luego los cuatro para calificar. Todo se puede hacer con
 // el teclado. Lo que se va a repasar llega en el estado de la ruta (sessionRoute.ts). Salir a media sesión no pierde nada,
 // porque cada calificación ya quedó guardada. El motor es useReviewSession, el mismo del ENARM
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath } from '@/app/screens';
@@ -17,6 +17,7 @@ import { counterKindOf } from '@/engines/counters';
 import { isLeech, previewReview } from '@/engines/fsrs';
 import { leechSuggestions } from '@/engines/leech';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { Button } from '@/ui/components/button';
 import { Kbd, KeyHint } from '@/ui/components/key-hint';
@@ -42,7 +43,13 @@ import { SessionCard } from './SessionCard';
 import { SessionClosing } from './SessionClosing';
 import { LiveEventsContext, useSessionEvents } from './sessionEvents';
 import { SessionPomodoro } from './SessionPomodoro';
-import { selectionFromRouteState } from './sessionRoute';
+import {
+  progressFromRouteState,
+  selectionFromRouteState,
+  sessionRouteState,
+  withoutRated,
+  type SessionProgress,
+} from './sessionRoute';
 import { CONFIDENCE_ORDER, useReviewSession, type ReviewSessionInput } from './useReviewSession';
 
 const text = reviewStudyText.session;
@@ -73,8 +80,9 @@ function PreparingSession() {
 export function ReviewSessionScreen() {
   const location = useLocation();
   const routeState: unknown = location.state;
-  // Se lee una vez al abrir. La dirección sin su estado, como la de un enlace guardado, regresa a elegir
-  const [selection] = useState(() => selectionFromRouteState(routeState));
+  // La dirección sin su estado, como la de un enlace guardado, regresa a elegir
+  const selection = useMemo(() => selectionFromRouteState(routeState), [routeState]);
+  const progress = useMemo(() => progressFromRouteState(routeState), [routeState]);
   if (selection === null) return <Navigate to={screenPath('review')} replace />;
   return (
     <RequireSession screen="review">
@@ -84,47 +92,79 @@ export function ReviewSessionScreen() {
           tool="repasar"
           header={<ScreenHeader title={t.screens.review.title} />}
         >
-          <SessionLoader session={session} selection={selection} />
+          {/* Llegar otra vez con algo distinto, como con Seguir en el aviso de otra sesión, es otra sesión */}
+          <SessionLoader
+            key={location.key}
+            session={session}
+            selection={selection}
+            progress={progress}
+          />
         </ToolsGate>
       )}
     </RequireSession>
   );
 }
 
-function SessionLoader({
-  session,
-  selection,
-}: {
+interface SessionSetup {
   session: ReadySession;
   selection: ReviewSelection;
-}) {
+  progress: SessionProgress | null;
+}
+
+function SessionLoader(setup: SessionSetup) {
+  const { session } = setup;
   const source = useReviewSource(session);
   if (source === undefined) return <PreparingSession />;
-  return <SessionReady session={session} selection={selection} source={source} />;
+  return <SessionReady {...setup} source={source} />;
 }
 
 function SessionReady({
   session,
   selection,
+  progress,
   source,
-}: {
-  session: ReadySession;
-  selection: ReviewSelection;
-  source: ReviewSource;
-}) {
+}: SessionSetup & { source: ReviewSource }) {
   const { cards, inSelection, editableDecks, deckNames } = useReviewCards(session, source);
   // Las tarjetas y la primera cola se fijan al entrar. Suspender una a media sesión no cambia las demás
   const [sessionCards] = useState(() => cards.filter((card) => inSelection(card, selection)));
-  const [round, setRound] = useState<{ id: number; queue: readonly string[] }>(() => ({
-    id: 0,
-    queue: buildQueue({
-      cards: sessionCards,
-      events: source.events,
-      config: schedulerConfig(session),
-      timeZone: session.user.timeZone,
-      mode: selection.mode,
-    }),
-  }));
+  const [round, setRound] = useState<{ id: number; queue: readonly string[] }>(() => {
+    const known = new Set(sessionCards.map((card) => card.id));
+    const queue =
+      progress?.queue?.filter((id) => known.has(id)) ??
+      buildQueue({
+        cards: sessionCards,
+        events: source.events,
+        config: schedulerConfig(session),
+        timeZone: session.user.timeZone,
+        mode: selection.mode,
+      });
+    // La cola del día ya descuenta lo repasado, y una que se calificó puede volver a tocar más tarde
+    const resumes = selection.mode === 'topic' || progress?.queue !== undefined;
+    return {
+      id: 0,
+      queue: progress && resumes ? withoutRated(queue, source.events, progress.startedAt) : queue,
+    };
+  });
+  const navigate = useNavigate();
+  // Salir con Escape ofrece regresar a lo que faltaba. El aviso sigue a la vista ya en Repasar
+  const leave = useCallback(
+    (reviewed: number, remaining: readonly string[]) => {
+      void navigate(screenPath('review'));
+      const startedAt = progress?.startedAt ?? Date.now();
+      showToast({
+        text: text.left(reviewed, reviewed + remaining.length),
+        action: {
+          label: text.resume,
+          onSelect: () => {
+            void navigate(shellNavText.paths.reviewSession, {
+              state: sessionRouteState(selection, { startedAt, queue: remaining }),
+            });
+          },
+        },
+      });
+    },
+    [navigate, progress, selection],
+  );
   /** Sigue con las que quedaron, como una sesión nueva */
   const goOn = useCallback((queue: readonly string[]) => {
     setRound((current) => ({ id: current.id + 1, queue }));
@@ -144,6 +184,7 @@ function SessionReady({
       liveEvents={source.events}
       startQueue={round.queue}
       onContinue={goOn}
+      onLeave={leave}
     />
   );
 }
@@ -159,6 +200,8 @@ interface RoundProps {
   deckNames: ReadonlyMap<string, string>;
   startQueue: readonly string[];
   onContinue: (remaining: readonly string[]) => void;
+  /** Salir a media sesión con el teclado, con cuántas calificó y las que faltan */
+  onLeave: (reviewed: number, remaining: readonly string[]) => void;
 }
 
 function SessionRound({ liveEvents, ...rest }: RoundProps & { liveEvents: AppEvent[] }) {
@@ -184,11 +227,11 @@ const ActiveSession = memo(function ActiveSession({
   deckNames,
   startQueue,
   onContinue,
+  onLeave,
   initialEvents,
   latestEvents,
 }: RoundProps & Pick<ReviewSessionInput, 'initialEvents' | 'latestEvents'>) {
   const api = useDataApi();
-  const navigate = useNavigate();
   const { user, settings } = session;
   const review = useReviewSession({
     session,
@@ -246,7 +289,7 @@ const ActiveSession = memo(function ActiveSession({
       void suspend();
     };
     keys.escape = () => {
-      void navigate(screenPath('review'));
+      onLeave(review.reviewed, review.remaining);
     };
   }
   const guarded = Object.fromEntries(

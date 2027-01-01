@@ -31,6 +31,7 @@ import { Kbd } from '@/ui/components/key-hint';
 import { Menu, MenuCheckItem } from '@/ui/components/menu';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
 import { showToast } from '@/ui/components/toastStore';
+import { scrollToElement } from '@/ui/scroll';
 import { LoadingState } from '@/ui/states/states';
 import { cardFaces } from '../review/study';
 import { CardHtml } from '../shared/CardHtml';
@@ -61,6 +62,10 @@ function shortTitle(note: Note): string {
   const title = titleOf(note);
   return title.length > 60 ? `${title.slice(0, 57)}…` : title;
 }
+
+/** Con ratón hay teclado de verdad. En el teléfono poner el foco en un campo abre el suyo y tapa la mitad */
+const finePointer = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
 
 export function CardEditorScreen() {
   return (
@@ -126,14 +131,13 @@ function EditorLoader({ session }: { session: ReadySession }) {
   }
   // Sin mazo en la dirección se abre en el que tiene la tarjeta más nueva, que es en el que viene trabajando
   const wanted = note?.deckId ?? deckId ?? source.notes[0]?.deckId;
-  const deck = (source.decks.find((entry) => entry.deck.id === wanted) ?? source.decks[0])?.deck;
+  const found = source.decks.find((entry) => entry.deck.id === wanted);
   return (
     <CardEditor
-      // Otra tarjeta es otro borrador. Cambiar de mazo con una nueva conserva lo escrito
-      key={note?.id ?? 'nueva'}
       session={session}
       source={source}
-      deck={deck}
+      deck={(found ?? source.decks[0])?.deck}
+      deckMissing={found === undefined && deckId !== null}
       note={note}
       onGo={(next) => {
         setParams(next, { replace: true });
@@ -145,64 +149,193 @@ function EditorLoader({ session }: { session: ReadySession }) {
 /** A dónde se quiere ir dentro de la pantalla. Espera si hay algo sin guardar */
 type Go = Record<string, string>;
 
+/** El título, el formulario y la lista. La lista no se vuelve a montar al abrir otra tarjeta, así conserva su lugar */
 function CardEditor({
   session,
   source,
   deck,
+  deckMissing,
   note,
   onGo,
 }: {
   session: ReadySession;
   source: EditorSource;
   deck: Deck | undefined;
+  /** El mazo que pide la dirección ya no está o no se puede cambiar */
+  deckMissing: boolean;
   note: Note | undefined;
   onGo: (params: Go) => void;
+}) {
+  const [preview, setPreview] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState<Go | null>(null);
+  const noteId = note?.id;
+  const deckParams: Go = deck ? { mazo: deck.id } : {};
+
+  // Otra tarjeta se abre arriba, y la lista puede estar muy abajo. En el teléfono el foco va al título, que no abre el
+  // teclado. Con ratón ya lo tomó el primer campo del formulario
+  const shown = useRef(noteId);
+  useEffect(() => {
+    if (shown.current === noteId) return;
+    shown.current = noteId;
+    const title = document.querySelector<HTMLElement>('#contenido h1');
+    if (!finePointer()) title?.focus({ preventScroll: true });
+    scrollToElement(title);
+  }, [noteId]);
+
+  const move = (next: Go) => {
+    const { nota } = next;
+    if (nota !== noteId) setPreview(false);
+    onGo(next);
+  };
+  const go = (next: Go) => {
+    if (dirty) setPending(next);
+    else move(next);
+  };
+  const previewLabel = preview ? text.keepWriting : text.preview;
+
+  return (
+    <>
+      <ScreenHeader
+        title={note ? text.editTitle : text.newTitle}
+        actions={
+          <Button
+            variant={preview ? 'tint' : 'ghost'}
+            size="sm"
+            className="min-h-touch min-w-touch text-primary-ink lg:min-h-9"
+            aria-label={previewLabel}
+            onClick={() => {
+              setPreview(!preview);
+            }}
+          >
+            {preview ? <Pencil aria-hidden /> : <Eye aria-hidden />}
+            <span className="max-sm:hidden">{previewLabel}</span>
+          </Button>
+        }
+      />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,42.5rem)_minmax(0,20rem)] lg:justify-between lg:gap-10">
+        <CardForm
+          // Otra tarjeta es otro borrador. Cambiar de mazo con una nueva conserva lo escrito
+          key={noteId ?? 'nueva'}
+          session={session}
+          source={source}
+          deck={deck}
+          deckMissing={deckMissing}
+          note={note}
+          preview={preview}
+          onPreview={setPreview}
+          onDirty={setDirty}
+          go={go}
+          move={move}
+        />
+        <DeckCards
+          // Otro mazo empieza su lista desde arriba
+          key={deck?.id ?? 'ninguno'}
+          session={session}
+          source={source}
+          deck={deck}
+          activeId={noteId}
+          onEdit={(id) => {
+            go({ ...deckParams, nota: id });
+          }}
+          onRemoved={(id) => {
+            if (id === noteId) move(deckParams);
+          }}
+        />
+      </div>
+      <UnsavedChangesAlert
+        open={pending !== null}
+        text={shared.unsaved}
+        onStay={() => {
+          setPending(null);
+        }}
+        onLeave={() => {
+          const next = pending;
+          setPending(null);
+          if (next) move(next);
+        }}
+      />
+    </>
+  );
+}
+
+function CardForm({
+  session,
+  source,
+  deck,
+  deckMissing,
+  note,
+  preview,
+  onPreview,
+  onDirty,
+  go,
+  move,
+}: {
+  session: ReadySession;
+  source: EditorSource;
+  deck: Deck | undefined;
+  deckMissing: boolean;
+  note: Note | undefined;
+  preview: boolean;
+  onPreview: (preview: boolean) => void;
+  /** Avisa si hay algo sin guardar. Una función fija */
+  onDirty: (dirty: boolean) => void;
+  /** Ir a otro mazo o a otra tarjeta, preguntando antes si hay algo sin guardar */
+  go: (params: Go) => void;
+  /** Lo mismo sin preguntar */
+  move: (params: Go) => void;
 }) {
   const navigate = useNavigate();
   const editor = useCardEditor({ session, source, deck, note });
   const { draft, change, dirty, complete, saving, error } = editor;
-  const [preview, setPreview] = useState(false);
-  const [pending, setPending] = useState<Go | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const first = useRef<HTMLTextAreaElement>(null);
   const second = useRef<HTMLTextAreaElement>(null);
+  /** El campo que se enfoca al cerrar la vista previa, porque mientras está abierta no existe */
+  const waiting = useRef<'first' | 'second' | null>(null);
   const kindName = useId();
-  const deckParams: Go = deck ? { mazo: deck.id } : {};
 
-  // Con teclado se empieza a escribir de una vez. En el teléfono no, porque el teclado taparía la mitad
+  // Con teclado se empieza a escribir de una vez
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    if (window.matchMedia('(pointer: fine)').matches) first.current?.focus();
+    if (finePointer()) first.current?.focus();
   }, []);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => {
+    if (preview || waiting.current === null) return;
+    (waiting.current === 'first' ? first : second).current?.focus();
+    waiting.current = null;
+  }, [preview]);
   // Sale cuando lo escrito ya quedó guardado, así el aviso de cambios sin guardar no se atraviesa
   useEffect(() => {
     if (leaving && !dirty) void navigate(screenPath('review'));
   }, [leaving, dirty, navigate]);
 
-  const go = (next: Go) => {
-    if (dirty) setPending(next);
-    else onGo(next);
+  /** Cierra la vista previa, si está abierta, y pone el foco en el campo */
+  const write = (field: 'first' | 'second') => {
+    const target = (field === 'first' ? first : second).current;
+    if (target) target.focus();
+    else waiting.current = field;
+    onPreview(false);
   };
 
   const submit = async (leave: boolean) => {
     if (!complete) {
       // Lo que falta casi siempre es la respuesta. El error dice qué es
-      const target = draft.kind !== 'cloze' && draft.front.trim() !== '' ? second : first;
-      setPreview(false);
-      target.current?.focus();
+      write(draft.kind !== 'cloze' && draft.front.trim() !== '' ? 'second' : 'first');
     }
     const saved = await editor.save();
     if (!saved) return;
     if (note) {
       showToast({ text: text.savedChanges });
-      onGo({ mazo: saved.deckId });
+      move({ mazo: saved.deckId });
       return;
     }
     showToast({ text: text.saved(saved.cards) });
-    setPreview(false);
     if (leave) setLeaving(true);
-    else first.current?.focus();
+    else write('first');
   };
 
   const makeCloze = () => {
@@ -255,192 +388,149 @@ function CardEditor({
     change(draft.kind === 'cloze' ? { ...draft, extra: value } : { ...draft, back: value });
   };
   const count = draft.kind === 'basic' ? 0 : cardOrdinals(draft).length;
-  const previewLabel = preview ? text.keepWriting : text.preview;
 
   return (
     <>
-      <ScreenHeader
-        title={note ? text.editTitle : text.newTitle}
-        actions={
-          <Button
-            variant={preview ? 'tint' : 'ghost'}
-            size="sm"
-            className="min-h-touch min-w-touch text-primary-ink lg:min-h-9"
-            aria-label={previewLabel}
-            onClick={() => {
-              setPreview(!preview);
+      <form
+        className="flex min-w-0 flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+          event.preventDefault();
+          void submit(false);
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <DeckMenu
+            source={source}
+            deck={deck}
+            onPick={(id) => {
+              // Una nueva se lleva lo escrito al otro mazo. Una que se edita se queda en el suyo
+              if (note) go({ mazo: id });
+              else move({ mazo: id });
             }}
-          >
-            {preview ? <Pencil aria-hidden /> : <Eye aria-hidden />}
-            <span className="max-sm:hidden">{previewLabel}</span>
-          </Button>
-        }
-      />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,42.5rem)_minmax(0,20rem)] lg:justify-between lg:gap-10">
-        <form
-          className="flex min-w-0 flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
-            event.preventDefault();
-            void submit(false);
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <DeckMenu
-              source={source}
-              deck={deck}
-              onPick={(id) => {
-                // Una nueva se lleva lo escrito al otro mazo. Una que se edita se queda en el suyo
-                if (note) go({ mazo: id });
-                else onGo({ mazo: id });
-              }}
+          />
+          <fieldset className="max-sm:w-full">
+            <legend className="sr-only">{text.kind}</legend>
+            {/* En el teléfono son tres partes iguales con el nombre en dos renglones, porque en uno solo no caben */}
+            <div className={cn(segmentedList, 'max-sm:grid max-sm:grid-cols-3 max-sm:rounded-lg')}>
+              {NOTE_KINDS.map((kind) => (
+                <label
+                  key={kind}
+                  className={segmentedItem(
+                    draft.kind === kind,
+                    'grow cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus max-sm:min-h-touch max-sm:rounded-[1rem] max-sm:px-2 max-sm:text-center max-sm:leading-tight',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={kindName}
+                    className="sr-only"
+                    checked={draft.kind === kind}
+                    onChange={() => {
+                      setNotice(null);
+                      change(convertDraft(draft, kind));
+                    }}
+                  />
+                  {text.kinds[kind]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        {deckMissing ? (
+          <p role="status" className="text-base text-fg-muted">
+            {text.deckMissing(deck?.name ?? text.firstDeck)}
+          </p>
+        ) : null}
+
+        {preview ? (
+          <CardPreview key={draft.kind} draft={draft} placeholders={placeholders} />
+        ) : (
+          <div className="flex min-h-85 flex-col rounded-xl border border-line-strong bg-surface focus-within:border-indicator">
+            <Face
+              fieldRef={first}
+              label={labels.front}
+              placeholder={placeholders.front}
+              value={values.front}
+              onChange={setFront}
+              className="text-[1.375rem] leading-snug font-semibold"
             />
-            <fieldset className="max-sm:w-full">
-              <legend className="sr-only">{text.kind}</legend>
-              <div className={cn(segmentedList, 'max-sm:w-full')}>
-                {NOTE_KINDS.map((kind) => (
-                  <label
-                    key={kind}
-                    className={segmentedItem(
-                      draft.kind === kind,
-                      'grow cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus max-sm:min-h-touch max-sm:px-3',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={kindName}
-                      className="sr-only"
-                      checked={draft.kind === kind}
-                      onChange={() => {
-                        setNotice(null);
-                        change(convertDraft(draft, kind));
-                      }}
-                    />
-                    {text.kinds[kind]}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <hr className="mx-5 border-line sm:mx-7" />
+            <Face
+              fieldRef={second}
+              label={labels.back}
+              placeholder={placeholders.back}
+              value={values.back}
+              onChange={setBack}
+              className="text-[1.1875rem] leading-relaxed"
+            />
           </div>
+        )}
 
-          {preview ? (
-            <CardPreview key={draft.kind} draft={draft} placeholders={placeholders} />
-          ) : (
-            <div className="flex min-h-85 flex-col rounded-xl border border-line-strong bg-surface focus-within:border-indicator">
-              <Face
-                fieldRef={first}
-                label={labels.front}
-                placeholder={placeholders.front}
-                value={values.front}
-                onChange={setFront}
-                className="text-[1.375rem] leading-snug font-semibold"
-              />
-              <hr className="mx-5 border-line sm:mx-7" />
-              <Face
-                fieldRef={second}
-                label={labels.back}
-                placeholder={placeholders.back}
-                value={values.back}
-                onChange={setBack}
-                className="text-[1.1875rem] leading-relaxed"
-              />
-            </div>
-          )}
-
-          {cloze && !preview ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Button type="button" variant="tint" onClick={makeCloze}>
-                {text.makeCloze}
-              </Button>
-              <p className="text-base text-fg-muted">{text.clozeHint}</p>
-            </div>
-          ) : null}
-          <p role="status" className="text-base text-fg-muted empty:hidden">
-            {notice ??
-              (cloze ? (count > 0 ? text.clozeCount(count) : '') : count > 1 ? text.twoCards : '')}
-          </p>
-          {note ? <FormatLossNotice note={note} /> : null}
-          <CardQualityHints issues={editor.issues} duplicates={editor.duplicates} />
-          {error ? (
-            <p role="alert" className="text-base font-semibold text-danger">
-              {error === 'save' ? shared.saveError : shared.errors[error]}
-            </p>
-          ) : null}
-
-          <p className="hidden flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted lg:flex">
-            {cloze ? null : (
-              <span>
-                <Kbd>{text.tabKey}</Kbd> {text.tabHint}
-              </span>
-            )}
-            <span>
-              <Kbd>{text.ctrlKey}</Kbd> <Kbd>{text.enterKey}</Kbd>{' '}
-              {note ? text.enterHintEdit : text.enterHintNew}
-            </span>
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              type="submit"
-              disabled={editor.blank || saving}
-              aria-keyshortcuts="Control+Enter"
-            >
-              {note ? shared.saveChanges : text.saveAndNew}
+        {cloze && !preview ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="button" variant="tint" onClick={makeCloze}>
+              {text.makeCloze}
             </Button>
-            {note ? (
-              <Button
-                type="button"
-                variant="light"
-                onClick={() => {
-                  go(deckParams);
-                }}
-              >
-                {shared.cancel}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="light"
-                disabled={editor.blank || saving}
-                onClick={() => {
-                  void submit(true);
-                }}
-              >
-                {text.save}
-              </Button>
-            )}
+            <p className="text-base text-fg-muted">{text.clozeHint}</p>
           </div>
-        </form>
+        ) : null}
+        <p role="status" className="text-base text-fg-muted empty:hidden">
+          {notice ??
+            (cloze ? (count > 0 ? text.clozeCount(count) : '') : count > 1 ? text.twoCards : '')}
+        </p>
+        {note ? <FormatLossNotice note={note} /> : null}
+        <CardQualityHints issues={editor.issues} duplicates={editor.duplicates} />
+        {error ? (
+          <p role="alert" className="text-base font-semibold text-danger">
+            {error === 'save' ? shared.saveError : shared.errors[error]}
+          </p>
+        ) : null}
 
-        <DeckCards
-          session={session}
-          source={source}
-          deck={deck}
-          activeId={note?.id}
-          onEdit={(id) => {
-            go({ ...deckParams, nota: id });
-          }}
-          onRemoved={(id) => {
-            if (id === note?.id) onGo(deckParams);
-          }}
-        />
-      </div>
+        <p className="hidden flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted lg:flex">
+          {cloze ? null : (
+            <span>
+              <Kbd>{text.tabKey}</Kbd> {text.tabHint}
+            </span>
+          )}
+          <span>
+            <Kbd>{text.ctrlKey}</Kbd> <Kbd>{text.enterKey}</Kbd>{' '}
+            {note ? text.enterHintEdit : text.enterHintNew}
+          </span>
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button type="submit" disabled={editor.blank || saving} aria-keyshortcuts="Control+Enter">
+            {note ? shared.saveChanges : text.saveAndNew}
+          </Button>
+          {note ? (
+            <Button
+              type="button"
+              variant="light"
+              onClick={() => {
+                go(deck ? { mazo: deck.id } : {});
+              }}
+            >
+              {shared.cancel}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="light"
+              disabled={editor.blank || saving}
+              onClick={() => {
+                void submit(true);
+              }}
+            >
+              {text.save}
+            </Button>
+          )}
+        </div>
+      </form>
       <UnsavedChangesGuard dirty={dirty} text={shared.unsaved} />
-      <UnsavedChangesAlert
-        open={pending !== null}
-        text={shared.unsaved}
-        onStay={() => {
-          setPending(null);
-        }}
-        onLeave={() => {
-          const next = pending;
-          setPending(null);
-          if (next) onGo(next);
-        }}
-      />
     </>
   );
 }
@@ -670,7 +760,8 @@ function DeckCards({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-3 border-line max-lg:border-t max-lg:pt-6 lg:border-l lg:pl-6"
+      // En computadora la columna mide lo que la ventana, sin la barra ni los márgenes del marco, y solo se desplaza la lista
+      className="flex min-w-0 flex-col gap-3 border-line max-lg:border-t max-lg:pt-6 lg:sticky lg:top-6 lg:h-[calc(100dvh-8.25rem)] lg:min-h-80 lg:border-l lg:pl-6"
     >
       <div className="flex items-baseline justify-between gap-3">
         <h2
@@ -686,78 +777,80 @@ function DeckCards({
         </p>
       </div>
       {notes.length === 0 ? <p className="text-base text-fg-muted">{shared.empty}</p> : null}
-      <ul className="flex flex-col divide-y divide-line">
-        {notes.slice(0, limit).map((note) => {
-          const title = shortTitle(note);
-          const fromOutline = isFromOutline(note);
-          const body = (
-            <>
-              <span className="line-clamp-2 text-base leading-snug font-semibold">
-                {titleOf(note)}
-              </span>
-              <span className="line-clamp-1 text-sm text-fg-muted">
-                {note.kind === 'cloze' ? text.cloze : plain(note.back)}
-              </span>
-            </>
-          );
-          const row =
-            'flex min-h-touch min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md px-2 py-2.5 text-left [overflow-wrap:anywhere] hover:bg-muted';
-          return (
-            <li key={note.id} className="flex items-center gap-1 py-1">
-              {fromOutline ? (
-                // Se cambia en su apunte, que es quien la sincroniza
-                <Link
-                  to={`${screenPath('outlines')}?apunte=${encodeURIComponent(note.outlineId)}`}
-                  className={row}
-                >
-                  {body}
-                  <span className="text-sm font-semibold text-primary-ink">
-                    {t.outlines.fromOutline.open}
-                  </span>
-                </Link>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    aria-label={shared.editNote(title)}
-                    aria-current={note.id === activeId ? 'true' : undefined}
-                    className={cn(row, note.id === activeId && 'bg-primary-soft')}
-                    onClick={() => {
-                      if (note.id !== activeId) onEdit(note.id);
-                    }}
+      <div className="flex min-w-0 flex-col gap-3 lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:p-1">
+        <ul className="flex flex-col divide-y divide-line">
+          {notes.slice(0, limit).map((note) => {
+            const title = shortTitle(note);
+            const fromOutline = isFromOutline(note);
+            const body = (
+              <>
+                <span className="line-clamp-2 text-base leading-snug font-semibold">
+                  {titleOf(note)}
+                </span>
+                <span className="line-clamp-1 text-sm text-fg-muted">
+                  {note.kind === 'cloze' ? text.cloze : plain(note.back)}
+                </span>
+              </>
+            );
+            const row =
+              'flex min-h-touch min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md px-2 py-2.5 text-left [overflow-wrap:anywhere] hover:bg-muted';
+            return (
+              <li key={note.id} className="flex items-center gap-1 py-1">
+                {fromOutline ? (
+                  // Se cambia en su apunte, que es quien la sincroniza
+                  <Link
+                    to={`${screenPath('outlines')}?apunte=${encodeURIComponent(note.outlineId)}`}
+                    className={row}
                   >
                     {body}
-                  </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={shared.deleteNote(title)}
-                    className="shrink-0 text-fg-muted hover:text-danger"
-                    onClick={() => {
-                      setRemoving(note);
-                    }}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {notes.length > limit ? (
-        <Button
-          type="button"
-          variant="light"
-          className="self-start"
-          onClick={() => {
-            setLimit(limit + LIST_STEP);
-          }}
-        >
-          {text.more}
-        </Button>
-      ) : null}
+                    <span className="text-sm font-semibold text-primary-ink">
+                      {t.outlines.fromOutline.open}
+                    </span>
+                  </Link>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={shared.editNote(title)}
+                      aria-current={note.id === activeId ? 'true' : undefined}
+                      className={cn(row, note.id === activeId && 'bg-primary-soft')}
+                      onClick={() => {
+                        if (note.id !== activeId) onEdit(note.id);
+                      }}
+                    >
+                      {body}
+                    </button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={shared.deleteNote(title)}
+                      className="shrink-0 text-fg-muted hover:text-danger"
+                      onClick={() => {
+                        setRemoving(note);
+                      }}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {notes.length > limit ? (
+          <Button
+            type="button"
+            variant="light"
+            className="self-start"
+            onClick={() => {
+              setLimit(limit + LIST_STEP);
+            }}
+          >
+            {text.more}
+          </Button>
+        ) : null}
+      </div>
       {isFeatureEnabled('fileCards') ? (
         <Link
           to={fileCardsPaths.index}

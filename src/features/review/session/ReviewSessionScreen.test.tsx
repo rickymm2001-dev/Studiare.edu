@@ -13,7 +13,7 @@ import { suspendedCardIds } from '@/engines/suspension';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
-import { selectionFromRouteState, sessionRouteState } from './sessionRoute';
+import { progressFromRouteState, selectionFromRouteState, sessionRouteState } from './sessionRoute';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 // La invitación tiene sus propias pruebas. Aquí solo importa si el cierre la pide y en qué forma
@@ -73,7 +73,10 @@ describe('lo que viaja en el estado de la ruta', () => {
       { reviewSession: { mode: 'today', decks: [1], topics: [] } },
     ]) {
       expect(selectionFromRouteState(bad)).toBeNull();
+      expect(progressFromRouteState(bad)).toBeNull();
     }
+    const progress = { startedAt: 5, queue: ['x'] };
+    expect(progressFromRouteState(sessionRouteState(selection, progress))).toEqual(progress);
   });
 });
 
@@ -135,6 +138,53 @@ describe('la sesión de repaso en su propia pantalla', () => {
       expect(ended).toHaveLength(1);
       expect(ended[0]?.payload).toMatchObject({ reason: 'abandoned', items: 1 });
     });
+  });
+
+  it('tras Escape un aviso dice cuántas lleva, y Seguir regresa con las que faltan', async () => {
+    const { typing, router } = await open(3);
+    await rateWith(typing, '4');
+    await screen.findByText(t.review.progress(2, 3));
+    await typing.keyboard('{Escape}');
+    expect(await screen.findByText(text.left(1, 3), undefined, WAIT)).toBeInTheDocument();
+    await typing.click(screen.getByRole('button', { name: text.resume }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    });
+    expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
+  });
+
+  it('al estudiar un mazo completo, abrir otra vez la misma sesión no repite lo ya calificado', async () => {
+    const { typing, router } = await open(3);
+    const { decks, topics } = selectionFromRouteState(router.state.location.state) ?? {
+      decks: new Set<string>(),
+      topics: new Set<string>(),
+    };
+    const state = sessionRouteState({ mode: 'topic', decks, topics, includeUntagged: true });
+    await act(() => router.navigate(shellNavText.paths.reviewSession, { state }));
+    await screen.findByText(t.review.progress(1, 3), undefined, WAIT);
+    // Una bien y otra que se olvidó, que todavía falta
+    await rateWith(typing, '4');
+    await screen.findByText(t.review.progress(2, 3));
+    await rateWith(typing, '1');
+    await screen.findByText(t.review.progress(3, 4));
+    await act(() => router.navigate(shellNavText.paths.reviewSession, { state }));
+    expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
+  });
+
+  it('Escape en el aviso de cambios sin guardar al salir no abre otro aviso', async () => {
+    const { typing } = await open(1);
+    await typing.keyboard('e');
+    const form = await screen.findByRole('form', { name: text.editing });
+    const [front] = within(form).getAllByRole('textbox');
+    if (!front) throw new Error('falta el campo');
+    await typing.type(front, ' cambiada');
+    await typing.click(screen.getByRole('link', { name: /^Volver a / }));
+    expect(await screen.findByRole('alertdialog')).toBeVisible();
+    await typing.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(front).toHaveValue('Pregunta 1 cambiada');
   });
 
   it('salir sin haber calificado nada no anota ninguna sesión', async () => {
