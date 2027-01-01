@@ -5,6 +5,7 @@ import { Compass, LogOut } from 'lucide-react';
 import { usePreferences } from '@/app/preferences';
 import { useSignOut } from '@/app/signOut';
 import { deviceLabel } from '@/data/cloud/device';
+import { isPregradoBuild } from '@/config/audience';
 import { requestTour } from '@/features/tour/tourRequest';
 import { tourAvailable } from '@/features/tour/tourState';
 import { t } from '@/i18n/es-MX';
@@ -23,7 +24,7 @@ export function SessionCard({ session }: { session: ReadySession }) {
   return (
     <Card aria-labelledby="sesion-titulo">
       <CardHeader>
-        <CardTitle as="h3" id="sesion-titulo">
+        <CardTitle as={isPregradoBuild() ? 'h2' : 'h3'} id="sesion-titulo">
           {text.title}
         </CardTitle>
         <CardDescription>

@@ -4,8 +4,11 @@
 // los campos, alias, foto y los datos opcionales de la cuenta, con Guardar y Cancelar, y avisa si sales
 // con cambios sin guardar. A un perfil viejo sin cuenta le pide su correo para crearla. El alumno de
 // la demostración no tiene cuenta y solo cambia su alias.
+// En pregrado los campos se editan en un cajón, para que la página no crezca, y los datos se leen en renglones de dos
+// columnas. Guardar, Cancelar y el aviso de cambios sin guardar son los mismos. Cerrar el cajón con la X, con Escape o
+// tocando fuera también pregunta si hay cambios.
 import { Pencil, Save } from 'lucide-react';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { pushAccountIfLinked } from '@/app/cloudState';
 import { useDataApi } from '@/data/context';
 import { AccountSchema, type Account } from '@/data/schemas/people';
@@ -19,13 +22,18 @@ import {
 } from '@/data/usecases/account';
 import { updateProfile } from '@/data/usecases/profile';
 import { t } from '@/i18n/es-MX';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
+import { leavesSettingsTab } from '../settings/sections';
 import type { ReadySession } from '../shared/RequireSession';
 import { TargetSpecialtyField } from '../shared/SignupFields';
 import { cleanIdentity } from '../shared/signupDraft';
+import { UnsavedChangesAlert } from '../shared/UnsavedChangesAlert';
 import { UnsavedChangesGuard } from '../shared/UnsavedChangesGuard';
 import { AccountDetailsFields } from './AccountDetailsFields';
 import { isPregradoBuild } from '@/config/audience';
@@ -51,12 +59,16 @@ export function AccountDataCard({
   const api = useDataApi();
   const { user } = session;
   const text = t.settingsPage.profile;
+  const pregrado = isPregradoBuild();
+  const formId = useId();
   const saved = (): Draft => ({ alias: user.alias, email: '', details: detailsOf(account) });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(saved);
   const [error, setError] = useState<FieldError>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
+  // Pregunta antes de cerrar el cajón con cambios sin guardar
+  const [asking, setAsking] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   // Al salir de editar, el foco vuelve a Editar perfil para no perder el lugar con el teclado
   const returnFocus = useRef(false);
@@ -82,6 +94,7 @@ export function AccountDataCard({
   const leaveEditing = (message: string) => {
     returnFocus.current = true;
     setEditing(false);
+    setAsking(false);
     setError(null);
     setStatus(message);
   };
@@ -137,7 +150,7 @@ export function AccountDataCard({
   const rows = [
     { label: t.onboarding.alias, value: user.alias },
     { label: t.account.email, value: account?.email ?? text.noEmail },
-    ...(hasAccountFields && !isPregradoBuild()
+    ...(hasAccountFields && !pregrado
       ? [
           {
             label: t.account.targetSpecialty,
@@ -145,10 +158,187 @@ export function AccountDataCard({
           },
         ]
       : []),
-    ...(isPregradoBuild() ? [] : [{ label: text.examDate, value: examDateLabel(user) }]),
+    ...(pregrado ? [] : [{ label: text.examDate, value: examDateLabel(user) }]),
     { label: t.settings.timeZone, value: user.timeZone },
     ...accountRows(detailsOf(account), { withSpecialty: !hasAccountFields }),
   ];
+
+  const startEditing = () => {
+    setDraft(saved());
+    setError(null);
+    setStatus('');
+    setEditing(true);
+  };
+  const cancelEditing = () => {
+    setDraft(saved());
+    leaveEditing('');
+  };
+
+  const buttons = (
+    <>
+      <Button type="submit" form={formId} disabled={saving}>
+        <Save aria-hidden />
+        {saving ? text.saving : text.save}
+      </Button>
+      <Button type="button" variant="secondary" disabled={saving} onClick={cancelEditing}>
+        {text.cancel}
+      </Button>
+    </>
+  );
+
+  const form = (
+    <form
+      id={formId}
+      className="flex flex-col gap-5"
+      onSubmit={(event) => void save(event)}
+      noValidate
+    >
+      <TextField
+        label={t.onboarding.alias}
+        hint={t.onboarding.aliasHint}
+        value={draft.alias}
+        maxLength={40}
+        autoComplete="nickname"
+        // Al abrir la edición el foco va al primer campo
+        autoFocus
+        error={error?.field === 'alias' ? error.text : null}
+        onChange={(event) => {
+          change({ alias: event.target.value });
+        }}
+      />
+      {account ? (
+        <p className="flex flex-col text-sm">
+          <span className="font-medium">{t.account.email}</span>
+          <span className="text-fg-muted">{account.email}</span>
+        </p>
+      ) : session.isDemo ? (
+        <p className="text-sm text-fg-muted">{text.demoNote}</p>
+      ) : (
+        <TextField
+          label={t.account.email}
+          hint={`${t.account.noAccount} ${t.account.emailHint}`}
+          type="email"
+          value={draft.email}
+          autoComplete="email"
+          error={error?.field === 'email' ? error.text : null}
+          onChange={(event) => {
+            change({ email: event.target.value });
+          }}
+        />
+      )}
+      {hasAccountFields ? (
+        <>
+          {/* La especialidad va primero y a la vista, porque con ella se compara al alumno (B9) */}
+          <TargetSpecialtyField
+            value={draft.details.targetSpecialty}
+            onChange={(targetSpecialty) => {
+              change({ details: { ...draft.details, targetSpecialty } });
+            }}
+          />
+          <fieldset className="flex flex-col gap-2">
+            <legend className="eyebrow mb-1 text-fg-muted">{t.account.avatarTitle}</legend>
+            <AvatarPicker
+              name={draft.alias.trim() || user.alias}
+              value={draft.details.avatar}
+              onChange={(avatar) => {
+                change({ details: { ...draft.details, avatar } });
+              }}
+            />
+          </fieldset>
+          <AccountDetailsFields
+            value={draft.details}
+            withSpecialty={false}
+            onChange={(details) => {
+              change({ details });
+            }}
+          />
+        </>
+      ) : null}
+      {pregrado ? null : <div className="flex flex-wrap items-center gap-2">{buttons}</div>}
+      <UnsavedChangesGuard
+        dirty={dirty && !saving}
+        {...(pregrado ? { leaves: leavesSettingsTab } : {})}
+      />
+    </form>
+  );
+
+  if (pregrado) {
+    return (
+      <Card aria-labelledby="datos-titulo">
+        <CardHeader className="mb-4 flex-row flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-4">
+            <Avatar
+              name={user.alias}
+              avatar={account?.avatar}
+              className="size-16 shrink-0 bg-primary-soft text-2xl font-extrabold text-heading ring-0"
+            />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <CardTitle id="datos-titulo">{text.title}</CardTitle>
+              <CardDescription>{settingsTabsText.profile.optional}</CardDescription>
+            </div>
+          </div>
+          <Button ref={editButton} size="sm" className="max-sm:w-full" onClick={startEditing}>
+            <Pencil aria-hidden />
+            {text.edit}
+          </Button>
+        </CardHeader>
+        <dl className="grid grid-cols-2 gap-x-6">
+          {rows.map((row) => (
+            <div
+              key={row.label}
+              className="flex min-w-0 flex-col gap-0.5 border-t border-line py-3 max-sm:col-span-2"
+            >
+              <dt className="text-sm text-fg-muted">{row.label}</dt>
+              <dd
+                className={cn(
+                  'wrap-anywhere',
+                  row.value === null ? 'text-fg-muted' : 'font-semibold text-fg',
+                )}
+              >
+                {row.value ?? text.notSet}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="max-w-reading border-t border-line pt-3 text-sm text-fg-muted">
+          {settingsTabsText.profile.visibility}
+        </p>
+        {/* Mientras se edita, lo que falla se dice dentro del cajón */}
+        <p role="status" className={status && !editing ? 'mt-3 text-sm text-fg-muted' : 'sr-only'}>
+          {editing ? '' : status}
+        </p>
+        <SideDrawer
+          open={editing}
+          onClose={() => {
+            if (saving) return;
+            if (dirty) setAsking(true);
+            else cancelEditing();
+          }}
+          title={text.edit}
+          icon={Pencil}
+          closeLabel={settingsTabsText.profile.closeEdit}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            editButton.current?.focus();
+          }}
+          footer={<div className="flex flex-wrap items-center gap-2">{buttons}</div>}
+        >
+          {form}
+          <p role="status" className={status ? 'mt-4 text-sm text-danger' : 'sr-only'}>
+            {status}
+          </p>
+          <UnsavedChangesAlert
+            open={asking}
+            text={t.settingsPage.unsaved}
+            onStay={() => {
+              setAsking(false);
+            }}
+            onLeave={cancelEditing}
+          />
+        </SideDrawer>
+      </Card>
+    );
+  }
 
   return (
     <Card aria-labelledby="datos-titulo" lift={false}>
@@ -168,17 +358,7 @@ export function AccountDataCard({
           </div>
         </div>
         {editing ? null : (
-          <Button
-            ref={editButton}
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setDraft(saved());
-              setError(null);
-              setStatus('');
-              setEditing(true);
-            }}
-          >
+          <Button ref={editButton} variant="secondary" size="sm" onClick={startEditing}>
             <Pencil aria-hidden />
             {text.edit}
           </Button>
@@ -186,87 +366,7 @@ export function AccountDataCard({
       </CardHeader>
 
       {editing ? (
-        <form className="flex flex-col gap-5" onSubmit={(event) => void save(event)} noValidate>
-          <TextField
-            label={t.onboarding.alias}
-            hint={t.onboarding.aliasHint}
-            value={draft.alias}
-            maxLength={40}
-            autoComplete="nickname"
-            // Al abrir la edición el foco va al primer campo
-            autoFocus
-            error={error?.field === 'alias' ? error.text : null}
-            onChange={(event) => {
-              change({ alias: event.target.value });
-            }}
-          />
-          {account ? (
-            <p className="flex flex-col text-sm">
-              <span className="font-medium">{t.account.email}</span>
-              <span className="text-fg-muted">{account.email}</span>
-            </p>
-          ) : session.isDemo ? (
-            <p className="text-sm text-fg-muted">{text.demoNote}</p>
-          ) : (
-            <TextField
-              label={t.account.email}
-              hint={`${t.account.noAccount} ${t.account.emailHint}`}
-              type="email"
-              value={draft.email}
-              autoComplete="email"
-              error={error?.field === 'email' ? error.text : null}
-              onChange={(event) => {
-                change({ email: event.target.value });
-              }}
-            />
-          )}
-          {hasAccountFields ? (
-            <>
-              {/* La especialidad va primero y a la vista, porque con ella se compara al alumno (B9) */}
-              <TargetSpecialtyField
-                value={draft.details.targetSpecialty}
-                onChange={(targetSpecialty) => {
-                  change({ details: { ...draft.details, targetSpecialty } });
-                }}
-              />
-              <fieldset className="flex flex-col gap-2">
-                <legend className="eyebrow mb-1 text-fg-muted">{t.account.avatarTitle}</legend>
-                <AvatarPicker
-                  name={draft.alias.trim() || user.alias}
-                  value={draft.details.avatar}
-                  onChange={(avatar) => {
-                    change({ details: { ...draft.details, avatar } });
-                  }}
-                />
-              </fieldset>
-              <AccountDetailsFields
-                value={draft.details}
-                withSpecialty={false}
-                onChange={(details) => {
-                  change({ details });
-                }}
-              />
-            </>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={saving}>
-              <Save aria-hidden />
-              {saving ? text.saving : text.save}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={saving}
-              onClick={() => {
-                setDraft(saved());
-                leaveEditing('');
-              }}
-            >
-              {text.cancel}
-            </Button>
-          </div>
-          <UnsavedChangesGuard dirty={dirty && !saving} />
-        </form>
+        form
       ) : (
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
           {rows.map((row) => (

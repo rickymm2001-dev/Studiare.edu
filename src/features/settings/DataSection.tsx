@@ -3,11 +3,14 @@
 // Descargar mis datos dice que está preparando el archivo, y si algo falla lo dice y deja reintentar. Antes un fallo
 // se quedaba callado. La dirección del archivo se suelta un momento después del clic, porque soltarla en el mismo
 // instante puede dejar la descarga a medias en algunos navegadores.
-import { Download } from 'lucide-react';
+// En pregrado las dos formas de borrar van en un cajón, detrás de un renglón, para que lo que no se puede deshacer no esté a
+// la vista junto a la descarga. El cajón no se cierra mientras se borra.
+import { Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useCloud } from '@/app/cloudState';
 import { removeLocalDrafts } from '@/app/localDrafts';
 import { usePreferences } from '@/app/preferences';
+import { isPregradoBuild } from '@/config/audience';
 import { forgetStudentDates } from '@/data/catalog/studentDatesLocal';
 import {
   courseExportUnavailable,
@@ -26,16 +29,24 @@ import {
 } from '@/data/usecases/exportData';
 import { exportMyPartyData } from '@/data/usecases/partyCloud';
 import { t } from '@/i18n/es-MX';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { CardNestingContext } from '@/ui/components/cardNesting';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { clearExamState } from '../exam/examStorage';
 import { forgetSurveyLocal } from '../survey/surveyLocal';
 import { exportNote } from './exportNote';
 import { DeleteAccountCard, DeleteDataCard } from '../profile/DeleteCards';
 import type { ReadySession } from '../shared/RequireSession';
+import { SettingsRow } from './SettingsRow';
 
 /** Cuánto se espera para soltar la dirección del archivo después del clic, como en el .ics del Calendario */
 const REVOKE_DELAY_MS = 1000;
+
+const text = settingsTabsText.privacy;
+/** Dentro del cajón las tarjetas van sin marco, separadas por una línea */
+const ERASE_NESTING = { title: text.erase, visit: 0 };
 
 export function DataSection({ session }: { session: ReadySession }) {
   const api = useDataApi();
@@ -43,6 +54,9 @@ export function DataSection({ session }: { session: ReadySession }) {
   const { user } = session;
   const signOut = usePreferences((state) => state.signOut);
   const cloudStatus = useCloud((store) => store.state.status);
+  const pregrado = isPregradoBuild();
+  const [erasing, setErasing] = useState(false);
+  const [eraseBusy, setEraseBusy] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'busy' | 'failed'>('idle');
   // Lo de Party vive solo en la nube (B7). Se pide con la cuenta real conectada, nunca en la demostración
   const partyCloud = async (): Promise<PartyCloudExport | null> => {
@@ -114,14 +128,14 @@ export function DataSection({ session }: { session: ReadySession }) {
     <>
       <Card aria-labelledby="exportar-titulo">
         <CardHeader>
-          <CardTitle as="h3" id="exportar-titulo">
+          <CardTitle as={pregrado ? 'h2' : 'h3'} id="exportar-titulo">
             {t.settings.exportTitle}
           </CardTitle>
           <CardDescription>{t.settings.exportDescription}</CardDescription>
         </CardHeader>
         <Button
-          variant="secondary"
-          className="self-start"
+          variant={pregrado ? 'primary' : 'secondary'}
+          className={pregrado ? 'mt-2 w-full' : 'self-start'}
           disabled={exportState === 'busy'}
           onClick={() => {
             void download();
@@ -139,8 +153,47 @@ export function DataSection({ session }: { session: ReadySession }) {
             {t.settings.exportFailed}
           </p>
         ) : null}
+        {pregrado && deleteAllData ? (
+          <div className="-mb-2 mt-4 flex flex-col border-t border-line pt-2">
+            <SettingsRow
+              icon={Trash2}
+              label={text.erase}
+              onClick={() => {
+                setErasing(true);
+              }}
+            />
+          </div>
+        ) : null}
       </Card>
-      {deleteAllData ? (
+      {pregrado && deleteAllData ? (
+        <SideDrawer
+          open={erasing}
+          onClose={() => {
+            if (!eraseBusy) setErasing(false);
+          }}
+          title={text.erase}
+          icon={Trash2}
+          closeLabel={text.closeErase}
+        >
+          <CardNestingContext value={ERASE_NESTING}>
+            <div className="flex flex-col gap-6">
+              <DeleteDataCard
+                loadCloud={loadCloud}
+                wipeLocal={wipeLocal}
+                onDone={signOut}
+                onBusyChange={setEraseBusy}
+              />
+              <DeleteAccountCard
+                loadCloud={loadCloud}
+                wipeLocal={wipeLocal}
+                onDone={signOut}
+                onBusyChange={setEraseBusy}
+              />
+            </div>
+          </CardNestingContext>
+        </SideDrawer>
+      ) : null}
+      {!pregrado && deleteAllData ? (
         <>
           <DeleteDataCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={signOut} />
           <DeleteAccountCard loadCloud={loadCloud} wipeLocal={wipeLocal} onDone={signOut} />

@@ -3,8 +3,10 @@
 // sus solicitudes con su estado y deja pedir la factura de un pago pagado con el formulario de Guardar
 // y Cancelar, como Editar perfil. La app revisa el formato junto a cada campo y la base lo vuelve a
 // revisar con request_invoice. La factura la emite Ricardo a mano y llega por correo.
+// En pregrado el formulario se abre en un cajón, con los mismos campos, avisos y botones.
 import { FileText } from 'lucide-react';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { isPregradoBuild } from '@/config/audience';
 import { CFDI_USES, TAX_REGIMES, catalogLabel } from '@/config/cfdi';
 import { loadCloud } from '@/data/cloud/client';
 import {
@@ -22,10 +24,14 @@ import { longDate } from '@/features/billing/planState';
 import { INVOICES_ANCHOR } from '@/features/settings/sections';
 import { t } from '@/i18n/es-MX';
 import { invoicesText } from '@/i18n/invoices';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { SelectField, TextField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
+import { UnsavedChangesAlert } from '../shared/UnsavedChangesAlert';
 
 const text = invoicesText.student;
 
@@ -70,6 +76,10 @@ export function InvoiceRequestCard({
   const [errors, setErrors] = useState<Partial<Record<InvoiceField, string>>>({});
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  // Pregunta antes de cerrar el cajón con datos ya escritos
+  const [asking, setAsking] = useState(false);
+  const pregrado = isPregradoBuild();
+  const formId = useId();
   const requestButton = useRef<HTMLButtonElement>(null);
   // Al salir del formulario el foco vuelve a Pedir factura para no perder el lugar con el teclado
   const returnFocus = useRef(false);
@@ -121,6 +131,7 @@ export function InvoiceRequestCard({
   const leave = (status: string) => {
     returnFocus.current = true;
     setEditing(false);
+    setAsking(false);
     setErrors({});
     setMessage(status);
   };
@@ -181,20 +192,128 @@ export function InvoiceRequestCard({
     return `${what} ${status}`;
   };
 
+  // Lo que se pierde al cerrar. El pago, el uso y el correo ya vienen puestos
+  const typed = [draft.rfc, draft.legalName, draft.taxRegime, draft.postalCode].some(
+    (value) => value.trim() !== '',
+  );
+  const cancel = () => {
+    leave(text.canceled);
+  };
+  const buttons = (
+    <>
+      <Button type="submit" form={formId} disabled={saving}>
+        {saving ? text.form.saving : text.form.save}
+      </Button>
+      <Button type="button" variant="secondary" disabled={saving} onClick={cancel}>
+        {text.form.cancel}
+      </Button>
+    </>
+  );
+  const form = (
+    <form
+      id={formId}
+      className="flex flex-col gap-4"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+      aria-label={text.request}
+    >
+      <SelectField
+        label={text.form.payment}
+        value={draft.paymentId}
+        error={errors.payment ?? null}
+        options={available.map((payment) => ({
+          value: payment.id,
+          label: text.form.paymentOption(paymentDate(payment), t.billing.price(payment.amountMxn)),
+        }))}
+        onChange={(event) => {
+          change({ paymentId: event.target.value });
+        }}
+      />
+      <TextField
+        label={text.form.rfc}
+        value={draft.rfc}
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        maxLength={16}
+        // Al abrir el formulario el foco va al primer campo que se escribe
+        autoFocus
+        error={errors.rfc ?? null}
+        onChange={(event) => {
+          change({ rfc: event.target.value });
+        }}
+      />
+      <TextField
+        label={text.form.legalName}
+        hint={text.form.legalNameHint}
+        value={draft.legalName}
+        autoComplete="organization"
+        maxLength={254}
+        error={errors.legal_name ?? null}
+        onChange={(event) => {
+          change({ legalName: event.target.value });
+        }}
+      />
+      <SelectField
+        label={text.form.taxRegime}
+        value={draft.taxRegime}
+        error={errors.tax_regime ?? null}
+        options={[
+          { value: '', label: text.form.choose },
+          ...TAX_REGIMES.map((entry) => ({ value: entry.code, label: catalogLabel(entry) })),
+        ]}
+        onChange={(event) => {
+          change({ taxRegime: event.target.value });
+        }}
+      />
+      <TextField
+        label={text.form.postalCode}
+        value={draft.postalCode}
+        inputMode="numeric"
+        autoComplete="postal-code"
+        maxLength={5}
+        error={errors.postal_code ?? null}
+        onChange={(event) => {
+          change({ postalCode: event.target.value });
+        }}
+      />
+      <SelectField
+        label={text.form.cfdiUse}
+        value={draft.cfdiUse}
+        error={errors.cfdi_use ?? null}
+        options={CFDI_USES.map((entry) => ({ value: entry.code, label: catalogLabel(entry) }))}
+        onChange={(event) => {
+          change({ cfdiUse: event.target.value });
+        }}
+      />
+      <TextField
+        label={text.form.email}
+        type="email"
+        value={draft.email}
+        autoComplete="email"
+        error={errors.email ?? null}
+        onChange={(event) => {
+          change({ email: event.target.value });
+        }}
+      />
+      {pregrado ? null : <div className="flex flex-wrap gap-2">{buttons}</div>}
+    </form>
+  );
+
   return (
     // El ancla es a donde llevan Pedir factura de Mis compras y el tema de facturas de Ayuda
     <Card id={INVOICES_ANCHOR} aria-labelledby="facturas-titulo" className="scroll-mt-24">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <CardTitle as="h3" id="facturas-titulo">
+          <CardTitle as={pregrado ? 'h2' : 'h3'} id="facturas-titulo">
             {text.title}
           </CardTitle>
           <CardDescription>{text.description}</CardDescription>
         </div>
-        {ready && available.length > 0 && !editing ? (
+        {ready && available.length > 0 && (pregrado || !editing) ? (
           <Button
             ref={requestButton}
-            variant="secondary"
+            variant={pregrado ? 'tint' : 'secondary'}
             size="sm"
             onClick={() => {
               setDraft({
@@ -234,124 +353,69 @@ export function InvoiceRequestCard({
       ) : null}
 
       {ready && ready.requests.length > 0 ? (
-        <ul aria-label={text.listLabel} className="mb-3 flex flex-col gap-2 text-sm">
+        <ul
+          aria-label={text.listLabel}
+          className={cn(
+            'flex flex-col text-sm',
+            pregrado ? 'divide-y divide-line border-t border-line' : 'mb-3 gap-2',
+          )}
+        >
           {ready.requests.map((request) => (
-            <li key={request.id} className="rounded-md border border-line px-3 py-2">
+            <li
+              key={request.id}
+              className={pregrado ? 'py-2.5' : 'rounded-md border border-line px-3 py-2'}
+            >
               {requestLine(request)}
             </li>
           ))}
         </ul>
       ) : null}
 
-      {editing && ready ? (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => void submit(event)}
-          noValidate
-          aria-label={text.request}
+      {pregrado ? (
+        <SideDrawer
+          open={editing && ready !== null}
+          onClose={() => {
+            if (saving) return;
+            if (typed) setAsking(true);
+            else cancel();
+          }}
+          title={text.request}
+          icon={FileText}
+          closeLabel={settingsTabsText.invoices.closeForm}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            requestButton.current?.focus();
+          }}
+          footer={<div className="flex flex-wrap gap-2">{buttons}</div>}
         >
-          <SelectField
-            label={text.form.payment}
-            value={draft.paymentId}
-            error={errors.payment ?? null}
-            options={available.map((payment) => ({
-              value: payment.id,
-              label: text.form.paymentOption(
-                paymentDate(payment),
-                t.billing.price(payment.amountMxn),
-              ),
-            }))}
-            onChange={(event) => {
-              change({ paymentId: event.target.value });
+          {form}
+          <p role="status" className={message ? 'mt-4 text-sm text-danger' : 'sr-only'}>
+            {message}
+          </p>
+          <UnsavedChangesAlert
+            open={asking}
+            text={settingsTabsText.invoices.unsaved}
+            onStay={() => {
+              setAsking(false);
             }}
+            onLeave={cancel}
           />
-          <TextField
-            label={text.form.rfc}
-            value={draft.rfc}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={16}
-            // Al abrir el formulario el foco va al primer campo que se escribe
-            autoFocus
-            error={errors.rfc ?? null}
-            onChange={(event) => {
-              change({ rfc: event.target.value });
-            }}
-          />
-          <TextField
-            label={text.form.legalName}
-            hint={text.form.legalNameHint}
-            value={draft.legalName}
-            autoComplete="organization"
-            maxLength={254}
-            error={errors.legal_name ?? null}
-            onChange={(event) => {
-              change({ legalName: event.target.value });
-            }}
-          />
-          <SelectField
-            label={text.form.taxRegime}
-            value={draft.taxRegime}
-            error={errors.tax_regime ?? null}
-            options={[
-              { value: '', label: text.form.choose },
-              ...TAX_REGIMES.map((entry) => ({ value: entry.code, label: catalogLabel(entry) })),
-            ]}
-            onChange={(event) => {
-              change({ taxRegime: event.target.value });
-            }}
-          />
-          <TextField
-            label={text.form.postalCode}
-            value={draft.postalCode}
-            inputMode="numeric"
-            autoComplete="postal-code"
-            maxLength={5}
-            error={errors.postal_code ?? null}
-            onChange={(event) => {
-              change({ postalCode: event.target.value });
-            }}
-          />
-          <SelectField
-            label={text.form.cfdiUse}
-            value={draft.cfdiUse}
-            error={errors.cfdi_use ?? null}
-            options={CFDI_USES.map((entry) => ({ value: entry.code, label: catalogLabel(entry) }))}
-            onChange={(event) => {
-              change({ cfdiUse: event.target.value });
-            }}
-          />
-          <TextField
-            label={text.form.email}
-            type="email"
-            value={draft.email}
-            autoComplete="email"
-            error={errors.email ?? null}
-            onChange={(event) => {
-              change({ email: event.target.value });
-            }}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={saving}>
-              {saving ? text.form.saving : text.form.save}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={saving}
-              onClick={() => {
-                leave(text.canceled);
-              }}
-            >
-              {text.form.cancel}
-            </Button>
-          </div>
-        </form>
+        </SideDrawer>
+      ) : editing && ready ? (
+        form
       ) : null}
 
-      <p role="status" className="min-h-5 text-sm text-fg-muted">
-        {message}
+      <p
+        role="status"
+        className={
+          pregrado
+            ? message && !editing
+              ? 'mt-3 text-sm text-fg-muted'
+              : 'sr-only'
+            : 'min-h-5 text-sm text-fg-muted'
+        }
+      >
+        {pregrado && editing ? '' : message}
       </p>
     </Card>
   );

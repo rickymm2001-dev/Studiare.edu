@@ -15,8 +15,10 @@ import { consentTexts, privacyHint } from '@/i18n/consents';
 import { t } from '@/i18n/es-MX';
 import { studentSyncTexts } from '@/i18n/studentSync';
 import { legalText } from '@/i18n/legal';
+import { cn } from '@/ui/cn';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { CheckboxField } from '@/ui/components/field';
+import { SwitchField } from '@/ui/components/switch';
 import { afterPartyConsentChange } from '../party/cloudConsent';
 import type { ReadySession } from '../shared/RequireSession';
 import { CONSENT_PURPOSES } from '../shared/signupDraft';
@@ -37,7 +39,8 @@ export function PrivacySection({ session }: { session: ReadySession }) {
   );
 }
 
-function ConsentsCard({ session }: { session: ReadySession }) {
+/** Los permisos opcionales. En pregrado cada uno es un interruptor y en el ENARM una casilla. Guardan lo mismo */
+export function ConsentsCard({ session }: { session: ReadySession }) {
   const api = useDataApi();
   const { user } = session;
   const consents = useLiveData(() => currentConsents(api, user.id), [api.repos, user.id]);
@@ -51,18 +54,54 @@ function ConsentsCard({ session }: { session: ReadySession }) {
   } | null>(null);
   const shown = (purpose: Purpose) =>
     asked?.purpose === purpose && asked.base === consents ? asked.granted : consents?.[purpose];
+  const pregrado = isPregradoBuild();
+  const change = (purpose: Purpose, granted: boolean) => {
+    setStatus('');
+    setAsked({ purpose, granted, base: consents });
+    changeConsent(api, user, purpose, granted).then(
+      async () => {
+        // Retirar el permiso de Party saca de los grupos de la nube (B7)
+        if (purpose === 'party') await afterPartyConsentChange(granted);
+        setStatus(t.settings.privacy.consentSaved);
+      },
+      () => {
+        setAsked(null);
+        setStatus(t.settings.privacy.consentError);
+      },
+    );
+  };
   return (
     <Card aria-labelledby="consentimientos-titulo">
       <CardHeader>
-        <CardTitle as="h3" id="consentimientos-titulo">
+        <CardTitle as={pregrado ? 'h2' : 'h3'} id="consentimientos-titulo">
           {t.settings.privacy.consentsTitle}
         </CardTitle>
         <CardDescription>{t.settings.privacy.consentsDescription}</CardDescription>
       </CardHeader>
-      <fieldset className="flex flex-col gap-3">
+      <fieldset
+        className={
+          pregrado
+            ? 'flex flex-col divide-y divide-line border-y border-line [&>div]:py-3.5'
+            : 'flex flex-col gap-3'
+        }
+      >
         <legend className="sr-only">{t.settings.privacy.consentsTitle}</legend>
         {CONSENT_PURPOSES.map((purpose) => {
           const [label] = consentTexts.purposes[purpose];
+          if (pregrado) {
+            return (
+              <SwitchField
+                key={purpose}
+                label={label}
+                hint={privacyHint(purpose)}
+                checked={shown(purpose) ?? false}
+                disabled={consents === undefined}
+                onChange={(granted) => {
+                  change(purpose, granted);
+                }}
+              />
+            );
+          }
           return (
             <CheckboxField
               key={purpose}
@@ -71,26 +110,13 @@ function ConsentsCard({ session }: { session: ReadySession }) {
               checked={shown(purpose) ?? false}
               disabled={consents === undefined}
               onChange={(event) => {
-                const granted = event.target.checked;
-                setStatus('');
-                setAsked({ purpose, granted, base: consents });
-                changeConsent(api, user, purpose, granted).then(
-                  async () => {
-                    // Retirar el permiso de Party saca de los grupos de la nube (B7)
-                    if (purpose === 'party') await afterPartyConsentChange(granted);
-                    setStatus(t.settings.privacy.consentSaved);
-                  },
-                  () => {
-                    setAsked(null);
-                    setStatus(t.settings.privacy.consentError);
-                  },
-                );
+                change(purpose, event.target.checked);
               }}
             />
           );
         })}
       </fieldset>
-      <p role="status" className="text-sm text-fg-muted">
+      <p role="status" className={cn('text-sm text-fg-muted', pregrado && status && 'mt-3')}>
         {status}
       </p>
       {/* El puntaje oficial del ENARM no existe en pregrado (G1) */}

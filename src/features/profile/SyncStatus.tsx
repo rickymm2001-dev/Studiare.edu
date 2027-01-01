@@ -2,6 +2,7 @@
 // última, por qué falló si falló, y deja sincronizar al momento. Sin caja gris propia (H06).
 import { RefreshCw } from 'lucide-react';
 import { useSyncStatus } from '@/app/syncState';
+import { isPregradoBuild } from '@/config/audience';
 import { t } from '@/i18n/es-MX';
 import { syncVersionText } from '@/i18n/syncVersion';
 import { Button } from '@/ui/components/button';
@@ -31,7 +32,8 @@ export function SyncStatus() {
         </p>
       ) : null}
       <Button
-        variant="secondary"
+        variant={isPregradoBuild() ? 'tint' : 'secondary'}
+        size={isPregradoBuild() ? 'sm' : 'md'}
         className="self-start"
         disabled={state.running || syncNow === null}
         onClick={() => {
