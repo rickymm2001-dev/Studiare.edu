@@ -12,7 +12,7 @@ import { FileChooser } from '@/ui/components/file-chooser';
 import { cn } from '@/ui/cn';
 import { ActionNote } from '../InstructorShared';
 import { text, useActionNote } from '../instructorState';
-import { useScopeBusy, useUnsavedChanges } from '../useUnsavedChanges';
+import { useUnsavedChanges } from '../useUnsavedChanges';
 import { dismissFileUpload, startFileUpload, useFileUpload, watchFileUpload } from './fileUploads';
 import { LessonSection } from './LessonSection';
 
@@ -67,7 +67,6 @@ export function FilesPanel({
         ? { kind: 'ok' as const, text: copy.fileUploaded }
         : { kind: 'error' as const, text: copy.fileFailed[upload.result.reason] }
       : null);
-  useScopeBusy(busy);
   // Un nombre que se escribió a mano para un archivo que todavía no se sube
   useUnsavedChanges(file !== null && !busy && name.trim() !== baseName(file.name));
 

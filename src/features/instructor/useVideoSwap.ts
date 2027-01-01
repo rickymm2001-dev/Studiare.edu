@@ -33,7 +33,7 @@ const STALE: readonly string[] = ['conflict', 'previous_gone', 'no_duration'];
 export function useVideoSwap(options: {
   api: InstructorApi;
   lessonId: string;
-  /** La clase está desplegada. Plegada no se pregunta */
+  /** El video de la clase está a la vista. Si no, no se pregunta */
   active: boolean;
   /** Los números de video que la clase ya muestra desde Bunny */
   onBunny: readonly number[];

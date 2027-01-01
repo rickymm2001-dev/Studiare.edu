@@ -588,13 +588,13 @@ function SubjectBody({
         onConfirm={() => void submitAll()}
       />
       {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo. Al mover varias ese lugar es de su barra, que
-          ya dice lo que pasa, y el aviso se queda donde va */}
+          ya dice lo que pasa, y el aviso se queda donde va. En un teléfono acostado las barras de arriba se van al bajar */}
       <div
         className={
           note
             ? cn(
                 'relative z-20 max-w-full self-start rounded-lg shadow-md [&>p]:pr-13',
-                mode === 'move' ? '' : cn('sticky', inBar ? 'top-4' : 'top-30'),
+                mode === 'move' ? '' : cn('sticky', inBar ? 'top-4' : 'top-30 short:top-4'),
               )
             : 'contents'
         }

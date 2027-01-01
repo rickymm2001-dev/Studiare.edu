@@ -41,7 +41,6 @@ import type { VideoTools } from './lessonVideo';
 import { onFileUploadEnded } from './fileUploads';
 import { PublishAsk } from './PublishAsk';
 import { ScreenNote, type ScreenSaid } from './ScreenNote';
-import { SectionHeadingContext } from './sectionHeading';
 import { useLessonActions } from './useLessonActions';
 import { useLessonData } from './useLessonData';
 import { VideoPanel } from './VideoPanel';
@@ -114,58 +113,56 @@ export function LessonEditorScreen({
   };
 
   return (
-    <SectionHeadingContext value="h2">
-      <div className="@container">
-        <div className="grid items-start gap-4 @4xl:grid-cols-[16.5rem_minmax(0,1fr)]">
-          {tree ? (
-            <LessonIndex
-              tree={tree}
-              lessonId={lessonId}
-              uploading={uploading}
-              onTour={startTour}
-              tourRef={tourButton}
-            />
-          ) : course.state.status === 'failed' ? (
-            <div className="flex flex-col items-start gap-2 rounded-lg border border-line bg-surface p-4">
-              <p role="status" className="m-0 text-sm">
-                {copy.indexFailed}
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="pointer-coarse:min-h-touch"
-                onClick={course.reload}
-              >
-                {text.retry}
-              </Button>
-            </div>
-          ) : (
-            // Su lugar, para que la clase no se recorra cuando llega
-            <div aria-hidden className="h-15 rounded-lg border border-line bg-surface @4xl:h-64" />
-          )}
-          <LessonWorkspace
-            key={lessonId}
-            api={api}
-            subjectId={subjectId}
-            lessonId={lessonId}
+    <div className="@container">
+      <div className="grid items-start gap-4 @4xl:grid-cols-[16.5rem_minmax(0,1fr)]">
+        {tree ? (
+          <LessonIndex
             tree={tree}
+            lessonId={lessonId}
             uploading={uploading}
-            reloadTree={course.reload}
-            loadPlayback={loadPlayback}
-            readDuration={readDuration}
+            onTour={startTour}
+            tourRef={tourButton}
           />
-        </div>
-        {steps ? (
-          <LessonTour
-            steps={steps}
-            returnRef={tourButton}
-            onClose={() => {
-              setSteps(null);
-            }}
-          />
-        ) : null}
+        ) : course.state.status === 'failed' ? (
+          <div className="flex flex-col items-start gap-2 rounded-lg border border-line bg-surface p-4">
+            <p role="status" className="m-0 text-sm">
+              {copy.indexFailed}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="pointer-coarse:min-h-touch"
+              onClick={course.reload}
+            >
+              {text.retry}
+            </Button>
+          </div>
+        ) : (
+          // Su lugar, para que la clase no se recorra cuando llega
+          <div aria-hidden className="h-15 rounded-lg border border-line bg-surface @4xl:h-64" />
+        )}
+        <LessonWorkspace
+          key={lessonId}
+          api={api}
+          subjectId={subjectId}
+          lessonId={lessonId}
+          tree={tree}
+          uploading={uploading}
+          reloadTree={course.reload}
+          loadPlayback={loadPlayback}
+          readDuration={readDuration}
+        />
       </div>
-    </SectionHeadingContext>
+      {steps ? (
+        <LessonTour
+          steps={steps}
+          returnRef={tourButton}
+          onClose={() => {
+            setSteps(null);
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -537,7 +534,6 @@ function LessonParts({
                     lesson={lesson}
                     reload={reload}
                     open={view === 'video'}
-                    cover
                     onStep={setVideoStep}
                     loadPlayback={loadPlayback}
                     readDuration={readDuration}

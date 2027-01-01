@@ -920,7 +920,7 @@ describe('Subir varias clases', () => {
       expect(held.upload).toHaveBeenCalledTimes(1);
     });
     expect(screen.queryByRole('button', { name: text.subject.blockMenuFor('Celular') })).toBeNull();
-    expect(screen.queryByRole('button', { name: text.deleteFor('Celular') })).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${text.delete}`) })).toBeNull();
     await user.click(screen.getByRole('button', { name: bulk.cancel }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {

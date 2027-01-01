@@ -41,7 +41,8 @@ export function ScreenNote({ note, onClose }: { note: ScreenSaid | null; onClose
           ? cn(
               'sticky z-20 max-w-full self-start rounded-lg shadow-md',
               waits ? '' : '[&>p]:pr-13',
-              inBar ? 'top-4' : 'top-30',
+              // En un teléfono acostado las barras de arriba se van al bajar
+              inBar ? 'top-4' : 'top-30 short:top-4',
             )
           : 'contents'
       }

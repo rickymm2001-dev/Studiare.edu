@@ -10,7 +10,7 @@ export type Register = (id: string, active: boolean, text?: UnsavedChangesText) 
 
 /** El aviso al cambiar de pantalla, uno para todo el panel */
 export const UnsavedContext = createContext<Register | null>(null);
-/** Lo que va a medias dentro de un pedazo de la pantalla, como una clase abierta */
+/** Lo que va a medias dentro de un pedazo de la pantalla, como un cajón abierto */
 export const ScopeContext = createContext<Register | null>(null);
 
 interface Entry {
@@ -86,12 +86,4 @@ export function useUnsavedChanges(dirty: boolean, text?: UnsavedChangesText): vo
   useLeaveGuard(dirty);
   useRegistered(useContext(UnsavedContext), dirty, text);
   useRegistered(useContext(ScopeContext), dirty);
-}
-
-/**
- * Algo que va a medias sin ser un formulario, como un video que sube. Lo sabe el UnsavedScope que lo envuelve, pero no
- * pregunta al cambiar de pantalla
- */
-export function useScopeBusy(busy: boolean): void {
-  useRegistered(useContext(ScopeContext), busy);
 }

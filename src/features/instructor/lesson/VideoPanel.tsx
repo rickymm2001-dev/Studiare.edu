@@ -22,7 +22,6 @@ import { ProgressBar } from '@/ui/components/progress-bar';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../InstructorShared';
 import { text, useActionNote } from '../instructorState';
-import { useScopeBusy } from '../useUnsavedChanges';
 import { useVideoSwap } from '../useVideoSwap';
 import { readVideoDuration } from '../videoFileDuration';
 import { useVideoUploadUnavailable } from '../videoUploadAvailability';
@@ -54,7 +53,6 @@ export function VideoPanel({
   reload,
   open: editorOpen,
   onStep,
-  cover = false,
   sectionId,
   className,
   loadPlayback,
@@ -63,12 +61,10 @@ export function VideoPanel({
   api: InstructorApi;
   lesson: LessonDetail;
   reload: () => void;
-  /** false es que la clase está plegada o su pestaña escondida. Un video abierto se cierra */
+  /** false es que su pestaña está escondida. Un video abierto se cierra */
   open: boolean;
   /** Avisa si lo que sigue en la clase es elegir o subir su video, que entonces lleva el botón lleno */
   onStep?: ((now: boolean) => void) | undefined;
-  /** Con un solo video pone su lugar completo para verlo, en vez del botón de su renglón. Es para la pantalla de la clase */
-  cover?: boolean;
   sectionId?: string;
   className?: string;
 } & VideoTools) {
@@ -139,11 +135,9 @@ export function VideoPanel({
   const reading = useRef<File | null>(null);
   // El video que se está viendo
   const [viewing, setViewing] = useState<number | null>(null);
-  // Al plegar la clase el editor no se desmonta. El video abierto se cierra, para que no siga sonando escondido
+  // Al pasar a otra pestaña esto no se desmonta. El video abierto se cierra, para que no siga sonando escondido
   if (!editorOpen && viewing !== null) setViewing(null);
   const { note, setNote } = useActionNote();
-  // La clase no se pasa a otra unidad mientras sube, porque eso volvería a montar este editor
-  useScopeBusy(busy);
 
   const ended = () => {
     reading.current = null;
@@ -264,11 +258,12 @@ export function VideoPanel({
   const only = videos.length === 1 ? videos[0] : undefined;
   // Abrir o cerrar el único video cambia un botón por otro, y el foco pasa al que toma su lugar
   const [swapped, setSwapped] = useState(false);
-  const tile = cover && only !== undefined && shown === null && file === null ? only : null;
+  // Con un solo video va su lugar completo para verlo, en vez del botón de su renglón
+  const tile = only !== undefined && shown === null && file === null ? only : null;
   // Con un solo video cargado y nada pendiente no hace falta una lista para decir qué hacer con el que se suba. Hay un botón para
   // cambiarlo y otro para agregar uno más, y cada uno abre de una vez la lista de archivos
   const plain =
-    cover && !busy && only?.source === 'bunny' && parts.length === 1 && waitingParts.length === 0
+    !busy && only?.source === 'bunny' && parts.length === 1 && waitingParts.length === 0
       ? only
       : null;
   const toggle = (part: number | null) => {

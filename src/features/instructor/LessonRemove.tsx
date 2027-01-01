@@ -1,14 +1,11 @@
 // Eliminar una clase que ya se publicó o se escondió (lo pidió Ricardo el 17 de diciembre de 2026). Antes de preguntar
 // se le pide al servidor qué va a pasar. La clase se archiva. Deja de verse y de venderse, y las compras, los accesos,
 // los intentos de cuestionario y el avance de los alumnos se quedan en la base. Si el servidor no deja, dice por qué y
-// ofrece esconderla. Lo que nunca se publicó se sigue borrando con StatusActions. Dentro de la clase la pregunta sale ahí
-// mismo (LessonRemove), y desde el menú de su renglón sale en un diálogo (LessonRemoveDialog). Las dos preguntan lo mismo
+// ofrece esconderla. Lo que nunca se publicó se borra con la pregunta de course/ContentDialogs.tsx, que también abre esta
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { LessonDeleteCheck } from '@/data/instructor/instructorApi';
-import { Button } from '@/ui/components/button';
 import { ConfirmDialog } from '@/ui/components/dialog';
-import { ConfirmPanel } from './InstructorShared';
 import { failureOf, failureText, text } from './instructorState';
 
 const copy = text.lesson;
@@ -26,14 +23,14 @@ interface RemoveTarget {
   status: 'published' | 'hidden';
   /** Elimina la clase. Devuelve el aviso de la falla, o null si salió bien */
   onDelete: () => Promise<string | null>;
-  /** La clase quedó escondida y el renglón de afuera debe leerse otra vez */
+  /** La clase quedó escondida y el curso debe leerse otra vez */
   onHidden: () => void;
 }
 
 /** La pregunta al servidor y lo que se hace con su respuesta. onSettled corre cuando la pregunta se cierra, por lo que sea */
 function useLessonRemove(
   { api, lessonId, title, status, onDelete, onHidden }: RemoveTarget,
-  onSettled?: () => void,
+  onSettled: () => void,
 ) {
   const [step, setStep] = useState<Step>({ at: 'idle' });
   const [working, setWorking] = useState(false);
@@ -53,7 +50,7 @@ function useLessonRemove(
   const close = () => {
     setStep({ at: 'idle' });
     setError(null);
-    onSettled?.();
+    onSettled();
   };
 
   const remove = async () => {
@@ -110,61 +107,10 @@ function useLessonRemove(
     };
   };
 
-  return { step, setStep, working, error, start, close, questionOf };
+  return { step, working, error, start, close, questionOf };
 }
 
-export function LessonRemove({
-  disabled = false,
-  ...target
-}: RemoveTarget & {
-  /** Hay un video de la clase subiendo. Eliminarla ahora cortaría la subida, así que se espera. El motivo lo dice quien lo monta */
-  disabled?: boolean;
-}) {
-  const { step, setStep, working, error, start, close, questionOf } = useLessonRemove(target);
-  // Si la subida empieza con la pregunta ya abierta, la pregunta se cierra. No vuelve sola al terminar, porque su
-  // conteo de alumnos ya sería viejo. Se pide otra vez con el botón
-  if (disabled && step.at === 'asking') setStep({ at: 'idle' });
-  const question = step.at === 'asking' && !disabled ? questionOf(step.check) : null;
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disabled || step.at === 'checking' || step.at === 'asking'}
-          aria-label={copy.removeFor(target.title)}
-          onClick={() => void start()}
-        >
-          {copy.remove}
-        </Button>
-        {step.at === 'checking' ? (
-          <span role="status" className="text-sm text-fg-muted">
-            {copy.removeChecking}
-          </span>
-        ) : null}
-      </div>
-      {step.at === 'failed' ? (
-        <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-          {step.message}
-        </p>
-      ) : null}
-      {question ? (
-        <ConfirmPanel
-          tone={question.danger ? 'danger' : 'primary'}
-          title={question.title}
-          body={question.body}
-          confirmLabel={question.confirm}
-          busy={working}
-          error={error}
-          onConfirm={question.run}
-          onCancel={close}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** Lo mismo en un diálogo, que le pregunta al servidor en cuanto se abre. Quien lo usa lo monta al abrirlo */
+/** El diálogo, que le pregunta al servidor en cuanto se abre. Quien lo usa lo monta al abrirlo */
 export function LessonRemoveDialog({ onClose, ...target }: RemoveTarget & { onClose: () => void }) {
   const { step, working, error, start, close, questionOf } = useLessonRemove(target, onClose);
   const ask = useEffectEvent(() => void start());

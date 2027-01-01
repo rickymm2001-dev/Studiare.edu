@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Panel del instructor (D1). Los paneles y la página de un curso con una API falsa: la lista de cursos, el contenido de
-// un curso, alumnos, ventas y página de citas. Lo de adentro de una clase se prueba en LessonEditor.test.tsx y abrirla
-// desde la dirección en lessonHash.test.tsx
+// un curso, alumnos, ventas y página de citas. Lo de adentro de una clase se prueba en lesson/LessonEditorScreen.test.tsx
+// y lesson/LessonMedia.test.tsx, y abrirla desde la dirección en lessonHash.test.tsx
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
@@ -903,7 +903,7 @@ describe('SubjectEditorScreen', () => {
     open(api);
     // En el renglón no hay un botón de borrar. Está en su menú
     expect(await lessonRow('Corazón')).toBeVisible();
-    expect(screen.queryByRole('button', { name: text.deleteFor('Corazón') })).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${text.delete}`) })).toBeNull();
     await chooseFrom(user, lessonMenu('Corazón'), text.subject.lessonDelete);
     expect(api.deleteItem).not.toHaveBeenCalled();
     await user.click(

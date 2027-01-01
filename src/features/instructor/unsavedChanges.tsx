@@ -1,8 +1,9 @@
 // Aviso al salir con cambios sin guardar en el panel del instructor. Al cerrar o recargar la pestaña pregunta el
 // navegador. Al cambiar de pantalla dentro de la app pregunta un solo aviso, que monta UnsavedChangesArea alrededor del
 // panel, porque el router admite un solo bloqueador a la vez. Abrir o cerrar una clase o un panel cambia solo lo que va
-// después de #, y eso no es salir. Cambiar de pestaña sí lo es, porque quita la pantalla abierta. UnsavedScope dice además si algo de adentro va a medias, para no desmontarlo (una
-// clase que se pasa a otra unidad). Los formularios avisan con los hooks de useUnsavedChanges.ts
+// después de #, y eso no es salir. Cambiar de pestaña sí lo es, porque quita la pantalla abierta. UnsavedScope dice
+// además si algo de adentro va a medias, para preguntar antes de cerrarlo. Los formularios avisan con los hooks de
+// useUnsavedChanges.ts
 import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { UNSAFE_DataRouterContext, type Location } from 'react-router';
 import { UnsavedChangesGuard } from '@/features/shared/UnsavedChangesGuard';

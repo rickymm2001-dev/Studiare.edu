@@ -149,7 +149,6 @@ export const panelsLaneText = {
     publish: 'Publicar',
     hide: 'Esconder',
     publishFor: (what: string) => `Publicar ${what}`,
-    hideFor: (what: string) => `Esconder ${what}`,
     // Un curso, una unidad o una clase que nunca se ha aprobado no se publica, se envía al administrador
     submit: 'Enviar a aprobación',
     submitNoun: (noun: string) => `Enviar ${noun} a aprobación`,
@@ -158,7 +157,6 @@ export const panelsLaneText = {
     // Lo que se envió a aprobación se puede retirar mientras el administrador no lo apruebe. Vuelve a borrador
     withdraw: 'Retirar de aprobación',
     withdrawNoun: (noun: string) => `Retirar ${noun} de aprobación`,
-    withdrawFor: (what: string) => `Retirar de aprobación ${what}`,
     withdrawn:
       'Quedó otra vez como borrador. Lo puedes cambiar y volver a enviarlo cuando quieras.',
     // Retirar una unidad o un curso regresa también lo que tenía dentro en espera de aprobación
@@ -169,7 +167,6 @@ export const panelsLaneText = {
     published: 'Quedó publicado.',
     hidden: 'Quedó escondido. Quien ya lo compró lo sigue viendo.',
     delete: 'Borrar',
-    deleteFor: (what: string) => `Borrar ${what}`,
     deleteConfirmTitle: 'Borrar este borrador',
     deletePendingTitle: 'Borrar lo que enviaste a aprobación',
     deleteConfirmBody: (what: string) =>

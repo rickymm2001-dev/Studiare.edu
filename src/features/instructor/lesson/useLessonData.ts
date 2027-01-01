@@ -1,5 +1,5 @@
-// El nombre, la descripción y la duración de una clase mientras se escriben. Los usa su formulario en el renglón del curso y la
-// pantalla de la clase, donde la barra de guardar se ve desde cualquier pestaña
+// El nombre, la descripción y la duración de una clase mientras se escriben. La barra para guardarlos se ve desde cualquier
+// pestaña de la clase
 import { useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { LessonDetail } from '@/data/instructor/instructorApi';

@@ -25,7 +25,7 @@ export function QuizSection({
   scopeId: string;
   /** El curso, para la dirección de cada cuestionario. Sin él vale el de la dirección de la página */
   subjectId?: string;
-  /** La clase cuenta sus cuestionarios en su renglón */
+  /** La clase cuenta sus cuestionarios */
   onChanged?: () => void;
 }) {
   const navigate = useNavigate();

@@ -119,10 +119,7 @@ export const instructorLessonQuizText = {
     },
   },
   lesson: {
-    openScreen: 'Abrir en su pantalla',
-    openScreenFor: (title: string) => `Abrir en su pantalla la clase ${title}`,
     loadingLabel: 'Cargando la clase',
-    noun: 'la clase',
     titleLabel: 'Nombre de la clase',
     dataTitle: 'Nombre, descripción y duración',
     dataHint: 'Lo que lee el alumno en la clase',
@@ -132,7 +129,6 @@ export const instructorLessonQuizText = {
     sample: 'Es una clase de muestra, los alumnos la ven sin pagar.',
     // Eliminar una clase que ya se publicó. Se archiva y su historia se queda
     remove: 'Eliminar clase',
-    removeFor: (title: string) => `Eliminar la clase ${title}`,
     removeChecking: 'Revisando la clase',
     removeTitle: 'Eliminar esta clase',
     removeBody: (title: string) =>
@@ -150,9 +146,6 @@ export const instructorLessonQuizText = {
     removeBlockedTitle: 'Esta clase no se puede eliminar todavía',
     removeHide: 'Esconder la clase',
     removeUnderstood: 'Entendido',
-    // Eliminar la clase a media subida cortaría la subida y dejaría un video a medias
-    removeUploading:
-      'Hay un video de esta clase subiendo. Podrás eliminarla cuando termine la subida o si la cancelas.',
     videoTitle: 'Video',
     videoEmpty: 'Esta clase todavía no tiene video.',
     videoListLabel: 'Videos de la clase',
