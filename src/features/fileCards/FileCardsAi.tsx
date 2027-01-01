@@ -44,6 +44,9 @@ const text = fileCardsLaneText.ai;
 /** Texto mínimo para pedir propuestas, el mismo de Mazos */
 const MIN_AI_CHARS = 80;
 
+/** La lista de pasajes manda aquí el foco con su enlace a la IA */
+export const AI_TITLE_ID = 'ia-archivos-titulo';
+
 interface Props {
   session: ReadySession;
   passages: readonly Passage[];
@@ -56,9 +59,9 @@ interface Props {
 export function FileCardsAi(props: Props) {
   const { scope, retry } = useAiScope(props.loadAccess);
   return (
-    <Card aria-labelledby="ia-archivos-titulo" className="flex flex-col gap-3">
+    <Card aria-labelledby={AI_TITLE_ID} className="flex flex-col gap-3">
       <CardHeader>
-        <CardTitle id="ia-archivos-titulo" className="flex items-center gap-2">
+        <CardTitle id={AI_TITLE_ID} tabIndex={-1} className="flex items-center gap-2">
           <Sparkles aria-hidden className="size-5 text-fg-muted" />
           {text.title}
         </CardTitle>
@@ -73,7 +76,12 @@ export function FileCardsAi(props: Props) {
           <p role="status" className="text-sm">
             {text.checkFailed}
           </p>
-          <Button size="sm" variant="secondary" className="self-start" onClick={retry}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start pointer-coarse:min-h-touch"
+            onClick={retry}
+          >
             {text.retry}
           </Button>
         </div>
@@ -346,6 +354,7 @@ function Review({
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
+            className="pointer-coarse:min-h-touch"
             onClick={() => {
               onApprove(pending);
             }}
@@ -355,6 +364,7 @@ function Review({
           <Button
             size="sm"
             variant="ghost"
+            className="pointer-coarse:min-h-touch"
             onClick={() => {
               onDiscard(pending);
             }}
@@ -377,7 +387,7 @@ function Review({
           );
           const open = item.state === 'pending';
           return (
-            <li key={proposal.id} className="flex flex-col gap-2 py-4">
+            <li key={proposal.id} className="flex flex-col gap-2 py-4 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="warning">{copy.label}</Badge>
                 <Badge variant="info">{copy.kinds[proposal.kind]}</Badge>
@@ -429,6 +439,7 @@ function Review({
                     <Button
                       size="sm"
                       variant="tint"
+                      className="pointer-coarse:min-h-touch"
                       aria-label={copy.approveNumber(index + 1)}
                       onClick={() => {
                         onApprove([item]);
@@ -439,6 +450,7 @@ function Review({
                     <Button
                       size="sm"
                       variant="ghost"
+                      className="pointer-coarse:min-h-touch"
                       aria-label={copy.discardNumber(index + 1)}
                       onClick={() => {
                         onDiscard([item]);
@@ -453,7 +465,12 @@ function Review({
           );
         })}
       </ol>
-      <Button variant="ghost" size="sm" className="self-start" onClick={onAgain}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="self-start pointer-coarse:min-h-touch"
+        onClick={onAgain}
+      >
         {copy.again}
       </Button>
     </section>

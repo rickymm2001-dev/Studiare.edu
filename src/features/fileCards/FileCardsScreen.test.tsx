@@ -190,6 +190,20 @@ describe('camino sin IA', () => {
     expect(await data.repos.notes.list()).toHaveLength(0);
   });
 
+  it('el error del texto pegado sale junto a su botón y el enlace a la IA le da el foco', async () => {
+    await open();
+    const field = await screen.findByLabelText(text.source.pasteLabel, undefined, WAIT);
+    fireEvent.click(screen.getByRole('button', { name: text.source.usePasted }));
+    const alert = await screen.findByRole('alert');
+    expect(field.closest('form')).toContainElement(alert);
+
+    await paste();
+    expect(screen.queryByRole('button', { name: text.passages.goToAi })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: text.passages.chooseAll }));
+    fireEvent.click(screen.getByRole('button', { name: text.passages.goToAi }));
+    expect(screen.getByRole('heading', { name: text.ai.title })).toHaveFocus();
+  });
+
   it('un texto vacío y un archivo que no lee dicen por qué', async () => {
     const typing = userEvent.setup({ applyAccept: false });
     const { router } = await open();

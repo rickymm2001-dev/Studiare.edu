@@ -31,7 +31,7 @@ import { FileChooser } from '@/ui/components/file-chooser';
 import { SkeletonRows } from '@/ui/components/skeleton';
 import type { ReadySession } from '../shared/RequireSession';
 import type { LoadToolsAccess } from '../shared/useToolsAccess';
-import { FileCardsAi } from './FileCardsAi';
+import { AI_TITLE_ID, FileCardsAi } from './FileCardsAi';
 
 const text = fileCardsLaneText;
 
@@ -101,10 +101,10 @@ export function FileCardsWorkspace({
 
   // En pantalla ancha, el material y su mazo van a un lado y se quedan a la vista. En teléfono van primero
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <Card
         aria-labelledby="archivo-cargado"
-        className="flex flex-col gap-3 lg:sticky lg:top-4 lg:order-2"
+        className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:order-2"
       >
         <CardHeader className="mb-0">
           <CardTitle id="archivo-cargado">{text.source.title}</CardTitle>
@@ -113,7 +113,7 @@ export function FileCardsWorkspace({
           <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-heading">
             <FileIcon aria-hidden className="size-5" />
           </span>
-          <CardDescription className="min-w-0 font-semibold break-words text-fg">
+          <CardDescription className="min-w-0 font-semibold wrap-anywhere text-fg">
             {text.source.loaded(material.sourceTitle, material.passages.length)}
           </CardDescription>
         </div>
@@ -123,7 +123,7 @@ export function FileCardsWorkspace({
         <Button
           variant="link"
           size="sm"
-          className="self-start px-0"
+          className="self-start px-0 pointer-coarse:min-h-touch"
           onClick={() => {
             setMaterial(null);
           }}
@@ -193,12 +193,17 @@ function SourcePicker({
   const [pasted, setPasted] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Cada error se dice junto a lo que falló, el del archivo arriba de la zona y el del texto junto a su botón
+  const [problem, setProblem] = useState<{ from: 'file' | 'paste'; message: string } | null>(null);
 
-  const fail = (error: unknown) => {
-    setProblem(
-      error instanceof FileTextError ? text.source.errors[error.code] : text.source.errors.corrupt,
-    );
+  const fail = (from: 'file' | 'paste', error: unknown) => {
+    setProblem({
+      from,
+      message:
+        error instanceof FileTextError
+          ? text.source.errors[error.code]
+          : text.source.errors.corrupt,
+    });
   };
 
   const loadFile = async (file: File | undefined) => {
@@ -208,7 +213,7 @@ function SourcePicker({
     const limits = readOptions?.limits ?? FILE_TEXT_LIMITS;
     // El tamaño se mira antes de leer el archivo a memoria
     if (file.size > limits.maxBytes) {
-      fail(new FileTextError('too_large'));
+      fail('file', new FileTextError('too_large'));
       return;
     }
     setReading(true);
@@ -217,7 +222,7 @@ function SourcePicker({
       const read = await readFileText({ name: file.name, bytes }, readOptions ?? {});
       onLoaded(materialOf(read, titleOfFile(file.name), file.name));
     } catch (error) {
-      fail(error);
+      fail('file', error);
     } finally {
       setReading(false);
     }
@@ -228,42 +233,36 @@ function SourcePicker({
     try {
       onLoaded(materialOf(pastedText(pasted), text.source.pastedTitle, text.source.pastedTitle));
     } catch (error) {
-      fail(error);
+      fail('paste', error);
     }
   };
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-      {problem ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md bg-danger-soft p-3 text-sm font-semibold text-danger"
-        >
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>{problem}</span>
-        </div>
-      ) : null}
-      <Card aria-labelledby="tu-material" className="flex flex-col gap-4">
-        <CardHeader className="mb-0">
-          <CardTitle id="tu-material">{text.source.title}</CardTitle>
-        </CardHeader>
+      {problem?.from === 'file' ? <SourceProblem message={problem.message} /> : null}
+      <section aria-labelledby="tu-material" className="flex flex-col gap-5">
+        <h2 id="tu-material" className="sr-only">
+          {text.source.title}
+        </h2>
         <div className="flex flex-col gap-2">
           <label id={`${fileId}-etiqueta`} htmlFor={fileId} className="sr-only">
             {text.source.fileLabel}
           </label>
-          <FileChooser
-            id={fileId}
-            labelledBy={`${fileId}-etiqueta`}
-            describedBy={`${fileId}-ayuda`}
-            accept={FILE_ACCEPT}
-            disabled={reading}
-            fileName={fileName}
-            chooseText={text.source.chooseFile}
-            emptyText={text.source.noFileChosen}
-            icon={<Upload aria-hidden />}
-            dropText={text.source.dropText}
-            onChoose={loadFile}
-          />
+          <div className="rounded-lg bg-surface">
+            <FileChooser
+              id={fileId}
+              labelledBy={`${fileId}-etiqueta`}
+              describedBy={`${fileId}-ayuda`}
+              accept={FILE_ACCEPT}
+              disabled={reading}
+              fileName={fileName}
+              chooseText={text.source.chooseFile}
+              emptyText={text.source.noFileChosen}
+              icon={<Upload aria-hidden />}
+              dropText={text.source.dropText}
+              onChoose={loadFile}
+            />
+          </div>
           <p id={`${fileId}-ayuda`} className="text-center text-sm text-fg-muted">
             {text.source.fileHint}
           </p>
@@ -277,7 +276,7 @@ function SourcePicker({
           ) : null}
         </div>
         <form
-          className="flex flex-col gap-2 border-t border-line pt-4"
+          className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             takePasted();
@@ -287,17 +286,36 @@ function SourcePicker({
             label={text.source.pasteLabel}
             hint={text.source.pasteHint}
             value={pasted}
-            rows={4}
+            rows={3}
             onChange={(event) => {
               setPasted(event.target.value);
             }}
           />
-          <Button type="submit" variant="secondary" className="self-end" disabled={reading}>
+          {problem?.from === 'paste' ? <SourceProblem message={problem.message} /> : null}
+          <Button
+            type="submit"
+            size="sm"
+            variant="tint"
+            className="self-end pointer-coarse:min-h-touch"
+            disabled={reading}
+          >
             {text.source.usePasted}
           </Button>
         </form>
-      </Card>
+      </section>
       <PrivacyNote />
+    </div>
+  );
+}
+
+function SourceProblem({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-md bg-danger-soft p-3 text-sm font-semibold text-danger"
+    >
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
     </div>
   );
 }
@@ -335,12 +353,28 @@ function PassageList({
         <CardDescription>{text.passages.intro}</CardDescription>
       </CardHeader>
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
-        <span className="mr-auto text-sm font-semibold text-fg-muted">
-          {text.passages.chosen(chosen.size)}
+        <span className="mr-auto flex flex-wrap items-center gap-x-3">
+          <span className="text-sm font-semibold text-fg-muted">
+            {text.passages.chosen(chosen.size)}
+          </span>
+          {chosen.size > 0 ? (
+            // Con un archivo largo la IA queda muy abajo. El foco la trae a la vista
+            <Button
+              size="sm"
+              variant="link"
+              className="px-0 pointer-coarse:min-h-touch"
+              onClick={() => {
+                document.getElementById(AI_TITLE_ID)?.focus();
+              }}
+            >
+              {text.passages.goToAi}
+            </Button>
+          ) : null}
         </span>
         <Button
           size="sm"
           variant="ghost"
+          className="pointer-coarse:min-h-touch"
           onClick={() => {
             onAll(true);
           }}
@@ -350,6 +384,7 @@ function PassageList({
         <Button
           size="sm"
           variant="ghost"
+          className="pointer-coarse:min-h-touch"
           onClick={() => {
             onAll(false);
           }}
@@ -360,7 +395,7 @@ function PassageList({
       {notice ? (
         <p
           role="status"
-          className="rounded-md bg-success-soft p-3 text-sm font-semibold text-success"
+          className="rounded-md bg-success-soft p-3 text-sm font-semibold wrap-anywhere text-success"
         >
           {notice}
         </p>
@@ -370,7 +405,7 @@ function PassageList({
           const origin = originOf(passage);
           return (
             <li key={passage.id} className="flex flex-col gap-2 py-3 last:pb-0">
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3">
+              <label className="flex min-h-touch cursor-pointer items-center justify-between gap-3">
                 <span className="text-sm font-bold text-fg">{origin}</span>
                 <input
                   type="checkbox"
@@ -382,7 +417,7 @@ function PassageList({
                   }}
                 />
               </label>
-              <p className="text-sm leading-relaxed whitespace-pre-line text-fg-muted">
+              <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-fg">
                 {passage.text}
               </p>
               {making?.passageId === passage.id ? (
@@ -405,7 +440,7 @@ function PassageList({
                 <Button
                   size="sm"
                   variant="tint"
-                  className="self-start"
+                  className="self-start pointer-coarse:min-h-touch"
                   aria-label={text.passages.makeCardFor(origin)}
                   onPointerDown={takeSelection}
                   onClick={() => {
@@ -527,10 +562,16 @@ function ManualCardForm({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={saving}>
+        <Button type="submit" size="sm" className="pointer-coarse:min-h-touch" disabled={saving}>
           {saving ? text.manual.saving : text.manual.save}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="pointer-coarse:min-h-touch"
+          onClick={onCancel}
+        >
           {text.manual.cancel}
         </Button>
       </div>

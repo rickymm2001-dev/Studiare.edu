@@ -68,6 +68,7 @@ export const fileCardsLaneText = {
     choose: (origin: string) => `Elegir ${origin} para la IA`,
     chooseAll: 'Elegir todos',
     chooseNone: 'Quitar todos',
+    goToAi: 'Ir a la IA',
     chosen: (count: number) => `${plural(count, 'pasaje elegido', 'pasajes elegidos')} para la IA`,
     makeCard: 'Hacer tarjeta',
     makeCardFor: (origin: string) => `Hacer tarjeta con ${origin}`,
