@@ -1,6 +1,8 @@
 // Las fechas del alumno como las pinta el Calendario de pregrado, y la lista de sus calendarios. Una materia lleva su tono.
-// La fecha solo trae el título de la materia, así que el tono sale de él, igual que del slug con que se nombra
-import type { StudentDate } from '@/data/catalog/studentDates';
+// La fecha solo trae el título de la materia, así que el tono sale de él, igual que del slug con que se nombra. Si el alumno
+// le puso color, manda ese
+import { withDetails, type CalendarDate, type StudentDate } from '@/data/catalog/studentDates';
+import { DATE_COLORS, isExamKind, type DateColor } from '@/data/schemas/studentDates';
 import {
   DONE_CALENDAR,
   PERSONAL_CALENDAR,
@@ -9,6 +11,7 @@ import {
   type CalendarMark,
 } from '@/engines/agenda';
 import { t } from '@/i18n/es-MX';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
@@ -17,10 +20,16 @@ import { NEUTRAL_TONE, SUBJECT_TONE_CLASSES, subjectTone, type SubjectTone } fro
 export interface DateMark extends CalendarMark {
   /** «Parcial» */
   short: string;
-  /** «Parcial de Bioquímica» */
+  /** El título que le puso o, sin él, «Parcial de Bioquímica» */
   title: string;
+  /** El título con su hora y si ya se hizo, para el lector de pantalla */
+  long: string;
   note: string | null;
   tone: SubjectTone;
+  /** «9 a 11 a. m.». null si es de todo el día */
+  time: string | null;
+  /** La fecha completa, para abrirla o cambiarla */
+  date: CalendarDate;
 }
 
 export interface CalendarOption {
@@ -41,23 +50,63 @@ const slugOf = (title: string): string =>
 const toneOf = (title: string | null): SubjectTone =>
   title === null ? NEUTRAL_TONE : subjectTone(slugOf(title));
 
-const calendarOf = (date: StudentDate): string =>
+export const COLOR_TONES: Record<DateColor, SubjectTone> = {
+  navy: 1,
+  blue: 2,
+  sky: 3,
+  aqua: 4,
+  lavender: 5,
+  graphite: 6,
+};
+export const COLOR_OPTIONS = DATE_COLORS.map((color) => ({
+  color,
+  label: calendarDatesText.colors[color],
+  swatch: SUBJECT_TONE_CLASSES[COLOR_TONES[color]].solid,
+}));
+
+/** El tono de una fecha. El color que le puso o, sin él, el de su materia */
+export const dateTone = (date: Pick<CalendarDate, 'color' | 'subjectTitle'>): SubjectTone =>
+  date.color === null ? toneOf(date.subjectTitle) : COLOR_TONES[date.color];
+
+/** El título que le puso o, sin él, el tipo y la materia */
+export const nameOf = (date: Pick<CalendarDate, 'title' | 'kind' | 'subjectTitle'>): string =>
+  date.title.trim() === ''
+    ? studentDatesText.dateTitle(date.kind, date.subjectTitle)
+    : date.title.trim();
+
+const calendarOf = (date: Pick<StudentDate, 'subjectId'>): string =>
   date.subjectId === null ? PERSONAL_CALENDAR : subjectCalendar(date.subjectId);
 
-export const dateMarks = (dates: readonly StudentDate[]): DateMark[] =>
-  dates.map((date) => ({
+const markOf = (date: CalendarDate): DateMark => {
+  const title = nameOf(date);
+  const time =
+    date.startsAt === null ? null : calendarDatesText.timeRange(date.startsAt, date.endsAt);
+  const done = date.kind === 'pending' && date.doneAt !== null;
+  return {
     id: date.id,
     day: date.day,
     calendar: calendarOf(date),
-    exam: date.kind !== 'other',
+    exam: isExamKind(date.kind),
+    done,
     short: studentDatesText.kinds[date.kind],
-    title: studentDatesText.dateTitle(date.kind, date.subjectTitle),
+    title,
+    long: [title, time, done ? calendarDatesText.done : null]
+      .filter((part) => part !== null)
+      .join(', '),
     note: date.note === '' ? null : date.note,
-    tone: toneOf(date.subjectTitle),
-  }));
+    tone: dateTone(date),
+    time,
+    date,
+  };
+};
+
+export const dateMarks = (dates: readonly (StudentDate | CalendarDate)[]): DateMark[] =>
+  dates.map((date) => markOf('doneAt' in date ? date : withDetails(date)));
 
 /** Un calendario por materia con fechas, el personal si hay fechas sin materia, y siempre los repasos y lo hecho */
-export function calendarOptions(dates: readonly StudentDate[]): CalendarOption[] {
+export function calendarOptions(
+  dates: readonly Pick<StudentDate, 'subjectId' | 'subjectTitle'>[],
+): CalendarOption[] {
   const subjects = new Map<string, CalendarOption>();
   for (const date of dates) {
     if (date.subjectId === null) continue;

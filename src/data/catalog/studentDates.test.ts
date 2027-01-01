@@ -6,8 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_NOTICE_VERSION } from '@/config/legal';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import {
+  calendarConsentNeeded,
+  calendarDateProblem,
   deleteStudentDate,
   instructorSees,
+  isStudentDate,
+  loadCalendarDates,
   loadDateSubjects,
   loadMyStudentDates,
   loadNameConsent,
@@ -15,10 +19,16 @@ import {
   needsCurrentNotice,
   needsNameConsent,
   readCachedDates,
+  saveCalendarDate,
   saveStudentDate,
+  setCalendarDateDone,
+  sharedExam,
   studentDateProblem,
   withdrawNameConsent,
+  withDetails,
   writeCachedDates,
+  type CalendarDate,
+  type CalendarDateInput,
   type StudentDate,
   type StudentDateInput,
 } from './studentDates';
@@ -57,6 +67,41 @@ const date = (patch: Partial<StudentDate> = {}): StudentDate => ({
   isPrivate: false,
   ...patch,
 });
+
+const calendarDate = (patch: Partial<CalendarDate> = {}): CalendarDate => ({
+  ...withDetails(date()),
+  ...patch,
+});
+const calendarInput = (patch: Partial<CalendarDateInput> = {}): CalendarDateInput => ({
+  id: null,
+  kind: 'partial',
+  subjectId: SUBJECT,
+  day: '2027-02-03',
+  title: '',
+  note: '',
+  startsAt: null,
+  endsAt: null,
+  color: null,
+  share: false,
+  acceptName: false,
+  ...patch,
+});
+/** Una base que contesta distinto según la función */
+const cloudOf = (replies: Record<string, { data?: unknown; error?: unknown; status?: number }>) => {
+  const rpc = vi.fn((name: string) =>
+    Promise.resolve(replies[name] ?? { data: null, error: { code: 'PGRST202' }, status: 404 }),
+  );
+  return { cloud: { rpc } as unknown as SupabaseClient, rpc };
+};
+const OLD_ROW = {
+  id: ID,
+  kind: 'partial',
+  subject_id: SUBJECT,
+  subject_title: 'Bioquímica',
+  day: '2027-02-03',
+  note: 'Temas 1 a 4',
+  is_private: false,
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -128,6 +173,204 @@ describe('leer', () => {
     });
     expect(from).toHaveBeenCalledWith('subjects');
     expect(eq).toHaveBeenCalledWith('status', 'published');
+  });
+});
+
+describe('el calendario nuevo y la base de antes', () => {
+  it('lee pendientes, horas sin segundos, color y hecho de my_calendar_dates', async () => {
+    const { cloud, rpc } = cloudOf({
+      my_calendar_dates: {
+        data: [
+          {
+            ...OLD_ROW,
+            kind: 'pending',
+            is_private: true,
+            title: 'Terminar glucólisis',
+            starts_at_time: '18:00:00',
+            ends_at_time: null,
+            color: 'aqua',
+            done_at: '2027-02-03T01:00:00+00:00',
+          },
+        ],
+        error: null,
+      },
+    });
+    expect(await loadCalendarDates(cloud)).toEqual({
+      ok: true,
+      details: true,
+      dates: [
+        calendarDate({
+          kind: 'pending',
+          isPrivate: true,
+          title: 'Terminar glucólisis',
+          startsAt: '18:00',
+          color: 'aqua',
+          doneAt: '2027-02-03T01:00:00+00:00',
+        }),
+      ],
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['PGRST202', 404],
+    ['42883', 404],
+    [undefined, 404],
+  ])(
+    'sin la función (%s) lee my_student_dates y dice que no hay detalles',
+    async (code, status) => {
+      const { cloud } = cloudOf({
+        my_calendar_dates: { data: null, error: { code }, status },
+        my_student_dates: { data: [OLD_ROW], error: null },
+      });
+      expect(await loadCalendarDates(cloud)).toEqual({
+        ok: true,
+        details: false,
+        dates: [calendarDate()],
+      });
+    },
+  );
+
+  it('apagada o fallando no cae al camino de antes', async () => {
+    for (const [error, reason] of [
+      [{ code: '0A000', hint: 'feature_off' }, 'unavailable'],
+      [{ code: '42501' }, 'device'],
+      [{ code: 'XX000' }, 'failed'],
+    ]) {
+      const { cloud, rpc } = cloudOf({ my_calendar_dates: { data: null, error } });
+      expect(await loadCalendarDates(cloud)).toEqual({ ok: false, reason });
+      expect(rpc).toHaveBeenCalledTimes(1);
+    }
+    // Una lista que no llega no es una cuenta sin fechas
+    const empty = cloudOf({ my_calendar_dates: { data: null, error: null } });
+    expect(await loadCalendarDates(empty.cloud)).toEqual({ ok: false, reason: 'failed' });
+  });
+
+  it('guarda con todos los campos, y lo vacío viaja como null para que la base encuentre la función', async () => {
+    const { cloud, rpc } = cloudWith({ data: ID, error: null });
+    expect(await saveCalendarDate(cloud, calendarInput({ share: true, acceptName: true }))).toEqual(
+      { ok: true, id: ID },
+    );
+    expect(rpc).toHaveBeenCalledWith('save_calendar_date', {
+      p_id: null,
+      p_kind: 'partial',
+      p_subject: SUBJECT,
+      p_day: '2027-02-03',
+      p_title: '',
+      p_note: '',
+      p_starts_at: null,
+      p_ends_at: null,
+      p_color: null,
+      p_share: true,
+      p_accept_name: true,
+    });
+  });
+
+  it('solo un examen se comparte, aunque la casilla se haya quedado marcada', async () => {
+    const { cloud, rpc } = cloudWith({ data: ID, error: null });
+    await saveCalendarDate(
+      cloud,
+      calendarInput({ kind: 'pending', title: 'Leer', share: true, acceptName: true }),
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      'save_calendar_date',
+      expect.objectContaining({ p_share: false, p_accept_name: false }),
+    );
+  });
+
+  it('traduce lo nuevo que la base rechaza', async () => {
+    for (const problem of ['title_required', 'invalid_title', 'invalid_time', 'invalid_color']) {
+      expect(await saveCalendarDate(failing('22023', problem), calendarInput())).toEqual({
+        ok: false,
+        reason: 'invalid',
+        problem,
+      });
+    }
+    expect(await setCalendarDateDone(failing('22023', 'not_pending'), ID, true)).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problem: 'not_pending',
+    });
+    expect(await setCalendarDateDone(failing('42501', 'not_found'), ID, true)).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+
+  it('marca hecho con su propia función', async () => {
+    const { cloud, rpc } = cloudWith({ data: '2027-02-03T01:00:00+00:00', error: null });
+    expect(await setCalendarDateDone(cloud, ID, true)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_calendar_date_done', { p_id: ID, p_done: true });
+  });
+
+  it('un pendiente no es de los tipos de antes', () => {
+    expect(isStudentDate(calendarDate())).toBe(true);
+    expect(isStudentDate(calendarDate({ kind: 'pending' }))).toBe(false);
+  });
+});
+
+describe('calendarDateProblem', () => {
+  const today = '2027-01-15';
+  const problem = (patch: Partial<CalendarDateInput>) =>
+    calendarDateProblem(calendarInput(patch), today);
+
+  it('un pendiente pide título y no pide materia', () => {
+    expect(problem({ kind: 'pending', subjectId: null })).toBe('title_required');
+    expect(problem({ kind: 'pending', subjectId: null, title: '  ' })).toBe('title_required');
+    expect(problem({ kind: 'pending', subjectId: null, title: 'Leer' })).toBeNull();
+    expect(problem({ title: 'a'.repeat(81) })).toBe('invalid_title');
+  });
+
+  it('un examen pide materia y «otra fecha» no', () => {
+    expect(problem({ subjectId: null })).toBe('subject_required');
+    expect(problem({ kind: 'other', subjectId: null })).toBeNull();
+  });
+
+  it('la hora de término pide la de inicio y va después, el mismo día', () => {
+    expect(problem({ startsAt: '09:00', endsAt: '11:00' })).toBeNull();
+    expect(problem({ startsAt: '09:00' })).toBeNull();
+    for (const patch of [
+      { startsAt: null, endsAt: '11:00' },
+      { startsAt: '11:00', endsAt: '09:00' },
+      { startsAt: '11:00', endsAt: '11:00' },
+      { startsAt: '24:00', endsAt: null },
+      { startsAt: '23:00', endsAt: '24:00' },
+      { startsAt: '', endsAt: null },
+    ]) {
+      expect(problem(patch), JSON.stringify(patch)).toBe('invalid_time');
+    }
+  });
+
+  it('el día y la nota siguen con sus topes', () => {
+    expect(problem({ day: '2029-01-15' })).toBe('invalid_day');
+    expect(problem({ note: 'a'.repeat(141) })).toBe('invalid_note');
+  });
+});
+
+describe('qué falta aceptar para que el instructor vea un examen', () => {
+  const nothing = { notice: false, name: false };
+  const all = { notice: true, name: true };
+  const exam = { kind: 'partial', share: true, subjectId: SUBJECT } as const;
+
+  it('la primera vez pide las dos cosas, y fuera de un examen ninguna', () => {
+    expect(calendarConsentNeeded(exam, null, nothing)).toEqual(all);
+    expect(calendarConsentNeeded(exam, null, all)).toEqual(nothing);
+    expect(calendarConsentNeeded({ ...exam, share: false }, null, nothing)).toEqual(nothing);
+    for (const kind of ['other', 'pending'] as const) {
+      expect(calendarConsentNeeded({ ...exam, kind }, null, nothing)).toEqual(nothing);
+    }
+  });
+
+  it('corregir un examen que ya se veía no vuelve a pedir el nombre, y pasar de «otra fecha» a examen sí', () => {
+    const accepted = { notice: true, name: false };
+    expect(calendarConsentNeeded(exam, calendarDate(), accepted)).toEqual(nothing);
+    expect(calendarConsentNeeded(exam, calendarDate({ kind: 'other' }), accepted)).toEqual({
+      notice: false,
+      name: true,
+    });
+    expect(sharedExam(calendarDate())).toBe(true);
+    expect(sharedExam(calendarDate({ kind: 'other' }))).toBe(false);
+    expect(sharedExam(null)).toBe(false);
   });
 });
 
@@ -323,18 +566,28 @@ describe('instructorSees', () => {
 });
 
 describe('lo último conocido', () => {
+  const nothing = { dates: [], details: null };
   it('se recuerda por cuenta, y otra cuenta en el mismo equipo no lo ve', () => {
-    writeCachedDates('ana', [date()]);
-    expect(readCachedDates('ana')).toEqual([date()]);
-    expect(readCachedDates('beto')).toEqual([]);
+    const own = calendarDate({ kind: 'pending', title: 'Leer', startsAt: '09:00', color: 'navy' });
+    writeCachedDates('ana', [own], true);
+    expect(readCachedDates('ana')).toEqual({ dates: [own], details: true });
+    expect(readCachedDates('beto')).toEqual(nothing);
     writeCachedDates('beto', []);
-    expect(readCachedDates('ana')).toEqual([]);
+    expect(readCachedDates('ana')).toEqual(nothing);
+  });
+
+  it('lo que guardó una versión anterior se lee, y no se sabe si la base ya cambió', () => {
+    localStorage.setItem(
+      'studiare.fechas.v1',
+      JSON.stringify({ viewerId: 'ana', dates: [date()] }),
+    );
+    expect(readCachedDates('ana')).toEqual({ dates: [calendarDate()], details: null });
   });
 
   it('un valor roto cuenta como vacío', () => {
     localStorage.setItem('studiare.fechas.v1', '{"viewerId":"ana","dates":[{"id":1}]}');
-    expect(readCachedDates('ana')).toEqual([]);
+    expect(readCachedDates('ana')).toEqual(nothing);
     localStorage.setItem('studiare.fechas.v1', 'no es json');
-    expect(readCachedDates('ana')).toEqual([]);
+    expect(readCachedDates('ana')).toEqual(nothing);
   });
 });

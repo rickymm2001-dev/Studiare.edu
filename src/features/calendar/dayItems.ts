@@ -54,6 +54,8 @@ export interface ImportantDay {
   short: string;
   /** «Parcial de Bioquímica» */
   title: string;
+  /** Lo mismo con su hora y si ya se hizo, para el lector de pantalla. Sin él va el título */
+  long?: string;
   /** La nota, o null si no tiene */
   note: string | null;
 }
@@ -63,7 +65,7 @@ export function itemsForDay(day: string, context: DayContext): DayItem[] {
   const items: DayItem[] = (context.important?.get(day) ?? []).map((date) => ({
     kind: 'important',
     short: date.short,
-    long: date.title,
+    long: date.long ?? date.title,
     title: date.title,
     hint: date.note,
   }));

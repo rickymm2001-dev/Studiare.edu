@@ -9,14 +9,21 @@
 //   - Intentos de cuestionario. Sus filas de quiz_attempts, solo fecha, tiempo, calificación y conteos. Nunca lo que
 //     contestó ni si cada pregunta salió bien, igual que el historial (20270121000002_my_quiz_attempts.sql), para que el
 //     archivo no revele respuestas de un cuestionario que ya no puede abrir
-//   - Fechas importantes. my_student_dates(), todas las suyas, también las que marcó solo para él
+//   - Fechas importantes y pendientes. my_calendar_dates_export(), todos los suyos con título, horas, color y hecho, también
+//     lo que marcó solo para él y aunque la bandera studentDates esté apagada. Si la base todavía no tiene esa función, lo
+//     que da my_student_dates() o, apagada, su tabla
 // Cada parte sale por separado. Si una falla, las demás van y el archivo dice cuál faltó y por qué. Nada lanza.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { loadMyLessonProgress } from '../catalog/lessonProgress';
 import { loadMyAccess, loadMyOrders, type AccessEntry, type MyOrder } from '../catalog/myCourses';
 import { classifySessionError, type SessionFailure } from '../catalog/rpcError';
-import { loadMyStudentDates, type StudentDate } from '../catalog/studentDates';
+import {
+  loadCalendarDatesExport,
+  loadMyStudentDates,
+  type CalendarDate,
+  type StudentDate,
+} from '../catalog/studentDates';
 import { StudentDateKindSchema } from '../schemas/studentDates';
 
 /** Por qué falta una parte. network es que la nube no contestó */
@@ -53,13 +60,16 @@ export interface QuizAttemptExport {
   openCount: number;
 }
 
+/** Con la base de antes no trae título, horas, color ni hecho, porque ahí no existen */
+export type StudentDateExport = CalendarDate | StudentDate;
+
 export interface CourseCloudExport {
   orders: CourseExportPart<MyOrder[]>;
   /** Solo los accesos vigentes, que son los que el alumno lee */
   access: CourseExportPart<AccessEntry[]>;
   lessonProgress: CourseExportPart<LessonProgressExport[]>;
   quizAttempts: CourseExportPart<QuizAttemptExport[]>;
-  studentDates: CourseExportPart<StudentDate[]>;
+  studentDates: CourseExportPart<StudentDateExport[]>;
   /** Las clases que marcó como vistas */
   seenMarks: CourseExportPart<SeenMarkExport[]>;
 }
@@ -227,7 +237,14 @@ const DateRowSchema = z.object({
 async function exportStudentDates(
   cloud: SupabaseClient,
   userId: string,
-): Promise<CourseExportPart<StudentDate[]>> {
+): Promise<CourseExportPart<StudentDateExport[]>> {
+  const calendar = await loadCalendarDatesExport(cloud);
+  if (calendar !== 'missing') {
+    return calendar.ok
+      ? { status: 'included', data: calendar.dates.slice(0, COURSE_EXPORT_ROW_LIMIT) }
+      : unavailable(calendar.reason === 'unavailable' ? 'failed' : calendar.reason);
+  }
+  // La base todavía no tiene el calendario nuevo. Entonces tampoco hay pendientes, y se usa lo de antes
   const result = await loadMyStudentDates(cloud);
   if (result.ok) return { status: 'included', data: [...result.dates] };
   if (result.reason !== 'unavailable') return unavailable(result.reason);

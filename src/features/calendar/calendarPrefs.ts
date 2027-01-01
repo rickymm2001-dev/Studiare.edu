@@ -1,5 +1,6 @@
-// Cómo dejó el alumno su Calendario, guardado solo en este navegador y por cuenta. La vista, los calendarios apagados y si
-// ve solo sus exámenes. Sin almacenamiento, o con un dato roto, el Calendario abre con todo a la vista
+// Cómo dejó el alumno su Calendario, guardado solo en este navegador y por cuenta. La vista, los calendarios apagados, si
+// ve solo sus exámenes y si quiere los atajos de una tecla. Sin almacenamiento, o con un dato roto, el Calendario abre con
+// todo a la vista
 import { z } from 'zod';
 import { CALENDAR_PREFS_KEY_PREFIX } from './calendarPrefsKey';
 
@@ -9,9 +10,11 @@ export { CALENDAR_PREFS_KEY_PREFIX };
 const MAX_HIDDEN = 200;
 
 const CalendarPrefsSchema = z.object({
-  view: z.enum(['month', 'agenda']),
+  view: z.enum(['month', 'week', 'agenda']),
   hidden: z.array(z.string().min(1).max(100)).max(MAX_HIDDEN),
   onlyExams: z.boolean(),
+  /** Los atajos de una tecla. Falta hasta que los apaga, y entonces están prendidos */
+  shortcuts: z.boolean().optional(),
 });
 export type CalendarPrefs = z.infer<typeof CalendarPrefsSchema>;
 export type CalendarView = CalendarPrefs['view'];

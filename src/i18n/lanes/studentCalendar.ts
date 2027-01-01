@@ -28,6 +28,8 @@ export const studentCalendarText = {
     personal: 'Personales',
     onlyExams: 'Solo mis exámenes',
     hint: 'Cambia lo que ves en el mes y en la agenda. Mi día siempre trae todo.',
+    /** Con la semana */
+    hintWeek: 'Cambia lo que ves en el mes, la semana y la agenda. Mi día siempre trae todo.',
   },
   /** El renglón que avisa que el mes no trae todo, donde las casillas no están a la vista */
   filtered: {

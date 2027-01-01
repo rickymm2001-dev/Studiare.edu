@@ -2,7 +2,7 @@
 // Las fechas que recuerda este equipo se quitan al cerrar sesión, que es donde terminan Borrar mis datos y Eliminar mi cuenta
 import { beforeEach, expect, it, vi } from 'vitest';
 import { usePreferences } from '@/app/preferences';
-import { readCachedDates, writeCachedDates, type StudentDate } from './studentDates';
+import { readCachedDates, withDetails, writeCachedDates, type StudentDate } from './studentDates';
 import { forgetStudentDates } from './studentDatesLocal';
 
 // Sin nube, para que cerrar sesión no baje el SDK de Supabase
@@ -25,15 +25,15 @@ const DATE: StudentDate = {
 beforeEach(() => {
   localStorage.clear();
   writeCachedDates('ana', [DATE]);
-  expect(readCachedDates('ana')).toEqual([DATE]);
+  expect(readCachedDates('ana').dates).toEqual([withDetails(DATE)]);
 });
 
 it('forgetStudentDates las quita', () => {
   forgetStudentDates();
-  expect(readCachedDates('ana')).toEqual([]);
+  expect(readCachedDates('ana').dates).toEqual([]);
 });
 
 it('cerrar sesión también', () => {
   usePreferences.getState().signOut();
-  expect(readCachedDates('ana')).toEqual([]);
+  expect(readCachedDates('ana').dates).toEqual([]);
 });

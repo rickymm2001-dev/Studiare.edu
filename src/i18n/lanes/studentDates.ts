@@ -1,12 +1,13 @@
 // Textos de las fechas importantes del alumno, en el Calendario y en el panel del instructor. Español de México con trato
 // de tú. Los importan solo el Calendario y el panel del instructor, que se bajan aparte, nunca AppShell
-import type { StudentDateKind } from '@/data/schemas/studentDates';
+import type { CalendarDateKind } from '@/data/schemas/studentDates';
 
-const kinds: Record<StudentDateKind, string> = {
+const kinds: Record<CalendarDateKind, string> = {
   partial: 'Parcial',
   ordinary: 'Ordinario',
   extraordinary: 'Extraordinario',
   other: 'Otra fecha',
+  pending: 'Pendiente',
 };
 
 const dayText = (day: string, options: Intl.DateTimeFormatOptions): string =>
@@ -23,7 +24,7 @@ const dayLabel = (day: string, today: string): string =>
   });
 
 /** «Parcial de Bioquímica», o solo el tipo si no tiene materia */
-const dateTitle = (kind: StudentDateKind, subject: string | null): string =>
+const dateTitle = (kind: CalendarDateKind, subject: string | null): string =>
   subject === null ? kinds[kind] : `${kinds[kind]} de ${subject}`;
 
 /** «3 de febrero, parcial de Bioquímica» */
@@ -150,6 +151,12 @@ export const studentDatesText = {
         'Para que el instructor vea esta fecha falta que marques tu aceptación. También puedes elegir que sea solo para ti.',
       duplicate: 'Ya tienes registrado ese examen ese día.',
       too_many: 'Llegaste al máximo de 100 fechas. Borra alguna que ya pasó para agregar otra.',
+      invalid_title: 'El título es muy largo o tiene caracteres que no se pueden guardar.',
+      title_required: 'Escribe qué tienes que hacer.',
+      invalid_time: 'Revisa las horas. La de término va después de la de inicio, el mismo día.',
+      invalid_color: 'Elige uno de los colores de la lista.',
+      not_pending: 'Solo un pendiente se puede marcar como hecho.',
+      invalid_done: 'No pudimos cambiar ese pendiente. Vuelve a intentar.',
     },
   },
   instructor: {

@@ -109,6 +109,8 @@ function stubCloud(
     my_access?: Reply;
     lesson_progress?: Reply | Error;
     quiz_attempts?: Reply;
+    /** Sin decirla, la base es la de antes y no tiene la función */
+    my_calendar_dates_export?: Reply;
     my_student_dates?: Reply;
     student_dates?: Reply;
     my_lesson_progress?: Reply;
@@ -125,11 +127,17 @@ function stubCloud(
     Promise.resolve(
       name === 'my_orders'
         ? (replies.my_orders ?? { data: [ORDER_ROW], error: null })
-        : name === 'my_student_dates'
-          ? (replies.my_student_dates ?? { data: [DATE_ROW], error: null })
-          : name === 'my_lesson_progress'
-            ? (replies.my_lesson_progress ?? { data: LESSON_PROGRESS_ROWS, error: null })
-            : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
+        : name === 'my_calendar_dates_export'
+          ? (replies.my_calendar_dates_export ?? {
+              data: null,
+              error: { code: 'PGRST202', message: 'no existe' },
+              status: 404,
+            })
+          : name === 'my_student_dates'
+            ? (replies.my_student_dates ?? { data: [DATE_ROW], error: null })
+            : name === 'my_lesson_progress'
+              ? (replies.my_lesson_progress ?? { data: LESSON_PROGRESS_ROWS, error: null })
+              : (replies.my_access ?? { data: [ACCESS_ROW], error: null }),
     ),
   );
   const from = vi.fn((table: 'lesson_progress' | 'quiz_attempts' | 'student_dates') => {
@@ -273,6 +281,75 @@ describe('exportMyCourseData', () => {
     expect(data.lessonProgress).toEqual({ status: 'unavailable', reason: 'network' });
     expect(data.quizAttempts).toEqual({ status: 'unavailable', reason: 'failed' });
     expect(data.access.status).toBe('included');
+  });
+
+  it('con el calendario nuevo salen los pendientes, el título, las horas, el color y lo hecho', async () => {
+    const pending = {
+      id: DATE_ROW.id,
+      kind: 'pending',
+      subject_id: null,
+      subject_title: null,
+      day: '2027-02-03',
+      starts_at_time: '18:00:00',
+      ends_at_time: '19:30:00',
+      title: 'Terminar glucólisis',
+      note: '',
+      color: 'aqua',
+      is_private: true,
+      done_at: '2027-02-03T01:00:00+00:00',
+    };
+    const { cloud, rpc, queries } = stubCloud({
+      my_calendar_dates_export: { data: [pending], error: null },
+    });
+    expect((await exportMyCourseData(cloud)).studentDates).toEqual({
+      status: 'included',
+      data: [
+        {
+          id: DATE_ROW.id,
+          kind: 'pending',
+          subjectId: null,
+          subjectTitle: null,
+          day: '2027-02-03',
+          startsAt: '18:00',
+          endsAt: '19:30',
+          title: 'Terminar glucólisis',
+          note: '',
+          color: 'aqua',
+          isPrivate: true,
+          doneAt: pending.done_at,
+        },
+      ],
+    });
+    // Ni la función de antes ni la tabla, que no traen los pendientes
+    expect(rpc).not.toHaveBeenCalledWith('my_student_dates');
+    expect(queries.some((query) => query.table === 'student_dates')).toBe(false);
+  });
+
+  it('si el calendario nuevo existe y falla, lo dice y no entrega la lista de antes sin los pendientes', async () => {
+    for (const [code, reason] of [
+      ['42501', 'device'],
+      ['28000', 'unauthorized'],
+      ['XX000', 'failed'],
+    ]) {
+      const { cloud, rpc } = stubCloud({
+        my_calendar_dates_export: { data: null, error: { code, message: 'falla' } },
+      });
+      expect((await exportMyCourseData(cloud)).studentDates).toEqual({
+        status: 'unavailable',
+        reason,
+      });
+      expect(rpc).not.toHaveBeenCalledWith('my_student_dates');
+    }
+  });
+
+  it('con 42883, que es la otra manera de decir que no existe, también usa lo de antes', async () => {
+    const { cloud } = stubCloud({
+      my_calendar_dates_export: { data: null, error: { code: '42883', message: 'no existe' } },
+    });
+    expect((await exportMyCourseData(cloud)).studentDates).toMatchObject({
+      status: 'included',
+      data: [{ id: DATE_ROW.id, kind: 'partial' }],
+    });
   });
 
   it('con la bandera apagada en el servidor las fechas guardadas salen de su tabla', async () => {
