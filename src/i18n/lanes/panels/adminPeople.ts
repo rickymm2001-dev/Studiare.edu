@@ -35,7 +35,9 @@ export const adminPeopleText = {
     revokeConfirm: 'Sí, quitar acceso',
     revoked: 'El acceso quedó quitado.',
     revokeAlready: 'Ese acceso ya estaba quitado.',
-    giveTitle: 'Acceso',
+    giveTitle: 'Dar acceso',
+    giveClose: 'Cerrar dar acceso',
+    grantsCount: (n: number) => (n === 1 ? '1 acceso' : `${n.toLocaleString('es-MX')} accesos`),
     scopeLabel: 'Qué se abre',
     scopeOptions: {
       course: 'Curso, unidad o clase',

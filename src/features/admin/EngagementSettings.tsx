@@ -175,7 +175,7 @@ function CourseEmails({
 
   return (
     <div className="@container">
-      <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           {state.status === 'loading' ? <LoadingState /> : null}
           {state.status === 'failed' ? (
@@ -229,10 +229,12 @@ function CourseEmails({
             className="flex min-w-0 flex-col gap-2 @3xl:col-span-2"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <h3 id="correos-tipos-titulo" className="m-0 font-semibold text-fg">
+              <h3 id="correos-tipos-titulo" className="m-0 text-lg font-bold text-heading">
                 {text.delivery.byKind}
               </h3>
-              <p className="m-0 text-sm text-fg-muted">{text.delivery.byKindHint}</p>
+              <p className="m-0 text-sm text-fg-muted">
+                {delivery.enabled ? text.delivery.byKindHint : text.delivery.byKindOff}
+              </p>
             </div>
             <ul className="m-0 grid list-none gap-x-8 p-0 @3xl:grid-cols-2">
               {kinds.map((row) => (
@@ -240,6 +242,7 @@ function CourseEmails({
                   key={row.kind}
                   row={row}
                   paused={delivery.paused.includes(row.kind)}
+                  off={!delivery.enabled}
                   disabled={busy}
                   onChange={(paused) => {
                     change({
@@ -263,11 +266,14 @@ function CourseEmails({
 function KindRow({
   row,
   paused,
+  off,
   disabled,
   onChange,
 }: {
   row: EmailOverview['kinds'][number];
   paused: boolean;
+  /** Con el envío apagado no sale ninguno. Se ve apagada la lista, sin tocar lo que cada uno tiene guardado */
+  off: boolean;
   disabled: boolean;
   onChange: (paused: boolean) => void;
 }) {
@@ -281,7 +287,10 @@ function KindRow({
   return (
     <li className="flex min-h-touch items-center justify-between gap-4 border-t border-line py-2">
       <span className="flex min-w-0 flex-col">
-        <span id={nameId} className="text-sm font-semibold break-words text-fg">
+        <span
+          id={nameId}
+          className={cn('text-sm font-semibold break-words', off ? 'text-fg-muted' : 'text-fg')}
+        >
           {label}
         </span>
         {detail.map((line) => (
@@ -290,14 +299,16 @@ function KindRow({
           </span>
         ))}
       </span>
-      <Switch
-        labelledBy={nameId}
-        checked={!paused}
-        disabled={disabled}
-        onChange={(on) => {
-          onChange(!on);
-        }}
-      />
+      <span className={cn('inline-flex', off && 'opacity-45 grayscale')}>
+        <Switch
+          labelledBy={nameId}
+          checked={!paused}
+          disabled={disabled}
+          onChange={(on) => {
+            onChange(!on);
+          }}
+        />
+      </span>
     </li>
   );
 }

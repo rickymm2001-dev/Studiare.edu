@@ -13,6 +13,7 @@ export function SideDrawer({
   title,
   hint,
   icon: Icon,
+  mark,
   closeLabel,
   footer,
   side = 'right',
@@ -27,6 +28,8 @@ export function SideDrawer({
   /** Una línea bajo el título */
   hint?: string | null;
   icon: LucideIcon;
+  /** En lugar del ícono, como las iniciales de una persona */
+  mark?: ReactNode;
   closeLabel: string;
   footer?: ReactNode;
   /** De qué lado entra */
@@ -67,12 +70,14 @@ export function SideDrawer({
           )}
         >
           <div className="flex items-center gap-4 border-b border-line px-5 py-4">
-            <span
-              aria-hidden
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-heading"
-            >
-              <Icon strokeWidth={2} className="size-5" />
-            </span>
+            {mark ?? (
+              <span
+                aria-hidden
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-heading"
+              >
+                <Icon strokeWidth={2} className="size-5" />
+              </span>
+            )}
             <div className="flex min-w-0 flex-1 flex-col">
               <Dialog.Title className="m-0 text-xl font-extrabold tracking-tight text-heading">
                 {title}
@@ -90,7 +95,7 @@ export function SideDrawer({
           </div>
           <div
             className={cn(
-              'flex-1 overflow-y-auto py-5',
+              'flex-1 overflow-y-auto py-5 text-base',
               tone === 'menu' ? 'rounded-br-[1.3rem] bg-menu px-3 text-menu-fg' : 'px-5',
             )}
           >

@@ -134,7 +134,9 @@ function PlaceTabs({
   };
   const payments = section.tabs?.find((item) => item.id === ids.payments);
   const line = payments ? lines[lineKeyOf(payments)] : null;
-  const said = tab === PAYMENTS ? (line?.status ?? payments?.hint) : null;
+  // Lo que dice son comisiones, así que sale solo del lado de los promotores
+  const promoters = new URLSearchParams(search).get(PAYMENTS_SIDE) !== null;
+  const said = tab === PAYMENTS && promoters ? (line?.status ?? payments?.hint) : null;
   const pending = toSolve(queue.state);
 
   return (
@@ -177,7 +179,7 @@ function PlaceTabs({
           id: 'compras',
           label: adminText.orders.title,
           panel: (
-            <TabBody id="compras" title={adminText.orders.title} visit={visits.compras ?? 0}>
+            <TabBody id="compras" title={adminText.orders.title} visit={visits.compras ?? 0} bare>
               <SalesPanel
                 orderId={order.id}
                 orderKey={order.key}
@@ -194,7 +196,12 @@ function PlaceTabs({
           id: 'devoluciones',
           label: copy.tabs.refunds,
           panel: (
-            <TabBody id="devoluciones" title={copy.tabs.refunds} visit={visits.devoluciones ?? 0}>
+            <TabBody
+              id="devoluciones"
+              title={copy.tabs.refunds}
+              visit={visits.devoluciones ?? 0}
+              bare
+            >
               <RefundsSection queue={queue} onSolve={seeToSolve} />
             </TabBody>
           ),
@@ -204,7 +211,7 @@ function PlaceTabs({
           label: copy.tabs.invoices,
           ...(invoices ? { count: invoices } : {}),
           panel: (
-            <TabBody id="facturas" title={copy.tabs.invoices} visit={visits.facturas ?? 0}>
+            <TabBody id="facturas" title={copy.tabs.invoices} visit={visits.facturas ?? 0} bare>
               <InvoicesView onChanged={changed} />
             </TabBody>
           ),

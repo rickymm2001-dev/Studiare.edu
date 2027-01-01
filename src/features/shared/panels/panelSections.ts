@@ -44,6 +44,8 @@ export interface PanelPlace {
   hint?: string;
   /** La pantalla ya dice cómo va, así que bajo el título no sale nada. La pista se queda para el buscador */
   quiet?: boolean;
+  /** Bajo el título solo sale lo que pide atención. La pista y los conteos se quedan para el buscador y el menú */
+  alertOnly?: boolean;
   icon: LucideIcon;
   /** Apagada, el apartado no sale en el menú ni se abre */
   flag?: FeatureFlag;

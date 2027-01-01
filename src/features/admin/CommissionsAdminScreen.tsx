@@ -88,7 +88,7 @@ export function CommissionsAdminScreen({
 
   return (
     <div className="flex flex-col gap-7">
-      <PaymentsSection title={heading.title} hint={heading.hint}>
+      <PaymentsSection besideSwitch title={heading.title} hint={heading.hint}>
         <ActionNote note={note} />
         {balances.state.status === 'loading' ? <LoadingState /> : null}
         {balances.state.status === 'failed' ? (
@@ -136,6 +136,7 @@ export function CommissionsAdminScreen({
         ) : null}
         {months.length > 0 ? (
           <ResultTable
+            flat
             caption={copy.cutsTitle}
             rows={months}
             rowKey={(cut) => cut.id}

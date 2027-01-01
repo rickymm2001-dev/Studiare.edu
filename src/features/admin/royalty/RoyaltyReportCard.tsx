@@ -25,7 +25,7 @@ import { AccessList } from '../payments/AccessList';
 import { PaymentsSection } from '../payments/PaymentsSection';
 import { RoyaltyDrawer } from '../payments/RoyaltyDrawer';
 import { CloseMonth, LedgerBalances } from './PayoutLedger';
-import { closeStateOf } from './payoutLedgerView';
+import { closeStateOf, whyNot } from './payoutLedgerView';
 import { PayoutsDrawer } from './PayoutsDrawer';
 import { ReportTable } from './ReportTable';
 import { buildRoyaltyCsv, recentMonths } from './royaltyReportView';
@@ -58,7 +58,8 @@ export function RoyaltyReportCard({
   const failure = state.status === 'failed' ? state.failure : null;
   const unavailable = failure?.message === SERVER_UPDATE_NEEDED;
   const book = ledger.state.status === 'ready' ? ledger.state.value : null;
-  const closed = book !== null && closeStateOf(book, month).kind === 'closed';
+  const closing = book === null ? null : closeStateOf(book, month);
+  const closed = closing?.kind === 'closed';
 
   return (
     <div className="flex flex-col gap-7">
@@ -72,8 +73,14 @@ export function RoyaltyReportCard({
       )}
 
       <PaymentsSection
+        besideSwitch={unavailable}
         title={text.title}
-        hint={text.description}
+        // Por qué no se puede cerrar va junto a cómo está el mes, no bajo el botón
+        hint={
+          closing === null || closing.kind === 'open' || unavailable
+            ? text.description
+            : whyNot(closing)
+        }
         badge={
           book === null || unavailable ? null : (
             <Badge variant={closed ? 'success' : 'neutral'}>
@@ -85,6 +92,7 @@ export function RoyaltyReportCard({
           unavailable ? null : (
             <>
               <SelectField
+                labelHidden
                 label={text.month}
                 value={month}
                 options={months.map((value) => ({ value, label: monthLabel(value) }))}

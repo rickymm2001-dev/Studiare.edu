@@ -30,7 +30,6 @@ afterEach(() => {
 const admin = panelsLaneText.courseAdmin;
 const copy = admin.orders;
 const search = copy.search;
-const labels = copy.detail;
 
 describe('OrdersSection', () => {
   it('una compra pendiente dice Por cobrar con el precio de lista, no $0.00', async () => {
@@ -70,12 +69,14 @@ describe('OrdersSection', () => {
     expect(within(row('Con ficha')).queryByText(copy.unfinished)).not.toBeInTheDocument();
   });
 
-  it('en el teléfono cada compra es una tarjeta', async () => {
+  it('en el teléfono cada compra es un renglón corto que se toca entero', async () => {
     stubViewport('narrow');
     render(<OrdersSection api={fakeApi()} searchApi={listing([FOUND({ status: 'paid' })])} />);
     const list = await screen.findByRole('list', { name: copy.title });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(within(list).getByText(copy.colAmount)).toBeInTheDocument();
+    // El monto va junto al nombre, sin su etiqueta
+    expect(within(list).getByText(/2\.50/)).toBeInTheDocument();
+    expect(within(list).queryByText(copy.colAmount)).toBeNull();
     expect(within(list).getByText(copy.statuses.paid)).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: /^Ver el detalle/ })).toBeInTheDocument();
   });
@@ -106,7 +107,8 @@ describe('OrdersSection', () => {
         search.periods.month,
         search.more,
         copy.exportCsv.button,
-        labels.open,
+        // El nombre de cada compra abre su detalle
+        'Anatomía',
       ]),
     );
     // Con el buscador en el servidor no se pide la lista de antes

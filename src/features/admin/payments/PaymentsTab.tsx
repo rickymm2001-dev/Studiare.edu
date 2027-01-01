@@ -39,8 +39,9 @@ export function PaymentsTab() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex sm:justify-end">
+    <div className="flex flex-col gap-4 sm:relative sm:block">
+      {/* En la línea del primer título, que le deja su lugar (besideSwitch) */}
+      <div className="flex sm:absolute sm:top-0 sm:right-0 sm:z-1">
         <SegmentedControl<Side>
           label={text.sideLabel}
           value={side}

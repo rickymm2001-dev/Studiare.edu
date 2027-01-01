@@ -10,6 +10,8 @@ export const adminSalesText = {
     emptyBody: 'Lo que llegue aparece aquí y en el contador del menú.',
     seeOrders: 'Ver las compras',
     rejectNeedsNote: 'Para rechazar escribe el motivo.',
+    noteToReject: 'Nota, obligatoria para rechazar',
+    noteAlways: 'Nota, obligatoria en esta solicitud',
     studentReason: 'Motivo del alumno.',
     facts: {
       asked: (days: number) =>
@@ -94,6 +96,7 @@ export const adminSalesText = {
     listPrice: (amount: string) => `Precio de lista ${amount}`,
     noMethod: 'Sin método',
     creditsMethod: 'Créditos',
+    withCredits: 'Con créditos',
     toCharge: (amount: string) => `Por cobrar ${amount}`,
     // Una pendiente sin ficha. El alumno abrió la página de pago y no terminó, así que no hay nada por cobrar
     unfinished: 'Sin terminar',
@@ -186,26 +189,17 @@ export const adminSalesText = {
     },
     detail: {
       title: 'Detalle de la compra',
-      open: 'Ver detalle',
       openFor: (title: string, who: string) => `Ver el detalle de la compra de ${title}, ${who}`,
       close: 'Cerrar detalle',
-      closeFor: (title: string, who: string) =>
-        `Cerrar el detalle de la compra de ${title}, ${who}`,
       regionLabel: (title: string) => `Detalle de la compra de ${title}`,
       missing: 'Esa compra ya no existe.',
       // El servidor todavía no tiene el detalle. Lo que ya trae la lista sí se ve
       unavailable:
         'El detalle completo llega con la próxima actualización del servidor. Arriba está lo que ya se sabe de esta compra.',
-      whatTitle: 'Qué se compró',
       moneyTitle: 'Monto',
-      gatewayTitle: 'Pasarela',
-      datesTitle: 'Fechas',
-      accessTitle: 'Acceso que generó',
+      paymentTitle: 'Pago',
+      afterTitle: 'Acceso y devolución',
       refundTitle: 'Devolución',
-      studentTitle: 'Alumno',
-      product: 'Producto',
-      block: 'Unidad',
-      subject: 'Curso',
       accessMonths: 'Vigencia que da',
       months: (n: number) => (n === 1 ? '1 mes' : `${String(n)} meses`),
       currency: 'Moneda',
@@ -213,8 +207,6 @@ export const adminSalesText = {
       credits: 'Créditos aplicados',
       discount: 'Descuento',
       coupon: 'Cupón',
-      noCoupon: 'Sin cupón',
-      charged: 'Cobrado',
       cartCharged: (n: number) =>
         n === 1
           ? 'Cobrado por el carrito, 1 producto'
@@ -226,9 +218,8 @@ export const adminSalesText = {
       sessionId: 'Sesión de pago',
       orderId: 'Orden',
       checkoutId: 'Compra del carrito',
-      none: 'Sin dato',
-      created: 'Creada',
-      paid: 'Pagada',
+      created: 'Se creó',
+      paid: 'Se pagó',
       notPaid: 'Sin pagar',
       expires: 'Vence',
       updated: 'Último cambio',

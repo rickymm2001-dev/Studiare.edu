@@ -32,7 +32,15 @@ interface ResultTableProps<T> {
   detail?: (row: T) => ReactNode;
   /** Una línea más marcada bajo el encabezado y al final, para tablas con pocos renglones altos */
   framed?: boolean;
+  /** En el teléfono, renglones con una línea entre ellos en lugar de tarjetas. Para una tabla que ya vive en una tarjeta */
+  flat?: boolean;
+  /** Un renglón que se distingue de los demás, como un total con su línea más marcada */
+  rowClassName?: (row: T) => string | undefined;
 }
+
+/** Una cifra a la derecha se pega a la columna que sigue, así que lleva más aire. El encabezado y el dato, el mismo */
+const gapOf = <T,>(columns: readonly ResultColumn<T>[], index: number) =>
+  columns[index]?.align === 'right' && index < columns.length - 1 ? 'pr-8' : 'pr-3';
 
 export function ResultTable<T>({
   caption,
@@ -41,6 +49,8 @@ export function ResultTable<T>({
   columns,
   detail,
   framed = false,
+  flat = false,
+  rowClassName,
 }: ResultTableProps<T>) {
   const wide = useMediaQuery(TABLE_QUERY);
   if (!wide) {
@@ -50,7 +60,9 @@ export function ResultTable<T>({
         rows={rows}
         rowKey={rowKey}
         columns={columns}
+        flat={flat}
         {...(detail ? { detail } : {})}
+        {...(rowClassName ? { rowClassName } : {})}
       />
     );
   }
@@ -60,11 +72,11 @@ export function ResultTable<T>({
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-left text-fg-muted">
-            {columns.map((column) => (
+            {columns.map((column, at) => (
               <th
                 key={column.id}
                 scope="col"
-                className={cn('py-2 pr-3', column.align === 'right' && 'text-right')}
+                className={cn('py-2', gapOf(columns, at), column.align === 'right' && 'text-right')}
               >
                 {column.header}
               </th>
@@ -78,15 +90,18 @@ export function ResultTable<T>({
               <Fragment key={rowKey(row, index)}>
                 <tr
                   className={cn(
-                    'border-t border-line align-top',
+                    'border-t border-line',
+                    flat ? 'align-middle' : 'align-top',
                     framed && index === 0 && 'border-line-strong',
+                    rowClassName?.(row),
                   )}
                 >
-                  {columns.map((column) => (
+                  {columns.map((column, at) => (
                     <td
                       key={column.id}
                       className={cn(
-                        'py-2 pr-3',
+                        'py-2',
+                        gapOf(columns, at),
                         column.title && 'font-semibold',
                         column.align === 'right' && 'text-right',
                         column.className,
@@ -120,6 +135,8 @@ export function ResultCards<T>({
   columns,
   detail,
   selected,
+  flat = false,
+  rowClassName,
 }: ResultTableProps<T> & {
   /** La llave del renglón que está abierto, que se marca igual que en la tabla */
   selected?: string | null | undefined;
@@ -129,7 +146,10 @@ export function ResultCards<T>({
   const actions = columns.filter((column) => column.actions && !corner.includes(column));
   const pairs = columns.filter((column) => column !== title && !column.actions);
   return (
-    <ul aria-label={caption} className="m-0 flex list-none flex-col gap-3 p-0">
+    <ul
+      aria-label={caption}
+      className={cn('m-0 flex list-none flex-col p-0', flat ? 'divide-y divide-line' : 'gap-3')}
+    >
       {rows.map((row, index) => {
         const key = rowKey(row, index);
         const current = selected === key;
@@ -138,8 +158,14 @@ export function ResultCards<T>({
             key={key}
             aria-current={current ? 'true' : undefined}
             className={cn(
-              'flex flex-col gap-2 rounded-lg border p-3 text-sm',
-              current ? 'border-indicator bg-primary-soft' : 'border-line bg-surface',
+              'flex flex-col gap-2 text-sm',
+              flat ? 'py-3 first:pt-0 last:pb-0' : 'rounded-lg border p-3',
+              rowClassName?.(row),
+              current
+                ? 'border-indicator bg-primary-soft'
+                : flat
+                  ? 'border-line'
+                  : 'border-line bg-surface',
             )}
           >
             {title ? (
@@ -157,17 +183,19 @@ export function ResultCards<T>({
                 ))}
               </div>
             ) : null}
-            <dl className="m-0 flex flex-col gap-1">
-              {pairs.map((column) => (
-                <div
-                  key={column.id}
-                  className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3"
-                >
-                  <dt className="text-fg-muted">{column.header}</dt>
-                  <dd className={cn('m-0 break-words', column.className)}>{column.cell(row)}</dd>
-                </div>
-              ))}
-            </dl>
+            {pairs.length > 0 ? (
+              <dl className="m-0 flex flex-col gap-1">
+                {pairs.map((column) => (
+                  <div
+                    key={column.id}
+                    className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3"
+                  >
+                    <dt className="text-fg-muted">{column.header}</dt>
+                    <dd className={cn('m-0 break-words', column.className)}>{column.cell(row)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
             {actions.map((column) => {
               const content = column.cell(row);
               return content === null || content === false || content === '' ? null : (

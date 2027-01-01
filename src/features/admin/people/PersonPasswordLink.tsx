@@ -53,6 +53,7 @@ export function PersonPasswordLink({
   callerRole,
   hasPassword,
   send = sendPasswordLink,
+  quiet = false,
 }: {
   person: Pick<DirectoryRow, 'userId' | 'email' | 'fullName' | 'alias'>;
   callerRole: AppRole;
@@ -60,6 +61,8 @@ export function PersonPasswordLink({
   hasPassword: boolean | null;
   /** Se pasa en pruebas. Por omisión manda el correo de Olvidé mi contraseña */
   send?: PasswordLinkSender;
+  /** Como texto y no como botón, donde lo principal es otra cosa */
+  quiet?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -119,10 +122,14 @@ export function PersonPasswordLink({
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button
-            variant="secondary"
+            variant={quiet ? 'link' : 'secondary'}
             size="sm"
             // La columna de la ficha es angosta, así que el texto puede ocupar dos renglones
-            className="h-auto w-full py-1.5 text-center whitespace-normal"
+            className={
+              quiet
+                ? 'px-0 pointer-coarse:min-h-touch'
+                : 'h-auto w-full py-1.5 text-center whitespace-normal'
+            }
             disabled={waiting}
             aria-label={reset ? copy.resetFor(name) : copy.createFor(name)}
             onClick={() => {

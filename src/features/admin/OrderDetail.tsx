@@ -24,6 +24,7 @@ import { text, type Failure } from './courseAdminState';
 import { showDate } from './courseAdminDates';
 import { targetState } from './panelTarget';
 import { RefundThisOrder } from './sales/RefundException';
+import { orderAmount, orderStatus, paidWithCredits, type OrderMoney } from './sales/orderStatus';
 
 const copy = text.orders;
 const labels = copy.detail;
@@ -42,8 +43,8 @@ const named = (map: Record<string, string>, key: string | null): string | null =
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <h3 className="m-0 text-sm font-bold text-heading">{title}</h3>
+    <div className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 className="m-0 text-base font-bold text-heading">{title}</h3>
       {children}
     </div>
   );
@@ -53,23 +54,13 @@ function Facts({ children }: { children: ReactNode }) {
   return <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">{children}</dl>;
 }
 
-/** Un dato con su etiqueta. Sin valor no sale, salvo que se pida decir que falta */
-function Fact({
-  label,
-  value,
-  always = false,
-}: {
-  label: string;
-  value: ReactNode;
-  always?: boolean;
-}) {
-  if ((value === null || value === '') && !always) return null;
+/** Un dato con su etiqueta. Sin valor no sale */
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  if (value === null || value === '') return null;
   return (
     <div className="min-w-0">
       <dt className="text-xs text-fg-muted">{label}</dt>
-      <dd className="m-0 text-sm [overflow-wrap:anywhere]">
-        {value === null || value === '' ? labels.none : value}
-      </dd>
+      <dd className="m-0 text-sm [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }
@@ -78,7 +69,7 @@ const date = (iso: string | null): string | null => (iso === null ? null : showD
 
 function Student({ order }: { order: Pick<AdminOrder, 'userId' | 'alias' | 'email'> }) {
   return (
-    <Group title={labels.studentTitle}>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line pt-4">
       <p className="text-sm">
         <span className="font-semibold">{order.alias ?? '—'}</span>
         {order.email ? <span className="block text-fg-muted">{order.email}</span> : null}
@@ -89,11 +80,40 @@ function Student({ order }: { order: Pick<AdminOrder, 'userId' | 'alias' | 'emai
           person: { userId: order.userId, email: order.email, alias: order.alias },
         })}
         aria-label={labels.personFor(order.alias ?? order.email ?? '—')}
-        className="inline-flex min-h-touch items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-2"
+        className="inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink underline underline-offset-2"
       >
         {labels.person}
       </Link>
-    </Group>
+    </div>
+  );
+}
+
+/** Qué se compró, cuánto y cómo va, arriba de todo. Dice lo mismo que el renglón de la lista */
+function Head({
+  order,
+  places = [],
+}: {
+  order: OrderMoney & { title: string | null; kind: string };
+  /** La unidad y el curso de donde es, cuando el detalle ya los trajo */
+  places?: readonly (string | null)[];
+}) {
+  const status = orderStatus(order);
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="m-0 text-lg font-bold break-words text-heading">{order.title ?? '—'}</p>
+        <p className="m-0 flex flex-wrap gap-x-3 text-sm text-fg-muted">
+          <span>{named(copy.kinds, order.kind)}</span>
+          {places.map((place) => (place ? <span key={place}>{place}</span> : null))}
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <p className="m-0 text-2xl font-extrabold tracking-tight text-heading tabular-nums">
+          {orderAmount(order)}
+        </p>
+        <Badge variant={status.variant}>{status.label}</Badge>
+      </div>
+    </div>
   );
 }
 
@@ -102,7 +122,7 @@ function AccessGroup({ detail }: { detail: OrderDetail }) {
   if (access === null) {
     const missing = detail.status === 'paid' && detail.kind !== 'plan';
     return (
-      <Group title={labels.accessTitle}>
+      <>
         {missing ? (
           <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm font-medium text-danger">
             {labels.accessMissing}
@@ -112,35 +132,33 @@ function AccessGroup({ detail }: { detail: OrderDetail }) {
             {detail.kind === 'plan' ? labels.accessByPlan : labels.accessNone}
           </p>
         )}
-      </Group>
+      </>
     );
   }
   return (
-    <Group title={labels.accessTitle}>
-      <Facts>
-        <Fact
-          label={labels.accessState}
-          value={
-            <Badge variant={access.state === 'active' ? 'success' : 'neutral'}>
-              {labels.accessStates[access.state]}
-            </Badge>
-          }
-        />
-        <Fact label={labels.accessScope} value={named(text.scopes, access.scope)} />
-        <Fact label={labels.accessFrom} value={date(access.startsAt)} />
-        <Fact label={labels.accessUntil} value={date(access.endsAt)} />
-        <Fact
-          label={labels.accessRevoked}
-          value={
-            access.revokedAt === null
-              ? null
-              : [date(access.revokedAt), named(labels.revokeReasons, access.revokeReason)]
-                  .filter(Boolean)
-                  .join('. ')
-          }
-        />
-      </Facts>
-    </Group>
+    <Facts>
+      <Fact
+        label={labels.accessState}
+        value={
+          <Badge variant={access.state === 'active' ? 'success' : 'neutral'}>
+            {labels.accessStates[access.state]}
+          </Badge>
+        }
+      />
+      <Fact label={labels.accessScope} value={named(text.scopes, access.scope)} />
+      <Fact label={labels.accessFrom} value={date(access.startsAt)} />
+      <Fact label={labels.accessUntil} value={date(access.endsAt)} />
+      <Fact
+        label={labels.accessRevoked}
+        value={
+          access.revokedAt === null
+            ? null
+            : [date(access.revokedAt), named(labels.revokeReasons, access.revokeReason)]
+                .filter(Boolean)
+                .join('. ')
+        }
+      />
+    </Facts>
   );
 }
 
@@ -148,82 +166,60 @@ function RefundGroup({ detail, refundOrder }: { detail: OrderDetail; refundOrder
   const { refund, reversal, dispute } = detail;
   if (refund === null && reversal === null && dispute === null) {
     return (
-      <Group title={labels.refundTitle}>
+      <>
         <p className="text-sm text-fg-muted">{labels.refundNone}</p>
         {refundOrder && detail.status === 'paid' && detail.kind !== 'plan' ? (
           <RefundThisOrder orderId={detail.id} {...refundOrder} />
         ) : null}
-      </Group>
+      </>
     );
   }
   return (
-    <Group title={labels.refundTitle}>
-      <Facts>
-        {refund ? (
-          <>
-            <Fact
-              label={labels.refundRequest}
-              value={[
-                named(labels.refundStatuses, refund.status),
-                refund.isException ? labels.refundException : null,
-              ]
-                .filter(Boolean)
-                .join('. ')}
-            />
-            <Fact label={labels.refundRequested} value={date(refund.requestedAt)} />
-            <Fact label={labels.refundResolved} value={date(refund.resolvedAt)} />
-            <Fact label={labels.refundPayout} value={named(labels.payouts, refund.payout)} />
-            <Fact label={labels.refundId} value={refund.stripeRefundId} />
-            <Fact label={labels.transferRef} value={refund.transferReference} />
-            <Fact label={labels.transferredAt} value={date(refund.transferredAt)} />
-          </>
-        ) : null}
-        {reversal ? (
+    <Facts>
+      {refund ? (
+        <>
           <Fact
-            label={labels.reversal}
-            value={`${named(labels.reversals, reversal.reason) ?? ''}. ${showDate(reversal.createdAt)}`}
+            label={labels.refundRequest}
+            value={[
+              named(labels.refundStatuses, refund.status),
+              refund.isException ? labels.refundException : null,
+            ]
+              .filter(Boolean)
+              .join('. ')}
           />
-        ) : null}
-        {dispute ? (
-          <Fact
-            label={labels.dispute}
-            value={`${named(labels.disputes, dispute.kind) ?? ''}. ${showDate(dispute.createdAt)}`}
-          />
-        ) : null}
-      </Facts>
-    </Group>
+          <Fact label={labels.refundRequested} value={date(refund.requestedAt)} />
+          <Fact label={labels.refundResolved} value={date(refund.resolvedAt)} />
+          <Fact label={labels.refundPayout} value={named(labels.payouts, refund.payout)} />
+          <Fact label={labels.refundId} value={refund.stripeRefundId} />
+          <Fact label={labels.transferRef} value={refund.transferReference} />
+          <Fact label={labels.transferredAt} value={date(refund.transferredAt)} />
+        </>
+      ) : null}
+      {reversal ? (
+        <Fact
+          label={labels.reversal}
+          value={`${named(labels.reversals, reversal.reason) ?? ''}. ${showDate(reversal.createdAt)}`}
+        />
+      ) : null}
+      {dispute ? (
+        <Fact
+          label={labels.dispute}
+          value={`${named(labels.disputes, dispute.kind) ?? ''}. ${showDate(dispute.createdAt)}`}
+        />
+      ) : null}
+    </Facts>
   );
 }
 
 function FullDetail({ detail, refundOrder }: { detail: OrderDetail; refundOrder?: RefundOrder }) {
   // Los créditos cubrieron toda la compra. Ninguna pasarela cobró, así que no hay identificadores que buscar
-  const withCredits = detail.chargedMxn === 0 && detail.creditsAppliedMxn > 0;
+  const withCredits = paidWithCredits(detail);
   return (
     <>
-      <Group title={labels.whatTitle}>
-        <Facts>
-          <Fact
-            label={labels.product}
-            value={
-              <span className="flex flex-wrap items-center gap-2">
-                <span>{detail.title ?? '—'}</span>
-                <Badge>{named(copy.kinds, detail.kind)}</Badge>
-              </span>
-            }
-          />
-          <Fact label={labels.block} value={detail.blockTitle} />
-          <Fact label={labels.subject} value={detail.subjectTitle} />
-          <Fact
-            label={labels.accessMonths}
-            value={detail.accessMonths === null ? null : labels.months(detail.accessMonths)}
-          />
-        </Facts>
-      </Group>
       <Group title={labels.moneyTitle}>
         <Facts>
-          <Fact label={labels.charged} value={formatMxn(detail.chargedMxn)} />
-          <Fact label={labels.currency} value={detail.currency} />
           <Fact label={labels.listPrice} value={formatMxn(detail.listPriceMxn)} />
+          <Fact label={labels.currency} value={detail.currency.toUpperCase()} />
           <Fact
             label={labels.credits}
             value={detail.creditsAppliedMxn > 0 ? formatMxn(detail.creditsAppliedMxn) : null}
@@ -232,7 +228,7 @@ function FullDetail({ detail, refundOrder }: { detail: OrderDetail; refundOrder?
             label={labels.discount}
             value={detail.discountMxn > 0 ? formatMxn(detail.discountMxn) : null}
           />
-          <Fact label={labels.coupon} value={detail.couponCode ?? labels.noCoupon} />
+          <Fact label={labels.coupon} value={detail.couponCode} />
           {detail.checkoutItems !== null && detail.checkoutChargedMxn !== null ? (
             <Fact
               label={labels.cartCharged(detail.checkoutItems)}
@@ -241,30 +237,15 @@ function FullDetail({ detail, refundOrder }: { detail: OrderDetail; refundOrder?
           ) : null}
         </Facts>
       </Group>
-      <Group title={labels.gatewayTitle}>
+      <Group title={labels.paymentTitle}>
         <Facts>
           <Fact
             label={labels.method}
             value={withCredits ? copy.creditsMethod : named(copy.methods, detail.method)}
-            always
           />
           {withCredits ? null : (
-            <>
-              <Fact
-                label={labels.provider}
-                value={named(labels.providers, detail.provider)}
-                always
-              />
-              <Fact label={labels.paymentId} value={detail.paymentIntentId} always />
-              <Fact label={labels.sessionId} value={detail.checkoutSessionId} always />
-            </>
+            <Fact label={labels.provider} value={named(labels.providers, detail.provider)} />
           )}
-          <Fact label={labels.orderId} value={detail.id} />
-          <Fact label={labels.checkoutId} value={detail.checkoutId} />
-        </Facts>
-      </Group>
-      <Group title={labels.datesTitle}>
-        <Facts>
           <Fact label={labels.created} value={date(detail.createdAt)} />
           <Fact label={labels.paid} value={date(detail.paidAt) ?? labels.notPaid} />
           <Fact label={labels.expires} value={date(detail.expiresAt)} />
@@ -273,10 +254,26 @@ function FullDetail({ detail, refundOrder }: { detail: OrderDetail; refundOrder?
             label={labels.incidents}
             value={detail.incidentCount > 0 ? copy.incidents(detail.incidentCount) : null}
           />
+          {withCredits ? null : (
+            <>
+              <Fact label={labels.paymentId} value={detail.paymentIntentId} />
+              <Fact label={labels.sessionId} value={detail.checkoutSessionId} />
+            </>
+          )}
+          <Fact label={labels.orderId} value={detail.id} />
+          <Fact label={labels.checkoutId} value={detail.checkoutId} />
         </Facts>
       </Group>
-      <AccessGroup detail={detail} />
-      <RefundGroup detail={detail} {...(refundOrder ? { refundOrder } : {})} />
+      <Group title={labels.afterTitle}>
+        <AccessGroup detail={detail} />
+        <Facts>
+          <Fact
+            label={labels.accessMonths}
+            value={detail.accessMonths === null ? null : labels.months(detail.accessMonths)}
+          />
+        </Facts>
+        <RefundGroup detail={detail} {...(refundOrder ? { refundOrder } : {})} />
+      </Group>
     </>
   );
 }
@@ -446,6 +443,10 @@ export function OrderDetailPanel({
 
   return (
     <section aria-label={labels.regionLabel(order.title ?? '—')} className="flex flex-col gap-4">
+      <Head
+        order={detail ?? order}
+        places={detail ? [detail.blockTitle, detail.subjectTitle] : []}
+      />
       <Student order={order} />
       {state.status === 'loading' ? <LoadingState /> : null}
       {state.status === 'failed' ? (

@@ -79,7 +79,7 @@ export const adminPaymentsText = {
       'La clave de rastreo o el folio que te da el banco. No escribas números de cuenta.',
     referenceRequired: 'Escribe la referencia de la transferencia.',
     ownPayment: 'Otro administrador registra tu pago',
-    payButton: 'Registrar pago',
+    payButton: 'Anotar pago',
     payFor: (name: string) => `Registrar el pago de ${name}`,
     payConfirm: 'Sí, registrar',
     paid: 'El pago quedó registrado.',

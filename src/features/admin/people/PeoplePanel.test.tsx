@@ -111,7 +111,13 @@ describe('PeoplePanel. La tabla', () => {
     const w = fakeWorld({
       rows: [
         person(),
-        person({ userId: 'b', fullName: null, alias: 'sin nombre completo', university: null }),
+        person({
+          userId: 'b',
+          fullName: null,
+          alias: 'sin nombre completo',
+          university: null,
+          courses: 0,
+        }),
         person({ userId: 'c', fullName: 'Alguien del Equipo', role: 'admin', courses: 0 }),
       ],
     });
@@ -132,6 +138,8 @@ describe('PeoplePanel. La tabla', () => {
     expect(rowOf(NAME).getByText('Universidad de Prueba')).toBeInTheDocument();
     expect(rowOf(NAME).getByText('01/11/2026')).toBeInTheDocument();
     expect(rowOf('sin nombre completo').getByText(text.table.noData)).toBeInTheDocument();
+    // Sin cursos lo dice con palabras, no con un cero
+    expect(rowOf('sin nombre completo').getByText(text.table.noCourses)).toBeInTheDocument();
     // El equipo ve todo, así que no se le cuentan cursos
     expect(rowOf('Alguien del Equipo').getByText(text.table.allCourses)).toBeInTheDocument();
     expect(screen.queryByText(ANA)).not.toBeInTheDocument();
@@ -293,10 +301,13 @@ describe('PeoplePanel. Las herramientas desde la tabla', () => {
     show(w);
     await nameButton();
     await user.type(screen.getByLabelText(text.search.label), 'alumna@{Enter}');
+    expect(screen.queryByText(text.table.suspended)).toBeNull();
     await user.click(
       await screen.findByRole('button', { name: new RegExp(text.counts.suspended) }),
     );
     expect(screen.getByLabelText(text.search.label)).toHaveValue('');
+    // Con ese filtro ya se sabe que lo están, así que cada renglón lo dice
+    expect(await screen.findByText(text.table.suspended)).toBeVisible();
     expect(w.directory.list).toHaveBeenLastCalledWith({
       query: '',
       filter: 'suspended',
@@ -315,7 +326,8 @@ describe('PeoplePanel. La vista rápida', () => {
     const drawer = within(screen.getByRole('dialog', { name: NAME }));
     expect(drawer.getByText('alumna@ejemplo.mx')).toBeVisible();
     expect(drawer.getByText('Universidad de Prueba')).toBeVisible();
-    expect(drawer.getByText(text.table.yes)).toBeVisible();
+    // Sus dos papeles, cada uno con su etiqueta
+    expect(drawer.getByText(text.table.promoter)).toBeVisible();
     expect(drawer.queryByRole('combobox')).toBeNull();
     expect(w.api.log).not.toHaveBeenCalled();
     await user.click(drawer.getByRole('button', { name: text.drawer.close }));
@@ -512,7 +524,7 @@ describe('PeoplePanel. La ficha de un alumno', () => {
     expect(screen.getByRole('heading', { name: NAME })).toHaveFocus();
     expect(screen.queryByRole('table', { name: text.table.caption })).not.toBeInTheDocument();
     expect(await screen.findByText(/Curso de prueba/)).toBeVisible();
-    expect(screen.getByRole('region', { name: access.giveTitle })).toBeVisible();
+    expect(screen.getByRole('button', { name: access.giveTitle })).toBeVisible();
     await goTo(user, tabs.account);
     expect(await screen.findByText('Safari en iOS')).toBeVisible();
     expect(screen.getByText(text.device.unnamed)).toBeVisible();
@@ -796,10 +808,17 @@ describe('PeoplePanel. El historial', () => {
 describe('PeoplePanel. Eliminar una cuenta', () => {
   const zone = () => within(screen.getByRole('region', { name: text.remove.zone }));
   const removeButton = () => zone().getByRole('button', { name: text.remove.buttonFor(NAME) });
+  /** Va plegada, para que Eliminar no esté siempre a la vista */
+  const unfold = async (user: ReturnType<typeof userEvent.setup>) => {
+    expect(removeButton()).not.toBeVisible();
+    await user.click(zone().getByText(text.remove.zone));
+    expect(removeButton()).toBeVisible();
+  };
 
   it('pregunta al servidor, dice qué se borra y qué queda, y pide escribir el correo antes de eliminar', async () => {
     const w = fakeWorld();
     const user = await openAt(w, tabs.account);
+    await unfold(user);
     await user.click(removeButton());
     const dialog = await zone().findByRole('alertdialog');
     expect(w.api.deleteCheck).toHaveBeenCalledWith(ANA);
@@ -827,6 +846,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     const w = fakeWorld({ rows: [person({ role: 'instructor' })] });
     w.api.deleteCheck.mockResolvedValue(ok({ blocker: 'instructor_has_subjects' }));
     const user = await openAt(w, tabs.account);
+    await unfold(user);
     await user.click(removeButton());
     expect(await zone().findByText(text.failures.instructorHasSubjects)).toBeVisible();
     expect(zone().queryByRole('alertdialog')).toBeNull();
@@ -843,6 +863,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
       const w = fakeWorld();
       w.api.deleteCheck.mockResolvedValue(ok({ blocker }));
       const user = await openAt(w, tabs.account);
+      await unfold(user);
       await user.click(removeButton());
       const reason = await zone().findByRole('alert');
       expect(reason).toHaveTextContent(text.failures[blocker]);
@@ -859,6 +880,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     const w = fakeWorld();
     w.api.deleteUser.mockResolvedValue({ ok: false, reason: 'delete_active_subscription' });
     const user = await openAt(w, tabs.account);
+    await unfold(user);
     await user.click(removeButton());
     const dialog = await zone().findByRole('alertdialog');
     await user.type(within(dialog).getByLabelText(text.remove.typeLabel), 'alumna@ejemplo.mx');
@@ -883,8 +905,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     cleanup();
     // El dueño sí puede eliminar a un administrador
     asCaller('owner');
-    await openAt(fakeWorld({ rows: [person({ role: 'admin' })] }), tabs.account);
-    expect(removeButton()).toBeVisible();
+    await unfold(await openAt(fakeWorld({ rows: [person({ role: 'admin' })] }), tabs.account));
   });
 });
 

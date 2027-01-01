@@ -286,9 +286,7 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
       <div className={wide ? '@container' : undefined}>
         <div
           className={
-            wide
-              ? 'grid gap-x-8 gap-y-4 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
-              : 'flex flex-col gap-4'
+            wide ? 'grid items-start gap-x-8 gap-y-4 @3xl:grid-cols-2' : 'flex flex-col gap-4'
           }
         >
           <section aria-label={text.registration.label} className="flex flex-col gap-2">
@@ -363,7 +361,13 @@ export function InvitationsCard({ draft: registrationDraft }: { draft?: Registra
           ) : open === true ? (
             <Disclosure
               title={text.listTitle}
-              {...(wide ? { className: 'self-start border-0' } : {})}
+              // Sin borde ni relleno a los lados, para que caiga en la misma línea que lo demás
+              {...(wide
+                ? {
+                    className:
+                      '-mt-2.5 rounded-none border-0 bg-transparent *:px-0 [&>summary]:hover:bg-transparent',
+                  }
+                : {})}
               summary={
                 list.status === 'ready' && list.invitations.length > 0
                   ? text.listCount(list.invitations.length)

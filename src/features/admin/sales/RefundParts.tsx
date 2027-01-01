@@ -5,7 +5,7 @@ import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { text as adminText } from '../courseAdminState';
-import { money, pick, titleOf } from './refundsApi';
+import { pick, refundAmount, titleOf } from './refundsApi';
 
 const text = commerceLaneText.refunds.admin;
 const desk = adminText.salesDesk;
@@ -108,7 +108,7 @@ export function RefundHeader({ row, large = false }: { row: RefundQueueRow; larg
         title={titleOf(row)}
         student={text.student(row.studentAlias)}
         email={row.studentEmail}
-        amount={money(row.chargedMxn)}
+        amount={refundAmount(row)}
         large={large}
       />
       <RefundBadges row={row} />

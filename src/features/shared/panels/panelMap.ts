@@ -85,7 +85,14 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
       },
     ],
   },
-  { id: adminPanels.people, ...admin.sections.people, icon: Users, bare: true },
+  {
+    id: adminPanels.people,
+    ...admin.sections.people,
+    icon: Users,
+    bare: true,
+    // Las cifras de arriba de la tabla ya dicen cuántos hay
+    alertOnly: true,
+  },
   {
     id: adminPanels.community,
     ...admin.sections.community,
@@ -152,7 +159,12 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
         label: admin.tabs.rules,
         ...adminSettingsText.panels.rules,
       },
-      { id: adminTabs.settings.log, label: admin.tabs.log, ...adminSettingsText.panels.log },
+      {
+        id: adminTabs.settings.log,
+        label: admin.tabs.log,
+        ...adminSettingsText.panels.log,
+        bare: true,
+      },
       { id: adminTabs.settings.site, label: admin.tabs.site, ...admin.panels.site },
     ],
   },

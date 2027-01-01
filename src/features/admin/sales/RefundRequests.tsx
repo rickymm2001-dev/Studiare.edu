@@ -77,35 +77,41 @@ export function PendingRequest({
       <RefundHeader row={row} large />
       <RefundFacts row={row} rule={rule} />
       <RefundReason row={row} />
-      <TextAreaField
-        label={text.noteLabel}
-        value={note}
-        rows={2}
-        disabled={confirmingReject}
-        onChange={(event) => {
-          setNote(event.target.value);
-        }}
-        hint={needsNote ? text.noteRequired : desk.rejectNeedsNote}
-      />
-      <Notice message={error} error />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={off}
-          aria-label={text.approveFor(title, student)}
-          onClick={() => void decide('approve')}
-        >
-          {text.approve}
-        </Button>
-        <Button
-          variant="ghost"
-          className="border border-line-strong"
-          disabled={off}
-          aria-label={text.rejectFor(title, student)}
-          onClick={askReject}
-        >
-          {text.reject}
-        </Button>
+      {/* La nota y las dos respuestas en un renglón. La nota crece al escribir */}
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
+        <TextAreaField
+          compact
+          labelHidden
+          className="min-w-0 flex-1"
+          label={text.noteLabel}
+          placeholder={needsNote ? desk.noteAlways : desk.noteToReject}
+          value={note}
+          rows={1}
+          disabled={confirmingReject}
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={off}
+            aria-label={text.approveFor(title, student)}
+            onClick={() => void decide('approve')}
+          >
+            {text.approve}
+          </Button>
+          <Button
+            variant="ghost"
+            className="border border-line-strong"
+            disabled={off}
+            aria-label={text.rejectFor(title, student)}
+            onClick={askReject}
+          >
+            {text.reject}
+          </Button>
+        </div>
       </div>
+      <Notice message={error} error />
       <ConfirmDialog
         open={confirmingReject}
         danger

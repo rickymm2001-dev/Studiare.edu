@@ -90,8 +90,9 @@ export function PanelFrame({
   // Con pestañas, cómo va la abierta lo dicen ellas a su lado (SectionTabs)
   const tab = current ? activeTab(current, search) : undefined;
   const silent = tab !== undefined || current?.quiet === true;
-  const line = current && !silent ? (lines[current.id] ?? null) : null;
-  const hint = silent ? undefined : current?.hint;
+  const said = current && !silent ? (lines[current.id] ?? null) : null;
+  const line = current?.alertOnly && !said?.alert ? null : said;
+  const hint = silent || current?.alertOnly ? undefined : current?.hint;
   const mounted = sections.filter(
     (section) => (visits[section.id] ?? 0) > 0 && (keepVisited || section.id === id),
   );

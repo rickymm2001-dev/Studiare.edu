@@ -1,7 +1,8 @@
 // Devoluciones, una pestaña de Ventas. Todas las solicitudes con su estado, para consultar. Lo que espera algo se resuelve
 // en Por resolver (sales/PendingBoard.tsx), y de aquí se llega. Lo propio de aquí es reabrir una rechazada y devolver una
 // compra que el alumno no pidió o que está fuera de la regla
-import { useState } from 'react';
+import { Undo2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { longDate } from '@/features/billing/planState';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -9,23 +10,27 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { TextAreaField } from '@/ui/components/field';
 import { FilterChip } from '@/ui/components/filter-chip';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
+import { DataTable, type DataColumn } from '@/ui/components/data-table';
+import { TABLE_QUERY } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { LoadingState } from '@/ui/states/states';
 import { Pager } from './CourseAdminShared';
+import { showDay } from './courseAdminDates';
 import { text as adminText } from './courseAdminState';
-import { middle } from './sales/columns';
 import { QueueFailed } from './sales/PendingBoard';
 import { ExceptionDrawer } from './sales/RefundException';
 import { RefundFactsLine } from './sales/RefundFacts';
-import { DoneNotice, Notice, RefundBadges, RefundReason } from './sales/RefundParts';
+import { DoneNotice, Notice, RefundHeader, RefundReason } from './sales/RefundParts';
 import {
   actionError,
   groupRefunds,
-  money,
+  refundAmount,
   titleOf,
   type CourseRefundsApi,
 } from './sales/refundsApi';
-import { useLeavingDrawer } from './sales/useLeavingDrawer';
+import { PhoneRow, RowOpener, TwoLines } from './sales/RowParts';
+import { openerOf, useLeavingDrawer } from './sales/useLeavingDrawer';
 import type { RefundQueue } from './sales/useRefundQueue';
 
 const text = commerceLaneText.refunds.admin;
@@ -59,43 +64,13 @@ const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'neutral'> = {
 
 const whoOf = (row: RefundQueueRow) => text.student(row.studentAlias);
 
-const COLUMNS = middle<RefundQueueRow>([
-  { id: 'product', header: orders.colProduct, title: true, cell: titleOf },
-  {
-    id: 'date',
-    header: copy.colRequested,
-    className: 'whitespace-nowrap',
-    cell: (row) => longDate(row.requestedAt),
-  },
-  {
-    id: 'student',
-    header: orders.colStudent,
-    cell: (row) => (
-      <span className="flex min-w-0 flex-col">
-        <span>{whoOf(row)}</span>
-        {row.studentEmail ? (
-          <span className="break-all text-fg-muted">{row.studentEmail}</span>
-        ) : null}
-      </span>
-    ),
-  },
-  {
-    id: 'amount',
-    header: copy.colAmount,
-    align: 'right',
-    className: 'pr-6 font-semibold tabular-nums whitespace-nowrap',
-    cell: (row) => money(row.chargedMxn),
-  },
-  {
-    id: 'status',
-    header: orders.colStatus,
-    cell: (row) => (
-      <Badge variant={STATUS_VARIANT[row.status] ?? 'neutral'}>
-        {orders.detail.refundStatuses[row.status] ?? row.status}
-      </Badge>
-    ),
-  },
-]);
+function Status({ row }: { row: RefundQueueRow }) {
+  return (
+    <Badge className="self-start" variant={STATUS_VARIANT[row.status] ?? 'neutral'}>
+      {orders.detail.refundStatuses[row.status] ?? row.status}
+    </Badge>
+  );
+}
 
 /** Lo que se sabe de una solicitud y, si todavía se puede, la nota para reabrirla */
 function RefundDetail({
@@ -123,8 +98,9 @@ function RefundDetail({
     if (problem === null) onDone(text.reopenDone);
   };
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-muted p-4">
-      <RefundBadges row={row} />
+    <div className="flex flex-col gap-3">
+      <RefundHeader row={row} />
+      <Status row={row} />
       <RefundFactsLine row={row} />
       <RefundReason row={row} />
       {row.resolutionNote || row.resolvedAt || row.transferReference || row.stripeRefundId ? (
@@ -179,13 +155,15 @@ export function RefundsSection({
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(0);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const wide = useMediaQuery(TABLE_QUERY);
+  const box = useRef<HTMLDivElement>(null);
+  const detail = useLeavingDrawer<RefundQueueRow>();
   const exception = useLeavingDrawer<true>();
   const [done, setDone] = useState<{ text: string; at: number } | null>(null);
   const { state, api, settling } = queue;
   const onDone = (message: string) => {
     setDone((before) => ({ text: message, at: (before?.at ?? 0) + 1 }));
-    setOpenId(null);
+    detail.close();
     queue.changed();
   };
 
@@ -196,51 +174,89 @@ export function RefundsSection({
   const shown = rows.filter(MATCHES[filter]);
   const last = Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1);
   const at = Math.min(page, last);
-  const columns: readonly ResultColumn<RefundQueueRow>[] = [
-    ...COLUMNS,
-    {
-      id: 'actions',
-      header: orders.search.colActions,
-      actions: true,
-      className: 'align-middle',
-      cell: (row) => {
-        const title = titleOf(row);
-        const who = whoOf(row);
-        if (isOpen(row))
-          return (
-            <Button
-              variant="tint"
-              size="sm"
-              className="pointer-coarse:min-h-touch"
-              aria-label={copy.solveFor(title, who)}
-              onClick={onSolve}
-            >
-              {copy.solve}
-            </Button>
-          );
-        const open = row.requestId === openId;
-        const [label, name] = open
-          ? [copy.closeRow, copy.closeRowFor]
-          : reopenable.has(row.requestId)
-            ? [copy.reopenRow, copy.reopenRowFor]
-            : [copy.detail, copy.detailFor];
-        return (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="border border-line-strong pointer-coarse:min-h-touch"
-            aria-expanded={open}
-            aria-label={name(title, who)}
-            onClick={() => {
-              setOpenId(open ? null : row.requestId);
-            }}
-          >
-            {label}
-          </Button>
-        );
-      },
-    },
-  ];
+  const openRow = (row: RefundQueueRow) => {
+    // Lo que espera algo se resuelve en Por resolver, no aquí
+    if (isOpen(row)) {
+      onSolve();
+      return;
+    }
+    const from = openerOf(box.current, row.requestId);
+    if (from) detail.open(row, from);
+  };
+  const opener = (row: RefundQueueRow) => (
+    <RowOpener
+      id={row.requestId}
+      stretched={!wide}
+      dialog={!isOpen(row)}
+      label={(isOpen(row)
+        ? copy.solveFor
+        : reopenable.has(row.requestId)
+          ? copy.reopenRowFor
+          : copy.detailFor)(titleOf(row), whoOf(row))}
+      onOpen={() => {
+        openRow(row);
+      }}
+    >
+      {titleOf(row)}
+    </RowOpener>
+  );
+  const columns: readonly DataColumn<RefundQueueRow>[] = wide
+    ? [
+        { id: 'product', header: orders.colProduct, className: 'min-w-36', cell: opener },
+        {
+          id: 'student',
+          header: orders.colStudent,
+          cell: (row) => <TwoLines top={whoOf(row)} below={row.studentEmail} />,
+        },
+        {
+          id: 'date',
+          header: copy.colRequested,
+          className: 'whitespace-nowrap',
+          cell: (row) => showDay(row.requestedAt),
+        },
+        {
+          id: 'amount',
+          header: copy.colAmount,
+          align: 'right',
+          className: 'font-semibold text-fg tabular-nums',
+          cell: refundAmount,
+        },
+        {
+          id: 'status',
+          header: orders.colStatus,
+          cell: (row) => (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Status row={row} />
+              {isOpen(row) ? (
+                <span aria-hidden className="text-sm font-semibold text-primary-ink">
+                  {copy.solve}
+                </span>
+              ) : null}
+            </span>
+          ),
+        },
+      ]
+    : [
+        {
+          id: 'product',
+          header: orders.colProduct,
+          title: true,
+          cell: (row) => (
+            <PhoneRow
+              title={opener(row)}
+              amount={refundAmount(row)}
+              // La fecha va en su propia línea, porque junto a este estado, que es largo, se cortaba
+              meta={
+                <>
+                  <span className="block truncate">{whoOf(row)}</span>
+                  <span className="block truncate">{showDay(row.requestedAt)}</span>
+                </>
+              }
+              status={<Status row={row} />}
+            />
+          ),
+        },
+      ];
 
   return (
     <section
@@ -248,69 +264,89 @@ export function RefundsSection({
       aria-busy={settling}
       className="flex flex-col gap-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label={copy.filterLabel} className="flex flex-wrap gap-2">
-          {filters.map((value) => (
-            <FilterChip
-              key={value}
-              className="pointer-coarse:min-h-touch"
-              pressed={filter === value}
-              {...(state.status === 'ready'
-                ? { count: rows.filter(MATCHES[value]).length.toLocaleString('es-MX') }
-                : {})}
-              onPressedChange={() => {
-                setFilter(value);
-                setPage(0);
-                setOpenId(null);
-              }}
-            >
-              {copy.filters[value]}
-            </FilterChip>
-          ))}
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="pointer-coarse:min-h-touch"
-          aria-haspopup="dialog"
-          onClick={(event) => {
-            exception.open(true, event.currentTarget);
-          }}
-        >
-          {text.exceptionTitle}
-        </Button>
-      </div>
       {rows.length >= QUEUE_LIMIT ? (
         <p className="m-0 text-sm text-fg-muted">{copy.capped(QUEUE_LIMIT)}</p>
       ) : null}
       <DoneNotice done={done} />
-      {state.status === 'loading' ? <LoadingState label={text.loading} /> : null}
-      {state.status === 'failed' ? <QueueFailed queue={queue} forbidden={state.forbidden} /> : null}
-      {state.status === 'ready' && shown.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">
-          {filter === 'all' ? copy.empty : copy.emptyFilter}
-        </p>
-      ) : null}
-      {shown.length > 0 ? (
-        <ResultTable
+      <div ref={box}>
+        <DataTable
           caption={adminText.salesDesk.tabs.refunds}
           rows={shown.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE)}
           rowKey={(row) => row.requestId}
           columns={columns}
-          detail={(row) =>
-            row.requestId === openId ? (
-              <RefundDetail
-                row={row}
-                api={api}
-                canReopen={reopenable.has(row.requestId)}
-                locked={settling}
-                onDone={onDone}
-              />
-            ) : null
+          selected={detail.value?.requestId ?? null}
+          {...(wide ? { onOpen: openRow } : {})}
+          toolbar={
+            <>
+              <div role="group" aria-label={copy.filterLabel} className="flex flex-wrap gap-2">
+                {filters.map((value) => (
+                  <FilterChip
+                    key={value}
+                    className="pointer-coarse:min-h-touch"
+                    pressed={filter === value}
+                    {...(state.status === 'ready'
+                      ? { count: rows.filter(MATCHES[value]).length.toLocaleString('es-MX') }
+                      : {})}
+                    onPressedChange={() => {
+                      setFilter(value);
+                      setPage(0);
+                    }}
+                  >
+                    {copy.filters[value]}
+                  </FilterChip>
+                ))}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="ml-auto pointer-coarse:min-h-touch"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  exception.open(true, event.currentTarget);
+                }}
+              >
+                {text.exceptionTitle}
+              </Button>
+            </>
+          }
+          footer={
+            shown.length > PAGE_SIZE ? (
+              <Pager page={at} total={shown.length} pageSize={PAGE_SIZE} onPage={setPage} />
+            ) : undefined
+          }
+          empty={
+            state.status === 'loading' ? (
+              <LoadingState label={text.loading} />
+            ) : state.status === 'failed' ? (
+              <QueueFailed queue={queue} forbidden={state.forbidden} />
+            ) : filter === 'all' ? (
+              copy.empty
+            ) : (
+              copy.emptyFilter
+            )
           }
         />
-      ) : null}
-      <Pager page={at} total={shown.length} pageSize={PAGE_SIZE} onPage={setPage} />
+      </div>
+      <SideDrawer
+        open={detail.value !== null}
+        onClose={detail.close}
+        onCloseAutoFocus={detail.onCloseAutoFocus}
+        icon={Undo2}
+        title={orders.detail.refundTitle}
+        hint={detail.value ? titleOf(detail.value) : null}
+        closeLabel={orders.detail.close}
+      >
+        {detail.value ? (
+          <RefundDetail
+            key={detail.value.requestId}
+            row={detail.value}
+            api={api}
+            canReopen={reopenable.has(detail.value.requestId)}
+            locked={settling}
+            onDone={onDone}
+          />
+        ) : null}
+      </SideDrawer>
       <ExceptionDrawer
         open={exception.value !== null}
         api={api}

@@ -194,8 +194,9 @@ describe('el detalle de una compra', () => {
     expect(await within(region).findByText(labels.accessNone)).toBeInTheDocument();
     expect(within(region).getByText(labels.notPaid)).toBeInTheDocument();
     expect(within(region).queryByRole('alert')).not.toBeInTheDocument();
-    // Lo que la pasarela todavía no da se dice, no se esconde
-    expect(within(region).getAllByText(labels.none).length).toBeGreaterThan(0);
+    // Nada se cobró todavía, así que el detalle dice Por cobrar, igual que su renglón, y el identificador que falta no sale
+    expect(within(region).getByText(copy.unfinished)).toBeVisible();
+    expect(within(region).queryByText(labels.paymentId)).toBeNull();
     // Se cierra el cajón y se abre la otra
     await user.click(screen.getByRole('button', { name: labels.close }));
     await user.click(screen.getByRole('button', { name: labels.openFor('Plan', 'Beto') }));

@@ -15,7 +15,7 @@ import { CloseMonth, LedgerBalances } from './PayoutLedger';
 import { PayoutsDrawer } from './PayoutsDrawer';
 import { useActionNote, useCourseAdminLoad } from '../courseAdminState';
 import { ActionNote } from '../CourseAdminShared';
-import { closeStateOf, readPayoutAmount } from './payoutLedgerView';
+import { closeStateOf, readPayoutAmount, whyNot } from './payoutLedgerView';
 
 vi.setConfig({ testTimeout: 30_000 });
 const asked = vi.hoisted(() => ({ secondFactor: vi.fn() }));
@@ -117,6 +117,12 @@ function fakeLedgerApi(patch: Partial<PayoutLedgerApi> = {}, ledger: Ledger = LE
   };
 }
 
+/** La razón va junto a cómo está el mes, que lo pinta RoyaltyReportCard */
+function Why({ ledger, month }: { ledger: Ledger; month: string }) {
+  const status = closeStateOf(ledger, month);
+  return status.kind === 'open' ? null : <p>{whyNot(status)}</p>;
+}
+
 /** Las tres piezas del libro con una sola lectura, como las junta RoyaltyReportCard, y con el mes puesto a mano */
 function LedgerAt({ month, api }: { month: string; api: PayoutLedgerApi }) {
   const { state, reload, refresh } = useCourseAdminLoad(() => api.balance(), 'ledger');
@@ -132,6 +138,7 @@ function LedgerAt({ month, api }: { month: string; api: PayoutLedgerApi }) {
       <ActionNote note={note} />
       {state.status === 'ready' ? (
         <>
+          <Why ledger={state.value} month={month} />
           <CloseMonth
             ledger={state.value}
             month={month}

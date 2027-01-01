@@ -426,6 +426,36 @@ describe('RoyaltyReportCard', () => {
     expect(ledgerApi.balance).toHaveBeenCalledTimes(1);
   });
 
+  it('un mes que no termina no se cierra, y la razón va junto a cómo está', async () => {
+    const [month = ''] = recentMonths(1);
+    const ledgerApi = {
+      balance: vi.fn<PayoutLedgerApi['balance']>(() =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            currentMonth: month,
+            closedThrough: null,
+            nextMonth: null,
+            closes: [],
+            rows: [],
+            unassignedMxn: 0,
+            payouts: [],
+          },
+        }),
+      ),
+      closeMonth: vi.fn<PayoutLedgerApi['closeMonth']>(),
+      recordPayout: vi.fn<PayoutLedgerApi['recordPayout']>(),
+      voidPayout: vi.fn<PayoutLedgerApi['voidPayout']>(),
+    };
+    render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
+    expect(
+      await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }),
+    ).toBeDisabled();
+    const why = screen.getByText(ledger.notYet);
+    expect(why).toBeVisible();
+    expect(why.parentElement).toContainElement(screen.getByText(text.monthOpen));
+  });
+
   it('con la confirmación de las tasas a la vista, Escape regresa a los campos y no cierra', async () => {
     const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi()} />);

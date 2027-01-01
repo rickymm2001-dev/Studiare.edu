@@ -31,6 +31,10 @@ const desk = adminText.salesDesk;
 export const money = (value: number): string =>
   value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 
+/** Lo que se cobró. Una compra que cubrieron los créditos lo dice, en lugar de cero pesos */
+export const refundAmount = (row: Pick<RefundQueueRow, 'chargedMxn'>): string =>
+  row.chargedMxn === 0 ? adminText.orders.withCredits : money(row.chargedMxn);
+
 export interface CourseRefundsApi {
   loadQueue: () => Promise<AdminRefundResult<RefundQueueRow[]>>;
   loadIncidents: () => Promise<AdminRefundResult<MoneyIncident[]>>;

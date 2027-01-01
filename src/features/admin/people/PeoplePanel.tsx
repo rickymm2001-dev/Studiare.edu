@@ -25,6 +25,8 @@ import { SelectField, TextField } from '@/ui/components/field';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
+import { GiveAccessDrawer } from '../GiveAccess';
+import { SearchSubmit } from '../SearchSubmit';
 import { usePanelTarget } from '../panelTarget';
 import { TablePages } from '../TablePages';
 import { FIRST_SIZE } from '../pageList';
@@ -37,6 +39,7 @@ import { PendingPasswords } from './PendingPasswords';
 import { PersonCard } from './PersonCard';
 import { PersonDrawer } from './PersonDrawer';
 import { RetryNotice } from './RetryNotice';
+import { personName } from './personText';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const text = peopleLaneText;
@@ -86,6 +89,8 @@ export function PeoplePanel({
   const [note, setNote] = useState<string | null>(null);
   // La vista rápida de un renglón, antes de abrir la ficha completa
   const [preview, setPreview] = useState<DirectoryRow | null>(null);
+  // A quién se le da un acceso desde su vista rápida, sin pasar por la ficha
+  const [giving, setGiving] = useState<DirectoryRow | null>(null);
   const toFile = useRef(false);
   // Sube cuando algo cambió las cifras de arriba
   const [version, setVersion] = useState(0);
@@ -221,6 +226,7 @@ export function PeoplePanel({
             rows={rows}
             openId={preview?.userId ?? null}
             opensDrawer={!naming}
+            suspended={query.filter === 'suspended'}
             onOpen={(person) => {
               // Quien viene a nombrar a alguien va directo a la ficha, donde están el rol y la comisión
               if (naming) openFile(person);
@@ -232,13 +238,14 @@ export function PeoplePanel({
                   noValidate
                   role="search"
                   onSubmit={submit}
-                  className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                  className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-104"
                 >
                   <TextField
                     labelHidden
                     label={text.search.label}
                     placeholder={text.search.label}
-                    className="min-w-0 flex-1 basis-56"
+                    className="min-w-0 flex-1 basis-full sm:basis-56"
+                    iconButton={<SearchSubmit label={text.search.button} />}
                     type="text"
                     inputMode="email"
                     autoComplete="off"
@@ -250,7 +257,7 @@ export function PeoplePanel({
                   />
                   <SelectField
                     labelHidden
-                    className="basis-48"
+                    className="min-w-0 flex-1 sm:flex-none sm:basis-44"
                     label={text.search.filterLabel}
                     value={query.filter}
                     options={FILTERS.map((value) => ({
@@ -261,9 +268,6 @@ export function PeoplePanel({
                       pick(FILTERS.find((value) => value === event.target.value) ?? 'all');
                     }}
                   />
-                  <Button type="submit" variant="secondary">
-                    {text.search.button}
-                  </Button>
                   {filtered ? (
                     <Button
                       variant="quiet"
@@ -380,6 +384,12 @@ export function PeoplePanel({
           person={preview}
           opening={opening}
           callerRole={callerRole}
+          onGive={() => {
+            toFile.current = true;
+            setNote(null);
+            setGiving(preview);
+            setPreview(null);
+          }}
           onOpenFile={() => {
             toFile.current = true;
             openFile(preview);
@@ -392,6 +402,24 @@ export function PeoplePanel({
             // Hacia la ficha, el foco ya lo tomó su título
             if (toFile.current) toFile.current = false;
             else focusName(preview.userId);
+          }}
+        />
+      ) : null}
+
+      {giving ? (
+        <GiveAccessDrawer
+          api={courses}
+          student={{ userId: giving.userId, alias: personName(giving) }}
+          onClose={() => {
+            setGiving(null);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusName(giving.userId);
+          }}
+          onGiven={(done) => {
+            setNote(done.text);
+            changed();
           }}
         />
       ) : null}

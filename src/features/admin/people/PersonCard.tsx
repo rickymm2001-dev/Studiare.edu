@@ -29,6 +29,7 @@ import { PersonTeaches } from './PersonTeaches';
 import { RoleControls } from './RoleControls';
 import type { PasswordLinkSender } from './passwordLink';
 import { canBeSanctioned, longDay, personName } from './personText';
+import { roleLook } from './roleLook';
 import { useOpeningLoad } from './useOpeningLoad';
 import { usePeopleLoad } from './usePeopleLoad';
 
@@ -37,10 +38,8 @@ const signInText = openingToolsText.signIn;
 
 type TabId = 'profile' | 'access' | 'teach' | 'purchases' | 'log' | 'account';
 
-// Lo que en la ficha no trae caja propia. Accesos y Compras la ponen solo desde sm, porque en el teléfono sus renglones ya
-// son tarjetas
+// Lo que en la ficha no trae caja propia
 const SURFACE = 'rounded-lg border border-line bg-surface p-4';
-const TABLE_SURFACE = 'sm:rounded-lg sm:border sm:border-line sm:bg-surface sm:p-4';
 
 /** Lo que se muestra de una cuenta que no se sanciona, la propia o la de alguien del equipo, sin preguntarle al servidor */
 const NO_SANCTION: PeopleResult<SanctionState> = {
@@ -121,7 +120,7 @@ export function PersonCard({
   add(
     'access',
     text.card.tabs.access,
-    <div className={TABLE_SURFACE}>
+    <div className={SURFACE}>
       <StudentAccess
         api={courses}
         student={{ userId: person.userId, alias: name }}
@@ -148,7 +147,7 @@ export function PersonCard({
   add(
     'purchases',
     text.card.tabs.purchases,
-    <div className={TABLE_SURFACE}>
+    <div className={SURFACE}>
       <PersonPurchases api={orders} person={person} />
     </div>,
   );
@@ -162,15 +161,10 @@ export function PersonCard({
   add(
     'account',
     text.card.tabs.account,
-    <div className="flex flex-col gap-5">
-      <section
-        aria-labelledby="persona-dispositivo"
-        className="rounded-lg border border-line bg-surface"
-      >
-        <h4
-          id="persona-dispositivo"
-          className="border-b border-line px-3 py-2.5 text-lg font-semibold text-fg"
-        >
+    // Una sola caja con sus tres partes separadas por una línea
+    <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+      <section aria-labelledby="persona-dispositivo" className="pb-2">
+        <h4 id="persona-dispositivo" className="px-4 pt-4 pb-1 text-lg font-semibold text-fg">
           {text.device.title}
         </h4>
         <PersonDevices
@@ -204,21 +198,24 @@ export function PersonCard({
   );
 
   return (
-    <section aria-labelledby="persona-titulo" className="flex flex-col gap-3">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        aria-label={text.card.closeLabel(name)}
-        onClick={onClose}
-      >
-        <ArrowLeft aria-hidden className="size-4" />
-        {text.card.close}
-      </Button>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+    <section
+      aria-labelledby="persona-titulo"
+      className="grid items-start gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
+    >
+      <div className="flex min-w-0 flex-col gap-3 xl:gap-5">
+        {/* A la altura de las pestañas y con su texto en la orilla de la caja */}
+        <Button
+          variant="ghost"
+          className="-ml-5 self-start"
+          aria-label={text.card.closeLabel(name)}
+          onClick={onClose}
+        >
+          <ArrowLeft aria-hidden className="size-4" />
+          {text.card.close}
+        </Button>
         <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={name} className="size-12 shrink-0" />
+            <Avatar name={name} className={`size-12 shrink-0 ${roleLook(person.role).tone}`} />
             <div className="min-w-0">
               <h3
                 id="persona-titulo"
@@ -267,14 +264,14 @@ export function PersonCard({
             {...(sendPasswordLink ? { send: sendPasswordLink } : {})}
           />
         </div>
-        <Tabs
-          label={text.card.tabs.label(name)}
-          tabs={tabs}
-          value={tab}
-          onChange={setTab}
-          keepVisited
-        />
       </div>
+      <Tabs
+        label={text.card.tabs.label(name)}
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+        keepVisited
+      />
     </section>
   );
 }

@@ -11,6 +11,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { formatDateTime } from './format';
+import { InfoToggle } from './InfoToggle';
 
 type State =
   { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: ClientErrorRow[] };
@@ -71,6 +72,7 @@ export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
   const [state, setState] = useState<State>({ status: 'loading' });
   // Cada vez que cambia, se vuelven a leer los errores
   const [round, setRound] = useState(0);
+  const [told, setTold] = useState(false);
 
   useEffect(() => {
     if (!linked) return;
@@ -103,14 +105,27 @@ export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
     <Card aria-labelledby="errores-navegador-titulo">
       <CardHeader>
         {compact ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle id="errores-navegador-titulo">{text.title}</CardTitle>
+          <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1">
+              <CardTitle id="errores-navegador-titulo">{text.title}</CardTitle>
+              <InfoToggle
+                label={text.about}
+                open={told}
+                controls="errores-navegador-que-son"
+                onToggle={() => {
+                  setTold(!told);
+                }}
+              />
+            </span>
             {linked ? refresh : null}
           </div>
         ) : (
           <CardTitle id="errores-navegador-titulo">{text.title}</CardTitle>
         )}
-        <CardDescription>{text.description}</CardDescription>
+        {/* En Sitio lo del permiso y los topes se abre, para que la lista se lea primero */}
+        <CardDescription id="errores-navegador-que-son" hidden={compact && !told}>
+          {text.description}
+        </CardDescription>
       </CardHeader>
       {!linked ? (
         <p className="text-sm text-fg-muted">{text.needsCloud}</p>
@@ -123,7 +138,9 @@ export function ClientErrorsCard({ compact = false }: { compact?: boolean }) {
               : state.status === 'failed'
                 ? text.failed
                 : state.rows.length === 0
-                  ? text.empty
+                  ? compact
+                    ? text.emptyShort
+                    : text.empty
                   : ''}
           </p>
           {state.status === 'ready' && state.rows.length > 0 ? (

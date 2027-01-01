@@ -126,6 +126,7 @@ export function PromotersTable({
   return (
     <>
       <ResultTable
+        flat
         caption={copy.balancesTitle}
         rows={rows}
         rowKey={(row) => row.promoterId}

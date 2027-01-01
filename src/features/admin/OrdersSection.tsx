@@ -5,12 +5,9 @@
 // Si el servidor todavía no tiene el buscador (la migración sin aplicar) sale la lista de antes, con su filtro por estado.
 // Una pendiente que no tiene ficha (tarjeta, o Mercado Pago antes de sacar la ficha) dice «Sin terminar» y no «Por
 // cobrar», porque el alumno abrió la página de pago y no terminó
-import { Receipt, Search } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { hasPaymentSlip } from '@/data/catalog/myCourses';
+import { useEffect, useId, useRef, useState } from 'react';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import { COURSE_ADMIN_PAGE_SIZE, type AdminOrder } from '@/data/admin/courses/courseAdminApi';
-import { formatMxn } from '@/data/admin/courses/money';
 import { ORDER_STATUSES, type OrderStatus } from '@/data/admin/courses/schemas';
 import { orderSearchApi } from '@/data/admin/orders/api';
 import {
@@ -22,197 +19,26 @@ import {
 } from '@/data/admin/orders/types';
 import { salesInsightsApi } from '@/data/admin/sales/api';
 import type { SalesInsightsApi } from '@/data/admin/sales/types';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Disclosure } from '@/ui/components/disclosure';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { SelectField, TextField } from '@/ui/components/field';
 import { FilterChip, FilterMenuChip } from '@/ui/components/filter-chip';
-import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, FailureNotice, Pager, Panel } from './CourseAdminShared';
-import { OrderDetailPanel, type RefundOrder } from './OrderDetail';
+import type { RefundOrder } from './OrderDetail';
+import { SearchSubmit } from './SearchSubmit';
 import { failureText, text, useActionNote, useCourseAdminLoad } from './courseAdminState';
 import { showDate, todayInMerida } from './courseAdminDates';
 import { downloadTextFile } from './downloadTextFile';
 import { buildOrdersCsv, collectOrders } from './ordersCsv';
-import { middle } from './sales/columns';
-import { useLeavingDrawer } from './sales/useLeavingDrawer';
+import { OrderTable } from './sales/OrderTable';
 
 const copy = text.orders;
 const search = copy.search;
 
-const STATUS_VARIANT: Record<OrderStatus, 'success' | 'warning' | 'danger' | 'neutral'> = {
-  pending: 'warning',
-  paid: 'success',
-  expired: 'neutral',
-  failed: 'danger',
-  canceled: 'neutral',
-  refunded: 'neutral',
-  disputed: 'danger',
-};
-
-/**
- * Una pendiente que nadie va a pagar tal como está. Con tarjeta siempre, porque se cobra en el momento. Con Mercado
- * Pago solo cuando el servidor manda el vencimiento y este dice que no hay ficha. Sin ese dato no se supone nada y la
- * compra sigue como pendiente
- */
-function isUnfinished(order: AdminOrder, now: Date): boolean {
-  if (order.status !== 'pending') return false;
-  if (order.method === 'card') return true;
-  if (order.method !== 'mercadopago' || order.expiresAt === undefined) return false;
-  return !hasPaymentSlip(
-    { method: order.method, createdAt: order.createdAt, expiresAt: order.expiresAt },
-    now,
-  );
-}
-
-const methodText = (method: string | null): string =>
-  method ? ((copy.methods as Record<string, string>)[method] ?? method) : copy.noMethod;
-
-/** Una compra pagada en la que los créditos cubrieron todo no pasó por ninguna pasarela */
-const orderMethod = (order: Pick<AdminOrder, 'method' | 'chargedMxn' | 'creditsAppliedMxn'>) =>
-  order.chargedMxn === 0 && order.creditsAppliedMxn > 0
-    ? copy.creditsMethod
-    : methodText(order.method);
-
 // El estado de la orden de un incidente, en palabras y en minúsculas para que lea «Orden pagada»
 const orderStatusText = (status: string | null): string | null =>
   status ? ((copy.statuses as Record<string, string>)[status] ?? status).toLowerCase() : null;
-
-// El tipo va aparte como insignia, para que no salga «Bloque Bloque de prueba A»
-const kindText = (order: AdminOrder): string =>
-  (copy.kinds as Record<string, string>)[order.kind] ?? order.kind;
-
-const COLUMNS = middle<AdminOrder>([
-  {
-    id: 'product',
-    header: copy.colProduct,
-    title: true,
-    cell: (order) => (
-      <span className="flex flex-wrap items-center gap-2">
-        <span>{order.title ?? ''}</span>
-        <Badge>{kindText(order)}</Badge>
-      </span>
-    ),
-  },
-  {
-    id: 'date',
-    header: copy.colDate,
-    className: 'whitespace-nowrap',
-    cell: (order) => showDate(order.createdAt),
-  },
-  {
-    id: 'student',
-    header: copy.colStudent,
-    cell: (order) => (
-      <>
-        <span className="font-semibold">{order.alias ?? '—'}</span>
-        <br />
-        <span className="text-fg-muted">{order.email}</span>
-      </>
-    ),
-  },
-  {
-    id: 'amount',
-    header: copy.colAmount,
-    align: 'right',
-    className: 'pr-6 tabular-nums',
-    cell: (order) => (
-      <>
-        <span className="font-semibold">
-          {order.status === 'pending'
-            ? isUnfinished(order, new Date())
-              ? copy.notCharged(formatMxn(order.listPriceMxn))
-              : copy.toCharge(formatMxn(order.listPriceMxn))
-            : formatMxn(order.chargedMxn)}
-        </span>
-        {order.creditsAppliedMxn > 0 ? (
-          <span className="block text-xs text-fg-muted">
-            {copy.listPrice(formatMxn(order.listPriceMxn))}.{' '}
-            {copy.credits(formatMxn(order.creditsAppliedMxn))}
-          </span>
-        ) : null}
-      </>
-    ),
-  },
-  { id: 'method', header: copy.colMethod, cell: (order) => orderMethod(order) },
-  {
-    id: 'status',
-    header: copy.colStatus,
-    cell: (order) => (
-      <span className="flex flex-wrap gap-1">
-        {isUnfinished(order, new Date()) ? (
-          <Badge>{copy.unfinished}</Badge>
-        ) : (
-          <Badge variant={STATUS_VARIANT[order.status]}>{copy.statuses[order.status]}</Badge>
-        )}
-        {order.incidentCount > 0 ? (
-          <Badge variant="warning">{copy.incidents(order.incidentCount)}</Badge>
-        ) : null}
-      </span>
-    ),
-  },
-]);
-
-/** Los renglones con su botón de detalle, que se abre en un cajón */
-function OrderRows({
-  caption,
-  rows,
-  loadDetail,
-  refundOrder,
-}: {
-  caption: string;
-  rows: readonly AdminOrder[];
-  loadDetail: OrderSearchApi['detail'];
-  refundOrder?: RefundOrder | undefined;
-}) {
-  const { value: open, open: show, close, onCloseAutoFocus } = useLeavingDrawer<AdminOrder>();
-  const columns = useMemo<readonly ResultColumn<AdminOrder>[]>(
-    () => [
-      ...COLUMNS,
-      {
-        id: 'actions',
-        header: search.colActions,
-        actions: true,
-        className: 'align-middle',
-        cell: (order) => (
-          <Button
-            variant="tint"
-            size="sm"
-            className="pointer-coarse:min-h-touch"
-            aria-haspopup="dialog"
-            aria-label={copy.detail.openFor(order.title ?? '—', order.alias ?? order.email ?? '—')}
-            onClick={(event) => {
-              show(order, event.currentTarget);
-            }}
-          >
-            {copy.detail.open}
-          </Button>
-        ),
-      },
-    ],
-    [show],
-  );
-  return (
-    <>
-      <ResultTable caption={caption} rows={rows} rowKey={(order) => order.id} columns={columns} />
-      <SideDrawer
-        open={open !== null}
-        onClose={close}
-        onCloseAutoFocus={onCloseAutoFocus}
-        icon={Receipt}
-        title={copy.detail.title}
-        hint={open?.title ?? null}
-        closeLabel={copy.detail.close}
-      >
-        {open ? (
-          <OrderDetailPanel order={open} load={loadDetail} refundOrder={refundOrder} />
-        ) : null}
-      </SideDrawer>
-    </>
-  );
-}
 
 /** La compra de un aviso, sola, con la salida para ver todas */
 function OneOrder({
@@ -245,7 +71,7 @@ function OneOrder({
           <p className="text-sm text-fg-muted">{copy.oneMissing}</p>
         ) : null}
         {order.state.status === 'ready' && order.state.value !== null ? (
-          <OrderRows
+          <OrderTable
             caption={copy.oneTitle}
             rows={[order.state.value]}
             loadDetail={loadDetail}
@@ -485,32 +311,38 @@ function AllOrders({
       </div>
     ) : null;
 
-  return (
-    <Panel title={copy.title}>
+  const toolbar = (
+    <>
       {legacy ? (
-        <>
+        <div className="flex w-full flex-col gap-3">
           <p
             role="status"
             className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
           >
             {search.legacy}
           </p>
-          <div className="max-w-xs">{statusField}</div>
-        </>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="w-full max-w-xs">{statusField}</div>
+            {tally}
+          </div>
+        </div>
       ) : (
         <form
           aria-label={search.formLabel}
           noValidate
-          className="flex flex-col gap-3"
+          className="flex w-full flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             apply(draft);
           }}
         >
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+          <div className="flex flex-wrap items-center gap-2">
             <TextField
-              className="min-w-0 grow sm:w-60 sm:grow-0"
+              labelHidden
+              className="min-w-0 basis-full sm:basis-64"
               label={search.emailLabel}
+              placeholder={search.emailLabel}
+              iconButton={<SearchSubmit label={search.submit} />}
               ref={emailField}
               error={errors.email}
               inputMode="email"
@@ -523,9 +355,6 @@ function AllOrders({
                 change({ email: event.target.value });
               }}
             />
-            <Button type="submit" variant="tint" size="icon" aria-label={search.submit}>
-              <Search aria-hidden />
-            </Button>
             <div role="group" aria-label={search.periodLabel} className="flex flex-wrap gap-2">
               {PERIODS.map((value) => (
                 <FilterChip
@@ -621,33 +450,42 @@ function AllOrders({
           </div>
         </form>
       )}
-      {orders.state.status === 'loading' ? <LoadingState /> : null}
-      {orders.state.status === 'failed' ? (
-        <FailureNotice failure={orders.state.failure} onRetry={orders.reload} />
-      ) : null}
-      {ready !== null && ready.rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">
-          {!hasFilters(applied) ? copy.emptyAll : legacy ? copy.empty : search.empty}
-        </p>
-      ) : null}
-      {ready !== null && ready.rows.length > 0 ? (
-        <>
-          {legacy ? tally : null}
-          <ActionNote note={note} />
-          <OrderRows
-            caption={copy.title}
-            rows={ready.rows}
-            loadDetail={searchApi.detail}
-            refundOrder={refundOrder}
-          />
-          <Pager
-            page={page}
-            total={ready.total}
-            pageSize={COURSE_ADMIN_PAGE_SIZE}
-            onPage={setPage}
-          />
-        </>
-      ) : null}
+    </>
+  );
+
+  return (
+    <Panel title={copy.title}>
+      <ActionNote note={note} />
+      <OrderTable
+        caption={copy.title}
+        rows={ready?.rows ?? []}
+        loadDetail={searchApi.detail}
+        refundOrder={refundOrder}
+        toolbar={toolbar}
+        footer={
+          ready !== null && ready.total > COURSE_ADMIN_PAGE_SIZE ? (
+            <Pager
+              page={page}
+              total={ready.total}
+              pageSize={COURSE_ADMIN_PAGE_SIZE}
+              onPage={setPage}
+            />
+          ) : undefined
+        }
+        empty={
+          orders.state.status === 'loading' ? (
+            <LoadingState />
+          ) : orders.state.status === 'failed' ? (
+            <FailureNotice failure={orders.state.failure} onRetry={orders.reload} />
+          ) : !hasFilters(applied) ? (
+            copy.emptyAll
+          ) : legacy ? (
+            copy.empty
+          ) : (
+            search.empty
+          )
+        }
+      />
     </Panel>
   );
 }

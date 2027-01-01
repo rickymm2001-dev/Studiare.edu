@@ -7,15 +7,16 @@ import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import { NO_ORDER_FILTERS, type OrderSearchApi } from '@/data/admin/orders/types';
-import { hasPaymentSlip } from '@/data/catalog/myCourses';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { text as courseAdminText } from '../courseAdminState';
 import { showDate } from '../courseAdminDates';
 import { targetState } from '../panelTarget';
+import { orderAmount, orderStatus } from '../sales/orderStatus';
 
 const copy = peopleLaneText.purchases;
 const orders = courseAdminText.orders;
@@ -31,28 +32,11 @@ type State =
 
 const salesLink = 'font-semibold text-primary-ink underline underline-offset-4';
 
-/** La misma regla de Ventas (OrdersSection) para una pendiente que nadie va a pagar tal como está */
-function isUnfinished(order: AdminOrder, now: Date): boolean {
-  if (order.status !== 'pending') return false;
-  if (order.method === 'card') return true;
-  if (order.method !== 'mercadopago' || order.expiresAt === undefined) return false;
-  return !hasPaymentSlip(
-    { method: order.method, createdAt: order.createdAt, expiresAt: order.expiresAt },
-    now,
-  );
-}
-
 /** Lo cobrado, o lo que falta por cobrar, y debajo los créditos que se aplicaron */
 function Amount({ order }: { order: AdminOrder }) {
-  const main =
-    order.status !== 'pending'
-      ? formatMxn(order.chargedMxn)
-      : isUnfinished(order, new Date())
-        ? orders.notCharged(formatMxn(order.listPriceMxn))
-        : orders.toCharge(formatMxn(order.listPriceMxn));
   return (
     <>
-      {main}
+      <span className="font-semibold whitespace-nowrap text-fg">{orderAmount(order)}</span>
       {order.creditsAppliedMxn > 0 ? (
         <span className="block text-xs text-fg-muted">
           {orders.credits(formatMxn(order.creditsAppliedMxn))}
@@ -73,14 +57,17 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
   {
     id: 'amount',
     header: orders.colAmount,
+    align: 'right',
     className: 'tabular-nums',
     cell: (order) => <Amount order={order} />,
   },
   {
     id: 'status',
     header: orders.colStatus,
-    cell: (order) =>
-      isUnfinished(order, new Date()) ? orders.unfinished : orders.statuses[order.status],
+    cell: (order) => {
+      const status = orderStatus(order);
+      return <Badge variant={status.variant}>{status.label}</Badge>;
+    },
   },
   {
     id: 'sales',
@@ -175,6 +162,7 @@ export function PersonPurchases({ api, person }: { api: OrderSearchApi; person: 
         <p className="text-fg-muted">{state.complete ? copy.none : copy.noneShown}</p>
       ) : (
         <ResultTable
+          flat
           caption={copy.caption}
           rows={state.rows}
           rowKey={(order) => order.id}

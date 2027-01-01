@@ -109,7 +109,10 @@ export function SignupSourcesCard({
   return (
     <Card aria-labelledby="fuentes-titulo" className={className}>
       <CardHeader>
-        <CardTitle id="fuentes-titulo">{text.title}</CardTitle>
+        {/* A la altura del título de al lado, que lleva un botón */}
+        <div className={cn(compact && 'flex min-h-9 items-center')}>
+          <CardTitle id="fuentes-titulo">{text.title}</CardTitle>
+        </div>
         <CardDescription>{text.description}</CardDescription>
       </CardHeader>
       {state.status === 'loading' ? <LoadingState label={text.loading} /> : null}

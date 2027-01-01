@@ -1,7 +1,7 @@
 // Lo de adentro de la pestaña Funciones, en Ajustes. Cada bandera de lanzamiento que aplica a esta construcción, con su
 // nombre, lo que hace y cómo está. Prender o apagar pide confirmar y pasa por una función de la base que acepta solo esta
 // lista y deja su renglón en la bitácora. Si el servidor todavía no tiene esa función, todo se ve y nada se cambia
-import { Info } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { writeStoredFlags, type StoredFlags } from '@/config/featureFlags';
 import type { AdminSettingsApi } from '@/data/admin/settings/types';
@@ -13,6 +13,7 @@ import { Switch } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from '../CourseAdminShared';
 import { failureText, useActionNote, useCourseAdminLoad } from '../courseAdminState';
+import { InfoToggle } from '../InfoToggle';
 import { flagRows, type FlagGroup, type FlagRow } from './flagCatalog';
 
 const copy = adminSettingsText.flags;
@@ -57,6 +58,7 @@ export function FlagsSection({
   const { note, setNote } = useActionNote();
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<'all' | 'on' | 'off'>('all');
+  const [hidden, setHidden] = useState(false);
   const noteBox = useRef<HTMLDivElement>(null);
   // Con un filtro puesto, el renglón guardado puede salir de la lista y llevarse el foco. Entonces pasa al aviso
   useEffect(() => {
@@ -125,6 +127,7 @@ export function FlagsSection({
         <TextField
           label={copy.search}
           labelHidden
+          icon={<Search aria-hidden className="size-4" />}
           type="search"
           placeholder={copy.search}
           autoComplete="off"
@@ -136,7 +139,8 @@ export function FlagsSection({
             setQuery(event.currentTarget.value);
           }}
         />
-        <div role="group" aria-label={copy.filter} className="flex flex-wrap gap-2">
+        {/* contents, para que el botón de información siga a los filtros también cuando pasan a otra línea */}
+        <div role="group" aria-label={copy.filter} className="contents">
           {(
             [
               ['all', copy.all, counts.all],
@@ -159,8 +163,22 @@ export function FlagsSection({
             </FilterChip>
           ))}
         </div>
+        <InfoToggle
+          label={copy.aboutHidden}
+          open={hidden}
+          controls="funciones-que-faltan"
+          onToggle={() => {
+            setHidden(!hidden);
+          }}
+        />
       </div>
-      <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
+      <p
+        id="funciones-que-faltan"
+        hidden={!hidden}
+        className="m-0 max-w-prose text-sm text-fg-muted"
+      >
+        {copy.hiddenNote}
+      </p>
       <div ref={noteBox} tabIndex={-1}>
         <ActionNote note={note} />
       </div>
@@ -237,7 +255,6 @@ export function FlagsSection({
           ))}
         </div>
       )}
-      <p className="m-0 text-sm text-fg-muted">{copy.hiddenNote}</p>
     </div>
   );
 }
@@ -271,22 +288,15 @@ function FlagItem({
             <span id={nameId} className="min-w-0 text-sm font-semibold break-words text-fg">
               {row.name}
             </span>
-            <button
-              type="button"
-              aria-label={copy.about(row.name)}
-              aria-expanded={told}
-              aria-controls={aboutId}
-              onClick={() => {
+            <InfoToggle
+              label={copy.about(row.name)}
+              open={told}
+              controls={aboutId}
+              onToggle={() => {
                 setOpen(!open);
               }}
-              className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted before:absolute before:-inset-2 before:content-[''] hover:bg-muted hover:text-fg"
-            >
-              <Info aria-hidden className="size-4" />
-            </button>
+            />
           </span>
-          {row.serverUnsaved ? (
-            <span className="text-xs text-warning">{copy.serverUnsaved}</span>
-          ) : null}
         </span>
         <Switch
           labelledBy={nameId}
@@ -298,7 +308,7 @@ function FlagItem({
       </div>
       <p id={aboutId} hidden={!told} className="m-0 pb-2 text-sm text-fg-muted">
         {row.what}
-        {row.stored || row.serverUnsaved ? null : ` ${copy.factory}.`}
+        {row.serverUnsaved ? ` ${copy.serverUnsaved}.` : row.stored ? null : ` ${copy.factory}.`}
       </p>
       {children}
     </li>

@@ -2,6 +2,7 @@
 // más antiguo, con filtro por tipo y por fechas y por páginas. Junta los cambios de precios, cupones, regalía, comisiones,
 // funciones, reglas, accesos y roles. Solo se lee, nada de aquí se edita ni se borra. Si el servidor todavía no tiene la
 // función (la migración sin aplicar), lo dice y no rompe el tablero
+import { Tags } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
 import type { Page } from '@/data/admin/courses/courseAdminApi';
@@ -16,14 +17,18 @@ import {
   type ActionLogFilters,
 } from '@/data/admin/log/types';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
-import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { SelectField, TextField } from '@/ui/components/field';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
+import { TABLE_QUERY } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { LoadingState } from '@/ui/states/states';
 import { showDate, todayInMerida } from '../courseAdminDates';
 import { FailureNotice, Pager } from '../CourseAdminShared';
 import { useCourseAdminLoad } from '../courseAdminState';
+import { PhoneRow } from '../sales/RowParts';
+import { useLeavingDrawer } from '../sales/useLeavingDrawer';
 import {
   actionLabel,
   actionSummary,
@@ -47,6 +52,43 @@ const isGroup = (value: string): value is ActionGroup =>
 const keyOf = (entry: ActionLogEntry, index: number): string =>
   `${String(index)}-${entry.at}-${entry.action}`;
 
+type Row = ActionLogEntry & { key: string };
+
+/** El rol solo cuando no es de la administración, que es casi todo lo que sale aquí */
+const roleOf = (entry: ActionLogEntry): string | null =>
+  entry.actorRole === 'admin' || entry.actorRole === 'owner' ? null : actorRole(entry);
+
+const whoOf = (entry: ActionLogEntry): string =>
+  [actorName(entry), roleOf(entry)].filter(Boolean).join(', ');
+
+const targetOf = (entry: ActionLogEntry): string[] =>
+  [targetLabel(entry), entry.targetAlias].filter(
+    (line) => line !== null && line !== '',
+  ) as string[];
+
+function PricesButton({
+  entry,
+  onOpen,
+}: {
+  entry: Row;
+  onOpen: (entry: Row, from: HTMLElement) => void;
+}) {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="pointer-coarse:min-h-touch"
+      aria-haspopup="dialog"
+      aria-label={copy.priceHistoryFor(targetLabel(entry) ?? copy.noTarget)}
+      onClick={(event) => {
+        onOpen(entry, event.currentTarget);
+      }}
+    >
+      {copy.priceHistory}
+    </Button>
+  );
+}
+
 export function ActionLogPanel({
   api = actionLogApi,
   loadPrices = priceHistoryFromBase,
@@ -60,7 +102,7 @@ export function ActionLogPanel({
   const [page, setPage] = useState(0);
   // El servidor todavía no tiene la función de la bitácora (la migración sin aplicar)
   const [unavailable, setUnavailable] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const { value: shown, open: showPrices, close, onCloseAutoFocus } = useLeavingDrawer<Row>();
   const appliedKey = JSON.stringify(applied);
   const log = useCourseAdminLoad<Page<ActionLogEntry>>(
     async () => {
@@ -82,7 +124,6 @@ export function ActionLogPanel({
       return;
     }
     setDatesError(null);
-    setOpenKey(null);
     // Filtrar otra vez lo mismo vuelve a leer, por si alguien hizo algo mientras tanto
     if (JSON.stringify(next) === appliedKey && page === 0) log.reload();
     setApplied(next);
@@ -93,8 +134,35 @@ export function ActionLogPanel({
   const total = log.state.status === 'ready' ? log.state.value.total : 0;
   const filtered = appliedKey !== JSON.stringify(NO_LOG_FILTERS);
 
-  const columns = useMemo<readonly ResultColumn<ActionLogEntry & { key: string }>[]>(
-    () => [
+  const wide = useMediaQuery(TABLE_QUERY);
+  // Solo los cambios de precio y de producto traen algo que abrir
+  const opens = rows.some((entry) => priceProductOf(entry) !== null);
+  const columns = useMemo<readonly DataColumn<Row>[]>(() => {
+    const action = (entry: Row) => <PricesButton entry={entry} onOpen={showPrices} />;
+    if (!wide) {
+      return [
+        {
+          id: 'what',
+          header: copy.colWhat,
+          title: true,
+          cell: (entry) => (
+            <PhoneRow
+              title={
+                <>
+                  {actionLabel(entry)}
+                  <span className="block text-sm font-normal text-fg-muted">
+                    {[...targetOf(entry), actionSummary(entry)].filter(Boolean).join('. ')}
+                  </span>
+                </>
+              }
+              meta={`${whoOf(entry)} · ${showDate(entry.at)}`}
+              status={priceProductOf(entry) === null ? null : action(entry)}
+            />
+          ),
+        },
+      ];
+    }
+    return [
       {
         id: 'what',
         header: copy.colWhat,
@@ -123,9 +191,9 @@ export function ActionLogPanel({
         header: copy.colWho,
         className: 'align-middle',
         cell: (entry) => (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2">
             <span className="font-semibold">{actorName(entry)}</span>
-            {actorRole(entry) ? <Badge>{actorRole(entry)}</Badge> : null}
+            {roleOf(entry) ? <span className="text-fg-muted">{roleOf(entry)}</span> : null}
           </span>
         ),
       },
@@ -134,51 +202,29 @@ export function ActionLogPanel({
         header: copy.colTarget,
         className: 'align-middle',
         cell: (entry) => {
-          const label = targetLabel(entry);
-          if (label === null && entry.targetAlias === null) {
-            return <span className="text-fg-muted">{copy.noTarget}</span>;
-          }
-          return (
-            <>
-              {label ? <span className="block break-words">{label}</span> : null}
-              {entry.targetAlias ? (
-                <span className="block break-words">{entry.targetAlias}</span>
-              ) : null}
-            </>
-          );
+          const target = targetOf(entry);
+          if (target.length === 0) return <span className="text-fg-muted">{copy.noTarget}</span>;
+          return target.map((line) => (
+            <span key={line} className="block break-words">
+              {line}
+            </span>
+          ));
         },
       },
-      {
-        id: 'actions',
-        header: copy.colActions,
-        actions: true,
-        align: 'right',
-        className: 'align-middle',
-        cell: (entry) => {
-          if (priceProductOf(entry) === null) return null;
-          const open = entry.key === openKey;
-          return (
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-expanded={open}
-              aria-label={
-                open
-                  ? copy.hidePriceHistory
-                  : copy.priceHistoryFor(targetLabel(entry) ?? copy.noTarget)
-              }
-              onClick={() => {
-                setOpenKey(open ? null : entry.key);
-              }}
-            >
-              {open ? copy.hidePriceHistory : copy.priceHistory}
-            </Button>
-          );
-        },
-      },
-    ],
-    [openKey],
-  );
+      ...(opens
+        ? [
+            {
+              id: 'actions',
+              header: <span className="sr-only">{copy.colActions}</span>,
+              actions: true,
+              align: 'right' as const,
+              className: 'align-middle',
+              cell: (entry: Row) => (priceProductOf(entry) === null ? null : action(entry)),
+            },
+          ]
+        : []),
+    ];
+  }, [showPrices, wide, opens]);
 
   if (unavailable) {
     return (
@@ -190,108 +236,114 @@ export function ActionLogPanel({
 
   return (
     <div className="@container flex flex-col gap-4">
-      <form
-        aria-label={copy.filters}
-        noValidate
-        className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-[16rem_11rem_11rem_auto] @3xl:items-start"
-        onSubmit={(event) => {
-          event.preventDefault();
-          apply(draft);
-        }}
-      >
-        <SelectField
-          label={copy.group}
-          className="@md:col-span-2 @3xl:col-span-1"
-          value={draft.group ?? ALL}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            setDraft({ ...draft, group: isGroup(value) ? value : null });
-          }}
-          options={[
-            { value: ALL, label: copy.allGroups },
-            ...ACTION_GROUPS.map((group) => ({ value: group, label: copy.groups[group] })),
-          ]}
-        />
-        <TextField
-          label={copy.from}
-          type="date"
-          max={todayInMerida()}
-          value={draft.from}
-          onChange={(event) => {
-            setDraft({ ...draft, from: event.currentTarget.value });
-          }}
-        />
-        <TextField
-          label={copy.to}
-          type="date"
-          max={todayInMerida()}
-          value={draft.to}
-          error={datesError}
-          onChange={(event) => {
-            setDraft({ ...draft, to: event.currentTarget.value });
-          }}
-        />
-        {/* A la altura de los campos, que llevan su etiqueta arriba */}
-        <div className="flex flex-wrap items-center gap-2 @md:col-span-2 @3xl:col-span-1 @3xl:mt-7 @3xl:min-h-12">
-          <Button type="submit" variant="secondary">
-            {copy.apply}
-          </Button>
-          {filtered ? (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setDraft(NO_LOG_FILTERS);
-                apply(NO_LOG_FILTERS);
-              }}
-            >
-              {copy.clear}
-            </Button>
-          ) : null}
-        </div>
-      </form>
-      {log.state.status === 'loading' ? <LoadingState /> : null}
-      {log.state.status === 'failed' ? (
-        <FailureNotice failure={log.state.failure} onRetry={log.reload} />
-      ) : null}
-      {log.state.status === 'ready' && rows.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">{filtered ? copy.empty : copy.emptyAll}</p>
-      ) : null}
-      {rows.length > 0 ? (
-        <>
-          <ResultTable
-            caption={copy.caption}
-            rows={rows.map((entry, index) => ({ ...entry, key: keyOf(entry, index) }))}
-            rowKey={(entry) => entry.key}
-            columns={columns}
-            detail={(entry) => {
-              const productId = priceProductOf(entry);
-              return entry.key === openKey && productId !== null ? (
-                <PriceHistory
-                  productId={productId}
-                  label={targetLabel(entry) ?? copy.noTarget}
-                  load={loadPrices}
-                />
-              ) : null;
+      <DataTable
+        caption={copy.caption}
+        rows={rows.map((entry, index) => ({ ...entry, key: keyOf(entry, index) }))}
+        rowKey={(entry) => entry.key}
+        columns={columns}
+        selected={shown?.key ?? null}
+        toolbar={
+          <form
+            aria-label={copy.filters}
+            noValidate
+            className="grid w-full grid-cols-2 gap-3 @3xl:grid-cols-[16rem_11rem_11rem_auto] @3xl:items-start"
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply(draft);
             }}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p role="status" className="m-0 text-sm text-fg-muted">
-              {copy.total(total)}
-            </p>
-            <Pager
-              page={page}
-              total={total}
-              pageSize={ACTION_LOG_PAGE_SIZE}
-              onPage={(next) => {
-                setOpenKey(null);
-                setPage(next);
+          >
+            <SelectField
+              label={copy.group}
+              className="col-span-2 @3xl:col-span-1"
+              value={draft.group ?? ALL}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft({ ...draft, group: isGroup(value) ? value : null });
+              }}
+              options={[
+                { value: ALL, label: copy.allGroups },
+                ...ACTION_GROUPS.map((group) => ({ value: group, label: copy.groups[group] })),
+              ]}
+            />
+            <TextField
+              label={copy.from}
+              type="date"
+              max={todayInMerida()}
+              value={draft.from}
+              onChange={(event) => {
+                setDraft({ ...draft, from: event.currentTarget.value });
               }}
             />
-          </div>
-        </>
-      ) : null}
+            <TextField
+              label={copy.to}
+              type="date"
+              max={todayInMerida()}
+              value={draft.to}
+              error={datesError}
+              onChange={(event) => {
+                setDraft({ ...draft, to: event.currentTarget.value });
+              }}
+            />
+            {/* A la altura de los campos, que llevan su etiqueta arriba */}
+            <div className="flex flex-wrap items-center gap-2 col-span-2 @3xl:col-span-1 @3xl:mt-7 @3xl:min-h-12">
+              <Button type="submit" variant="secondary">
+                {copy.apply}
+              </Button>
+              {filtered ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setDraft(NO_LOG_FILTERS);
+                    apply(NO_LOG_FILTERS);
+                  }}
+                >
+                  {copy.clear}
+                </Button>
+              ) : null}
+            </div>
+          </form>
+        }
+        footer={
+          rows.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="m-0 text-sm text-fg-muted">
+                {copy.total(total)}
+              </p>
+              <Pager page={page} total={total} pageSize={ACTION_LOG_PAGE_SIZE} onPage={setPage} />
+            </div>
+          ) : undefined
+        }
+        empty={
+          log.state.status === 'loading' ? (
+            <LoadingState />
+          ) : log.state.status === 'failed' ? (
+            <FailureNotice failure={log.state.failure} onRetry={log.reload} />
+          ) : filtered ? (
+            copy.empty
+          ) : (
+            copy.emptyAll
+          )
+        }
+      />
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
+      <SideDrawer
+        open={shown !== null}
+        onClose={close}
+        onCloseAutoFocus={onCloseAutoFocus}
+        icon={Tags}
+        title={adminSettingsText.prices.title(shown ? (targetLabel(shown) ?? copy.noTarget) : '')}
+        closeLabel={copy.closePriceHistory}
+      >
+        {shown ? <Prices entry={shown} load={loadPrices} /> : null}
+      </SideDrawer>
     </div>
+  );
+}
+
+function Prices({ entry, load }: { entry: Row; load: CourseAdminApi['listPriceHistory'] }) {
+  const productId = priceProductOf(entry);
+  return productId === null ? null : (
+    <PriceHistory productId={productId} label={targetLabel(entry) ?? copy.noTarget} load={load} />
   );
 }

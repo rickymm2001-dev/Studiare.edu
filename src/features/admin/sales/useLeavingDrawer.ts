@@ -34,3 +34,9 @@ export function useLeavingDrawer<T>() {
     },
   };
 }
+
+/** El botón de un renglón, para regresarle el foco al cerrar su cajón */
+export const openerOf = (box: HTMLElement | null, id: string): HTMLElement | null =>
+  Array.from(box?.querySelectorAll<HTMLElement>('[data-row]') ?? []).find(
+    (button) => button.dataset.row === id,
+  ) ?? null;

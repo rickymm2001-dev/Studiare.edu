@@ -141,9 +141,15 @@ describe('Funciones', () => {
     const rewards = flags.items.referralRewards;
     await screen.findByText(rewards.name);
     const row = rowOf(rewards.name);
-    expect(row.getByText(flags.serverUnsaved)).toBeVisible();
+    // Se lee al abrir lo que hace, no en la lista, donde parecía una alarma
+    const saidOff = () => row.getByText((text) => text.includes(flags.serverUnsaved));
+    expect(saidOff()).not.toBeVisible();
+    await user.click(row.getByRole('button', { name: flags.about(rewards.name) }));
+    expect(saidOff()).toBeVisible();
     expect(switchOf(rewards.name)).not.toBeChecked();
-    expect(switchOf(rewards.name)).toHaveAccessibleDescription(rewards.what);
+    expect(switchOf(rewards.name)).toHaveAccessibleDescription(
+      `${rewards.what} ${flags.serverUnsaved}.`,
+    );
     await user.click(switchOf(rewards.name));
     await user.click(
       within(
@@ -152,16 +158,21 @@ describe('Funciones', () => {
     );
     expect(api.setFlag).toHaveBeenCalledWith('referralRewards', true);
     await waitFor(() => {
-      expect(rowOf(rewards.name).queryByText(flags.serverUnsaved)).toBeNull();
+      expect(
+        rowOf(rewards.name).queryByText((text) => text.includes(flags.serverUnsaved)),
+      ).toBeNull();
     });
     expect(switchOf(rewards.name)).toBeChecked();
   });
 
   it('no muestra el segundo factor ni las banderas del ENARM', async () => {
+    const user = userEvent.setup();
     show(fakeApi());
     await screen.findByText(blog.name);
     expect(screen.queryByText(/segundo factor obligatorio$/i)).toBeNull();
     expect(screen.queryByRole('switch', { name: /ENARM|segundo factor/i })).toBeNull();
+    expect(screen.getByText(flags.hiddenNote)).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: flags.aboutHidden }));
     expect(screen.getByText(flags.hiddenNote)).toBeVisible();
   });
 

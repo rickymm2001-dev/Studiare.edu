@@ -5,11 +5,12 @@ import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
-import { Badge } from '@/ui/components/badge';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { TABLE_QUERY } from '@/ui/components/result-table';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
+import { RoleChips } from './RoleChips';
 import { coursesText, personName, shortDay } from './personText';
+import { roleLook } from './roleLook';
 
 const text = peopleLaneText;
 const copy = text.table;
@@ -18,23 +19,19 @@ const cols = copy.columns;
 /** Desde este ancho, el xl de Tailwind, cabe la universidad sin apretar lo demás */
 const ROOMY_QUERY = '(min-width: 80rem)';
 
-const roleAndBadge = (person: DirectoryRow) => (
-  <span className="flex flex-wrap items-center gap-1.5">
-    {text.roleName(person.role)}
-    {person.promoter ? <Badge>{copy.promoter}</Badge> : null}
-  </span>
-);
-
 const coursesShort = (person: DirectoryRow) =>
   person.role === 'admin' || person.role === 'owner'
     ? copy.allCoursesShort
-    : copy.coursesShort(coursesText(person));
+    : person.courses === 0
+      ? copy.noCoursesShort
+      : copy.coursesShort(coursesText(person));
 
 export function PeopleTable({
   rows,
   openId,
   onOpen,
   opensDrawer,
+  suspended = false,
   toolbar,
   footer,
   empty,
@@ -44,6 +41,8 @@ export function PeopleTable({
   onOpen: (person: DirectoryRow) => void;
   /** false cuando al tocar se va directo a la ficha, que no es un diálogo */
   opensDrawer: boolean;
+  /** La lista es la de suspendidas, y cada renglón lleva su etiqueta */
+  suspended?: boolean;
   toolbar: ReactNode;
   footer?: ReactNode;
   empty: ReactNode;
@@ -56,7 +55,7 @@ export function PeopleTable({
     return (
       // En el teléfono el botón del nombre se estira sobre toda la tarjeta
       <span className={cn('flex min-w-0 items-center gap-3', !wide && 'relative')}>
-        <Avatar name={name} className="size-8 shrink-0 text-xs" />
+        <Avatar name={name} className={cn('size-8 shrink-0 text-xs', roleLook(person.role).tone)} />
         <span className="flex max-w-56 min-w-0 flex-col items-start xl:max-w-72">
           <button
             type="button"
@@ -77,9 +76,8 @@ export function PeopleTable({
             {email}
           </span>
           {wide ? null : (
-            <span className="flex flex-wrap items-center gap-x-1.5 text-sm font-normal text-fg-muted tabular-nums">
-              {roleAndBadge(person)}
-              <span aria-hidden>·</span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-normal text-fg-muted tabular-nums">
+              <RoleChips person={person} suspended={suspended} />
               <span>{coursesShort(person)}</span>
             </span>
           )}
@@ -103,7 +101,12 @@ export function PeopleTable({
     ? [
         { id: 'name', header: cols.name, className: 'text-fg', cell: identity },
         ...(roomy ? [university] : []),
-        { id: 'role', header: cols.role, className: 'text-sm', cell: roleAndBadge },
+        {
+          id: 'role',
+          header: cols.role,
+          className: 'text-sm',
+          cell: (person) => <RoleChips person={person} suspended={suspended} />,
+        },
         {
           id: 'courses',
           header: cols.courses,
@@ -111,7 +114,9 @@ export function PeopleTable({
           cell: (person) =>
             person.role === 'admin' || person.role === 'owner'
               ? coursesText(person)
-              : coursesShort(person),
+              : person.courses === 0
+                ? copy.noCourses
+                : coursesShort(person),
         },
         {
           id: 'since',

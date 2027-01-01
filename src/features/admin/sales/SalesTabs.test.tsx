@@ -119,12 +119,19 @@ describe('SalesTabs', () => {
     await user.click(tab('Pagos'));
     expect(where()).toBe(`?tab=${ids.payments}`);
     expect(await screen.findByText('Pagos de prueba')).toBeVisible();
-    expect(screen.getByText('Pista de Pagos')).toBeVisible();
+    // Lo de al lado son comisiones, que no tocan a los instructores
+    expect(screen.queryByText('Pista de Pagos')).toBeNull();
     await user.click(tab(orders.title));
     expect(where()).toBe('?ver=compras');
     await user.click(tab(copy.tabs.toSolve));
     expect(where()).toBe('');
     expect(await screen.findByText(refunds.nothingPending)).toBeVisible();
+  });
+
+  it('del lado de los promotores, Pagos dice cómo van las comisiones', async () => {
+    show(`${sales}?tab=${ids.payments}&de=promotores`);
+    expect(await screen.findByText('Pagos de prueba')).toBeVisible();
+    expect(screen.getByText('Pista de Pagos')).toBeVisible();
   });
 
   it('sin la bandera de Pagos salen cuatro', () => {

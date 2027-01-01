@@ -7,7 +7,7 @@ import type { PeopleApi, PeopleFailure } from '@/data/admin/people/peopleApi';
 import type { AppRole } from '@/engines/roles';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
-import { TextField } from '@/ui/components/field';
+import { CheckboxInput, TextField } from '@/ui/components/field';
 import { ConfirmPanel } from '../CourseAdminShared';
 import { failureText } from './failureText';
 import { personName } from './personText';
@@ -67,8 +67,7 @@ export function RoleControls({
       ) : null}
       <label className="flex min-h-touch items-center justify-between gap-2 sm:min-h-8">
         <span className="text-sm font-semibold text-fg-muted">{copy.promoter}</span>
-        <input
-          type="checkbox"
+        <CheckboxInput
           checked={promoterOn}
           disabled={isSelf && !person.promoter}
           aria-label={copy.promoterOf(name)}
@@ -77,7 +76,6 @@ export function RoleControls({
               change?.kind === 'promoter' ? null : { kind: 'promoter', on: !person.promoter },
             );
           }}
-          className="size-5 accent-[var(--color-indicator)] disabled:opacity-50"
         />
       </label>
       {isSelf && !person.promoter ? (

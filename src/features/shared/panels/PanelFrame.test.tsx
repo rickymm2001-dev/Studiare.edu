@@ -62,7 +62,15 @@ const GROUPS: readonly PanelGroup[] = [
   },
 ];
 
-function show(at: string, props: { keepVisited?: boolean; pending?: Record<string, number> } = {}) {
+function show(
+  at: string,
+  props: {
+    keepVisited?: boolean;
+    pending?: Record<string, number>;
+    groups?: readonly PanelGroup[];
+    lines?: Record<string, { status: string; alert?: boolean }>;
+  } = {},
+) {
   const router = createMemoryRouter(
     [
       {
@@ -107,6 +115,31 @@ describe('PanelFrame en computadora', () => {
     await router.navigate(-1);
     expect(await screen.findByText('Resumen')).toBeVisible();
     expect(screen.queryByRole('button', { name: panelFrameText.menu })).toBeNull();
+  });
+
+  it('un apartado que solo avisa calla sus cuentas y su pista, y dice lo que está pendiente', () => {
+    const groups: readonly PanelGroup[] = [
+      {
+        title: null,
+        sections: [
+          {
+            id: 'personas',
+            title: 'Personas',
+            hint: 'Quién tiene cuenta',
+            icon: House,
+            alertOnly: true,
+            Content: () => <p>La tabla</p>,
+          },
+        ],
+      },
+    ];
+    show('/panel/personas', { groups, lines: { personas: { status: '9 alumnos' } } });
+    expect(screen.getByText('La tabla')).toBeVisible();
+    expect(screen.queryByText('9 alumnos')).toBeNull();
+    expect(screen.queryByText('Quién tiene cuenta')).toBeNull();
+    cleanup();
+    show('/panel/personas', { groups, lines: { personas: { status: '2 perfiles', alert: true } } });
+    expect(screen.getByText('2 perfiles')).toBeVisible();
   });
 
   it('con el teclado se recorre el menú y Enter abre', async () => {

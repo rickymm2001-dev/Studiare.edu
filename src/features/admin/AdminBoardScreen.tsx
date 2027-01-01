@@ -118,7 +118,6 @@ function AdminBoard({
   const { refunds, charges, invoices, emails, alerts, approvals, profiles, alumniReviews } =
     attention ?? NO_ATTENTION;
   const courses = lines[ids.courses];
-  const people = lines[ids.people];
   const all: Readonly<Record<string, PanelStatus | null>> = {
     ...lines,
     // Lo que espera un sí va antes que los precios que faltan
@@ -134,10 +133,7 @@ function AdminBoard({
       : {}),
     ...(profiles > 0
       ? {
-          [ids.people]: {
-            status: [text.profiles(profiles), people?.status].filter(Boolean).join(' • '),
-            alert: true,
-          },
+          [ids.people]: { status: text.profiles(profiles), alert: true },
         }
       : {}),
     [ids.sales]: waiting(

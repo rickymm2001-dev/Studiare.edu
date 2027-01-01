@@ -48,4 +48,6 @@ export function ageOn(birthDate: string, today: string): number {
 export const coursesText = (person: Pick<DirectoryRow, 'role' | 'courses'>): string =>
   person.role === 'admin' || person.role === 'owner'
     ? peopleLaneText.table.allCourses
-    : person.courses.toLocaleString('es-MX');
+    : person.courses === 0
+      ? peopleLaneText.table.noCourses
+      : person.courses.toLocaleString('es-MX');

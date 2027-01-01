@@ -40,23 +40,40 @@ export function ReportTable({ report }: { report: RoyaltyReport }) {
       header: text.instructor,
       title: true,
       className: 'align-middle',
-      cell: (line) => (
-        <>
-          <RowToggle
-            open={rows.isOpen(line.id)}
-            onToggle={() => {
-              rows.toggle(line.id);
-            }}
-          >
-            {line.name}
-          </RowToggle>
-          {line.courses.length > 0 ? (
-            <span className="block pl-6 text-xs font-normal text-fg-muted">
-              {line.courses.join(', ')}
+      cell: (line) => {
+        const open = rows.isOpen(line.id);
+        const toggle = () => {
+          rows.toggle(line.id);
+        };
+        // Un total no es una persona que se abre. Su cuenta queda en un enlace
+        if (isTotal(line))
+          return (
+            <span className="flex flex-wrap items-center gap-x-3">
+              <span className="font-bold text-heading">{line.name}</span>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-label={text.breakdownOf(line.name)}
+                onClick={toggle}
+                className="min-h-touch cursor-pointer text-sm font-semibold text-primary-ink underline underline-offset-4 hover:decoration-2 sm:min-h-8"
+              >
+                {open ? text.hideBreakdown : text.breakdown}
+              </button>
             </span>
-          ) : null}
-        </>
-      ),
+          );
+        return (
+          <span className="flex flex-wrap items-center gap-x-3">
+            <RowToggle open={open} onToggle={toggle}>
+              {line.name}
+            </RowToggle>
+            {line.courses.length > 0 ? (
+              <span className="text-sm font-normal text-fg-muted">
+                {text.courseCount(line.courses.length)}
+              </span>
+            ) : null}
+          </span>
+        );
+      },
     },
     ...MONEY_STEPS.filter((step) => SHOWN.includes(step.id)).map((step) => ({
       id: step.id,
@@ -72,6 +89,8 @@ export function ReportTable({ report }: { report: RoyaltyReport }) {
   ];
   return (
     <ResultTable
+      flat
+      rowClassName={(line) => (isTotal(line) ? 'border-line-strong' : undefined)}
       caption={text.title}
       rows={reportLines(report)}
       rowKey={(line) => line.id}
@@ -87,6 +106,9 @@ function LineDetail({ line }: { line: ReportLine }) {
   const drawable = parts.length > 0 && parts.every((part) => line.steps[part.id] > 0);
   return (
     <div className="flex flex-col gap-4 rounded-lg bg-muted p-4">
+      {line.courses.length > 0 ? (
+        <p className="m-0 text-sm text-fg-muted">{line.courses.join(', ')}</p>
+      ) : null}
       {drawable ? (
         <div className="flex flex-col gap-2">
           <div

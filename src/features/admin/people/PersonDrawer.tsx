@@ -1,17 +1,21 @@
 // La vista rápida de una persona, en un cajón al lado de la tabla. Dice quién es, deja mandarle su enlace y abre su ficha
 // completa. Lo que cambia cosas vive en la ficha
 import { UserRound } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { OpeningToolsApi } from '@/data/admin/openingTools';
 import type { AppRole } from '@/engines/roles';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { showDate } from '../courseAdminDates';
 import { PersonPasswordLink } from './PersonPasswordLink';
 import type { PasswordLinkSender } from './passwordLink';
+import { RoleChips } from './RoleChips';
 import { coursesText, longDay, personName } from './personText';
+import { roleLook } from './roleLook';
 import { useOpeningLoad } from './useOpeningLoad';
 
 const text = peopleLaneText;
@@ -23,6 +27,7 @@ export function PersonDrawer({
   opening,
   callerRole,
   sendPasswordLink,
+  onGive,
   onOpenFile,
   onClose,
   onCloseAutoFocus,
@@ -31,6 +36,8 @@ export function PersonDrawer({
   opening: OpeningToolsApi;
   callerRole: AppRole;
   sendPasswordLink?: PasswordLinkSender;
+  /** Darle un acceso sin pasar por la ficha */
+  onGive: () => void;
   onOpenFile: () => void;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -39,9 +46,8 @@ export function PersonDrawer({
   const signIn = useOpeningLoad(() => opening.signIn(person.userId), person.userId);
   const info = signIn.state.status === 'ready' ? signIn.state.value : null;
 
-  const facts: readonly (readonly [string, string])[] = [
-    [cols.role, text.roleName(person.role)],
-    ...(person.promoter ? ([[text.table.promoter, text.table.yes]] as const) : []),
+  const facts: readonly (readonly [string, ReactNode])[] = [
+    [cols.role, <RoleChips key="role" person={person} />],
     [cols.university, person.university ?? text.table.noData],
     [cols.courses, coursesText(person)],
     [cols.since, longDay(person.createdAt)],
@@ -55,19 +61,25 @@ export function PersonDrawer({
       title={name}
       hint={person.email ?? text.table.noEmail}
       icon={UserRound}
+      mark={<Avatar name={name} className={`size-10 shrink-0 ${roleLook(person.role).tone}`} />}
       closeLabel={text.drawer.close}
       footer={
-        <Button className="w-full" onClick={onOpenFile}>
-          {text.drawer.openFile}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button className="flex-1" onClick={onOpenFile}>
+            {text.drawer.openFile}
+          </Button>
+          <Button variant="secondary" aria-haspopup="dialog" onClick={onGive}>
+            {text.drawer.give}
+          </Button>
+        </div>
       }
     >
       <div className="flex flex-col gap-4">
         <dl className="m-0 flex flex-col divide-y divide-line text-sm">
           {facts.map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-4 py-2">
+            <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)] gap-4 py-2">
               <dt className="text-fg-muted">{label}</dt>
-              <dd className="m-0 text-right font-semibold break-words text-fg">{value}</dd>
+              <dd className="m-0 font-semibold break-words text-fg">{value}</dd>
             </div>
           ))}
         </dl>
@@ -82,6 +94,7 @@ export function PersonDrawer({
         <PersonPasswordLink
           person={person}
           callerRole={callerRole}
+          quiet
           hasPassword={info ? info.hasPassword : null}
           {...(sendPasswordLink ? { send: sendPasswordLink } : {})}
         />

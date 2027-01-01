@@ -14,13 +14,12 @@ import { Button } from '@/ui/components/button';
 import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextAreaField } from '@/ui/components/field';
 import { Menu, MenuItem } from '@/ui/components/menu';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
-import { SegmentedControl } from '@/ui/components/segmented';
+import { DataTable, type DataColumn } from '@/ui/components/data-table';
+import { FilterChip } from '@/ui/components/filter-chip';
 import { LoadingState } from '@/ui/states/states';
 import { AdminQueryFailure } from '../AdminQueryFailure';
 import { ActionNote, Pager } from '../CourseAdminShared';
 import { text as adminText } from '../courseAdminState';
-import { middle } from './columns';
 import { INVOICE_FILTERS, aliasOf, useInvoiceDesk } from './useInvoiceDesk';
 
 const text = invoicesText.admin.invoices;
@@ -33,7 +32,7 @@ const STATUS_VARIANT: Record<InvoiceStatus, 'success' | 'warning' | 'neutral'> =
   rejected: 'neutral',
 };
 
-const COLUMNS = middle<AdminInvoiceRequest>([
+const COLUMNS: readonly DataColumn<AdminInvoiceRequest>[] = [
   {
     id: 'student',
     header: text.columns.student,
@@ -75,7 +74,7 @@ const COLUMNS = middle<AdminInvoiceRequest>([
     id: 'payment',
     header: text.columns.payment,
     align: 'right',
-    className: 'pr-6 tabular-nums',
+    className: 'tabular-nums',
     cell: (request) =>
       request.amountMxn === null ? (
         <span className="text-fg-muted">{text.noPayment}</span>
@@ -103,20 +102,19 @@ const COLUMNS = middle<AdminInvoiceRequest>([
       </span>
     ),
   },
-]);
+];
 
 export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
   const desk = useInvoiceDesk(onChanged);
   const { state, busy, confirming, rejecting } = desk;
   const requests = state.status === 'ready' ? state.value.requests : [];
   const total = state.status === 'ready' ? state.value.total : 0;
-  const columns: readonly ResultColumn<AdminInvoiceRequest>[] = [
+  const columns: readonly DataColumn<AdminInvoiceRequest>[] = [
     ...COLUMNS,
     {
       id: 'actions',
       header: text.columns.actions,
       actions: true,
-      className: 'align-middle',
       cell: (request) => (
         <span className="flex items-center justify-end gap-1">
           {request.status !== 'issued' ? (
@@ -163,15 +161,6 @@ export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
   ];
   return (
     <section aria-label={text.title} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <SegmentedControl
-          label={text.filterLabel}
-          value={desk.filter}
-          options={INVOICE_FILTERS.map((value) => ({ value, label: text.filters[value] }))}
-          onChange={desk.choose}
-        />
-        <p className="m-0 text-sm text-fg-muted">{text.description}</p>
-      </div>
       <ActionNote
         note={
           desk.message === '' || rejecting !== null
@@ -179,22 +168,54 @@ export function InvoicesView({ onChanged }: { onChanged?: () => void }) {
             : { kind: desk.failed ? 'error' : 'ok', text: desk.message }
         }
       />
-      {state.status === 'loading' ? <LoadingState /> : null}
-      {state.status === 'failed' ? (
-        <AdminQueryFailure reason={state.reason} onRetry={desk.reload} />
-      ) : null}
-      {state.status === 'ready' && requests.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">{text.empty}</p>
-      ) : null}
-      {requests.length > 0 ? (
-        <ResultTable
-          caption={text.title}
-          rows={requests}
-          rowKey={(request) => request.id}
-          columns={columns}
-        />
-      ) : null}
-      <Pager page={desk.page} total={total} pageSize={INVOICES_PAGE_SIZE} onPage={desk.openPage} />
+      <DataTable
+        caption={text.title}
+        rows={requests}
+        rowKey={(request) => request.id}
+        columns={columns}
+        toolbar={
+          <>
+            <div role="group" aria-label={text.filterLabel} className="flex flex-wrap gap-2">
+              {INVOICE_FILTERS.map((value) => (
+                <FilterChip
+                  key={value}
+                  className="pointer-coarse:min-h-touch"
+                  pressed={desk.filter === value}
+                  // El servidor solo cuenta las del filtro puesto
+                  {...(desk.filter === value && state.status === 'ready'
+                    ? { count: total.toLocaleString('es-MX') }
+                    : {})}
+                  onPressedChange={() => {
+                    desk.choose(value);
+                  }}
+                >
+                  {text.filters[value]}
+                </FilterChip>
+              ))}
+            </div>
+            <p className="m-0 text-sm text-fg-muted sm:ml-auto">{text.description}</p>
+          </>
+        }
+        footer={
+          total > INVOICES_PAGE_SIZE ? (
+            <Pager
+              page={desk.page}
+              total={total}
+              pageSize={INVOICES_PAGE_SIZE}
+              onPage={desk.openPage}
+            />
+          ) : undefined
+        }
+        empty={
+          state.status === 'loading' ? (
+            <LoadingState />
+          ) : state.status === 'failed' ? (
+            <AdminQueryFailure reason={state.reason} onRetry={desk.reload} />
+          ) : (
+            text.empty
+          )
+        }
+      />
       <ConfirmDialog
         open={confirming !== null}
         title={confirmText.title}

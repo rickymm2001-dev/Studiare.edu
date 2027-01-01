@@ -33,17 +33,9 @@ import {
   ledgerName,
   readPayoutAmount,
   typedAmount,
-  type CloseState,
 } from './payoutLedgerView';
 
 const text = royaltyTaxesText.ledger;
-
-const whyNot = (status: Exclude<CloseState, { kind: 'open' }>): string =>
-  status.kind === 'not_yet'
-    ? text.notYet
-    : status.kind === 'closed'
-      ? text.alreadyClosed
-      : text.inOrder(monthLabel(status.next));
 
 export function CloseMonth({
   ledger,
@@ -87,10 +79,6 @@ export function CloseMonth({
         <Lock aria-hidden />
         {text.close(label)}
       </Button>
-      {status.kind === 'open' ? null : (
-        // Sin ancho propio, para que la razón baje a su línea y no empuje los botones
-        <p className="m-0 w-0 min-w-full text-sm text-fg-muted">{whyNot(status)}</p>
-      )}
       <ConfirmDialog
         open={confirming}
         title={text.closeTitle(label)}
@@ -131,6 +119,7 @@ export function LedgerBalances({
   const ledger = state.status === 'ready' ? state.value : null;
   return (
     <PaymentsSection
+      besideSwitch
       title={text.balanceTitle}
       hint={
         ledger === null
@@ -157,6 +146,7 @@ export function LedgerBalances({
             <p className="m-0 text-sm text-fg-muted">{text.empty}</p>
           ) : (
             <ResultTable
+              flat
               caption={text.balanceTitle}
               rows={ledger.rows}
               rowKey={(row) => row.instructorId}

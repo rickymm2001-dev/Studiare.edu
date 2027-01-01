@@ -255,16 +255,18 @@ describe('AdminBoardScreen', () => {
     };
     const user = userEvent.setup();
     show({}, panelsNav.paths.adminCommissions, status);
-    expect(await screen.findByText(text.status.nothingToPay)).toBeVisible();
     expect(
       await screen.findByRole('heading', { name: royaltyTaxesText.report.title }),
     ).toBeVisible();
+    // Las comisiones no se dicen del lado de los instructores
+    expect(screen.queryByText(text.status.nothingToPay)).toBeNull();
     await user.click(
       screen.getByRole('button', { name: panelsLaneText.courseAdmin.payments.promoters }),
     );
     expect(
       await screen.findByRole('heading', { name: text.panels.commissions.title }),
     ).toBeVisible();
+    expect(await screen.findByText(text.status.nothingToPay)).toBeVisible();
   });
 
   it('lo que espera a alguien sale en Inicio, y cada cosa lleva a su apartado', async () => {

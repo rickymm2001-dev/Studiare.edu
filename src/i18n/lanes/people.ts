@@ -51,11 +51,13 @@ export const peopleLaneText = {
     },
     open: (name: string) => `Abrir a ${name}`,
     promoter: 'Promotor',
-    yes: 'Sí',
+    suspended: 'Suspendida',
     roleOf: (name: string) => `Rol de ${name}`,
     promoterOf: (name: string) => `${name} es promotor`,
     allCourses: 'Todos',
     allCoursesShort: 'Todos los cursos',
+    noCourses: 'Ninguno todavía',
+    noCoursesShort: 'Sin cursos todavía',
     coursesShort: (courses: string) => `${courses} ${courses === '1' ? 'curso' : 'cursos'}`,
     noData: 'Sin dato',
     noName: 'Sin nombre',
@@ -93,6 +95,7 @@ export const peopleLaneText = {
   drawer: {
     close: 'Cerrar la vista rápida',
     openFile: 'Abrir ficha completa',
+    give: 'Dar acceso',
   },
   purchases: {
     caption: 'Compras de esta persona',

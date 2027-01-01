@@ -54,7 +54,7 @@ function Frame({
   return (
     <section aria-label={title} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="m-0 font-semibold text-fg">{title}</h3>
+        <h3 className="m-0 text-lg font-bold text-heading">{title}</h3>
         <span className="text-sm text-fg-muted">{summary}</span>
       </div>
       {children}
@@ -147,7 +147,7 @@ export function FailedEmails({
       ) : null}
       <ul className="flex flex-col divide-y divide-line">
         {shown.map((row) => {
-          const label = kindNames[row.kind] ?? row.kind;
+          const label = kindNames[row.kind] ?? adminEngagementText.otherKind;
           return (
             <li key={row.id} className="flex flex-col gap-2 py-3 text-sm first:pt-0 last:pb-0">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">

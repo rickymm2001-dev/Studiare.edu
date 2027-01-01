@@ -13,7 +13,7 @@ export const adminSettingsText = {
   panels: {
     settings: {
       title: 'Funciones',
-      hint: 'Prende o apaga funciones para todos los alumnos',
+      hint: 'Cada cambio vale para todos los alumnos cuando abran o recarguen la app',
     },
     rules: {
       title: 'Reglas',
@@ -28,7 +28,6 @@ export const adminSettingsText = {
   readOnly:
     'Aquí puedes ver cómo está todo, pero todavía no se puede guardar. Falta una actualización del servidor, que aplica Ricardo. En cuanto esté, esta pantalla guarda sin hacer nada más.',
   flags: {
-    intro: 'Cada cambio vale para todos los alumnos cuando abran o recarguen la app.',
     search: 'Buscar función',
     filter: 'Cuáles se muestran',
     all: 'Todas',
@@ -51,6 +50,7 @@ export const adminSettingsText = {
     turnedOff: (name: string) => `Listo. ${name} quedó apagada.`,
     /** Va después de turnedOn o turnedOff. Lo ya abierto en esta pestaña sigue como estaba hasta recargar */
     reloadHint: 'Recarga la página para verlo en tu propia sesión.',
+    aboutHidden: 'Cuáles no salen aquí',
     hiddenNote:
       'No salen aquí el segundo factor obligatorio, que solo cambia el dueño, ni las funciones de la edición que está en pausa.',
     groups: {
@@ -427,7 +427,7 @@ export const adminSettingsText = {
     system: 'El sistema',
     noTarget: 'Sin detalle',
     priceHistory: 'Ver precios',
-    hidePriceHistory: 'Ocultar precios',
+    closePriceHistory: 'Cerrar los precios',
     priceHistoryFor: (label: string) => `Ver el historial de precios de ${label}`,
     groups: {
       prices: 'Precios y productos',

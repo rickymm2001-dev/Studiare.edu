@@ -47,6 +47,11 @@ const GRANT = (patch: object = {}) => ({
 
 /** Los accesos de Ana, como salen en su tarjeta de Personas */
 const show = (api: CourseAdminApi) => render(<StudentAccess api={api} student={STUDENT} />);
+/** El formulario vive en un cajón que abre Dar acceso */
+const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: copy.giveTitle }));
+  return screen.findByRole('dialog', { name: copy.giveTitle });
+};
 const revokeButton = (what: string) =>
   screen.findByRole('button', { name: copy.revokeFor(`${admin.scopes.subject} ${what}`) });
 
@@ -272,6 +277,7 @@ describe('StudentAccess', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     // Ya sale puesta a seis meses, y sin fecha no se da
     expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
@@ -294,7 +300,9 @@ describe('StudentAccess', () => {
       note: 'cortesía',
     });
     expect(await screen.findByText(copy.given)).toBeInTheDocument();
-    // Lista para el siguiente, con la fecha de siempre
+    // El cajón se cierra, y al abrirlo otra vez está listo para el siguiente, con la fecha de siempre
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await openForm(user);
     expect(screen.getByLabelText(copy.endsLabel)).toHaveValue(usualEnd());
   });
 
@@ -302,6 +310,7 @@ describe('StudentAccess', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     expect(screen.getByRole('checkbox', { name: copy.notifyLabel })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
@@ -314,6 +323,7 @@ describe('StudentAccess', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
@@ -334,6 +344,7 @@ describe('StudentAccess', () => {
     expect(api.notifyAccess).toHaveBeenCalledTimes(1);
     expect(api.notifyAccess).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001');
     // La casilla vuelve a quedar apagada para el siguiente
+    await openForm(user);
     expect(screen.getByRole('checkbox', { name: copy.notifyLabel })).not.toBeChecked();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
@@ -344,6 +355,7 @@ describe('StudentAccess', () => {
     });
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
@@ -356,6 +368,7 @@ describe('StudentAccess', () => {
     const api = fakeApi({ giveAccess: () => Promise.resolve(fail('network')) });
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
@@ -395,6 +408,7 @@ describe('StudentAccess', () => {
     });
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.subjectLabel), S1);
     await screen.findByLabelText(copy.blockLabel);
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
@@ -403,6 +417,9 @@ describe('StudentAccess', () => {
         expect.objectContaining({ scope: 'subject', targetId: S1 }),
       );
     });
+    // Otra vez, ahora hasta una clase
+    await openForm(user);
+    await user.selectOptions(await screen.findByLabelText(copy.subjectLabel), S1);
     await user.selectOptions(
       await screen.findByLabelText(copy.blockLabel),
       'b0000000-0000-4000-8000-000000000001',
@@ -428,6 +445,7 @@ describe('StudentAccess', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     show(api);
+    await openForm(user);
     await user.click(await screen.findByRole('button', { name: copy.giveButton }));
     expect(await screen.findAllByText(copy.targetNeeded)).not.toHaveLength(0);
     expect(api.giveAccess).not.toHaveBeenCalled();

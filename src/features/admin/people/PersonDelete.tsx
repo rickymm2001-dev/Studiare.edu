@@ -3,6 +3,7 @@
 // en curso no se elimina, y se dice por qué sin ofrecer una salida que no existe. Para confirmar hay que escribir el
 // correo de la cuenta, porque no se deshace. Los candados los aplica el servidor. Aquí solo se adelanta el motivo
 // cuando ya se sabe, para no ofrecer un botón que va a fallar
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import type { PeopleApi, PeopleFailure } from '@/data/admin/people/peopleApi';
@@ -90,24 +91,37 @@ export function PersonDelete({
     onDeleted(copy.done(name));
   };
 
-  return (
-    <section
-      aria-labelledby="persona-peligro"
-      className="flex flex-col gap-3 rounded-lg border border-danger p-4"
-    >
-      <div>
-        <h4 id="persona-peligro" className="text-lg font-semibold text-danger">
+  // Sin botón que esconder no hay nada que plegar, y el motivo se lee de una vez
+  if (refusal !== null) {
+    return (
+      <section aria-labelledby="persona-peligro" className="flex flex-col gap-1 p-4">
+        <h4 id="persona-peligro" className="text-lg font-semibold text-fg">
           {copy.zone}
         </h4>
-        <p className="text-sm text-fg-muted">{copy.zoneHint}</p>
-        {canBeSanctioned(person, isSelf) ? (
-          <p className="text-sm text-fg-muted">{copy.sanctionTip}</p>
-        ) : null}
-      </div>
-      {refusal !== null ? (
         <p className="text-sm text-fg-muted">{refusal}</p>
-      ) : (
-        <>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="persona-peligro">
+      <details className="group">
+        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-3 rounded-b-lg p-4 group-open:rounded-b-none hover:bg-muted/55 [&::-webkit-details-marker]:hidden">
+          <h4 id="persona-peligro" className="text-lg font-semibold text-fg">
+            {copy.zone}
+          </h4>
+          <ChevronDown
+            aria-hidden
+            className="size-4 shrink-0 text-fg-muted transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="flex flex-col gap-3 px-4 pt-2 pb-4">
+          <div>
+            <p className="text-sm text-fg-muted">{copy.zoneHint}</p>
+            {canBeSanctioned(person, isSelf) ? (
+              <p className="text-sm text-fg-muted">{copy.sanctionTip}</p>
+            ) : null}
+          </div>
           {step.at === 'asking' ? (
             <ConfirmPanel
               title={copy.title(name)}
@@ -155,8 +169,8 @@ export function PersonDelete({
               {failureText(step.reason)}
             </p>
           ) : null}
-        </>
-      )}
+        </div>
+      </details>
     </section>
   );
 }

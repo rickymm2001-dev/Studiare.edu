@@ -113,7 +113,13 @@ describe('SitePanel', () => {
     await within(card).findByText(errorRow.message);
     const title = within(card).getByText(errors.title);
     const refresh = within(card).getByRole('button', { name: errors.refresh });
-    expect(refresh.parentElement).toBe(title.parentElement);
+    // El título va con su botón de información y del otro lado, en la misma línea, Actualizar
+    expect(refresh.parentElement).toBe(title.parentElement?.parentElement);
+    const about = within(card).getByRole('button', { name: errors.about });
+    expect(within(card).getByText(errors.description)).not.toBeVisible();
+    await user.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByText(errors.description)).toBeVisible();
     expect(within(card).getByText(errorRow.stack)).not.toBeVisible();
     const detail = within(card).getByRole('button', { name: errors.stack });
     expect(detail).toHaveAccessibleDescription(errorRow.message);
