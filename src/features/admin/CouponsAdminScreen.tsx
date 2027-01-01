@@ -1,7 +1,7 @@
 // Cupones del carrito, un panel de Administración (lámina 7 de Ricardo). El catálogo con lo que lleva usado cada código, su buscador
-// y las acciones en el menú de cada renglón. Crear cupón abre el formulario arriba. El código no cambia después de creado, lo demás sí y solo cuenta para
-// compras nuevas. Eliminar lo quita del catálogo y conserva sus compras (lo hace cumplir la base)
-import { Pencil, Plus, Power, RotateCcw, Trash2 } from 'lucide-react';
+// y las acciones en el menú de cada renglón. Crear, editar, renovar y eliminar se abren arriba de la tabla. El código no
+// cambia después de creado, lo demás sí y solo cuenta para compras nuevas. Eliminar lo quita del catálogo y conserva sus compras (lo hace cumplir la base)
+import { Pencil, Plus, Power, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { loadCloud } from '@/data/cloud/client';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -13,12 +13,15 @@ import {
   type CouponResult,
   type CouponsApi,
 } from '@/data/commerce/couponsAdmin';
+import { SECTION_CARD } from '@/features/shared/panels/panelSections';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { cn } from '@/ui/cn';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { DataTable } from '@/ui/components/data-table';
 import { TextField } from '@/ui/components/field';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
-import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { CouponForm, type CouponPrefill } from './CouponForm';
 import type { LoadTargets } from './couponTargets';
@@ -28,7 +31,6 @@ import { useCourseAdminLoad } from './courseAdminState';
 import { usePanelTarget, type PanelTarget } from './panelTarget';
 import { afterMenu } from './prices/afterMenu';
 import { MoreButton } from './prices/MoreButton';
-import { statusTone } from './tableStyles';
 
 const copy = t.lanes.cart.admin;
 const listCopy = panelsLaneText.courseAdmin.couponList;
@@ -71,11 +73,13 @@ const statusOf = (coupon: Coupon, now: number): 'active' | 'inactive' | 'ended' 
       ? 'ended'
       : 'active';
 
-const STATUS_TONE = {
-  active: statusTone.ok,
-  inactive: statusTone.off,
-  ended: statusTone.warn,
-} as const;
+const STATUS_VARIANT = { active: 'success', inactive: 'neutral', ended: 'warning' } as const;
+
+/** El formulario se abre arriba de la tabla. Con muchos cupones, el renglón que lo pidió puede quedar lejos */
+const bringIntoView = (node: HTMLElement | null) => {
+  // jsdom no lo trae
+  if (node && 'scrollIntoView' in node) node.scrollIntoView({ block: 'nearest' });
+};
 
 interface Open {
   id: string;
@@ -142,14 +146,20 @@ export function CouponsAdminScreen({
     });
   };
 
-  const detail = (coupon: Coupon) => {
-    if (open?.id !== coupon.id) return null;
+  /** Lo que se pidió desde el menú de un cupón. Va arriba de la tabla, con su código en el título */
+  const detail = (coupon: Coupon | undefined) => {
+    if (!open || !coupon) return null;
     const close = () => {
       setOpen(null);
     };
     if (open.kind === 'edit') {
       return (
-        <div className="rounded-lg border-[1.5px] border-line-strong bg-panel p-4">
+        <div
+          key={coupon.id}
+          ref={bringIntoView}
+          className={cn(SECTION_CARD, 'flex scroll-mt-32 flex-col gap-3')}
+        >
+          <h3 className="m-0 text-lg font-bold">{copy.form.editTitle(coupon.code)}</h3>
           <CouponForm
             api={api}
             loadTargets={loadTargets}
@@ -165,6 +175,7 @@ export function CouponsAdminScreen({
     if (open.kind === 'renew') {
       return (
         <RenewPanel
+          key={coupon.id}
           api={api}
           coupon={coupon}
           onDone={() => {
@@ -176,6 +187,7 @@ export function CouponsAdminScreen({
     }
     return (
       <RemovePanel
+        key={coupon.id}
         api={api}
         coupon={coupon}
         onDone={() => {
@@ -192,44 +204,9 @@ export function CouponsAdminScreen({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {all.length > 0 ? (
-          <>
-            <TextField
-              type="search"
-              className="min-w-0 flex-1 basis-48 sm:max-w-72 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
-              label={listCopy.searchLabel}
-              labelHidden
-              placeholder={listCopy.searchPlaceholder}
-              autoComplete="off"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-            />
-            <p className="m-0 text-sm text-fg-muted">{listCopy.count(rows.length)}</p>
-          </>
-        ) : null}
-        {formOpen ? null : (
-          <Button
-            size="sm"
-            className="ml-auto max-sm:min-h-touch"
-            onClick={() => {
-              setNote(null);
-              setCreating(true);
-            }}
-          >
-            <Plus aria-hidden />
-            {listCopy.create}
-          </Button>
-        )}
-      </div>
       {formOpen ? (
-        <section
-          aria-labelledby="cupon-nuevo"
-          className="flex flex-col gap-3 border-y border-line py-4"
-        >
-          <h3 id="cupon-nuevo" className="m-0 text-base font-bold">
+        <section aria-labelledby="cupon-nuevo" className={cn(SECTION_CARD, 'flex flex-col gap-3')}>
+          <h3 id="cupon-nuevo" className="m-0 text-lg font-bold">
             {copy.form.title}
           </h3>
           {/* Otra navegación con otro cupón lo arma de nuevo */}
@@ -247,178 +224,220 @@ export function CouponsAdminScreen({
         </section>
       ) : null}
       <ActionNote note={note} />
-      {list.state.status === 'loading' ? <LoadingState /> : null}
-      {list.state.status === 'failed' ? (
-        <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-            {failureMessage({
-              ok: false,
-              reason: list.state.failure.reason,
-              ...(list.state.failure.message ? { message: list.state.failure.message } : {}),
-            })}
-          </p>
-          <Button variant="secondary" size="sm" onClick={list.reload}>
-            {copy.retry}
-          </Button>
-        </div>
-      ) : null}
-      {list.state.status === 'ready' && list.state.value.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.empty}</p>
-      ) : null}
-      {all.length > 0 && rows.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">{listCopy.noMatch}</p>
-      ) : null}
-      {rows.length > 0 ? (
-        <ResultTable
-          framed
-          caption={copy.listLabel}
-          rows={rows}
-          rowKey={(coupon) => coupon.id}
-          detail={detail}
-          columns={[
-            {
-              id: 'code',
-              header: copy.columns.code,
-              title: true,
-              cell: (coupon) => <span className="font-semibold break-all">{coupon.code}</span>,
-            },
-            {
-              id: 'discount',
-              header: copy.columns.discount,
-              cell: (coupon) => (
+      {detail(all.find((coupon) => coupon.id === open?.id))}
+      <DataTable
+        caption={copy.listLabel}
+        rows={rows}
+        rowKey={(coupon) => coupon.id}
+        selected={open?.id ?? null}
+        toolbar={
+          all.length > 0 || !formOpen ? (
+            <>
+              {all.length > 0 ? (
                 <>
-                  <span className="block">
-                    {coupon.kind === 'percent'
-                      ? copy.percentOf(String(coupon.value))
-                      : formatMxn(coupon.value)}
-                  </span>
-                  <span className="text-fg-muted">{copy.kinds[coupon.kind]}</span>
+                  <TextField
+                    type="search"
+                    className="min-w-0 flex-1 max-sm:basis-full sm:max-w-72 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
+                    label={listCopy.searchLabel}
+                    labelHidden
+                    icon={<Search aria-hidden />}
+                    placeholder={listCopy.searchPlaceholder}
+                    autoComplete="off"
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                    }}
+                  />
+                  <p className="m-0 text-sm text-fg-muted">{listCopy.count(rows.length)}</p>
                 </>
-              ),
-            },
-            {
-              id: 'scope',
-              header: copy.columns.scope,
-              cell: (coupon) => (
-                <>
-                  <span className="block">{copy.scopes[coupon.scope]}</span>
-                  {coupon.scope !== 'all' ? (
-                    <span className="text-fg-muted">
-                      {copy.scopeCount(coupon.scope, coupon.targetCount)}
-                    </span>
-                  ) : null}
-                </>
-              ),
-            },
-            {
-              id: 'validity',
-              header: copy.columns.validity,
-              cell: (coupon) => (
-                <>
-                  <span className="block">{copy.validity.from(showDate(coupon.validFrom))}</span>
+              ) : null}
+              {formOpen ? null : (
+                <Button
+                  size="sm"
+                  className="ml-auto max-sm:min-h-touch"
+                  onClick={() => {
+                    setNote(null);
+                    setCreating(true);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  {listCopy.create}
+                </Button>
+              )}
+            </>
+          ) : null
+        }
+        empty={
+          list.state.status === 'loading' ? (
+            <LoadingState />
+          ) : list.state.status === 'failed' ? (
+            <div className="flex flex-col items-center gap-2">
+              <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+                {failureMessage({
+                  ok: false,
+                  reason: list.state.failure.reason,
+                  ...(list.state.failure.message ? { message: list.state.failure.message } : {}),
+                })}
+              </p>
+              <Button variant="secondary" size="sm" onClick={list.reload}>
+                {copy.retry}
+              </Button>
+            </div>
+          ) : (
+            <p className="m-0 text-sm">{all.length === 0 ? copy.empty : listCopy.noMatch}</p>
+          )
+        }
+        columns={[
+          {
+            id: 'code',
+            header: copy.columns.code,
+            title: true,
+            cell: (coupon) => (
+              <span className="font-semibold break-all sm:break-normal">{coupon.code}</span>
+            ),
+          },
+          {
+            id: 'discount',
+            header: copy.columns.discount,
+            cell: (coupon) => (
+              <>
+                <span className="block">
+                  {coupon.kind === 'percent'
+                    ? copy.percentOf(String(coupon.value))
+                    : formatMxn(coupon.value)}
+                </span>
+                <span className="text-fg-muted">{copy.kinds[coupon.kind]}</span>
+              </>
+            ),
+          },
+          {
+            id: 'scope',
+            header: copy.columns.scope,
+            cell: (coupon) => (
+              <>
+                <span className="block">{copy.scopes[coupon.scope]}</span>
+                {coupon.scope !== 'all' ? (
                   <span className="text-fg-muted">
-                    {coupon.validUntil
-                      ? copy.validity.until(showDate(coupon.validUntil))
-                      : copy.validity.noEnd}
+                    {copy.scopeCount(coupon.scope, coupon.targetCount)}
                   </span>
-                </>
-              ),
-            },
-            {
-              id: 'uses',
-              header: copy.columns.uses,
-              cell: (coupon) => (
-                <>
-                  <span className="block">
-                    {copy.uses.paid(coupon.paidUses, coupon.maxRedemptions)}
+                ) : null}
+              </>
+            ),
+          },
+          {
+            id: 'validity',
+            header: copy.columns.validity,
+            cell: (coupon) => (
+              <>
+                <span className="block">{copy.validity.from(showDate(coupon.validFrom))}</span>
+                <span className="text-fg-muted">
+                  {coupon.validUntil
+                    ? copy.validity.until(showDate(coupon.validUntil))
+                    : copy.validity.noEnd}
+                </span>
+              </>
+            ),
+          },
+          {
+            id: 'uses',
+            header: copy.columns.uses,
+            cell: (coupon) => (
+              <>
+                <span className="block">
+                  {copy.uses.paid(coupon.paidUses, coupon.maxRedemptions)}
+                </span>
+                {coupon.pendingUses > 0 ? (
+                  <span className="block text-fg-muted">
+                    {copy.uses.pending(coupon.pendingUses)}
                   </span>
-                  {coupon.pendingUses > 0 ? (
-                    <span className="block text-fg-muted">
-                      {copy.uses.pending(coupon.pendingUses)}
-                    </span>
-                  ) : null}
-                  {coupon.overLimitUses > 0 ? (
-                    <span className="block text-warning">
-                      {copy.uses.overLimit(coupon.overLimitUses)}
-                    </span>
-                  ) : null}
-                  <span className="flex flex-wrap gap-x-3 text-fg-muted">
-                    <span>{copy.uses.given(formatMxn(coupon.discountGivenMxn))}</span>
-                    <span>{copy.uses.perUser(coupon.maxPerUser)}</span>
+                ) : null}
+                {coupon.overLimitUses > 0 ? (
+                  <span className="block text-warning">
+                    {copy.uses.overLimit(coupon.overLimitUses)}
                   </span>
-                </>
-              ),
+                ) : null}
+                <span className="flex flex-wrap gap-x-3 text-fg-muted">
+                  <span>{copy.uses.given(formatMxn(coupon.discountGivenMxn))}</span>
+                  <span>{copy.uses.perUser(coupon.maxPerUser)}</span>
+                </span>
+              </>
+            ),
+          },
+          {
+            id: 'status',
+            header: copy.columns.status,
+            cell: (coupon) => {
+              const status = statusOf(coupon, now());
+              return (
+                <Badge variant={STATUS_VARIANT[status]} dot>
+                  {copy.status[status]}
+                </Badge>
+              );
             },
-            {
-              id: 'status',
-              header: copy.columns.status,
-              cell: (coupon) => {
-                const status = statusOf(coupon, now());
-                return <span className={STATUS_TONE[status]}>{copy.status[status]}</span>;
-              },
-            },
-            {
-              id: 'actions',
-              header: copy.columns.actions,
-              actions: true,
-              cell: (coupon) => {
-                const status = statusOf(coupon, now());
-                return (
-                  <Menu
-                    trigger={
-                      <MoreButton label={listCopy.menuFor(coupon.code)} busy={busyId !== null} />
-                    }
+          },
+          {
+            id: 'actions',
+            header: <span className="sr-only">{copy.columns.actions}</span>,
+            actions: true,
+            corner: true,
+            align: 'right',
+            cell: (coupon) => {
+              const status = statusOf(coupon, now());
+              return (
+                <Menu
+                  trigger={
+                    <MoreButton label={listCopy.menuFor(coupon.code)} busy={busyId !== null} />
+                  }
+                >
+                  {status === 'ended' ? (
+                    <MenuItem
+                      aria-label={copy.renewLabel(coupon.code)}
+                      onSelect={() => {
+                        openPanel(coupon, 'renew');
+                      }}
+                    >
+                      <RotateCcw aria-hidden />
+                      {copy.renew}
+                    </MenuItem>
+                  ) : (
+                    <MenuItem
+                      aria-label={
+                        coupon.active
+                          ? copy.deactivateLabel(coupon.code)
+                          : copy.activateLabel(coupon.code)
+                      }
+                      onSelect={() => void change(coupon, { active: !coupon.active })}
+                    >
+                      <Power aria-hidden />
+                      {coupon.active ? copy.deactivate : copy.activate}
+                    </MenuItem>
+                  )}
+                  <MenuItem
+                    aria-label={copy.editLabel(coupon.code)}
+                    onSelect={() => {
+                      openPanel(coupon, 'edit');
+                    }}
                   >
-                    {status === 'ended' ? (
-                      <MenuItem
-                        aria-label={copy.renewLabel(coupon.code)}
-                        onSelect={() => {
-                          openPanel(coupon, 'renew');
-                        }}
-                      >
-                        <RotateCcw aria-hidden />
-                        {copy.renew}
-                      </MenuItem>
-                    ) : (
-                      <MenuItem
-                        aria-label={
-                          coupon.active
-                            ? copy.deactivateLabel(coupon.code)
-                            : copy.activateLabel(coupon.code)
-                        }
-                        onSelect={() => void change(coupon, { active: !coupon.active })}
-                      >
-                        <Power aria-hidden />
-                        {coupon.active ? copy.deactivate : copy.activate}
-                      </MenuItem>
-                    )}
-                    <MenuItem
-                      aria-label={copy.editLabel(coupon.code)}
-                      onSelect={() => {
-                        openPanel(coupon, 'edit');
-                      }}
-                    >
-                      <Pencil aria-hidden />
-                      {copy.edit}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem
-                      danger
-                      aria-label={copy.removeLabel(coupon.code)}
-                      onSelect={() => {
-                        openPanel(coupon, 'remove');
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                      {copy.remove}
-                    </MenuItem>
-                  </Menu>
-                );
-              },
+                    <Pencil aria-hidden />
+                    {copy.edit}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    danger
+                    aria-label={copy.removeLabel(coupon.code)}
+                    onSelect={() => {
+                      openPanel(coupon, 'remove');
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                    {copy.remove}
+                  </MenuItem>
+                </Menu>
+              );
             },
-          ]}
-        />
-      ) : null}
+          },
+        ]}
+      />
     </div>
   );
 }

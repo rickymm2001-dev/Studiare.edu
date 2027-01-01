@@ -44,13 +44,25 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
         ...admin.panels.courses,
         was: adminPanels.courses,
       },
-      { id: adminTabs.courses.approvals, label: admin.tabs.approvals, ...admin.panels.approvals },
-      { id: adminTabs.courses.waitlist, label: admin.tabs.waitlist, ...admin.panels.waitlist },
+      // En estas tres la tarjeta ya la lleva la tabla
+      {
+        id: adminTabs.courses.approvals,
+        label: admin.tabs.approvals,
+        ...admin.panels.approvals,
+        bare: true,
+      },
+      {
+        id: adminTabs.courses.waitlist,
+        label: admin.tabs.waitlist,
+        ...admin.panels.waitlist,
+        bare: true,
+      },
       {
         id: adminTabs.courses.coupons,
         label: admin.tabs.coupons,
         ...admin.panels.coupons,
         flag: 'courseCart',
+        bare: true,
       },
     ],
   },
@@ -105,9 +117,18 @@ export const ADMIN_PLACES: readonly PanelPlace[] = [
     screen: adminBoardText.alerts.title,
     hint: adminBoardText.alerts.hint,
     icon: Bell,
+    // Trae sus propias pestañas, y la de avisos ya dice cuántos hay
+    quiet: true,
     bare: true,
   },
-  { id: adminPanels.blog, ...admin.sections.blog, icon: Newspaper, flag: 'blog' },
+  {
+    id: adminPanels.blog,
+    ...admin.sections.blog,
+    icon: Newspaper,
+    flag: 'blog',
+    quiet: true,
+    bare: true,
+  },
   {
     id: adminDrawers.settings,
     ...admin.sections.settings,

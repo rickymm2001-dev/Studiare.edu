@@ -66,7 +66,7 @@ export const blogLaneText = {
       draft: 'No hay borradores.',
     },
     edit: (title: string) => `Editar ${title}`,
-    columns: { title: 'Entrada', status: 'Estado', date: 'Fecha' },
+    columns: { title: 'Entrada', status: 'Estado', date: 'Fecha', actions: 'Acciones' },
     status: { draft: 'Borrador', published: 'Publicada' },
     publishedOn: (date: string) => `Publicada el ${date}`,
     changedOn: (date: string) => `Cambiada el ${date}`,

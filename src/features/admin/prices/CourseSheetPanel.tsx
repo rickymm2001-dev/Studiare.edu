@@ -42,6 +42,7 @@ import {
   initialEdits,
   lessonPrice,
   moneyText,
+  restingMoney,
   parseMonths,
   pricedLessons,
   reviewSheet,
@@ -604,6 +605,7 @@ export function CourseSheetPanel({
             placeholder={commonPrice === 'mixed' ? copy.quick.mixed : copy.noPrice}
             inputMode="decimal"
             parse={parseMoneyInput}
+            atRest={restingMoney}
             invalid={copy.invalid}
             busy={busy || pricedLessons(sheet) === 0}
             saveLabel={copy.quick.savePrice(sheet.title)}
@@ -697,8 +699,9 @@ export function CourseSheetPanel({
             </p>
           ) : null}
           {/* La tabla se recorre por dentro. Con cambios, la barra de guardar se pega al borde de la ventana mientras la tabla
-              siga a la vista, porque en una laptop su final queda más abajo */}
-          <div className="min-w-0 overflow-clip rounded-lg border border-line">
+              siga a la vista, porque en una laptop su final queda más abajo. No lleva caja, porque ya va dentro de la tarjeta, y en
+              el teléfono llega hasta sus orillas */}
+          <div className="min-w-0 overflow-x-clip max-sm:-mx-4">
             <div className="relative overflow-x-auto sm:max-h-[min(70vh,42rem)] sm:overflow-y-auto">
               <PriceTable
                 sheet={sheet}
@@ -738,7 +741,7 @@ export function CourseSheetPanel({
             </div>
             <div
               className={cn(
-                'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-3 py-2',
+                'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-2 sm:px-0',
                 count > 0 && 'sticky bottom-0 z-10',
               )}
             >

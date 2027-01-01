@@ -106,6 +106,17 @@ export function moneyText(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
+const resting = new Intl.NumberFormat('es-MX', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** El monto de una casilla en reposo, con miles y centavos, como 8,765.00. Lo que no se puede leer se queda como está */
+export function restingMoney(typed: string): string {
+  const value = parseMoneyInput(typed);
+  return value === null ? typed : resting.format(value);
+}
+
 /** Lo publicado y lo que espera aprobación. Un borrador del instructor o algo oculto no */
 const willSell = (row: PriceRow) => row.status === 'published' || row.status === 'pending';
 

@@ -334,7 +334,7 @@ export const supportLaneText = {
   staffAdmin: {
     title: 'Seguimiento por WhatsApp y Meet',
     description:
-      'Prende o apaga el seguimiento de cada curso y revisa sus grupos. Prendido, los alumnos del curso escriben al WhatsApp guardado y, desde el porcentaje que se elija, entran a la sesión semanal en Google Meet.',
+      'Prendido, los alumnos escriben al WhatsApp guardado y, desde el porcentaje elegido, entran a la sesión semanal en Meet.',
     coursesLabel: 'Cursos',
     noSubjects: 'Todavía no hay cursos.',
     turnedOn: 'Prendido. Los alumnos del curso ya ven el seguimiento en la ficha y en Mis cursos.',

@@ -96,6 +96,7 @@ export const adminCoursesText = {
     useSumFor: (name: string) => `Poner en ${name} la suma de sus clases`,
     // La suma cuenta solo lo que el alumno puede comprar. Lo que deja fuera se dice debajo del nombre
     sum: {
+      menu: 'Poner la suma de sus clases',
       use: (amount: string) => `Poner la suma de sus clases, ${amount}`,
       missing: (n: number) =>
         n === 1 ? 'Falta el precio de 1 clase' : `Falta el precio de ${String(n)} clases`,
@@ -294,6 +295,7 @@ export const adminCoursesText = {
   /** Próximos cursos. Las encuestas a la izquierda y los registros de la elegida a la derecha */
   surveys: {
     active: 'Activa',
+    interestAndStage: 'Interés y etapa',
     activeFor: (title: string) => `Encuesta de ${title} activa`,
     menuFor: (title: string) => `Más acciones de la encuesta de ${title}`,
     searchLabel: 'Buscar por nombre o correo',

@@ -11,6 +11,7 @@ import { PanelPlaceContext } from '@/features/shared/panels/panelPlace';
 import { activeTab } from '@/features/shared/panels/panelSections';
 import { SectionTabs } from '@/features/shared/panels/SectionTabs';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { useAdminHome } from '../home/homeContext';
 import { CourseDeskContext, useCourseDesk, type CourseDeskSources } from './courseDesk';
 import { QUEUE_PARAMS } from './queueAddress';
 
@@ -53,11 +54,14 @@ export function CoursesSection({
     { api, approval, deletion, deletionEnabled },
     { needed, visit: place?.visit ?? 0 },
   );
+  // Mientras la cola no se ha leído, como al entrar directo a Cupones, el número es el que ya tiene Administración
+  const { attention } = useAdminHome();
+  const waiting = desk.ready ? desk.queue.length : (attention?.approvals ?? 0);
   return (
     <CourseDeskContext value={desk}>
       <SectionTabs
         screens={SCREENS}
-        counts={{ [tabs.approvals]: desk.queue.length }}
+        counts={{ [tabs.approvals]: waiting }}
         ownParams={QUEUE_PARAMS}
       />
     </CourseDeskContext>

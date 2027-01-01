@@ -47,20 +47,23 @@ function Tile({
       <Link
         to={to}
         className={cn(
-          'group flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border p-4',
+          'group flex min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg border px-4 py-3',
           waiting ? 'border-transparent bg-warning-soft' : 'border-line bg-surface',
         )}
       >
         <span className="text-sm text-fg group-hover:underline">{label}</span>{' '}
-        <span
-          className={cn(
-            'font-bold text-heading tabular-nums',
-            value ? 'text-4xl' : 'text-base font-semibold',
-          )}
-        >
-          {value === null ? text.figures.loading : (value ?? text.figures.unread)}
-        </span>{' '}
-        {note ? <span className="text-sm text-fg-muted">{note}</span> : null}
+        {/* La nota va junto a la cifra, para que las cuatro fichas midan lo mismo sin dejar huecos */}
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span
+            className={cn(
+              'font-bold text-heading tabular-nums',
+              value ? 'text-3xl' : 'text-base font-semibold',
+            )}
+          >
+            {value === null ? text.figures.loading : (value ?? text.figures.unread)}
+          </span>{' '}
+          {note ? <span className="text-sm text-fg-muted">{note}</span> : null}
+        </span>
       </Link>
     </li>
   );
@@ -214,6 +217,7 @@ function TopDonut({ top }: { top: TopSellers }) {
         <Donut
           className="@2xl:@max-4xl:hidden"
           size={156}
+          percents={false}
           label={text.top.title}
           segments={rows.map((row) => ({ value: row.orders, strokeClass: row.stroke }))}
         >
@@ -231,7 +235,7 @@ function TopDonut({ top }: { top: TopSellers }) {
               <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', row.dot)} />
               <span className="min-w-0 flex-1 break-words text-fg">{row.name}</span>{' '}
               <span className="shrink-0 font-semibold text-fg tabular-nums">
-                {copy.top.sold(row.orders)}
+                {copy.top.share(row.orders, Math.round((row.orders / top.orders) * 100))}
               </span>
             </li>
           ))}

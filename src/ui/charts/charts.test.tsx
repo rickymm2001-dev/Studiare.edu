@@ -92,6 +92,22 @@ describe('gráficas compartidas (D-150)', () => {
     ]);
   });
 
+  it('la dona calla sus porcentajes cuando la lista de al lado ya los dice', () => {
+    render(
+      <Donut
+        label="Lo más vendido"
+        percents={false}
+        segments={[
+          { value: 60, strokeClass: 'stroke-mi' },
+          { value: 40, strokeClass: 'stroke-ped' },
+        ]}
+      />,
+    );
+    const svg = screen.getByRole('img', { name: 'Lo más vendido' });
+    expect(svg.querySelectorAll('circle')).toHaveLength(2);
+    expect(svg.querySelectorAll('text')).toHaveLength(0);
+  });
+
   it('la barra de rango coloca el marcador y escribe los extremos', () => {
     render(
       <RangeBar

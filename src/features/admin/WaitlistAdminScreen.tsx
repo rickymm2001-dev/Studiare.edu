@@ -13,6 +13,7 @@ import { loadCloud } from '@/data/cloud/client';
 import { COUPON_CODE, createCouponsApi, type CouponsApi } from '@/data/commerce/couponsAdmin';
 import { waitlistAdminApi, type WaitlistAdminApi } from '@/data/waitlist/api';
 import { WAITLIST_INTERESTS, WAITLIST_STAGES } from '@/data/waitlist/waitlist';
+import { SECTION_CARD } from '@/features/shared/panels/panelSections';
 import { useRecount } from '@/features/shared/panels/panelStatus';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -62,9 +63,17 @@ const stageRows = (survey: UpcomingSurvey): CountRow[] =>
     { key: 'none', label: copy.noStage, n: survey.stages.none ?? 0 },
   ].filter((row) => row.n > 0);
 
-/** Cada respuesta con su barra, en proporción a la que más se repite */
-function Counts({ title, rows }: { title: string; rows: readonly CountRow[] }) {
-  const top = Math.max(...rows.map((row) => row.n), 1);
+/** Cada respuesta con su barra, en proporción a cuántas personas se registraron en la encuesta */
+function Counts({
+  title,
+  rows,
+  total,
+}: {
+  title: string;
+  rows: readonly CountRow[];
+  total: number;
+}) {
+  const all = Math.max(total, ...rows.map((row) => row.n), 1);
   return (
     <div className="flex flex-col gap-1">
       <p className="m-0 text-xs font-semibold text-fg-muted">{title}</p>
@@ -76,10 +85,13 @@ function Counts({ title, rows }: { title: string; rows: readonly CountRow[] }) {
             <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-2">
               <dt className="text-fg">{row.label}</dt>
               <dd className="m-0 flex items-center justify-end gap-2 font-semibold text-fg tabular-nums">
-                <span aria-hidden className="flex h-2 flex-1 justify-end">
+                <span
+                  aria-hidden
+                  className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+                >
                   <span
-                    className="rounded-full bg-indicator/45"
-                    style={{ width: `${String(Math.round((row.n / top) * 100))}%` }}
+                    className="rounded-full bg-indicator/60"
+                    style={{ width: `${String(Math.round((row.n / all) * 100))}%` }}
                   />
                 </span>
                 {row.n.toLocaleString('es-MX')}
@@ -271,11 +283,11 @@ export function WaitlistAdminScreen({
         <p className="m-0 text-sm text-fg-muted">{copy.surveysEmpty}</p>
       ) : null}
       {current ? (
-        <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-3">
+        <div className="grid items-start gap-4 xl:grid-cols-[19rem_minmax(0,1fr)]">
+          <div className={cn(SECTION_CARD, 'flex min-w-0 flex-col gap-3 sm:p-4')}>
             <ul
               aria-label={copy.surveysLabel}
-              className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+              className="m-0 flex list-none flex-col divide-y divide-line border-b border-line p-0"
             >
               {rows.map((survey) => (
                 <SurveyItem
@@ -298,7 +310,7 @@ export function WaitlistAdminScreen({
             </ul>
             {open?.kind === 'new' ? null : newSurvey}
           </div>
-          <div className="flex min-w-0 flex-col gap-4 lg:border-l lg:border-line lg:pl-5">
+          <div className="flex min-w-0 flex-col gap-4">
             {open?.kind === 'new' ? newForm : action(current)}
             {/* Al crear una encuesta no salen los registros de otra */}
             {open?.kind === 'new' ? null : (
@@ -345,7 +357,7 @@ function SurveyItem({
 }) {
   const id = useId();
   return (
-    <li className="flex flex-col gap-3 py-2">
+    <li className="flex flex-col gap-3 py-2 first:pt-0">
       <button
         type="button"
         aria-current={selected ? 'true' : undefined}
@@ -408,8 +420,16 @@ function SurveyItem({
               </Menu>
             </span>
           </div>
-          <Counts title={copy.surveyCols.interest} rows={interestRows(survey)} />
-          <Counts title={copy.surveyCols.stage} rows={stageRows(survey)} />
+          <Counts
+            title={copy.surveyCols.interest}
+            rows={interestRows(survey)}
+            total={survey.registered}
+          />
+          <Counts
+            title={copy.surveyCols.stage}
+            rows={stageRows(survey)}
+            total={survey.registered}
+          />
           <dl className="m-0 flex flex-col gap-1.5 text-sm">
             <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
               <dt className="text-fg-muted">{copy.surveyCols.coupon}</dt>

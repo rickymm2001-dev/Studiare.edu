@@ -20,7 +20,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
 import { TextAreaField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
-import { SwitchField } from '@/ui/components/switch';
+import { Switch } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { askSecondFactor } from '../../physician/secondFactor';
 import { ActionNote, ConfirmPanel } from '../CourseAdminShared';
@@ -53,12 +53,26 @@ export function SiteNoticeCard({
   heading?: string;
 }) {
   const { state, reload } = useOpeningLoad(() => api.readNotice(), 'aviso');
+  // Lo último que se guardó desde aquí, o lo que se leyó al abrir
+  const [latest, setLatest] = useState<SavedNotice | null>(null);
+  const saved = latest ?? (state.status === 'ready' ? state.value : null);
   // Mientras Ajustes conserve su copia puede haber dos en la misma página
   const titleId = useId();
   return (
     <Card aria-labelledby={titleId} className="flex flex-col gap-4">
-      <CardHeader>
-        <CardTitle id={titleId}>{heading}</CardTitle>
+      <CardHeader className="mb-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <CardTitle id={titleId}>{heading}</CardTitle>
+          {saved ? (
+            <Badge
+              variant={saved.enabled ? 'success' : 'neutral'}
+              dot
+              className="whitespace-normal"
+            >
+              {saved.enabled ? copy.stateOn : copy.stateOff}
+            </Badge>
+          ) : null}
+        </div>
         <CardDescription>{copy.hint}</CardDescription>
       </CardHeader>
       {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}
@@ -76,17 +90,25 @@ export function SiteNoticeCard({
           </div>
         )
       ) : null}
-      {state.status === 'ready' ? <NoticeForm api={api} loaded={state.value} /> : null}
+      {saved ? <NoticeForm api={api} saved={saved} onSaved={setLatest} /> : null}
     </Card>
   );
 }
 
-function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice }) {
-  const [saved, setSaved] = useState<SavedNotice>(loaded);
+function NoticeForm({
+  api,
+  saved,
+  onSaved,
+}: {
+  api: OpeningToolsApi;
+  saved: SavedNotice;
+  onSaved: (notice: SavedNotice) => void;
+}) {
+  const switchId = useId();
   const [draft, setDraft] = useState<NoticeInput>({
-    text: loaded.text,
-    enabled: loaded.enabled,
-    tone: loaded.tone,
+    text: saved.text,
+    enabled: saved.enabled,
+    tone: saved.tone,
   });
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -116,7 +138,7 @@ function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice
       setNote({ kind: 'error', text: failureNote(result) });
       return;
     }
-    setSaved({ ...result.value, updatedAt: new Date().toISOString() });
+    onSaved({ ...result.value, updatedAt: new Date().toISOString() });
     setDraft({ text: result.value.text, enabled: result.value.enabled, tone: result.value.tone });
     setNote({ kind: 'ok', text: result.value.enabled ? copy.savedOn : copy.savedOff });
   };
@@ -136,15 +158,8 @@ function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice
     <div className="@container">
       <div className="grid items-start gap-6 @3xl:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-3 @3xl:col-span-7">
-          <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
-            <Badge variant={saved.enabled ? 'success' : 'neutral'} className="whitespace-normal">
-              {saved.enabled ? copy.stateOn : copy.stateOff}
-            </Badge>
-            {saved.updatedAt ? (
-              <span className="text-fg-muted">{copy.savedAt(showDate(saved.updatedAt))}</span>
-            ) : null}
-          </p>
           <TextAreaField
+            className="[&_label]:text-sm"
             label={copy.textLabel}
             hint={copy.textHint(Math.max(0, left))}
             error={error}
@@ -156,29 +171,37 @@ function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice
               edit({ text: event.target.value });
             }}
           />
-          <div className="flex flex-wrap items-center gap-3">
-            <span aria-hidden className="font-semibold text-fg">
-              {copy.toneLabel}
-            </span>
-            <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
-              <SegmentedControl
-                label={copy.toneLabel}
-                value={draft.tone}
-                options={TONES.map((value) => ({ value, label: copy.tones[value] }))}
-                onChange={(tone) => {
-                  edit({ tone });
+          {/* El tono y el interruptor caben en el mismo renglón, cada uno junto a su nombre */}
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="text-sm font-semibold text-fg">
+                {copy.toneLabel}
+              </span>
+              <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+                <SegmentedControl
+                  label={copy.toneLabel}
+                  value={draft.tone}
+                  options={TONES.map((value) => ({ value, label: copy.tones[value] }))}
+                  onChange={(tone) => {
+                    edit({ tone });
+                  }}
+                />
+              </fieldset>
+            </div>
+            <div className="flex min-h-touch items-center gap-3">
+              <span id={switchId} className="text-sm font-semibold text-fg">
+                {copy.enabledLabel}
+              </span>
+              <Switch
+                labelledBy={switchId}
+                checked={draft.enabled}
+                disabled={busy}
+                onChange={(enabled) => {
+                  edit({ enabled });
                 }}
               />
-            </fieldset>
+            </div>
           </div>
-          <SwitchField
-            label={copy.enabledLabel}
-            checked={draft.enabled}
-            disabled={busy}
-            onChange={(enabled) => {
-              edit({ enabled });
-            }}
-          />
           <ActionNote note={note} />
           {confirming ? (
             <ConfirmPanel
@@ -193,14 +216,19 @@ function NoticeForm({ api, loaded }: { api: OpeningToolsApi; loaded: SavedNotice
               }}
             />
           ) : (
-            <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Button disabled={busy || !changed} onClick={submit}>
                 {busy ? copy.saving : copy.save}
               </Button>
+              {saved.updatedAt ? (
+                <span className="text-sm text-fg-muted">
+                  {copy.savedAt(showDate(saved.updatedAt))}
+                </span>
+              ) : null}
             </div>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-2 @3xl:col-span-5 @3xl:border-l @3xl:border-line @3xl:pl-6">
+        <div className="flex min-w-0 flex-col gap-2 @3xl:col-span-5 @3xl:self-stretch @3xl:border-l @3xl:border-line @3xl:pl-6">
           <p className="m-0 text-sm font-semibold">{copy.previewLabel}</p>
           {cleaned === '' ? (
             <p className="m-0 text-sm text-fg-muted">{copy.previewEmpty}</p>

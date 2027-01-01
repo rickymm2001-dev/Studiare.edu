@@ -1,15 +1,17 @@
 // La cola Por aprobar de Cursos. Una tabla con lo que espera en todos los cursos y, a un lado, el detalle de lo elegido con
 // su precio y sus botones. En el teléfono el detalle sale en un cajón. Aprobar sigue la misma regla que en la hoja del
 // curso, una clase sin precio que no es de muestra se queda pendiente y se dice cuál
-import { ClipboardCheck, ExternalLink } from 'lucide-react';
+import { ClipboardCheck, ExternalLink, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { ApprovalApi } from '@/data/admin/approval/types';
+import { formatMxn } from '@/data/admin/courses/money';
 import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { DeletionRequestDetail } from '@/features/courseDeletion/AdminDeletions';
 import { fromAdmin } from '@/features/instructor/courseOrigin';
-import { t } from '@/i18n/es-MX';
+import { SECTION_CARD } from '@/features/shared/panels/panelSections';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
@@ -43,8 +45,9 @@ const kindOf = (item: QueueItem) => {
   return item.kind === 'subject' ? kind : copy.inside(kind, item.course);
 };
 
+// Ámbar para lo que espera a alguien, igual que en la hoja de precios. El verde es de lo ya publicado
 const TONES = {
-  ready: 'success',
+  ready: 'warning',
   noPrice: 'warning',
   sample: 'neutral',
   waiting: 'neutral',
@@ -53,7 +56,11 @@ const TONES = {
 
 function StateBadge({ item }: { item: QueueItem }) {
   const state = item.type === 'deletion' ? 'deletion' : item.state;
-  return <Badge variant={TONES[state]}>{copy.states[state]}</Badge>;
+  return (
+    <Badge variant={TONES[state]} dot>
+      {copy.states[state]}
+    </Badge>
+  );
 }
 
 export function ApprovalQueue({
@@ -237,9 +244,9 @@ export function ApprovalQueue({
       role="region"
       tabIndex={-1}
       aria-label={copy.caption}
-      className="flex min-w-0 flex-col gap-3 outline-none"
+      className="grid min-w-0 items-start gap-4 outline-none min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]"
     >
-      <div className="grid items-start gap-4 min-[75rem]:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="flex min-w-0 flex-col gap-3">
         <DataTable
           caption={copy.caption}
           rows={shown}
@@ -262,10 +269,12 @@ export function ApprovalQueue({
                   }}
                   options={filters.map((id) => ({
                     value: id,
+                    // El botón es flex y se come el espacio, así que los separa su propio hueco
                     label: (
-                      <>
-                        {copy.filters[id]} <span className="tabular-nums">{counts[id]}</span>
-                      </>
+                      <span className="inline-flex items-center gap-1.5">
+                        {copy.filters[id]}{' '}
+                        <span className="font-normal text-fg-muted tabular-nums">{counts[id]}</span>
+                      </span>
                     ),
                   }))}
                 />
@@ -275,6 +284,7 @@ export function ApprovalQueue({
                 className="min-w-0 flex-1 basis-48 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
                 label={copy.searchLabel}
                 labelHidden
+                icon={<Search aria-hidden />}
                 placeholder={copy.searchPlaceholder}
                 autoComplete="off"
                 value={query}
@@ -285,17 +295,17 @@ export function ApprovalQueue({
             </>
           }
         />
-        {wide && current ? (
-          <section
-            aria-label={current.title}
-            className="flex min-w-0 flex-col gap-3 border-l border-line pl-4"
-          >
-            <h3 className="m-0 text-base font-bold wrap-anywhere text-heading">{current.title}</h3>
-            {detail}
-          </section>
-        ) : null}
+        <p className="m-0 text-sm text-fg-muted">{copy.note}</p>
       </div>
-      <p className="m-0 text-sm text-fg-muted">{copy.note}</p>
+      {wide && current ? (
+        <section
+          aria-label={current.title}
+          className={cn(SECTION_CARD, 'flex min-w-0 flex-col gap-3')}
+        >
+          <h3 className="m-0 text-lg font-bold wrap-anywhere text-heading">{current.title}</h3>
+          {detail}
+        </section>
+      ) : null}
       {wide ? null : (
         <SideDrawer
           open={current !== null}
@@ -339,7 +349,7 @@ function ContentDetail({
       ? copy.states.sample
       : row.currentMxn === null
         ? copy.states.noPrice
-        : t.billing.price(row.currentMxn);
+        : formatMxn(row.currentMxn);
   const pairs: [string, string][] = [
     ...(item.kind === 'subject' ? [] : [[facts.course, item.course] as [string, string]]),
     ...(item.unit === null ? [] : [[facts.unit, item.unit] as [string, string]]),

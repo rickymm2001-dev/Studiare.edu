@@ -414,5 +414,6 @@ export const instructorCoursesText = {
     quizzesHint: 'Para un examen final o de práctica',
     blockQuizzes: 'Cuestionarios de la unidad',
     blockQuizzesFor: (title: string) => `Cuestionarios de la unidad ${title}`,
+    blockMenuFor: (title: string) => `Más acciones de la unidad ${title}`,
   },
 } as const;

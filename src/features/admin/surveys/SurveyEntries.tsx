@@ -1,6 +1,7 @@
 // Las personas registradas en la encuesta elegida, con la lista por páginas, un buscador por nombre o correo, dar de baja a
 // alguien que lo pida y bajar todo en un CSV que se arma en el navegador. Los datos son personales y no se mandan a
 // ninguna parte
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import type { WaitlistAdminApi } from '@/data/waitlist/api';
 import { WAITLIST_ADMIN_PAGE_SIZE, type WaitlistEntry } from '@/data/waitlist/waitlistAdmin';
@@ -8,8 +9,8 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { DataTable, type DataColumn } from '@/ui/components/data-table';
 import { TextField } from '@/ui/components/field';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { showDate, todayInMerida } from '../courseAdminDates';
 import { ActionNote, ConfirmPanel, FailureNotice, Pager } from '../CourseAdminShared';
@@ -22,10 +23,14 @@ const copy = waitlistLaneText.admin;
 const searchCopy = panelsLaneText.courseAdmin.surveys;
 /** Cuántos registros se pintan al buscar. Con más, conviene escribir más letras */
 const SEARCH_MAX = 50;
+/** Mientras no se busca no se pide la lista entera, y su lectura se queda en camino */
+const notYet = () => new Promise<never>(() => undefined);
+
+const plain = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 /** Las columnas que casi siempre van vacías, solo si algún registro de la página trae el dato */
-function optional(rows: readonly WaitlistEntry[]): ResultColumn<WaitlistEntry>[] {
-  const all: (ResultColumn<WaitlistEntry> & { has: (row: WaitlistEntry) => boolean })[] = [
+function optional(rows: readonly WaitlistEntry[]): DataColumn<WaitlistEntry>[] {
+  const all: (DataColumn<WaitlistEntry> & { has: (row: WaitlistEntry) => boolean })[] = [
     {
       id: 'semester',
       header: copy.cols.semester,
@@ -136,37 +141,25 @@ export function SurveyEntries({
     setError(null);
   };
 
+  // La búsqueda lee la lista entera una vez, al teclear la primera letra, y filtra en el navegador
+  const all = useCourseAdminLoad(
+    searching ? () => api.listAll(slug) : notYet,
+    searching ? `buscar-${String(removals)}` : 'sin-buscar',
+  );
+  const source = searching ? all : rows;
+  const wanted = plain(query);
+  const found =
+    source.state.status !== 'ready'
+      ? []
+      : searching
+        ? source.state.value.filter(
+            (row) => plain(row.name).includes(wanted) || row.email.toLowerCase().includes(wanted),
+          )
+        : source.state.value;
+  const shown = searching ? found.slice(0, SEARCH_MAX) : found;
+
   return (
     <section aria-label={copy.entriesTitle(title)} className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="m-0 text-base font-bold">{copy.entriesTitle(title)}</h3>
-        {total > 0 ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-            <TextField
-              type="search"
-              className="min-w-0 flex-1 basis-44 sm:max-w-64 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
-              label={searchCopy.searchLabel}
-              labelHidden
-              placeholder={searchCopy.searchPlaceholder}
-              autoComplete="off"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              className="max-sm:min-h-touch"
-              disabled={exporting}
-              onClick={() => void exportCsv()}
-            >
-              {exporting ? copy.csvBusy : copy.csv}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      {total > 0 ? <p className="m-0 text-sm text-fg-muted">{copy.description}</p> : null}
       <ActionNote note={note} />
       {removing ? (
         <ConfirmPanel
@@ -182,158 +175,145 @@ export function SurveyEntries({
           }}
         />
       ) : null}
-      {searching ? (
-        <FoundEntries
-          key={removals}
-          api={api}
-          slug={slug}
-          title={title}
-          query={query}
-          busy={busy}
-          onRemove={askRemove}
-        />
-      ) : (
-        <>
-          {rows.state.status === 'loading' ? <LoadingState /> : null}
-          {rows.state.status === 'failed' ? (
-            <FailureNotice failure={rows.state.failure} onRetry={rows.reload} />
-          ) : null}
-          {rows.state.status === 'ready' && rows.state.value.length === 0 ? (
-            <p className="m-0 text-sm text-fg-muted">{copy.empty}</p>
-          ) : null}
-          {rows.state.status === 'ready' && rows.state.value.length > 0 ? (
+      <DataTable
+        caption={copy.entriesTitle(title)}
+        rows={shown}
+        rowKey={(row) => row.id}
+        columns={columnsOf(shown, busy, askRemove)}
+        // Con relative, los encabezados que solo oye el lector de pantalla no ensanchan la página
+        className="relative"
+        toolbar={
+          <>
+            {/* En el teléfono el título va en su propio renglón y debajo lo demás */}
+            <h3 className="m-0 mr-auto text-lg font-bold max-sm:basis-full">
+              {copy.entriesTitle(title)}
+            </h3>
+            {total > 0 ? (
+              <>
+                <TextField
+                  type="search"
+                  className="min-w-0 flex-1 basis-40 sm:max-w-64 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
+                  label={searchCopy.searchLabel}
+                  labelHidden
+                  icon={<Search aria-hidden />}
+                  placeholder={searchCopy.searchPlaceholder}
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="max-sm:min-h-touch"
+                  disabled={exporting}
+                  onClick={() => void exportCsv()}
+                >
+                  {exporting ? copy.csvBusy : copy.csv}
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+        empty={
+          source.state.status === 'loading' ? (
+            <LoadingState {...(searching ? { label: searchCopy.searchBusy } : {})} />
+          ) : source.state.status === 'failed' ? (
+            <FailureNotice failure={source.state.failure} onRetry={source.reload} />
+          ) : searching ? (
+            <p role="status" className="m-0 text-sm">
+              {searchCopy.searchEmpty}
+            </p>
+          ) : (
+            <p className="m-0 text-sm">{copy.empty}</p>
+          )
+        }
+        footer={
+          total > 0 ? (
             <>
-              <EntriesTable
-                title={title}
-                rows={rows.state.value}
-                busy={busy}
-                onRemove={askRemove}
-              />
-              <Pager
-                page={page}
-                total={total}
-                pageSize={WAITLIST_ADMIN_PAGE_SIZE}
-                onPage={setPage}
-              />
+              <p className="m-0 min-w-0 flex-1 basis-60">{copy.description}</p>
+              {searching ? (
+                shown.length > 0 ? (
+                  <p role="status" className="m-0">
+                    {searchCopy.found(found.length, shown.length)}
+                  </p>
+                ) : null
+              ) : shown.length > 0 ? (
+                <Pager
+                  page={page}
+                  total={total}
+                  pageSize={WAITLIST_ADMIN_PAGE_SIZE}
+                  onPage={setPage}
+                />
+              ) : null}
             </>
-          ) : null}
-        </>
-      )}
+          ) : null
+        }
+      />
     </section>
   );
 }
 
-const plain = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+/** Con poco ancho, una fecha o una oferta se parte solo después de su coma y no palabra por palabra */
+const byCommas = (value: string) => value.replace(/(?<!,) /g, '\u00a0');
 
-/** La búsqueda lee la lista entera una vez, al teclear la primera letra, y filtra en el navegador */
-function FoundEntries({
-  api,
-  slug,
-  title,
-  query,
-  busy,
-  onRemove,
-}: {
-  api: Pick<WaitlistAdminApi, 'listAll'>;
-  slug: string;
-  title: string;
-  query: string;
-  busy: boolean;
-  onRemove: (row: WaitlistEntry) => void;
-}) {
-  const all = useCourseAdminLoad(() => api.listAll(slug), slug);
-  if (all.state.status === 'loading') return <LoadingState label={searchCopy.searchBusy} />;
-  if (all.state.status === 'failed') {
-    return <FailureNotice failure={all.state.failure} onRetry={all.reload} />;
-  }
-  const wanted = plain(query);
-  const found = all.state.value.filter(
-    (row) => plain(row.name).includes(wanted) || row.email.toLowerCase().includes(wanted),
-  );
-  const rows = found.slice(0, SEARCH_MAX);
-  return (
-    <>
-      <p role="status" className="m-0 text-sm text-fg-muted">
-        {rows.length === 0 ? searchCopy.searchEmpty : searchCopy.found(found.length, rows.length)}
-      </p>
-      {rows.length > 0 ? (
-        <EntriesTable title={title} rows={rows} busy={busy} onRemove={onRemove} />
-      ) : null}
-    </>
-  );
-}
-
-function EntriesTable({
-  title,
-  rows,
-  busy,
-  onRemove,
-}: {
-  title: string;
-  rows: readonly WaitlistEntry[];
-  busy: boolean;
-  onRemove: (row: WaitlistEntry) => void;
-}) {
-  return (
-    <ResultTable
-      framed
-      caption={copy.entriesTitle(title)}
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        {
-          id: 'name',
-          header: copy.cols.name,
-          title: true,
-          cell: (row) => (
-            <>
-              <span className="block">{row.name}</span>
-              <span className="block font-normal wrap-anywhere text-fg-muted">{row.email}</span>
-            </>
-          ),
-        },
-        { id: 'date', header: copy.cols.date, cell: (row) => showDate(row.createdAt) },
-        {
-          id: 'interest',
-          header: copy.cols.interest,
-          cell: (row) => (
-            <>
-              {waitlistLaneText.interests[row.interest]}
-              {row.interestOther ? (
-                <span className="block break-words text-fg-muted">{row.interestOther}</span>
-              ) : null}
-            </>
-          ),
-        },
-        {
-          id: 'stage',
-          header: copy.cols.stage,
-          cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
-        },
-        // El formulario ya no pide semestre, universidad ni especialidad. Salen solo si algún registro los trae
-        ...optional(rows),
-        {
-          id: 'offer',
-          header: copy.cols.offer,
-          cell: (row) => copy.offer(row.discountPct, row.discountDays),
-        },
-        {
-          id: 'remove',
-          header: copy.cols.actions,
-          actions: true,
-          cell: (row) => (
-            <RowAction
-              disabled={busy}
-              aria-label={`${copy.remove} ${row.email}`}
-              onClick={() => {
-                onRemove(row);
-              }}
-            >
-              {copy.remove}
-            </RowAction>
-          ),
-        },
-      ]}
-    />
-  );
-}
+const columnsOf = (
+  rows: readonly WaitlistEntry[],
+  busy: boolean,
+  onRemove: (row: WaitlistEntry) => void,
+): DataColumn<WaitlistEntry>[] => [
+  {
+    id: 'name',
+    header: copy.cols.name,
+    title: true,
+    cell: (row) => (
+      <>
+        {/* El correo cabe entero en su renglón mientras no sea de los largos */}
+        <span className="block sm:min-w-36">{row.name}</span>
+        <span className="block text-sm font-normal wrap-anywhere text-fg-muted">{row.email}</span>
+      </>
+    ),
+  },
+  { id: 'date', header: copy.cols.date, cell: (row) => byCommas(showDate(row.createdAt)) },
+  {
+    id: 'interest',
+    header: searchCopy.interestAndStage,
+    cell: (row) => (
+      <>
+        {waitlistLaneText.interests[row.interest]}
+        {row.interestOther ? (
+          <span className="block break-words text-fg-muted">{row.interestOther}</span>
+        ) : null}
+        <span className="block text-sm">
+          {row.stage ? waitlistLaneText.stages[row.stage] : copy.noStage}
+        </span>
+      </>
+    ),
+  },
+  // El formulario ya no pide semestre, universidad ni especialidad. Salen solo si algún registro los trae
+  ...optional(rows),
+  {
+    id: 'offer',
+    header: copy.cols.offer,
+    cell: (row) => byCommas(copy.offer(row.discountPct, row.discountDays)),
+  },
+  {
+    id: 'remove',
+    header: <span className="sr-only">{copy.cols.actions}</span>,
+    actions: true,
+    corner: true,
+    align: 'right',
+    cell: (row) => (
+      <RowAction
+        disabled={busy}
+        aria-label={`${copy.remove} ${row.email}`}
+        onClick={() => {
+          onRemove(row);
+        }}
+      >
+        {copy.remove}
+      </RowAction>
+    ),
+  },
+];

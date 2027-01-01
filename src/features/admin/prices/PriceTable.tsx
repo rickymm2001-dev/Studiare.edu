@@ -1,25 +1,29 @@
 // La tabla de un curso. Curso completo, unidades y clases con su muestra, su estatus, si está en venta, sus meses, la suma y su
 // precio. Las unidades se abren y se cierran. Las cifras se cambian ahí mismo y se guardan juntas, y lo que se usa poco va en
-// el menú del renglón. En el teléfono cada clase se parte en dos líneas
-import { Check, ChevronRight, ExternalLink, Eye, EyeOff, Sigma } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
+// el menú del renglón. En el teléfono cada renglón son dos líneas, siempre iguales. Arriba el nombre, el estatus y el menú.
+// Abajo la muestra, los meses y el precio, que va a la derecha. En venta y la suma se van al menú
+import { Check, ChevronRight, ExternalLink, Eye, EyeOff, Sigma, Store } from 'lucide-react';
+import { useEffect, useId, useRef, type ComponentProps } from 'react';
 import { Link } from 'react-router';
 import { fromAdmin } from '@/features/instructor/courseOrigin';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
-import { Menu, MenuItem } from '@/ui/components/menu';
+import { Menu, MenuCheckItem, MenuItem } from '@/ui/components/menu';
 import { Switch } from '@/ui/components/switch';
 import { text } from '../courseAdminState';
+import { afterMenu } from './afterMenu';
 import { MoreButton } from './MoreButton';
 import {
   hiddenBy,
   moneyText,
+  restingMoney,
   sampleState,
   sumDetail,
   type CourseSheet,
   type PriceRow,
 } from './pricesModel';
 import { rowName, sumHint, sumNote } from './priceText';
+import { useRestingBox } from './useRestingBox';
 
 const copy = text.prices;
 const cols = copy.columns;
@@ -101,6 +105,25 @@ export function PriceTable(props: PriceTableProps) {
   );
 }
 
+/** La casilla de un precio. En reposo se lee con miles y centavos, y al entrar queda el número limpio para cambiarlo */
+function PriceInput({
+  value,
+  ...props
+}: Omit<ComponentProps<'input'>, 'value'> & { value: string }) {
+  const { ref, editing, onFocus, onBlur } = useRestingBox();
+  return (
+    <input
+      ref={ref}
+      inputMode="decimal"
+      autoComplete="off"
+      {...props}
+      value={editing ? value : restingMoney(value)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+    />
+  );
+}
+
 const cell =
   'rounded-sm border border-line-strong bg-surface px-1.5 text-right text-base text-fg tabular-nums placeholder:text-warning hover:border-indicator focus-visible:border-indicator focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 min-h-touch sm:min-h-7 sm:text-sm';
 
@@ -159,9 +182,10 @@ function Row({
   return (
     <tr
       className={cn(
-        'flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:table-row',
+        // El renglón vacío de after parte las dos líneas del teléfono en el mismo lugar siempre
+        "flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 after:order-2 after:basis-full after:content-[''] sm:table-row sm:after:hidden",
         row.kind === 'subject' && 'bg-panel',
-        row.status === 'pending' && 'bg-danger-soft/50',
+        row.status === 'pending' && 'bg-warning-soft/60',
         hidden !== null && 'bg-warning-soft',
         touched && 'bg-primary-soft',
       )}
@@ -169,8 +193,8 @@ function Row({
       <th
         scope="row"
         className={cn(
-          'min-w-0 flex-1 basis-36 text-left font-normal text-fg sm:py-1 sm:pr-1.5 sm:pl-3',
-          row.kind === 'lesson' ? 'pl-4 sm:pl-11' : 'font-semibold',
+          'min-w-0 flex-1 basis-0 text-left font-normal text-fg sm:py-1 sm:pr-1.5 sm:pl-3',
+          row.kind === 'lesson' ? 'sm:pl-11' : 'font-semibold',
         )}
       >
         <span className="flex min-w-0 items-center gap-1">
@@ -200,9 +224,14 @@ function Row({
             >
               {name}
             </Link>
-            {note ? <span className="block text-xs font-normal text-fg-muted">{note}</span> : null}
+            {/* En el teléfono el nombre mide lo que un dedo, así que lo de abajo sube para quedar pegado a él */}
+            {note ? (
+              <span className="block text-xs font-normal text-fg-muted max-sm:-mt-2.5">{note}</span>
+            ) : null}
             {open === false ? (
-              <span className="block text-xs font-normal text-fg-muted">
+              <span
+                className={cn('block text-xs font-normal text-fg-muted', !note && 'max-sm:-mt-2.5')}
+              >
                 {unitSummary(sheet, row.key, changed)}
               </span>
             ) : null}
@@ -228,8 +257,8 @@ function Row({
       <td className={cn(td, 'order-1 whitespace-nowrap sm:order-none')}>
         <Status row={row} name={name} hidden={hidden} busy={busy} onApprove={onApprove} />
       </td>
-      {/* En el teléfono va sin letrero junto al precio, porque el estatus ya dice si está fuera de la tienda */}
-      <td className={cn(td, 'order-6 ml-auto text-center sm:order-none sm:ml-0')}>
+      {/* En el teléfono va en el menú. El estatus ya dice si está fuera de la tienda */}
+      <td className={cn(td, 'text-center max-sm:hidden')}>
         {sellable(row) && hidden === null ? (
           <span className="inline-flex items-center align-middle">
             <span id={saleId} className="sr-only">
@@ -266,7 +295,7 @@ function Row({
           </span>
         </span>
       </td>
-      <td className={cn(td, 'order-5 text-center sm:order-none')}>
+      <td className={cn(td, 'text-center max-sm:hidden')}>
         {row.kind === 'lesson' ? null : (
           <button
             type="button"
@@ -276,21 +305,16 @@ function Row({
             onClick={() => {
               if (sum !== null) onPrice(row.key, moneyText(sum));
             }}
-            className="flex h-touch cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-sm text-fg hover:bg-primary-soft disabled:cursor-default disabled:opacity-40 sm:mx-auto sm:size-7 sm:px-0"
+            className="mx-auto grid size-7 cursor-pointer place-items-center rounded-full text-fg hover:bg-primary-soft disabled:cursor-default disabled:opacity-40"
           >
             <Sigma aria-hidden className="size-4" />
-            <span aria-hidden className="sm:hidden">
-              {cols.sum}
-            </span>
           </button>
         )}
       </td>
-      <td className={cn(td, 'order-7 text-right sm:order-none')}>
-        <input
+      <td className={cn(td, 'order-5 ml-auto text-right sm:order-none sm:ml-0')}>
+        <PriceInput
           aria-label={copy.priceFor(name)}
           data-price-key={row.key}
-          inputMode="decimal"
-          autoComplete="off"
           disabled={busy}
           placeholder={row.free ? copy.samplePrice : copy.noPrice}
           value={gratis ? '' : (prices[row.key] ?? '')}
@@ -302,7 +326,7 @@ function Row({
           }}
           className={cn(
             cell,
-            'w-20',
+            'w-22',
             row.free && 'placeholder:text-fg-muted',
             touched && 'font-bold',
             wrong && 'border-danger',
@@ -316,6 +340,18 @@ function Row({
           content={content}
           hidden={hidden}
           busy={busy}
+          onSale={sellable(row) && hidden === null ? row.product?.visible === true : null}
+          onSaleChange={(on) => {
+            if (on) onShow(row);
+            else onStopSelling(row);
+          }}
+          onSum={
+            sum === null
+              ? undefined
+              : () => {
+                  onPrice(row.key, moneyText(sum));
+                }
+          }
           onApprove={onApprove}
           onVisible={onVisible}
         />
@@ -367,7 +403,7 @@ function SampleBox({
 /**
  * Lo que se usa poco de un renglón. Ver su contenido, aprobarlo, y ocultarlo o mostrarlo. El curso completo tiene su
  * interruptor arriba, y una clase de una unidad oculta se muestra desde su unidad. Lo que todavía no se aprueba nadie lo
- * ve, así que no se oculta
+ * ve, así que no se oculta. En el teléfono trae además En venta y la suma, que ahí no tienen columna
  */
 function RowMenu({
   row,
@@ -375,6 +411,9 @@ function RowMenu({
   content,
   hidden,
   busy,
+  onSale,
+  onSaleChange,
+  onSum,
   onApprove,
   onVisible,
 }: {
@@ -383,6 +422,11 @@ function RowMenu({
   content: string;
   hidden: 'self' | 'unit' | null;
   busy: boolean;
+  /** Si hoy se vende. null si todavía no hay con qué */
+  onSale: boolean | null;
+  onSaleChange: (on: boolean) => void;
+  /** Ponerle la suma de sus clases. Sin nada que sumar no sale */
+  onSum: (() => void) | undefined;
   onApprove: (row: PriceRow) => void;
   onVisible: (row: PriceRow, visible: boolean) => void;
 }) {
@@ -402,6 +446,26 @@ function RowMenu({
         >
           <Check aria-hidden />
           {copy.approve}
+        </MenuItem>
+      ) : null}
+      {onSale === null ? null : (
+        <MenuCheckItem
+          className="sm:hidden"
+          checked={onSale}
+          onCheckedChange={(on) => {
+            afterMenu(() => {
+              onSaleChange(on);
+            });
+          }}
+        >
+          <Store aria-hidden />
+          {cols.onSale}
+        </MenuCheckItem>
+      )}
+      {onSum ? (
+        <MenuItem className="sm:hidden" aria-label={copy.useSumFor(name)} onSelect={onSum}>
+          <Sigma aria-hidden />
+          {copy.sum.menu}
         </MenuItem>
       ) : null}
       {canHide ? (
@@ -463,10 +527,10 @@ function Status({
         }}
         className={cn(
           pill,
-          'min-h-touch cursor-pointer border border-danger bg-surface text-danger hover:bg-danger-soft aria-disabled:cursor-default aria-disabled:opacity-60 sm:min-h-6',
+          'min-h-touch cursor-pointer border border-warning bg-surface text-warning hover:bg-warning-soft aria-disabled:cursor-default aria-disabled:opacity-60 sm:min-h-6',
         )}
       >
-        <Check aria-hidden className="size-3.5 shrink-0" />
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
         {copy.statusNames.pending}
       </button>
     );

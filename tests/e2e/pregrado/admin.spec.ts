@@ -552,9 +552,16 @@ test.describe('tablero de administración', () => {
     await page.goto(paths.adminCourses);
     const left = prices.sum.note(1, 3, [prices.sum.samples(1), prices.sum.hidden(1)]);
     await expect(page.getByText(left)).toBeVisible();
-    await page.getByRole('button', { name: prices.useSumFor(unit.title) }).click();
+    // En el teléfono la suma va en el menú del renglón
+    const sum = page.getByRole('button', { name: prices.useSumFor(unit.title) });
+    if (await sum.isVisible()) await sum.click();
+    else {
+      await page.getByRole('button', { name: prices.rowMenu(unit.title) }).click();
+      await page.getByRole('menuitem', { name: prices.useSumFor(unit.title) }).click();
+    }
+    // En reposo el precio se lee con miles y centavos
     await expect(page.getByRole('textbox', { name: prices.priceFor(unit.title) })).toHaveValue(
-      String(amount.amountMxn),
+      amount.amountMxn.toLocaleString('es-MX', { minimumFractionDigits: 2 }),
     );
     await openUnit(page, unit.title);
     await expect(
@@ -575,9 +582,9 @@ test.describe('tablero de administración', () => {
     expect(courses.callsTo('rpc', 'admin_set_product_price')).toHaveLength(0);
     expect(approval.drafts.get(IDS.subjectOne)?.rows).toHaveLength(1);
     await page.reload();
-    await expect(price).toHaveValue('1234.50');
+    await expect(price).toHaveValue('1,234.50');
     await page.getByRole('button', { name: prices.draft.discard }).click();
-    await expect(price).not.toHaveValue('1234.50');
+    await expect(price).not.toHaveValue('1,234.50');
     expect(approval.drafts.size).toBe(0);
   });
 

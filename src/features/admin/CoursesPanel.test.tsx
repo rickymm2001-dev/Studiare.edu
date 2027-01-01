@@ -2,7 +2,7 @@
 // Cursos (lámina 3), un apartado de Administración, en sus pestañas Precios y Por aprobar. Elegir un curso, aprobarlo, quién lo da, un precio y unos meses
 // para todas sus clases, la tabla con cada renglón, guardar con una confirmación, el borrador que solo ve el admin, las
 // clases de muestra y el buscador. Los montos de estas pruebas son valores de prueba
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -288,6 +288,43 @@ describe('CoursesPanel. Un valor para todo el curso', () => {
 });
 
 describe('CoursesPanel. La tabla', () => {
+  it('en reposo el precio lleva miles y centavos, y al entrar queda el número limpio', async () => {
+    const { user } = show(anatomyApi([product({ prices: price(1234.5) })]));
+    const box = await priceBox('Hombro');
+    expect(box).toHaveValue('1,234.50');
+    await user.click(box);
+    expect(box).toHaveValue('1234.50');
+    await user.clear(box);
+    await user.type(box, '2345');
+    expect(box).toHaveValue('2345');
+    await user.tab();
+    expect(box).toHaveValue('2,345.00');
+  });
+
+  it('al entrar con el teclado lo tecleado reemplaza el precio y no se pega al que había', async () => {
+    const { user } = show(anatomyApi([product({ prices: price(1234.5) })]));
+    for (const box of [await priceBox('Hombro'), await quickPrice()]) {
+      // Así entra Tab en el navegador, primero selecciona todo y luego da el foco
+      act(() => {
+        (box as HTMLInputElement).select();
+        box.focus();
+      });
+      expect(box).toHaveValue('1234.50');
+      await user.keyboard('67.5');
+      expect(box).toHaveValue('67.5');
+    }
+  });
+
+  it('la suma también está en el menú del renglón, que es donde la tiene el teléfono', async () => {
+    const { user } = show(
+      anatomyApi([product({ prices: price(1.5) }), product({ ...CODO, prices: price(2.5) })]),
+    );
+    await priceBox('Hombro');
+    await user.click(button(copy.rowMenu('Miembro superior')));
+    await user.click(screen.getByRole('menuitem', { name: copy.useSumFor('Miembro superior') }));
+    expect(await priceBox('Miembro superior')).toHaveValue('4.00');
+  });
+
   it('la suma, el precio de cada renglón y una sola confirmación con lo que cambia', async () => {
     const api = anatomyApi([
       product({ prices: price(1.5) }),
@@ -296,7 +333,7 @@ describe('CoursesPanel. La tabla', () => {
     const { user } = show(api);
     await priceBox('Hombro');
     await user.click(button(copy.useSumFor('Miembro superior')));
-    expect(await priceBox('Miembro superior')).toHaveValue('4');
+    expect(await priceBox('Miembro superior')).toHaveValue('4.00');
     await user.type(await priceBox(copy.wholeCourse), '3.5');
     await user.clear(await priceBox('Hombro'));
     await user.type(await priceBox('Hombro'), '2');
@@ -349,9 +386,9 @@ describe('CoursesPanel. La tabla', () => {
     await user.click(button(copy.quick.savePrice('Anatomía')));
     expect(await quickPrice()).toHaveFocus();
     expect(await screen.findByText(copy.quick.samePrice)).toBeInTheDocument();
-    expect(await priceBox('Codo')).toHaveValue('2');
+    expect(await priceBox('Codo')).toHaveValue('2.00');
     await user.click(button(copy.useSumFor('Miembro superior')));
-    expect(await priceBox('Miembro superior')).toHaveValue('4');
+    expect(await priceBox('Miembro superior')).toHaveValue('4.00');
   });
 
   it('los meses de un renglón se guardan sin tocar su precio', async () => {
@@ -400,7 +437,7 @@ describe('CoursesPanel. La tabla', () => {
     await user.click(button(copy.save(2)));
     await user.click(ask().getByRole('button', { name: copy.confirm }));
     expect((await screen.findAllByText(copy.partial(1, 2))).length).toBeGreaterThan(0);
-    expect(await priceBox('Codo')).toHaveValue('4');
+    expect(await priceBox('Codo')).toHaveValue('4.00');
   });
 
   it('lo escondido sin precio sale a la venta, lo escondido con precio sigue así hasta que se pida', async () => {
@@ -446,7 +483,7 @@ describe('CoursesPanel. El borrador', () => {
       { key: 'lesson:l2', amountMxn: 4, months: null },
     ]);
     expect(api.setProductPrice).not.toHaveBeenCalled();
-    expect(await priceBox('Codo')).toHaveValue('4');
+    expect(await priceBox('Codo')).toHaveValue('4.00');
   });
 
   it('al volver el borrador sale en sus casillas, y descartarlo lo borra', async () => {
@@ -532,7 +569,7 @@ describe('CoursesSection. La pestaña Por aprobar', () => {
     await waitFor(async () => {
       expect(await priceBox('Codo')).toHaveFocus();
     });
-    expect(await priceBox('Hombro')).toHaveValue('3');
+    expect(await priceBox('Hombro')).toHaveValue('3.00');
   });
 
   it('va en la dirección sin quitar lo demás, y desde ella se abre', async () => {
@@ -858,7 +895,7 @@ describe('CoursesPanel. El instructor y el buscador', () => {
     await user.click(button(owners.assignFor('Anatomía')));
     expect(await screen.findByText(owners.assigned)).toBeInTheDocument();
     expect(api.assignSubjectInstructor).toHaveBeenCalledWith('s1', INSTRUCTOR.userId);
-    expect(await priceBox('Hombro')).toHaveValue('3');
+    expect(await priceBox('Hombro')).toHaveValue('3.00');
     const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
     await user.click(courses.getByRole('button', { name: /Fisiología/ }));
     expect(screen.getByLabelText(owners.ownerLabelFor('Fisiología'))).toHaveValue('');

@@ -115,7 +115,7 @@ function AdminBoard({
     recountStatus();
     setVersion((value) => value + 1);
   }, [recountAttention, recountStatus]);
-  const { refunds, charges, invoices, emails, alerts, approvals, profiles } =
+  const { refunds, charges, invoices, emails, alerts, approvals, profiles, alumniReviews } =
     attention ?? NO_ATTENTION;
   const courses = lines[ids.courses];
   const people = lines[ids.people];
@@ -171,6 +171,7 @@ function AdminBoard({
             [ids.courses]: approvals,
             [ids.people]: profiles,
             [ids.sales]: refunds + charges + invoices,
+            [ids.community]: alumniReviews ?? 0,
             [extra.alerts]: alerts,
             [extra.settings]: emails,
           }}

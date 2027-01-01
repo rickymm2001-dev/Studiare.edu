@@ -10,12 +10,15 @@ export const TABLE_QUERY = '(min-width: 40rem)';
 
 export interface ResultColumn<T> {
   id: string;
-  header: string;
+  /** Casi siempre texto. Un menú lleva el suyo solo para el lector de pantalla */
+  header: ReactNode;
   cell: (row: T) => ReactNode;
   /** En la tarjeta, esta columna es el título del renglón y va sin etiqueta */
   title?: boolean;
   /** En la tarjeta, esta columna son las acciones y va al pie, sin etiqueta */
   actions?: boolean;
+  /** Con actions, en la tarjeta va arriba a la derecha, junto al título. Para un menú o una sola acción corta */
+  corner?: boolean;
   align?: 'right';
   className?: string;
 }
@@ -122,7 +125,8 @@ export function ResultCards<T>({
   selected?: string | null | undefined;
 }) {
   const title = columns.find((column) => column.title);
-  const actions = columns.filter((column) => column.actions);
+  const corner = title ? columns.filter((column) => column.actions && column.corner) : [];
+  const actions = columns.filter((column) => column.actions && !corner.includes(column));
   const pairs = columns.filter((column) => column !== title && !column.actions);
   return (
     <ul aria-label={caption} className="m-0 flex list-none flex-col gap-3 p-0">
@@ -138,7 +142,21 @@ export function ResultCards<T>({
               current ? 'border-indicator bg-primary-soft' : 'border-line bg-surface',
             )}
           >
-            {title ? <div className="font-semibold text-fg">{title.cell(row)}</div> : null}
+            {title ? (
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1 font-semibold text-fg">{title.cell(row)}</div>
+                {corner.map((column) => (
+                  // Lo que se toca mide más que el renglón, así que se sale hacia el borde de la tarjeta. Un texto no,
+                  // para que termine donde termina lo demás
+                  <div
+                    key={column.id}
+                    className="-my-2.5 flex shrink-0 items-center has-[svg]:-mr-1.5"
+                  >
+                    {column.cell(row)}
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <dl className="m-0 flex flex-col gap-1">
               {pairs.map((column) => (
                 <div

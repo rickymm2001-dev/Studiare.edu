@@ -126,7 +126,12 @@ export function AlumniReviewsAdmin({
                   </p>
                   <div className="flex flex-wrap gap-x-4 break-words text-fg-muted">
                     <span>{review.subjects.join(', ')}</span>
-                    <span>{alumniLaneText.course.withTeachers(teacherNames(review.teachers))}</span>
+                    {/* Quien no marcó con quién tomó clases no deja la frase a medias */}
+                    {review.teachers.length > 0 ? (
+                      <span>
+                        {alumniLaneText.course.withTeachers(teacherNames(review.teachers))}
+                      </span>
+                    ) : null}
                     <span className="break-all">{review.email ?? text.noEmail}</span>
                   </div>
                 </div>

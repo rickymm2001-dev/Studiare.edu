@@ -200,7 +200,7 @@ describe('ApprovalQueue', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(button('Hombro Clase de Anatomía'));
     const drawer = within(screen.getByRole('dialog', { name: 'Hombro' }));
-    expect(drawer.getByText('1.50 MXN')).toBeInTheDocument();
+    expect(drawer.getByText('$1.50')).toBeInTheDocument();
     expect(drawer.getByRole('link', { name: copy.openContent })).toHaveAttribute(
       'href',
       panelsLaneText.instructor.lessonPath('s1', 'l1'),

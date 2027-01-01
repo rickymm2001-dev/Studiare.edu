@@ -141,7 +141,7 @@ const READS: Readonly<Record<string, unknown>> = {
       id: '00000000-0000-4000-8000-0000000000c2',
       display_name: 'Exalumna de prueba',
       email: 'exalumna@prueba.invalid',
-      teachers: [],
+      teachers: ['paco_aviles'],
       subjects: [COURSE],
       rating: 5,
       body: 'Reseña de exalumna de relleno para la prueba.',

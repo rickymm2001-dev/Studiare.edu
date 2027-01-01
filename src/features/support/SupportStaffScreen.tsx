@@ -5,7 +5,7 @@
 // Un grupo se renombra, pierde a un integrante o se deshace desde su renglón, con confirmación y una nota para la bitácora
 // Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
 // cambios pregunta antes, porque la hoja se vuelve a montar con el curso nuevo y lo escrito se perdería
-import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
+import { Check, MessageCircle, Pencil, Power, Trash2, UserMinus, Users, Video } from 'lucide-react';
 import { useCallback, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   CourseSupportApi,
@@ -16,7 +16,6 @@ import type {
   StaffSupportSettings,
 } from '@/data/catalog/courseSupport';
 import { ActionNote, ConfirmPanel, Panel } from '@/features/admin/CourseAdminShared';
-import { RowAction, RowActions } from '@/features/admin/RowAction';
 import { statusTone } from '@/features/admin/tableStyles';
 import { UnsavedScope } from '@/features/instructor/unsavedChanges';
 import { useUnsavedChanges } from '@/features/instructor/useUnsavedChanges';
@@ -32,6 +31,10 @@ import { LoadingState } from '@/ui/states/states';
 import { defaultCourseSupportApi } from './api';
 
 const text = supportLaneText.staff;
+
+/** Los campos más bajos y con letra de 12 px en la computadora. En el teléfono conservan el alto que pide el dedo */
+const compactFields =
+  '[&_label]:text-sm [&_input]:min-h-10 [&_select]:min-h-10 max-sm:[&_input]:min-h-touch max-sm:[&_select]:min-h-touch';
 
 /** Quién abre el panel. El instructor da el seguimiento de sus cursos y el admin lo prende o lo apaga en todos */
 export type StaffAudience = 'instructor' | 'admin';
@@ -204,7 +207,8 @@ function SupportCourseList({
                   onPick(row.id);
                 }}
                 className={cn(
-                  'flex min-h-touch w-full flex-col items-start justify-center rounded-md border px-3 py-2 text-left',
+                  // Con relative, el texto que solo oye el lector de pantalla no se sale de la lista ni ensancha la página
+                  'relative flex min-h-touch w-full flex-col items-start justify-center rounded-md border px-3 py-2 text-left',
                   selected
                     ? 'border-indicator bg-primary-soft'
                     : 'border-transparent bg-surface hover:bg-muted',
@@ -218,7 +222,10 @@ function SupportCourseList({
                 >
                   {row.title}
                 </span>
-                <span className={cn('text-xs', shown.tone)}>{shown.text}</span>
+                {/* Prendido es lo normal, así que se marca solo lo que no lo está */}
+                <span className={row.settings?.active ? 'sr-only' : cn('text-xs', shown.tone)}>
+                  {shown.text}
+                </span>
               </button>
             </li>
           );
@@ -452,7 +459,10 @@ function SubjectSheet({
           </p>
         ) : null}
 
-        <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+        <form
+          className={cn('flex flex-col gap-3', compactFields)}
+          onSubmit={(event) => void save(event)}
+        >
           {/* Cada columna se acomoda según su propio ancho, con lo corto en el mismo renglón */}
           <div className="grid items-start gap-5 @2xl:grid-cols-2">
             <fieldset className="m-0 min-w-0 border-0 p-0">
@@ -605,7 +615,7 @@ function SubjectSheet({
             </fieldset>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
             {note ? (
               <p
                 role={note.ok ? 'status' : 'alert'}
@@ -788,9 +798,12 @@ function GroupManagePanel({
   );
 }
 
-/** Las columnas de un grupo con espacio. El encabezado y los renglones llevan las mismas */
+/**
+ * Las columnas de un grupo con espacio. El encabezado y los renglones llevan las mismas. A media anchura, como en una
+ * laptop, el nombre va arriba y todo lo demás en un solo renglón
+ */
 const groupGrid =
-  'grid gap-x-3 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_9rem_5.5rem_6rem] @3xl:items-start';
+  'grid gap-x-3 @min-[40rem]:grid-cols-[minmax(0,1fr)_8rem_4.5rem_12.5rem] @min-[40rem]:items-end @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_8rem_4.5rem_12.5rem] @3xl:items-center';
 /** La etiqueta se ve cuando no hay encabezado de columna que lo diga */
 const groupField = '@3xl:[&>label]:sr-only';
 
@@ -921,21 +934,38 @@ function GroupRow({
     );
   };
 
+  const actions = [
+    { kind: 'rename', label: manage.rename, name: manage.renameFor(group.name), Icon: Pencil },
+    { kind: 'remove', label: manage.remove, name: manage.removeFor(group.name), Icon: UserMinus },
+    {
+      kind: 'dissolve',
+      label: manage.dissolve,
+      name: manage.dissolveFor(group.name),
+      Icon: Trash2,
+    },
+  ] as const;
+
   return (
-    <tbody role="rowgroup" className="block border-b border-line py-3 last:border-b-0 last:pb-0">
+    <tbody
+      role="rowgroup"
+      className={cn('block border-b border-line py-2.5 last:border-b-0 last:pb-0', compactFields)}
+    >
       <tr role="row" className={cn(groupGrid, 'grid-cols-2 gap-y-2')}>
         <th
           role="rowheader"
           scope="row"
-          className="col-span-2 min-w-0 text-left font-normal @3xl:col-span-1"
+          className="col-span-full min-w-0 text-left font-normal @3xl:col-span-1"
         >
           <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
           <span className="block text-base font-bold break-words text-fg">{group.name}</span>
           <span className="block break-words text-fg-muted">
             {text.groups.members(group.members)}
           </span>
+          <span className="block font-mono text-xs text-fg-muted">
+            {text.groups.code(group.code)}
+          </span>
         </th>
-        <td role="cell" className="col-span-2 min-w-0 @3xl:col-span-1">
+        <td role="cell" className="col-span-2 min-w-0 @min-[40rem]:col-span-1">
           <TextField
             form={formId}
             label={text.groups.ownLive}
@@ -985,7 +1015,7 @@ function GroupRow({
         </td>
         <td
           role="cell"
-          className="col-span-2 flex flex-wrap items-center gap-x-3 @3xl:col-span-1 @3xl:min-h-12"
+          className="col-span-2 flex flex-wrap items-center gap-x-2 @min-[40rem]:col-span-1 @min-[40rem]:min-h-10"
         >
           <Button
             type="submit"
@@ -998,49 +1028,36 @@ function GroupRow({
           >
             {text.groups.save}
           </Button>
+          {/* Con icono y su nombre al pasar el cursor, para que cada grupo sea un solo renglón */}
+          <span className="ml-auto flex">
+            {actions.map(({ kind, label, name, Icon }) => (
+              <Button
+                key={kind}
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={name}
+                title={label}
+                onClick={() => {
+                  onManage(kind);
+                }}
+                className={cn(
+                  'text-fg-muted @min-[40rem]:size-8 [&_svg]:size-4',
+                  kind === 'dissolve' && 'hover:bg-danger-soft hover:text-danger',
+                )}
+              >
+                <Icon aria-hidden />
+              </Button>
+            ))}
+          </span>
           {note ? (
             <p
               role={note.ok ? 'status' : 'alert'}
-              className={cn('m-0 text-sm', note.ok ? 'text-success' : 'text-danger')}
+              className={cn('m-0 basis-full text-sm', note.ok ? 'text-success' : 'text-danger')}
             >
               {note.message}
             </p>
           ) : null}
-        </td>
-      </tr>
-      <tr role="row" className="block">
-        <td
-          role="cell"
-          colSpan={5}
-          className="flex flex-wrap items-center gap-x-6 pt-1 text-fg-muted"
-        >
-          <span className="font-mono text-xs">{text.groups.code(group.code)}</span>
-          <RowActions>
-            <RowAction
-              aria-label={manage.renameFor(group.name)}
-              onClick={() => {
-                onManage('rename');
-              }}
-            >
-              {manage.rename}
-            </RowAction>
-            <RowAction
-              aria-label={manage.removeFor(group.name)}
-              onClick={() => {
-                onManage('remove');
-              }}
-            >
-              {manage.remove}
-            </RowAction>
-            <RowAction
-              aria-label={manage.dissolveFor(group.name)}
-              onClick={() => {
-                onManage('dissolve');
-              }}
-            >
-              {manage.dissolve}
-            </RowAction>
-          </RowActions>
         </td>
       </tr>
     </tbody>

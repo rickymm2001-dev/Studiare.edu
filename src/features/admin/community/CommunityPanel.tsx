@@ -3,6 +3,7 @@
 import { lazy } from 'react';
 import { SectionTabs } from '@/features/shared/panels/SectionTabs';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { useAdminHome } from '../home/homeContext';
 
 const tabs = panelsNav.adminTabs.community;
 
@@ -23,5 +24,8 @@ const SCREENS = {
 };
 
 export function CommunityPanel() {
-  return <SectionTabs screens={SCREENS} />;
+  const { attention } = useAdminHome();
+  return (
+    <SectionTabs screens={SCREENS} counts={{ [tabs.alumni]: attention?.alumniReviews ?? 0 }} />
+  );
 }

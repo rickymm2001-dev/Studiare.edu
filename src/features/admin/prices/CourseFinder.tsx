@@ -1,6 +1,6 @@
 // La columna de la izquierda de Cursos y precios. El buscador, que sugiere mientras se escribe cursos, unidades y clases,
 // y la lista de cursos con lo que le falta a cada uno
-import { EyeOff } from 'lucide-react';
+import { EyeOff, Search } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -36,6 +36,7 @@ export function CourseSearch({
       <TextField
         label={copy.searchLabel}
         labelHidden
+        icon={<Search aria-hidden />}
         placeholder={copy.searchPlaceholder}
         value={query}
         role="combobox"

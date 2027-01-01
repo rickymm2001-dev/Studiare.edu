@@ -227,7 +227,12 @@ describe('catálogo de códigos', () => {
       screen.queryByRole('menuitem', { name: copy.deactivateLabel('ENERO') }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: copy.renewLabel('ENERO') }));
-    const day = await screen.findByLabelText(copy.renewUntil, { selector: 'td input' });
+    const day = await screen.findByLabelText(copy.renewUntil);
+    // Se abre arriba de la tabla, con el código en su título
+    expect(day.closest('table')).toBeNull();
+    expect(screen.getByRole('alertdialog', { name: copy.renewTitle('ENERO') })).toContainElement(
+      day,
+    );
     const confirm = () => {
       fireEvent.click(screen.getByRole('button', { name: copy.renew }));
     };

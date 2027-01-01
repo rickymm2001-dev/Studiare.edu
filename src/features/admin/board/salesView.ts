@@ -1,5 +1,6 @@
 // Cómo se cuentan y se escriben las ventas del tablero. Lo que se ve en la gráfica, el eje corto, el nombre de cada punto
 // y cuánto cambió contra el periodo anterior. Funciones puras. Las fechas van en la hora de la app, igual que las agrupa la base
+import { formatMxn } from '@/data/admin/courses/money';
 import type { SalesBucket, SalesPoint, SalesSeries } from '@/data/admin/sales/types';
 
 const ZONE = 'America/Merida';
@@ -19,7 +20,7 @@ const formats = {
 
 const bare = (text: string) => text.replace(/\./g, '').replace(/\p{Zs}/gu, ' ');
 
-/** Bajo el eje, como abr-26 */
+/** Bajo el eje, como 16 dic, o dic 26 si cada punto es un mes */
 export function bucketLabel(bucket: SalesBucket, iso: string): string {
   const at = new Date(iso);
   switch (bucket) {
@@ -27,9 +28,9 @@ export function bucketLabel(bucket: SalesBucket, iso: string): string {
       return formats.hour.format(at);
     case 'day':
     case 'week':
-      return bare(formats.day.format(at)).replace(' ', '-');
+      return bare(formats.day.format(at));
     case 'month':
-      return `${bare(formats.month.format(at)).slice(0, 3)}-${formats.year2.format(at)}`;
+      return `${bare(formats.month.format(at)).slice(0, 3)} ${formats.year2.format(at)}`;
     case 'year':
       return formats.year.format(at);
   }
@@ -60,14 +61,11 @@ export function moneyTick(value: number): string {
   return `$${short(value)}`;
 }
 
-const whole = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
 const pctFormat = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 });
 
-/** Con su signo, como +6,500 */
-export const signedMoney = (value: number): string => {
-  const rounded = Math.round(value);
-  return `${rounded < 0 ? '−' : '+'}${whole.format(Math.abs(rounded))}`;
-};
+/** Con su signo y como se escribe todo el dinero, por ejemplo +$6,500.00 */
+export const signedMoney = (value: number): string =>
+  `${value < 0 ? '−' : '+'}${formatMxn(Math.abs(value))}`;
 
 export const percentText = (value: number): string => `${pctFormat.format(value)}%`;
 

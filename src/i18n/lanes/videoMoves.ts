@@ -5,6 +5,7 @@ import { rateLimitedText } from './rateLimited';
 export const videoMovesText = {
   title: 'Pasar los videos a Bunny',
   summary: 'Sube los originales y cámbialos uno por uno',
+  close: 'Cerrar los videos de Bunny',
   loading: 'Cargando los videos',
   unavailable: 'Esta herramienta llega con la próxima actualización del servidor.',
   forbidden: 'Tu sesión no alcanza para esto. Confirma tu segundo factor y vuelve a intentar.',

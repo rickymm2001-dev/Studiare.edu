@@ -63,11 +63,12 @@ export function Loaded<T>({
   );
 }
 
+/** Ámbar es solo lo que espera a alguien, igual que en Precios y en Por aprobar de Administración */
 const BADGES = {
   draft: 'neutral',
-  pending: 'info',
+  pending: 'warning',
   published: 'success',
-  hidden: 'warning',
+  hidden: 'neutral',
 } as const satisfies Record<ContentStatus, string>;
 
 export function StatusBadge({

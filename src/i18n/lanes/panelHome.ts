@@ -13,6 +13,8 @@ export const panelHomeText = {
     },
     top: {
       sold: (n: number) => plural(n, 'compra', 'compras'),
+      share: (n: number, percent: number) =>
+        `${plural(n, 'compra', 'compras')}, ${String(percent)}%`,
       empty: 'No hay compras pagadas en los últimos 30 días.',
       unit: 'compras pagadas',
       capped: (n: number) => `Con las ${n.toLocaleString('es-MX')} compras más recientes.`,

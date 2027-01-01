@@ -1,9 +1,10 @@
 // Un valor para todo el curso, como el precio por clase o los meses de acceso. La cifra con su unidad y
 // Guardar a su lado, que sale al cambiarla y lo pone en todo de una vez
-import { useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
 import { text } from '../courseAdminState';
+import { useRestingBox } from './useRestingBox';
 
 const copy = text.prices;
 
@@ -15,6 +16,7 @@ export function QuickSetting({
   placeholder,
   inputMode,
   parse,
+  atRest,
   invalid,
   busy,
   saveLabel,
@@ -30,6 +32,8 @@ export function QuickSetting({
   placeholder: string;
   inputMode: 'decimal' | 'numeric';
   parse: (typed: string) => number | null;
+  /** Cómo se escribe mientras no se está cambiando, como un precio con sus miles */
+  atRest?: (value: string) => string;
   invalid: string;
   busy: boolean;
   saveLabel: string;
@@ -37,7 +41,7 @@ export function QuickSetting({
   className?: string;
 }) {
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
+  const { ref: input, editing, onFocus, onBlur } = useRestingBox();
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const shown = typed ?? value;
@@ -77,7 +81,9 @@ export function QuickSetting({
             inputMode={inputMode}
             autoComplete="off"
             placeholder={placeholder}
-            value={shown}
+            value={typed === null && !editing && atRest ? atRest(shown) : shown}
+            onFocus={onFocus}
+            onBlur={onBlur}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             onChange={(event) => {

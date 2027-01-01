@@ -11,16 +11,18 @@ import { ActionNote, ConfirmPanel } from '@/features/admin/CourseAdminShared';
 import { showDate } from '@/features/admin/courseAdminDates';
 import { BLOG_LIMITS, type AdminBlogPost, type BlogPostInput } from '@/data/blog/blogApi';
 import { isValidBlogSlug, suggestBlogSlug } from '@/engines/blogSlug';
+import { SECTION_CARD } from '@/features/shared/panels/panelSections';
 import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { useLoaded } from '@/features/store/useLoaded';
 import { blogLaneText } from '@/i18n/lanes/blog';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { DataTable } from '@/ui/components/data-table';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { FilterChip } from '@/ui/components/filter-chip';
-import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { blogFailureText } from './blogErrors';
 import { defaultBlogAdminApi, type BlogAdminApi } from './loaders';
@@ -103,120 +105,122 @@ function BlogAdmin({ api }: { api: BlogAdminApi }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div role="group" aria-label={copy.filters.label} className="flex flex-wrap gap-2">
-          {FILTERS.map((value) => (
-            <FilterChip
-              key={value}
-              pressed={filter === value}
-              onPressedChange={() => {
-                setFilter(value);
+      <ActionNote note={note} />
+      <DataTable
+        caption={copy.listLabel}
+        rows={shown}
+        rowKey={(post) => post.id}
+        toolbar={
+          <>
+            <div role="group" aria-label={copy.filters.label} className="flex flex-wrap gap-2">
+              {FILTERS.map((value) => (
+                <FilterChip
+                  key={value}
+                  pressed={filter === value}
+                  onPressedChange={() => {
+                    setFilter(value);
+                  }}
+                >
+                  {copy.filters[value]}
+                </FilterChip>
+              ))}
+            </div>
+            <Button
+              ref={newButton}
+              type="button"
+              size="sm"
+              className="ml-auto max-sm:min-h-touch"
+              onClick={() => {
+                open(null);
               }}
             >
-              {copy.filters[value]}
-            </FilterChip>
-          ))}
-        </div>
-        <Button
-          ref={newButton}
-          type="button"
-          size="sm"
-          className="ml-auto"
-          onClick={() => {
-            open(null);
-          }}
-        >
-          <Plus aria-hidden />
-          {copy.newPost}
-        </Button>
-      </div>
-      <p className="m-0 text-sm text-fg-muted">{copy.description}</p>
-      <ActionNote note={note} />
-      {state.status === 'loading' ? <LoadingState label={copy.loading} /> : null}
-      {state.status === 'error' || (result && !result.ok) ? (
-        <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
-            {result && !result.ok ? blogFailureText(result) : copy.failed.unknown}
-          </p>
-          <Button variant="secondary" size="sm" onClick={retry}>
-            {copy.retry}
-          </Button>
-        </div>
-      ) : null}
-      {result?.ok && posts.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.empty}</p>
-      ) : null}
-      {filter !== 'all' && posts.length > 0 && shown.length === 0 ? (
-        <p className="text-sm text-fg-muted">{copy.emptyFilter[filter]}</p>
-      ) : null}
-      {shown.length > 0 ? (
-        <ResultTable
-          caption={copy.listLabel}
-          rows={shown}
-          rowKey={(post) => post.id}
-          columns={[
-            {
-              id: 'title',
-              header: copy.columns.title,
-              title: true,
-              cell: (post) => (
-                <>
-                  <span className="block break-words">{post.title}</span>
-                  <span className="block font-normal break-all text-fg-muted">
-                    {shellNavText.paths.blog}/{post.slug}
-                  </span>
-                </>
-              ),
-            },
-            {
-              id: 'status',
-              header: copy.columns.status,
-              cell: (post) => (
-                <Badge variant={post.status === 'published' ? 'success' : 'neutral'}>
-                  {copy.status[post.status]}
-                </Badge>
-              ),
-            },
-            {
-              id: 'date',
-              header: copy.columns.date,
-              cell: (post) =>
-                post.publishedAt
-                  ? copy.publishedOn(showDate(post.publishedAt))
-                  : copy.changedOn(showDate(post.updatedAt)),
-            },
-            {
-              id: 'actions',
-              header: '',
-              actions: true,
-              align: 'right',
-              cell: (post) => (
-                <span className="flex flex-wrap items-center justify-end gap-3">
-                  {post.status === 'published' ? (
-                    <Link
-                      to={`${shellNavText.paths.blog}/${encodeURIComponent(post.slug)}`}
-                      className="inline-flex min-h-9 items-center text-sm font-semibold text-primary-ink underline-offset-4 hover:underline"
-                    >
-                      {copy.view}
-                    </Link>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label={copy.edit(post.title)}
-                    onClick={() => {
-                      open(post);
-                    }}
-                  >
-                    {copy.form.titleEdit}
-                  </Button>
+              <Plus aria-hidden />
+              {copy.newPost}
+            </Button>
+          </>
+        }
+        empty={
+          state.status === 'loading' ? (
+            <LoadingState label={copy.loading} />
+          ) : state.status === 'error' || (result && !result.ok) ? (
+            <div className="flex flex-col items-center gap-2">
+              <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+                {result && !result.ok ? blogFailureText(result) : copy.failed.unknown}
+              </p>
+              <Button variant="secondary" size="sm" onClick={retry}>
+                {copy.retry}
+              </Button>
+            </div>
+          ) : (
+            <p className="m-0 text-sm">
+              {filter !== 'all' && posts.length > 0 ? copy.emptyFilter[filter] : copy.empty}
+            </p>
+          )
+        }
+        footer={<p className="m-0">{copy.description}</p>}
+        columns={[
+          {
+            id: 'title',
+            header: copy.columns.title,
+            title: true,
+            cell: (post) => (
+              <>
+                <span className="block break-words">{post.title}</span>
+                <span className="block text-sm font-normal break-all text-fg-muted">
+                  {shellNavText.paths.blog}/{post.slug}
                 </span>
-              ),
-            },
-          ]}
-        />
-      ) : null}
+              </>
+            ),
+          },
+          {
+            id: 'status',
+            header: copy.columns.status,
+            cell: (post) => (
+              <Badge variant={post.status === 'published' ? 'success' : 'neutral'} dot>
+                {copy.status[post.status]}
+              </Badge>
+            ),
+          },
+          {
+            id: 'date',
+            header: copy.columns.date,
+            cell: (post) =>
+              post.publishedAt
+                ? copy.publishedOn(showDate(post.publishedAt))
+                : copy.changedOn(showDate(post.updatedAt)),
+          },
+          {
+            id: 'actions',
+            header: <span className="sr-only">{copy.columns.actions}</span>,
+            actions: true,
+            align: 'right',
+            cell: (post) => (
+              <span className="flex flex-wrap items-center justify-end gap-3 sm:flex-nowrap">
+                {post.status === 'published' ? (
+                  <Link
+                    to={`${shellNavText.paths.blog}/${encodeURIComponent(post.slug)}`}
+                    className="inline-flex min-h-9 items-center text-sm font-semibold text-primary-ink underline-offset-4 hover:underline max-sm:min-h-touch"
+                  >
+                    {copy.view}
+                  </Link>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="max-sm:min-h-touch"
+                  aria-label={copy.edit(post.title)}
+                  onClick={() => {
+                    open(post);
+                  }}
+                >
+                  {copy.form.titleEdit}
+                </Button>
+              </span>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -356,17 +360,17 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
 
   // Las confirmaciones van fuera del formulario, porque sus botones lo enviarían
   return (
-    <section aria-labelledby="blog-editor-titulo" className="@container flex flex-col gap-4">
+    <section aria-labelledby="blog-editor-titulo" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2
           id="blog-editor-titulo"
           ref={heading}
           tabIndex={-1}
-          className="m-0 text-lg font-bold text-heading"
+          className="m-0 text-xl font-bold text-heading"
         >
           {id === null ? copy.form.titleNew : copy.form.titleEdit}
         </h2>
-        <Badge variant={status === 'published' ? 'success' : 'neutral'}>
+        <Badge variant={status === 'published' ? 'success' : 'neutral'} dot>
           {copy.status[status]}
         </Badge>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -435,7 +439,10 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
       ) : null}
       <form
         id="blog-editor-form"
-        className="flex flex-col gap-4"
+        className={cn(
+          SECTION_CARD,
+          '@container flex flex-col gap-4 [&_input]:min-h-10 [&_label]:text-sm max-sm:[&_input]:min-h-touch',
+        )}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -489,7 +496,9 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
             }}
           />
         </div>
+        {/* Nace de dos renglones y crece con lo que se escribe */}
         <TextAreaField
+          className="[&_textarea]:field-sizing-content [&_textarea]:min-h-14"
           label={copy.form.summary}
           hint={copy.form.summaryHint}
           value={summary}
@@ -516,18 +525,18 @@ function PostEditor({ api, initial, onNote, onChanged, onClose }: EditorProps) {
               {copy.form.counter(body.length, BLOG_LIMITS.body)}
             </p>
           </div>
-          <section
-            aria-labelledby="blog-vista-previa"
-            className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-muted p-4"
-          >
-            <h3 id="blog-vista-previa" className="m-0 text-base font-extrabold text-heading">
+          {/* El título va fuera de la caja, como el del texto, para que las dos cajas empiecen a la misma altura */}
+          <section aria-labelledby="blog-vista-previa" className="flex min-w-0 flex-col gap-1">
+            <h3 id="blog-vista-previa" className="m-0 text-sm font-semibold text-fg">
               {copy.form.previewTitle}
             </h3>
-            {body.trim() ? (
-              <MarkdownView source={body} />
-            ) : (
-              <p className="m-0 text-sm text-fg-muted">{copy.form.previewEmpty}</p>
-            )}
+            <div className="min-h-24 min-w-0 flex-1 rounded-md border border-line bg-muted p-4">
+              {body.trim() ? (
+                <MarkdownView source={body} />
+              ) : (
+                <p className="m-0 text-sm text-fg-muted">{copy.form.previewEmpty}</p>
+              )}
+            </div>
           </section>
         </div>
       </form>

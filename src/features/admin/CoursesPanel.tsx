@@ -136,7 +136,13 @@ export function CoursesPanel() {
               desk.open(id);
             }}
           />
-          {removedList}
+          {/* Lo que casi no se usa, al pie de la lista */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 xl:flex-col xl:items-start">
+            {removedList}
+            <Suspense fallback={null}>
+              <VideoMovesPanel />
+            </Suspense>
+          </div>
         </div>
         <div className="min-w-0">
           <CourseSheetPanel
@@ -188,9 +194,6 @@ export function CoursesPanel() {
           />
         </div>
       </div>
-      <Suspense fallback={null}>
-        <VideoMovesPanel />
-      </Suspense>
     </div>
   );
 }

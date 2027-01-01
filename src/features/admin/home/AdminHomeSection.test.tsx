@@ -340,10 +340,10 @@ describe('AdminHomeSection', () => {
     show({ top: ok({ orders: 14, capped: false, rows }) });
     const list = within(await card(home.top.title).findByRole('list'));
     expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      `Curso A ${text.top.sold(5)}`,
-      `Curso B ${text.top.sold(4)}`,
-      `Curso C ${text.top.sold(3)}`,
-      `${home.top.rest} ${text.top.sold(2)}`,
+      `Curso A ${text.top.share(5, 36)}`,
+      `Curso B ${text.top.share(4, 29)}`,
+      `Curso C ${text.top.share(3, 21)}`,
+      `${home.top.rest} ${text.top.share(2, 14)}`,
     ]);
   });
 
@@ -527,7 +527,7 @@ describe('La cifra de Ventas', () => {
     const user = userEvent.setup();
     show({}, api);
     await within(chart()).findByRole('img');
-    const change = copy.more('100%', '+2');
+    const change = copy.more('100%', '+$2.00');
     for (const view of [copy.running, copy.per.day]) {
       await user.click(within(chart()).getByRole('button', { name: view }));
       expect(rest().getByText(formatMxn(4))).toBeVisible();
