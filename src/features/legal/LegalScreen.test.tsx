@@ -6,6 +6,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { BRAND } from '@/config/brand';
 import { legalText } from '@/i18n/legal';
 import { legalLaneText } from '@/i18n/lanes/legal';
@@ -57,26 +58,31 @@ describe('páginas legales', () => {
     }
   });
 
-  it('en el teléfono las secciones van plegadas, con la primera abierta, y un enlace abre la suya', async () => {
-    const { sections } = legalDocs.terms;
-    const last = sections.at(-1)?.id ?? '';
-    open(`${SCREENS.terms.path}#${last}`);
-    const rows = sections.map((section) => document.getElementById(anchorOf(section.id)));
-    expect(rows.every((row) => row instanceof HTMLDetailsElement)).toBe(true);
-    await waitFor(() => {
-      expect(rows.filter((row) => (row as HTMLDetailsElement).open).map((row) => row?.id)).toEqual([
-        sections[0]?.id,
-        last,
-      ]);
-    });
-  });
+  // La página del ENARM no se pliega
+  it.runIf(isPregradoBuild())(
+    'en el teléfono las secciones van plegadas, con la primera abierta, y un enlace abre la suya',
+    async () => {
+      const { sections } = legalDocs.terms;
+      const last = sections.at(-1)?.id ?? '';
+      open(`${SCREENS.terms.path}#${last}`);
+      const rows = sections.map((section) => document.getElementById(anchorOf(section.id)));
+      expect(rows.every((row) => row instanceof HTMLDetailsElement)).toBe(true);
+      await waitFor(() => {
+        expect(
+          rows.filter((row) => (row as HTMLDetailsElement).open).map((row) => row?.id),
+        ).toEqual([sections[0]?.id, last]);
+      });
+    },
+  );
 
   it('el texto de cada sección sale completo, también con el principio de los puntos en negritas', () => {
+    // La página del ENARM deja el nombre de cada sección como viene en el documento
+    const idOf = (id: string) => (isPregradoBuild() ? anchorOf(id) : id);
     for (const kind of ['wide', 'narrow'] as const) {
       stubViewport(kind);
       open(SCREENS.terms.path);
       for (const section of legalDocs.terms.sections) {
-        const shown = document.getElementById(anchorOf(section.id))?.textContent ?? '';
+        const shown = document.getElementById(idOf(section.id))?.textContent ?? '';
         for (const line of [...(section.paragraphs ?? []), ...(section.bullets ?? [])]) {
           if (!/[[\]{}]/.test(line)) expect(shown).toContain(line);
         }
@@ -93,7 +99,8 @@ describe('páginas legales', () => {
     }
   });
 
-  it('las pestañas marcan el documento que se lee', () => {
+  // La página del ENARM no tiene pestañas, lleva los otros documentos al pie
+  it.runIf(isPregradoBuild())('las pestañas marcan el documento que se lee', () => {
     open('/devoluciones');
     const tabs = within(screen.getByRole('navigation', { name: legalText.links.legal }));
     expect(tabs.getAllByRole('link')).toHaveLength(3);
