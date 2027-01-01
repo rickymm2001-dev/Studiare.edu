@@ -230,6 +230,22 @@ describe('un capítulo', () => {
     const before = localStorage.length;
     await press(lessonStudyPanelText.composer.indent);
     expect(screen.getByRole('status')).toHaveTextContent(text.practice.indented);
+    await press(lessonStudyPanelText.composer.outdent);
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.outdented);
+
+    // En la caja Tab mete y Mayús con Tab saca. Sin nada que mover la tecla sigue su camino
+    const line = screen.getByRole('textbox', { name: text.practice.childField });
+    await userEvent.click(line);
+    await userEvent.keyboard('{Tab}');
+    expect(line).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.indented);
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(line).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.outdented);
+    await userEvent.keyboard('{Tab}{Tab}');
+    expect(
+      screen.getByRole('button', { name: lessonStudyPanelText.composer.indent }),
+    ).toHaveFocus();
     await press(tourTexts.next);
     // Las tarjetas salen del mismo motor que los apuntes
     expect(screen.getByRole('status')).toHaveTextContent(text.practice.cardsOut(1));

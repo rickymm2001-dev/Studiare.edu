@@ -177,7 +177,7 @@ export const lessonLaneText = {
   doubts: {
     title: 'Mis dudas',
     intro:
-      'Junta aquí lo que no te quedó claro y mándalo todo junto a tu instructor. Para guardar una, escríbela en tus apuntes y pulsa Guardar duda.',
+      'Junta aquí lo que no te quedó claro y mándalo todo junto a tu instructor. Para guardar una, escríbela en tus apuntes y toca Duda.',
     empty: 'Todavía no guardas dudas de este curso.',
     localNote: 'Tus dudas se guardan solo en este dispositivo. No las verás en otro.',
     thisLesson: 'De esta clase',

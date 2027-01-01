@@ -265,7 +265,8 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
         ) : null}
         {deck && cards.length > 0 ? (
           // En computadora queda al pie del panel aunque la lista sea larga. En el teléfono va al final de la lista
-          <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:border-t lesson-wide:border-line lesson-wide:bg-surface lesson-wide:bottom-0 lesson-wide:-mb-3 lesson-wide:pb-3">
+          // Baja sobre el relleno del panel (pb-3 en LessonWorkspace), para que la lista no asome por debajo
+          <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:-bottom-3 lesson-wide:-mb-3 lesson-wide:border-t lesson-wide:border-line lesson-wide:bg-surface lesson-wide:pb-3">
             <Button variant="tint" className="w-full" onClick={onPractice}>
               <Layers aria-hidden />
               {text.review}

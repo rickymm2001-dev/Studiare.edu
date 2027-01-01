@@ -201,9 +201,9 @@ export const tourTexts = {
       tools: {
         indent: {
           title: 'Ordena con sangría',
-          text: 'En la vista Esquema, Tab mete la línea un nivel y con Mayús y Tab la sacas. En Por minuto están en Más herramientas.',
+          text: 'Al escribir tus apuntes, Tab mete la línea un nivel y Mayús con Tab la saca. Pruébalo en la segunda línea.',
           phoneText:
-            'Los botones de sangría meten la línea en la de arriba o la sacan. En Por minuto están en Más herramientas.',
+            'Una línea puede ir dentro de la de arriba. Pruébalo con los botones. En la clase están en Más herramientas.',
         },
         marks: {
           title: 'Las marcas hacen tarjetas',
@@ -339,6 +339,7 @@ export const tourTexts = {
       restored: 'La tarjeta vuelve a salir al repasar.',
       parentLine: 'Partes de la nefrona',
       childLine: 'Glomérulo',
+      childField: 'Segunda línea',
       indented: 'La segunda línea quedó dentro de la primera.',
       outdented: 'La segunda línea quedó al mismo nivel que la primera.',
       marksLabel: 'Marca',

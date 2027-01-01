@@ -353,7 +353,7 @@ export function ChapterTour({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="ghost"
-              className="px-2 text-sm"
+              className="px-2 text-sm max-[22rem]:px-1"
               onClick={() => {
                 if (following) open(following);
                 else leave();
@@ -365,7 +365,7 @@ export function ChapterTour({
               {frame.index > 0 ? (
                 <Button
                   variant="secondary"
-                  className={cn('px-4', waitingLook)}
+                  className={cn('px-4 max-[22rem]:px-3', waitingLook)}
                   aria-disabled={busy}
                   onClick={() => {
                     go(-1);
@@ -375,7 +375,7 @@ export function ChapterTour({
                 </Button>
               ) : null}
               <Button
-                className={cn('px-4', waitingLook)}
+                className={cn('px-4 max-[22rem]:px-3', waitingLook)}
                 aria-disabled={busy}
                 onClick={() => {
                   go(1);
@@ -422,6 +422,7 @@ export function ChapterTour({
               {next ? (
                 <Button
                   variant="ghost"
+                  className="max-[22rem]:px-2"
                   onClick={() => {
                     leave();
                   }}
@@ -431,6 +432,7 @@ export function ChapterTour({
               ) : null}
               <Button
                 variant="ghost"
+                className="max-[22rem]:px-2"
                 onClick={() => {
                   setView({ kind: 'list' });
                 }}

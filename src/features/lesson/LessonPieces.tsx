@@ -28,7 +28,7 @@ const text = contentLaneText.lesson;
 const store = contentLaneText.store;
 
 /** Los botones con palabras del encabezado. En el teléfono más angostos, para que quepan en un renglón a 360 px */
-export const HEADER_BUTTON = 'min-h-11 max-sm:gap-1 max-sm:px-2.5 [&_svg]:size-4';
+export const HEADER_BUTTON = 'min-h-11 max-sm:gap-1 max-sm:px-2.5 max-[22rem]:px-2 [&_svg]:size-4';
 
 const CRUMB = 'inline-flex min-h-11 items-center underline underline-offset-4';
 
@@ -169,7 +169,7 @@ export function LessonHeader({
           {bar ? null : heading}
           {details}
         </div>
-        <div className="flex min-w-0 flex-wrap items-start gap-2 max-sm:gap-1.5 lesson-wide:shrink-0">
+        <div className="flex min-w-0 flex-wrap items-start gap-2 max-sm:gap-1.5 max-[22rem]:gap-1 lesson-wide:shrink-0">
           {controls}
         </div>
       </Row>
@@ -228,7 +228,7 @@ export function LessonNav({
             {/* En el teléfono va más corto, para que los botones sigan en un solo renglón */}
             <span className="max-sm:hidden">{lessonLaneText.nextLesson}</span>
             <span className="sm:hidden">{lessonLaneText.nextLessonShort}</span>
-            <ChevronRight aria-hidden />
+            <ChevronRight aria-hidden className="max-[22rem]:hidden" />
           </Link>
         </Button>
       ) : null}

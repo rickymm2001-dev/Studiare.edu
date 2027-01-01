@@ -2,6 +2,9 @@
 // el de cuando se terminó, porque mientras se escribe el video sigue. Debajo van Tarjeta, Duda y Minuto, la ayuda de marcas
 // y atajos y el menú con lo demás. Lo que falta se dice en el renglón de abajo del campo, nunca con un aviso aparte
 //
+// Tab mete lo que se escribe dentro de la nota anterior y Mayús con Tab lo saca, como en el esquema. Solo cuando hay algo
+// que mover. Si no, Tab sigue al botón de junto, así nadie queda atrapado en el campo
+//
 // Un salto de línea no cabe en una línea del apunte, así que lo pegado con saltos se junta con espacios
 import { Bookmark, Clock, Ellipsis, Layers, Plus } from 'lucide-react';
 import {
@@ -31,6 +34,7 @@ import { momentClock } from './momentLabel';
 import { EMPTY_NOTE, type NoteDraft, type NoteDraftMemory } from './noteDraftMemory';
 import { notePreview } from './notePreview';
 import { ShortcutList } from './ShortcutList';
+import { MENU_FITS } from './menuFits';
 import { useLessonMinute } from './useLessonMinute';
 import { useLessonShortcuts } from './useLessonShortcuts';
 
@@ -286,6 +290,19 @@ export function NoteComposer({
     setHint(null);
   };
 
+  /** Tab con algo escrito lo mete y Mayús con Tab lo saca. Devuelve si movió algo */
+  const shift = (out: boolean): boolean => {
+    if (out) {
+      if (draft.under === null) return false;
+      outdent();
+      say(text.onItsOwn, true);
+      return true;
+    }
+    if (draft.under !== null || draft.text.trim() === '' || nestTarget() === null) return false;
+    indent();
+    return true;
+  };
+
   /** Mete algo donde está el cursor y lo deja offset letras adentro */
   const insert = (piece: string, offset: number) => {
     const element = field.current;
@@ -322,7 +339,8 @@ export function NoteComposer({
   );
 
   const tool = cn(
-    'gap-1.5 px-3 [&_svg]:size-4',
+    // En un teléfono de 320 px los botones aprietan su relleno, para que todo quede en un renglón
+    'gap-1.5 px-3 @max-[18.5rem]:px-2 [&_svg]:size-4',
     rail ? 'pointer-coarse:min-h-touch' : 'min-h-touch',
   );
   const round = rail ? 'size-9 px-0 pointer-coarse:size-touch' : 'size-touch px-0';
@@ -360,9 +378,14 @@ export function NoteComposer({
                 'min-h-touch py-2.5 text-[max(1rem,16px)] leading-6',
           )}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            if (event.nativeEvent.isComposing) return;
             // Con Ctrl o Alt es un atajo de la clase. Con Mayús tampoco hay salto, porque una nota es una línea
             if (event.ctrlKey || event.altKey || event.metaKey) return;
+            if (event.key === 'Tab') {
+              if (shift(event.shiftKey)) event.preventDefault();
+              return;
+            }
+            if (event.key !== 'Enter') return;
             event.preventDefault();
             submit();
           }}
@@ -396,7 +419,7 @@ export function NoteComposer({
       </div>
       {/* Con poco ancho los tres botones se quedan solo con su palabra, para caber en un renglón */}
       <div className="@container">
-        <div className="flex flex-wrap items-center gap-1.5 @max-[27rem]:[&>button_svg]:hidden">
+        <div className="flex flex-wrap items-center gap-1.5 @max-[27rem]:[&>button_svg]:hidden @max-[18.5rem]:gap-1">
           <Button
             type="button"
             variant="light"
@@ -439,7 +462,7 @@ export function NoteComposer({
               label={help.open}
               side="top"
               align="end"
-              className="sm:w-[min(30rem,calc(100vw-1rem))]"
+              className="sm:w-[min(34rem,calc(100vw-1rem))]"
               trigger={
                 <Button
                   type="button"
@@ -466,6 +489,7 @@ export function NoteComposer({
             </Bubble>
             <Menu
               side="top"
+              className={MENU_FITS}
               trigger={
                 <Button type="button" variant="ghost" size="sm" className={round} title={text.more}>
                   <Ellipsis aria-hidden />
@@ -544,7 +568,7 @@ export function NoteComposer({
 function MarksAndShortcuts() {
   return (
     <>
-      <div className="grid gap-4 [@media(hover:hover)_and_(pointer:fine)]:sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid gap-4 [@media(hover:hover)_and_(pointer:fine)]:sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-heading">{help.marksTitle}</h3>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-sm">

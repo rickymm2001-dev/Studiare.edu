@@ -7,6 +7,15 @@
    van cada uno dentro de un borde, con las clases de LessonWorkspace */
 
 /*
+  En computadora la clase no lleva nada fijo al pie de la página, y su panel cierra junto a la orilla de la ventana. El
+  margen general (index.css) guarda lugar para la barra del teléfono, y con él cada botón de Apuntes que recibía el foco
+  bajaba la página entera y sacaba el video de la vista
+*/
+html:has([data-lesson-wide]) {
+  scroll-padding-bottom: 0.75rem;
+}
+
+/*
   Las pestañas del teléfono y la tableta vertical (Secciones de la clase). A 360 px no caben y se recorren de lado sin
   barra. La pestaña elegida se recorre a la vista con un margen a cada lado (scroll-padding), así de la pestaña vecina
   siempre asoma un pedazo y se lee que hay más. No se desvanece la orilla, porque la app no usa degradados fuera de la

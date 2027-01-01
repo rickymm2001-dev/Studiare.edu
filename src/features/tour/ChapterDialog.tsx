@@ -13,6 +13,23 @@ import { useBoxSize, useTargetBox } from './targetBox';
 
 const PADDING = 4;
 
+/** Entre lo resaltado y la hoja, cuando la hoja tapa el final */
+const SHEET_GAP = 8;
+const MAX_RADIUS = 24;
+
+const radiusOf = (element: Element | null): number => {
+  const radius = element ? Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) : 0;
+  return Number.isFinite(radius) ? radius : 0;
+};
+
+/** Las esquinas del resaltado siguen las de lo que señala, o las de su primera tarjeta si es un grupo sin orilla propia */
+function radiusAround(target: HTMLElement | null): number {
+  const own = radiusOf(target);
+  const first = own > 0 ? 0 : radiusOf(target?.firstElementChild ?? null);
+  // Una píldora dentro de un grupo no dice cómo son las esquinas del grupo
+  return (own > 0 ? Math.min(own, MAX_RADIUS) : first > MAX_RADIUS ? 0 : first) + PADDING;
+}
+
 export function ChapterDialog({
   viewKey,
   eyebrow,
@@ -54,14 +71,18 @@ export function ChapterDialog({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [balloon, setBalloon] = useState<HTMLDivElement | null>(null);
   const { viewport, box } = useTargetBox(target);
+  const { box: ownBox } = useTargetBox(balloon);
   const size = useBoxSize(balloon);
-  const hole: Rect | null = box && {
+  const around: Rect | null = box && {
     left: box.left - PADDING,
     top: box.top - PADDING,
     width: box.width + PADDING * 2,
     height: box.height + PADDING * 2,
   };
-  const mode = phone || (compact && hole) ? 'sheet' : hole ? 'anchored' : 'center';
+  const mode = phone || (compact && around) ? 'sheet' : around ? 'anchored' : 'center';
+  // Algo más alto que el lugar que deja la hoja se resalta hasta donde se ve, sin encender la barra de abajo
+  const room = mode === 'sheet' && around && ownBox ? ownBox.top - SHEET_GAP - around.top : 0;
+  const hole = around && room > 0 ? { ...around, height: Math.min(around.height, room) } : around;
   const placement =
     mode === 'anchored' && hole && size
       ? placeBalloon({ target: hole, size, viewport, prefer: 'right', align: 'start' })
@@ -81,7 +102,7 @@ export function ChapterDialog({
     <Dialog.Root open modal>
       <Dialog.Portal>
         <Dialog.Overlay aria-hidden data-tour-backdrop className="animate-veil fixed inset-0 z-40">
-          <Backdrop hole={hole} />
+          <Backdrop hole={hole} radius={radiusAround(target)} />
         </Dialog.Overlay>
         <Dialog.Content
           ref={setBalloon}

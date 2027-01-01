@@ -35,8 +35,9 @@ export const lessonStudyPanelText = {
 
   composer: {
     label: 'Escribe una nota',
-    hint: 'Enter la guarda con el minuto del video.',
-    hintNoClock: 'Enter la guarda. Todavía no sabemos en qué minuto va el video.',
+    hint: 'Enter la guarda con el minuto del video. Con algo escrito, Tab la mete en la nota anterior.',
+    hintNoClock:
+      'Enter la guarda. Con algo escrito, Tab la mete en la nota anterior. Todavía no sabemos en qué minuto va el video.',
     add: 'Agregar nota',
     card: 'Tarjeta',
     doubt: 'Duda',
@@ -53,6 +54,8 @@ export const lessonStudyPanelText = {
     undo: 'Deshacer',
     redo: 'Rehacer',
     under: (note: string) => `Se guarda dentro de ${note}`,
+    /** Al sacarla con el teclado */
+    onItsOwn: 'Se guarda aparte, en el primer nivel.',
     emptyNote: 'Escribe algo y presiona Enter.',
     emptyCard: 'Escribe la pregunta y toca Tarjeta otra vez.',
     emptyDoubt: 'Escribe tu duda y toca Duda otra vez.',
@@ -78,11 +81,14 @@ export const lessonStudyPanelText = {
     /** Las teclas van cada una en su recuadro */
     shortcuts: [
       { keys: ['Ctrl', 'Espacio'], what: 'Pausar o seguir' },
-      { keys: ['Ctrl', ','], what: 'Regresar 10 segundos' },
-      { keys: ['Ctrl', '.'], what: 'Adelantar 10 segundos' },
+      // Con su nombre, porque los signos solos casi no se ven
+      { keys: ['Ctrl', 'Coma'], what: 'Regresar 10 segundos' },
+      { keys: ['Ctrl', 'Punto'], what: 'Adelantar 10 segundos' },
       { keys: ['Ctrl', 'Enter'], what: 'Hacer tarjeta' },
       { keys: ['Alt', 'Enter'], what: 'Guardar duda' },
       { keys: ['Ctrl', 'Mayús', 'Enter'], what: 'Guardar el minuto' },
+      { keys: ['Tab'], what: 'Meter un nivel' },
+      { keys: ['Mayús', 'Tab'], what: 'Sacar un nivel' },
     ],
   },
 

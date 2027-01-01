@@ -73,6 +73,7 @@ import { blockPath, lessonPath } from '../store/paths';
 import { useLoaded } from '../store/useLoaded';
 import { useLocalWatched } from '../video/localWatch';
 import { resolveWatchedPercent } from '@/engines/lessonCompletion';
+import { OUTLINE_LIMITS } from '@/engines/outlineLimits';
 import { defaultSetLessonSeen } from '../store/loaders';
 import { LessonSeenButton, type SetLessonSeen } from './LessonSeenButton';
 import { LessonPlayer } from '../video/LessonPlayer';
@@ -244,6 +245,32 @@ function useVideoHeight(
   }, [videoRef, rootRef, on]);
 }
 
+/**
+ * En computadora, a qué altura de la página empieza el panel. Con eso su alto llega justo al pie de la ventana. No es una
+ * medida fija porque un título de dos renglones o el aviso de sin conexión lo bajan, y los botones de Apuntes quedaban
+ * fuera de la vista
+ */
+function usePanelTop(panelRef: RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!on || !panel || typeof ResizeObserver === 'undefined') return;
+    const write = () => {
+      const top = panel.getBoundingClientRect().top + window.scrollY;
+      panel.style.setProperty('--lesson-panel-top', `${String(Math.round(top))}px`);
+    };
+    write();
+    // Lo que lo mueve siempre cambia el alto de la página o el de la barra de la vista
+    const observer = new ResizeObserver(write);
+    observer.observe(document.body);
+    const bar = document.querySelector('[data-view-bar]');
+    if (bar) observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      panel.style.removeProperty('--lesson-panel-top');
+    };
+  }, [panelRef, on]);
+}
+
 /** El reproductor. Memoizado, así lo que cambia en las pestañas no lo vuelve a pintar */
 const PlayerRegion = memo(function PlayerRegion({
   lessonId,
@@ -343,7 +370,8 @@ export function LessonWorkspace({
       lessonId: page.id,
       blockId: page.blockId,
       courseTitle: page.blockTitle,
-      lessonTitle: page.title,
+      // El título de una clase llega a 160 caracteres y el de un apunte a 120. Entero, los apuntes de esa clase no abrían
+      lessonTitle: page.title.slice(0, OUTLINE_LIMITS.maxTitleLength),
       subjectName: page.subjectTitle,
     }),
     [page.id, page.blockId, page.blockTitle, page.title, page.subjectTitle],
@@ -389,6 +417,7 @@ export function LessonWorkspace({
   }, [moment, clock]);
 
   useVideoHeight(videoRef, rootRef, watching && !desktop);
+  usePanelTop(panelRef, watching && desktop);
   const pinned = useVideoPinned(videoRef, watching && !desktop);
   const phoneSticky = besideNav
     ? pinned
@@ -708,8 +737,8 @@ export function LessonWorkspace({
             className="min-w-0 lesson-wide:relative lesson-wide:col-start-2 lesson-wide:row-span-2 lesson-wide:row-start-1 lesson-wide:min-h-[33rem]"
           >
             <div className="lesson-wide:absolute lesson-wide:inset-0">
-              {/* No pasa del alto de la ventana y acompaña al bajar, así sus pestañas y sus botones quedan a la mano */}
-              <div className="lesson-wide:sticky lesson-wide:top-4 lesson-wide:flex lesson-wide:h-full lesson-wide:max-h-[max(33rem,calc(100dvh-10rem))] lesson-wide:flex-col lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface">
+              {/* Cierra al pie de la ventana (usePanelTop) y acompaña al bajar, así sus pestañas y sus botones quedan a la mano */}
+              <div className="lesson-wide:sticky lesson-wide:top-4 lesson-wide:flex lesson-wide:h-full lesson-wide:max-h-[max(33rem,calc(100dvh-var(--lesson-panel-top,5.5rem)-1rem))] lesson-wide:flex-col lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface">
                 <Tabs
                   label={desktop ? lane.panelLabel : lane.sectionsLabel}
                   idPrefix={desktop ? 'clase-panel' : 'clase-secciones'}

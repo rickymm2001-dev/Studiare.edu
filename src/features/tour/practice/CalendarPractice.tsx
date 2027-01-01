@@ -93,7 +93,8 @@ export function ColorPractice() {
       >
         {text.colorExample}
       </p>
-      <div className="rounded-md bg-surface px-2">
+      {/* Sin relleno a los lados, para que los siete quepan en un renglón en el teléfono */}
+      <div className="rounded-md bg-surface px-1">
         <ColorDots value={color} subjectTitle={text.exampleSubject} onChange={setColor} />
       </div>
     </PracticeArea>

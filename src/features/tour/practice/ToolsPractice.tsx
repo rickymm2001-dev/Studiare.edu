@@ -7,6 +7,7 @@ import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
 import { tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { fieldControl } from '@/ui/components/field';
 import { Kbd } from '@/ui/components/key-hint';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { guideCards, guideNodes } from '../../outlines/guideModel';
@@ -16,18 +17,43 @@ const text = tourTexts.chapters.practice;
 const panel = lessonStudyPanelText.composer;
 const LINE = 'rounded-md bg-surface px-3 py-2 text-base break-words';
 
+/**
+ * Meter y sacar una línea. Tab y Mayús con Tab hacen lo mismo que los botones dentro de la caja, solo cuando hay algo que
+ * mover. Si no, Tab sigue su camino y nadie queda atrapado
+ */
 export function IndentPractice() {
   const [nested, setNested] = useState<boolean | null>(null);
+  const [line, setLine] = useState<string>(text.childLine);
   return (
     <PracticeArea status={nested === null ? '' : nested ? text.indented : text.outdented}>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         <li className={LINE}>{text.parentLine}</li>
-        <li className={cn(LINE, 'transition-[margin]', nested && 'ml-6')}>{text.childLine}</li>
+        <li className={cn('flex transition-[margin]', nested && 'ml-6')}>
+          <input
+            type="text"
+            aria-label={text.childField}
+            maxLength={80}
+            autoComplete="off"
+            value={line}
+            className={cn(fieldControl, 'min-h-touch w-full')}
+            onChange={(event) => {
+              setLine(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return;
+              // Ya está donde la tecla la llevaría
+              if (event.shiftKey !== (nested === true)) return;
+              event.preventDefault();
+              setNested(!event.shiftKey);
+            }}
+          />
+        </li>
       </ul>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           variant="light"
+          className="max-[22rem]:px-2.5"
           onClick={() => {
             setNested(true);
           }}
@@ -37,6 +63,7 @@ export function IndentPractice() {
         <Button
           type="button"
           variant="light"
+          className="max-[22rem]:px-2.5"
           onClick={() => {
             setNested(false);
           }}

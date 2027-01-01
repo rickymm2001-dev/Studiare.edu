@@ -14,6 +14,7 @@ import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Menu, MenuCheckItem, MenuItem, MenuLabel, MenuSeparator } from '@/ui/components/menu';
 import { lineBadge } from '../outlines/lineBadge';
+import { MENU_FITS } from './menuFits';
 import { MomentButton } from './MomentButton';
 import { notePreview } from './notePreview';
 import { NoteText } from './NoteText';
@@ -162,7 +163,17 @@ export function NoteItem({
             onSeek={onSeek}
             spokenSuffix={preview}
             withIcon
-            className={canSeek ? 'shrink-0' : 'shrink-0 font-semibold tabular-nums'}
+            className={
+              canSeek
+                ? cn(
+                    'shrink-0',
+                    // Solo la que va sonando lleva el minuto en su píldora. En las demás es un texto que se toca
+                    active
+                      ? null
+                      : '-ml-2 border-transparent bg-transparent text-fg-muted hover:bg-surface hover:text-primary-ink',
+                  )
+                : 'shrink-0 font-semibold tabular-nums'
+            }
           />
         ) : (
           <span className="shrink-0 text-xs text-fg-muted">{text.noMoment}</span>
@@ -176,7 +187,7 @@ export function NoteItem({
         ) : null}
         {doubt ? <Badge variant="warning">{text.doubt}</Badge> : null}
         <Menu
-          className="w-60"
+          className={cn('w-60', MENU_FITS)}
           onCloseAutoFocus={onMenuClosed}
           trigger={
             <button
@@ -184,9 +195,9 @@ export function NoteItem({
               data-note-menu=""
               aria-label={text.options(preview)}
               className={cn(
-                'relative -mr-1.5 ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface hover:text-fg',
+                'relative -mr-1.5 ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface hover:text-fg',
                 // El dibujo es chico y el área de toque llega a 44 px
-                "before:absolute before:-inset-1.5 before:content-['']",
+                "before:absolute before:-inset-2 before:content-['']",
               )}
             >
               <Ellipsis aria-hidden className="size-4" />

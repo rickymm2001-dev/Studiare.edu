@@ -431,7 +431,7 @@ function NotesBody({
       className={cn(
         '@container',
         // Por minuto la lista corre por debajo. En el esquema lo fijo es la barra del editor
-        timeline && rail ? 'sticky -top-4 z-10 -mt-4 bg-surface pt-4 pb-1' : null,
+        timeline && rail ? 'sticky -top-4 z-10 -mt-4 bg-surface pt-4 pb-2' : null,
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -585,7 +585,9 @@ function NotesBody({
             {rail ? saveStatus : null}
           </div>
           {rail ? (
-            <div className="lesson-notes__actions relative flex items-center gap-2">
+            // Fijo al pie del panel, para no bajar a buscarlo con unos apuntes largos. Baja sobre el relleno del panel (pb-3
+            // en LessonWorkspace), así el texto no asoma por debajo
+            <div className="lesson-notes__actions sticky -bottom-3 z-[22] -mb-2 flex items-center gap-2 bg-surface pb-3">
               <div ref={setCardSlot} className="flex min-w-0 flex-1 empty:hidden" />
               {doubtButton}
               {whatsapp}

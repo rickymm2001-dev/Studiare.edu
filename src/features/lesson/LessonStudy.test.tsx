@@ -104,10 +104,12 @@ const copy = lessonStudyPanelText;
 const notesText = lessonLaneText.notes;
 
 let captured: DataApi | undefined;
+let courses = myCourses();
 
 beforeEach(() => {
   localStorage.clear();
   player.seek.mockReset();
+  courses = myCourses();
 });
 
 afterEach(async () => {
@@ -167,7 +169,7 @@ async function openLesson(...lines: Line[]) {
             lessonId={IDS.lesson2}
             loadCatalog={() => Promise.resolve({ ok: true, catalog: CATALOG })}
             loadAccess={() => Promise.resolve({ ok: true, access: [accessEntry()] })}
-            loadCourseLessons={() => Promise.resolve({ ok: true, courses: myCourses() })}
+            loadCourseLessons={() => Promise.resolve({ ok: true, courses })}
             loadMaterials={() => Promise.resolve({ ok: true, items: [] })}
             loadQuizzes={() => Promise.resolve({ ok: true, items: [] })}
             now={() => NOW}
@@ -220,6 +222,24 @@ describe('Apuntes por minuto', () => {
       const outline = await api.repos.outlines.get(ids.outlineId);
       const node = outline?.nodes.find((one) => one.text === 'La nefrona filtra');
       expect(node && outline?.moments?.[node.id]).toEqual({ part: 1, seconds: 754 });
+    });
+  });
+
+  it('una clase con el título más largo que admite el panel también abre sus apuntes', async () => {
+    const title = 'Regulación de la glucólisis '.repeat(6).slice(0, 160);
+    for (const subject of courses.subjects) {
+      for (const block of subject.blocks) {
+        block.lessons = block.lessons.map((one) =>
+          one.id === IDS.lesson2 ? { ...one, title } : one,
+        );
+      }
+    }
+    const { api, ids } = await openLesson();
+    await userEvent.type(await composer(), 'Fosfofructocinasa{Enter}');
+    await waitFor(async () => {
+      const outline = await api.repos.outlines.get(ids.outlineId);
+      expect(outline?.nodes.some((one) => one.text === 'Fosfofructocinasa')).toBe(true);
+      expect(title).toContain(outline?.title);
     });
   });
 
@@ -286,6 +306,44 @@ describe('Apuntes por minuto', () => {
     ]);
     const [note] = await notesIn();
     expect(within(note as HTMLElement).getByText(copy.timeline.doubt)).toBeVisible();
+  });
+
+  it('Tab mete la nota en la anterior y Mayús con Tab la saca, sin soltar el campo', async () => {
+    const user = userEvent.setup();
+    const { api, ids } = await openLesson({ text: 'Ciclo de Krebs', at: 20 });
+    const field = await composer();
+    await user.type(field, 'Citrato');
+    await user.keyboard('{Tab}');
+    expect(field).toHaveFocus();
+    expect(screen.getByText(copy.composer.under('Ciclo de Krebs'))).toBeVisible();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(field).toHaveFocus();
+    expect(screen.queryByText(copy.composer.under('Ciclo de Krebs'))).toBeNull();
+    expect(screen.getByText(copy.composer.onItsOwn)).toBeVisible();
+    await user.keyboard('{Tab}{Enter}');
+    expect(field).toHaveValue('');
+    await waitFor(async () => {
+      const outline = await api.repos.outlines.get(ids.outlineId);
+      const parent = outline?.nodes.find((one) => one.text === 'Ciclo de Krebs');
+      expect(parent?.children.map((one) => one.text)).toEqual(['Citrato']);
+    });
+  });
+
+  it('sin nada que mover Tab sale del campo, y nadie queda atrapado', async () => {
+    const user = userEvent.setup();
+    await openLesson({ text: 'Ciclo de Krebs', at: 20 });
+    const field = await composer();
+    await user.click(field);
+    await user.keyboard('{Tab}');
+    expect(field).not.toHaveFocus();
+    await user.type(field, 'Citrato');
+    // Ya adentro, el segundo Tab sigue su camino
+    await user.keyboard('{Tab}{Tab}');
+    expect(field).not.toHaveFocus();
+    await user.click(field);
+    await user.keyboard('{Shift>}{Tab}{/Shift}{Shift>}{Tab}{/Shift}');
+    expect(field).not.toHaveFocus();
+    expect(field).toHaveValue('Citrato');
   });
 
   it('Minuto con el campo vacío deja una marca, y sin reloj dice por qué no', async () => {

@@ -92,7 +92,8 @@ export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> 
     {
       key: 'home',
       screen: 'home',
-      anchor: byLabel(t.lanes.homeStudent.today.label),
+      // La fila de la última clase y el repaso de hoy, que es de lo que habla el paso. Va junto a Tu día
+      anchor: `${byLabel(t.lanes.homeStudent.today.label)} ~ .grid`,
       measure: 'home',
     },
     {

@@ -33,6 +33,16 @@ function rule(block: string, selector: string): string {
 }
 
 const phone = mediaBlock(lessonCss, '(width < 64rem)');
+/** La página entera mientras la clase usa el panel de computadora */
+const WIDE_PAGE = 'html:has([data-lesson-wide])';
+
+describe('la página con el panel de computadora', () => {
+  it('no guarda lugar para la barra del teléfono, que al enfocar un botón de Apuntes bajaba la página', () => {
+    const page = rule(lessonCss, WIDE_PAGE);
+    expect(page).toMatch(/scroll-padding-bottom:\s*0\.75rem/);
+    expect(page.match(/scroll-padding[\w-]*:/g)).toHaveLength(1);
+  });
+});
 
 describe('apuntes en el panel de computadora', () => {
   it('la rejilla del recuadro toma el alto que sobra, con el renglón de botones al pie', () => {
@@ -47,7 +57,8 @@ describe('pestañas de la clase en el teléfono', () => {
   it('solo cambian debajo de lg, donde la clase usa las pestañas del teléfono', () => {
     expect(phone).not.toBe('');
     // Fuera del bloque del teléfono, lesson-tabs no se toca salvo para el recorrido suave, que también es del teléfono
-    const outside = lessonCss.replace(phone, '');
+    // y la única regla de la página entera, que se prueba abajo
+    const outside = lessonCss.replace(phone, '').replace(rule(lessonCss, WIDE_PAGE), '');
     expect(outside).not.toMatch(/scroll-padding[\w-]*:/);
     expect(outside).not.toMatch(/\.lesson-tabs\[data-overflow/);
   });
