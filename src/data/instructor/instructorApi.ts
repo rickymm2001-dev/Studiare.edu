@@ -145,6 +145,12 @@ export interface TreeLesson {
   durationSeconds: number | null;
   assetCount: number;
   quizCount: number;
+  /** Ya tiene un video listo. undefined si el servidor todavía no lo dice, y entonces no se afirma que falte */
+  hasVideo?: boolean | undefined;
+  /** No tiene video, pero el que se subió se está procesando o espera que se confirme */
+  videoPending?: boolean | undefined;
+  /** Cuántos PDF e imágenes lleva, sin contar videos */
+  fileCount?: number | undefined;
 }
 
 export interface TreeBlock {
@@ -285,6 +291,9 @@ export function getSubject(cloud: InstructorCloud, subjectId: string) {
               durationSeconds: l.duration_seconds,
               assetCount: l.asset_count,
               quizCount: l.quiz_count,
+              hasVideo: l.has_video,
+              videoPending: l.video_pending,
+              fileCount: l.file_count,
             })),
           })),
         };

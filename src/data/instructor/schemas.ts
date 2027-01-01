@@ -38,6 +38,11 @@ export const TreeLessonSchema = z.object({
   duration_seconds: z.number().int().nonnegative().nullable(),
   asset_count: Count,
   quiz_count: Count,
+  // Migración 20270215000003. Un servidor que todavía no los manda deja la pantalla como estaba, sin decir que falta un
+  // video que nadie revisó. Por eso van sin valor por omisión
+  has_video: z.boolean().optional(),
+  video_pending: z.boolean().optional(),
+  file_count: Count.optional(),
 });
 
 export const TreeBlockSchema = z.object({

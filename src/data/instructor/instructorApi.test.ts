@@ -151,6 +151,57 @@ describe('instructorApi', () => {
     ).toEqual({ ok: false, reason: 'unknown' });
   });
 
+  describe('el video de cada clase en el contenido de un curso', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const lesson = {
+      id,
+      title: 'Glucólisis',
+      status: 'draft',
+      position: 1,
+      duration_seconds: null,
+      asset_count: 1,
+      quiz_count: 0,
+    };
+    const read = async (extra: object) => {
+      const block = {
+        id,
+        title: 'Carbohidratos',
+        description: '',
+        status: 'draft',
+        position: 1,
+        lessons: [{ ...lesson, ...extra }],
+      };
+      const tree = { id, title: 'Curso', description: '', status: 'draft', blocks: [block] };
+      const result = await getSubject(
+        cloudWith(() => Promise.resolve({ data: tree, error: null })),
+        id,
+      );
+      return result.ok ? result.value.blocks[0]?.lessons[0] : null;
+    };
+
+    it('dice si tiene video, si se está procesando y cuántos archivos lleva', async () => {
+      expect(await read({ has_video: false, video_pending: true, file_count: 1 })).toMatchObject({
+        assetCount: 1,
+        hasVideo: false,
+        videoPending: true,
+        fileCount: 1,
+      });
+      expect(await read({ has_video: false, video_pending: false, file_count: 0 })).toMatchObject({
+        hasVideo: false,
+        videoPending: false,
+        fileCount: 0,
+      });
+    });
+
+    it('un servidor que todavía no lo manda no dice que falta', async () => {
+      const found = await read({});
+      expect(found).toMatchObject({ title: 'Glucólisis', assetCount: 1, quizCount: 0 });
+      expect(found?.hasVideo).toBeUndefined();
+      expect(found?.videoPending).toBeUndefined();
+      expect(found?.fileCount).toBeUndefined();
+    });
+  });
+
   it('manda los parámetros con el nombre de la función de la base', async () => {
     const cloud = cloudWith(() =>
       Promise.resolve({ data: '00000000-0000-4000-8000-000000000001', error: null }),

@@ -24,6 +24,7 @@ import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { uiText } from '@/i18n/lanes/ui';
 import { downloadTextFile } from '../admin/downloadTextFile';
 import { BookingScreen } from './BookingScreen';
+import { chooseFrom } from './course/chooseFrom';
 import { QuizResultsScreen } from './QuizResultsScreen';
 import { SalesScreen } from './SalesScreen';
 import { StudentsScreen } from './StudentsScreen';
@@ -118,10 +119,17 @@ describe('la página de un curso', () => {
         ),
       ...overrides,
     });
+  const courseMenu = text.subjects.menuFor('Anatomía');
+  /** El renglón que abre una clase. El resumen de al lado también la nombra, así que se busca entre las unidades */
+  const lessonRow = async (title: string) =>
+    within(await screen.findByRole('region', { name: text.subject.structureTitle })).findByRole(
+      'button',
+      { name: new RegExp(`^${title}`) },
+    );
   const movePanel = (title: string) =>
     within(screen.getByRole('form', { name: text.move.lessonGroup(title) }));
   const openMove = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-    await user.click(await screen.findByRole('button', { name: text.move.lessonFor(title) }));
+    await chooseFrom(user, text.subject.lessonMenuFor(title), text.subject.lessonMove);
     return movePanel(title);
   };
 
@@ -129,7 +137,7 @@ describe('la página de un curso', () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Anatomía') }));
+    await chooseFrom(user, courseMenu, text.hide);
     expect(screen.getByText(text.hideConfirmTitle)).toBeVisible();
     expect(screen.getByText(text.hideConfirmBody('Anatomía'))).toBeVisible();
     expect(api.setStatus).not.toHaveBeenCalled();
@@ -142,7 +150,7 @@ describe('la página de un curso', () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Anatomía') }));
+    await chooseFrom(user, courseMenu, text.hide);
     await user.click(screen.getByRole('button', { name: text.hideConfirm }));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('subject', S1, 'hidden');
@@ -155,7 +163,7 @@ describe('la página de un curso', () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Pulmón') }));
+    await chooseFrom(user, text.subject.lessonMenuFor('Pulmón'), text.hide);
     const ask = within(screen.getByRole('alertdialog'));
     expect(ask.getByText(text.hideLessonConfirmTitle)).toBeVisible();
     expect(ask.getByText(text.hideLessonConfirmBody('Pulmón'))).toBeVisible();
@@ -163,7 +171,7 @@ describe('la página de un curso', () => {
     await user.click(ask.getByRole('button', { name: text.cancel }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(api.setStatus).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: text.hideFor('Pulmón') }));
+    await chooseFrom(user, text.subject.lessonMenuFor('Pulmón'), text.hide);
     await user.click(screen.getByRole('button', { name: text.hideConfirm }));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L2, 'hidden');
@@ -175,7 +183,7 @@ describe('la página de un curso', () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: text.hideFor('Tórax') }));
+    await chooseFrom(user, text.subject.blockMenuFor('Tórax'), text.hide);
     const ask = within(screen.getByRole('alertdialog'));
     expect(ask.getByText(text.hideBlockConfirmTitle)).toBeVisible();
     expect(ask.getByText(text.hideBlockConfirmBody('Tórax'))).toBeVisible();
@@ -202,7 +210,7 @@ describe('la página de un curso', () => {
       expect(api.reorder).toHaveBeenCalledWith('lesson', B1, [L2, L3, L1]);
     });
     expect(api.moveLesson).not.toHaveBeenCalled();
-    expect(await screen.findByText(text.moved)).toBeVisible();
+    expect(await screen.findByText(text.subject.placed('Corazón', 3, 3))).toBeVisible();
     // Al guardar se cierra
     expect(screen.queryByRole('form', { name: text.move.lessonGroup('Corazón') })).toBeNull();
   });
@@ -271,7 +279,8 @@ describe('la página de un curso', () => {
     const panel = await openMove(user, 'Corazón');
     await user.selectOptions(panel.getByLabelText(text.move.unitLabel), 'Abdomen');
     await user.click(panel.getByRole('button', { name: text.move.apply }));
-    expect(await screen.findByText(text.hints.published_move as string)).toBeVisible();
+    // El motivo sale en el panel, porque el diálogo tapa el aviso de la página
+    expect(await panel.findByText(text.hints.published_move as string)).toBeVisible();
     expect(screen.getByRole('form', { name: text.move.lessonGroup('Corazón') })).toBeVisible();
     expect(api.getSubject).toHaveBeenCalledTimes(1);
   });
@@ -285,35 +294,34 @@ describe('la página de un curso', () => {
     const panel = await openMove(user, 'Corazón');
     await user.selectOptions(panel.getByLabelText(text.move.unitLabel), 'Abdomen');
     await user.click(panel.getByRole('button', { name: text.move.apply }));
-    expect(await screen.findByText(text.move.updateNeeded)).toBeVisible();
-    expect(screen.getByRole('button', { name: /^Corazón/ })).toBeVisible();
+    expect(await panel.findByText(text.move.updateNeeded)).toBeVisible();
+    await user.click(panel.getByRole('button', { name: text.cancel }));
+    expect(await lessonRow('Corazón')).toBeVisible();
   });
 
   it('con cambios sin guardar en la clase no deja pasarla a otra unidad, para no perderlos', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: /^Corazón/ }));
+    await user.click(await lessonRow('Corazón'));
     const title = await screen.findByLabelText(text.lesson.titleLabel);
     await user.type(title, ' y grandes vasos');
     const panel = await openMove(user, 'Corazón');
     expect(panel.queryByLabelText(text.move.unitLabel)).toBeNull();
     expect(panel.getByText(text.move.busyNote)).toBeVisible();
     // Al dejar el nombre como estaba, vuelve la opción
+    await user.click(panel.getByRole('button', { name: text.cancel }));
     await user.clear(title);
     await user.type(title, 'Corazón');
-    await waitFor(() => {
-      expect(movePanel('Corazón').getByLabelText(text.move.unitLabel)).toBeVisible();
-    });
+    const again = await openMove(user, 'Corazón');
+    expect(again.getByLabelText(text.move.unitLabel)).toBeVisible();
   });
 
-  it('lleva una unidad a otra posición desde su edición', async () => {
+  it('lleva una unidad a otra posición desde su menú', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    await user.click(
-      await screen.findByRole('button', { name: text.subject.blockEdit('Abdomen') }),
-    );
+    await chooseFrom(user, text.subject.blockMenuFor('Abdomen'), text.subject.blockMove);
     const panel = within(screen.getByRole('form', { name: text.move.blockGroup('Abdomen') }));
     expect(panel.queryByLabelText(text.move.unitLabel)).toBeNull();
     await user.selectOptions(
@@ -436,13 +444,13 @@ describe('el aviso de cambios sin guardar', () => {
     await user.clear(fresh);
     expect(leave()).toBe(false);
     // Al editar
-    const edit = screen.getByRole('button', { name: text.subject.blockEdit('Tórax') });
-    await user.click(edit);
+    await chooseFrom(user, text.subject.blockMenuFor('Tórax'), text.edit);
     expect(leave()).toBe(false);
     await user.type(screen.getByLabelText(text.subject.blockDescription), 'Corazón y pulmones');
     expect(leave()).toBe(true);
     // Cancelar la edición descarta lo escrito y deja de avisar
-    await user.click(edit);
+    const form = within(screen.getByRole('form', { name: text.subject.blockEdit('Tórax') }));
+    await user.click(form.getByRole('button', { name: text.cancel }));
     expect(leave()).toBe(false);
   });
 

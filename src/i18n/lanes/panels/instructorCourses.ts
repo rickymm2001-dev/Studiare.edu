@@ -56,8 +56,6 @@ export const instructorCoursesText = {
   },
   // Mover a cualquier posición de una vez, y una clase a otra unidad
   move: {
-    button: 'Mover',
-    lessonFor: (title: string) => `Mover la clase ${title} a otra posición o unidad`,
     lessonGroup: (title: string) => `Mover la clase ${title}`,
     blockGroup: (title: string) => `Mover la unidad ${title}`,
     lessonPosition: 'Posición en la unidad',
@@ -71,6 +69,8 @@ export const instructorCoursesText = {
     busyNote:
       'Esta clase tiene cambios sin guardar o un video subiendo. Guarda o espera a que termine para pasarla a otra unidad.',
     lessonMoved: (unit: string) => `La clase pasó a ${unit} y quedó al final.`,
+    title: (title: string) => `Mover ${title}`,
+    close: 'Cerrar',
     // Para el administrador, que sí cambia de unidad lo publicado. Quien compró una unidad ve sus clases, así que se
     // confirma antes. Quien compró el curso completo o la clase sola no nota el cambio, salvo que la unidad de destino
     // no esté publicada (toUnseen), porque entonces nadie ve esas clases. emptied es cómo queda la unidad de donde salen
@@ -106,35 +106,60 @@ export const instructorCoursesText = {
         confirm: one ? 'Sí, moverla' : 'Sí, moverlas',
       };
     },
+    /** Lo mismo, cuando las elegidas salen de dos o más unidades. emptied son las que se quedan vacías para los alumnos */
+    publishedConfirmMany: (
+      count: number,
+      from: readonly string[],
+      to: string,
+      {
+        toUnseen = false,
+        emptied = [],
+      }: { toUnseen?: boolean; emptied?: readonly { title: string; onSale: boolean }[] } = {},
+    ) => {
+      const head = `${String(count)} de las clases elegidas están publicadas o escondidas.`;
+      const change = toUnseen
+        ? `La unidad ${to} todavía no está publicada, así que mientras siga así nadie las ve, ni quien compró las unidades ${listOf(from)}, el curso completo o las clases solas.`
+        : `Quien compró las unidades ${listOf(from)} deja de ver las que salen de ahí y quien compró la unidad ${to} empieza a verlas. Quien compró el curso completo o las clases solas no nota el cambio.`;
+      const left = emptied.map(({ title, onSale }) =>
+        onSale
+          ? ` La unidad ${title} se queda sin clases que vean los alumnos, pero sigue publicada y a la venta. Si ya no la vas a usar, escóndela.`
+          : ` La unidad ${title} se queda sin clases que vean los alumnos, y quien la compró la va a ver vacía.`,
+      );
+      return {
+        title: 'Mover clases que ya ven los alumnos',
+        body: `${head} ${change}${left.join('')}`,
+        confirm: 'Sí, moverlas',
+      };
+    },
     // Una unidad de destino que no está publicada se dice en la lista, con su estado
     unitOption: (title: string, status: string) => `${title} (${status})`,
     updateNeeded:
       'Cambiar una clase de unidad estará disponible cuando se aplique la actualización del servidor.',
   },
-  // Elegir varias clases de una unidad y pasarlas juntas a otra
+  // Elegir varias clases del curso y pasarlas juntas a otra unidad
   moveMany: {
     button: 'Mover varias clases',
-    buttonFor: (unit: string) => `Mover varias clases de ${unit}`,
-    group: (unit: string) => `Mover varias clases de ${unit}`,
+    /** La casilla de la unidad, que elige o quita todas las suyas */
+    allOf: (unit: string) => `Elegir todas las clases de ${unit}`,
     pick: (title: string) => `Elegir la clase ${title} para moverla`,
     count: (chosen: number) =>
       chosen === 0
-        ? 'Todavía no eliges ninguna clase. Marca las que quieres mover.'
+        ? 'Marca las clases que quieres mover.'
         : chosen === 1
           ? '1 clase elegida.'
           : `${String(chosen)} clases elegidas.`,
     // Las que hay están ocupadas o no se pueden mover. El motivo va abajo, en las notas del panel
     noneChoosable: 'Ahora no hay ninguna clase que puedas elegir. Abajo dice por qué.',
-    all: 'Elegir todas',
-    none: 'Quitar todas',
-    target: 'Moverlas a la unidad',
-    apply: 'Mover a esa unidad',
+    target: 'Unidad a la que se mueven',
+    targetEmpty: 'Elige la unidad',
+    apply: 'Mover',
+    finish: 'Listo',
     toEndNote:
       'En la otra unidad quedan al final, en el mismo orden que aquí. Después las acomodas donde quieras.',
+    /** Lo elegido ya está en la unidad de destino */
+    alreadyThere: 'Las clases que elegiste ya están en esa unidad.',
     busyNote:
       'Una clase abierta con cambios sin guardar o con un video subiendo no se puede elegir. Guarda o espera a que termine.',
-    bulkNote:
-      'La clase cuyo video se está subiendo desde Subir varias clases no se puede elegir hasta que termine.',
     working: 'Moviendo',
     progress: (current: number, total: number) =>
       `Moviendo ${String(current)} de ${String(total)}.`,
@@ -173,10 +198,21 @@ export const instructorCoursesText = {
   bulkUpload: {
     button: 'Subir varias clases',
     buttonFor: (unit: string) => `Subir varias clases en ${unit}`,
+    path: (subjectId: string, unitId: string) =>
+      `/instructor/materias/${subjectId}/unidades/${unitId}/subir`,
     title: 'Subir varias clases',
+    loading: 'Cargando la unidad',
+    where: (course: string, unit: string) => `${course}, unidad ${unit}`,
+    backTo: (course: string) => `Volver a ${course}`,
+    /** Mientras el curso carga y no se sabe su nombre */
+    backToCourse: 'Volver al curso',
+    unitGone: 'Esta unidad ya no está en el curso. Puede que se haya borrado.',
     intro:
-      'Elige de una vez los videos de esta unidad. Cada video se vuelve una clase en borrador con su video. Se acomodan por el número con el que empieza el nombre del archivo, y el nombre de cada clase sale del archivo. Revísalo y corrígelo antes de empezar.',
+      'Cada video se vuelve una clase en borrador. Se acomodan por el número con el que empieza su archivo. Revisa los nombres antes de empezar.',
     filesLabel: 'Videos de las clases',
+    drop: 'Arrastra aquí los videos de esta unidad',
+    dropMore: 'Arrastra aquí más videos',
+    dropHint: 'Cada video se vuelve una clase en borrador. Antes de empezar revisas los nombres.',
     choose: 'Elegir videos',
     none: 'Ningún video elegido',
     chosen: (count: number) =>
@@ -237,7 +273,6 @@ export const instructorCoursesText = {
       'Este navegador ya no guarda el video a medias de esta clase, así que se va a saltar. Si no terminaste de subirlo desde la clase, ábrela y súbelo desde ahí.',
     running: (current: number, total: number) =>
       `Va la clase ${String(current)} de ${String(total)}.`,
-    now: (title: string, state: string) => `${title}. ${state}`,
     keepOpen:
       'Deja esta página abierta hasta que terminen todas. Si la cierras o te vas a otra sección, el video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
     // Salir a media subida. Dice lo que de verdad se pierde, que no es algo escrito. Para seguir pide solo el que iba a
@@ -255,18 +290,42 @@ export const instructorCoursesText = {
     }),
     cancel: 'Cancelar todo',
     cancelling: 'Cancelando',
+    cancelAsk: {
+      title: 'Cancelar todo',
+      body: 'El video que va a medias se corta y las clases que faltan no se crean. Las que ya se crearon se quedan.',
+      confirm: 'Cancelar todo',
+      keep: 'Seguir subiendo',
+    },
+    percent: (value: number) => `${String(value)} %`,
+    // La insignia de cada renglón mientras sube y al terminar. Lo demás lo dice su texto
+    badges: {
+      waiting: 'En espera',
+      creating: 'Creando',
+      paused: 'Sin conexión',
+      uploading: 'Subiendo',
+      done: 'Lista',
+      failed: 'No se subió',
+      notCreated: 'No se creó',
+      cancelled: 'Cancelada',
+      skipped: 'Se saltó',
+    },
     again: 'Subir otros videos',
     retry: (count: number) =>
       count === 1 ? 'Reintentar la que falta' : `Reintentar las ${String(count)} que faltan`,
     openFor: (title: string) => `Abrir la clase ${title}`,
     open: 'Abrir la clase',
-    // El renglón de la clase en la unidad mientras su video sube desde aquí
-    rowBusy: 'Su video se está subiendo desde Subir varias clases.',
-    // El renglón de una clase que quedó sin video todavía, para que no diga que está vacía
-    rowProcessing: 'Su video ya subió y se está procesando. Se pone solo en unos minutos',
+    // El renglón de una clase que todavía no tiene video, para que no diga que está vacía
     rowKept: 'Su video quedó a medias. Ábrela y elige el mismo archivo para seguir',
-    rowBusyBody:
-      'El video de esta clase se está subiendo desde Subir varias clases, en esta misma unidad. Cuando termine puedes abrirla y editarla.',
+    // Las clases de la unidad, a un lado mientras se suben las nuevas
+    index: {
+      count: (lessons: number) => `${String(lessons)} ${lessons === 1 ? 'clase' : 'clases'}`,
+      empty: 'Todavía no tiene clases.',
+      uploading: 'Subiendo',
+      processing: 'Procesando',
+      isNew: 'Nueva',
+      resume:
+        'Si la subida se corta, puedes seguirla después desde este mismo navegador con el mismo archivo.',
+    },
     states: {
       waiting: 'En espera.',
       creating: 'Creando la clase.',
@@ -382,22 +441,104 @@ export const instructorCoursesText = {
     /** Cuando se llegó desde la cola */
     backToApprovals: 'Volver a Por aprobar',
     noun: 'el curso',
-    dataTitle: 'Nombre y descripción del curso',
-    dataHint: 'Lo que lee el alumno antes de comprar',
+    tabsLabel: 'Partes del curso',
+    tabs: {
+      content: 'Contenido',
+      data: 'Datos del curso',
+      quizzes: 'Cuestionarios del curso',
+      /** Lo que no cabe en el teléfono. El lector de pantalla lo sigue diciendo */
+      phoneOmits: ' del curso',
+    },
+    viewAsStudent: 'Ver como alumno',
     titleLabel: 'Nombre del curso',
+    // Ordenar y mover varias. Cambian la barra de arriba mientras duran
+    organize: 'Organizar',
+    sort: 'Ordenar',
+    sortHint: 'Acomoda con las flechas o arrastra desde la orilla',
+    sortHintPhone: 'Acomoda con las flechas',
+    sortDone: 'Listo',
+    handleFor: (title: string) => `Mover ${title} con las flechas del teclado`,
+    placed: (title: string, place: number, count: number) =>
+      `${title} quedó en el lugar ${String(place)} de ${String(count)}.`,
+    // Cómo va el curso, a un lado
+    progress: {
+      title: 'Cómo va el curso',
+      lessons: (total: number) => `${String(total)} ${total === 1 ? 'clase' : 'clases'}`,
+      counts: {
+        published: 'Publicadas',
+        pending: 'Pendientes de aprobación',
+        draft: 'En borrador',
+        missing: 'Falta video',
+        hidden: 'Escondidas',
+      },
+      empty: 'Cuando agregues clases, aquí ves cuáles faltan.',
+      unfinished: 'Por terminar',
+      why: {
+        pending: 'La revisa el administrador',
+        draft: 'En borrador, falta enviarla',
+        /** Para el administrador, que publica sin esperar a nadie */
+        draftAdmin: 'En borrador, falta publicarla',
+        pendingAdmin: 'Espera tu aprobación',
+        missing: 'Le falta su video',
+      },
+      more: (rest: number) =>
+        rest === 1 ? 'Y 1 clase más por terminar.' : `Y ${String(rest)} clases más por terminar.`,
+      allPublished: 'Todas las clases están publicadas.',
+      /** Hay alguna escondida, así que no se dice que todas estén publicadas */
+      nothingLeft: 'No queda ninguna clase por terminar.',
+      students: (total: number, more: boolean) =>
+        `${total.toLocaleString('es-MX')}${more ? ' o más' : ''} ${total === 1 && !more ? 'alumno' : 'alumnos'} con acceso`,
+    },
+    // La pestaña Datos del curso
+    data: {
+      title: 'Nombre y descripción',
+      hint: 'Lo que lee el alumno antes de comprar.',
+      price: 'El precio lo pone el administrador.',
+      discard: 'Descartar',
+      save: 'Guardar cambios',
+      preview: 'Así lo ve el alumno',
+      noDescription: 'Todavía sin descripción.',
+    },
     structureTitle: 'Unidades y clases',
     structureEmpty: 'Este curso todavía no tiene unidades. Agrega la primera.',
-    blockNoun: 'la unidad',
     blockTitle: 'Nombre de la unidad',
     blockDescription: 'Descripción de la unidad',
     blockDescriptionHint: 'Opcional. Lo que el alumno lee de la unidad antes de comprar.',
     newBlockTitle: 'Nombre de la unidad nueva',
     newBlockDescription: 'Descripción de la unidad nueva',
     newBlockButton: 'Agregar unidad',
+    newBlockForm: 'Unidad nueva',
     blockAdded: 'La unidad quedó agregada.',
     blockEdit: (title: string) => `Editar la unidad ${title}`,
+    unitsLabel: 'Unidades del curso',
     lessonsLabel: (title: string) => `Clases de ${title}`,
     lessonsEmpty: 'Esta unidad todavía no tiene clases.',
+    /** Junto al nombre de la unidad. Con todas publicadas basta un número */
+    unitLessons: (lessons: number, published: number) =>
+      lessons === 0
+        ? 'Sin clases'
+        : lessons === published
+          ? lessons === 1
+            ? '1 clase publicada'
+            : `${String(lessons)} clases publicadas`
+          : `${String(lessons)} ${lessons === 1 ? 'clase' : 'clases'}, ${
+              published === 0
+                ? 'ninguna publicada'
+                : published === 1
+                  ? '1 publicada'
+                  : `${String(published)} publicadas`
+            }`,
+    blockMove: 'Mover',
+    blockDelete: 'Borrar la unidad',
+    lessonMenuFor: (title: string) => `Más acciones de la clase ${title}`,
+    lessonMove: 'Mover',
+    lessonDelete: 'Borrar la clase',
+    minutes: (total: number) => `${String(total)} min`,
+    withFiles: 'Con archivos',
+    withQuiz: 'Con cuestionario',
+    missingVideo: 'Falta video',
+    /** Ya subió. Se está procesando o espera que se confirme su duración */
+    videoPending: 'Su video ya subió y todavía no está listo. Ábrela para ver en qué va',
     // Una unidad publicada se vende aunque los alumnos no vean ninguna de sus clases
     unitOnSaleEmpty:
       'Esta unidad está publicada y a la venta, pero no tiene ninguna clase publicada. Publícale clases o escóndela para que deje de venderse.',
@@ -406,14 +547,16 @@ export const instructorCoursesText = {
     newLessonButton: 'Agregar clase',
     newLessonFor: (title: string) => `Agregar clase en ${title}`,
     lessonAdded: 'La clase quedó agregada. Ábrela para subir su video.',
+    /** Lo que lleva la clase, para el lector de pantalla y para cuando el servidor no dice qué es cada archivo */
     lessonMeta: (assets: number, quizzes: number) =>
       assets + quizzes === 0
         ? 'Vacía, ábrela para subir su video'
         : `${assets} ${assets === 1 ? 'archivo o video' : 'archivos o videos'}, ${quizzes} ${quizzes === 1 ? 'cuestionario' : 'cuestionarios'}`,
     quizzesTitle: 'Cuestionarios de todo el curso',
-    quizzesHint: 'Para un examen final o de práctica',
+    quizzesHint: 'Para un examen final o de práctica.',
     blockQuizzes: 'Cuestionarios de la unidad',
     blockQuizzesFor: (title: string) => `Cuestionarios de la unidad ${title}`,
     blockMenuFor: (title: string) => `Más acciones de la unidad ${title}`,
+    closeQuizzes: 'Cerrar los cuestionarios',
   },
 } as const;

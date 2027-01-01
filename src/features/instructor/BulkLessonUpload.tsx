@@ -9,13 +9,17 @@
 // copia de otro archivo, dos que empiezan con el mismo número o dos con el mismo nombre de clase se señalan en su renglón,
 // sin saltarlos. Volver a elegir un video cuya clase ya existe y quedó con la subida a medias en este navegador sigue esa
 // subida en esa clase, en vez de saltarlo por el nombre. Los avisos de cada renglón describen su nombre y su botón de
-// quitar, y al elegir videos se anuncia cuántos quedaron y cuántos se van a saltar
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+// quitar, y al elegir videos se anuncia cuántos quedaron y cuántos se van a saltar. Va en su propia pantalla
+// (BulkUploadScreen)
+import { Film, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import { KEEP_UPLOAD } from '@/data/video/uploadMemory';
 import { acceptOf, sizeLabel, typesLabel, type VideoLimits } from '@/data/video/videoLimits';
 import { cn } from '@/ui/cn';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
@@ -42,6 +46,7 @@ import {
   type LessonsNow,
   type WaitToRetry,
 } from './bulkUpload';
+import { afterDialog } from './course/courseActions';
 import { failureText, text } from './instructorState';
 import { LESSON_TITLE_MAX } from './lessonLimits';
 import { useUnsavedChanges } from './useUnsavedChanges';
@@ -85,12 +90,18 @@ function problemText(problem: FileProblem, file: File, limits: VideoLimits | nul
     : lessonCopy.videoTooLarge(sizeLabel(file.size), sizeLabel(limits.maxBytes));
 }
 
-/** Un aviso del renglón. danger es que señala algo que no va */
+/** Un aviso del renglón. danger es un archivo que no se puede subir, y warning algo que hay que revisar */
 interface RowNote {
   key: string;
   text: string;
-  danger: boolean;
+  tone: 'danger' | 'warning' | 'plain';
 }
+
+const NOTE_TONES = {
+  danger: 'text-danger',
+  warning: 'text-warning',
+  plain: 'text-fg-muted',
+} as const;
 
 /** Lo que dice el renglón de un video según en qué va. online es si el navegador cree que hay red */
 function stateText(state: BulkRowState, online: boolean): string {
@@ -124,6 +135,40 @@ function stateText(state: BulkRowState, online: boolean): string {
       return state.why === 'gone' ? states.notResumedGone : states.notResumedKept;
   }
 }
+
+/** La insignia del renglón. Adorna lo que ya dice su texto, así que el lector de pantalla no la repite */
+function badgeOf(state: BulkRowState, online: boolean) {
+  const names = copy.badges;
+  switch (state.kind) {
+    case 'waiting':
+      return { variant: 'neutral', name: names.waiting } as const;
+    case 'creating':
+      return { variant: 'info', name: names.creating } as const;
+    case 'offline':
+      return { variant: 'warning', name: names.paused } as const;
+    case 'uploading':
+      return online && state.retryIn === undefined
+        ? ({ variant: 'info', name: names.uploading } as const)
+        : ({ variant: 'warning', name: names.paused } as const);
+    case 'done':
+      return { variant: 'success', name: names.done } as const;
+    case 'createFailed':
+      return { variant: 'danger', name: names.notCreated } as const;
+    case 'uploadFailed':
+      return { variant: 'danger', name: names.failed } as const;
+    case 'cancelled':
+      return { variant: 'neutral', name: names.cancelled } as const;
+    case 'skipped':
+    case 'notResumed':
+      return { variant: 'neutral', name: names.skipped } as const;
+  }
+}
+
+/** La insignia y la barra ya lo dicen todo, así que su texto queda solo para el lector de pantalla */
+const saidByBadge = (state: BulkRowState, online: boolean): boolean =>
+  state.kind === 'waiting' ||
+  state.kind === 'creating' ||
+  (state.kind === 'uploading' && online && state.retryIn === undefined);
 
 /** Por qué se detuvo la tanda, con las palabras de cada falla */
 function stopText(end: Exclude<BulkEnd, 'done' | 'cancelled'>): string {
@@ -172,11 +217,13 @@ function EndNoteView({ note }: { note: EndNote | null }) {
           ? 'bg-success-soft text-success'
           : note.tone === 'error'
             ? 'bg-danger-soft text-danger'
-            : 'bg-surface text-fg',
+            : 'bg-muted text-fg',
       )}
     >
       {note.lines.map((line) => (
-        <p key={line}>{line}</p>
+        <p key={line} className="m-0">
+          {line}
+        </p>
       ))}
     </div>
   );
@@ -203,10 +250,9 @@ export function BulkLessonUpload({
   blockTitle,
   existing,
   onSettled,
-  onRunning,
   onActive,
-  onUploaded,
   onOpenLesson,
+  finalAction,
   readDuration = readVideoDuration,
   waitToRetry,
 }: {
@@ -219,14 +265,12 @@ export function BulkLessonUpload({
   existing: readonly { id: string; title: string }[];
   /** Una clase quedó creada, o terminó la tanda. El curso se vuelve a leer */
   onSettled: () => void;
-  /** true mientras la tanda corre */
-  onRunning: (running: boolean) => void;
-  /** La clase cuyo video se está subiendo ahora, o null. Su renglón no deja abrirla, moverla ni borrarla */
+  /** La clase cuyo video se está subiendo ahora, o null */
   onActive: (lessonId: string | null) => void;
-  /** El video de esa clase subió completo y falta que se procese */
-  onUploaded: (lessonId: string) => void;
-  /** Abre en la página la clase que quedó sin video */
+  /** Abre en la página del curso la clase que quedó sin video */
   onOpenLesson: (lessonId: string) => void;
+  /** Lo que sigue cuando ya no falta nada, como volver al curso */
+  finalAction?: ReactNode;
   /** Solo cambia en pruebas */
   readDuration?: ReadVideoDuration;
   /** Solo cambia en pruebas */
@@ -239,6 +283,7 @@ export function BulkLessonUpload({
   const [phase, setPhase] = useState<Phase>('review');
   const [end, setEnd] = useState<BulkEnd | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [askingCancel, setAskingCancel] = useState(false);
   // Lo que se anuncia al elegir videos, porque el foco se queda en el botón de elegir
   const [announced, setAnnounced] = useState('');
   // Los archivos que ya se volvieron clase desde esta lista. Sobrevive a Subir otros videos, para no repetirlos
@@ -281,9 +326,6 @@ export function BulkLessonUpload({
       abort.current?.abort(KEEP_UPLOAD);
     };
   }, []);
-  useEffect(() => {
-    onRunning(phase === 'running');
-  }, [phase, onRunning]);
 
   // El foco no se pierde cuando se va el botón que lo tenía. Si está en otra parte de la página no se le quita
   const section = useRef<HTMLElement>(null);
@@ -294,6 +336,11 @@ export function BulkLessonUpload({
     const root = section.current;
     if (!target || !root) return;
     focusNext.current = null;
+    // Terminó con la pregunta de cancelar abierta. Al cerrarse el diálogo, el foco pasa al aviso del final
+    if (target.kind === 'note' && document.querySelector('[role="alertdialog"]')) {
+      afterDialog(() => note.current?.focus());
+      return;
+    }
     const now = document.activeElement;
     if (now && now !== document.body && now.isConnected && !root.contains(now)) return;
     const buttons = root.querySelectorAll<HTMLElement>('[data-remove]');
@@ -393,6 +440,7 @@ export function BulkLessonUpload({
     );
     setEnd(null);
     setCancelling(false);
+    setAskingCancel(false);
     // El botón de empezar se va. El foco pasa a Cancelar todo, que es lo único que queda por hacer
     focusNext.current = { kind: 'cancel' };
     setPhase('running');
@@ -409,9 +457,8 @@ export function BulkLessonUpload({
         setStates((before) => new Map(before).set(key, state));
         if (createdLesson(state) !== null)
           setCreatedKeys((before) => (before.has(key) ? before : new Set(before).add(key)));
-        // Va antes de volver a leer el curso, así la clase llega a la unidad ya marcada como ocupada
+        // Va antes de volver a leer el curso, así la clase llega a la lista de la unidad diciendo que sube
         onActive(state.kind === 'uploading' ? state.lessonId : null);
-        if (state.kind === 'done') onUploaded(state.lessonId);
       },
       onCreated: () => {
         if (alive.current) onSettled();
@@ -445,8 +492,6 @@ export function BulkLessonUpload({
       state.kind === 'creating' || state.kind === 'offline' || state.kind === 'uploading',
   )?.[0];
   const current = currentKey === undefined ? null : order.indexOf(currentKey) + 1;
-  const currentRow = rows.find((row) => row.key === currentKey);
-  const currentState = currentKey === undefined ? undefined : states.get(currentKey);
   const endText = phase === 'finished' && end !== null ? endNote(end, [...states.values()]) : null;
   // La que ya es clase se reintenta en esa misma clase
   const toRetry =
@@ -461,45 +506,84 @@ export function BulkLessonUpload({
   return (
     <section
       ref={section}
-      aria-labelledby={`${id}-titulo`}
-      className="flex flex-col gap-3 rounded-lg bg-muted p-3"
+      aria-label={copy.title}
+      className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5"
     >
-      <div>
-        <h4 id={`${id}-titulo`} className="text-lg font-bold text-heading">
-          {copy.title}
-        </h4>
-        <p className="text-sm text-fg-muted">{copy.intro}</p>
-      </div>
       {unavailable && phase === 'review' ? (
-        <p role="status" className="rounded-lg bg-surface p-3 text-sm">
+        <p role="status" className="m-0 rounded-md bg-muted p-3 text-sm text-fg">
           {lessonCopy.videoUnavailable}
         </p>
       ) : null}
       {phase === 'review' && !unavailable ? (
-        <div className="flex flex-col gap-1">
-          <span id={`${id}-videos`} className="font-semibold">
+        <div className="flex flex-col gap-3">
+          {rows.length > 0 ? (
+            <div className="flex flex-col gap-0.5">
+              <h2 className="m-0 text-lg font-bold text-heading">{copy.chosen(rows.length)}</h2>
+              <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
+            </div>
+          ) : null}
+          <span id={`${id}-videos`} className="sr-only">
             {copy.filesLabel}
           </span>
+          {/* El mismo selector antes y después de elegir, para que el foco se quede en él */}
           <FileChooser
             id={chooserId}
             labelledBy={`${id}-videos`}
+            {...(limits.value ? { describedBy: `${id}-limites` } : {})}
             accept={acceptOf(limits.value)}
             fileName={rows.length === 0 ? null : copy.chosen(rows.length)}
             chooseText={copy.choose}
             emptyText={copy.none}
+            dropText={rows.length === 0 ? copy.drop : copy.dropMore}
+            {...(rows.length === 0
+              ? {
+                  zoneIcon: <Film aria-hidden />,
+                  zoneHint: (
+                    <span className="max-w-md text-base text-fg-muted">{copy.dropHint}</span>
+                  ),
+                }
+              : {})}
             onChooseMany={add}
           />
           {limits.value ? (
-            <p className="text-sm text-fg-muted">
+            <p id={`${id}-limites`} className="m-0 text-sm text-fg-muted">
               {lessonCopy.videoLimits(sizeLabel(limits.value.maxBytes), typesLabel(limits.value))}
             </p>
           ) : null}
         </div>
       ) : null}
+      {phase === 'running' ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* Solo el cambio de clase se anuncia. El avance de cada una se ve en su renglón sin repetirse en voz alta */}
+          <h2 className="m-0 text-lg font-bold text-heading">
+            <span role="status">
+              {current === null ? copy.title : copy.running(current, total)}
+            </span>
+          </h2>
+          <Button
+            variant="secondary"
+            data-cancel=""
+            disabled={cancelling}
+            onClick={() => {
+              setAskingCancel(true);
+            }}
+          >
+            {cancelling ? copy.cancelling : copy.cancel}
+          </Button>
+          <p className="m-0 flex basis-full gap-2 rounded-md bg-warning-soft p-3 text-sm text-warning">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {copy.keepOpen}
+          </p>
+        </div>
+      ) : null}
+      {/* Al terminar recibe el foco y sube a la vista */}
+      <div ref={note} tabIndex={-1} className={cn('outline-none', endText === null && 'sr-only')}>
+        <EndNoteView note={endText} />
+      </div>
       {rows.length > 0 ? (
         <ol
           aria-label={copy.listLabel(blockTitle)}
-          className="m-0 flex list-none flex-col gap-2 p-0"
+          className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
         >
           {rows.map((row, index) => {
             const skip = phase === 'review' ? skipOf(row) : null;
@@ -512,120 +596,158 @@ export function BulkLessonUpload({
             const problem =
               skip?.kind === 'problem' ? problemText(skip.problem, row.file, limits.value) : null;
             if (problem !== null)
-              notes.push({ key: 'problema', text: copy.rejected(problem), danger: true });
+              notes.push({ key: 'problema', text: copy.rejected(problem), tone: 'danger' });
             if (skip?.kind === 'already')
-              notes.push({ key: 'ya', text: copy.alreadyCreated, danger: true });
+              notes.push({ key: 'ya', text: copy.alreadyCreated, tone: 'warning' });
             if (skip?.kind === 'taken')
-              notes.push({ key: 'nombre', text: copy.titleTaken, danger: true });
+              notes.push({ key: 'nombre', text: copy.titleTaken, tone: 'warning' });
             if (skip?.kind === 'gone')
-              notes.push({ key: 'no-esta', text: copy.resumeGone, danger: true });
+              notes.push({ key: 'no-esta', text: copy.resumeGone, tone: 'warning' });
             if (skip?.kind === 'notKept')
-              notes.push({ key: 'no-guarda', text: copy.resumeNotKept, danger: true });
+              notes.push({ key: 'no-guarda', text: copy.resumeNotKept, tone: 'warning' });
             if (phase === 'review' && skip === null) {
               if (row.lessonId !== undefined)
-                notes.push({ key: 'sigue', text: copy.resumes, danger: false });
+                notes.push({ key: 'sigue', text: copy.resumes, tone: 'plain' });
               if (looksLikeCopy(row.file.name))
-                notes.push({ key: 'copia', text: copy.looksCopy, danger: true });
+                notes.push({ key: 'copia', text: copy.looksCopy, tone: 'warning' });
               const number = leadingNumber(row.file.name);
               if (number !== null && repeated.has(number))
-                notes.push({ key: 'numero', text: copy.sameNumber(number), danger: true });
+                notes.push({ key: 'numero', text: copy.sameNumber(number), tone: 'warning' });
               if (row.lessonId === undefined && repeatedTitles.has(titleKey(row.title.trim())))
-                notes.push({ key: 'repetido', text: copy.sameTitle, danger: true });
+                notes.push({ key: 'repetido', text: copy.sameTitle, tone: 'warning' });
             }
             const noteId = (key: string) => `${id}-fila-${String(index)}-${key}`;
             const describedBy = notes.map((note) => noteId(note.key)).join(' ') || undefined;
+            const badge = state ? badgeOf(state, online) : null;
             return (
-              <li key={row.key} className="flex flex-col gap-2 rounded-lg bg-surface p-3">
-                {phase === 'review' ? (
-                  <div className="flex flex-wrap items-start gap-2">
-                    <TextField
-                      className="min-w-0 flex-1 basis-56"
-                      label={copy.rowLabel(index + 1)}
-                      hint={fileLine}
-                      // Un nombre de archivo largo no se sale del renglón en el teléfono, y solo se parte si no cabe
-                      hintClassName="wrap-anywhere"
-                      data-title=""
-                      describedBy={describedBy}
-                      value={row.title}
-                      maxLength={LESSON_TITLE_MAX}
-                      // La que ya es clase se renombra desde su editor
-                      disabled={
-                        skip?.kind === 'problem' ||
-                        skip?.kind === 'already' ||
-                        row.lessonId !== undefined
-                      }
-                      error={
-                        skip === null && row.title.trim() === '' ? copy.titleMissing : undefined
-                      }
-                      onChange={(event) => {
-                        const title = event.target.value;
-                        setRows(
-                          rows.map((item) => (item.key === row.key ? { ...item, title } : item)),
-                        );
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="sm:mt-[2.125rem]"
-                      data-remove=""
-                      aria-label={copy.removeFor(row.file.name)}
-                      aria-describedby={describedBy}
-                      onClick={() => {
-                        // El renglón se va con el botón. El foco pasa al Quitar que queda en su lugar
-                        focusNext.current = { kind: 'remove', index };
-                        setRows(rows.filter((item) => item.key !== row.key));
-                      }}
+              <li key={row.key} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-3">
+                <span
+                  aria-hidden
+                  className={cn(
+                    'grid size-10 place-items-center rounded-md [&_svg]:size-5',
+                    skip === null ? 'bg-primary-soft text-heading' : 'bg-muted text-fg-muted',
+                  )}
+                >
+                  <Film />
+                </span>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  {phase === 'review' ? (
+                    <div className="flex items-start gap-1 sm:gap-2">
+                      <TextField
+                        className="min-w-0 flex-1"
+                        label={copy.rowLabel(index + 1)}
+                        labelHidden
+                        hint={fileLine}
+                        // Un nombre de archivo largo no se sale del renglón en el teléfono, y solo se parte si no cabe
+                        hintClassName="wrap-anywhere"
+                        data-title=""
+                        describedBy={describedBy}
+                        value={row.title}
+                        maxLength={LESSON_TITLE_MAX}
+                        // La que ya es clase se renombra desde su editor
+                        disabled={
+                          skip?.kind === 'problem' ||
+                          skip?.kind === 'already' ||
+                          row.lessonId !== undefined
+                        }
+                        error={
+                          skip === null && row.title.trim() === '' ? copy.titleMissing : undefined
+                        }
+                        onChange={(event) => {
+                          const title = event.target.value;
+                          setRows(
+                            rows.map((item) => (item.key === row.key ? { ...item, title } : item)),
+                          );
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="mt-0.5 shrink-0"
+                        data-remove=""
+                        title={copy.remove}
+                        aria-label={copy.removeFor(row.file.name)}
+                        aria-describedby={describedBy}
+                        onClick={() => {
+                          // El renglón se va con el botón. El foco pasa al Quitar que queda en su lugar
+                          focusNext.current = { kind: 'remove', index };
+                          setRows(rows.filter((item) => item.key !== row.key));
+                        }}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <div className="flex min-w-0 flex-1 basis-48 flex-col">
+                        <span className="text-base font-semibold break-words text-fg">
+                          {row.title.trim()}
+                        </span>
+                        <span className="text-sm wrap-anywhere text-fg-muted">{fileLine}</span>
+                      </div>
+                      {badge ? (
+                        <span aria-hidden className="shrink-0">
+                          <Badge variant={badge.variant}>{badge.name}</Badge>
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+                  {notes.map((note) => (
+                    <p
+                      key={note.key}
+                      id={noteId(note.key)}
+                      className={cn('m-0 flex gap-2 text-sm', NOTE_TONES[note.tone])}
                     >
-                      {copy.remove}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex flex-col">
-                    <span className="font-bold text-fg">{row.title.trim()}</span>
-                    <span className="text-sm wrap-anywhere text-fg-muted">{fileLine}</span>
-                  </div>
-                )}
-                {notes.map((note) => (
-                  <p
-                    key={note.key}
-                    id={noteId(note.key)}
-                    className={note.danger ? 'text-sm text-danger' : 'text-sm'}
-                  >
-                    {note.text}
-                  </p>
-                ))}
-                {state ? <p className="text-sm">{stateText(state, online)}</p> : null}
-                {state?.kind === 'uploading' ? (
-                  <ProgressBar
-                    value={state.percent}
-                    max={100}
-                    label={copy.states.uploading(state.percent)}
-                  />
-                ) : null}
-                {toOpen !== null ? (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      aria-label={copy.openFor(row.title.trim())}
-                      onClick={() => {
-                        onOpenLesson(toOpen);
-                      }}
+                      {note.tone === 'plain' ? null : (
+                        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      )}
+                      {note.text}
+                    </p>
+                  ))}
+                  {state?.kind === 'uploading' ? (
+                    <div className="flex items-center gap-3">
+                      <ProgressBar
+                        className="flex-1"
+                        value={state.percent}
+                        max={100}
+                        label={copy.states.uploading(state.percent)}
+                      />
+                      <span aria-hidden className="shrink-0 text-sm text-fg-muted tabular-nums">
+                        {copy.percent(state.percent)}
+                      </span>
+                    </div>
+                  ) : null}
+                  {state ? (
+                    <p
+                      className={cn(
+                        'm-0 text-sm text-fg-muted',
+                        saidByBadge(state, online) && 'sr-only',
+                      )}
                     >
-                      {copy.open}
-                    </Button>
-                  </div>
-                ) : null}
+                      {stateText(state, online)}
+                    </p>
+                  ) : null}
+                  {toOpen !== null ? (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="tint"
+                        size="sm"
+                        aria-label={copy.openFor(row.title.trim())}
+                        onClick={() => {
+                          onOpenLesson(toOpen);
+                        }}
+                      >
+                        {copy.open}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               </li>
             );
           })}
         </ol>
-      ) : null}
-      {phase === 'review' && skipped > 0 ? (
-        <p className="text-sm">{copy.rejectedCount(skipped)}</p>
       ) : null}
       {phase === 'review' ? (
         <p role="status" className="sr-only">
@@ -634,8 +756,11 @@ export function BulkLessonUpload({
       ) : null}
       {phase === 'review' && !unavailable && rows.length > 0 ? (
         <div className="flex flex-col gap-2">
+          {skipped > 0 ? (
+            <p className="m-0 text-sm text-fg">{copy.rejectedCount(skipped)}</p>
+          ) : null}
           {missingTitle ? (
-            <p className="text-sm text-danger">{copy.missingTitleAt(missingAt + 1)}</p>
+            <p className="m-0 text-sm text-danger">{copy.missingTitleAt(missingAt + 1)}</p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {ready.length > 0 ? (
@@ -657,51 +782,21 @@ export function BulkLessonUpload({
           </div>
         </div>
       ) : null}
-      {phase === 'running' ? (
-        <>
-          {/* Solo el cambio de clase se anuncia. El avance de cada una se ve aquí sin repetirse en voz alta */}
-          <p role="status" className="text-sm font-semibold">
-            {current === null ? null : copy.running(current, total)}
-          </p>
-          {currentRow && currentState ? (
-            <p className="text-sm wrap-anywhere">
-              {copy.now(currentRow.title.trim(), stateText(currentState, online))}
-            </p>
-          ) : null}
-          <p className="text-sm text-fg-muted">{copy.keepOpen}</p>
-          <div>
-            <Button
-              variant="secondary"
-              data-cancel=""
-              disabled={cancelling}
-              onClick={() => {
-                setCancelling(true);
-                abort.current?.abort(KEEP_UPLOAD);
-              }}
-            >
-              {cancelling ? copy.cancelling : copy.cancel}
-            </Button>
-          </div>
-        </>
-      ) : null}
-      {/* Al pie, junto a lo que sigue. Al terminar recibe el foco y sube a la vista */}
-      <div ref={note} tabIndex={-1} className="outline-none">
-        <EndNoteView note={endText} />
-      </div>
       {phase === 'finished' ? (
         <div className="flex flex-wrap items-center gap-2">
           {toRetry.length > 0 ? (
             <Button
-              variant="secondary"
               onClick={() => {
                 reset(toRetry);
               }}
             >
               {copy.retry(toRetry.length)}
             </Button>
-          ) : null}
+          ) : (
+            finalAction
+          )}
           <Button
-            variant="ghost"
+            variant="secondary"
             onClick={() => {
               reset([]);
             }}
@@ -710,6 +805,22 @@ export function BulkLessonUpload({
           </Button>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={askingCancel && phase === 'running'}
+        danger
+        title={copy.cancelAsk.title}
+        body={copy.cancelAsk.body}
+        confirmLabel={copy.cancelAsk.confirm}
+        cancelLabel={copy.cancelAsk.keep}
+        onCancel={() => {
+          setAskingCancel(false);
+        }}
+        onConfirm={() => {
+          setAskingCancel(false);
+          setCancelling(true);
+          abort.current?.abort(KEEP_UPLOAD);
+        }}
+      />
     </section>
   );
 }
