@@ -1,4 +1,4 @@
-// El pie de una tabla de administración. Cuántos registros se ven y los números de página, como en las láminas de Ricardo
+// El pie de una tabla de administración. Cuáles se ven, cuántos por página y los números de página
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { cn } from '@/ui/cn';
 import { PAGE_SIZES, pageList } from './pageList';
@@ -22,8 +22,13 @@ export function TablePages({
 }) {
   const pages = Math.max(1, Math.ceil(total / size));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm">
-      <label className="flex items-center gap-2 pl-2">
+    <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm">
+      {total > 0 ? (
+        <span className="tabular-nums">
+          {copy.range(page * size + 1, Math.min((page + 1) * size, total), total)}
+        </span>
+      ) : null}
+      <label className="flex items-center gap-2">
         {copy.size}
         <select
           value={size}
@@ -31,7 +36,7 @@ export function TablePages({
           onChange={(event) => {
             onSize(Number(event.target.value));
           }}
-          className="min-h-touch rounded-sm border border-line bg-surface px-2 focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7"
+          className="min-h-touch rounded-full border border-line bg-surface px-3 focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8"
         >
           {PAGE_SIZES.map((value) => (
             <option key={value} value={value}>
@@ -41,11 +46,8 @@ export function TablePages({
         </select>
       </label>
       {pages > 1 ? (
-        <nav aria-label={copy.label} className="flex items-center gap-3">
-          <span aria-hidden className="hidden sm:inline">
-            {copy.label}
-          </span>
-          <ul className="m-0 flex list-none items-center p-0">
+        <nav aria-label={copy.label}>
+          <ul className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
             {pageList(page, pages).map((item, index) => (
               <li key={item ?? `hueco-${String(index)}`}>
                 {item === null ? (
@@ -62,8 +64,8 @@ export function TablePages({
                       onPage(item);
                     }}
                     className={cn(
-                      'min-h-touch min-w-10 border border-line px-2 tabular-nums hover:bg-primary-soft disabled:opacity-60 sm:min-h-7',
-                      item === page && 'bg-panel font-bold',
+                      'min-h-touch min-w-10 cursor-pointer rounded-full px-2 tabular-nums hover:bg-muted disabled:opacity-60 sm:min-h-8 sm:min-w-8',
+                      item === page && 'bg-primary-soft font-bold text-heading',
                     )}
                   >
                     {item + 1}

@@ -30,6 +30,7 @@ export const peopleLaneText = {
       promoter: 'Promotores',
       suspended: 'Suspendidas',
     },
+    clear: 'Quitar filtros',
     suspendedUnavailable:
       'El filtro de cuentas suspendidas llega con la próxima actualización del servidor. Mientras, la marca sale al abrir la ficha.',
     button: 'Buscar',
@@ -42,15 +43,15 @@ export const peopleLaneText = {
   table: {
     caption: 'Personas',
     columns: {
-      name: 'Nombre',
-      email: 'Correo',
+      name: 'Persona',
       university: 'Universidad',
       role: 'Rol',
-      promoter: 'Promotor',
       courses: 'Cursos que puede ver',
       since: 'Miembro desde',
     },
     open: (name: string) => `Abrir a ${name}`,
+    promoter: 'Promotor',
+    yes: 'Sí',
     roleOf: (name: string) => `Rol de ${name}`,
     promoterOf: (name: string) => `${name} es promotor`,
     allCourses: 'Todos',
@@ -63,30 +64,66 @@ export const peopleLaneText = {
   naming: {
     hint: {
       instructor:
-        'Busca a quien vas a nombrar y elige Instructor en su columna Rol. A un administrador solo nómbralo en su curso.',
-      promoter: 'Busca a quien vas a nombrar y marca su casilla Promotor.',
+        'Busca a quien vas a nombrar, abre su ficha y elige Instructor en Rol. A un administrador solo nómbralo en su curso.',
+      promoter: 'Busca a quien vas a nombrar, abre su ficha y marca Promotor.',
     },
     back: {
       instructor: 'Volver a Cursos y precios',
-      promoter: 'Volver a Promotores y comisiones',
+      promoter: 'Volver a Pagos',
     },
+  },
+  counts: {
+    label: 'Resumen de personas',
+    activeStudents: 'Alumnos activos',
+    seeStudents: 'Ver a todos los alumnos',
+    activeInstructors: 'Instructores con cursos',
+    seeInstructors: 'Ver a todos los instructores',
+    noPassword: 'Sin contraseña',
+    noPasswordHint: 'La lista está abajo',
+    suspended: 'Suspendidas',
+    seeSuspended: 'Ver estas cuentas',
+  },
+  drawer: {
+    close: 'Cerrar la vista rápida',
+    openFile: 'Abrir ficha completa',
+  },
+  purchases: {
+    caption: 'Compras de esta persona',
+    loading: 'Cargando sus compras',
+    actions: 'Acciones',
+    notCharged: 'Sin cobro',
+    see: 'Ver en Ventas',
+    seeFor: (what: string, date: string) => `Ver en Ventas la compra de ${what} del ${date}`,
+    goSales: 'Ir a Ventas',
+    none: 'No tiene compras.',
+    noneShown: 'No salió ninguna entre las compras revisadas.',
+    partial: 'Aquí salen solo las más recientes. El resto está en Ventas.',
+    refunds: 'Las devoluciones se resuelven en Ventas.',
+    paid: (amount: string) => `Cobrado en compras pagadas, ${amount}`,
+    noEmail: 'Sin correo no se pueden buscar sus compras.',
+    unavailable: 'Las compras por persona llegan con la próxima actualización del servidor.',
+    failed: 'No pudimos cargar sus compras.',
   },
   retry: 'Reintentar',
   loading: 'Cargando',
   card: {
-    close: 'Cerrar',
-    closeLabel: (alias: string) => `Cerrar la ficha de ${alias}`,
+    close: 'Personas',
+    closeLabel: (alias: string) => `Volver a Personas desde la ficha de ${alias}`,
+    tabs: {
+      label: (name: string) => `Ficha de ${name}`,
+      profile: 'Perfil',
+      access: 'Accesos',
+      purchases: 'Compras',
+      log: 'Historial',
+      account: 'Cuenta',
+    },
     since: (date: string) => `Cuenta desde el ${date}`,
     you: 'Es tu cuenta',
-    access: 'Cursos que puede ver',
-    accessHint: 'Dale o quítale un curso',
     staffFile: 'Ficha de instructor',
-    staffFileHint: 'Su semblanza y su foto, si da cursos',
   },
   // Nombrar a alguien instructor de un curso desde su ficha. Un administrador da cursos sin cambiar de rol
   teach: {
     title: 'Cursos que da',
-    hint: 'Nómbralo instructor de un curso',
     staffNote: 'Dar un curso no le cambia el rol. Sigue siendo administrador.',
     mine: 'Cursos a su nombre',
     none: 'Todavía no tiene cursos a su nombre.',
@@ -311,7 +348,7 @@ export const peopleLaneText = {
     revokeReasonHint: 'Obligatorio, de 3 a 300 letras. Queda en el historial de esta persona.',
     addTitle: 'Confirma el alta de promotor',
     addBody: (alias: string) =>
-      `${alias} ganará comisión por las compras nuevas de quienes invite. Empieza con la comisión normal y la cambias en Promotores y comisiones.`,
+      `${alias} ganará comisión por las compras nuevas de quienes invite. Empieza con la comisión normal y la cambias en Ventas, en Pagos.`,
     addConfirm: 'Sí, hacerlo promotor',
     revokeTitle: 'Confirma la baja de promotor',
     revokeBody: (alias: string) =>
@@ -403,7 +440,7 @@ export const peopleLaneText = {
     delete_has_open_order:
       'Esta cuenta tiene un pago en curso, como una ficha de OXXO, una transferencia o un pago que todavía no se confirma. Si vence sin pagarse, la podrás eliminar. Si se paga, la cuenta se conserva. No se borró nada.',
     delete_has_commission_balance:
-      'Esta cuenta tiene saldo de comisiones por pagar. Primero se salda en Promotores y comisiones, porque con la cuenta se van los datos para pagarle. No se borró nada.',
+      'Esta cuenta tiene saldo de comisiones por pagar. Primero se salda en Ventas, en Pagos, porque con la cuenta se van los datos para pagarle. No se borró nada.',
     delete_has_records:
       'Esta cuenta tiene registros que deben conservarse y no se puede eliminar desde aquí. No se borró nada.',
     delete_unavailable:
@@ -426,6 +463,8 @@ export const peopleLaneText = {
   pages: {
     size: 'Número de registros',
     label: 'Páginas',
+    range: (from: number, to: number, total: number) =>
+      `${from.toLocaleString('es-MX')} a ${to.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`,
     go: (page: number) => `Página ${String(page)}`,
   },
 } as const;

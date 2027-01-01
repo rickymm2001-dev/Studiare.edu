@@ -43,3 +43,9 @@ export function ageOn(birthDate: string, today: string): number {
   const years = Number(today.slice(0, 4)) - Number(birthDate.slice(0, 4));
   return today.slice(5) < birthDate.slice(5) ? years - 1 : years;
 }
+
+/** Un administrador o el dueño ven todos los cursos, no hace falta contarlos */
+export const coursesText = (person: Pick<DirectoryRow, 'role' | 'courses'>): string =>
+  person.role === 'admin' || person.role === 'owner'
+    ? peopleLaneText.table.allCourses
+    : person.courses.toLocaleString('es-MX');

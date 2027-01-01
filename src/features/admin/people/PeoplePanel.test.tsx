@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Personas, un panel de Administración (láminas 4 y 5). La tabla completa al llegar, buscar, filtrar y pasar de página, el rol
-// y la comisión desde su renglón con confirmación, lo que el motor no permite, la ficha de un alumno y la de un instructor,
+// Personas, un panel de Administración. La tabla completa al llegar, buscar, filtrar y pasar de página, la vista rápida, el rol
+// y la comisión en la ficha con confirmación, lo que el motor no permite, la ficha de un alumno y la de un instructor,
 // sus dispositivos, su historial y los errores en palabras. Todos los datos son de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -71,13 +71,34 @@ afterEach(() => {
 
 const nameButton = (name = NAME) => screen.findByRole('button', { name: text.table.open(name) });
 
-async function open(w: FakeWorld) {
+type User = ReturnType<typeof userEvent.setup>;
+
+/** De la tabla a la ficha completa, pasando por la vista rápida */
+async function openFile(user: User, name = NAME) {
+  await user.click(await nameButton(name));
+  await user.click(await screen.findByRole('button', { name: text.drawer.openFile }));
+  await screen.findByRole('heading', { name });
+}
+
+async function open(w: FakeWorld, name = NAME) {
   const user = userEvent.setup();
   show(w);
-  await user.click(await nameButton());
-  await screen.findByRole('heading', { name: NAME });
+  await openFile(user, name);
   return user;
 }
+
+const goTo = (user: User, tab: string) => user.click(screen.getByRole('tab', { name: tab }));
+const tabs = text.card.tabs;
+
+async function openAt(w: FakeWorld, tab: string) {
+  const user = await open(w);
+  await goTo(user, tab);
+  return user;
+}
+
+/** Las lecturas de la tabla, sin la que cuenta las suspendidas para las cifras */
+const tableReads = (w: FakeWorld) =>
+  w.directory.list.mock.calls.filter(([query]) => query.pageSize !== 1).length;
 
 const roleOf = (name = NAME) => screen.findByRole('combobox', { name: text.table.roleOf(name) });
 const promoterOf = (name = NAME) =>
@@ -184,7 +205,14 @@ describe('PeoplePanel. La tabla', () => {
 
   it('sin resultados lo dice, y una falla trae su razón y Reintentar', async () => {
     const w = fakeWorld({ rows: [] });
-    w.directory.list.mockResolvedValueOnce({ ok: false, reason: 'not_admin' });
+    let failures = 1;
+    w.directory.list.mockImplementation((query) =>
+      Promise.resolve(
+        query.pageSize !== 1 && failures-- > 0
+          ? { ok: false, reason: 'not_admin' }
+          : ok({ rows: [], total: 0 }),
+      ),
+    );
     const user = userEvent.setup();
     show(w);
     const alert = await screen.findByRole('alert');
@@ -193,6 +221,35 @@ describe('PeoplePanel. La tabla', () => {
     expect(alert).not.toHaveTextContent('conexión');
     await user.click(screen.getByRole('button', { name: text.retry }));
     expect(await screen.findByText(text.search.none)).toBeInTheDocument();
+  });
+});
+
+describe('PeoplePanel. La vista rápida', () => {
+  it('dice quién es sin cambiar nada y al cerrarla el foco regresa al nombre', async () => {
+    const w = fakeWorld({ rows: [person({ promoter: true })] });
+    const user = userEvent.setup();
+    show(w);
+    await user.click(await nameButton());
+    const drawer = within(screen.getByRole('dialog', { name: NAME }));
+    expect(drawer.getByText('alumna@ejemplo.mx')).toBeVisible();
+    expect(drawer.getByText('Universidad de Prueba')).toBeVisible();
+    expect(drawer.getByText(text.table.yes)).toBeVisible();
+    expect(drawer.queryByRole('combobox')).toBeNull();
+    expect(w.api.log).not.toHaveBeenCalled();
+    await user.click(drawer.getByRole('button', { name: text.drawer.close }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const button = await nameButton();
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+  });
+
+  it('quien viene a nombrar a alguien va directo a la ficha', async () => {
+    const user = userEvent.setup();
+    show(fakeWorld(), namingState('promoter'));
+    await user.click(await nameButton());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { name: NAME })).toHaveFocus();
   });
 });
 
@@ -221,11 +278,10 @@ describe('PeoplePanel. Venir de otro panel', () => {
   });
 });
 
-describe('PeoplePanel. El rol desde su renglón', () => {
+describe('PeoplePanel. El rol en la ficha', () => {
   it('a instructor pide confirmación con el efecto y usa la función del instructor', async () => {
     const w = fakeWorld();
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     await user.selectOptions(await roleOf(), 'instructor');
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
       text.role.confirmBody(
@@ -242,13 +298,12 @@ describe('PeoplePanel. El rol desde su renglón', () => {
     expect(w.api.setRole).not.toHaveBeenCalled();
     expect(w.recount).toHaveBeenCalled();
     // La tabla se vuelve a leer
-    expect(w.directory.list.mock.calls.length).toBeGreaterThan(1);
+    expect(tableReads(w)).toBeGreaterThan(1);
   });
 
   it('cancelar deja el rol como estaba', async () => {
     const w = fakeWorld();
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     const select = await roleOf();
     await user.selectOptions(select, 'instructor');
     await user.click(ask().getByRole('button', { name: 'Cancelar' }));
@@ -259,25 +314,23 @@ describe('PeoplePanel. El rol desde su renglón', () => {
 
   it('a un administrador se le nombra instructor en su curso, sin cambiarle el rol', async () => {
     const w = fakeWorld({ rows: [person({ role: 'admin' })] });
-    show(w);
+    await open(w);
     const link = await screen.findByRole('link', { name: text.role.teachFor(NAME) });
     expect(link).toHaveAttribute('href', panelsNav.paths.adminCourses);
     cleanup();
-    show(fakeWorld());
-    await nameButton();
+    await open(fakeWorld());
     expect(screen.queryByRole('link', { name: text.role.teachFor(NAME) })).toBeNull();
   });
 
   it('un admin no puede elegir Administrador, y el dueño sí', async () => {
     const w = fakeWorld();
-    show(w);
+    await open(w);
     expect(
       within(await roleOf()).getByRole('option', { name: text.roleName('admin') }),
     ).toBeDisabled();
     cleanup();
     asCaller('owner');
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     await user.selectOptions(await roleOf(), 'admin');
     expect(screen.getByRole('alertdialog')).toHaveTextContent(text.role.effects.admin);
     await user.click(ask().getByRole('button', { name: text.role.confirm }));
@@ -287,24 +340,21 @@ describe('PeoplePanel. El rol desde su renglón', () => {
   });
 
   it('el propio rol y el del dueño solo se leen, con la razón', async () => {
-    show(
-      fakeWorld({
-        rows: [
-          person({ userId: ME, fullName: 'Mi Cuenta', role: 'admin' }),
-          person({ userId: 'd', fullName: 'Quien es Dueño', role: 'owner' }),
-        ],
-      }),
+    await open(
+      fakeWorld({ rows: [person({ userId: ME, fullName: 'Mi Cuenta', role: 'admin' })] }),
+      'Mi Cuenta',
     );
-    await nameButton('Mi Cuenta');
     expect(screen.queryByRole('combobox', { name: /^Rol de/ })).not.toBeInTheDocument();
-    expect(screen.getByText(text.roleName('owner'))).toHaveAttribute('title', text.role.ownerNote);
+    cleanup();
+    await open(fakeWorld({ rows: [person({ role: 'owner' })] }));
+    expect(screen.queryByRole('combobox', { name: /^Rol de/ })).not.toBeInTheDocument();
+    expect(screen.getByTitle(text.role.ownerNote)).toHaveTextContent(text.roleName('owner'));
   });
 
   it('un rechazo del servidor sale en palabras y la pregunta sigue abierta', async () => {
     const w = fakeWorld({ rows: [person({ role: 'instructor' })] });
     w.api.setInstructor.mockResolvedValueOnce({ ok: false, reason: 'instructor_has_subjects' });
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     await user.selectOptions(await roleOf(), 'student');
     await user.click(ask().getByRole('button', { name: text.role.confirm }));
     expect(await ask().findByRole('alert')).toHaveTextContent(text.failures.instructorHasSubjects);
@@ -312,11 +362,10 @@ describe('PeoplePanel. El rol desde su renglón', () => {
   });
 });
 
-describe('PeoplePanel. La comisión desde su renglón', () => {
+describe('PeoplePanel. La comisión en la ficha', () => {
   it('marcarla lo hace promotor con la comisión normal, que pone la base', async () => {
     const w = fakeWorld();
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     await user.click(await promoterOf());
     expect(screen.getByRole('alertdialog')).toHaveTextContent(text.promoter.addBody(NAME));
     expect(w.api.savePromoter).not.toHaveBeenCalled();
@@ -331,8 +380,7 @@ describe('PeoplePanel. La comisión desde su renglón', () => {
 
   it('quitarla explica el efecto y pide el motivo', async () => {
     const w = fakeWorld({ rows: [person({ promoter: true })] });
-    const user = userEvent.setup();
-    show(w);
+    const user = await open(w);
     const box = await promoterOf();
     expect(box).toBeChecked();
     await user.click(box);
@@ -347,13 +395,13 @@ describe('PeoplePanel. La comisión desde su renglón', () => {
   });
 
   it('nadie se nombra promotor a sí mismo', async () => {
-    show(fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] }));
+    await open(fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] }));
     expect(await promoterOf()).toBeDisabled();
   });
 });
 
 describe('PeoplePanel. La ficha de un alumno', () => {
-  it('sale debajo de la tabla con el foco, sus cursos, sus dispositivos y su historial', async () => {
+  it('sale en lugar de la tabla con el foco, sus cursos, sus dispositivos y su historial', async () => {
     const w = fakeWorld();
     w.courses = fakeApi({
       listUserAccess: () =>
@@ -377,11 +425,13 @@ describe('PeoplePanel. La ficha de un alumno', () => {
     });
     const user = await open(w);
     expect(screen.getByRole('heading', { name: NAME })).toHaveFocus();
-    expect(screen.getByRole('table', { name: text.table.caption })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: text.table.caption })).not.toBeInTheDocument();
     expect(await screen.findByText(/Curso de prueba/)).toBeVisible();
     expect(screen.getByRole('region', { name: access.giveTitle })).toBeVisible();
+    await goTo(user, tabs.account);
     expect(await screen.findByText('Safari en iOS')).toBeVisible();
     expect(screen.getByText(text.device.unnamed)).toBeVisible();
+    await goTo(user, tabs.log);
     expect(await screen.findByText(text.log.empty)).toBeVisible();
     // Un alumno no lleva semblanza
     expect(w.files.read).not.toHaveBeenCalled();
@@ -395,7 +445,11 @@ describe('PeoplePanel. La ficha de un alumno', () => {
 
   it('libera un dispositivo con confirmación, lo dice y relee la lista y el historial', async () => {
     const w = fakeWorld();
-    const user = await open(w);
+    const user = await openAt(w, tabs.log);
+    await waitFor(() => {
+      expect(w.api.log).toHaveBeenCalled();
+    });
+    await goTo(user, tabs.account);
     await user.click(
       await screen.findByRole('button', { name: text.device.releaseFor('Safari en iOS') }),
     );
@@ -415,7 +469,7 @@ describe('PeoplePanel. La ficha de un alumno', () => {
   it('el dueño restablece la verificación en dos pasos de alguien del equipo', async () => {
     asCaller('owner');
     calls.resetMfa.mockResolvedValue({ kind: 'ok', text: 'Quedó restablecida' });
-    const user = await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
+    const user = await openAt(fakeWorld({ rows: [person({ role: 'admin' })] }), tabs.account);
     await user.click(await screen.findByRole('button', { name: text.device.resetMfa }));
     expect(calls.resetMfa).not.toHaveBeenCalled();
     await user.click(ask().getByRole('button', { name: text.device.resetMfaConfirm }));
@@ -448,13 +502,13 @@ describe('PeoplePanel. La ficha de un instructor', () => {
     expect(w.api.log).not.toHaveBeenCalled();
   });
 
-  it('la de un administrador va en un apartado cerrado, que llega abierto desde Crear perfil', async () => {
+  it('la de un administrador va en su pestaña, que llega abierta desde Crear perfil', async () => {
     const staff = () =>
       fakeWorld({ rows: [person({ role: 'admin', email: 'admin@ejemplo.mx' })], file: null });
     const first = staff();
     const user = await open(first);
-    const toggle = await screen.findByText(text.card.staffFile);
-    expect(toggle.closest('details')).not.toHaveAttribute('open');
+    const toggle = screen.getByRole('tab', { name: text.card.staffFile });
+    expect(toggle).toHaveAttribute('aria-selected', 'false');
     expect(first.files.read).not.toHaveBeenCalled();
     await user.click(toggle);
     await part(text.file.bio.title);
@@ -469,7 +523,10 @@ describe('PeoplePanel. La ficha de un instructor', () => {
       }),
     );
     await part(text.file.bio.title);
-    expect(screen.getByText(text.card.staffFile).closest('details')).toHaveAttribute('open');
+    expect(screen.getByRole('tab', { name: text.card.staffFile })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(second.files.read).toHaveBeenCalledWith(ANA);
   });
 
@@ -582,7 +639,7 @@ describe('PeoplePanel. El historial', () => {
   it('pinta frases legibles con el motivo entre comillas', async () => {
     const w = fakeWorld();
     w.api.log.mockResolvedValue(ok(entries));
-    await open(w);
+    await openAt(w, tabs.log);
     const list = within(await screen.findByRole('list', { name: text.log.title }));
     expect(
       list.getByText('Admin de prueba cambió el rol de Alumno a Instructor'),
@@ -602,7 +659,7 @@ describe('PeoplePanel. El historial', () => {
         })),
       ),
     );
-    const user = await open(w);
+    const user = await openAt(w, tabs.log);
     await user.click(await screen.findByRole('button', { name: text.log.more }));
     await waitFor(() => {
       expect(w.api.log).toHaveBeenLastCalledWith(ANA, 100);
@@ -620,7 +677,7 @@ describe('PeoplePanel. El historial', () => {
       );
     const w = fakeWorld();
     w.api.log.mockImplementation((_user: string, limit: number) => Promise.resolve(page(limit)));
-    const user = await open(w);
+    const user = await openAt(w, tabs.log);
     const capped = text.log.capped(200);
     expect(capped).toBe('Se muestran los 200 movimientos más recientes.');
     for (const limit of [100, 150, 200]) {
@@ -637,9 +694,8 @@ describe('PeoplePanel. El historial', () => {
   it('una falla dice su razón y se reintenta sin tocar lo demás', async () => {
     const w = fakeWorld();
     w.api.log.mockResolvedValueOnce({ ok: false, reason: 'no_session' });
-    const user = await open(w);
+    const user = await openAt(w, tabs.log);
     expect(await screen.findByText(text.log.failed(text.failures.no_session))).toBeInTheDocument();
-    expect(await screen.findByText('Safari en iOS')).toBeVisible();
     await user.click(screen.getByRole('button', { name: text.retry }));
     expect(await screen.findByText(text.log.empty)).toBeInTheDocument();
   });
@@ -647,7 +703,7 @@ describe('PeoplePanel. El historial', () => {
   it('sin la función del servidor dice que estará disponible', async () => {
     const w = fakeWorld();
     w.api.log.mockResolvedValue({ ok: false, reason: 'log_missing' });
-    await open(w);
+    await openAt(w, tabs.log);
     expect(await screen.findByText(text.log.unavailable)).toBeInTheDocument();
   });
 });
@@ -658,7 +714,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
 
   it('pregunta al servidor, dice qué se borra y qué queda, y pide escribir el correo antes de eliminar', async () => {
     const w = fakeWorld();
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     await user.click(removeButton());
     const dialog = await zone().findByRole('alertdialog');
     expect(w.api.deleteCheck).toHaveBeenCalledWith(ANA);
@@ -678,14 +734,14 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     expect(await screen.findByText(text.remove.done(NAME))).toBeVisible();
     expect(w.api.deleteUser).toHaveBeenCalledWith(ANA);
     expect(screen.queryByRole('heading', { name: NAME })).toBeNull();
-    expect(w.directory.list).toHaveBeenCalledTimes(2);
+    expect(tableReads(w)).toBe(2);
     expect(w.recount).toHaveBeenCalled();
   });
 
   it('si el servidor dice que no se puede, sale el motivo y no se pregunta nada', async () => {
     const w = fakeWorld({ rows: [person({ role: 'instructor' })] });
     w.api.deleteCheck.mockResolvedValue(ok({ blocker: 'instructor_has_subjects' }));
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     await user.click(removeButton());
     expect(await zone().findByText(text.failures.instructorHasSubjects)).toBeVisible();
     expect(zone().queryByRole('alertdialog')).toBeNull();
@@ -701,7 +757,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
     async (blocker, words) => {
       const w = fakeWorld();
       w.api.deleteCheck.mockResolvedValue(ok({ blocker }));
-      const user = await open(w);
+      const user = await openAt(w, tabs.account);
       await user.click(removeButton());
       const reason = await zone().findByRole('alert');
       expect(reason).toHaveTextContent(text.failures[blocker]);
@@ -717,7 +773,7 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
   it('si el servidor rechaza al eliminar, el motivo sale en la confirmación y la ficha sigue', async () => {
     const w = fakeWorld();
     w.api.deleteUser.mockResolvedValue({ ok: false, reason: 'delete_active_subscription' });
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     await user.click(removeButton());
     const dialog = await zone().findByRole('alertdialog');
     await user.type(within(dialog).getByLabelText(text.remove.typeLabel), 'alumna@ejemplo.mx');
@@ -728,21 +784,21 @@ describe('PeoplePanel. Eliminar una cuenta', () => {
 
   it('nadie elimina su propia cuenta, ni la del dueño, ni un admin la de otro admin', async () => {
     const mine = fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] });
-    await open(mine);
+    await openAt(mine, tabs.account);
     expect(zone().getByText(text.remove.selfNote)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
     cleanup();
-    await open(fakeWorld({ rows: [person({ role: 'owner' })] }));
+    await openAt(fakeWorld({ rows: [person({ role: 'owner' })] }), tabs.account);
     expect(zone().getByText(text.failures.delete_owner)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
     cleanup();
-    await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
+    await openAt(fakeWorld({ rows: [person({ role: 'admin' })] }), tabs.account);
     expect(zone().getByText(text.failures.delete_admin_needs_owner)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
     cleanup();
     // El dueño sí puede eliminar a un administrador
     asCaller('owner');
-    await open(fakeWorld({ rows: [person({ role: 'admin' })] }));
+    await openAt(fakeWorld({ rows: [person({ role: 'admin' })] }), tabs.account);
     expect(removeButton()).toBeVisible();
   });
 });
@@ -764,7 +820,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
 
   it('dice qué bloquea, pide el motivo antes de suspender y relee el estado y el historial', async () => {
     const w = fakeWorld();
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     expect(await zone().findByText(copy.what)).toBeVisible();
     expect(w.api.sanctionState).toHaveBeenCalledWith(ANA);
     await user.click(zone().getByRole('button', { name: copy.buttonFor(NAME) }));
@@ -788,13 +844,16 @@ describe('PeoplePanel. Suspender una cuenta', () => {
     expect(zone().getByText('Subió las clases a un grupo')).toBeVisible();
     expect(zone().getByRole('button', { name: copy.liftFor(NAME) })).toBeVisible();
     expect(zone().queryByRole('button', { name: copy.buttonFor(NAME) })).toBeNull();
-    expect(w.api.log.mock.calls.length).toBeGreaterThan(1);
+    await goTo(user, tabs.log);
+    await waitFor(() => {
+      expect(w.api.log).toHaveBeenCalled();
+    });
   });
 
   it('una cuenta suspendida se levanta con confirmación, y la nota es opcional', async () => {
     const w = fakeWorld();
     w.api.sanctionState.mockResolvedValue(ok(suspended()));
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     await user.click(await zone().findByRole('button', { name: copy.liftFor(NAME) }));
     const dialog = zone().getByRole('alertdialog');
     expect(dialog).toHaveTextContent(copy.liftBody);
@@ -811,7 +870,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
   it('la que suspendió el sistema al registrarse lo dice', async () => {
     const w = fakeWorld();
     w.api.sanctionState.mockResolvedValue(ok(suspended({ origin: 'sanctioned_signup' })));
-    await open(w);
+    await openAt(w, tabs.account);
     expect(await zone().findByText(copy.bySignup)).toBeVisible();
   });
 
@@ -820,7 +879,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
     w.api.sanctionState.mockResolvedValue(
       ok(sanctionState({ blocker: 'suspend_active_subscription' })),
     );
-    await open(w);
+    await openAt(w, tabs.account);
     expect(await zone().findByRole('alert')).toHaveTextContent(
       text.failures.suspend_active_subscription,
     );
@@ -830,7 +889,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
   it('si el servidor rechaza al suspender, el motivo sale en la confirmación', async () => {
     const w = fakeWorld();
     w.api.suspend.mockResolvedValue({ ok: false, reason: 'suspend_active_subscription' });
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     await user.click(await zone().findByRole('button', { name: copy.buttonFor(NAME) }));
     const dialog = zone().getByRole('alertdialog');
     await user.type(within(dialog).getByLabelText(copy.reasonLabel), 'Grabó la pantalla');
@@ -843,13 +902,13 @@ describe('PeoplePanel. Suspender una cuenta', () => {
 
   it('nadie suspende su propia cuenta ni la de alguien del equipo, y ni se le pregunta al servidor', async () => {
     const mine = fakeWorld({ rows: [person({ userId: ME, role: 'admin' })] });
-    await open(mine);
+    await openAt(mine, tabs.account);
     expect(zone().getByText(copy.selfNote)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
     expect(mine.api.sanctionState).not.toHaveBeenCalled();
     cleanup();
     const staff = fakeWorld({ rows: [person({ role: 'instructor' })] });
-    await open(staff);
+    await openAt(staff, tabs.account);
     expect(zone().getByText(copy.staffNote)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
     expect(staff.api.sanctionState).not.toHaveBeenCalled();
@@ -858,7 +917,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
   it('sin la migración aplicada dice que estará disponible, sin botón', async () => {
     const w = fakeWorld();
     w.api.sanctionState.mockResolvedValue({ ok: false, reason: 'sanction_unavailable' });
-    await open(w);
+    await openAt(w, tabs.account);
     expect(await zone().findByText(text.failures.sanction_unavailable)).toBeVisible();
     expect(zone().queryByRole('button')).toBeNull();
   });
@@ -866,7 +925,7 @@ describe('PeoplePanel. Suspender una cuenta', () => {
   it('una falla al leer el estado se dice y se reintenta', async () => {
     const w = fakeWorld();
     w.api.sanctionState.mockResolvedValueOnce({ ok: false, reason: 'network' });
-    const user = await open(w);
+    const user = await openAt(w, tabs.account);
     expect(await zone().findByText(text.failures.network)).toBeVisible();
     await user.click(zone().getByRole('button', { name: text.retry }));
     expect(await zone().findByRole('button', { name: copy.buttonFor(NAME) })).toBeVisible();
@@ -923,10 +982,9 @@ describe('PeoplePanel. Nombrar instructor de un curso desde la ficha', () => {
     w.courses = fakeApi({ listSubjects: () => Promise.resolve(coursesOk(subjects)), ...overrides });
     return w;
   };
-  const section = async (user: ReturnType<typeof userEvent.setup>) => {
-    const toggle = await screen.findByText(text.teach.title);
-    await user.click(toggle);
-    return within(toggle.closest('details') as HTMLElement);
+  const section = async (user: User) => {
+    await goTo(user, text.teach.title);
+    return within(await screen.findByRole('tabpanel', { name: text.teach.title }));
   };
 
   it('a un administrador se le nombra en un curso sin cambiarle el rol', async () => {
@@ -977,9 +1035,9 @@ describe('PeoplePanel. Nombrar instructor de un curso desde la ficha', () => {
     expect(await box.findByText('Esa cuenta no puede dar cursos')).toBeVisible();
   });
 
-  it('un alumno no trae ese apartado, a él se le da el rol en la tabla', async () => {
+  it('un alumno no trae ese apartado, a él se le da el rol', async () => {
     await open(world('student'));
-    expect(screen.queryByText(text.teach.title)).toBeNull();
+    expect(screen.queryByRole('tab', { name: text.teach.title })).toBeNull();
   });
 });
 
@@ -1038,8 +1096,7 @@ describe('PeoplePanel. Las herramientas de la apertura', () => {
     });
     const user = userEvent.setup();
     showWith(fakeWorld(), api);
-    await user.click(await nameButton());
-    await screen.findByRole('heading', { name: NAME });
+    await openFile(user);
     expect(
       await screen.findByText(`${opening.signIn.noPassword} ${opening.signIn.neverIn}`),
     ).toBeInTheDocument();
@@ -1053,7 +1110,7 @@ describe('PeoplePanel. Las herramientas de la apertura', () => {
     });
     const user = userEvent.setup();
     showWith(fakeWorld(), api);
-    await user.click(await nameButton());
+    await openFile(user);
     expect(
       await screen.findByText(/Ya creó su contraseña\. Entró por última vez el /),
     ).toBeVisible();
@@ -1063,8 +1120,7 @@ describe('PeoplePanel. Las herramientas de la apertura', () => {
     const api = fakeOpeningApi({ signIn: () => Promise.resolve(UNAVAILABLE) });
     const user = userEvent.setup();
     showWith(fakeWorld(), api);
-    await user.click(await nameButton());
-    await screen.findByRole('heading', { name: NAME });
+    await openFile(user);
     await waitFor(() => {
       expect(api.signIn).toHaveBeenCalled();
     });
