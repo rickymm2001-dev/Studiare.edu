@@ -21,7 +21,11 @@ export function Tools({
   upcoming: readonly UpcomingCourse[];
 }) {
   return (
-    <section id={SECTION_IDS.tools} aria-labelledby="funciones-titulo" className="po-section">
+    <section
+      id={SECTION_IDS.tools}
+      aria-labelledby="funciones-titulo"
+      className="po-section po-section--tight"
+    >
       <div className="po-container">
         <SectionHead id="funciones-titulo" title={text.title} intro={text.intro} />
         <ToolCards />

@@ -1,2 +1,980 @@
 /* Materias y funciones. Prefijos po-subjects, po-cards, po-benefits, po-moments y po-more. Colores sólidos, sin
    degradados ni máscaras con degradado */
+
+/* Encuadres -------------------------------------------------------------------------------------------------------- */
+/* Un recuadro que enseña una parte de una captura. --iw y --ih son las medidas de la captura a tamaño natural, --x y --y
+   la esquina donde empieza lo que se ve y --rw y --rh su ancho y alto. Así la letra queda de un tamaño que se lee */
+.po-cards__view,
+.po-moments__view {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: var(--rw) / var(--rh);
+  border: 1px solid var(--po-soft-line);
+  background: var(--po-card);
+  box-shadow: var(--po-shadow-card);
+}
+
+.po-cards__view > .po-shot,
+.po-moments__view > .po-shot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--iw) / var(--rw) * 100%);
+  max-width: none;
+  height: auto;
+  transform: translate(calc(var(--x) / var(--iw) * -100%), calc(var(--y) / var(--ih) * -100%));
+}
+
+.po-cards__view > .po-cards__phone,
+.po-moments__view > .po-moments__phone {
+  display: none;
+}
+
+/* Materias --------------------------------------------------------------------------------------------------------- */
+.po-subjects__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tres por fila. La última fila se reparte el ancho, así no quedan huecos con cinco materias */
+.po-subjects__cell {
+  flex: 1 1 calc((100% - 32px) / 3);
+  min-width: min(300px, 100%);
+}
+
+.po-subjects__list[data-pairs] .po-subjects__cell {
+  flex-basis: calc((100% - 16px) / 2);
+}
+
+.po-subjects__item {
+  display: grid;
+  grid-template:
+    'title arrow' auto
+    'count count' auto
+    'strip strip' 1fr / minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  height: 100%;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--po-soft);
+  border-radius: var(--po-radius);
+  background: var(--po-soft);
+  color: var(--po-ink);
+  text-decoration: none;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+a.po-subjects__item:hover {
+  border-color: var(--po-sky);
+}
+
+a.po-subjects__item:active {
+  background: var(--po-soft-2);
+}
+
+/* Si el nombre y la etiqueta no caben juntos, la etiqueta baja */
+.po-subjects__title {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: title;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.po-subjects__name {
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.po-subjects__soon {
+  background: var(--po-card);
+}
+
+.po-subjects__count {
+  grid-area: count;
+  margin-top: 4px;
+  color: var(--po-ink-2);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-subjects__arrow {
+  grid-area: arrow;
+  align-self: start;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--po-accent);
+  transition: transform 240ms var(--po-ease);
+}
+
+a.po-subjects__item:hover .po-subjects__arrow,
+a.po-subjects__item:focus-visible .po-subjects__arrow {
+  transform: translateX(4px);
+}
+
+/* El temario a escala. Un tramo por unidad, más largo entre más clases trae */
+.po-subjects__strip {
+  display: flex;
+  grid-area: strip;
+  align-self: end;
+  gap: 3px;
+  height: 6px;
+  margin-top: 18px;
+}
+
+.po-subjects__strip > span {
+  position: relative;
+  overflow: hidden;
+  flex-basis: 0;
+  border-radius: 3px;
+  background: var(--po-soft-line);
+}
+
+.po-subjects__strip > span::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--po-sky);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 260ms var(--po-ease);
+  transition-delay: calc(var(--po-i) * 45ms);
+  content: '';
+}
+
+.po-subjects[data-seen] .po-subjects__strip > span::after {
+  transform: none;
+}
+
+/* Al pasar por encima el temario se vuelve a recorrer. El resto del movimiento reducido ya lo cubre src/index.css */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) a.po-subjects__item:hover .po-subjects__strip > span::after {
+    animation: po-strip 260ms var(--po-ease) backwards;
+    animation-delay: calc(var(--po-i) * 35ms);
+  }
+}
+
+@keyframes po-strip {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Un curso próximo todavía no tiene temario */
+.po-subjects__strip[data-empty] {
+  height: 0;
+  margin-block: 20px 2px;
+  border-top: 2px dashed var(--po-soft-line);
+}
+
+.po-subjects__item--loading {
+  animation: po-wait 1.4s ease-in-out infinite alternate;
+}
+
+.po-subjects__bar {
+  grid-column: 1 / -1;
+  width: 62%;
+  height: 16px;
+  margin-block: 4px 5px;
+  border-radius: 8px;
+  background: var(--po-soft-line);
+}
+
+.po-subjects__bar + .po-subjects__bar {
+  width: 44%;
+  height: 12px;
+  margin-block: 6px 5px;
+}
+
+.po-subjects__item--loading .po-subjects__strip {
+  border-radius: 3px;
+  background: var(--po-soft-line);
+}
+
+@keyframes po-wait {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.po-subjects__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  padding: 24px 28px;
+  border-radius: var(--po-radius);
+  background: var(--po-soft);
+}
+
+.po-subjects__message .po-text {
+  max-width: 60ch;
+  margin-top: 4px;
+}
+
+.po-subjects__message + .po-subjects__list {
+  margin-top: 16px;
+}
+
+.po-subjects__all {
+  display: flex;
+  justify-content: center;
+  margin: 20px 0 0;
+}
+
+.po-subjects__all > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 639.98px) {
+  .po-subjects__list {
+    gap: 10px;
+  }
+
+  .po-subjects__item {
+    padding: 14px 18px 16px;
+    border-radius: 16px;
+  }
+
+  .po-subjects__name {
+    font-size: 1.125rem;
+  }
+
+  .po-subjects__count {
+    margin-top: 2px;
+  }
+
+  .po-subjects__strip {
+    margin-top: 12px;
+  }
+
+  .po-subjects__strip[data-empty] {
+    margin-block: 14px 2px;
+  }
+}
+
+/* Las seis tarjetas ------------------------------------------------------------------------------------------------- */
+.po-cards {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-cards > li {
+  grid-column: span 8;
+}
+
+/* Las anchas llevan el texto a un lado y el recorte entero al otro */
+.po-cards > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress']) {
+  grid-column: span 12;
+}
+
+.po-cards__item {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  height: 100%;
+}
+
+.po-cards__copy {
+  padding: 22px 24px 20px;
+}
+
+.po-cards__copy .po-text {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* El lado de color. El recorte sale de la esquina de abajo a la derecha, con aire solo arriba y a la izquierda */
+.po-cards__stage {
+  display: grid;
+  flex: 1;
+  align-items: end;
+  padding: 20px 0 0 24px;
+  background: var(--po-soft);
+}
+
+.po-cards
+  > li:is([data-card='noteCards'], [data-card='quiz'], [data-card='minuteNotes'])
+  .po-cards__stage {
+  background: var(--po-soft-2);
+}
+
+.po-cards__view {
+  border-width: 1px 0 0 1px;
+  border-radius: 14px 0 0;
+}
+
+.po-cards__view[data-view='lesson'] {
+  --iw: 474.5;
+  --ih: 356;
+  --x: 0;
+  --y: 36;
+  --rw: 474.5;
+  --rh: 241;
+  --rest: 115;
+}
+
+.po-cards__view[data-view='minuteNotes'] {
+  --iw: 484;
+  --ih: 358;
+  --x: 0;
+  --y: 0;
+  --rw: 484;
+  --rh: 358;
+}
+
+.po-cards__view[data-view='noteCards'] {
+  --iw: 484;
+  --ih: 346;
+  --x: 0;
+  --y: 0;
+  --rw: 484;
+  --rh: 346;
+}
+
+.po-cards__view[data-view='review'] {
+  --iw: 508;
+  --ih: 381;
+  --x: 0;
+  --y: 104;
+  --rw: 508;
+  --rh: 277;
+  --rest: 0;
+}
+
+.po-cards__view[data-view='quiz'] {
+  --iw: 508;
+  --ih: 381;
+  --x: 0;
+  --y: 4;
+  --rw: 508;
+  --rh: 244;
+  --rest: 68;
+}
+
+.po-cards__view[data-view='progress'] {
+  --iw: 509.5;
+  --ih: 382;
+  --x: 0;
+  --y: 0;
+  --rw: 509.5;
+  --rh: 382;
+}
+
+.po-cards__note {
+  margin-top: 14px;
+  text-align: center;
+}
+
+@media (min-width: 1100px) {
+  .po-cards
+    > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress'])
+    .po-cards__item {
+    flex-direction: row;
+  }
+
+  .po-cards
+    > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress'])
+    .po-cards__copy {
+    flex: 1;
+    padding-right: 20px;
+  }
+
+  .po-cards
+    > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress'])
+    .po-h3 {
+    font-size: 1.5rem;
+    line-height: 1.16;
+    letter-spacing: -0.024em;
+  }
+
+  .po-cards
+    > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress'])
+    .po-text {
+    margin-top: 12px;
+    font-size: 1rem;
+  }
+
+  .po-cards
+    > li:is([data-card='minuteNotes'], [data-card='noteCards'], [data-card='progress'])
+    .po-cards__stage {
+    flex: none;
+    width: 66%;
+  }
+}
+
+/* Con el puntero, el recorte que no cabe entero se desliza y enseña lo que falta */
+@media (hover: hover) and (min-width: 900px) {
+  .po-cards__view > .po-shot {
+    transition: transform 520ms var(--po-ease);
+  }
+
+  .po-cards__item:hover
+    .po-cards__view:is([data-view='lesson'], [data-view='review'], [data-view='quiz']) {
+    --y: var(--rest);
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1099.98px) {
+  .po-cards > li:nth-child(n) {
+    grid-column: span 10;
+  }
+
+  .po-cards__view[data-view='minuteNotes'] {
+    --y: 146;
+    --rh: 212;
+  }
+
+  .po-cards__view[data-view='noteCards'] {
+    --y: 126;
+    --rh: 220;
+  }
+
+  .po-cards__view[data-view='quiz'] {
+    --rh: 302;
+    --rest: 4;
+  }
+
+  .po-cards__view[data-view='progress'] {
+    --y: 64;
+    --rh: 318;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .po-cards > li:nth-child(n) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 899.98px) {
+  .po-cards__item {
+    flex-direction: row;
+  }
+
+  .po-cards__copy {
+    flex: 1;
+  }
+
+  .po-cards__stage {
+    flex: none;
+    width: 62%;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .po-cards__copy {
+    padding: 20px 20px 16px;
+  }
+
+  .po-cards__stage {
+    padding: 16px 0 0 16px;
+  }
+
+  .po-cards__view[data-view='lesson'] {
+    --rw: 386;
+  }
+
+  .po-cards__view[data-view='minuteNotes'] {
+    --y: 146;
+    --rw: 408;
+    --rh: 212;
+  }
+
+  .po-cards__view[data-view='noteCards'] {
+    --y: 126;
+    --rw: 410;
+    --rh: 220;
+  }
+
+  .po-cards__view[data-view='review'] {
+    --iw: 390;
+    --ih: 844;
+    --y: 428;
+    --rw: 390;
+    --rh: 384;
+  }
+
+  .po-cards__view[data-view='quiz'] {
+    --rw: 412;
+    --rh: 302;
+  }
+
+  .po-cards__view[data-view='progress'] {
+    --x: 30;
+    --y: 64;
+    --rw: 380;
+    --rh: 318;
+  }
+
+  .po-cards__view > .po-cards__wide {
+    display: none;
+  }
+
+  .po-cards__view > .po-cards__phone {
+    display: block;
+  }
+}
+
+/* Compra y acceso --------------------------------------------------------------------------------------------------- */
+.po-benefits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 28px 40px;
+  margin: 40px 0 0;
+  padding: 32px 0 0;
+  border-top: 1px solid var(--po-line);
+  list-style: none;
+}
+
+.po-benefits__item {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 14px;
+}
+
+.po-benefits__item > svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--po-accent);
+}
+
+.po-benefits__item .po-h3 {
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.po-benefits__item .po-text {
+  max-width: 44ch;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* El enlace va dentro de la frase. El relleno agranda lo que se puede tocar sin mover los renglones */
+.po-benefits__item .po-link {
+  padding-block: 13px;
+}
+
+/* Momentos de estudio ------------------------------------------------------------------------------------------------ */
+.po-moments,
+.po-more {
+  --po-head-gap: 28px;
+
+  margin-top: clamp(56px, 6vw, 84px);
+}
+
+.po-moments .po-title {
+  max-width: none;
+}
+
+.po-moments__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.po-moments__tabs {
+  display: grid;
+  gap: 10px;
+}
+
+.po-moments__tab {
+  display: grid;
+  align-content: center;
+  padding: 16px 20px;
+  border: 1px solid var(--po-line);
+  border-radius: var(--po-radius);
+  background: var(--po-card);
+  color: var(--po-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.po-moments__tab:hover {
+  border-color: var(--po-sky);
+}
+
+.po-moments__tab[aria-selected='true'] {
+  border-color: var(--po-soft-line);
+  background: var(--po-soft);
+}
+
+.po-moments__name {
+  font-size: var(--po-fs-h3);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.016em;
+}
+
+/* El renglón corto se cambia por el completo al elegir. El alto pasa de uno a otro sin brincar */
+.po-moments__swap {
+  display: grid;
+  visibility: hidden;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  color: var(--po-ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  transition:
+    grid-template-rows 280ms var(--po-ease),
+    opacity 200ms ease,
+    visibility 0s 280ms;
+}
+
+.po-moments__swap > span {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.po-moments__swap[data-open] {
+  visibility: visible;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+.po-moments__swap > span::before {
+  display: block;
+  height: 4px;
+  content: '';
+}
+
+.po-moments__stage {
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--po-radius-lg);
+  background: var(--po-soft);
+}
+
+.po-moments__panel {
+  display: grid;
+  visibility: hidden;
+  grid-area: 1 / 1;
+  align-content: end;
+  align-items: end;
+  justify-items: center;
+  padding-top: 28px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 0s 160ms;
+}
+
+.po-moments__panel[data-active] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 220ms ease,
+    transform 320ms var(--po-ease);
+}
+
+.po-moments__view {
+  width: 94%;
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+}
+
+/* El video atrás y los apuntes encima, a un lado */
+.po-moments__view[data-view='video'],
+.po-moments__view[data-view='class'] {
+  --iw: 1024;
+  --ih: 768;
+
+  grid-area: 1 / 1;
+}
+
+.po-moments__view[data-view='video'] {
+  --x: 37;
+  --y: 98;
+  --rw: 550;
+  --rh: 308;
+
+  align-self: start;
+  justify-self: start;
+  width: 70%;
+  margin: 36px 0 0 24px;
+  border: 0;
+  border-radius: 22px;
+}
+
+.po-moments__view[data-view='class'] {
+  --x: 617;
+  --y: 86;
+  --rw: 384;
+  --rh: 444;
+
+  justify-self: end;
+  width: 51%;
+  margin-right: 24px;
+}
+
+.po-moments__view[data-view='review'] {
+  --iw: 1440;
+  --ih: 900;
+  --x: 325;
+  --y: 360;
+  --rw: 790;
+  --rh: 498;
+}
+
+.po-moments__view[data-view='decks'] {
+  --iw: 493.5;
+  --ih: 370;
+  --x: 0;
+  --y: 0;
+  --rw: 493.5;
+  --rh: 370;
+
+  width: 76%;
+}
+
+.po-moments__view[data-view='exam'] {
+  --iw: 1440;
+  --ih: 900;
+  --x: 492;
+  --y: 80;
+  --rw: 807;
+  --rh: 480;
+}
+
+@media (min-width: 640px) and (max-width: 999.98px) {
+  .po-moments__tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* La pantalla a la izquierda y los momentos a la derecha, del mismo alto */
+@media (min-width: 1000px) {
+  .po-moments__grid {
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  }
+
+  .po-moments__stage {
+    order: -1;
+  }
+
+  .po-moments__tab {
+    padding-inline: 24px;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .po-moments__tabs {
+    gap: 8px;
+  }
+
+  .po-moments__tab {
+    padding: 13px 18px;
+    border-radius: 16px;
+  }
+
+  .po-moments__panel {
+    justify-items: end;
+    padding-top: 16px;
+  }
+
+  .po-moments__view,
+  .po-moments__view[data-view='decks'] {
+    width: calc(100% - 16px);
+    border-right: 0;
+    border-radius: 14px 0 0;
+  }
+
+  .po-moments__view[data-view='video'] {
+    width: 78%;
+    margin: 0 0 0 16px;
+  }
+
+  .po-moments__view[data-view='class'] {
+    --y: 92;
+    --rh: 290;
+
+    width: 88%;
+    margin: 96px 0 0;
+  }
+
+  .po-moments__view[data-view='review'] {
+    --iw: 390;
+    --ih: 844;
+    --x: 0;
+    --y: 428;
+    --rw: 390;
+    --rh: 384;
+  }
+
+  .po-moments__view[data-view='decks'] {
+    --x: 20;
+    --rw: 360;
+    --rh: 340;
+  }
+
+  .po-moments__view[data-view='exam'] {
+    --x: 145;
+    --y: 80;
+    --rw: 344;
+    --rh: 330;
+  }
+
+  .po-moments__view > .po-moments__wide {
+    display: none;
+  }
+
+  .po-moments__view > .po-moments__phone {
+    display: block;
+  }
+}
+
+/* Más herramientas --------------------------------------------------------------------------------------------------- */
+.po-more__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 20px;
+}
+
+.po-more__head .po-head {
+  margin-bottom: 0;
+}
+
+.po-more__controls,
+.po-more__arrows {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* La misma tira de Materias. El tramo encendido se llena mientras corre la espera */
+.po-more__strip {
+  display: flex;
+  gap: 3px;
+  width: 132px;
+  height: 6px;
+  margin-right: 12px;
+}
+
+.po-more__strip > span {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  border-radius: 3px;
+  background: var(--po-soft-line);
+}
+
+.po-more__strip > span[data-active]::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--po-sky);
+  content: '';
+}
+
+.po-more__strip[data-running] > span[data-active]::after {
+  transform-origin: left;
+  animation: po-strip 4200ms linear;
+}
+
+.po-more__track {
+  --po-seen: 4;
+
+  display: grid;
+  overflow-x: auto;
+  grid-auto-columns: calc((100% - 16px * (var(--po-seen) - 1)) / var(--po-seen));
+  grid-auto-flow: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--po-radius);
+  list-style: none;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.po-more__track::-webkit-scrollbar {
+  display: none;
+}
+
+.po-more__item {
+  padding: 22px 22px 24px;
+  border-radius: var(--po-radius);
+  background: var(--po-soft);
+}
+
+.po-more__item > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--po-accent);
+}
+
+.po-more__item .po-h3 {
+  margin-top: 14px;
+}
+
+.po-more__item .po-text {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 1099.98px) {
+  .po-more__track {
+    --po-seen: 3;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .po-more__track {
+    --po-seen: 2;
+  }
+
+  .po-more__controls {
+    width: 100%;
+  }
+
+  .po-more__strip {
+    margin-right: auto;
+  }
+}
+
+/* En el teléfono asoma la siguiente, para que se note que se desliza */
+@media (max-width: 639.98px) {
+  .po-more__track {
+    --po-seen: 1.18;
+
+    gap: 12px;
+    margin-right: calc(-1 * var(--po-gutter));
+    border-radius: var(--po-radius) 0 0 var(--po-radius);
+  }
+
+  .po-more__strip {
+    width: 96px;
+  }
+}
