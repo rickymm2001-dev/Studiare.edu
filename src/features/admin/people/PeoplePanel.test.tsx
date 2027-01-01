@@ -224,6 +224,88 @@ describe('PeoplePanel. La tabla', () => {
   });
 });
 
+describe('PeoplePanel. En el teléfono', () => {
+  it('cada persona es una tarjeta corta con su rol y sus cursos, sin universidad ni fecha', async () => {
+    stubViewport('narrow');
+    const user = userEvent.setup();
+    show(fakeWorld());
+    const list = await screen.findByRole('list', { name: text.table.caption });
+    expect(within(list).getByText(text.table.coursesShort('3'))).toBeInTheDocument();
+    expect(within(list).getByText(text.roleName('student'))).toBeInTheDocument();
+    expect(within(list).queryByText('Universidad de Prueba')).toBeNull();
+    expect(within(list).queryByText('01/11/2026')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+    await user.click(await nameButton());
+    expect(screen.getByRole('dialog', { name: NAME })).toBeInTheDocument();
+  });
+});
+
+describe('PeoplePanel. Las herramientas desde la tabla', () => {
+  const pendingTile = () =>
+    screen.findByRole('button', { name: new RegExp(text.counts.noPassword) });
+
+  it('la cifra abre la lista en un cajón y el botón abre dar acceso a varios', async () => {
+    const user = userEvent.setup();
+    const w = fakeWorld();
+    render(
+      <MemoryRouter>
+        <PeoplePanel
+          api={w.api}
+          directory={w.directory}
+          files={w.files}
+          courses={w.courses}
+          opening={fakeOpeningApi()}
+        />
+      </MemoryRouter>,
+    );
+    await user.click(await pendingTile());
+    const pending = within(screen.getByRole('dialog', { name: openingToolsText.pending.title }));
+    expect(await pending.findByText(openingToolsText.pending.empty)).toBeInTheDocument();
+    await user.click(pending.getByRole('button', { name: text.tools.close }));
+
+    await user.click(screen.getByRole('button', { name: openingToolsText.batch.title }));
+    const batch = within(screen.getByRole('dialog', { name: openingToolsText.batch.title }));
+    expect(batch.getByLabelText(openingToolsText.batch.emailsLabel)).toBeInTheDocument();
+    await user.click(batch.getByRole('button', { name: text.tools.close }));
+    expect(screen.getByRole('link', { name: text.tools.invite })).toHaveAttribute(
+      'href',
+      panelsNav.paths.adminSettings,
+    );
+  });
+
+  it('al nombrar a alguien no salen, y el nombre no anuncia un diálogo', async () => {
+    show(fakeWorld(), namingState('promoter'));
+    expect(await nameButton()).not.toHaveAttribute('aria-haspopup');
+    expect(screen.queryByRole('button', { name: openingToolsText.batch.title })).toBeNull();
+    expect(screen.queryByRole('link', { name: text.tools.invite })).toBeNull();
+  });
+
+  it('tocar el renglón fuera del nombre abre la vista rápida', async () => {
+    const user = userEvent.setup();
+    show(fakeWorld());
+    await user.click(await screen.findByText('Universidad de Prueba'));
+    expect(screen.getByRole('dialog', { name: NAME })).toBeInTheDocument();
+  });
+
+  it('tocar una cifra suelta lo buscado, para que el total coincida', async () => {
+    const w = fakeWorld();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    await user.type(screen.getByLabelText(text.search.label), 'alumna@{Enter}');
+    await user.click(
+      await screen.findByRole('button', { name: new RegExp(text.counts.suspended) }),
+    );
+    expect(screen.getByLabelText(text.search.label)).toHaveValue('');
+    expect(w.directory.list).toHaveBeenLastCalledWith({
+      query: '',
+      filter: 'suspended',
+      page: 0,
+      pageSize: 10,
+    });
+  });
+});
+
 describe('PeoplePanel. La vista rápida', () => {
   it('dice quién es sin cambiar nada y al cerrarla el foco regresa al nombre', async () => {
     const w = fakeWorld({ rows: [person({ promoter: true })] });
@@ -348,7 +430,10 @@ describe('PeoplePanel. El rol en la ficha', () => {
     cleanup();
     await open(fakeWorld({ rows: [person({ role: 'owner' })] }));
     expect(screen.queryByRole('combobox', { name: /^Rol de/ })).not.toBeInTheDocument();
-    expect(screen.getByTitle(text.role.ownerNote)).toHaveTextContent(text.roleName('owner'));
+    // La razón va escrita junto al rol, no solo al pasar el puntero
+    const card = within(screen.getByRole('region', { name: NAME }));
+    expect(card.getByText(text.role.ownerNote)).toBeVisible();
+    expect(card.getByText(text.roleName('owner'))).toBeVisible();
   });
 
   it('un rechazo del servidor sale en palabras y la pregunta sigue abierta', async () => {
@@ -1063,22 +1148,29 @@ describe('PeoplePanel. Las herramientas de la apertura', () => {
       withoutPassword: () => Promise.resolve(done({ rows: [], total: 41 })),
     });
     showWith(fakeWorld(), api);
-    expect(await screen.findByText(opening.pending.summary(41))).toBeInTheDocument();
-    expect(screen.getByText(opening.pending.title)).toBeInTheDocument();
-    expect(screen.getByText(opening.batch.title)).toBeInTheDocument();
-    expect(screen.getByText(opening.batch.summary)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: new RegExp(text.counts.noPassword) }),
+    ).toHaveTextContent('41');
+    expect(screen.getByRole('button', { name: opening.batch.title })).toBeInTheDocument();
+    // Ninguna de las dos está abierta hasta que se pide
+    expect(screen.queryByRole('dialog')).toBeNull();
     // La tabla de personas sigue igual
     expect(await screen.findByRole('table', { name: text.table.caption })).toBeInTheDocument();
   });
 
-  it('sin las funciones en el servidor, las dos dicen que llegan con la próxima actualización', async () => {
+  it('sin las funciones en el servidor no sale la cifra y dar acceso dice que llega después', async () => {
     const api = fakeOpeningApi({ withoutPassword: () => Promise.resolve(UNAVAILABLE) });
+    const user = userEvent.setup();
     showWith(fakeWorld(), api);
-    await waitFor(() => {
-      expect(screen.getAllByText(opening.unavailableSummary)).toHaveLength(2);
-    });
-    expect(screen.queryByText(/conexión/i)).toBeNull();
     await nameButton();
+    await waitFor(() => {
+      expect(api.withoutPassword).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(text.counts.noPassword)).toBeNull();
+    await user.click(screen.getByRole('button', { name: opening.batch.title }));
+    expect(await screen.findByText(opening.unavailable)).toBeInTheDocument();
+    expect(screen.queryByLabelText(opening.batch.emailsLabel)).toBeNull();
+    expect(screen.queryByText(/conexión/i)).toBeNull();
   });
 
   it('al nombrar a alguien desde otro panel no salen', async () => {

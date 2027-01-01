@@ -105,7 +105,7 @@ export function PersonSanction({
       className="flex flex-col gap-3 rounded-lg border border-line p-4"
     >
       <div>
-        <h4 id="persona-sancion" className="text-xl font-semibold text-fg">
+        <h4 id="persona-sancion" className="text-lg font-semibold text-fg">
           {copy.title}
         </h4>
         <p className="text-sm text-fg-muted">{copy.hint}</p>

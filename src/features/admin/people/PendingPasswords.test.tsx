@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Sin contraseña todavía, en Personas. El conteo a la vista, la lista por páginas con el correo que se copia, sin ningún
+// Sin contraseña todavía, en Personas. El total y la lista por páginas con el correo que se copia, sin ningún
 // botón que mande correos, y lo que se dice mientras el servidor no tiene la función. Los datos son de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -33,23 +33,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const openList = async () => {
-  const user = userEvent.setup();
-  await user.click(await screen.findByText(copy.title));
-  return user;
-};
+/** El renglón de una cuenta, que en el cajón es una tarjeta */
+const cardOf = (email: string) => within(screen.getByText(email).closest('li') as HTMLElement);
 
 describe('PendingPasswords', () => {
-  it('dice cuántas cuentas faltan sin abrir la lista', async () => {
+  it('al montarse pide la primera página y dice cuántas cuentas faltan', async () => {
     const api = fakeOpeningApi({
       withoutPassword: () => Promise.resolve(done({ rows: [account(1)], total: 312 })),
     });
-    const onLoaded = vi.fn();
-    render(<PendingPasswords api={api} onLoaded={onLoaded} />);
+    render(<PendingPasswords api={api} />);
     expect(await screen.findByText(copy.summary(312))).toBeInTheDocument();
     expect(api.withoutPassword).toHaveBeenCalledWith(0, 10);
-    expect(onLoaded).toHaveBeenCalledWith(true);
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('la lista trae cuenta, correo, enlace y último ingreso, y no tiene botón que mande correos', async () => {
@@ -66,13 +60,12 @@ describe('PendingPasswords', () => {
         ),
     });
     render(<PendingPasswords api={api} />);
-    await openList();
-    const table = await screen.findByRole('table', { name: copy.caption });
-    const first = within(screen.getByText('alumna1@ejemplo.mx').closest('tr') as HTMLElement);
+    const table = await screen.findByRole('list', { name: copy.caption });
+    const first = cardOf('alumna1@ejemplo.mx');
     expect(first.getByText('Alumna 1')).toBeInTheDocument();
     expect(first.getByText(/^Generado el /)).toBeInTheDocument();
     expect(first.getByText(copy.neverIn)).toBeInTheDocument();
-    const second = within(screen.getByText('alumna2@ejemplo.mx').closest('tr') as HTMLElement);
+    const second = cardOf('alumna2@ejemplo.mx');
     expect(second.getByText(copy.noAlias)).toBeInTheDocument();
     expect(second.getByText(copy.linkNever)).toBeInTheDocument();
     // Solo se copia. Nada aquí manda, reenvía ni invita
@@ -89,7 +82,7 @@ describe('PendingPasswords', () => {
       withoutPassword: () => Promise.resolve(done({ rows: [account(1)], total: 1 })),
     });
     render(<PendingPasswords api={api} />);
-    const user = await openList();
+    const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: copy.copyFor('Alumna 1') }));
     expect(await navigator.clipboard.readText()).toBe('alumna1@ejemplo.mx');
     expect(await screen.findByText(copy.copied('alumna1@ejemplo.mx'))).toBeInTheDocument();
@@ -100,7 +93,7 @@ describe('PendingPasswords', () => {
       withoutPassword: () => Promise.resolve(done({ rows: [account(1)], total: 1 })),
     });
     render(<PendingPasswords api={api} />);
-    const user = await openList();
+    const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: copy.stepsFor('Alumna 1') }));
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain('alumna1@ejemplo.mx');
@@ -114,7 +107,7 @@ describe('PendingPasswords', () => {
       withoutPassword: () => Promise.resolve(done({ rows: [account(1)], total: 1 })),
     });
     render(<PendingPasswords api={api} />);
-    const user = await openList();
+    const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('bloqueado'));
     await user.click(await screen.findByRole('button', { name: copy.copyFor('Alumna 1') }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.copyFailed);
@@ -125,7 +118,7 @@ describe('PendingPasswords', () => {
       withoutPassword: (page) => Promise.resolve(done({ rows: [account(page + 1)], total: 25 })),
     });
     render(<PendingPasswords api={api} />);
-    const user = await openList();
+    const user = userEvent.setup();
     await screen.findByText('alumna1@ejemplo.mx');
     await user.click(screen.getByRole('button', { name: peopleLaneText.pages.go(2) }));
     expect(await screen.findByText('alumna2@ejemplo.mx')).toBeInTheDocument();
@@ -134,18 +127,12 @@ describe('PendingPasswords', () => {
 
   it('sin cuentas pendientes lo dice', async () => {
     render(<PendingPasswords api={fakeOpeningApi()} />);
-    expect(await screen.findByText(copy.summary(0))).toBeInTheDocument();
-    await openList();
     expect(await screen.findByText(copy.empty)).toBeInTheDocument();
   });
 
   it('sin la función en el servidor dice que llega con la próxima actualización, no que revises tu conexión', async () => {
-    const onLoaded = vi.fn();
     const api = fakeOpeningApi({ withoutPassword: () => Promise.resolve(UNAVAILABLE) });
-    render(<PendingPasswords api={api} onLoaded={onLoaded} />);
-    expect(await screen.findByText(text.unavailableSummary)).toBeInTheDocument();
-    expect(onLoaded).toHaveBeenCalledWith(false);
-    await openList();
+    render(<PendingPasswords api={api} />);
     expect(await screen.findByText(text.unavailable)).toBeInTheDocument();
     expect(screen.queryByText(/conexión/i)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -165,7 +152,7 @@ describe('PendingPasswords', () => {
     await waitFor(() => {
       expect(api.withoutPassword).toHaveBeenCalled();
     });
-    const user = await openList();
+    const user = userEvent.setup();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.failed);
     fails = false;
     await user.click(screen.getByRole('button', { name: text.retry }));

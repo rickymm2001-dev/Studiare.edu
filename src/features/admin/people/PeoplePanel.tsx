@@ -1,6 +1,8 @@
-// Personas, un panel de Administración. Las cifras y una tabla con todas las cuentas, que se filtra o se busca. Al tocar a
+// Personas, un panel de Administración. Las cifras y una tabla con todas las cuentas, que se filtra o se busca. La lista de
+// cuentas sin contraseña y dar acceso a varios se abren en cajones, para que la tabla quede arriba. Al tocar a
 // alguien sale su vista rápida y desde ahí su ficha completa, en lugar de la tabla y sin cambiar la dirección. Las reglas de quién puede mover
 // a quién las aplica el servidor. El correo buscado viaja en el cuerpo de la consulta y nunca en la dirección
+import { LockKeyhole, UserPlus, UsersRound } from 'lucide-react';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useCloud } from '@/app/cloudState';
@@ -15,10 +17,12 @@ import { openingToolsApi, type OpeningToolsApi } from '@/data/admin/openingTools
 import type { InstructorFileApi } from '@/data/admin/people/instructorFileTypes';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { useRecount } from '@/features/shared/panels/panelStatus';
+import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
 import { SelectField, TextField } from '@/ui/components/field';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { EmptyState, LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
 import { usePanelTarget } from '../panelTarget';
@@ -85,6 +89,8 @@ export function PeoplePanel({
   const toFile = useRef(false);
   // Sube cuando algo cambió las cifras de arriba
   const [version, setVersion] = useState(0);
+  // La herramienta abierta en su cajón
+  const [tool, setTool] = useState<'pending' | 'batch' | null>(null);
   // false cuando el servidor todavía no tiene las herramientas de la apertura
   const [toolsReady, setToolsReady] = useState(true);
   const table = useRef<HTMLDivElement>(null);
@@ -95,6 +101,7 @@ export function PeoplePanel({
   if (seen !== key) {
     setSeen(key);
     setPreview(null);
+    setTool(null);
     if (wanted) {
       const words = wanted.email ?? wanted.alias ?? '';
       setDraft(words);
@@ -162,6 +169,13 @@ export function PeoplePanel({
     ask({ ...query, filter, page: 0 });
   };
 
+  // Tocar una cifra muestra justo las que cuenta, así que se suelta lo que estaba buscado
+  const pickCount = (filter: DirectoryFilter) => {
+    setOpenId(null);
+    setDraft('');
+    ask({ ...EVERYONE, filter, size: query.size });
+  };
+
   const changed = () => {
     refresh();
     recount();
@@ -193,23 +207,20 @@ export function PeoplePanel({
             directory={directory}
             opening={opening}
             filter={query.filter}
-            onFilter={pick}
+            onFilter={pickCount}
+            onOpenPending={() => {
+              setTool('pending');
+            }}
+            onToolsReady={setToolsReady}
             version={version}
           />
-        )}
-
-        {/* Las herramientas de la apertura. Cerradas no estorban a la tabla, y al nombrar a alguien no salen */}
-        {naming ? null : (
-          <div className="flex flex-col gap-2">
-            <PendingPasswords api={opening} onLoaded={setToolsReady} />
-            <BatchAccess api={opening} courses={courses} available={toolsReady} onGiven={changed} />
-          </div>
         )}
 
         <div ref={table} aria-busy={busy} className={busy ? 'opacity-60' : undefined}>
           <PeopleTable
             rows={rows}
             openId={preview?.userId ?? null}
+            opensDrawer={!naming}
             onOpen={(person) => {
               // Quien viene a nombrar a alguien va directo a la ficha, donde están el rol y la comisión
               if (naming) openFile(person);
@@ -265,6 +276,24 @@ export function PeoplePanel({
                     </Button>
                   ) : null}
                 </form>
+                {/* Al nombrar a alguien no salen, para no estorbar a lo que se vino a hacer */}
+                {naming ? null : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        setTool('batch');
+                      }}
+                    >
+                      <UserPlus aria-hidden className="size-4" />
+                      {openingToolsText.batch.title}
+                    </Button>
+                    <Button asChild variant="ghost">
+                      <Link to={panelsNav.paths.adminSettings}>{text.tools.invite}</Link>
+                    </Button>
+                  </div>
+                )}
                 <p aria-live="polite" className="text-sm text-fg-muted tabular-nums">
                   {busy
                     ? text.search.searching
@@ -311,6 +340,39 @@ export function PeoplePanel({
           />
         </div>
       </div>
+
+      {tool === 'pending' ? (
+        <SideDrawer
+          open
+          onClose={() => {
+            setTool(null);
+          }}
+          title={openingToolsText.pending.title}
+          icon={LockKeyhole}
+          closeLabel={text.tools.close}
+        >
+          <div className="flex flex-col gap-3">
+            <PendingPasswords api={opening} />
+          </div>
+        </SideDrawer>
+      ) : null}
+
+      {tool === 'batch' ? (
+        <SideDrawer
+          open
+          onClose={() => {
+            setTool(null);
+          }}
+          title={openingToolsText.batch.title}
+          hint={openingToolsText.batch.summary}
+          icon={UsersRound}
+          closeLabel={text.tools.close}
+        >
+          <div className="flex flex-col gap-3">
+            <BatchAccess api={opening} courses={courses} available={toolsReady} onGiven={changed} />
+          </div>
+        </SideDrawer>
+      ) : null}
 
       {preview ? (
         <PersonDrawer

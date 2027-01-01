@@ -82,7 +82,7 @@ export function PersonDevices({
           {state.value.map((device) => (
             <li key={device.id} className="flex items-center justify-between gap-3 px-4 py-1">
               <span
-                className="min-w-0 break-words text-fg-muted"
+                className="min-w-0 text-base break-words text-fg-muted"
                 title={device.lastSeenAt ? copy.lastSeen(longDay(device.lastSeenAt)) : undefined}
               >
                 {labelOf(device)}

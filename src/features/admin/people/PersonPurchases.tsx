@@ -7,6 +7,7 @@ import type { AdminOrder } from '@/data/admin/courses/courseAdminApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { DirectoryRow } from '@/data/admin/people/directoryTypes';
 import { NO_ORDER_FILTERS, type OrderSearchApi } from '@/data/admin/orders/types';
+import { hasPaymentSlip } from '@/data/catalog/myCourses';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { Button } from '@/ui/components/button';
@@ -30,6 +31,37 @@ type State =
 
 const salesLink = 'font-semibold text-primary-ink underline underline-offset-4';
 
+/** La misma regla de Ventas (OrdersSection) para una pendiente que nadie va a pagar tal como está */
+function isUnfinished(order: AdminOrder, now: Date): boolean {
+  if (order.status !== 'pending') return false;
+  if (order.method === 'card') return true;
+  if (order.method !== 'mercadopago' || order.expiresAt === undefined) return false;
+  return !hasPaymentSlip(
+    { method: order.method, createdAt: order.createdAt, expiresAt: order.expiresAt },
+    now,
+  );
+}
+
+/** Lo cobrado, o lo que falta por cobrar, y debajo los créditos que se aplicaron */
+function Amount({ order }: { order: AdminOrder }) {
+  const main =
+    order.status !== 'pending'
+      ? formatMxn(order.chargedMxn)
+      : isUnfinished(order, new Date())
+        ? orders.notCharged(formatMxn(order.listPriceMxn))
+        : orders.toCharge(formatMxn(order.listPriceMxn));
+  return (
+    <>
+      {main}
+      {order.creditsAppliedMxn > 0 ? (
+        <span className="block text-xs text-fg-muted">
+          {orders.credits(formatMxn(order.creditsAppliedMxn))}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
   { id: 'product', header: orders.colProduct, title: true, cell: (order) => order.title ?? '—' },
   {
@@ -42,10 +74,14 @@ const COLUMNS: readonly ResultColumn<AdminOrder>[] = [
     id: 'amount',
     header: orders.colAmount,
     className: 'tabular-nums',
-    // Una pendiente todavía no cobra nada
-    cell: (order) => (order.status === 'pending' ? copy.notCharged : formatMxn(order.chargedMxn)),
+    cell: (order) => <Amount order={order} />,
   },
-  { id: 'status', header: orders.colStatus, cell: (order) => orders.statuses[order.status] },
+  {
+    id: 'status',
+    header: orders.colStatus,
+    cell: (order) =>
+      isUnfinished(order, new Date()) ? orders.unfinished : orders.statuses[order.status],
+  },
   {
     id: 'sales',
     header: copy.actions,

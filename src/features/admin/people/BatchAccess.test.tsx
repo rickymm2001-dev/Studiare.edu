@@ -52,7 +52,6 @@ afterEach(() => {
 async function openForm(api = fakeOpeningApi(), onGiven = vi.fn()) {
   const user = userEvent.setup();
   render(<BatchAccess api={api} courses={courses()} available onGiven={onGiven} />);
-  await user.click(screen.getByText(copy.title));
   await screen.findByLabelText(copy.emailsLabel);
   return { user, api, onGiven };
 }
@@ -207,12 +206,9 @@ describe('BatchAccess', () => {
     expect(screen.queryByText(/conexión/i)).toBeNull();
   });
 
-  it('cuando ya se sabe que el servidor no tiene las herramientas, no ofrece el formulario', async () => {
-    const user = userEvent.setup();
+  it('cuando ya se sabe que el servidor no tiene las herramientas, no ofrece el formulario', () => {
     render(<BatchAccess api={fakeOpeningApi()} courses={courses()} available={false} />);
-    expect(screen.getByText(text.unavailableSummary)).toBeInTheDocument();
-    await user.click(screen.getByText(copy.title));
-    expect(await screen.findByText(text.unavailable)).toBeInTheDocument();
+    expect(screen.getByText(text.unavailable)).toBeInTheDocument();
     expect(screen.queryByLabelText(copy.emailsLabel)).toBeNull();
   });
 });

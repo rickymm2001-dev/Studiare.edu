@@ -121,6 +121,8 @@ export function PersonPasswordLink({
           <Button
             variant="secondary"
             size="sm"
+            // La columna de la ficha es angosta, así que el texto puede ocupar dos renglones
+            className="h-auto w-full py-1.5 text-center whitespace-normal"
             disabled={waiting}
             aria-label={reset ? copy.resetFor(name) : copy.createFor(name)}
             onClick={() => {

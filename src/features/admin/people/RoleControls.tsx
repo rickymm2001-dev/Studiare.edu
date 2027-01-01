@@ -131,7 +131,13 @@ function RoleSelect({
   const free = choices.some((choice) => choice.allowed && choice.value !== person.role);
   if (!free) {
     const why = note ?? choices.find((choice) => choice.reason !== null)?.reason ?? undefined;
-    return <span title={why}>{text.roleName(person.role)}</span>;
+    // La razón va escrita, para que se lea también con teclado y al tocar
+    return (
+      <>
+        <span className="text-base font-semibold text-fg">{text.roleName(person.role)}</span>
+        {why ? <p className="basis-full text-sm text-fg-muted">{why}</p> : null}
+      </>
+    );
   }
   return (
     <select
@@ -140,7 +146,7 @@ function RoleSelect({
       onChange={(event) => {
         if (isOffered(event.target.value)) onPick(event.target.value);
       }}
-      className="min-h-touch rounded-sm border border-line-strong bg-surface px-2 focus-visible:outline-2 focus-visible:outline-focus sm:min-h-9"
+      className="min-h-touch rounded-sm border border-line-strong bg-surface px-2 text-base focus-visible:outline-2 focus-visible:outline-focus sm:min-h-9"
     >
       {choices.map((choice) => (
         <option key={choice.value} value={choice.value} disabled={!choice.allowed}>

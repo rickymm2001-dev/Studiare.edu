@@ -1,5 +1,5 @@
-// Sin contraseña todavía, en Personas. Las cuentas que llegaron del sitio anterior y que no han creado su contraseña, con
-// el conteo a la vista y la lista por páginas al abrirla (migración 20270122000005_opening_tools.sql). Solo se consulta.
+// Sin contraseña todavía, en Personas. Las cuentas que llegaron del sitio anterior y que no han creado su contraseña, por
+// páginas, dentro del cajón que abre su cifra (migración 20270122000005_opening_tools.sql). Solo se consulta.
 // Esta lista no manda correos. El correo de bienvenida masivo pide el sí de Ricardo y sale de su terminal. Para reenviar a
 // una sola persona el enlace de crear contraseña, el administrador abre su ficha (PersonPasswordLink), que pide confirmar
 // y manda el mismo correo de recuperar contraseña que el alumno podría pedir solo. El correo se puede copiar. Mientras el servidor no tenga la función, dice que llega con la próxima
@@ -13,8 +13,7 @@ import type {
 import { migrationLaneText } from '@/i18n/lanes/migration';
 import { openingToolsText } from '@/i18n/lanes/openingTools';
 import { Button } from '@/ui/components/button';
-import { Disclosure } from '@/ui/components/disclosure';
-import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
+import { ResultCards, type ResultColumn } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote } from '../CourseAdminShared';
 import { showDate, showDay } from '../courseAdminDates';
@@ -25,51 +24,28 @@ import { type OpeningLoad, useOpeningLoad } from './useOpeningLoad';
 const text = openingToolsText;
 const copy = text.pending;
 
-export function PendingPasswords({
-  api,
-  onLoaded,
-}: {
-  api: OpeningToolsApi;
-  /** Avisa si el servidor ya tiene las herramientas, para que Dar acceso a varios no se ofrezca antes de tiempo */
-  onLoaded?: (ready: boolean) => void;
-}) {
+export function PendingPasswords({ api }: { api: OpeningToolsApi }) {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState<number>(FIRST_SIZE);
   const { state, busy, reload } = useOpeningLoad<PendingAccountsPage>(
     () => api.withoutPassword(page, size),
     `${String(page)} ${String(size)}`,
-    (result) => {
-      onLoaded?.(result.ok || result.reason !== 'unavailable');
-    },
   );
 
   return (
-    <Disclosure
-      lazy
-      title={copy.title}
-      summary={summaryOf(state)}
-      bodyClassName="flex flex-col gap-3"
-    >
-      <PendingBody
-        state={state}
-        busy={busy}
-        page={page}
-        size={size}
-        onRetry={reload}
-        onPage={setPage}
-        onSize={(next) => {
-          setSize(next);
-          setPage(0);
-        }}
-      />
-    </Disclosure>
+    <PendingBody
+      state={state}
+      busy={busy}
+      page={page}
+      size={size}
+      onRetry={reload}
+      onPage={setPage}
+      onSize={(next) => {
+        setSize(next);
+        setPage(0);
+      }}
+    />
   );
-}
-
-function summaryOf(state: OpeningLoad<PendingAccountsPage>): string | undefined {
-  if (state.status === 'ready') return copy.summary(state.value.total);
-  if (state.status === 'failed' && state.reason === 'unavailable') return text.unavailableSummary;
-  return undefined;
 }
 
 function PendingBody({
@@ -172,11 +148,13 @@ function PendingBody({
   return (
     <>
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
+      {total > 0 ? <p className="m-0 text-sm font-semibold">{copy.summary(total)}</p> : null}
       {total === 0 ? <p className="m-0 text-sm">{copy.empty}</p> : null}
       <ActionNote note={note} />
       {rows.length > 0 ? (
         <>
-          <ResultTable
+          {/* El cajón es angosto, así que van en tarjetas también en la computadora */}
+          <ResultCards
             caption={copy.caption}
             rows={rows}
             rowKey={(row) => row.userId}

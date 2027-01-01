@@ -16,6 +16,8 @@ afterEach(cleanup);
 
 function show(opening: OpeningToolsApi, filter: DirectoryFilter = 'all') {
   const onFilter = vi.fn<(next: DirectoryFilter) => void>();
+  const onOpenPending = vi.fn();
+  const onToolsReady = vi.fn();
   const w = fakeWorld({ total: 7 });
   render(
     <PeopleCounts
@@ -23,10 +25,12 @@ function show(opening: OpeningToolsApi, filter: DirectoryFilter = 'all') {
       opening={opening}
       filter={filter}
       onFilter={onFilter}
+      onOpenPending={onOpenPending}
+      onToolsReady={onToolsReady}
       version={0}
     />,
   );
-  return { onFilter };
+  return { onFilter, onOpenPending, onToolsReady };
 }
 
 const waiting = () =>
@@ -34,7 +38,7 @@ const waiting = () =>
 
 describe('PeopleCounts', () => {
   it('pinta lo que cuenta el servidor y cada filtro se pone al tocar su cifra', async () => {
-    const { onFilter } = show(waiting());
+    const { onFilter, onOpenPending, onToolsReady } = show(waiting());
     const user = userEvent.setup();
     const students = await screen.findByRole('button', { name: new RegExp(copy.activeStudents) });
     expect(students).toHaveTextContent('1');
@@ -44,9 +48,13 @@ describe('PeopleCounts', () => {
     expect(suspended).toHaveTextContent('7');
     await user.click(suspended);
     expect(onFilter).toHaveBeenLastCalledWith('suspended');
-    // Las cuentas sin contraseña no son un filtro de la tabla
-    expect(await screen.findByText(copy.noPassword)).toBeVisible();
-    expect(screen.queryByRole('button', { name: new RegExp(copy.noPassword) })).toBeNull();
+    // Las cuentas sin contraseña no son un filtro de la tabla. Su cifra abre la lista
+    const pending = screen.getByRole('button', { name: new RegExp(copy.noPassword) });
+    expect(pending).toHaveTextContent('41');
+    expect(pending).not.toHaveAttribute('aria-pressed');
+    await user.click(pending);
+    expect(onOpenPending).toHaveBeenCalledTimes(1);
+    expect(onToolsReady).toHaveBeenCalledWith(true);
   });
 
   it('tocar la cifra que ya filtra quita el filtro', async () => {
@@ -59,8 +67,24 @@ describe('PeopleCounts', () => {
   });
 
   it('sin la función en el servidor, esa cifra no sale', async () => {
-    show(fakeOpeningApi({ withoutPassword: () => Promise.resolve(UNAVAILABLE) }));
+    const { onToolsReady } = show(
+      fakeOpeningApi({ withoutPassword: () => Promise.resolve(UNAVAILABLE) }),
+    );
     await screen.findByText(copy.suspended);
     expect(screen.queryByText(copy.noPassword)).toBeNull();
+    expect(onToolsReady).toHaveBeenCalledWith(false);
+  });
+
+  it('si no se pudo contar, la lista se sigue pudiendo abrir', async () => {
+    const { onOpenPending } = show(
+      fakeOpeningApi({
+        withoutPassword: () => Promise.resolve({ ok: false, reason: 'forbidden' }),
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: new RegExp(copy.noPasswordFailed) }),
+    );
+    expect(onOpenPending).toHaveBeenCalled();
   });
 });

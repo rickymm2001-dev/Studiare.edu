@@ -37,6 +37,11 @@ const signInText = openingToolsText.signIn;
 
 type TabId = 'profile' | 'access' | 'teach' | 'purchases' | 'log' | 'account';
 
+// Lo que en la ficha no trae caja propia. Accesos y Compras la ponen solo desde sm, porque en el teléfono sus renglones ya
+// son tarjetas
+const SURFACE = 'rounded-lg border border-line bg-surface p-4';
+const TABLE_SURFACE = 'sm:rounded-lg sm:border sm:border-line sm:bg-surface sm:p-4';
+
 /** Lo que se muestra de una cuenta que no se sanciona, la propia o la de alguien del equipo, sin preguntarle al servidor */
 const NO_SANCTION: PeopleResult<SanctionState> = {
   ok: true,
@@ -116,31 +121,43 @@ export function PersonCard({
   add(
     'access',
     text.card.tabs.access,
-    <StudentAccess
-      api={courses}
-      student={{ userId: person.userId, alias: name }}
-      onChanged={changed}
-      {...(sanctionable && sanctionState?.purchaseRevokeEnabled
-        ? {
-            sanctionRevoke: (grantId: string, reason: string) =>
-              api.revokePurchasedAccess(grantId, reason),
-          }
-        : {})}
-    />,
+    <div className={TABLE_SURFACE}>
+      <StudentAccess
+        api={courses}
+        student={{ userId: person.userId, alias: name }}
+        onChanged={changed}
+        {...(sanctionable && sanctionState?.purchaseRevokeEnabled
+          ? {
+              sanctionRevoke: (grantId: string, reason: string) =>
+                api.revokePurchasedAccess(grantId, reason),
+            }
+          : {})}
+      />
+    </div>,
   );
   if (instructor || staff) {
     add(
       'teach',
       text.teach.title,
-      <PersonTeaches api={courses} person={person} staff={staff} onChanged={changed} />,
+      <div className={SURFACE}>
+        <PersonTeaches api={courses} person={person} staff={staff} onChanged={changed} />
+      </div>,
     );
   }
   if (staff) add('profile', text.card.staffFile, file);
-  add('purchases', text.card.tabs.purchases, <PersonPurchases api={orders} person={person} />);
+  add(
+    'purchases',
+    text.card.tabs.purchases,
+    <div className={TABLE_SURFACE}>
+      <PersonPurchases api={orders} person={person} />
+    </div>,
+  );
   add(
     'log',
     text.card.tabs.log,
-    <PersonLog api={api} userId={person.userId} refreshKey={logKey} />,
+    <div className={SURFACE}>
+      <PersonLog api={api} userId={person.userId} refreshKey={logKey} />
+    </div>,
   );
   add(
     'account',
@@ -198,7 +215,7 @@ export function PersonCard({
         <ArrowLeft aria-hidden className="size-4" />
         {text.card.close}
       </Button>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar name={name} className="size-12 shrink-0" />

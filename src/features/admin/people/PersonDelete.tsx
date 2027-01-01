@@ -96,7 +96,7 @@ export function PersonDelete({
       className="flex flex-col gap-3 rounded-lg border border-danger p-4"
     >
       <div>
-        <h4 id="persona-peligro" className="text-xl font-semibold text-danger">
+        <h4 id="persona-peligro" className="text-lg font-semibold text-danger">
           {copy.zone}
         </h4>
         <p className="text-sm text-fg-muted">{copy.zoneHint}</p>

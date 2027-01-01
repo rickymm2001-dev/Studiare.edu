@@ -55,6 +55,7 @@ export const peopleLaneText = {
     roleOf: (name: string) => `Rol de ${name}`,
     promoterOf: (name: string) => `${name} es promotor`,
     allCourses: 'Todos',
+    allCoursesShort: 'Todos los cursos',
     coursesShort: (courses: string) => `${courses} ${courses === '1' ? 'curso' : 'cursos'}`,
     noData: 'Sin dato',
     noName: 'Sin nombre',
@@ -79,9 +80,15 @@ export const peopleLaneText = {
     activeInstructors: 'Instructores con cursos',
     seeInstructors: 'Ver a todos los instructores',
     noPassword: 'Sin contraseña',
-    noPasswordHint: 'La lista está abajo',
+    noPasswordHint: 'Ver la lista',
+    noPasswordFailed: 'No se pudo contar. Abre la lista',
     suspended: 'Suspendidas',
     seeSuspended: 'Ver estas cuentas',
+  },
+  // Las herramientas que se abren en un cajón desde la tabla, y el camino a las invitaciones, que viven en Ajustes
+  tools: {
+    invite: 'Invitar',
+    close: 'Cerrar',
   },
   drawer: {
     close: 'Cerrar la vista rápida',
@@ -91,7 +98,6 @@ export const peopleLaneText = {
     caption: 'Compras de esta persona',
     loading: 'Cargando sus compras',
     actions: 'Acciones',
-    notCharged: 'Sin cobro',
     see: 'Ver en Ventas',
     seeFor: (what: string, date: string) => `Ver en Ventas la compra de ${what} del ${date}`,
     goSales: 'Ir a Ventas',
