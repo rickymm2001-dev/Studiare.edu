@@ -3,25 +3,22 @@
 // ninguna sale como si le faltara
 import type { SubjectTree, TreeBlock, TreeLesson } from '@/data/instructor/instructorApi';
 
-/** Cada clase cae en uno de estos tramos. bare es un borrador al que le falta su video */
-export type Share = 'published' | 'pending' | 'draft' | 'bare' | 'hidden';
-
-/** Lo que dice la leyenda. missing son todas a las que les falta su video, aunque ya estén enviadas o publicadas */
-export type Count = 'published' | 'pending' | 'draft' | 'missing' | 'hidden';
+export type Share = TreeLesson['status'];
 
 export interface Unfinished {
   lesson: TreeLesson;
   unitId: string;
-  why: 'pending' | 'draft' | 'missing';
+  /** uploading es que le falta su video y ahora mismo se está subiendo desde esta página */
+  why: 'pending' | 'draft' | 'missing' | 'uploading';
 }
 
 export interface CourseProgress {
   units: number;
   lessons: number;
-  /** Los tramos de la barra, en orden y sin los vacíos. Suman todas las clases */
+  /** Las clases por estado, en orden y sin los vacíos. Son la barra y su leyenda, y suman todas las clases */
   shares: readonly { share: Share; count: number }[];
-  /** Los renglones de la leyenda, en orden y sin los vacíos */
-  counts: readonly { count: Count; total: number }[];
+  /** A cuántas les falta su video, sin las que se están subiendo. Ya van contadas en su estado, así que no se suman aparte */
+  missing: number;
   /** Lo que falta, en el orden del curso */
   unfinished: readonly Unfinished[];
 }
@@ -30,40 +27,39 @@ export interface CourseProgress {
 export const missesVideo = (lesson: TreeLesson): boolean =>
   lesson.status !== 'hidden' && lesson.hasVideo === false && lesson.videoPending === false;
 
-export const shareOf = (lesson: TreeLesson): Share =>
-  lesson.status === 'draft' && missesVideo(lesson) ? 'bare' : lesson.status;
+const NONE: ReadonlySet<string> = new Set();
 
-/** Por qué una clase sigue por terminar, o null si ya no falta nada */
-export function whyUnfinished(lesson: TreeLesson): Unfinished['why'] | null {
-  if (missesVideo(lesson)) return 'missing';
+/** Por qué una clase sigue por terminar, o null si ya no falta nada. uploading son las que están subiendo su video */
+export function whyUnfinished(
+  lesson: TreeLesson,
+  uploading: ReadonlySet<string> = NONE,
+): Unfinished['why'] | null {
+  if (missesVideo(lesson)) return uploading.has(lesson.id) ? 'uploading' : 'missing';
   return lesson.status === 'pending' || lesson.status === 'draft' ? lesson.status : null;
 }
 
-const SHARES: readonly Share[] = ['published', 'pending', 'draft', 'bare', 'hidden'];
+const SHARES: readonly Share[] = ['published', 'pending', 'draft', 'hidden'];
 
-export function courseProgress(tree: Pick<SubjectTree, 'blocks'>): CourseProgress {
+export function courseProgress(
+  tree: Pick<SubjectTree, 'blocks'>,
+  uploading: ReadonlySet<string> = NONE,
+): CourseProgress {
   const all = tree.blocks.flatMap((block) =>
     block.lessons.map((lesson) => ({ lesson, unitId: block.id })),
   );
-  const inShare = (share: Share) => all.filter(({ lesson }) => shareOf(lesson) === share).length;
-  const counts: readonly { count: Count; total: number }[] = [
-    { count: 'published', total: inShare('published') },
-    { count: 'pending', total: inShare('pending') },
-    { count: 'draft', total: inShare('draft') },
-    { count: 'missing', total: all.filter(({ lesson }) => missesVideo(lesson)).length },
-    { count: 'hidden', total: inShare('hidden') },
-  ];
+  const unfinished = all.flatMap(({ lesson, unitId }) => {
+    const why = whyUnfinished(lesson, uploading);
+    return why === null ? [] : [{ lesson, unitId, why }];
+  });
   return {
     units: tree.blocks.length,
     lessons: all.length,
-    shares: SHARES.map((share) => ({ share, count: inShare(share) })).filter(
-      ({ count }) => count > 0,
-    ),
-    counts: counts.filter(({ total }) => total > 0),
-    unfinished: all.flatMap(({ lesson, unitId }) => {
-      const why = whyUnfinished(lesson);
-      return why === null ? [] : [{ lesson, unitId, why }];
-    }),
+    shares: SHARES.map((share) => ({
+      share,
+      count: all.filter(({ lesson }) => lesson.status === share).length,
+    })).filter(({ count }) => count > 0),
+    missing: unfinished.filter(({ why }) => why === 'missing').length,
+    unfinished,
   };
 }
 

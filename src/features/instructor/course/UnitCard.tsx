@@ -19,7 +19,7 @@ import { useUnsavedChanges } from '../useUnsavedChanges';
 import type { ContentAsk } from './ContentDialogs';
 import { focusOf, type CourseActions, type Mode } from './courseActions';
 import { unitCounts } from './courseProgress';
-import { LessonRow } from './LessonRow';
+import { LessonRow, PICK_BOX } from './LessonRow';
 import { ReorderList, type OrderControls } from './ReorderList';
 import type { Picking } from './useMoveMany';
 import type { OpenLesson } from './useOpenLesson';
@@ -44,6 +44,7 @@ export function UnitCard({
   lessons,
   foundId,
   busyLessons,
+  uploading,
   onToggle,
   onAsk,
   onBusyChange,
@@ -64,6 +65,8 @@ export function UnitCard({
   /** La clase a la que se acaba de llegar desde el resumen */
   foundId: string | null;
   busyLessons: ReadonlySet<string>;
+  /** Las que están subiendo un video desde su editor */
+  uploading: ReadonlySet<string>;
   onToggle: () => void;
   onAsk: (ask: ContentAsk) => void;
   onBusyChange: (lessonId: string, busy: boolean) => void;
@@ -125,12 +128,15 @@ export function UnitCard({
           <span className="text-sm text-fg-muted">
             {copy.unitLessons(counts.lessons, counts.published)}
           </span>
+          {/* Va con el nombre y no junto a los botones, para que en el teléfono baje a otro renglón y no lo apriete */}
+          {status === 'published' ? (
+            <span className="sr-only">{text.statuses.published}</span>
+          ) : (
+            <span className="flex sm:ml-auto">
+              <StatusBadge status={status} />
+            </span>
+          )}
         </div>
-        {status === 'published' ? (
-          <span className="sr-only">{text.statuses.published}</span>
-        ) : (
-          <StatusBadge status={status} />
-        )}
         {order.arrows}
         {idle ? (
           <Menu
@@ -138,7 +144,7 @@ export function UnitCard({
               <MoreButton
                 label={copy.blockMenuFor(title)}
                 busy={busy}
-                className="relative z-1 shrink-0 max-sm:-mr-2"
+                className="relative z-1 shrink-0 max-sm:-mr-2 pointer-coarse:size-touch"
               />
             }
           >
@@ -261,6 +267,7 @@ export function UnitCard({
                 visited={lessons.visited.includes(lesson.id)}
                 found={foundId === lesson.id}
                 editorBusy={busyLessons.has(lesson.id)}
+                uploading={uploading.has(lesson.id)}
                 movable={block.lessons.length > 1 || unitCount > 1}
                 onToggle={() => {
                   lessons.toggle(lesson.id);
@@ -273,7 +280,8 @@ export function UnitCard({
             )}
           </ReorderList>
         )}
-        {idle ? (
+        {/* Al ordenar o mover se esconde y no se quita, para que lo escrito siga ahí al tocar Listo */}
+        <div hidden={!idle}>
           <AddLesson
             unitTitle={title}
             startOpen={block.lessons.length === 0}
@@ -293,7 +301,7 @@ export function UnitCard({
               </Link>
             </Button>
           </AddLesson>
-        ) : null}
+        </div>
       </div>
     </div>
   );
@@ -320,10 +328,7 @@ function UnitCheckbox({
     if (input) input.indeterminate = some;
   }, [some]);
   return (
-    <label
-      ref={box}
-      className="relative z-1 -my-1 grid size-9 shrink-0 cursor-pointer place-items-center max-sm:size-touch max-sm:-ml-2"
-    >
+    <label ref={box} className={PICK_BOX}>
       <CheckboxInput
         checked={total > 0 && chosen === total}
         disabled={!able}
@@ -355,8 +360,10 @@ function UnitForm({
 }) {
   const [title, setTitle] = useState(block.title);
   const [description, setDescription] = useState(block.description);
-  // Una descripción a medio escribir es lo que duele perder. El nombre solo no pregunta al salir
-  useUnsavedChanges(description.trim() !== block.description.trim());
+  // Al editar ya había algo guardado, así que cambiar solo el nombre también pregunta al salir
+  useUnsavedChanges(
+    title.trim() !== block.title || description.trim() !== block.description.trim(),
+  );
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     void course
@@ -421,15 +428,19 @@ function AddLesson({
   children: ReactNode;
 }) {
   const [title, setTitle] = useState('');
-  const [open, setOpen] = useState(startOpen);
-  const [asked, setAsked] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  // Se abre sola también en una unidad que se queda vacía, por ejemplo al mover sus clases a otra
+  const open = pressed || startOpen;
   const opener = useRef<HTMLButtonElement>(null);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const name = title.trim();
     if (name === '' || busy) return;
     void onAdd(name).then((good) => {
-      if (good) setTitle('');
+      if (!good) return;
+      setTitle('');
+      // La unidad ya no está vacía y sigue abierto
+      setPressed(true);
     });
   };
   if (!open)
@@ -440,8 +451,7 @@ function AddLesson({
           type="button"
           aria-label={copy.newLessonFor(unitTitle)}
           onClick={() => {
-            setOpen(true);
-            setAsked(true);
+            setPressed(true);
           }}
           className="press inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-dashed border-line-strong px-3.5 text-sm font-semibold text-primary-ink hover:border-indicator hover:bg-primary-soft pointer-coarse:min-h-touch"
         >
@@ -459,7 +469,7 @@ function AddLesson({
           label={copy.newLessonLabel(unitTitle)}
           labelHidden
           placeholder={copy.newLessonTitle}
-          autoFocus={asked}
+          autoFocus={pressed}
           value={title}
           maxLength={LESSON_TITLE_MAX}
           onChange={(event) => {
@@ -474,7 +484,7 @@ function AddLesson({
             type="button"
             variant="ghost"
             onClick={() => {
-              setOpen(false);
+              setPressed(false);
               setTitle('');
               requestAnimationFrame(() => opener.current?.focus());
             }}

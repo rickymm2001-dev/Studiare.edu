@@ -4,7 +4,7 @@ import { ChevronRight, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { cn } from '@/ui/cn';
 import { text } from '../instructorState';
-import type { Count, CourseProgress, Share, Unfinished } from './courseProgress';
+import type { CourseProgress, Share, Unfinished } from './courseProgress';
 
 const copy = text.subject.progress;
 
@@ -15,10 +15,8 @@ const SHARE_TONES: Record<Share, string> = {
   published: 'bg-success',
   pending: 'bg-warning',
   draft: 'bg-fg-muted/50',
-  bare: 'bg-warning/35',
   hidden: 'bg-line-strong',
 };
-const COUNT_TONES: Record<Count, string> = { ...SHARE_TONES, missing: SHARE_TONES.bare };
 
 export function CourseSummaryAside({
   progress,
@@ -66,17 +64,28 @@ export function CourseSummaryAside({
               ))}
             </div>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-              {progress.counts.map(({ count, total }) => (
-                <li key={count} className="flex items-center gap-2 text-sm text-fg">
+              {progress.shares.map(({ share, count }) => (
+                <li key={share} className="flex items-center gap-2 text-sm text-fg">
                   <span
                     aria-hidden
-                    className={cn('size-2.5 shrink-0 rounded-full', COUNT_TONES[count])}
+                    className={cn('size-2.5 shrink-0 rounded-full', SHARE_TONES[share])}
                   />
-                  <span className="min-w-0 flex-1">{copy.counts[count]}</span>
-                  <span className="font-semibold tabular-nums">{total}</span>
+                  <span className="min-w-0 flex-1">{copy.counts[share]}</span>
+                  <span className="font-semibold tabular-nums">{count}</span>
                 </li>
               ))}
             </ul>
+            {/* Aparte y con su línea, porque estas ya van contadas arriba en su estado. Punteado, como su marca en el renglón */}
+            {progress.missing > 0 ? (
+              <p className="m-0 flex items-center gap-2 border-t border-line pt-2 text-sm text-fg">
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full border border-dashed border-warning"
+                />
+                <span className="min-w-0 flex-1">{copy.missing}</span>
+                <span className="font-semibold tabular-nums">{progress.missing}</span>
+              </p>
+            ) : null}
           </>
         )}
       </div>
@@ -90,7 +99,7 @@ export function CourseSummaryAside({
           </h3>
           {shown.length === 0 ? (
             <p className="m-0 text-sm text-fg-muted">
-              {progress.counts.some(({ count }) => count === 'hidden')
+              {progress.shares.some(({ share }) => share === 'hidden')
                 ? copy.nothingLeft
                 : copy.allPublished}
             </p>
@@ -134,8 +143,8 @@ export function CourseSummaryAside({
 }
 
 const whyText = (why: Unfinished['why'], needsApproval: boolean) =>
-  why === 'missing'
-    ? copy.why.missing
+  why === 'missing' || why === 'uploading'
+    ? copy.why[why]
     : why === 'pending'
       ? needsApproval
         ? copy.why.pending

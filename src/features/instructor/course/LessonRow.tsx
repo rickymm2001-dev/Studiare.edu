@@ -23,6 +23,10 @@ import type { OrderControls } from './ReorderList';
 
 const copy = text.subject;
 
+/** La casilla para elegirla, con lugar para el dedo en el teléfono y en la tableta. La de la unidad lleva la misma */
+export const PICK_BOX =
+  'relative z-1 -my-1 grid size-9 shrink-0 cursor-pointer place-items-center max-sm:-ml-2 max-sm:size-touch pointer-coarse:size-touch';
+
 /** Lo que se pregunta o se abre en un diálogo de la página, para no montar uno por renglón */
 export type LessonAsk = 'hide' | 'move' | 'delete' | 'archive';
 
@@ -36,6 +40,7 @@ export function LessonRow({
   visited,
   found,
   editorBusy,
+  uploading,
   movable,
   onToggle,
   onAsk,
@@ -54,6 +59,8 @@ export function LessonRow({
   found: boolean;
   /** Su editor tiene algo sin guardar o un video subiendo */
   editorBusy: boolean;
+  /** Su editor está subiendo un video ahora mismo */
+  uploading: boolean;
   /** Hay a dónde moverla, otro lugar u otra unidad */
   movable: boolean;
   onToggle: () => void;
@@ -64,14 +71,15 @@ export function LessonRow({
   const { busy, needsApproval } = course;
   const bodyId = `clase-${id}`;
   const boxId = `mover-${id}`;
-  const missing = missesVideo(lesson);
+  const without = missesVideo(lesson);
+  const missing = without && !uploading;
   const minutes = minutesOf(lesson);
   const idle = picking === null && !order.active;
   // Una vacía no se puede enviar, el servidor la regresa. Lo que le toca es abrirla y subir su video
   const quick =
-    idle && status === 'draft' && !(missing && lesson.assetCount + lesson.quizCount === 0);
+    idle && status === 'draft' && !(without && lesson.assetCount + lesson.quizCount === 0);
   const waits = needsApproval && status === 'pending';
-  const note = lessonNoteOf(lesson, editorBusy);
+  const note = uploading ? copy.videoUploading : lessonNoteOf(lesson, editorBusy);
   // Sin los campos nuevos no se sabe qué es cada archivo, así que se cuenta con palabras
   const plain = note !== null || lesson.fileCount === undefined;
 
@@ -116,7 +124,7 @@ export function LessonRow({
       >
         {order.handle}
         {picking ? (
-          <label className="relative z-1 -my-1 grid size-9 shrink-0 cursor-pointer place-items-center max-sm:size-touch max-sm:-ml-2">
+          <label className={PICK_BOX}>
             <CheckboxInput
               id={boxId}
               checked={picking.picked}
@@ -128,8 +136,14 @@ export function LessonRow({
             />
           </label>
         ) : null}
-        {missing ? (
-          <Upload aria-hidden className="size-4.5 shrink-0 text-warning max-sm:hidden" />
+        {without ? (
+          <Upload
+            aria-hidden
+            className={cn(
+              'size-4.5 shrink-0 max-sm:hidden',
+              missing ? 'text-warning' : 'text-fg-muted',
+            )}
+          />
         ) : (
           <Video aria-hidden className="size-4.5 shrink-0 text-fg-muted max-sm:hidden" />
         )}
@@ -217,7 +231,7 @@ export function LessonRow({
               <MoreButton
                 label={copy.lessonMenuFor(title)}
                 busy={busy}
-                className="relative z-1 shrink-0 max-sm:-mr-1"
+                className="relative z-1 shrink-0 max-sm:-mr-1 pointer-coarse:size-touch"
               />
             }
           >
@@ -291,7 +305,7 @@ export function LessonRow({
 
 /**
  * Lo que dice el renglón cuando el video va a medias, o null. El servidor sabe si ya subió y falta que esté listo. Una subida
- * cortada solo la sabe este navegador. editorBusy es que se está subiendo ahora desde su editor, y entonces no quedó a medias
+ * cortada solo la sabe este navegador. editorBusy es que su editor va a medias con algo, y entonces no se dice que quedó cortada
  */
 function lessonNoteOf(lesson: TreeLesson, editorBusy: boolean): string | null {
   if (lesson.videoPending) return copy.videoPending;

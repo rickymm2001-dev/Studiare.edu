@@ -454,6 +454,34 @@ describe('el aviso de cambios sin guardar', () => {
     expect(leave()).toBe(false);
   });
 
+  it('cambiar solo el nombre de una unidad que ya existe también avisa antes de salir', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ getSubject: () => Promise.resolve(ok(TREE)) });
+    openAt(
+      <Routes>
+        <Route path="*" element={<SubjectEditorScreen api={api} />} />
+      </Routes>,
+    );
+    await chooseFrom(user, text.subject.blockMenuFor('Tórax'), text.edit);
+    const name = screen.getByLabelText(text.subject.blockTitle);
+    expect(leavePrevented()).toBe(false);
+    await user.type(name, ' y mediastino');
+    expect(leavePrevented()).toBe(true);
+    // Dejarlo como estaba ya no pregunta
+    await user.clear(name);
+    await user.type(name, 'Tórax');
+    expect(leavePrevented()).toBe(false);
+    // Y al salir por un enlace de la página pregunta lo mismo
+    await user.type(name, ' y mediastino');
+    await user.click(screen.getByRole('link', { name: text.subject.back }));
+    const dialog = await screen.findByRole('alertdialog', { name: text.unsaved.title });
+    await user.click(within(dialog).getByRole('button', { name: text.unsaved.stay }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(name).toHaveValue('Tórax y mediastino');
+  });
+
   it('abrir otro panel de la misma pantalla no es salir', async () => {
     const user = userEvent.setup();
     const router = openAt(<Probe />);

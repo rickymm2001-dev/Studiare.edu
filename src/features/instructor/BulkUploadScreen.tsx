@@ -10,7 +10,7 @@ import type { TreeBlock, TreeLesson } from '@/data/instructor/instructorApi';
 import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { BulkLessonUpload } from './BulkLessonUpload';
+import { BulkLessonUpload, WRAPS } from './BulkLessonUpload';
 import { missesVideo } from './course/courseProgress';
 import { MissingVideo } from './course/MissingVideo';
 import { Loaded, StatusBadge } from './InstructorShared';
@@ -69,9 +69,10 @@ export function BulkUploadScreen({
                   void navigate(text.lessonPath(subjectId, lessonId), { state });
                 }}
                 finalAction={
-                  <Button asChild>
+                  // Sin el nombre del curso, que puede ser largo. Ya lo dice el enlace de arriba
+                  <Button asChild className={WRAPS}>
                     <Link to={home} state={state}>
-                      {copy.backTo(course.title)}
+                      {copy.backToCourse}
                       <ArrowRight aria-hidden />
                     </Link>
                   </Button>

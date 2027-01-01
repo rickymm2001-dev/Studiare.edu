@@ -468,9 +468,10 @@ export const instructorCoursesText = {
         published: 'Publicadas',
         pending: 'Pendientes de aprobación',
         draft: 'En borrador',
-        missing: 'Falta video',
         hidden: 'Escondidas',
       },
+      /** Con su número a un lado. Son de las de arriba, no otras */
+      missing: 'De estas, falta video en',
       empty: 'Cuando agregues clases, aquí ves cuáles faltan.',
       unfinished: 'Por terminar',
       why: {
@@ -480,6 +481,7 @@ export const instructorCoursesText = {
         draftAdmin: 'En borrador, falta publicarla',
         pendingAdmin: 'Espera tu aprobación',
         missing: 'Le falta su video',
+        uploading: 'Se está subiendo su video',
       },
       more: (rest: number) =>
         rest === 1 ? 'Y 1 clase más por terminar.' : `Y ${String(rest)} clases más por terminar.`,
@@ -508,6 +510,7 @@ export const instructorCoursesText = {
     newBlockDescription: 'Descripción de la unidad nueva',
     newBlockButton: 'Agregar unidad',
     newBlockForm: 'Unidad nueva',
+    closeNote: 'Cerrar el aviso',
     blockAdded: 'La unidad quedó agregada.',
     blockEdit: (title: string) => `Editar la unidad ${title}`,
     unitsLabel: 'Unidades del curso',
@@ -539,6 +542,8 @@ export const instructorCoursesText = {
     missingVideo: 'Falta video',
     /** Ya subió. Se está procesando o espera que se confirme su duración */
     videoPending: 'Su video ya subió y todavía no está listo. Ábrela para ver en qué va',
+    /** Sube ahora mismo desde su editor, en esta página */
+    videoUploading: 'Se está subiendo un video. Ábrela para ver en qué va',
     // Una unidad publicada se vende aunque los alumnos no vean ninguna de sus clases
     unitOnSaleEmpty:
       'Esta unidad está publicada y a la venta, pero no tiene ninguna clase publicada. Publícale clases o escóndela para que deje de venderse.',

@@ -56,6 +56,9 @@ import { markVideoUploadUnavailable, useVideoUploadUnavailable } from './videoUp
 const copy = text.bulkUpload;
 const lessonCopy = text.lesson;
 
+/** Para un botón que dice cuántas clases son. En un teléfono angosto baja a dos renglones en lugar de salirse de su tarjeta */
+export const WRAPS = 'max-w-full py-2 text-center whitespace-normal';
+
 interface Row {
   key: string;
   file: File;
@@ -765,7 +768,7 @@ export function BulkLessonUpload({
           <div className="flex flex-wrap items-center gap-2">
             {ready.length > 0 ? (
               // Con un nombre vacío no se deshabilita, porque no diría por qué. Al tocarlo lleva a ese nombre
-              <Button disabled={!limits.read} onClick={() => void start()}>
+              <Button className={WRAPS} disabled={!limits.read} onClick={() => void start()}>
                 {resuming ? copy.startResume(ready.length) : copy.start(ready.length)}
               </Button>
             ) : null}
@@ -786,6 +789,7 @@ export function BulkLessonUpload({
         <div className="flex flex-wrap items-center gap-2">
           {toRetry.length > 0 ? (
             <Button
+              className={WRAPS}
               onClick={() => {
                 reset(toRetry);
               }}

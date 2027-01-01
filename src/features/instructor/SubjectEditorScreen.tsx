@@ -4,7 +4,7 @@
 // leer el curso, y lo demás las usa. Un curso ajeno o que no existe contesta como no encontrado. El precio no se toca aquí, lo
 // pone el administrador. Lo que nunca se ha aprobado espera al administrador, se puede retirar mientras espera, y todo lo que
 // sigue en borrador se envía de una vez desde arriba
-import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Eye, Move, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Eye, Move, Plus, X } from 'lucide-react';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -32,7 +32,7 @@ import { ConfirmDialog } from '@/ui/components/dialog';
 import { Menu, MenuItem } from '@/ui/components/menu';
 import { SubjectTile } from '@/ui/components/subject-tile';
 import { Tabs } from '@/ui/components/tabs';
-import { ContentTab } from './course/ContentTab';
+import { ADD_UNIT_ID, ContentTab } from './course/ContentTab';
 import {
   afterDialog,
   focusOf,
@@ -195,9 +195,9 @@ function SubjectBody({
   const deletions = useDeletions(deletionEnabled && needsApproval, () => deletion.mine());
   const mine = deletions.state.status === 'ready' ? deletions.state.value : null;
   const removed = mine?.removed.some((course) => course.subjectId === tree.id) ?? false;
-  const extras = useCourseExtras(api, tree.id, fromInstructor);
+  const extras = useCourseExtras(api, tree.id, fromInstructor, location.state);
   const { note, setNote } = useActionNote();
-  // El aviso va pegado arriba, así que lo que salió bien se quita solo para no tapar. Una falla se queda
+  // El aviso va pegado arriba, así que lo que salió bien se quita solo para no tapar. Una falla se queda hasta que se cierra
   useEffect(() => {
     if (note?.kind !== 'ok') return;
     const timer = setTimeout(() => {
@@ -207,6 +207,15 @@ function SubjectBody({
       clearTimeout(timer);
     };
   }, [note, setNote]);
+  // Al cerrarlo, el foco regresa a donde estaba antes de llegar a su botón
+  const beforeClose = useRef<HTMLElement | null>(null);
+  const closeNote = () => {
+    const before = beforeClose.current;
+    setNote(null);
+    (before?.isConnected ? before : document.querySelector<HTMLElement>('h1'))?.focus({
+      preventScroll: true,
+    });
+  };
   const [busy, setBusy] = useState(false);
   // Al borrar el curso se sale de la página, y ahí ya no hay nada que perder
   const [leaving, setLeaving] = useState(false);
@@ -404,6 +413,13 @@ function SubjectBody({
   // Ordenar y mover varias cambian los renglones mientras duran. Si ya no hay qué ordenar o a dónde mover, se acaban solos
   const [asked, setMode] = useState<Mode>('');
   const [adding, setAdding] = useState(false);
+  // Un aviso de antes ya no viene al caso y taparía la barra de mover varias
+  const startMode = (next: Mode) => {
+    afterMenu(() => {
+      setNote(null);
+      setMode(next);
+    });
+  };
   const canSort = tree.blocks.length > 1 || tree.blocks.some((block) => block.lessons.length > 1);
   const canMoveMany =
     units.length > 1 &&
@@ -515,10 +531,7 @@ function SubjectBody({
             {canSort ? (
               <MenuItem
                 onSelect={() => {
-                  afterMenu(() => {
-                    setAdding(false);
-                    setMode('order');
-                  });
+                  startMode('order');
                 }}
               >
                 <ArrowUpDown aria-hidden />
@@ -528,10 +541,7 @@ function SubjectBody({
             {canMoveMany ? (
               <MenuItem
                 onSelect={() => {
-                  afterMenu(() => {
-                    setAdding(false);
-                    setMode('move');
-                  });
+                  startMode('move');
                 }}
               >
                 <Move aria-hidden />
@@ -543,6 +553,7 @@ function SubjectBody({
         {/* Sin ninguna unidad su formulario ya sale abierto */}
         {adding || tree.blocks.length === 0 ? null : (
           <Button
+            id={ADD_UNIT_ID}
             variant="tint"
             onClick={() => {
               setAdding(true);
@@ -573,15 +584,36 @@ function SubjectBody({
         }}
         onConfirm={() => void submitAll()}
       />
-      {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo */}
+      {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo. Al mover varias ese lugar es de su barra, que
+          ya dice lo que pasa, y el aviso se queda donde va */}
       <div
         className={
           note
-            ? cn('sticky z-20 self-start shadow-md rounded-lg', inBar ? 'top-4' : 'top-30')
+            ? cn(
+                'relative z-20 max-w-full self-start rounded-lg shadow-md [&>p]:pr-13',
+                mode === 'move' ? '' : cn('sticky', inBar ? 'top-4' : 'top-30'),
+              )
             : 'contents'
         }
       >
         <ActionNote note={note} />
+        {note ? (
+          <button
+            type="button"
+            aria-label={copy.closeNote}
+            onFocus={(event) => {
+              beforeClose.current =
+                event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+            }}
+            onClick={closeNote}
+            className={cn(
+              'absolute top-1 right-1 grid size-9 cursor-pointer place-items-center rounded-full hover:bg-surface/60 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-touch',
+              note.kind === 'ok' ? 'text-success' : 'text-danger',
+            )}
+          >
+            <X aria-hidden className="size-4" />
+          </button>
+        ) : null}
       </div>
       <CourseDeletionNotice
         state={deletions.state}
@@ -590,23 +622,16 @@ function SubjectBody({
         onWithdraw={(requestId) => void withdrawDeletion(requestId)}
         onRetry={deletions.reload}
       />
-      <div
-        className={cn(
-          'min-w-0',
-          extras.slug !== null &&
-            'xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-4',
-        )}
-      >
-        {extras.slug === null ? null : (
-          <SubjectTile {...subjectLook(extras.slug)} size="cover" className="max-xl:hidden" />
-        )}
+      {/* La portada tiene su lugar desde el principio, para que las pestañas no se muevan cuando llega el slug. Sin él, el libro */}
+      <div className="min-w-0 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-4">
+        <SubjectTile {...subjectLook(extras.slug ?? '')} size="cover" className="max-xl:hidden" />
         <Tabs<View>
           label={copy.tabsLabel}
           value={view}
           onChange={setView}
           keepVisited
           aside={tools}
-          className={extras.slug === null ? '' : 'xl:contents'}
+          className="xl:contents"
           panelClassName="xl:col-span-2"
           tabs={[
             {

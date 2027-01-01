@@ -15,14 +15,18 @@ import { ContentDialogs, type ContentAsk } from './ContentDialogs';
 import { lessonButton, type CourseActions, type Mode } from './courseActions';
 import { courseProgress, unitsToOpen } from './courseProgress';
 import { CourseSummaryAside } from './CourseSummaryAside';
-import { MoveManyBar } from './MoveManyBar';
+import { MoveManyBar, MoveManyNotes } from './MoveManyBar';
 import { ReorderList } from './ReorderList';
 import { UNIT_DESCRIPTION_MAX, UNIT_TITLE_MAX, UnitCard } from './UnitCard';
 import type { CourseExtras } from './useCourseExtras';
 import { useMoveMany } from './useMoveMany';
 import type { OpenLesson } from './useOpenLesson';
+import { useUploadingLessons } from './useUploadingLessons';
 
 const copy = text.subject;
+
+/** El botón de arriba que abre una unidad nueva. Al cancelarla, el foco vuelve a él */
+export const ADD_UNIT_ID = 'curso-agregar-unidad';
 
 /** Cuánto se queda resaltado el renglón al que se llega desde el resumen */
 const FOUND_MS = 1600;
@@ -72,6 +76,8 @@ export function ContentTab({
       return next;
     });
   }, []);
+
+  const uploads = useUploadingLessons(api, tree);
 
   const picking = useMoveMany({
     tree,
@@ -142,22 +148,36 @@ export function ContentTab({
           {copy.structureTitle}
         </h2>
         {mode === 'move' ? (
-          // Pegada arriba, porque lo que se elige puede estar muy abajo
-          <div className={cn('sticky z-10', inBar ? 'top-4' : 'top-30')}>
-            <MoveManyBar
-              picking={picking}
-              units={units}
-              busy={course.busy}
-              onDone={() => {
-                onMode('');
-              }}
-            />
-          </div>
+          <>
+            {/* Pegada arriba, porque lo que se elige puede estar muy abajo. Con poca altura, como en un teléfono acostado, no se
+                pega porque taparía casi toda la lista */}
+            <div
+              className={cn(
+                'sticky z-10 [@media(max-height:34rem)]:static',
+                inBar ? 'top-4' : 'top-30',
+              )}
+            >
+              <MoveManyBar
+                picking={picking}
+                units={units}
+                busy={course.busy}
+                onDone={() => {
+                  onMode('');
+                }}
+              />
+            </div>
+            <MoveManyNotes picking={picking} />
+          </>
         ) : null}
         {tree.blocks.length === 0 ? (
           <p className="m-0 text-fg-muted">{copy.structureEmpty}</p>
         ) : null}
-        <div ref={list}>
+        {/* Al pasar con el teclado, una casilla se detiene debajo de la barra pegada y no atrás de ella. Alcanza para la barra más
+            alta, la que dice por qué algo no se movió */}
+        <div
+          ref={list}
+          className={mode === 'move' ? '[&_input]:scroll-mt-48 [&_li]:scroll-mt-48' : undefined}
+        >
           <ReorderList
             items={tree.blocks}
             label={copy.unitsLabel}
@@ -170,7 +190,7 @@ export function ContentTab({
           >
             {(block, controls) => (
               <UnitCard
-                api={api}
+                api={uploads.api}
                 subjectId={tree.id}
                 courseOnSale={tree.status === 'published'}
                 block={block}
@@ -183,6 +203,7 @@ export function ContentTab({
                 lessons={lessons}
                 foundId={foundId}
                 busyLessons={busyLessons}
+                uploading={uploads.uploading}
                 onToggle={() => {
                   folds.toggle(block.id);
                 }}
@@ -192,27 +213,31 @@ export function ContentTab({
             )}
           </ReorderList>
         </div>
-        {(adding || tree.blocks.length === 0) && mode === '' ? (
-          <AddUnit
-            api={api}
-            subjectId={tree.id}
-            course={course}
-            asked={adding}
-            onAdded={() => {
-              onAdding(true);
-            }}
-            onCancel={
-              adding
-                ? () => {
-                    onAdding(false);
-                  }
-                : null
-            }
-          />
+        {adding || tree.blocks.length === 0 ? (
+          // Al ordenar o mover se esconde y no se quita, para que lo escrito siga ahí al tocar Listo
+          <div hidden={mode !== ''}>
+            <AddUnit
+              api={api}
+              subjectId={tree.id}
+              course={course}
+              asked={adding}
+              onAdded={() => {
+                onAdding(true);
+              }}
+              onCancel={
+                tree.blocks.length > 0
+                  ? () => {
+                      onAdding(false);
+                      requestAnimationFrame(() => document.getElementById(ADD_UNIT_ID)?.focus());
+                    }
+                  : null
+              }
+            />
+          </div>
         ) : null}
       </section>
       <CourseSummaryAside
-        progress={courseProgress(tree)}
+        progress={courseProgress(tree, uploads.uploading)}
         needsApproval={course.needsApproval}
         students={students}
         studentsPath={studentsPath}

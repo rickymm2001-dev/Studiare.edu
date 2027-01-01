@@ -504,7 +504,7 @@ describe('Subir varias clases', () => {
 
     // De regreso en el curso la clase se abre y se puede enviar, porque ya no hay subida que cortar
     const region = within(screen.getByRole('region', { name: bulk.title }));
-    await user.click(region.getByRole('link', { name: bulk.backTo('Fisiología') }));
+    await user.click(region.getByRole('link', { name: bulk.backToCourse }));
     const row = await lessonRow('SNA');
     expect(row).toHaveTextContent(text.subject.videoPending);
     await user.click(row);
@@ -809,7 +809,7 @@ describe('Subir varias clases', () => {
     });
     const row = await lessonRow('Membrana');
     expect(row).not.toHaveTextContent(bulk.rowKept);
-    expect(row).toHaveTextContent(text.subject.lessonMeta(0, 0));
+    expect(row).toHaveTextContent(text.subject.videoUploading);
     // Si se corta y queda guardada para seguirla, ahora sí lo dice
     act(() => {
       finish?.({ ok: false, reason: 'failed', incomplete: true, videoId: 'V1' });
@@ -817,6 +817,73 @@ describe('Subir varias clases', () => {
     await waitFor(() => {
       expect(row).toHaveTextContent(bulk.rowKept);
     });
+  });
+
+  it('mientras el video sube desde su editor, ni el renglón ni el resumen dicen que le falta', async () => {
+    const bare = (one: ReturnType<typeof lesson>, over = {}) => ({
+      ...one,
+      hasVideo: false,
+      videoPending: false,
+      fileCount: 0,
+      ...over,
+    });
+    const treeWith = (over = {}) => ({
+      ...TREE,
+      blocks: [
+        {
+          ...CELULAR,
+          lessons: [
+            bare(lesson(L1, 'Membrana', 'draft'), over),
+            bare(lesson(L4, 'Músculo', 'draft')),
+          ],
+        },
+        RENAL,
+      ],
+    });
+    let now = treeWith();
+    const held = heldUpload();
+    const api = withTree({
+      getSubject: () => Promise.resolve(ok(now)),
+      uploadLessonVideo: held.upload,
+    });
+    const user = userEvent.setup();
+    open(api);
+    const why = text.subject.progress.why;
+    const aside = within(
+      await screen.findByRole('complementary', { name: text.subject.progress.title }),
+    );
+    expect(aside.getByText(text.subject.progress.missing).parentElement).toHaveTextContent(/2$/);
+    const item = (await lessonRow('Membrana')).closest('li') as HTMLElement;
+    expect(within(item).getByText(text.subject.missingVideo)).toBeVisible();
+
+    await user.click(await lessonRow('Membrana'));
+    const upload = async () => {
+      fireEvent.change(
+        await screen.findByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
+        { target: { files: [video('1. Membrana.mp4')] } },
+      );
+      await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
+    };
+    await upload();
+    expect(await within(item).findByText(text.subject.videoUploading)).toBeVisible();
+    expect(within(item).queryByText(text.subject.missingVideo)).toBeNull();
+    expect(aside.getByText(why.uploading)).toBeVisible();
+    expect(aside.getByText(text.subject.progress.missing).parentElement).toHaveTextContent(/1$/);
+    // Todavía no hay nada que revisar, así que no se ofrece enviarla desde el renglón
+    expect(
+      within(item.firstElementChild as HTMLElement).queryByRole('button', {
+        name: text.submitFor('Membrana'),
+      }),
+    ).toBeNull();
+
+    // Al llegar completo, y hasta que el curso se vuelve a leer, tampoco dice que le falta
+    now = treeWith({ videoPending: true });
+    act(() => {
+      held.release();
+    });
+    expect(await within(item).findByText(text.subject.videoPending)).toBeInTheDocument();
+    expect(within(item).queryByText(text.subject.missingVideo)).toBeNull();
+    expect(within(item).queryByText(text.subject.videoUploading)).toBeNull();
   });
 
   it('al terminar no le quita el foco a quien está escribiendo en otra parte de la página', async () => {
@@ -880,7 +947,7 @@ describe('Subir varias clases', () => {
     expect(await screen.findByText(bulk.summary.cancelled, { exact: false })).toBeVisible();
     expect(held.reasons).toEqual(['keep-upload']);
     const region = within(screen.getByRole('region', { name: bulk.title }));
-    await user.click(region.getByRole('link', { name: bulk.backTo('Fisiología') }));
+    await user.click(region.getByRole('link', { name: bulk.backToCourse }));
     await chooseFrom(user, text.subject.blockMenuFor('Celular'), text.subject.blockDelete);
     expect(
       within(await screen.findByRole('alertdialog')).getByRole('button', {
@@ -915,6 +982,14 @@ describe('Subir varias clases', () => {
 const startMoving = (user: UserEvent) => chooseFrom(user, text.subject.organize, many.button);
 /** La barra de arriba, con lo elegido y a dónde va */
 const bar = () => within(screen.getByRole('form', { name: many.button }));
+/** Lo que hay que saber antes de mover. Va debajo de la barra, que lo nombra para el lector de pantalla */
+const notes = () => {
+  const form = screen.getByRole('form', { name: many.button });
+  const box = document.getElementById(form.getAttribute('aria-describedby') ?? '');
+  if (!box) throw new Error('La barra no dice dónde están sus notas');
+  expect(form).not.toContainElement(box);
+  return within(box);
+};
 const pick = (title: string) => screen.getByRole('checkbox', { name: many.pick(title) });
 const sendTo = (user: UserEvent, unitId: string) =>
   user.selectOptions(bar().getByRole('combobox', { name: many.target }), unitId);
@@ -940,7 +1015,7 @@ describe('Mover varias clases', () => {
     expect(bar().getByRole('button', { name: many.apply })).toBeDisabled();
     // La publicada no se puede elegir siendo instructor, y se explica por qué
     expect(pick('Potencial de acción')).toBeDisabled();
-    expect(bar().getByText(text.move.publishedNote)).toBeVisible();
+    expect(notes().getByText(text.move.publishedNote)).toBeVisible();
 
     await user.click(pick('Membrana'));
     await user.click(pick('Sinapsis'));
@@ -1007,7 +1082,7 @@ describe('Mover varias clases', () => {
     await startMoving(user);
     expect(bar().getByText(many.noneChoosable)).toHaveFocus();
     expect(bar().queryByText(many.count(0))).toBeNull();
-    expect(bar().getByText(many.busyNote)).toBeVisible();
+    expect(notes().getByText(many.busyNote)).toBeVisible();
   });
 
   it('al instructor no se le ofrece en un curso donde todas las clases ya están publicadas', async () => {
@@ -1346,9 +1421,23 @@ describe('Mover varias clases', () => {
     await startMoving(user);
     await user.click(pick('Membrana'));
     await sendTo(user, B1);
-    expect(bar().getByText(many.alreadyThere)).toBeVisible();
+    expect(bar().getByRole('status')).toHaveTextContent(many.alreadyThere);
     expect(bar().getByRole('button', { name: many.apply })).toBeDisabled();
     expect(api.moveLesson).not.toHaveBeenCalled();
+    // Con otra unidad vuelve a decir cuántas van
+    await sendTo(user, B2);
+    expect(bar().getByRole('status')).toHaveTextContent(many.count(1));
+  });
+
+  it('dónde quedan las clases se dice desde el principio, para que la lista no se recorra al marcar', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    await startMoving(user);
+    const before = notes().getAllByText(/./).length;
+    expect(notes().getByText(many.toEndNote)).toBeVisible();
+    await user.click(pick('Membrana'));
+    await sendTo(user, B2);
+    expect(notes().getAllByText(/./)).toHaveLength(before);
   });
 
   it('una unidad publicada sin clases publicadas avisa que se sigue vendiendo', async () => {
@@ -1905,7 +1994,7 @@ describe('Mover varias clases, a medias', () => {
     await user.type(title, ' plasmática');
     await startMoving(user);
     expect(pick('Membrana')).toBeDisabled();
-    expect(bar().getByText(many.busyNote)).toBeVisible();
+    expect(notes().getByText(many.busyNote)).toBeVisible();
     expect(pick('Músculo')).toBeEnabled();
     // Lo escrito no se pierde por entrar a mover. Al salir ahí sigue
     await user.click(bar().getByRole('button', { name: many.finish }));
@@ -1916,7 +2005,7 @@ describe('Mover varias clases, a medias', () => {
     await waitFor(() => {
       expect(pick('Membrana')).toBeEnabled();
     });
-    expect(bar().queryByText(many.busyNote)).toBeNull();
+    expect(notes().queryByText(many.busyNote)).toBeNull();
   });
 });
 
@@ -2074,7 +2163,7 @@ describe('la pantalla de subir varias clases', () => {
     await user.click(screen.getByRole('button', { name: bulk.start(1) }));
     await screen.findByText(bulk.summary.done(1), { exact: false });
     const panel = within(screen.getByRole('region', { name: bulk.title }));
-    await user.click(panel.getByRole('link', { name: bulk.backTo('Fisiología') }));
+    await user.click(panel.getByRole('link', { name: bulk.backToCourse }));
     expect(await lessonRow('Membrana')).toBeVisible();
   });
 });

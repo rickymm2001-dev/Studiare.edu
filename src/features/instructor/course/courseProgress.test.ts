@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeBlock, TreeLesson } from '@/data/instructor/instructorApi';
-import {
-  courseProgress,
-  minutesOf,
-  missesVideo,
-  shareOf,
-  unitCounts,
-  unitsToOpen,
-} from './courseProgress';
+import { courseProgress, minutesOf, missesVideo, unitCounts, unitsToOpen } from './courseProgress';
 import { dropIndex, shiftOf } from './reorder';
 
 let serial = 0;
@@ -40,7 +33,7 @@ const unit = (lessons: TreeLesson[], over: Partial<TreeBlock> = {}): TreeBlock =
 const noVideo = { hasVideo: false, videoPending: false } as const;
 
 describe('cómo va un curso', () => {
-  it('cuenta cada clase una sola vez en la barra y quita lo que no hay', () => {
+  it('cuenta cada clase una sola vez, en su estado, y quita lo que no hay', () => {
     const progress = courseProgress({
       blocks: [
         unit([lesson(), lesson(), lesson({ status: 'pending' })]),
@@ -51,26 +44,30 @@ describe('cómo va un curso', () => {
     expect(progress.shares).toEqual([
       { share: 'published', count: 2 },
       { share: 'pending', count: 1 },
-      { share: 'draft', count: 1 },
-      { share: 'bare', count: 1 },
+      { share: 'draft', count: 2 },
     ]);
-    expect(progress.shares.reduce((sum, { count }) => sum + count, 0)).toBe(5);
-    expect(progress.counts).toEqual([
-      { count: 'published', total: 2 },
-      { count: 'pending', total: 1 },
-      { count: 'draft', total: 1 },
-      { count: 'missing', total: 1 },
-    ]);
+    // La leyenda sale de aquí mismo, así que nunca suma más que las clases que hay. Las que no tienen video van aparte
+    expect(progress.shares.reduce((sum, { count }) => sum + count, 0)).toBe(progress.lessons);
+    expect(progress.missing).toBe(1);
   });
 
   it('a una publicada sin video también le falta, y sigue contando como publicada', () => {
     const progress = courseProgress({ blocks: [unit([lesson(noVideo)])] });
     expect(progress.shares).toEqual([{ share: 'published', count: 1 }]);
-    expect(progress.counts).toEqual([
-      { count: 'published', total: 1 },
-      { count: 'missing', total: 1 },
-    ]);
+    expect(progress.missing).toBe(1);
     expect(progress.unfinished.map(({ why }) => why)).toEqual(['missing']);
+  });
+
+  it('mientras su video se sube no cuenta como que le falta, pero sigue por terminar', () => {
+    const one = lesson({ status: 'draft', ...noVideo });
+    const other = lesson({ status: 'draft', ...noVideo });
+    const ready = lesson();
+    const progress = courseProgress(
+      { blocks: [unit([one, other, ready])] },
+      new Set([one.id, ready.id]),
+    );
+    expect(progress.missing).toBe(1);
+    expect(progress.unfinished.map(({ why }) => why)).toEqual(['uploading', 'missing']);
   });
 
   it('lo que falta sale en el orden del curso y con su motivo', () => {
@@ -98,7 +95,7 @@ describe('cómo va un curso', () => {
       units: 0,
       lessons: 0,
       shares: [],
-      counts: [],
+      missing: 0,
       unfinished: [],
     });
   });
@@ -118,7 +115,7 @@ describe('cómo va un curso', () => {
       fileCount: undefined,
     });
     expect(missesVideo(old)).toBe(false);
-    expect(shareOf(old)).toBe('draft');
+    expect(courseProgress({ blocks: [unit([old])] }).missing).toBe(0);
     // Una escondida no está por terminarse
     expect(missesVideo(lesson({ status: 'hidden', ...noVideo }))).toBe(false);
   });

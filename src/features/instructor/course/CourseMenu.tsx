@@ -88,7 +88,13 @@ export function CourseMenu({
   return (
     <>
       <Menu
-        trigger={<MoreButton label={listCopy.menuFor(title)} busy={busy} className="sm:size-10" />}
+        trigger={
+          <MoreButton
+            label={listCopy.menuFor(title)}
+            busy={busy}
+            className="sm:size-10 pointer-coarse:size-touch"
+          />
+        }
       >
         {removed ? null : status === 'published' ? (
           <MenuItem

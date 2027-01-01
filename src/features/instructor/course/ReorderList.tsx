@@ -184,7 +184,7 @@ export function ReorderList<T extends { id: string; title: string }>({
                         event.preventDefault();
                         move(index, index + by, 'handle');
                       }}
-                      className="relative z-1 grid h-9 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-fg-muted hover:bg-primary-soft hover:text-fg active:cursor-grabbing max-sm:hidden"
+                      className="relative z-1 grid h-9 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-fg-muted hover:bg-primary-soft hover:text-fg active:cursor-grabbing max-sm:hidden pointer-coarse:size-touch"
                     >
                       <GripVertical aria-hidden className="size-4" />
                     </button>
@@ -243,7 +243,7 @@ function ArrowButton({
       disabled={disabled}
       aria-disabled={busy || undefined}
       onClick={onClick}
-      className="press grid size-9 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-primary-soft hover:text-fg disabled:pointer-events-none disabled:opacity-35 max-sm:size-10"
+      className="press grid size-9 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-primary-soft hover:text-fg disabled:pointer-events-none disabled:opacity-35 max-sm:size-touch pointer-coarse:size-touch"
     >
       <Icon aria-hidden className="size-4" />
     </button>

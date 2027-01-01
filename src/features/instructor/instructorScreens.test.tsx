@@ -1198,6 +1198,75 @@ describe('SubjectEditorScreen', () => {
     expect(field).toHaveValue('');
   });
 
+  it('cancelar la unidad nueva regresa el foco al botón que la abrió', async () => {
+    const user = userEvent.setup();
+    open(withTree());
+    await user.click(await screen.findByRole('button', { name: text.subject.newBlockButton }));
+    await user.click(
+      within(screen.getByRole('form', { name: text.subject.newBlockForm })).getByRole('button', {
+        name: text.cancel,
+      }),
+    );
+    expect(screen.queryByRole('form', { name: text.subject.newBlockForm })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: text.subject.newBlockButton })).toHaveFocus();
+    });
+  });
+
+  it.each([
+    ['Ordenar', text.subject.sort, text.subject.sortDone],
+    ['Mover varias clases', text.moveMany.button, text.moveMany.finish],
+  ])(
+    'lo escrito a medias sigue ahí después de entrar a %s y tocar Listo',
+    async (_, item, done) => {
+      const user = userEvent.setup();
+      open(withTree());
+      await user.click(await screen.findByRole('button', { name: text.subject.newBlockButton }));
+      await user.type(screen.getByLabelText(text.subject.newBlockTitle), 'Pelvis');
+      await user.type(screen.getByLabelText(text.subject.newBlockDescription), 'Huesos');
+      await user.click(screen.getByRole('button', { name: text.subject.newLessonFor('Tórax') }));
+      await user.type(screen.getByLabelText(text.subject.newLessonLabel('Tórax')), 'Pleura');
+      await user.type(screen.getByLabelText(text.subject.newLessonLabel('Abdomen')), 'Hígado');
+
+      await chooseFrom(user, text.subject.organize, item);
+      // Mientras dura no estorban
+      expect(screen.queryByRole('form', { name: text.subject.newBlockForm })).toBeNull();
+      expect(screen.getByLabelText(text.subject.newLessonLabel('Tórax'))).not.toBeVisible();
+
+      await user.click(await screen.findByRole('button', { name: done }));
+      expect(screen.getByLabelText(text.subject.newBlockTitle)).toBeVisible();
+      expect(screen.getByLabelText(text.subject.newBlockTitle)).toHaveValue('Pelvis');
+      expect(screen.getByLabelText(text.subject.newBlockDescription)).toHaveValue('Huesos');
+      expect(screen.getByLabelText(text.subject.newLessonLabel('Tórax'))).toHaveValue('Pleura');
+      expect(screen.getByLabelText(text.subject.newLessonLabel('Abdomen'))).toHaveValue('Hígado');
+    },
+  );
+
+  it('un aviso de falla se cierra con su botón y el foco regresa a donde estaba', async () => {
+    const user = userEvent.setup();
+    open(withTree({ setStatus: () => Promise.resolve(fail('network')) }));
+    const row = await lessonRow('Corazón');
+    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text.failed.network);
+    row.focus();
+    await user.click(screen.getByRole('button', { name: text.subject.closeNote }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(row).toHaveFocus();
+  });
+
+  it('entrar a ordenar o a mover varias quita el aviso de antes, que taparía la barra', async () => {
+    const user = userEvent.setup();
+    open(withTree({ setStatus: () => Promise.resolve(fail('network')) }));
+    await lessonRow('Corazón');
+    for (const item of [text.subject.sort, text.moveMany.button]) {
+      await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      await chooseFrom(user, text.subject.organize, item);
+      expect(screen.queryByRole('alert')).toBeNull();
+      await user.click(screen.getByRole('button', { name: text.subject.sortDone }));
+    }
+  });
+
   it('una unidad sin clases ya pide la primera, con un campo que dice a cuál va', async () => {
     const api = withTree();
     const user = userEvent.setup();
@@ -1483,6 +1552,26 @@ describe('SubjectEditorScreen', () => {
       expect(screen.queryByText(text.subject.missingVideo)).toBeNull();
       expect(screen.queryByText(text.subject.videoPending)).toBeNull();
       expect(screen.queryByText(text.subject.progress.why.missing)).toBeNull();
+      expect(screen.queryByText(text.subject.progress.missing)).toBeNull();
+    });
+
+    it('la leyenda suma las clases del curso, y las que no tienen video van aparte', async () => {
+      const bare = { hasVideo: false, videoPending: false, fileCount: 0 };
+      open(withTree({ getSubject: () => Promise.resolve(ok(withVideo(bare, bare))) }));
+      const aside = within(
+        await screen.findByRole('complementary', { name: text.subject.progress.title }),
+      );
+      const counts = text.subject.progress.counts;
+      const numberOf = (label: string) =>
+        Number(/\d+$/.exec(aside.getByText(label).parentElement?.textContent ?? '')?.[0]);
+      const legend = aside.getByText(counts.published).closest('ul') as HTMLElement;
+      const total = within(legend)
+        .getAllByRole('listitem')
+        .reduce((sum, row) => sum + Number(/\d+$/.exec(row.textContent)?.[0]), 0);
+      expect(total).toBe(2);
+      expect(aside.getByText(text.subject.progress.lessons(2))).toBeVisible();
+      expect(numberOf(text.subject.progress.missing)).toBe(2);
+      expect(legend).not.toHaveTextContent(text.subject.progress.missing);
     });
   });
 
@@ -1507,6 +1596,22 @@ describe('SubjectEditorScreen', () => {
         'href',
         coursePath('anatomia'),
       );
+    });
+
+    it('el administrador también la tiene en un curso ajeno si la lista de donde vino manda su dirección', async () => {
+      usePreferences.setState({ role: 'admin' });
+      const published = { getSubject: () => Promise.resolve(ok({ ...TREE, status: 'published' })) };
+      // El curso no está entre los suyos
+      open(withTree(published), { from: 'admin', slug: 'anatomia' });
+      expect(await screen.findByRole('link', { name: text.subject.viewAsStudent })).toHaveAttribute(
+        'href',
+        coursePath('anatomia'),
+      );
+      cleanup();
+      // Algo que no sirve para una dirección no se usa
+      open(withTree(published), { from: 'admin', slug: '../otra' });
+      await lessonRow('Corazón');
+      expect(screen.queryByRole('link', { name: text.subject.viewAsStudent })).toBeNull();
     });
 
     it('en borrador no sale, porque todavía no hay página que ver', async () => {
