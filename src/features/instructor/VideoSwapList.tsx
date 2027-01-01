@@ -4,6 +4,7 @@ import { readKeptUpload } from '@/data/video/uploadMemory';
 import type { VideoStatusResult, VideoSwap } from '@/data/video/videoStatus';
 import { Button } from '@/ui/components/button';
 import { text } from './instructorState';
+import { resumeUntil } from './lesson/lessonVideo';
 import type { SwapAction } from './useVideoSwap';
 
 const copy = text.lesson.videoSwap;
@@ -16,9 +17,9 @@ function message(swap: VideoSwap, lessonId: string, arrived: readonly number[]):
       if (arrived.includes(swap.part)) return copy.processing(swap.part, null);
       // Si este navegador recuerda la subida, se puede seguir donde iba
       const kept = readKeptUpload(lessonId, swap.part);
-      return kept?.job === swap.job
-        ? copy.waitingKept(swap.part, Math.floor((kept.sent / kept.size) * 100), kept.name)
-        : copy.waiting(swap.part);
+      if (kept?.job !== swap.job) return copy.waiting(swap.part);
+      const percent = Math.floor((kept.sent / kept.size) * 100);
+      return `${copy.waitingKept(swap.part, percent, kept.name)} ${resumeUntil(kept.expiresAt)}`;
     }
     case 'processing':
       return copy.processing(swap.part, swap.progress);

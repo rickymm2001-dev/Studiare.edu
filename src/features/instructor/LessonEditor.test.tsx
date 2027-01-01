@@ -13,6 +13,7 @@ import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { resetVideoUploads } from './lesson/videoUploads';
+import { resumeUntil } from './lesson/lessonVideo';
 import { LessonEditor } from './LessonEditor';
 import { resetVideoUploadAvailability } from './videoUploadAvailability';
 
@@ -453,7 +454,11 @@ describe('el video de la clase', () => {
     });
     const user = userEvent.setup();
     open(api);
-    expect(await screen.findByText(swapCopy.waitingKept(1, 40, 'clase.mp4'))).toBeVisible();
+    // Y hasta cuándo se puede, con la hora que puso el servidor
+    const until = resumeUntil('2100-01-01T00:00:00.000Z');
+    expect(
+      await screen.findByText(`${swapCopy.waitingKept(1, 40, 'clase.mp4')} ${until}`),
+    ).toBeVisible();
     pick(new File(['otro'], 'otro.mp4', { type: 'video/mp4', lastModified: 9 }));
     expect(await screen.findByText(swapCopy.keptOther('clase.mp4'))).toBeVisible();
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();

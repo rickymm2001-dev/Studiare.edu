@@ -176,7 +176,7 @@ export const instructorLessonQuizText = {
     videoFileDurationUnknown:
       'No se pudo leer la duración de este archivo. Se puede subir igual, y se mide al procesarlo.',
     videoLimits: (size: string, types: string) =>
-      `Hasta ${size} por video, en ${types}. Si la subida se corta, puedes seguirla el mismo día donde iba.`,
+      `Hasta ${size} por video, en ${types}. Si la subida se corta, elige otra vez el mismo archivo y sigue donde iba.`,
     videoTooLarge: (file: string, size: string) =>
       `Ese video pesa ${file} y el máximo es ${size}. Expórtalo con menos calidad o pártelo en dos videos.`,
     videoWrongType: (types: string) =>
@@ -227,6 +227,11 @@ export const instructorLessonQuizText = {
         `Video ${part}. El archivo nuevo no ha terminado de subir. Si ya no se está subiendo, súbelo otra vez.`,
       waitingKept: (part: number, percent: number, file: string) =>
         `Video ${part}. La subida se quedó en ${percent} por ciento. Elige otra vez el archivo ${file} y sigue donde iba.`,
+      keptToday: 'hoy',
+      keptTomorrow: 'mañana',
+      // La hora la pone el servidor al empezar la subida, y seguirla no la alarga
+      keptUntil: (day: string, time: string) =>
+        `Tienes hasta ${day} ${time.startsWith('1:') ? 'a la' : 'a las'} ${time} para terminarla.`,
       keptOther: (file: string) =>
         `Este no es el archivo de la subida que se cortó, que era ${file}. Si subes este, empieza desde cero.`,
       processing: (part: number, percent: number | null) =>

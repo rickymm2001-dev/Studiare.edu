@@ -33,6 +33,22 @@ export function durationNoteAfterUpload(
   return total > LESSON_MAX_MINUTES * 60 ? copy.videoDurationOver : null;
 }
 
+const clock = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit' });
+const longDay = new Intl.DateTimeFormat('es-MX', { dateStyle: 'long' });
+
+/** Hasta cuándo se puede seguir una subida cortada, en la hora de quien la ve. El plazo viene del servidor */
+export function resumeUntil(expiresAt: string, now: Date = new Date()): string {
+  const end = new Date(expiresAt);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const day =
+    end.toDateString() === now.toDateString()
+      ? copy.videoSwap.keptToday
+      : end.toDateString() === tomorrow.toDateString()
+        ? copy.videoSwap.keptTomorrow
+        : longDay.format(end);
+  return copy.videoSwap.keptUntil(day, clock.format(end));
+}
+
 /** Lo que se dice de una subida que ya terminó. null es que no hay nada que decir, o que ya lo dice otra parte */
 export function saidOf(upload: VideoUpload): { kind: 'ok' | 'error'; text: string } | null {
   const { outcome, part, durationNote } = upload;
