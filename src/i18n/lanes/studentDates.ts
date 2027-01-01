@@ -163,8 +163,6 @@ export const studentDatesText = {
     upcomingLabel: 'Próximas fechas',
     past: 'Ya pasaron, últimos 30 días',
     pastLabel: 'Fechas de los últimos 30 días',
-    /** Lo que se ve a la derecha, con el examen elegido */
-    chosen: (group: string) => `Quién anotó ${group}`,
     students: (n: number) => count(n, 'alumno', 'alumnos'),
     /** En «otra fecha» un alumno puede anotar varias el mismo día, así que se cuentan fechas */
     dates: (n: number) => count(n, 'fecha', 'fechas'),

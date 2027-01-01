@@ -126,6 +126,9 @@ export const instructorPeopleText = {
   },
 } as const;
 
+/** Fechas en pantalla ancha, lo que se ve a la derecha con el examen elegido */
+export const chosenDateLabel = (group: string) => `Quién anotó ${group}`;
+
 /** La vista previa de su página pública, en Perfil público */
 export const profilePreviewText = {
   states: 'Cómo va tu página',

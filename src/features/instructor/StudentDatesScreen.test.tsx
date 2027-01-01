@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import type { StudentDateRow } from '@/data/instructor/instructorApi';
+import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { StudentDatesScreen } from './StudentDatesScreen';
@@ -63,7 +64,9 @@ describe('Fechas de mis alumnos', () => {
     const list = await screen.findByRole('list', { name: copy.upcomingLabel });
     const [first, second] = within(list).getAllByRole('button');
     const detail = (day: string) =>
-      within(screen.getByRole('region', { name: copy.chosen(`${day}, parcial de Bioquímica`) }));
+      within(
+        screen.getByRole('region', { name: chosenDateLabel(`${day}, parcial de Bioquímica`) }),
+      );
     expect(first).toHaveAttribute('aria-pressed', 'true');
     expect(detail('3 de febrero').getByText('Ana')).toBeVisible();
     expect(screen.queryByText('Beto')).toBeNull();

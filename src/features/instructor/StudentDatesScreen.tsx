@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { SERVER_UPDATE_NEEDED, STUDENT_DATES_MAX } from '@/data/instructor/instructorApi';
 import { TabControls } from '@/features/shared/panels/TabControls';
+import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
@@ -165,7 +166,7 @@ function SplitAgenda({ agenda, today }: { agenda: StudentDateAgenda; today: stri
         <Card
           framed
           id={detailId}
-          aria-label={copy.chosen(groupName(open, today))}
+          aria-label={chosenDateLabel(groupName(open, today))}
           className="flex flex-col gap-1 p-4 sm:p-5"
         >
           <h2 className="m-0 text-lg font-bold text-fg">
