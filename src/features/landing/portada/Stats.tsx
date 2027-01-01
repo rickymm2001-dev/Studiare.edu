@@ -1,6 +1,7 @@
-// Las cifras. Los años y los alumnos salen de figures.ts, y las clases y las unidades del catálogo que la portada ya cargó.
-// Sin catálogo quedan las dos del equipo
-import { useRef } from 'react';
+// Las cifras, en dos recuadros de color sólido. El primero es del equipo, con los años y los alumnos de figures.ts. El
+// segundo es lo publicado, contado del catálogo que la portada ya cargó, y sin catálogo no sale. Cuentan una sola vez, al
+// asomar
+import { useRef, useState } from 'react';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { useCountUp, useOnScreen } from './hooks';
@@ -37,38 +38,42 @@ function Figure({
 }
 
 export function Stats({ catalog, now }: { catalog: StoreCatalog | null; now?: Date }) {
-  const ref = useRef<HTMLUListElement>(null);
-  const active = useOnScreen(ref, 0.4);
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useOnScreen(ref, 0.1);
+  const [seen, setSeen] = useState(visible);
+  if (visible && !seen) setSeen(true);
   const years = teachingYears(now);
   const published = catalogFigures(catalog);
   return (
     <section
       id={SECTION_IDS.stats}
       aria-labelledby="cifras-titulo"
-      className="po-section po-section--tight"
+      className="po-section po-section--tight po-stats"
     >
       <div className="po-container">
         <SectionHead id="cifras-titulo" title={text.title} intro={text.intro} align="start" />
-        <ul ref={ref} className="po-stats">
-          <Figure name="years" value={years} label={text.years(years)} active={active} />
-          <Figure name="students" value={STUDENTS_BASE} label={text.students} active={active} />
+        <div ref={ref} className="po-stats__groups">
+          <ul className="po-stage po-stats__group">
+            <Figure name="years" value={years} label={text.years(years)} active={seen} />
+            <Figure name="students" value={STUDENTS_BASE} label={text.students} active={seen} />
+          </ul>
           {published ? (
-            <>
+            <ul className="po-stage po-stage--2 po-stats__group">
               <Figure
                 name="lessons"
                 value={published.lessons}
                 label={text.lessons(published.lessons)}
-                active={active}
+                active={seen}
               />
               <Figure
                 name="units"
                 value={published.units}
                 label={text.units(published.units, published.subjects)}
-                active={active}
+                active={seen}
               />
-            </>
+            </ul>
           ) : null}
-        </ul>
+        </div>
       </div>
     </section>
   );

@@ -1,2 +1,1062 @@
 /* Donde quieras, cifras, invita y gana, preguntas, llamada final y pie. Prefijos po-anywhere, po-stats, po-invite,
-   po-faq, po-final y po-foot. Colores sólidos, sin degradados */
+   po-faq, po-final y po-foot, y los dispositivos dibujados, po-laptop, po-tablet y po-phone. Colores sólidos, sin
+   degradados. Los dispositivos se miden en cqw de su propio ancho, así encogen enteros */
+.po-anywhere,
+.po-stats,
+.po-invite,
+.po-faq,
+.po-final,
+.po-foot {
+  --po-head-gap: clamp(24px, 2.8vw, 40px);
+
+  /* El aluminio y el marco de los dispositivos */
+  --po-frame: #1b242e;
+  --po-metal: #dde4eb;
+  --po-metal-edge: #b3bfcb;
+  /* La mesa donde se apoyan, un punto más oscura que el pastel */
+  --po-desk: #cfe6f8;
+  /* La cifra y lo elegido */
+  --po-strong: var(--po-navy);
+}
+
+:root.dark :is(.po-anywhere, .po-stats, .po-invite, .po-faq, .po-final, .po-foot) {
+  --po-frame: #2b3643;
+  --po-metal: #55616e;
+  --po-metal-edge: #3a4551;
+  --po-desk: #173049;
+  --po-strong: #a8d8fb;
+}
+
+/* Dispositivos ------------------------------------------------------------------------------------------------------ */
+.po-laptop,
+.po-tablet,
+.po-phone {
+  container-type: inline-size;
+}
+
+.po-laptop__lid {
+  width: 90cqw;
+  margin-inline: auto;
+  padding: 1.1cqw 1.1cqw 1.4cqw;
+  border-radius: 2cqw 2cqw 0 0;
+  background: var(--po-frame);
+}
+
+.po-laptop__screen,
+.po-tablet__screen,
+.po-phone__screen {
+  position: relative;
+  overflow: hidden;
+  background: var(--po-raised);
+}
+
+.po-laptop__screen {
+  border-radius: 1cqw 1cqw 0 0;
+}
+
+.po-laptop__base {
+  position: relative;
+  height: 2.1cqw;
+  border-bottom: 0.7cqw solid var(--po-metal-edge);
+  border-radius: 0.3cqw 0.3cqw 1.8cqw 1.8cqw;
+  background: var(--po-metal);
+}
+
+/* La muesca para abrirla */
+.po-laptop__base::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14cqw;
+  height: 0.7cqw;
+  border-radius: 0 0 0.7cqw 0.7cqw;
+  background: var(--po-metal-edge);
+  translate: -50% 0;
+}
+
+.po-tablet__screen {
+  border: 2cqw solid var(--po-frame);
+  border-radius: 4.4cqw;
+}
+
+/* La franja de la hora, para que la cámara no tape el logotipo. Blanca, como la cabecera de la captura */
+.po-phone__screen {
+  padding-top: 9cqw;
+  border: 3.2cqw solid var(--po-frame);
+  border-radius: 14cqw;
+  background: #ffffff;
+}
+
+:root.dark .po-phone__screen {
+  background: #ebebeb;
+}
+
+.po-phone__screen::before {
+  content: '';
+  position: absolute;
+  top: 2.6cqw;
+  left: 50%;
+  width: 24cqw;
+  height: 5.6cqw;
+  border-radius: var(--po-pill);
+  background: var(--po-frame);
+  translate: -50% 0;
+}
+
+/* Estudia donde quieras ---------------------------------------------------------------------------------------------- */
+.po-anywhere .po-title {
+  max-width: none;
+  font-size: min(var(--po-fs-title), 8.3vw);
+}
+
+.po-anywhere .po-title > span {
+  display: inline-block;
+}
+
+.po-anywhere .po-lead {
+  text-wrap: balance;
+}
+
+.po-anywhere__stage {
+  position: relative;
+  container-type: inline-size;
+  height: min(44cqw, 530px);
+}
+
+@media (min-width: 760px) {
+  .po-anywhere__stage {
+    height: auto;
+    aspect-ratio: 2.36;
+  }
+}
+
+/* La mesa */
+.po-anywhere__stage::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 8.4cqw;
+  background: var(--po-desk);
+}
+
+/* Cada dispositivo se coloca con su distancia al centro, su altura y su tamaño. Lo elegido pasa al frente */
+.po-anywhere__device {
+  --x: 0cqw;
+  --y: 4.4cqw;
+  --s: 1;
+  position: absolute;
+  bottom: var(--y);
+  left: 50%;
+  z-index: 1;
+  width: var(--w);
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  translate: calc(-50% + var(--x)) 0;
+  scale: var(--s);
+  transition:
+    translate 480ms var(--po-ease),
+    scale 480ms var(--po-ease),
+    bottom 480ms var(--po-ease);
+}
+
+.po-anywhere__device[data-device='computer'] {
+  --w: 59cqw;
+}
+
+.po-anywhere__device[data-device='tablet'] {
+  --w: 36cqw;
+  --x: -30.5cqw;
+  --s: 0.86;
+}
+
+.po-anywhere__device[data-device='phone'] {
+  --w: 17cqw;
+  --x: 35.5cqw;
+  --s: 0.9;
+}
+
+.po-anywhere__stage[data-current='tablet'] > [data-device='computer'] {
+  --x: 11cqw;
+  --s: 0.84;
+}
+
+.po-anywhere__stage[data-current='tablet'] > [data-device='tablet'] {
+  --x: -21cqw;
+  --s: 1.25;
+}
+
+.po-anywhere__stage[data-current='tablet'] > [data-device='phone'] {
+  --x: 38cqw;
+}
+
+.po-anywhere__stage[data-current='phone'] > [data-device='computer'] {
+  --x: 1cqw;
+  --s: 0.84;
+}
+
+.po-anywhere__stage[data-current='phone'] > [data-device='tablet'] {
+  --x: -28cqw;
+}
+
+.po-anywhere__stage[data-current='phone'] > [data-device='phone'] {
+  --x: 32cqw;
+  --s: 1;
+}
+
+.po-anywhere__stage[data-current='computer'] > [data-device='computer'],
+.po-anywhere__stage[data-current='tablet'] > [data-device='tablet'],
+.po-anywhere__stage[data-current='phone'] > [data-device='phone'] {
+  z-index: 3;
+  cursor: default;
+}
+
+/* Los que esperan se apagan un poco con el mismo pastel del fondo */
+.po-anywhere__device :is(.po-laptop__screen, .po-tablet__screen, .po-phone__screen)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--po-soft);
+  opacity: 0.45;
+  transition: opacity 320ms ease;
+}
+
+.po-anywhere__device:hover :is(.po-laptop__screen, .po-tablet__screen, .po-phone__screen)::after {
+  opacity: 0.15;
+}
+
+.po-anywhere__stage[data-current='computer'] > [data-device='computer'] .po-laptop__screen::after,
+.po-anywhere__stage[data-current='tablet'] > [data-device='tablet'] .po-tablet__screen::after,
+.po-anywhere__stage[data-current='phone'] > [data-device='phone'] .po-phone__screen::after {
+  opacity: 0;
+}
+
+/* El selector, montado en el borde de la mesa */
+.po-anywhere__tabs {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: max-content;
+  max-width: 100%;
+  margin: -28px auto 0;
+  padding: 5px;
+  border: 1px solid var(--po-line);
+  border-radius: var(--po-pill);
+  background: var(--po-card);
+  box-shadow: var(--po-shadow-card);
+}
+
+.po-anywhere__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding-inline: 24px;
+  border: 0;
+  border-radius: var(--po-pill);
+  background: transparent;
+  color: var(--po-ink-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.po-anywhere__tab:hover {
+  background: var(--po-raised);
+  color: var(--po-ink);
+}
+
+.po-anywhere__tab[aria-selected='true'] {
+  background: var(--po-soft-line);
+  color: var(--po-strong);
+}
+
+/* La silueta de cada dispositivo en su pestaña, a su proporción */
+.po-anywhere__glyph {
+  flex: none;
+  width: 18px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+}
+
+.po-anywhere__glyph[data-glyph='computer'] {
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.po-anywhere__glyph[data-glyph='computer']::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  width: 22px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  translate: -50% 0;
+}
+
+.po-anywhere__glyph[data-glyph='phone'] {
+  width: 11px;
+  height: 18px;
+}
+
+.po-anywhere__foot {
+  display: grid;
+  gap: 32px;
+  margin-top: 28px;
+}
+
+/* Los tres renglones ocupan el mismo lugar, así la página no brinca al cambiar */
+.po-anywhere__panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.po-anywhere__panel {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.po-anywhere__panel[data-active='true'] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.po-anywhere__panel .po-text {
+  max-width: 44ch;
+}
+
+.po-anywhere__facts {
+  display: grid;
+  gap: 18px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-anywhere__facts > li {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.po-anywhere__facts .po-h3 {
+  font-size: 1rem;
+}
+
+.po-anywhere__facts .po-text {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+@media (min-width: 760px) {
+  .po-anywhere__facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 760px) and (max-width: 1099px) {
+  .po-anywhere__panels {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 32px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .po-anywhere__foot {
+    grid-template-columns: minmax(0, 0.66fr) minmax(0, 1.6fr);
+    gap: 48px;
+  }
+
+  .po-anywhere__facts {
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr) minmax(0, 1fr);
+    padding-left: 48px;
+    border-left: 1px solid var(--po-line);
+  }
+}
+
+/* En una pantalla angosta los tres se apilan. El elegido va al frente y casi a todo lo ancho, y los otros asoman detrás */
+@media (max-width: 759px) {
+  .po-anywhere__stage {
+    height: 426px;
+  }
+
+  .po-anywhere__stage::before {
+    height: 64px;
+  }
+
+  .po-anywhere__device {
+    --y: 40px;
+  }
+
+  .po-anywhere__device[data-device='computer'] {
+    --w: 92cqw;
+  }
+
+  .po-anywhere__device[data-device='tablet'] {
+    --w: 70cqw;
+    --s: 1;
+  }
+
+  .po-anywhere__device[data-device='phone'] {
+    --w: 170px;
+    --s: 1;
+  }
+
+  .po-anywhere__stage[data-current='computer'] > [data-device='computer'] {
+    --s: 1.06;
+  }
+
+  .po-anywhere__stage[data-current='computer'] > [data-device='tablet'] {
+    --x: -24cqw;
+    --y: 190px;
+  }
+
+  .po-anywhere__stage[data-current='computer'] > [data-device='phone'] {
+    --x: 27cqw;
+    --y: 56px;
+    --s: 0.94;
+  }
+
+  .po-anywhere__stage[data-current='tablet'] > [data-device='computer'] {
+    --x: -12cqw;
+    --y: 168px;
+    --s: 0.94;
+  }
+
+  .po-anywhere__stage[data-current='tablet'] > [data-device='tablet'] {
+    --x: 0cqw;
+    --s: 1.24;
+  }
+
+  .po-anywhere__stage[data-current='tablet'] > [data-device='phone'] {
+    --x: 30cqw;
+    --y: 56px;
+    --s: 0.94;
+  }
+
+  .po-anywhere__stage[data-current='phone'] > [data-device='computer'] {
+    --x: -34cqw;
+    --s: 0.94;
+  }
+
+  .po-anywhere__stage[data-current='phone'] > [data-device='tablet'] {
+    --x: 40cqw;
+    --s: 0.94;
+  }
+
+  .po-anywhere__stage[data-current='phone'] > [data-device='phone'] {
+    --x: 0cqw;
+    --y: 28px;
+    --s: 1;
+  }
+
+  .po-anywhere__tabs {
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .po-anywhere__tab {
+    gap: 7px;
+    padding-inline: 4px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 379px) {
+  .po-anywhere__glyph {
+    display: none;
+  }
+}
+
+/* Cifras ------------------------------------------------------------------------------------------------------------- */
+.po-stats .po-title {
+  max-width: none;
+}
+
+.po-stats .po-lead {
+  max-width: 38ch;
+}
+
+.po-stats__groups {
+  display: grid;
+  gap: 16px;
+}
+
+.po-stats__group {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin: 0;
+  padding: clamp(22px, 2.6vw, 36px);
+  list-style: none;
+}
+
+.po-stats__item {
+  display: grid;
+  gap: 10px;
+}
+
+.po-stats__number {
+  margin-left: -0.04em;
+  color: var(--po-strong);
+  font-size: clamp(3.75rem, 1.9rem + 6.6vw, 7.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.84;
+  letter-spacing: -0.06em;
+}
+
+.po-stats__label {
+  color: var(--po-ink);
+  font-size: var(--po-fs-h3);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+
+.po-stats__group + .po-stats__group {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 960px) {
+  .po-stats .po-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 40px;
+  }
+
+  .po-stats__groups {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
+/* Invita y gana. A todo lo ancho en pastel, para que se note -------------------------------------------------------- */
+.po-invite {
+  background: var(--po-soft);
+}
+
+.po-invite__top {
+  display: grid;
+  gap: 32px;
+}
+
+.po-invite .po-head {
+  align-content: center;
+  margin-bottom: 0;
+}
+
+.po-invite .po-title {
+  max-width: 16ch;
+}
+
+.po-invite .po-lead {
+  max-width: 46ch;
+}
+
+.po-invite__cta {
+  min-height: 56px;
+  margin-top: 8px;
+  padding-inline: 30px;
+  font-size: 1.0625rem;
+}
+
+.po-invite__balance {
+  margin: 0;
+  padding: clamp(20px, 2.4vw, 32px);
+  border-color: var(--po-soft-line);
+  border-radius: var(--po-radius-lg);
+}
+
+.po-invite__balance p {
+  margin: 0;
+}
+
+.po-invite__heading {
+  color: var(--po-ink-2);
+  font-weight: 600;
+}
+
+.po-invite__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  color: var(--po-ink);
+  font-size: var(--po-fs-lead);
+  font-weight: 600;
+}
+
+.po-invite__total > strong {
+  color: var(--po-strong);
+  font-size: clamp(3.5rem, 2.4rem + 3.6vw, 5.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+
+.po-invite__balance ul {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-invite__balance li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: var(--po-raised);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Lo que ya se puede usar va en pastel. Lo que sigue en camino queda en gris */
+.po-invite__balance li[data-ready='true'] {
+  background: var(--po-soft);
+}
+
+.po-invite__balance small {
+  display: block;
+  color: var(--po-ink-2);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.po-invite__balance b {
+  color: var(--po-ink-2);
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.po-invite__balance li[data-ready='true'] b {
+  color: var(--po-strong);
+}
+
+.po-invite .po-note {
+  margin-top: 12px;
+}
+
+/* Los tres pasos, unidos por la línea que sale de cada icono */
+.po-invite__steps {
+  display: grid;
+  gap: 24px;
+  margin: clamp(32px, 3.6vw, 48px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-invite__steps > li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding-left: 44px;
+}
+
+.po-invite__steps svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--po-accent);
+}
+
+.po-invite__steps > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 36px;
+  bottom: -14px;
+  left: 12px;
+  width: 2px;
+  background: color-mix(in srgb, var(--po-sky) 42%, var(--po-soft));
+}
+
+.po-invite .po-invite__rules {
+  margin-top: 28px;
+  font-size: var(--po-fs-small);
+  text-wrap: pretty;
+}
+
+@media (min-width: 760px) {
+  .po-invite__steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .po-invite__steps > li {
+    padding: 42px 0 0;
+  }
+
+  .po-invite__steps > li:not(:last-child)::before {
+    top: 12px;
+    right: -20px;
+    bottom: auto;
+    left: 40px;
+    width: auto;
+    height: 2px;
+  }
+
+  .po-invite__top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px;
+  }
+}
+
+@media (min-width: 960px) {
+  .po-invite__top {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 64px;
+  }
+}
+
+/* Preguntas ----------------------------------------------------------------------------------------------------------- */
+.po-faq__grid {
+  display: grid;
+}
+
+.po-faq__more {
+  display: grid;
+  gap: 12px;
+  max-width: 38ch;
+}
+
+/* El relleno agranda lo que se toca sin mover el renglón */
+.po-faq__more .po-link {
+  padding-block: 12px;
+  white-space: nowrap;
+}
+
+.po-faq__list {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.po-faq__item {
+  border: 1px solid var(--po-line);
+  border-radius: var(--po-radius);
+  background: var(--po-card);
+  interpolate-size: allow-keywords;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease;
+}
+
+.po-faq__item:hover {
+  border-color: var(--po-soft-line);
+}
+
+.po-faq__item[open] {
+  border-color: var(--po-soft-line);
+  background: var(--po-soft);
+}
+
+.po-faq__item > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: 10px 20px 10px 24px;
+  border-radius: var(--po-radius);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+  list-style: none;
+  cursor: pointer;
+}
+
+.po-faq__item > summary::-webkit-details-marker {
+  display: none;
+}
+
+.po-faq__item > summary > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--po-accent);
+  transition: rotate 280ms var(--po-ease);
+}
+
+.po-faq__item[open] > summary > svg {
+  rotate: 180deg;
+}
+
+.po-faq__item > .po-text {
+  max-width: 66ch;
+  padding: 0 24px 22px;
+}
+
+/* La respuesta se despliega. Donde el navegador no sepa hacerlo, solo aparece */
+.po-faq__item::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 280ms var(--po-ease),
+    content-visibility 280ms allow-discrete;
+}
+
+.po-faq__item[open]::details-content {
+  block-size: auto;
+}
+
+@media (min-width: 960px) {
+  .po-faq__grid {
+    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr);
+    gap: 64px;
+  }
+
+  .po-faq .po-head {
+    align-self: start;
+    margin-bottom: 0;
+  }
+}
+
+/* Llamada final. La computadora se apoya en el borde de abajo ------------------------------------------------------ */
+.po-final {
+  overflow: clip;
+  padding-block: var(--po-space-tight) 0;
+  background: var(--po-soft-2);
+}
+
+.po-final__grid {
+  display: grid;
+}
+
+.po-final .po-title {
+  max-width: 19ch;
+  font-size: clamp(1.875rem, 0.1rem + 3.2vw, 2.75rem);
+}
+
+.po-final .po-lead {
+  max-width: 40ch;
+}
+
+.po-final .po-actions {
+  margin-top: 8px;
+}
+
+.po-final .po-note {
+  margin: 0;
+}
+
+.po .po-final__laptop[data-reveal] {
+  translate: none;
+}
+
+/* Cerrada a medias hasta que asoma, y entonces se abre */
+.po-final__laptop .po-laptop__lid {
+  transform: perspective(1600px) rotateX(0deg);
+  transform-origin: 50% 100%;
+  transition: transform 900ms var(--po-ease) 80ms;
+}
+
+.po-final__laptop[data-reveal]:not(.is-in) .po-laptop__lid {
+  transform: perspective(1600px) rotateX(-44deg);
+}
+
+/* En el teléfono se sale por la derecha, para que se alcance a leer */
+@media (max-width: 759px) {
+  .po-final__laptop {
+    width: 150%;
+  }
+}
+
+@media (min-width: 960px) {
+  .po-final__grid {
+    grid-template-columns: minmax(0, 0.58fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 40px;
+  }
+
+  .po-final .po-head {
+    margin-bottom: var(--po-space-tight);
+  }
+
+  .po-final__laptop {
+    align-self: end;
+  }
+}
+
+/* Pie ------------------------------------------------------------------------------------------------------------------ */
+.po-foot {
+  position: relative;
+  padding-block: clamp(40px, 4.4vw, 64px) 20px;
+  background: var(--po-page);
+}
+
+.po-foot__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 24px;
+}
+
+.po-foot__brand {
+  display: grid;
+  grid-column: 1 / -1;
+  align-content: start;
+  justify-items: start;
+  gap: 18px;
+}
+
+.po-foot__logo {
+  width: auto;
+  height: 40px;
+}
+
+.po-foot__slogan {
+  max-width: 12ch;
+  margin: 0;
+  color: var(--po-strong);
+  font-size: var(--po-fs-title-sm);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.po-foot__title {
+  margin: 0 0 6px;
+  color: var(--po-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.po-foot ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--po-ink-2);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  text-underline-offset: 0.25em;
+  transition: color 180ms ease;
+}
+
+.po-foot a:hover {
+  color: var(--po-accent);
+  text-decoration: underline;
+}
+
+.po-foot__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid var(--po-line);
+  color: var(--po-ink-2);
+  font-size: var(--po-fs-note);
+}
+
+.po-foot__bottom svg {
+  width: 18px;
+  height: 18px;
+  transition: translate 220ms var(--po-ease);
+}
+
+.po-foot__bottom a:hover svg {
+  translate: 0 -3px;
+}
+
+/* En el teléfono lo legal va en renglón y a todo lo ancho */
+@media (max-width: 959px) {
+  .po-foot__grid > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .po-foot__grid > :last-child ul {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 28px;
+  }
+}
+
+@media (min-width: 960px) {
+  .po-foot__grid {
+    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
+    gap: 32px clamp(48px, 6vw, 88px);
+  }
+
+  .po-foot__brand {
+    grid-column: auto;
+  }
+
+  .po-foot li a {
+    min-height: 36px;
+  }
+}
+
+/* Movimiento reducido. El del sistema y el interruptor de Apariencia ------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .po-anywhere__device,
+  .po-anywhere__device *::after,
+  .po-anywhere__panel,
+  .po-faq__item::details-content,
+  .po-faq__item > summary > svg,
+  .po-final__laptop .po-laptop__lid,
+  .po-foot__bottom svg {
+    transition: none;
+  }
+
+  .po-final__laptop[data-reveal]:not(.is-in) .po-laptop__lid {
+    transform: none;
+  }
+}
+
+html[data-motion='off']
+  :is(
+    .po-anywhere__device,
+    .po-anywhere__panel,
+    .po-faq__item > summary > svg,
+    .po-final__laptop .po-laptop__lid,
+    .po-foot__bottom svg
+  ) {
+  transition: none;
+}
+
+html[data-motion='off'] .po-anywhere__device *::after,
+html[data-motion='off'] .po-faq__item::details-content {
+  transition: none;
+}
+
+html[data-motion='off'] .po-final__laptop[data-reveal]:not(.is-in) .po-laptop__lid {
+  transform: none;
+}

@@ -1,5 +1,6 @@
-// El pie de la portada. El logotipo con el eslogan, las secciones, la cuenta y lo legal. Sin redes, porque no hay cuentas
-// oficiales que enlazar
+// El pie de la portada. El logotipo con el eslogan en grande, las secciones, la cuenta y lo legal. Sin redes, porque no hay
+// cuentas oficiales que enlazar
+import { ArrowUp } from 'lucide-react';
 import { Link } from 'react-router';
 import { LEGAL_REFUNDS_PATH } from '@/app/routes/legal';
 import { screenPath } from '@/app/screens';
@@ -22,7 +23,7 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
     <footer className="po-foot">
       <div className="po-container">
         <div className="po-foot__grid">
-          <div>
+          <div className="po-foot__brand">
             <img
               src={dark ? logoDarkUrl : logoUrl}
               alt={BRAND.name}
@@ -34,7 +35,7 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
             <p className="po-foot__slogan">{text.footer.slogan}</p>
           </div>
           <div>
-            <h2 className="po-h3">{text.footer.sections}</h2>
+            <h2 className="po-foot__title">{text.footer.sections}</h2>
             <ul>
               {links.map((link) => (
                 <li key={link.id}>
@@ -48,7 +49,7 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
             </ul>
           </div>
           <div>
-            <h2 className="po-h3">{text.footer.account}</h2>
+            <h2 className="po-foot__title">{text.footer.account}</h2>
             <ul>
               <li>
                 <Link to={paths.signUp}>{text.cta}</Link>
@@ -63,7 +64,7 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
             </ul>
           </div>
           <div>
-            <h2 className="po-h3">{text.footer.legal}</h2>
+            <h2 className="po-foot__title">{text.footer.legal}</h2>
             <ul>
               <li>
                 <Link to={screenPath('privacyNotice')}>{legalText.links.privacy}</Link>
@@ -79,7 +80,10 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
         </div>
         <div className="po-foot__bottom">
           <span>{text.footer.rights(new Date().getFullYear())}</span>
-          <a href={`#${SECTION_IDS.hero}`}>{text.footer.backToTop}</a>
+          <a href={`#${SECTION_IDS.hero}`}>
+            {text.footer.backToTop}
+            <ArrowUp aria-hidden />
+          </a>
         </div>
       </div>
     </footer>
