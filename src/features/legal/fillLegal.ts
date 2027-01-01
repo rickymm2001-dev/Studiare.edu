@@ -127,3 +127,6 @@ export function legalToMarkdown(
   }
   return `${lines.join('\n').trimEnd()}\n`;
 }
+
+/** El marco de la app ya llama «contenido» a su parte principal. Con dos iguales el índice y su enlace se confunden */
+export const anchorOf = (id: string) => (id === 'contenido' ? 'contenido-de-studiare' : id);

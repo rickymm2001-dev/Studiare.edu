@@ -35,8 +35,9 @@ const screens: Record<ScreenKey, ScreenText> = {
   },
   review: {
     title: 'Repasar',
-    description:
-      'Repaso de tarjetas con repetición espaciada. Marcas tu confianza, calificas y anotas el motivo si fallas.',
+    description: isPregradoBuild()
+      ? 'Las tarjetas que te tocan hoy, con repetición espaciada.'
+      : 'Repaso de tarjetas con repetición espaciada. Marcas tu confianza, calificas y anotas el motivo si fallas.',
   },
   question: {
     title: 'Pregunta',
@@ -69,8 +70,9 @@ const screens: Record<ScreenKey, ScreenText> = {
   },
   progress: {
     title: 'Progreso',
-    description:
-      'Temas, trampas, estructura, conducta, calibración, dificultad y carga futura, cada uno con su estado.',
+    description: isPregradoBuild()
+      ? 'Tu avance en los cursos, tus días de estudio y los repasos que vienen.'
+      : 'Temas, trampas, estructura, conducta, calibración, dificultad y carga futura, cada uno con su estado.',
   },
   tutor: {
     title: 'Tutor',
@@ -142,8 +144,9 @@ const screens: Record<ScreenKey, ScreenText> = {
   // Calendario (V4-B6)
   calendar: {
     title: 'Calendario',
-    description:
-      'Lo que hiciste cada día, lo que se proyecta, tus simuladores y el plan por semanas hasta tu examen.',
+    description: isPregradoBuild()
+      ? 'Tus exámenes, lo que estudiaste y los repasos que vienen.'
+      : 'Lo que hiciste cada día, lo que se proyecta, tus simuladores y el plan por semanas hasta tu examen.',
   },
   privacyNotice: {
     title: 'Aviso de privacidad',

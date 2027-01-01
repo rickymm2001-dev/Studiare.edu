@@ -13,6 +13,7 @@ import { legalDocs } from '@/i18n/legalDocs';
 import { t } from '@/i18n/es-MX';
 import { legalRoutes } from '@/app/routes/legal';
 import { stubViewport } from '@/ui/hooks/stubViewport';
+import { anchorOf } from './fillLegal';
 import { PrivacyNoticeScreen, RefundsScreen, TermsScreen } from './LegalScreen';
 
 afterEach(() => {
@@ -60,7 +61,7 @@ describe('páginas legales', () => {
     const { sections } = legalDocs.terms;
     const last = sections.at(-1)?.id ?? '';
     open(`${SCREENS.terms.path}#${last}`);
-    const rows = sections.map((section) => document.getElementById(section.id));
+    const rows = sections.map((section) => document.getElementById(anchorOf(section.id)));
     expect(rows.every((row) => row instanceof HTMLDetailsElement)).toBe(true);
     await waitFor(() => {
       expect(rows.filter((row) => (row as HTMLDetailsElement).open).map((row) => row?.id)).toEqual([
@@ -75,12 +76,20 @@ describe('páginas legales', () => {
       stubViewport(kind);
       open(SCREENS.terms.path);
       for (const section of legalDocs.terms.sections) {
-        const shown = document.getElementById(section.id)?.textContent ?? '';
+        const shown = document.getElementById(anchorOf(section.id))?.textContent ?? '';
         for (const line of [...(section.paragraphs ?? []), ...(section.bullets ?? [])]) {
           if (!/[[\]{}]/.test(line)) expect(shown).toContain(line);
         }
       }
       cleanup();
+    }
+  });
+
+  it('ninguna sección se llama como la parte principal de la app, que ya usa contenido', () => {
+    for (const doc of Object.values(legalDocs)) {
+      const anchors = doc.sections.map((section) => anchorOf(section.id));
+      expect(new Set(anchors).size).toBe(anchors.length);
+      expect(anchors).not.toContain('contenido');
     }
   });
 
