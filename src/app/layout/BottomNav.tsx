@@ -24,6 +24,7 @@ import {
 } from '../navigation';
 import { AccountSignOutButton, AccountSummary, AccountTourButton } from './AccountMenu';
 import { MoreSheet } from './MoreSheet';
+import { sectionsFor, useActivePromoter } from './useActivePromoter';
 
 /** Para que el marco diga qué controla la navegación */
 export const NAV_ID = 'menu-principal';
@@ -72,7 +73,8 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   const { pathname } = useLocation();
   // En pregrado el quinto lugar es Cuenta, con lo fijo y los grupos de rol, y no Más
   const account = nav.accountMenu === true;
-  const more = account ? accountSections(nav) : moreSections(nav);
+  const promoter = useActivePromoter(nav);
+  const more = account ? sectionsFor(accountSections(nav), promoter) : moreSections(nav);
   const items = phoneBarItems(nav);
   const columns = items.length + (more.length > 0 ? 1 : 0);
   const moreActive = account ? isAccountActive(nav, pathname) : isMoreActive(nav, pathname);

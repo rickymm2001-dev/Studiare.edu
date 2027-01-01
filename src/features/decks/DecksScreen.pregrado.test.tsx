@@ -2,7 +2,7 @@
 // Mazos en pregrado. Solo los mazos del alumno, que crea, sube y exporta. Los precargados son del ENARM, por
 // especialidad, y no salen ni los empacados en la app ni los de la nube. Se prueban en tests/enarm-en-pausa
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
@@ -18,6 +18,7 @@ import { deckCatalogText } from '@/i18n/cloudDecks';
 import { deckStatsText } from '@/i18n/deckStats';
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
@@ -91,20 +92,19 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
 
     await user.type(own.getByLabelText(t.decks.nameLabel), 'Mi mazo de embriología');
     await user.click(own.getByRole('button', { name: t.decks.createButton }));
-    // Al crearlo se abre su editor, para escribir la primera tarjeta de una vez
-    const editor = await screen.findByRole(
-      'dialog',
-      { name: t.decks.editor.title('Mi mazo de embriología') },
-      WAIT,
-    );
-    await user.click(within(editor).getByRole('button', { name: t.decks.editor.close }));
+    // Al crearlo se abre la pantalla de su tarjeta nueva, para escribir la primera de una vez
+    const { router } = app;
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(shellNavText.paths.cardEditor);
+    }, WAIT);
+    const created = new URLSearchParams(router.state.location.search).get('mazo');
+    expect(created).toBeTruthy();
+    // De regreso en Mazos el nuevo está en la lista y Editar tarjetas lleva a la misma pantalla
+    await act(() => router.navigate(SCREENS.decks.path));
+    const back = within(await screen.findByRole('region', { name: t.decks.yoursTitle }, WAIT));
     expect(
-      await own.findByRole(
-        'button',
-        { name: t.decks.organizeLabel('Mi mazo de embriología') },
-        WAIT,
-      ),
-    ).toBeVisible();
+      await back.findByRole('link', { name: `${t.decks.editCards}. Mi mazo de embriología` }, WAIT),
+    ).toHaveAttribute('href', `${shellNavText.paths.cardEditor}?mazo=${created ?? ''}`);
     expectNoCatalog();
   });
 

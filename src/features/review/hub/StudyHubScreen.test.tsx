@@ -258,6 +258,10 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     await user.click(ask.getByRole('button', { name: t.decks.editor.unsaved.stay }));
     expect(card.getByLabelText(t.decks.editor.front)).toHaveValue('Epitelio del intestino delgado');
     await user.click(card.getByRole('button', { name: t.cardSearch.panel.save }));
+    // Mientras guarda, el mismo texto sigue en el campo. Se espera a que el editor se cierre
+    await waitFor(() => {
+      expect(card.queryByLabelText(t.decks.editor.front)).toBeNull();
+    }, WAIT);
     expect(await card.findByText('Epitelio del intestino delgado', undefined, WAIT)).toBeVisible();
     await user.click(screen.getByRole('button', { name: text.search.close }));
     expect(await decksList()).toBeTruthy();

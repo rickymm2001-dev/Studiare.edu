@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
+import { isFeatureEnabled } from '@/config/featureFlags';
 import type { User } from '@/data/schemas/people';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
@@ -111,7 +112,9 @@ function SearchLauncher({ nav }: { nav: RoleNav }) {
   const text = shellNavText.search;
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const own = pathname === screenPath('explore');
+  const own =
+    pathname === screenPath('explore') ||
+    (pathname === screenPath('review') && isFeatureEnabled('studyHub'));
   useEffect(() => {
     if (own) return;
     const onKey = (event: KeyboardEvent) => {
@@ -146,12 +149,14 @@ function SearchLauncher({ nav }: { nav: RoleNav }) {
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className="hidden flex-1 text-left min-[75rem]:block">{text.open}</span>
-        <kbd
-          aria-hidden
-          className="hidden size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold min-[75rem]:grid"
-        >
-          {text.key}
-        </kbd>
+        {own ? null : (
+          <kbd
+            aria-hidden
+            className="hidden size-7 place-items-center rounded-full bg-muted font-sans text-xs font-bold min-[75rem]:grid"
+          >
+            {text.key}
+          </kbd>
+        )}
       </button>
       {open ? (
         <Suspense fallback={null}>

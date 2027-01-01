@@ -101,16 +101,12 @@ const settings: NavItem = {
  * las compras son una pestaña de Mis cursos (rediseño de Ricardo del 28 de diciembre de 2026, lámina 4). En la
  * construcción del ENARM la bandera lo esconde
  */
-const accountItems: readonly NavItem[] = [
-  {
-    path: shellNavText.paths.invite,
-    label: shellNavText.side.invite,
-    icon: UserPlus,
-    flag: 'inviteArea',
-    // Si invitar da créditos, el renglón lo dice
-    labelWith: { flag: 'referralRewards', label: shellNavText.account.inviteRewards },
-  },
-];
+const invite: NavItem = {
+  path: shellNavText.paths.invite,
+  label: shellNavText.side.invite,
+  icon: UserPlus,
+  flag: 'inviteArea',
+};
 
 /**
  * Ayuda, al final del menú de Cuenta, después de Configuración. Las preguntas frecuentes y el contacto. Solo en
@@ -124,8 +120,17 @@ const help: NavItem = {
   flag: 'courseArea',
 };
 
-/** Lo fijo del alumno, del instructor y del admin. En el ENARM las banderas dejan solo Configuración */
-const studentPinned: readonly NavItem[] = [...accountItems, settings, help];
+/** Lo fijo del alumno. Si invitar da créditos, el renglón lo dice. En el ENARM las banderas dejan solo Configuración */
+const studentPinned: readonly NavItem[] = [
+  {
+    ...invite,
+    labelWith: { flag: 'referralRewards', label: shellNavText.account.inviteRewards },
+  },
+  settings,
+  help,
+];
+/** Lo fijo del instructor y del admin, que tienen Invitar sin la promesa de créditos */
+const staffPinned: readonly NavItem[] = [invite, settings, help];
 
 const bank: NavItem = {
   path: screenPath('questionBank'),
@@ -168,18 +173,32 @@ const FOCUS_EXITS: readonly (readonly [prefix: string, exit: FocusExit])[] = [
   [shellNavText.paths.cardEditor, toStudy],
 ];
 
+/** El cuestionario que se abrió desde una clase lleva su identificador, para regresar a ella y no a Mis cursos */
+const LESSON_PARAM = 'clase';
+const quizPrefix = contentLaneText.paths.quiz.split(':')[0] ?? contentLaneText.paths.quiz;
+
 /**
  * Las pantallas donde se estudia sin distracciones, la clase, el cuestionario, el examen, la sesión de repaso y el editor
  * de tarjeta. Van sin menú lateral ni dock, con una flecha para salir. Null en las demás. Solo en pregrado
  */
-export function focusExitOf(pathname: string): FocusExit | null {
+export function focusExitOf(pathname: string, search = ''): FocusExit | null {
   const match = FOCUS_EXITS.find(([pattern]) => {
     const start = pattern.split(':')[0] ?? pattern;
     return pattern.includes(':')
       ? pathname.startsWith(start) && pathname.length > start.length
       : pathname === pattern;
   });
-  return match?.[1] ?? null;
+  if (!match) return null;
+  const lessonId = pathname.startsWith(quizPrefix)
+    ? new URLSearchParams(search).get(LESSON_PARAM)
+    : null;
+  if (lessonId) {
+    return {
+      to: contentLaneText.paths.lesson.replace(':lessonId', encodeURIComponent(lessonId)),
+      place: shellNavText.focus.lesson,
+    };
+  }
+  return match[1];
 }
 
 const studentMain: readonly MainNavItem[] = [
@@ -381,13 +400,13 @@ const studentNav: RoleNav = { main: studentMain, groups: [], pinned: studentPinn
 const instructorNav: RoleNav = {
   main: studentMain,
   groups: [instructorGroup],
-  pinned: studentPinned,
+  pinned: staffPinned,
 };
 const adminNav: RoleNav = {
   main: studentMain,
   // Un administrador y el dueño también dan cursos, sin cambiar de rol (20270112000001_admin_as_instructor.sql)
   groups: [adminGroup, instructorGroup],
-  pinned: studentPinned,
+  pinned: staffPinned,
 };
 
 export const NAV_BY_ROLE: Record<Role, RoleNav> = {

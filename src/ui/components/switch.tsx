@@ -4,6 +4,8 @@ import { useId } from 'react';
 import { cn } from '@/ui/cn';
 
 interface SwitchProps {
+  /** Para que una etiqueta lo prenda con htmlFor */
+  id?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -14,6 +16,7 @@ interface SwitchProps {
 
 /** Solo el interruptor, para un renglón que ya trae su texto. Con texto propio va SwitchField */
 export function Switch({
+  id,
   checked,
   onChange,
   disabled = false,
@@ -22,6 +25,7 @@ export function Switch({
 }: SwitchProps) {
   return (
     <button
+      {...(id ? { id } : {})}
       type="button"
       role="switch"
       aria-checked={checked}
@@ -66,7 +70,11 @@ export function SwitchField({
   const hintId = hint ? `${id}-ayuda` : undefined;
   return (
     <div className="flex min-h-touch items-center justify-between gap-4">
-      <span className={cn('flex min-w-0 flex-col gap-0.5', disabled && 'opacity-50')}>
+      {/* Tocar el texto también lo prende */}
+      <label
+        htmlFor={`${id}-control`}
+        className={cn('flex min-w-0 flex-col gap-0.5', disabled && 'opacity-50')}
+      >
         <span id={id} className="font-semibold text-fg">
           {label}
         </span>
@@ -75,8 +83,9 @@ export function SwitchField({
             {hint}
           </span>
         ) : null}
-      </span>
+      </label>
       <Switch
+        id={`${id}-control`}
         checked={checked}
         onChange={onChange}
         disabled={disabled}

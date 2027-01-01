@@ -400,3 +400,41 @@ export const IDS = {
   quiz: uuid(GROUP.quiz, 1),
   material: uuid(GROUP.asset, 1),
 } as const;
+
+/**
+ * Una materia publicada con nombre de verdad, para que las capturas enseñen su icono y su color. Es un dato de ejemplo y lo
+ * dice. Va aparte de buildWorld porque hay pruebas que cuentan las materias
+ */
+export function addExampleSubject(world: CourseWorld): void {
+  const subjectId = uuid(GROUP.subject, 90);
+  const blockId = uuid(GROUP.block, 90);
+  world.subjects.push({
+    id: subjectId,
+    slug: 'biologia-celular-y-molecular',
+    title: 'Biología celular y molecular',
+    description: 'Datos de ejemplo. Materia inventada para revisar las pantallas.',
+    position: 90,
+    status: 'published',
+    instructorId: null,
+  });
+  world.blocks.push({
+    id: blockId,
+    subjectId,
+    slug: 'unidad-de-ejemplo',
+    title: 'Unidad de ejemplo',
+    description: 'Datos de ejemplo.',
+    position: 0,
+    status: 'published',
+  });
+  world.lessons.push({
+    id: uuid(GROUP.lesson, 90),
+    blockId,
+    title: 'Clase de ejemplo',
+    description: 'Datos de ejemplo.',
+    durationSeconds: 900,
+    position: 0,
+    isFreeSample: false,
+    status: 'published',
+    materials: [],
+  });
+}

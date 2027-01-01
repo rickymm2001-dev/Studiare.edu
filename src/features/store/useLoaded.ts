@@ -3,8 +3,7 @@
 // interpreta cada pantalla. Cambiar la carga o pedir retry vuelve a cargando sin tocar el estado en el efecto
 import { useCallback, useEffect, useState } from 'react';
 
-export type Loaded<T> =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: T };
+export type Loaded<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: T };
 
 interface Done<T> {
   load: () => Promise<T>;

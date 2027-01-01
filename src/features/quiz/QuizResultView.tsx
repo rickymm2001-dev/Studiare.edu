@@ -151,7 +151,7 @@ export function QuizResultView({
   const byId = new Map(result.results.map((entry) => [entry.questionId, entry]));
   const percent = result.score === null ? null : String(Math.round(result.score));
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <div className="mx-auto grid w-full max-w-[71.25rem] items-start gap-4 lg:grid-cols-[21rem_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <Card
           aria-labelledby="quiz-resultado"

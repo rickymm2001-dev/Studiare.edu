@@ -20,6 +20,7 @@ import { LEGAL_REFUNDS_PATH } from '../routes/legal';
 import { usePreferences } from '../preferences';
 import { screenPath } from '../screens';
 import { useSignOut } from '../signOut';
+import { sectionsFor, useActivePromoter } from './useActivePromoter';
 
 /** El nombre y, si hay uno distinto, el correo del alumno */
 export function AccountSummary({ user, className }: { user: User; className?: string }) {
@@ -106,7 +107,7 @@ export function AccountMenu({
 }) {
   const { pathname } = useLocation();
   const signOut = useSignOut();
-  const sections = accountSections(nav, named);
+  const sections = sectionsFor(accountSections(nav, named), useActivePromoter(nav));
   const active = isAccountActive(nav, pathname, named);
   const text = shellNavText.account;
   const [open, setOpen] = useState(false);

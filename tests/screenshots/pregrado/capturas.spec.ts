@@ -7,13 +7,17 @@ import type { Page, TestInfo } from '@playwright/test';
 import type { FakeSupabaseServer } from '../../e2e/support/fakeSupabase';
 import { FLAGS_KEY } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { SCREENS } from '@/app/screens';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { assessmentText as flow } from '@/i18n/lanes/assessment';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { peopleLaneText } from '@/i18n/lanes/people';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
 import { installBlogServer, seedPost } from '../../e2e/pregrado/support/blogServer';
-import { IDS } from '../../e2e/pregrado/support/courseWorld';
+import { nextQuestion, openSummary, submitAttempt } from '../../e2e/pregrado/support/attempt';
+import { addExampleSubject, IDS } from '../../e2e/pregrado/support/courseWorld';
 import { installContentServer } from '../../e2e/pregrado/support/contentServer';
 import { pushAlert, type CourseServer } from '../../e2e/pregrado/support/courseServer';
 import {
@@ -82,6 +86,7 @@ const capture = (
   run: (args: Args, snap: () => Promise<void>) => Promise<void>,
 ): void => {
   test(`${String(number).padStart(2, '0')} ${title}`, async ({ page, cloud, courses }, info) => {
+    addExampleSubject(courses.world);
     await run({ page, cloud, courses }, () => shot(page, info, number, slug, title));
   });
 };
@@ -276,7 +281,7 @@ test.describe('capturas de la alumna', () => {
       });
       await page.goto(`/cuestionario/${IDS.quiz}`);
       await page.getByRole('button', { name: quiz.intro.start }).click();
-      await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
+      await expect(page.getByRole('button', { name: flow.navigation.next })).toBeVisible();
       await snap();
     },
   );
@@ -293,15 +298,48 @@ test.describe('capturas de la alumna', () => {
       await page.goto(`/cuestionario/${IDS.quiz}`);
       await page.getByRole('button', { name: quiz.intro.start }).click();
       await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+      await nextQuestion(page);
       await page.getByRole('checkbox', { name: /Casilla de prueba uno/ }).check();
       await page.getByRole('checkbox', { name: /Casilla de prueba tres/ }).check();
+      await nextQuestion(page);
       await page.getByRole('radio', { name: /Verdadero/ }).check();
+      await nextQuestion(page);
       await page.getByRole('textbox', { name: quiz.fillLabel }).fill('Respuesta de prueba');
-      await page.getByRole('button', { name: quiz.submit }).click();
+      await submitAttempt(page);
       await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
       await snap();
     },
   );
+  capture(
+    60,
+    'cuestionario-resumen',
+    'Resumen del intento, antes de enviar',
+    async ({ page, courses }, snap) => {
+      courses.grantAccess(STUDENT.email, {
+        scope: 'block',
+        targetId: IDS.blockA,
+        source: 'purchase',
+      });
+      await page.goto(`/cuestionario/${IDS.quiz}`);
+      await page.getByRole('button', { name: quiz.intro.start }).click();
+      await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+      await openSummary(page);
+      await snap();
+    },
+  );
+  for (const [number, tab] of [
+    [61, 'perfil'],
+    [62, 'apariencia'],
+    [63, 'privacidad'],
+  ] as const) {
+    const name = settingsTabsText.tabs[tab];
+    capture(number, `configuracion-${tab}`, `Configuración, ${name}`, async ({ page }, snap) => {
+      await page.goto(`${SCREENS.settings.path}#${tab}`);
+      await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      await page.waitForLoadState('networkidle');
+      await snap();
+    });
+  }
   capture(17, 'devolucion', 'Pedir una devolución', async ({ page, courses }, snap) => {
     courses.createOrder(STUDENT.email, {
       productId: IDS.productBlockA,
@@ -332,7 +370,7 @@ test.describe('capturas de la alumna', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: new RegExp(home.classes.cta) })).toBeVisible();
     await expect(page.getByRole('region', { name: home.dates.title })).toBeVisible();
-    await expect(page.getByRole('region', { name: home.constancy.title })).toBeVisible();
+    await expect(page.getByRole('region', { name: home.courses.title })).toBeVisible();
     await snap();
   });
 });
@@ -521,8 +559,7 @@ test.describe('capturas del simulador de parcial', () => {
     await page.getByRole('button', { name: exam.setup.start }).click();
     await expect(page.getByRole('timer')).toBeVisible();
     await page.getByRole('radio', { name: /Opción de prueba dos/ }).click();
-    await page.getByRole('button', { name: exam.player.submit }).click();
-    await page.getByRole('button', { name: exam.player.confirm }).click();
+    await submitAttempt(page);
     await expect(page.getByRole('heading', { name: exam.result.title })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await snap();

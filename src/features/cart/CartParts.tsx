@@ -19,7 +19,7 @@ import { Button } from '@/ui/components/button';
 import { RadioCards } from '@/ui/components/radio-cards';
 import { SubjectTile } from '@/ui/components/subject-tile';
 import { NEUTRAL_TONE, subjectTone } from '@/ui/tones';
-import { methodCardsClass, PaymentTiles, type WalletBrand } from './PaymentTiles';
+import { PaymentTiles, type WalletBrand } from './PaymentTiles';
 import type { FlagReason } from './useCartQuote';
 
 const text = t.lanes.cart;
@@ -351,7 +351,7 @@ export function MethodPicker({
   const walletsHint = walletsDirect ? methods.wallets.hintDirect : methods.wallets.hint;
   return (
     <RadioCards<CartMethod>
-      className={methodCardsClass}
+      tone="soft"
       legend={text.pay.methodsLabel}
       value={value}
       onValueChange={onChange}

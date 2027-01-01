@@ -8,13 +8,6 @@ import { RadioCards, type RadioCardOption } from '@/ui/components/radio-cards';
 
 export type WalletBrand = 'applePay' | 'googlePay';
 
-/**
- * La opción elegida va en pastel con su orilla en cielo, no en marino. RadioCards es de toda la app, así que el cambio se
- * queda aquí
- */
-export const methodCardsClass =
-  '[&_[role=radio]]:border [&_[role=radio][data-state=checked]]:border-indicator [&_[role=radio][data-state=checked]]:bg-primary-soft';
-
 type PaymentTile = 'mercadopago' | WalletBrand;
 
 export function PaymentTiles({
@@ -74,7 +67,7 @@ export function PaymentTiles({
   return (
     <RadioCards<PaymentTile>
       legend={legend}
-      className={methodCardsClass}
+      tone="soft"
       value={method === 'card' ? brand : 'mercadopago'}
       onValueChange={(next) => {
         if (next === 'mercadopago') onChange('mercadopago');

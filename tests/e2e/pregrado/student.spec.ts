@@ -2,6 +2,9 @@
 // simulado y su archivo, un cuestionario completo, la solicitud de devolución y la pantalla de Invitar. El servidor
 // simulado decide quién tiene acceso, y la prueba solo le da o le quita accesos como lo haría una compra o el admin
 import { t } from '@/i18n/es-MX';
+import { assessmentText as flow } from '@/i18n/lanes/assessment';
+import { myCoursesText } from '@/i18n/lanes/myCourses';
+import { nextQuestion, openSummary, submitAttempt } from './support/attempt';
 import { IDS } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
 
@@ -55,7 +58,7 @@ test.describe('Mis cursos', () => {
       page.getByRole('img', { name: my.ringLabelOwned('Materia de prueba Uno', 25) }),
     ).toBeVisible();
     await expect(page.getByText(my.ringBottomOwned, { exact: true })).toBeVisible();
-    const lessons = page.getByRole('list', { name: my.lessonsLabel('Materia de prueba Uno') });
+    const lessons = page.getByRole('region', { name: myCoursesText.lessons.title });
     await expect(lessons.getByRole('link', { name: 'Clase principal de prueba' })).toBeVisible();
     await expect(
       page.getByRole('link', { name: my.continueFor('Materia de prueba Uno') }),
@@ -105,7 +108,8 @@ test.describe('Mis cursos', () => {
     });
     // La devolución ya no vive en Mis cursos. Desde ahí se llega a Mis compras, donde se pide
     await page.goto('/mis-cursos');
-    await page.getByRole('link', { name: my.refundsLink }).click();
+    await page.getByRole('button', { name: myCoursesText.moreOptions }).click();
+    await page.getByRole('menuitem', { name: my.refundsLink }).click();
     await expect(page).toHaveURL(/\/cuenta\/compras$/);
     await expect(page.getByRole('heading', { name: refunds.title })).toBeVisible();
     await page.getByRole('button', { name: refunds.askFor('Bloque de prueba A') }).click();
@@ -160,7 +164,7 @@ test.describe('Inicio del alumno', () => {
     courses.setWatched(STUDENT.email, IDS.lessonMain, 600);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    // El vencimiento va en Tus fechas importantes, y al abrirlo dice cuánto falta
+    // El vencimiento va en Lo que sigue, y al abrirlo dice cuánto falta
     const dates = page.getByRole('region', { name: home.dates.title });
     await dates.getByText(/Vence tu acceso a /).click();
     await expect(dates.getByText(/Faltan \d+ días/)).toBeVisible();
@@ -363,7 +367,7 @@ test.describe('cuestionario de pregrado', () => {
     );
     // La pantalla de inicio dice cuántas preguntas hay. El intento empieza al dar Empezar
     await expect(page.getByText(quiz.questions(4), { exact: false })).toBeVisible();
-    await expect(page.getByRole('button', { name: quiz.submit })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: flow.navigation.next })).toHaveCount(0);
     await page.getByRole('button', { name: quiz.intro.start }).click();
   });
 
@@ -372,15 +376,21 @@ test.describe('cuestionario de pregrado', () => {
     courses,
   }) => {
     await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
+    await nextQuestion(page);
     await page.getByRole('checkbox', { name: /Casilla de prueba uno/ }).check();
     await page.getByRole('checkbox', { name: /Casilla de prueba tres/ }).check();
+    await nextQuestion(page);
     await page.getByRole('radio', { name: /Verdadero/ }).check();
+    await nextQuestion(page);
     await page.getByRole('textbox', { name: quiz.fillLabel }).fill('Respuesta de prueba');
-    await expect(page.getByText(quiz.answered(4, 4))).toBeVisible();
-    await page.getByRole('button', { name: quiz.submit }).click();
+    await openSummary(page);
+    await expect(page.getByText(flow.summary.allAnswered)).toBeVisible();
+    await submitAttempt(page, 0);
 
     await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
     await expect(page.getByText(quiz.scoreSummary(4, 4))).toBeVisible();
+    // Lo que salió bien llega cerrado. Al tocar el enunciado se abre con su explicación
+    await page.getByText('Pregunta de prueba de una sola respuesta').click();
     await expect(
       page.getByText('Explicación de prueba de la pregunta de una sola respuesta.'),
     ).toBeVisible();
@@ -390,17 +400,17 @@ test.describe('cuestionario de pregrado', () => {
 
   test('con una respuesta mala marca la pregunta y enseña la correcta', async ({ page }) => {
     await page.getByRole('radio', { name: /Opción de prueba uno/ }).check();
-    await page.getByRole('button', { name: quiz.submit }).click();
+    await submitAttempt(page, 3);
     await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
     await expect(page.getByText(quiz.statusIncorrect).first()).toBeVisible();
-    await expect(page.getByText(quiz.statusUnanswered).first()).toBeVisible();
+    await expect(page.getByText(flow.review.unanswered).first()).toBeVisible();
     await expect(page.getByText(quiz.correctAnswer).first()).toBeVisible();
     // Se puede volver a intentar. Regresa a la pantalla de inicio, que ya trae el intento enviado
     await page.getByRole('button', { name: quiz.retryQuiz }).click();
     await expect(page.getByRole('heading', { name: quiz.history.title })).toBeVisible();
     await expect(page.getByText(quiz.history.row(0, 4))).toBeVisible();
     await page.getByRole('button', { name: quiz.intro.start }).click();
-    await expect(page.getByRole('button', { name: quiz.submit })).toBeVisible();
+    await expect(page.getByRole('button', { name: flow.navigation.next })).toBeVisible();
   });
 
   test('si el envío falla avisa y conserva las respuestas', async ({ page, courses }) => {
@@ -409,10 +419,14 @@ test.describe('cuestionario de pregrado', () => {
       body: { code: 'XX000', message: 'falla simulada' },
     });
     await page.getByRole('radio', { name: /Opción de prueba dos/ }).check();
-    await page.getByRole('button', { name: quiz.submit }).click();
+    await submitAttempt(page);
+    // El aviso sale en el resumen. De regreso en el intento, lo contestado sigue ahí
     await expect(page.getByText(quiz.submitErrorFailed)).toBeVisible();
+    await page.getByRole('button', { name: flow.summary.back }).click();
+    const previous = page.getByRole('button', { name: flow.navigation.previous });
+    while (await previous.isVisible()) await previous.click();
     await expect(page.getByRole('radio', { name: /Opción de prueba dos/ })).toBeChecked();
-    await page.getByRole('button', { name: quiz.submit }).click();
+    await submitAttempt(page);
     await expect(page.getByRole('heading', { name: quiz.resultTitle })).toBeVisible();
   });
 });
@@ -452,6 +466,7 @@ test.describe('Invitar', () => {
       credits.available('80 créditos'),
     );
     await expect(page.getByText(credits.pending('25 créditos'))).toBeVisible();
+    await page.getByRole('button', { name: credits.historyTitle }).click();
     await expect(page.getByText(credits.concept.earn).filter({ visible: true })).toHaveCount(2);
   });
 });

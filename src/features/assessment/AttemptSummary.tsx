@@ -53,7 +53,7 @@ export function AttemptSummary({
             <th scope="col" className="py-2 pr-3 font-semibold">
               {text.question}
             </th>
-            <th scope="col" className="w-32 py-2 font-semibold sm:w-40">
+            <th scope="col" className="w-24 py-2 font-semibold sm:w-40">
               {text.state}
             </th>
           </tr>

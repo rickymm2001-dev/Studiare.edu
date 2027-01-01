@@ -1,5 +1,6 @@
 // Lo que un alumno dejó a medias y solo vive en el navegador. Lo borran por igual cerrar sesión, Borrar mis datos y
 // Eliminar mi cuenta, para que en una computadora compartida no quede nada escrito por él
+import { CALENDAR_PREFS_KEY_PREFIX } from '@/features/calendar/calendarPrefsKey';
 import { LAST_LESSON_KEY_PREFIX } from '@/features/home/student/lastLesson';
 import { DOUBTS_KEY_PREFIX } from '@/features/lesson/doubts';
 import { EXAM_DRAFT_PREFIX } from '@/features/partialExam/examDraft';
@@ -19,9 +20,14 @@ export function storedKeys(prefix: string): string[] {
   }
 }
 
-/** Quita las respuestas a medias, las dudas escritas y la última clase abierta */
+/** Quita las respuestas a medias, las dudas escritas, la última clase abierta y cómo dejó su Calendario */
 export function removeLocalDrafts(): void {
-  for (const prefix of [...DRAFT_PREFIXES, DOUBTS_KEY_PREFIX, LAST_LESSON_KEY_PREFIX]) {
+  for (const prefix of [
+    ...DRAFT_PREFIXES,
+    DOUBTS_KEY_PREFIX,
+    LAST_LESSON_KEY_PREFIX,
+    CALENDAR_PREFS_KEY_PREFIX,
+  ]) {
     for (const key of storedKeys(prefix)) {
       try {
         localStorage.removeItem(key);

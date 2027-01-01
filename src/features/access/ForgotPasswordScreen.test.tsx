@@ -131,6 +131,8 @@ describe('enlace de recuperación del correo', () => {
     arriveByLink();
     render(<App start={text.paths.forgot} />);
     expect(await screen.findByText(text.forgot.fromLink)).toBeVisible();
+    // Entró por el enlace del correo, así que no se le cuentan los pasos del código
+    expect(screen.queryByRole('list', { name: accessStepsText.label })).toBeNull();
     expect(screen.queryByLabelText(text.email.label, { selector: 'input' })).toBeNull();
     const user = userEvent.setup();
     await user.type(passwordField(), 'clave-nueva-larga-1');

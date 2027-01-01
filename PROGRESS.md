@@ -1577,3 +1577,47 @@ Preguntas para Ricardo que no frenan
   - Pruebas nuevas del marco de enfoque en /clase, /cuestionario y /simulador, en computadora y teléfono, de la barra del título, de Ver el recorrido en la hoja de Cuenta, de la elección de /repasar y del foco con teclado (e2e)
   - Quedan para otros lotes. Los apartados de los paneles en el buscador y el azul del cajón del teléfono (C3), y el curso de origen en la salida de la clase y del cuestionario (A07 y A05). Preguntas para Ricardo. Si la entrada para invitar al pie del menú va solo al alumno, qué lee el promotor y si el teléfono lleva buscador
   - El e2e completo de pregrado queda con las 4 fallas de contraste de access.spec.ts ya anotadas. «la compra se completa solo con el teclado» (a11y.spec.ts) falla a ratos, 6 de 32 corridas seguidas, igual con el marco anterior a estas correcciones. Parece que las flechas se presionan antes de que la opción se marque. Le toca al cierre E2
+- Rediseño de interiores, lote C1b, ajustes de cimientos (2026-12-31, rama p-rediseno-interiores). Commits ae807417 y 38fdfabe
+  - La gráfica de precio pone sus periodos en dos renglones cuando no caben, siempre a 44 px. El azul cielo de lo activo pasó a #0e90da para llegar a 3 a 1. Las tablas del teléfono traen Ordenar por
+  - El pie del menú para invitar lo ve solo el alumno, y el promotor vigente lee Invitar
+- Lote A01, Inicio y Cómo vas (2026-12-31). Commits 7535e81f, 2d449119 y 9c8bdc50
+  - Inicio lleva la fila del día con cifras reales, Sigue donde te quedaste, Tu repaso de hoy, Tus cursos con anillos, el siguiente evento y Lo que sigue en cuatro semanas
+  - Cómo vas enseña la carga futura en líneas, anillos por curso y los días seguidos. El mapa de actividad se mudó ahí. Solo pregrado
+- Lote A02, Tienda con la ficha fusionada y ¿Quiénes somos? (2026-12-31). Commits 45181307 y 6a2f7a8a
+  - Una sola tarjeta por curso con su precio, sus unidades cerradas y Agregar clase en cada clase. Con el curso comprado dice Ya lo tienes y hasta cuándo
+  - El cuestionario de un curso próximo abre dentro de la Tienda, con el carrito a un lado. La página propia sigue viva
+- Lote A03, Carrito, resultado del pago y Mis compras (2026-12-31). Commits 21dde5d4, 5bb0dcf4 y 7f93f464
+  - Dos columnas en el carrito, con las marcas de pago según sus banderas y el total fijo en el teléfono. Un pago en espera enseña sus tres pasos. Ninguna regla de dinero cambió
+- Lote A04, Mis cursos y Mis calificaciones (2026-12-31). Commits a6e36b1f, ec894cfe y 5bc590a7
+  - Tarjeta por curso y la tabla Tus clases con unidad, avance y cuestionario. Si falla la lectura de una unidad lo dice. Los enlaces de menos uso quedaron en un menú de más opciones
+- Lote A05, Cuestionario con formato de Moodle (2026-12-31). Commits 4126e40a y 6f1a6c95
+  - Una pregunta por página, marcar, navegación con cuadros, resumen y confirmación antes de enviar. El borrador guarda además las marcas y la página, sin migración. Las piezas viven en src/features/assessment
+- Lote A06, Simulador de parcial con el mismo formato (2026-12-31). Commits 898f0ccd y de8860e0
+  - Usa las piezas de A05 en el intento, el resumen y el resultado. La bandera partialExam sigue apagada
+- Lote A07, Clase (2026-12-31). Commits fe9dff79 y 0f1a9d2b
+  - El video con cuestionario, materiales y temario a la izquierda, y el panel de estudio a la derecha sin pasar del alto de la ventana. El reproductor y el editor no se tocaron
+- Lote A08, Apuntes (2026-12-31). Commits 28545d83 y 1cd197b7
+  - Hojas cortas con carpetas que salen de la materia, vista de lista, apunte sin caja con su guía a un lado, y cada minuto de la clase junto a su línea
+- Lote A09, Calendario de pregrado, parte A (2026-12-31). Commits 1c44cd11 y 9d77db07
+  - Pantalla propia con mes, agenda y Mi día, que se recorre con el teclado. Sin datos nuevos. El ENARM conserva la suya
+- Lote A10, Sesión de repaso y tarjeta nueva (2026-12-31). Commits b85b531f y 7f8bfdc8
+  - /repasar/sesion y /repasar/tarjeta ya son pantallas propias en el marco de enfoque. La versión de la bitácora no cambió. Deshacer la última calificación va en D2
+- Lote A11, Repasar y Mazos en una sola pantalla (2026-12-31). Commits 6e7fb21c y 0003c404
+  - Lo de hoy a la izquierda y el árbol de mazos a la derecha, con búsqueda y cajones. La bandera studyHub sigue apagada y las pantallas de hoy no cambian con ella así
+- Lote A12, Tarjetas desde un archivo, solo vestido (2026-12-31). Commits d71110a1 y de2f7e60
+  - Zona para soltar el archivo, material y mazo a un lado y listas con líneas. La bandera fileCards sigue apagada
+- Lote A13, Entrar, recuperar contraseña y completar registro (2026-12-31). Commit f0c14f53
+  - Pestañas segmentadas, tres pasos para recuperar la contraseña y permisos como interruptores antes de los botones. Ningún texto legal ni de consentimiento cambió. Se corrigió el contraste que fallaba en Regístrate
+- Lote A14, Configuración en pestañas (2026-12-31). Commits 275aa07c, 397d5f7c y 28995d2f
+  - Perfil, Apariencia y Privacidad, cada una con su dirección. Los cambios de apariencia se guardan al momento y se pueden deshacer. Borrar datos va en un cajón con las mismas funciones de antes
+- Lote A15, Invitar, Ayuda y Legal (2026-12-31). Commit aafed0da
+  - Movimientos de créditos en un cajón, preguntas plegadas en Ayuda y los tres documentos legales en pestañas con índice. No cambió ningún texto ni versión
+- Lote A16, Recorrido por capítulos (2026-12-31). Commits 786f071f y 494962dd
+  - Los capítulos se abren por separado y se puede salir y retomar. Los de otras funciones van en D7. La serie tour_started cambia desde que se publique
+- Cierre E2a, integración de los lotes del alumno (2026-12-31). Sin publicar y sin migraciones
+  - Se aplicaron los cambios que los lotes pidieron en archivos de otros. El cuestionario abierto desde una clase regresa a esa clase. Editar tarjetas en Mazos abre la pantalla nueva. Borrar los datos del dispositivo quita también las preferencias del Calendario. Un promotor vigente lee Invitar en el menú y en Cuenta con una sola pregunta a la base, y quien da clases o administra también
+  - La selección de Repasar acepta un mazo de cualquier nivel, que era lo que faltaba antes de prender studyHub. Al enviar a mano un cuestionario ya no sale el aviso de que se acabó el tiempo
+  - Datos de ejemplo de las capturas. Biología celular y molecular sale como Publicada y el IVA va en 16. Las pruebas que cuentan materias conservan su catálogo
+  - La precarga de la primera visita pasó de su tope, que subió a 550 archivos y 4.8 MB con la razón en docs/PRECARGA.md. El JavaScript inicial queda en 297.0 KB de 300
+  - Ninguna bandera cambió. Los e2e quedaron al día con el intento por páginas, pero se corren en el siguiente paso. Nadie ha visto estas pantallas en un navegador todavía
+  - Dos pruebas que fallaban a ratos con la máquina ocupada ahora esperan lo que deben (CardSearchScreen y StudyHubScreen). AppFooter «la Ayuda se lee sin sesión» sigue fallando a ratos en la corrida completa y pasa a solas

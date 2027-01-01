@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // Repasar una sola clase de un curso desde Repasar y Mazos. La pantalla y la sesión le preguntan a la misma regla, inSelection
-// de reviewContent. Aquí esa regla acepta cualquier mazo de la cadena de la tarjeta y no solo el de primer nivel, que es como
-// debe quedar antes de prender studyHub
+// de reviewContent, que acepta cualquier mazo de la cadena de la tarjeta y no solo el de primer nivel
 import 'fake-indexeddb/auto';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,39 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
-import type { Card } from '@/data/schemas/decks';
 import { subscribe } from '@/data/testing/fixtures';
 import { saveLessonCard, type LessonContext } from '@/data/usecases/lessonStudy';
-import { deckChain } from '@/engines/deckTree';
 import { t } from '@/i18n/es-MX';
 import { studyHubText as text } from '@/i18n/lanes/studyHub';
-import type * as ReviewContent from '../reviewContent';
-import { cardMatches, type ReviewSelection } from '../selection';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
-
-vi.mock('../reviewContent', async (importActual) => {
-  const actual = await importActual<typeof ReviewContent>();
-  return {
-    ...actual,
-    useReviewCards: (...args: Parameters<typeof actual.useReviewCards>) => {
-      const result = actual.useReviewCards(...args);
-      const { decks } = args[1].content;
-      return {
-        ...result,
-        inSelection: (card: Card, candidate: ReviewSelection) => {
-          const picked = deckChain(decks, card.deckId).find((deck) => candidate.decks.has(deck.id));
-          return cardMatches(
-            { deckId: picked?.id ?? result.unitOf(card.deckId) },
-            result.topicOfCard.get(card.id) ?? null,
-            candidate,
-          );
-        },
-      };
-    },
-  };
-});
 
 const lesson = (lessonId: string, lessonTitle: string): LessonContext => ({
   lessonId,

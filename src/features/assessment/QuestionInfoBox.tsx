@@ -35,7 +35,7 @@ export function QuestionInfoBox({
       <h2
         ref={headingRef}
         tabIndex={-1}
-        className="m-0 scroll-mt-32 text-3xl font-extrabold tracking-tight text-heading outline-none"
+        className="m-0 scroll-mt-32 text-2xl font-bold tracking-tight text-heading outline-none"
       >
         {text.title(number)}{' '}
         <span className="text-base font-medium tracking-normal text-fg-muted md:block">

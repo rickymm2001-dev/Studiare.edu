@@ -260,7 +260,8 @@ export function ForgotPasswordScreen() {
         title={text.forgot.newTitle}
         documentTitle={text.forgot.title}
         lead={fromLink ? text.forgot.fromLink : text.password.hint(PASSWORD_MIN)}
-        steps={<StepDots current="password" />}
+        // Quien llega con el enlace del correo no escribió ningún código, para él es un solo paso
+        steps={fromLink ? undefined : <StepDots current="password" />}
       >
         <form
           noValidate

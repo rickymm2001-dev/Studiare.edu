@@ -187,15 +187,22 @@ export interface InstructorReviewView {
 export type InstructorReviewsResult =
   | { ok: true; average: number; count: number; reviews: InstructorReviewView[] }
   | { ok: false; reason: 'failed' };
-export type LoadInstructorReviews = (subjectSlugs: readonly string[]) => Promise<InstructorReviewsResult>;
+export type LoadInstructorReviews = (
+  subjectSlugs: readonly string[],
+) => Promise<InstructorReviewsResult>;
 
 export const defaultLoadInstructorReviews: LoadInstructorReviews = async (subjectSlugs) => {
   if (subjectSlugs.length === 0) return { ok: true, average: 0, count: 0, reviews: [] };
   const catalog = await defaultLoadCatalog();
   if (!catalog.ok) return failed;
-  const subjects = catalog.catalog.subjects.filter((subject) => subjectSlugs.includes(subject.slug));
+  const subjects = catalog.catalog.subjects.filter((subject) =>
+    subjectSlugs.includes(subject.slug),
+  );
   const results = await Promise.all(
-    subjects.map(async (subject) => ({ subject, result: await defaultLoadPublicReviews(subject.id) })),
+    subjects.map(async (subject) => ({
+      subject,
+      result: await defaultLoadPublicReviews(subject.id),
+    })),
   );
   if (subjects.length > 0 && results.every(({ result }) => !result.ok)) return failed;
   let count = 0;

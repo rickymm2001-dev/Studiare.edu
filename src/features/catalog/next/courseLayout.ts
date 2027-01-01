@@ -5,7 +5,7 @@
  * cabe justo para que el centro pase de 28rem, el ancho desde el que el temario pone el precio en el mismo renglón
  */
 export const courseColumns =
-  'grid min-w-0 gap-y-6 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start lg:gap-x-4 xl:grid-cols-[minmax(0,1fr)_15rem] 2xl:grid-cols-[minmax(0,1fr)_17rem]';
+  'grid min-w-0 gap-y-6 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start lg:gap-x-4 xl:grid-cols-[minmax(0,1fr)_15rem] min-[1340px]:grid-cols-[minmax(0,1fr)_17rem]';
 
 /** La tarjeta del centro, con la cabecera de color pegada a sus orillas */
 export const coursePanel =

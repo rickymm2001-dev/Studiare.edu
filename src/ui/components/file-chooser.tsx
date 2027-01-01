@@ -129,7 +129,7 @@ export function FileChooser({
         asChild
         variant="secondary"
         size="sm"
-        className="cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:pointer-events-none peer-disabled:opacity-50"
+        className="cursor-pointer pointer-coarse:min-h-touch peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:pointer-events-none peer-disabled:opacity-50"
       >
         <label id={chooseId} htmlFor={id} aria-hidden>
           {icon}

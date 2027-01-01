@@ -20,10 +20,11 @@ interface RadioCardsProps<T extends string> {
   onValueChange: (value: T) => void;
   className?: string;
   /**
-   * row pone las opciones lado a lado, compactas, para pocas opciones sin descripción. tiles son óvalos iguales con su
-   * marca adentro y su nombre debajo, de una a tres opciones en fila (lámina 8 del 28 de diciembre de 2026)
+   * row pone las opciones lado a lado, compactas, para pocas opciones sin descripción
    */
-  layout?: 'stack' | 'row' | 'tiles';
+  layout?: 'stack' | 'row';
+  /** soft pinta la elegida en pastel con su orilla en cielo, y la leyenda en negritas */
+  tone?: 'plain' | 'soft';
 }
 
 export function RadioCards<T extends string>({
@@ -34,6 +35,7 @@ export function RadioCards<T extends string>({
   onValueChange,
   className,
   layout = 'stack',
+  tone = 'plain',
 }: RadioCardsProps<T>) {
   const legendId = useId();
   const descriptionId = useId();
@@ -42,7 +44,7 @@ export function RadioCards<T extends string>({
       <div>
         <p
           id={legendId}
-          className={layout === 'tiles' ? 'm-0 text-xs text-heading' : 'eyebrow text-fg-muted'}
+          className={tone === 'soft' ? 'm-0 text-base font-bold text-fg' : 'eyebrow text-fg-muted'}
         >
           {legend}
         </p>
@@ -60,11 +62,7 @@ export function RadioCards<T extends string>({
           const match = options.find((option) => option.value === next);
           if (match) onValueChange(match.value);
         }}
-        className={cn(
-          'grid gap-2',
-          layout === 'row' && 'grid-cols-3',
-          layout === 'tiles' && 'grid-cols-3',
-        )}
+        className={cn('grid gap-2', layout === 'row' && 'grid-cols-3')}
       >
         {options.map((option) => (
           <RadioGroup.Item
@@ -73,9 +71,10 @@ export function RadioCards<T extends string>({
             disabled={option.disabled === true}
             className={cn(
               // Tarjetas con esquinas grandes y borde de 2 px, en marino cuando están elegidas (D-150)
-              layout === 'tiles'
-                ? 'group flex min-w-0 flex-col items-center gap-1.5 rounded-[1.5rem] text-center text-fg'
-                : 'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg border-2 border-line bg-surface px-4 py-3 text-left text-fg data-[state=checked]:border-primary data-[disabled]:bg-muted',
+              'card-lift flex min-h-touch w-full items-center gap-3 rounded-lg bg-surface px-4 py-3 text-left text-fg data-[disabled]:bg-muted',
+              tone === 'soft'
+                ? 'border border-line data-[state=checked]:border-indicator data-[state=checked]:bg-primary-soft'
+                : 'border-2 border-line data-[state=checked]:border-primary',
               layout === 'row' && 'flex-col justify-center gap-1 px-2 text-center',
               'data-[disabled]:cursor-not-allowed',
             )}
@@ -92,24 +91,13 @@ export function RadioCards<T extends string>({
             {option.icon ? (
               <span
                 aria-hidden
-                className={cn(
-                  'flex shrink-0 items-center gap-1.5 text-fg-muted [&_svg:not([data-mark])]:size-5',
-                  // El elegido va en marino con su marca en blanco. En oscuro lleva además una orilla clara
-                  layout === 'tiles' &&
-                    'h-[2.875rem] w-full justify-center rounded-full border-2 border-transparent bg-line transition-colors group-hover:border-line-strong group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary dark:group-data-[state=checked]:border-primary-ink [&_svg]:text-fg group-data-[state=checked]:[&_svg]:text-primary-fg',
-                )}
+                className="flex shrink-0 items-center gap-1.5 text-fg-muted [&_svg:not([data-mark])]:size-5"
               >
                 {option.icon}
               </span>
             ) : null}
             <span className="flex flex-col">
-              <span
-                className={cn(
-                  'font-medium',
-                  layout === 'row' && 'text-sm leading-tight',
-                  layout === 'tiles' && 'text-[0.6875rem] leading-tight',
-                )}
-              >
+              <span className={cn('font-medium', layout === 'row' && 'text-sm leading-tight')}>
                 {option.label}
               </span>
               {option.description ? (

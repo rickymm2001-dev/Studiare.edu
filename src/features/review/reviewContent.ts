@@ -14,7 +14,7 @@ import {
 import type { AppEvent } from '@/data/schemas/events';
 import { topicTaxonomy } from '@/demo/content';
 import { deckIds } from '@/demo/content/deckEntities';
-import { deckPath, selectionUnitId } from '@/engines/deckTree';
+import { deckChain, deckPath, selectionUnitId } from '@/engines/deckTree';
 import { suspendedCardIds } from '@/engines/suspension';
 import { deckBranch } from '../decks/deckBranch';
 import { followedDeckIds } from '../decks/followed';
@@ -149,10 +149,22 @@ export function useReviewCards(
       ),
     [cards, catalogNotes, topicOfCard],
   );
+  // El mazo con todo lo que lo contiene, del primer nivel hacia abajo. Se calcula una vez por mazo y no por tarjeta
+  const chains = useMemo(
+    () => new Map(decks.map((deck) => [deck.id, deckChain(decks, deck.id).map(({ id }) => id)])),
+    [decks],
+  );
+  // Se puede elegir la unidad completa o un mazo de más abajo, como un solo curso o una sola clase
   const inSelection = useCallback(
-    (card: CardEntity, candidate: ReviewSelection) =>
-      cardMatches({ deckId: unitOf(card.deckId) }, topicOfCard.get(card.id) ?? null, candidate),
-    [unitOf, topicOfCard],
+    (card: CardEntity, candidate: ReviewSelection) => {
+      const picked = chains.get(card.deckId)?.find((id) => candidate.decks.has(id));
+      return cardMatches(
+        { deckId: picked ?? unitOf(card.deckId) },
+        topicOfCard.get(card.id) ?? null,
+        candidate,
+      );
+    },
+    [chains, unitOf, topicOfCard],
   );
   return {
     followed,

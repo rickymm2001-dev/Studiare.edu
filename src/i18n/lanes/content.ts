@@ -224,7 +224,6 @@ export const contentLaneText = {
     ringBottomOwned: 'De lo comprado',
     ringLabelOwned: (course: string, percent: number) =>
       `Completaste el ${percent} % de lo que compraste de ${course}`,
-    lessonsLabel: (course: string) => `Clases de ${course}`,
     lessonDone: 'Vista',
     // El enlace a Mis calificaciones en la tarjeta del curso. Las calificaciones se guardan por unidad
     grades: 'Mis calificaciones',
@@ -520,14 +519,6 @@ export const contentLaneText = {
     kindFill: 'Escribe la respuesta',
     fillLabel: 'Tu respuesta',
     openNotice: 'Esta pregunta no cuenta para tu calificación.',
-    answered: (done: number, total: number) => `Contestaste ${done} de ${total}`,
-    unansweredNote: (count: number) =>
-      count === 1
-        ? 'Te falta 1 pregunta por contestar.'
-        : `Te faltan ${count} preguntas por contestar.`,
-    submit: 'Enviar respuestas',
-    submitting: 'Enviando',
-    timeLeft: 'Tiempo restante',
     /** Solo mientras el envío automático falla por la conexión. Al llegar, la pantalla cambia al resultado */
     timeUpRetrying:
       'Se acabó el tiempo y no pudimos enviar tus respuestas. Siguen aquí y lo volvemos a intentar solos. Revisa tu conexión.',
@@ -559,7 +550,6 @@ export const contentLaneText = {
     reviewTitle: 'Revisa tus respuestas',
     statusCorrect: 'Correcta',
     statusIncorrect: 'Incorrecta',
-    statusUnanswered: 'Sin contestar',
     statusOpen: 'Abierta',
     yourAnswer: 'Tu respuesta',
     noAnswer: 'Sin respuesta',
@@ -574,9 +564,9 @@ export const contentLaneText = {
       kicker: 'Cuestionario',
       noTimeLimit: 'Sin límite de tiempo',
       timedRule:
-        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Si se acaba con el cuestionario abierto, se envía lo que lleves contestado. Si lo cierras, el tiempo sigue corriendo y lo que no enviaste no cuenta.',
+        'El tiempo empieza a correr cuando das Empezar y no se puede pausar. Si se acaba con el cuestionario abierto, se envía lo que lleves respondido. Si lo cierras, el tiempo sigue corriendo y lo que no enviaste no cuenta.',
       untimedRule:
-        'Tus respuestas se guardan en este dispositivo mientras contestas. Puedes salir y continuar después.',
+        'Tus respuestas se guardan en este dispositivo mientras respondes. Puedes salir y continuar después.',
       start: 'Empezar',
       starting: 'Abriendo',
       resume: 'Continuar',
@@ -602,7 +592,7 @@ export const contentLaneText = {
       lastLabel: 'Tu último resultado',
       attemptsLabel: 'Intentos enviados',
       noScoreValue: 'Sin calificación',
-      neverTaken: 'Todavía no contestas este cuestionario.',
+      neverTaken: 'Todavía no respondes este cuestionario.',
       localLastLabel: 'Tu último resultado en este dispositivo',
       localLastNote:
         'No pudimos leer tu historial del servidor. Este dato está guardado solo en este dispositivo.',

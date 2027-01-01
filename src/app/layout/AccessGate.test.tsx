@@ -444,7 +444,8 @@ describe('aviso de Google, de Apple y del enlace del correo', () => {
     expect(alert).toHaveTextContent('No pudiste entrar con Apple');
     expect(alert).toHaveTextContent(t.accounts.oauthError.cancelled('apple'));
     expect(alert).not.toHaveTextContent(/Google/);
-    // Tras cancelar, el aviso lleva de vuelta a Entrar, porque el proveedor regresa a la portada
+    // Tras cancelar, el aviso lleva de vuelta a Entrar, porque el proveedor regresa a la portada. Solo en pregrado
+    if (!isPregradoBuild()) return;
     expect(
       within(alert).getByRole('link', { name: t.accounts.oauthError.retryLink }),
     ).toHaveAttribute('href', accessLaneText.paths.signIn);

@@ -9,14 +9,13 @@ import { Link, useLocation } from 'react-router';
 import markUrl from '@/assets/brand/studiare-isotipo-dark.png?no-inline';
 import lettersUrl from '@/assets/brand/studiare-letras-dark.png?no-inline';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { getCloud } from '@/data/cloud/client';
 import { navAnchorOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { useCloud } from '../cloudState';
 import { isNavItemActive, type RoleNav } from '../navigation';
 import { usePreferences } from '../preferences';
 import { SideNavItem } from './SideNavItem';
+import { useActivePromoter } from './useActivePromoter';
 import './sideNav.css';
 
 export const SIDE_NAV_ID = 'menu-lateral';
@@ -25,39 +24,6 @@ export const SIDE_NAV_ID = 'menu-lateral';
 const ENTRANCE_MS = 500;
 /** La entrada va una vez por carga de la página, no cada vez que el menú se vuelve a montar */
 let entrancePlayed = false;
-
-/** Lo último que se supo de una cuenta, para no volver a pedirlo cada vez que el menú se monta */
-let checkedPromoter: { accountId: string; active: boolean } | null = null;
-
-/**
- * Si la cuenta es un promotor vigente, que por invitar gana comisión y no créditos. Falso mientras se sabe y si la lectura
- * falla. my_commissions valida con zod, así que llega por demanda para no pesar al arrancar
- */
-function useActivePromoter(enabled: boolean): boolean {
-  const accountId = useCloud(({ state }) =>
-    state.status === 'linked' ? state.identity.authId : null,
-  );
-  const [checked, setChecked] = useState(checkedPromoter);
-  useEffect(() => {
-    if (!enabled || accountId === null || checkedPromoter?.accountId === accountId) return;
-    const cloud = getCloud();
-    if (!cloud) return;
-    let stopped = false;
-    import('@/data/attribution/myCommissions')
-      .then(({ fetchMyCommissions }) => fetchMyCommissions(cloud, 1))
-      .then((reply) => {
-        if (stopped || reply === null) return;
-        checkedPromoter = { accountId, active: reply.promoter && reply.active };
-        setChecked(checkedPromoter);
-      })
-      // Sin red el menú se queda como estaba y se pregunta la próxima vez
-      .catch(() => undefined);
-    return () => {
-      stopped = true;
-    };
-  }, [enabled, accountId]);
-  return enabled && checked?.accountId === accountId && checked.active;
-}
 
 export function SideNav({
   nav,
@@ -92,7 +58,7 @@ export function SideNav({
       ? nav.pinned.find((item) => item.path === shellNavText.paths.invite)
       : undefined;
   const rewards = isFeatureEnabled('referralRewards');
-  const promoter = useActivePromoter(invite !== undefined && rewards);
+  const promoter = useActivePromoter(nav);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <header

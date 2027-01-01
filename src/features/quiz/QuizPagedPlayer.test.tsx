@@ -239,6 +239,23 @@ describe('QuizPagedPlayer, con tiempo', () => {
     }
     expect(submit).toHaveBeenCalledTimes(1);
   });
+
+  it('al enviar a mano no dice que se acabó el tiempo y no se puede volver a una pregunta', async () => {
+    const user = userEvent.setup();
+    const submit = mount({
+      quiz: { ...timedQuiz, secondsLeft: 600 },
+      initialPlace: { flags: [], page: 2 },
+    });
+    await user.click(screen.getAllByRole('button', { name: text.navigation.finish })[0] as Element);
+    await user.click(button(text.summary.submit));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: text.summary.submit }),
+    );
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(text.timer.sending)).toBeNull();
+    await user.click(within(screen.getByRole('table')).getAllByRole('button')[0] as Element);
+    expect(screen.getByRole('heading', { name: text.summary.title })).toBeVisible();
+  });
 });
 
 describe('QuizPagedPlayer, en el teléfono', () => {

@@ -1,8 +1,9 @@
 // Cómo dejó el alumno su Calendario, guardado solo en este navegador y por cuenta. La vista, los calendarios apagados y si
 // ve solo sus exámenes. Sin almacenamiento, o con un dato roto, el Calendario abre con todo a la vista
 import { z } from 'zod';
+import { CALENDAR_PREFS_KEY_PREFIX } from './calendarPrefsKey';
 
-export const CALENDAR_PREFS_KEY_PREFIX = 'studiare.calendar.v1.';
+export { CALENDAR_PREFS_KEY_PREFIX };
 
 /** De sobra para las materias de una cuenta. Las claves más viejas se olvidan */
 const MAX_HIDDEN = 200;

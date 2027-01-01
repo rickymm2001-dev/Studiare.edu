@@ -51,7 +51,10 @@ function TreeItem({
         )}
       />
       <span className="flex min-w-0 flex-col">
-        <span data-tree-title="" className="text-base leading-snug font-bold">
+        <span
+          data-tree-title=""
+          className="min-w-0 text-base leading-snug font-bold xl:break-words"
+        >
           {title}
         </span>
         {note === null ? null : (

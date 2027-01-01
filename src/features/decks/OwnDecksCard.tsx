@@ -3,8 +3,9 @@
 // nivel dice sus temas, que salen de sus submazos o etiquetas (B4 del plan del cambio).
 import { Layers, PencilLine } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
 import { isEditableDeck, type Deck } from '@/data/schemas/decks';
@@ -20,6 +21,7 @@ import {
   flattenDeckTree,
 } from '@/engines/deckTree';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardHeader, CardTitle } from '@/ui/components/card';
@@ -28,6 +30,10 @@ import type { ReadySession } from '../shared/RequireSession';
 import { DeckEditorDialog } from './DeckEditorDialog';
 import { DeckOrganizer } from './DeckOrganizer';
 import { DeckTopics } from './DeckTopics';
+
+/** En pregrado las tarjetas se escriben en su propia pantalla. El ENARM conserva su ventana */
+const editorPath = (deckId: string) =>
+  `${shellNavText.paths.cardEditor}?mazo=${encodeURIComponent(deckId)}`;
 
 export function OwnDecksCard({
   session,
@@ -51,6 +57,8 @@ export function OwnDecksCard({
   readOnly?: boolean;
 }) {
   const api = useDataApi();
+  const navigate = useNavigate();
+  const ownScreen = isPregradoBuild();
   const [editing, setEditing] = useState<Deck | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [organizingId, setOrganizingId] = useState<string | null>(null);
@@ -86,7 +94,8 @@ export function OwnDecksCard({
       });
       setName('');
       // Al crearlo se abre el editor, para escribir la primera tarjeta de una vez
-      setEditing(deck);
+      if (ownScreen) await navigate(editorPath(deck.id));
+      else setEditing(deck);
     } catch {
       setProblem(t.decks.createError);
     } finally {
@@ -184,16 +193,27 @@ export function OwnDecksCard({
                     )}
                     {manual && !readOnly ? (
                       <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`${t.decks.editCards}. ${deck.name}`}
-                          onClick={() => {
-                            setEditing(deck);
-                          }}
-                        >
-                          {t.decks.editCards}
-                        </Button>
+                        {ownScreen ? (
+                          <Button asChild size="sm" variant="ghost">
+                            <Link
+                              to={editorPath(deck.id)}
+                              aria-label={`${t.decks.editCards}. ${deck.name}`}
+                            >
+                              {t.decks.editCards}
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`${t.decks.editCards}. ${deck.name}`}
+                            onClick={() => {
+                              setEditing(deck);
+                            }}
+                          >
+                            {t.decks.editCards}
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"

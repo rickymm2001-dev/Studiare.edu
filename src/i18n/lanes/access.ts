@@ -284,7 +284,6 @@ export const accessLaneText = {
   },
   settings: {
     title: 'Acceso',
-    description: 'Tu contraseña y el historial de dónde se ha abierto tu cuenta.',
     changePassword: 'Cambiar contraseña',
     changeEmail: 'Cambiar correo',
     devices: 'Dispositivos',

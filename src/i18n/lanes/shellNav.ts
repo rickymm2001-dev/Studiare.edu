@@ -67,6 +67,7 @@ export const shellNavText = {
   focus: {
     backTo: (place: string) => `Volver a ${place}`,
     exam: 'Simulador',
+    lesson: 'la clase',
   },
   // El buscador de la barra del título
   search: {

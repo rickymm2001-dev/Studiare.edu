@@ -53,8 +53,14 @@ export function Tabs<Id extends string>({
       pill.style.transform = `translateX(${String(tab.offsetLeft)}px)`;
       // La elegida queda entera a la vista. Solo recorre la barra, nunca la página
       const end = tab.offsetLeft + tab.offsetWidth;
-      if (tab.offsetLeft < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - 4;
-      else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth + 4;
+      // Quien quiera que asome la pestaña vecina lo dice con scroll-padding
+      const style = getComputedStyle(bar);
+      const before = parseFloat(style.scrollPaddingLeft) || 4;
+      const after = parseFloat(style.scrollPaddingRight) || 4;
+      if (tab.offsetLeft - before < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft - before;
+      else if (end + after > bar.scrollLeft + bar.clientWidth) {
+        bar.scrollLeft = end - bar.clientWidth + after;
+      }
       // La primera vez aparece en su lugar. Desde la segunda se desliza
       requestAnimationFrame(() => {
         pill.dataset.ready = 'true';

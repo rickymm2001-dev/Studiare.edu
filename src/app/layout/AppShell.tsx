@@ -109,7 +109,7 @@ export function AppShell() {
   const navigate = useNavigate();
   useFocusHeadingOnNavigation();
   // La bienvenida es una página aparte, sin navegación ni riel lateral
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const session = useSession();
   // Sin sesión, el aviso de privacidad, los términos y la baja de los recordatorios (B15) también van sin
   // navegación. La lista de pantallas públicas vive en screens.ts
@@ -151,7 +151,7 @@ export function AppShell() {
   const side = isFeatureEnabled('courseArea') && wide && signedIn && !bare && !entry;
   // La clase, el cuestionario, el examen, la sesión de repaso y el editor de tarjeta van en el marco de enfoque, sin menú
   // lateral ni dock y con una flecha para salir
-  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname) : null;
+  const focusExit = light && signedIn && !bare && !entry ? focusExitOf(pathname, search) : null;
   const navCollapsed = usePreferences((state) => state.navCollapsed);
   const focused = focusExit !== null;
   const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);

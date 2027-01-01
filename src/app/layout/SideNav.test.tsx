@@ -265,6 +265,11 @@ describe('SideNav', () => {
       cleanup();
       show('/');
       expect(foot()).toBe(shellNavText.side.invite);
+      // Cuenta lee lo mismo y tampoco le ofrece créditos
+      await userEvent.click(
+        screen.getByRole('button', { name: shellNavText.account.titleOf(user.alias) }),
+      );
+      expect(screen.queryByText(shellNavText.account.inviteRewards)).toBeNull();
       expect(rpc).toHaveBeenCalledTimes(1);
       // Con otra cuenta no se queda lo de la anterior
       act(() => {
@@ -306,7 +311,8 @@ describe('SideNav', () => {
     );
     const menu = screen.getByRole('navigation', { name: shellNavText.account.title });
     for (const [name, path] of [
-      [shellNavText.account.inviteRewards, referralsLaneText.paths.invite],
+      // Quien da clases o administra lee Invitar, sin la promesa de créditos
+      [shellNavText.side.invite, referralsLaneText.paths.invite],
       [t.navItems.settings, SCREENS.settings.path],
       [panelsNav.admin.nav, panelsNav.paths.admin],
       [panelsNav.instructor.nav, panelsNav.paths.instructor],

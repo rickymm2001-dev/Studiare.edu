@@ -3,7 +3,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { t } from '@/i18n/es-MX';
+import { assessmentText as flow } from '@/i18n/lanes/assessment';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { openSummary } from './support/attempt';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { ADMIN, expect, INSTRUCTOR, setFlags, signIn, STUDENT, test } from './support/fixtures';
@@ -105,8 +107,10 @@ test.describe('axe en pantallas de la alumna', () => {
     ).toBeVisible();
     await expectNoSeriousViolations(page, 'el inicio del cuestionario');
     await page.getByRole('button', { name: t.lanes.content.quiz.intro.start }).click();
-    await expect(page.getByRole('button', { name: t.lanes.content.quiz.submit })).toBeVisible();
+    await expect(page.getByRole('button', { name: flow.navigation.next })).toBeVisible();
     await expectNoSeriousViolations(page, 'el cuestionario');
+    await openSummary(page);
+    await expectNoSeriousViolations(page, 'el resumen del cuestionario');
   });
 
   test('el resultado de una compra no tiene violaciones serias', async ({ page, courses }) => {

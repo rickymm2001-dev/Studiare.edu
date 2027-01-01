@@ -42,11 +42,14 @@ export function AlumniReviews({
         </h2>
         <p className="m-0 text-sm text-fg-muted">{text.note}</p>
       </div>
-      <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul
+        aria-label={text.listLabel}
+        className="m-0 flex list-none flex-col divide-y divide-line p-0"
+      >
         {reviews.map((review, index) => (
           <li
             key={`${review.createdAt}-${String(index)}`}
-            className="flex flex-col gap-1.5 rounded-md border border-line p-4"
+            className="flex flex-col gap-1.5 py-4 first:pt-0 last:pb-0"
           >
             <Stars rating={review.rating} />
             <p className="m-0 whitespace-pre-line break-words text-fg">{review.body}</p>

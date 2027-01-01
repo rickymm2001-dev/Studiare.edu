@@ -347,6 +347,12 @@ describe('menú de pregrado, replanteo', () => {
     expect(at('/simulador/bloque-1')).toBe('/simulador');
     expect(at('/clase/clase-1')).toBe('/mis-cursos');
     expect(at('/cuestionario/cuestionario-1')).toBe('/mis-cursos');
+    // El cuestionario que se abrió desde una clase regresa a esa clase
+    expect(focusExitOf('/cuestionario/cuestionario-1', '?clase=clase-1')).toEqual({
+      to: '/clase/clase-1',
+      place: shellNavText.focus.lesson,
+    });
+    expect(focusExitOf('/clase/clase-2', '?clase=clase-1')?.to).toBe('/mis-cursos');
     // La dirección sin su identificador no es una clase ni un cuestionario
     expect(at('/clase/')).toBeNull();
     expect(at('/cuestionario/')).toBeNull();

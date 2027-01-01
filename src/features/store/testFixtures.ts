@@ -55,7 +55,11 @@ export const CATALOG: StoreCatalog = {
               durationSeconds: 1800,
               position: 1,
               isFreeSample: false,
-              offer: { productId: IDS.lessonProduct, priceMxn: TEST_PRICES.lesson, accessMonths: 12 },
+              offer: {
+                productId: IDS.lessonProduct,
+                priceMxn: TEST_PRICES.lesson,
+                accessMonths: 12,
+              },
             },
             {
               id: IDS.lesson3,

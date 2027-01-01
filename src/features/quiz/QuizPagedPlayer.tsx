@@ -239,6 +239,8 @@ export function QuizPagedPlayer({
 
   const total = questions.length;
   const sending = phase === 'sending';
+  // El aviso de que se acabó el tiempo es solo del envío que hizo el reloj
+  const autoSending = sending && timedOut;
   const items: AttemptQuestion[] = questions.map((question) => ({
     id: question.id,
     prompt: question.prompt,
@@ -249,6 +251,8 @@ export function QuizPagedPlayer({
   const question = questions[page];
   const last = page === total - 1;
   const goTo = (index: number) => {
+    // Mientras se envía no se cambia de pantalla, porque lo que se conteste ya no entra
+    if (sending) return;
     jumpedRef.current = true;
     setNavOpen(false);
     setReviewing(false);
@@ -302,7 +306,10 @@ export function QuizPagedPlayer({
       <ScreenHeader title={quiz.title} />
       {wide ? null : (
         // En el teléfono el reloj y la navegación se quedan a la vista, pegados bajo la barra de la app
-        <div className="sticky top-14 z-10 -mx-5 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2">
+        <div
+          data-attempt-bar
+          className="sticky top-14 z-10 -mx-5 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2"
+        >
           <Button
             ref={navButtonRef}
             type="button"
@@ -342,7 +349,15 @@ export function QuizPagedPlayer({
               items={items}
               sending={sending}
               headingRef={headingRef}
-              notice={notice}
+              notice={
+                autoSending ? (
+                  <p role="status" className="m-0 text-base font-semibold text-fg">
+                    {assessmentText.timer.sending}
+                  </p>
+                ) : (
+                  notice
+                )
+              }
               onSelect={goTo}
               onBack={() => {
                 setReviewing(false);
@@ -403,7 +418,7 @@ export function QuizPagedPlayer({
               <div>
                 {/* Fuera del resumen solo se envía cuando se acaba el tiempo. La región existe antes que el aviso */}
                 <div role="status">
-                  {sending ? (
+                  {autoSending ? (
                     <p className="m-0 mb-3 text-base font-semibold text-fg">
                       {assessmentText.timer.sending}
                     </p>
