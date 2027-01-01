@@ -2,7 +2,7 @@
 // en el navegador. Luego se ven los pasajes con su origen. De cada pasaje sale una tarjeta a mano con la frase que el
 // alumno seleccionó como cita literal, para todos. Y los pasajes marcados van a la IA, solo con el alcance ai
 // (FileCardsAi). Todas las tarjetas caen en un mazo propio con el nombre del archivo, que se puede cambiar
-import { FileText as FileIcon, Lock, TriangleAlert, Upload } from 'lucide-react';
+import { Check, FileText as FileIcon, FileUp, Lock, TriangleAlert, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useDataApi } from '@/data/context';
 import {
@@ -26,6 +26,7 @@ import {
 import { fileCardsLaneText } from '@/i18n/lanes/fileCards';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
 import { TextAreaField, TextField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { SkeletonRows } from '@/ui/components/skeleton';
@@ -101,7 +102,8 @@ export function FileCardsWorkspace({
 
   // En pantalla ancha, el material y su mazo van a un lado y se quedan a la vista. En teléfono van primero
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    // Con esta letra las etiquetas de los campos no pasan del título de su tarjeta
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 text-base lg:grid-cols-[minmax(0,1fr)_20rem]">
       <Card
         aria-labelledby="archivo-cargado"
         className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:order-2"
@@ -260,12 +262,15 @@ function SourcePicker({
               emptyText={text.source.noFileChosen}
               icon={<Upload aria-hidden />}
               dropText={text.source.dropText}
+              zoneIcon={<FileUp />}
+              zoneHint={
+                <span id={`${fileId}-ayuda`} className="max-w-md text-sm text-fg-muted">
+                  {text.source.fileHint}
+                </span>
+              }
               onChoose={loadFile}
             />
           </div>
-          <p id={`${fileId}-ayuda`} className="text-center text-sm text-fg-muted">
-            {text.source.fileHint}
-          </p>
           {reading ? (
             <div className="flex flex-col gap-2">
               <p aria-hidden className="text-sm font-semibold">
@@ -275,33 +280,36 @@ function SourcePicker({
             </div>
           ) : null}
         </div>
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            takePasted();
-          }}
-        >
-          <TextAreaField
-            label={text.source.pasteLabel}
-            hint={text.source.pasteHint}
-            value={pasted}
-            rows={3}
-            onChange={(event) => {
-              setPasted(event.target.value);
+        {/* Casi siempre se sube un archivo, así que pegar va plegado */}
+        <Disclosure variant="row" title={text.source.pasteOpen} className="text-base">
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              takePasted();
             }}
-          />
-          {problem?.from === 'paste' ? <SourceProblem message={problem.message} /> : null}
-          <Button
-            type="submit"
-            size="sm"
-            variant="tint"
-            className="self-end pointer-coarse:min-h-touch"
-            disabled={reading}
           >
-            {text.source.usePasted}
-          </Button>
-        </form>
+            <TextAreaField
+              label={text.source.pasteLabel}
+              hint={text.source.pasteHint}
+              value={pasted}
+              rows={3}
+              onChange={(event) => {
+                setPasted(event.target.value);
+              }}
+            />
+            {problem?.from === 'paste' ? <SourceProblem message={problem.message} /> : null}
+            <Button
+              type="submit"
+              size="sm"
+              variant="tint"
+              className="self-end pointer-coarse:min-h-touch"
+              disabled={reading}
+            >
+              {text.source.usePasted}
+            </Button>
+          </form>
+        </Disclosure>
       </section>
       <PrivacyNote />
     </div>
@@ -337,6 +345,7 @@ function PassageList({
   onAll: (all: boolean) => void;
   onSaved: () => void;
 }) {
+  const all = chosen.size === material.passages.length;
   const [making, setMaking] = useState<{ passageId: string; quote: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // La selección se toma al bajar el puntero, antes de que el clic en el botón la pueda quitar
@@ -376,20 +385,10 @@ function PassageList({
           variant="ghost"
           className="pointer-coarse:min-h-touch"
           onClick={() => {
-            onAll(true);
+            onAll(!all);
           }}
         >
-          {text.passages.chooseAll}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="pointer-coarse:min-h-touch"
-          onClick={() => {
-            onAll(false);
-          }}
-        >
-          {text.passages.chooseNone}
+          {all ? text.passages.chooseNone : text.passages.chooseAll}
         </Button>
       </div>
       {notice ? (
@@ -407,15 +406,23 @@ function PassageList({
             <li key={passage.id} className="flex flex-col gap-2 py-3 last:pb-0">
               <label className="flex min-h-touch cursor-pointer items-center justify-between gap-3">
                 <span className="text-sm font-bold text-fg">{origin}</span>
-                <input
-                  type="checkbox"
-                  className="size-5 shrink-0 accent-[var(--color-primary)]"
-                  aria-label={text.passages.choose(origin)}
-                  checked={chosen.has(passage.id)}
-                  onChange={() => {
-                    onToggle(passage.id);
-                  }}
-                />
+                {/* La casilla del navegador sale café en oscuro, por eso lleva los colores de la app */}
+                <span className="relative grid size-5 shrink-0 place-items-center">
+                  <input
+                    type="checkbox"
+                    className="peer size-5 cursor-pointer appearance-none rounded-sm border-[1.5px] border-line-strong bg-surface checked:border-primary checked:bg-primary"
+                    aria-label={text.passages.choose(origin)}
+                    checked={chosen.has(passage.id)}
+                    onChange={() => {
+                      onToggle(passage.id);
+                    }}
+                  />
+                  <Check
+                    aria-hidden
+                    strokeWidth={3}
+                    className="pointer-events-none absolute size-3.5 text-primary-fg opacity-0 peer-checked:opacity-100"
+                  />
+                </span>
               </label>
               <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-fg">
                 {passage.text}

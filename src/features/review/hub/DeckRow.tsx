@@ -93,7 +93,7 @@ export function DeckRow({
         </span>
       </button>
       {reviewable && node.active > 0 ? (
-        <div className={cn('flex shrink-0 items-center gap-1', !selected && HOVER_ONLY)}>
+        <div className="flex shrink-0 items-center gap-1">
           {node.due > 0 ? (
             <Button
               variant={selected ? 'light' : 'tint'}
@@ -110,7 +110,10 @@ export function DeckRow({
           <Button
             variant="ghost"
             size="sm"
-            className="hidden min-h-touch pointer-fine:min-h-9 xl:inline-flex"
+            className={cn(
+              'hidden min-h-touch pointer-fine:min-h-9 xl:inline-flex',
+              !selected && HOVER_ONLY,
+            )}
             aria-label={text.studyAllOf(node.name)}
             onClick={() => {
               actions.studyAll(node);
@@ -137,6 +140,6 @@ export function DeckRow({
   );
 }
 
-/** En computadora con puntero la acción aparece al señalar el renglón. Con el dedo siempre está a la vista */
+/** Repasar siempre está a la vista. En computadora con puntero lo demás aparece al señalar el renglón, y con el dedo queda fijo */
 const HOVER_ONLY =
   'transition-opacity duration-150 lg:[@media(hover:hover)]:opacity-0 lg:group-hover/row:opacity-100! lg:group-focus-within/row:opacity-100! lg:has-data-[state=open]:opacity-100!';

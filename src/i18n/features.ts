@@ -1148,7 +1148,8 @@ export const featureText = {
       delete: 'Borrar',
       editNote: (preview: string) => `Editar la tarjeta ${preview}`,
       deleteNote: (preview: string) => `Borrar la tarjeta ${preview}`,
-      cards: (n: number) => (n === 1 ? '1 carta' : `${n} cartas`),
+      cards: (n: number) =>
+        isPregradoBuild() ? plural(n, 'tarjeta', 'tarjetas') : n === 1 ? '1 carta' : `${n} cartas`,
       errors: {
         empty_front: 'Escribe la pregunta.',
         empty_back: 'Escribe la respuesta.',
@@ -2009,7 +2010,8 @@ export const featureText = {
     review: 'En repaso',
     mature: 'Maduras',
     matureHint: 'En repaso con 21 días o más de intervalo',
-    dueToday: 'Tocan hoy',
+    // En Repasar también tocan hoy las nuevas, que aquí van aparte
+    dueToday: isPregradoBuild() ? 'Por repasar hoy' : 'Tocan hoy',
     overdue: 'Atrasadas',
     retention: 'Retención estimada',
     retentionValue: (value: number) => `${Math.round(value * 100)}%`,

@@ -44,7 +44,6 @@ import { LoadingState } from '@/ui/states/states';
 import { useDecksAndCards } from '../decks/useDecksAndCards';
 import { buildSnapshot } from '../home/snapshot';
 import { useStudyDays } from '../progress/studyMarks';
-import { useFutureLoad } from '../progress/useFutureLoad';
 import type { ReadySession } from '../shared/RequireSession';
 import { useUserEvents } from '../shared/useUserEvents';
 import { AgendaView } from './AgendaView';
@@ -65,6 +64,7 @@ import { MonthView, type MonthDay } from './MonthView';
 import { MyCalendars } from './MyCalendars';
 import { MyDayPanel, type MyDay } from './MyDayPanel';
 import { reviewEvents } from './reviewExport';
+import { useCalendarLoad } from './useCalendarLoad';
 import { canSaveDates, useStudentDates } from './useStudentDates';
 
 // Las fechas importantes del alumno se bajan aparte y solo con la bandera studentDates
@@ -78,6 +78,9 @@ const dayText = landingLaneText.calendar.day;
 const exportText = landingLaneText.calendar.export;
 /** Días que proyecta la carga futura. Más allá no hay dato y la pantalla lo dice */
 const FORECAST_DAYS = 60;
+/** Lo que se usa mientras los mazos cargan. Es el mismo objeto siempre, para no recalcular */
+const NO_CONTENT = { decks: [], cards: [] };
+const NO_EVENTS: [] = [];
 const UPCOMING = 4;
 const VIEWS = [
   { value: 'month', label: text.view.month },
@@ -101,12 +104,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const [datesForm, setDatesForm] = useState<ImportantDatesHandle | null>(null);
   const centerTitle = useRef<HTMLHeadingElement>(null);
 
-  const load = useFutureLoad(
-    session,
-    events ?? [],
-    content ?? { decks: [], cards: [] },
-    FORECAST_DAYS,
-  );
+  const load = useCalendarLoad(session, events ?? NO_EVENTS, content ?? NO_CONTENT, FORECAST_DAYS);
   const activity = useMemo(
     () => (events ? buildSnapshot({ events, user, settings, now: new Date() }).activity : null),
     [events, user, settings],

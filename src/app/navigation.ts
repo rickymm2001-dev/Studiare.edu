@@ -37,6 +37,7 @@ import { t } from '@/i18n/core';
 import { commercePaths } from '@/i18n/lanes/commercePaths';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
+import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { screenPath } from './screens';
@@ -246,12 +247,13 @@ const studentMain: readonly MainNavItem[] = [
     label: shellNavText.nav.study,
     icon: BookOpenCheck,
     bar: true,
-    // El simulador de parcial es una pestaña más de Estudio
+    // El simulador de parcial y Tarjetas desde tus archivos son pestañas de Estudio
     alsoActive: [
       screenPath('decks'),
       screenPath('explore'),
       screenPath('outlines'),
       examPaths.index,
+      fileCardsPaths.index,
     ],
     flag: 'courseArea',
   },

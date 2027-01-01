@@ -14,7 +14,6 @@ import { t } from '@/i18n/es-MX';
 import { RATING_ORDER, reviewStudyText } from '@/i18n/reviewStudy';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { CalibratingNote } from '@/ui/states/states';
 import type { ReadySession } from '../../shared/RequireSession';
 import { StackedBar } from '../StackedBar';
 import { RATING_TONE } from './ratingTone';
@@ -138,25 +137,15 @@ export function SessionClosing({
             <Fact icon={<Clock aria-hidden />} label={text.time}>
               {text.timeValue(activeMs)}
             </Fact>
-            {calibrating ? (
-              <div className="flex flex-col gap-2 py-3">
-                <dt className="flex items-center gap-2.5 text-lg text-fg-muted">
-                  <CalendarDays aria-hidden className="size-4.5 shrink-0" />
-                  {text.calibrating}
-                </dt>
-                <dd>
-                  <CalibratingNote
-                    current={tomorrow.scheduled}
-                    target={TOMORROW_MIN_SCHEDULED}
-                    unit={text.calibratingUnit}
-                  />
-                </dd>
-              </div>
-            ) : (
-              <Fact icon={<CalendarDays aria-hidden />} label={text.tomorrow}>
-                {text.tomorrowValue(tomorrow.due)}
-              </Fact>
-            )}
+            <Fact icon={<CalendarDays aria-hidden />} label={text.tomorrow}>
+              {calibrating ? (
+                <span className="text-base font-medium text-fg-muted">
+                  {text.tomorrowPending(TOMORROW_MIN_SCHEDULED, tomorrow.scheduled)}
+                </span>
+              ) : (
+                text.tomorrowValue(tomorrow.due)
+              )}
+            </Fact>
             {studyDays > 0 ? (
               <Fact icon={<Flame aria-hidden />} label={text.days}>
                 <span aria-hidden className="hidden gap-1.5 sm:flex">

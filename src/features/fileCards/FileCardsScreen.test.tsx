@@ -114,8 +114,14 @@ async function open(options: { enabled?: boolean; access?: AccessEntry[] | null 
   return { user, router, data: api as DataApi };
 }
 
+/** Pegar va plegado. Lo abre y devuelve su campo */
+async function openPaste() {
+  fireEvent.click(await screen.findByText(text.source.pasteOpen, undefined, WAIT));
+  return screen.getByLabelText(text.source.pasteLabel);
+}
+
 async function paste(material = MATERIAL) {
-  const field = await screen.findByLabelText(text.source.pasteLabel, undefined, WAIT);
+  const field = await openPaste();
   fireEvent.change(field, { target: { value: material } });
   fireEvent.click(screen.getByRole('button', { name: text.source.usePasted }));
   await screen.findByRole('heading', { name: text.passages.title }, WAIT);
@@ -192,14 +198,19 @@ describe('camino sin IA', () => {
 
   it('el error del texto pegado sale junto a su botón y el enlace a la IA le da el foco', async () => {
     await open();
-    const field = await screen.findByLabelText(text.source.pasteLabel, undefined, WAIT);
+    const field = await openPaste();
     fireEvent.click(screen.getByRole('button', { name: text.source.usePasted }));
     const alert = await screen.findByRole('alert');
     expect(field.closest('form')).toContainElement(alert);
 
-    await paste();
+    fireEvent.change(field, { target: { value: MATERIAL } });
+    fireEvent.click(screen.getByRole('button', { name: text.source.usePasted }));
+    await screen.findByRole('heading', { name: text.passages.title }, WAIT);
     expect(screen.queryByRole('button', { name: text.passages.goToAi })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: text.passages.chooseAll }));
+    // Un solo botón elige y quita todos
+    expect(screen.queryByRole('button', { name: text.passages.chooseAll })).toBeNull();
+    expect(screen.getByRole('button', { name: text.passages.chooseNone })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: text.passages.goToAi }));
     expect(screen.getByRole('heading', { name: text.ai.title })).toHaveFocus();
   });
@@ -207,7 +218,7 @@ describe('camino sin IA', () => {
   it('un texto vacío y un archivo que no lee dicen por qué', async () => {
     const typing = userEvent.setup({ applyAccept: false });
     const { router } = await open();
-    await screen.findByLabelText(text.source.pasteLabel, undefined, WAIT);
+    await openPaste();
     fireEvent.click(screen.getByRole('button', { name: text.source.usePasted }));
     expect(await screen.findByRole('alert')).toHaveTextContent(text.source.errors.empty);
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');

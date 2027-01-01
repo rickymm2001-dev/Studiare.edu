@@ -389,7 +389,8 @@ const ActiveSession = memo(function ActiveSession({
             value={position}
             max={queue.length}
             label={t.review.progressLabel}
-            className="h-1 flex-1"
+            // Con el riel gris de siempre la línea delgada casi no se veía
+            className="h-1 flex-1 bg-primary-soft-hover"
           />
           <p className="shrink-0 text-base font-semibold text-fg-muted tabular-nums">
             {t.review.progress(position + 1, queue.length)}

@@ -1,8 +1,9 @@
 // Tus mazos (pantalla 12). Los mazos del alumno, como Mis errores que arma la app con sus preguntas
 // falladas y los que crea a mano, que se pueden llenar de tarjetas y borrar. Cada mazo de primer
 // nivel dice sus temas, que salen de sus submazos o etiquetas (B4 del plan del cambio).
-import { Layers, PencilLine } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+// En pregrado cada mazo es un renglón con su cuenta, Repasar y un menú (OwnDeckRow), y crear va plegado tras su botón.
+import { Layers, PencilLine, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
@@ -21,7 +22,6 @@ import {
   flattenDeckTree,
 } from '@/engines/deckTree';
 import { t } from '@/i18n/es-MX';
-import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card, CardHeader, CardTitle } from '@/ui/components/card';
@@ -29,11 +29,10 @@ import { SelectField, TextField } from '@/ui/components/field';
 import type { ReadySession } from '../shared/RequireSession';
 import { DeckEditorDialog } from './DeckEditorDialog';
 import { DeckOrganizer } from './DeckOrganizer';
+import { DeleteDeckConfirm } from './DeleteDeckConfirm';
 import { DeckTopics } from './DeckTopics';
-
-/** En pregrado las tarjetas se escriben en su propia pantalla. El ENARM conserva su ventana */
-const editorPath = (deckId: string) =>
-  `${shellNavText.paths.cardEditor}?mazo=${encodeURIComponent(deckId)}`;
+import { OwnDeckRow, type OwnDeckFigures } from './OwnDeckRow';
+import { cardEditorPath } from './deckActionPaths';
 
 export function OwnDecksCard({
   session,
@@ -41,7 +40,7 @@ export function OwnDecksCard({
   cardsByDeck,
   topics,
   states,
-  insights,
+  figures,
   readOnly = false,
 }: {
   session: ReadySession;
@@ -51,8 +50,8 @@ export function OwnDecksCard({
   /** Los temas de cada mazo de primer nivel, por su ID */
   topics: ReadonlyMap<string, TopicOutline>;
   states: ReadonlyMap<string, FsrsCardState>;
-  /** Las acciones y las cifras de cada mazo dentro de su fila, para no repetir la lista en otra tarjeta */
-  insights?: (deck: Deck) => ReactNode;
+  /** Con ellas cada mazo va en un renglón compacto, como en pregrado. Sin ellas va la ficha del ENARM */
+  figures?: OwnDeckFigures | undefined;
   /** En consulta. Se ven los mazos con sus cifras, sin crear, editar, organizar ni borrar (pregrado sin curso activo) */
   readOnly?: boolean;
 }) {
@@ -64,6 +63,7 @@ export function OwnDecksCard({
   const [organizingId, setOrganizingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [parentId, setParentId] = useState('');
+  const [creating, setCreating] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -94,7 +94,7 @@ export function OwnDecksCard({
       });
       setName('');
       // Al crearlo se abre el editor, para escribir la primera tarjeta de una vez
-      if (ownScreen) await navigate(editorPath(deck.id));
+      if (ownScreen) await navigate(cardEditorPath(deck.id));
       else setEditing(deck);
     } catch {
       setProblem(t.decks.createError);
@@ -122,19 +122,117 @@ export function OwnDecksCard({
   // Si el mazo elegido ya no existe, se crea en el primer nivel
   const validParent = manualTargets.some(({ deck }) => deck.id === parentId) ? parentId : '';
 
+  const compact = figures !== undefined;
+  // Sin mazos todavía el formulario va a la vista, porque es lo único que se puede hacer aquí
+  const showForm = !readOnly && (!compact || creating || ordered.length === 0);
+
+  const createForm = (
+    <form
+      className="flex min-w-0 flex-1 flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void create();
+      }}
+    >
+      <div className="flex flex-col">
+        <span className="font-semibold">{t.decks.createTitle}</span>
+        <span className="text-sm text-fg-muted">{t.decks.createBody}</span>
+      </div>
+      <TextField
+        label={t.decks.nameLabel}
+        // Solo cuando el alumno acaba de pedir el formulario
+        autoFocus={creating}
+        value={name}
+        maxLength={DECK_NAME_MAX}
+        error={nameError}
+        onChange={(event) => {
+          setName(event.target.value);
+        }}
+      />
+      {manualTargets.length > 0 ? (
+        <SelectField
+          label={t.decks.parentLabel}
+          value={validParent}
+          options={[
+            { value: '', label: t.decks.topLevel },
+            ...manualTargets.map(({ deck, depth }) => ({
+              value: deck.id,
+              label: `${deckIndent(depth)}${deck.name}`,
+            })),
+          ]}
+          onChange={(event) => {
+            setParentId(event.target.value);
+          }}
+        />
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={busy}>
+          {busy ? t.decks.creating : t.decks.createButton}
+        </Button>
+        {compact && ordered.length > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setCreating(false);
+            }}
+          >
+            {t.decks.confirmDeleteNo}
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+
   return (
     <Card aria-labelledby="tus-mazos-titulo">
-      <CardHeader>
-        <CardTitle id="tus-mazos-titulo">{t.decks.yoursTitle}</CardTitle>
-      </CardHeader>
+      {compact ? (
+        <div className="mb-1 flex min-h-touch items-center justify-between gap-3">
+          <CardTitle id="tus-mazos-titulo">{t.decks.yoursTitle}</CardTitle>
+          {readOnly || showForm ? null : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-mr-2 text-primary-ink pointer-coarse:min-h-touch"
+              onClick={() => {
+                setCreating(true);
+              }}
+            >
+              <Plus aria-hidden />
+              {t.decks.createTitle}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <CardHeader>
+          <CardTitle id="tus-mazos-titulo">{t.decks.yoursTitle}</CardTitle>
+        </CardHeader>
+      )}
       <ul
-        className={cn(
-          insights
-            ? 'flex flex-col divide-y divide-line [&>li]:py-4 [&>li]:first:pt-0 [&>li]:last:pb-0'
-            : 'grid gap-3 md:grid-cols-2',
-        )}
+        className={cn(compact ? 'flex flex-col divide-y divide-line' : 'grid gap-3 md:grid-cols-2')}
       >
-        {ordered.map(({ deck }) => {
+        {/* El formulario va antes de la lista en pregrado, junto al botón que lo abre */}
+        {compact && showForm ? <li className="pb-4">{createForm}</li> : null}
+        {ordered.map(({ deck, depth }) => {
+          if (figures) {
+            return (
+              <OwnDeckRow
+                key={deck.id}
+                session={session}
+                deck={deck}
+                depth={depth}
+                decks={decks}
+                outlines={outlinesIn(deck.id)}
+                topics={topics.get(deck.id)}
+                cardsByDeck={cardsByDeck}
+                states={states}
+                figures={figures}
+                readOnly={readOnly}
+                onRemove={() => remove(deck)}
+              />
+            );
+          }
           const cardIds = cardsByDeck.get(deck.id) ?? [];
           const studied = cardIds.filter((cardId) => states.has(cardId)).length;
           const manual = isEditableDeck(deck, session.user.id);
@@ -154,49 +252,28 @@ export function OwnDecksCard({
                     : t.decks.progress(studied, cardIds.length)}
                 </span>
                 <DeckTopics deckName={deck.name} outline={topics.get(deck.id)} className="w-full" />
-                {insights ? <div className="my-1 w-full empty:hidden">{insights(deck)}</div> : null}
                 {confirmingId === deck.id ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="text-sm font-medium">{t.decks.confirmDelete(deck.name)}</p>
-                    {outlinesIn(deck.id) > 0 ? (
-                      <p className="text-sm text-warning">
-                        {t.decks.confirmDeleteOutlines(outlinesIn(deck.id))}
-                      </p>
-                    ) : null}
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => {
-                          void remove(deck);
-                        }}
-                      >
-                        {t.decks.confirmDeleteYes}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setConfirmingId(null);
-                        }}
-                      >
-                        {t.decks.confirmDeleteNo}
-                      </Button>
-                    </div>
-                  </div>
+                  <DeleteDeckConfirm
+                    name={deck.name}
+                    outlines={outlinesIn(deck.id)}
+                    onConfirm={() => {
+                      void remove(deck);
+                    }}
+                    onCancel={() => {
+                      setConfirmingId(null);
+                    }}
+                  />
                 ) : (
                   <div className="flex flex-wrap gap-1">
-                    {insights ? null : (
-                      <Button asChild size="sm" variant="ghost">
-                        <Link to={screenPath('review')}>{t.widgets.today.review}</Link>
-                      </Button>
-                    )}
+                    <Button asChild size="sm" variant="ghost">
+                      <Link to={screenPath('review')}>{t.widgets.today.review}</Link>
+                    </Button>
                     {manual && !readOnly ? (
                       <>
                         {ownScreen ? (
                           <Button asChild size="sm" variant="ghost">
                             <Link
-                              to={editorPath(deck.id)}
+                              to={cardEditorPath(deck.id)}
                               aria-label={`${t.decks.editCards}. ${deck.name}`}
                             >
                               {t.decks.editCards}
@@ -246,49 +323,10 @@ export function OwnDecksCard({
             </li>
           );
         })}
-        {readOnly ? null : (
+        {compact || readOnly ? null : (
           <li className="flex items-start gap-3">
             <PencilLine aria-hidden className="mt-0.5 size-5 shrink-0 text-fg-muted" />
-            <form
-              className="flex min-w-0 flex-1 flex-col gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void create();
-              }}
-            >
-              <div className="flex flex-col">
-                <span className="font-semibold">{t.decks.createTitle}</span>
-                <span className="text-sm text-fg-muted">{t.decks.createBody}</span>
-              </div>
-              <TextField
-                label={t.decks.nameLabel}
-                value={name}
-                maxLength={DECK_NAME_MAX}
-                error={nameError}
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-              {manualTargets.length > 0 ? (
-                <SelectField
-                  label={t.decks.parentLabel}
-                  value={validParent}
-                  options={[
-                    { value: '', label: t.decks.topLevel },
-                    ...manualTargets.map(({ deck, depth }) => ({
-                      value: deck.id,
-                      label: `${deckIndent(depth)}${deck.name}`,
-                    })),
-                  ]}
-                  onChange={(event) => {
-                    setParentId(event.target.value);
-                  }}
-                />
-              ) : null}
-              <Button type="submit" size="sm" className="self-start" disabled={busy}>
-                {busy ? t.decks.creating : t.decks.createButton}
-              </Button>
-            </form>
+            {createForm}
           </li>
         )}
         {readOnly && ordered.length === 0 ? (

@@ -169,10 +169,7 @@ describe('durante la sesión y al terminar', () => {
     ).toEqual(['1', '1', '1', '0']);
     expect(within(summary).getByText(reviewStudyText.summary.timeValue(0))).toBeVisible();
     expect(
-      await within(summary).findByText(
-        t.states.calibrating.progress(2, 10, reviewStudyText.summary.calibratingUnit),
-        { exact: false },
-      ),
+      await within(summary).findByText(reviewStudyText.summary.tomorrowPending(10, 2)),
     ).toBeVisible();
     // Ya no queda nada, así que el siguiente paso es volver a Estudio o ir al inicio
     expect(

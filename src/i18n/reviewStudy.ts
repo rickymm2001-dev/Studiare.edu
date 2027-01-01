@@ -125,6 +125,9 @@ export const reviewStudyText = {
     tomorrowValue: (n: number) => (n === 0 ? 'Sin repasos' : plural(n, 'repaso', 'repasos')),
     calibrating: 'Repasos de mañana',
     calibratingUnit: 'tarjetas estudiadas',
+    /** Con pocas tarjetas estudiadas todavía no se dice cuánto toca mañana */
+    tomorrowPending: (target: number, have: number) =>
+      `Se calcula con ${cards(target)} estudiadas, llevas ${count(have)}`,
     days: 'Constancia',
     left: (n: number) =>
       n === 1 ? 'Te quedó 1 tarjeta en esta sesión.' : `Te quedaron ${cards(n)} en esta sesión.`,

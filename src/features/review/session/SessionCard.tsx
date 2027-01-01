@@ -68,6 +68,8 @@ export function SessionCard({
 }) {
   const faces = cardFaces(note, ordinal);
   const lessonAt = note.lessonAt ?? null;
+  // En el teléfono solo cabe el mazo en un renglón. El camino completo va en el nombre de la tarjeta
+  const ownDeck = deckName.split(' › ').at(-1) ?? deckName;
   return (
     <div className="relative isolate flex flex-1 flex-col pb-2.5">
       {behind > 0 ? (
@@ -90,12 +92,13 @@ export function SessionCard({
             : undefined
         }
         className={cn(
-          'flex min-h-72 min-w-0 flex-1 flex-col rounded-xl border border-line bg-surface py-3 pr-3 pl-5 sm:py-5 sm:pr-6 sm:pl-8',
+          'flex min-h-72 min-w-0 flex-1 flex-col rounded-xl border border-line bg-surface px-5 py-3 sm:px-8 sm:py-5',
           revealed ? 'animate-card-turn' : 'animate-card-next',
           onReveal && 'cursor-pointer hover:border-line-strong',
         )}
       >
-        <header className="flex min-h-touch items-center gap-2">
+        {/* Los botones salen un poco al margen, así la pregunta queda al centro de la tarjeta */}
+        <header className="-mr-3 flex min-h-touch items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
             <Badge
               variant={kind === 'review' ? 'neutral' : 'info'}
@@ -107,9 +110,18 @@ export function SessionCard({
             </Badge>
             {isQuestionNote(note) ? <Badge variant="warning">{t.review.errorCard}</Badge> : null}
             {isAiNote(note) ? <Badge variant="warning">{t.aiCards.draftLabel}</Badge> : null}
-            <span className="flex min-w-0 items-center gap-2 text-base font-semibold text-fg-muted">
+            <span className="flex min-w-0 items-center gap-2 text-base font-semibold text-fg-muted max-sm:flex-1">
               <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-indicator" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{deckName}</span>
+              {ownDeck === deckName ? (
+                <span className="min-w-0 max-sm:truncate sm:[overflow-wrap:anywhere]">
+                  {deckName}
+                </span>
+              ) : (
+                <>
+                  <span className="min-w-0 truncate sm:hidden">{ownDeck}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere] max-sm:hidden">{deckName}</span>
+                </>
+              )}
             </span>
             {overdueDays > 0 ? (
               <span className="text-sm text-fg-muted">{t.review.overdueSince(overdueDays)}</span>
@@ -206,7 +218,7 @@ function Faces({
   answerRef: RefObject<HTMLDivElement | null>;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4.5 py-4 pr-2 text-center [overflow-wrap:anywhere] sm:pr-4">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4.5 py-4 text-center [overflow-wrap:anywhere]">
       <div
         ref={questionRef}
         tabIndex={-1}

@@ -41,6 +41,7 @@ test.describe('tarjetas desde tus archivos con la bandera prendida', () => {
     await expect(page).toHaveURL(/\/tarjetas-de-archivos$/);
     await expect(page.getByRole('heading', { level: 1, name: text.title })).toBeVisible();
 
+    await page.getByText(text.source.pasteOpen, { exact: true }).click();
     await page.getByLabel(text.source.pasteLabel, { exact: true }).fill(MATERIAL);
     await page.getByRole('button', { name: text.source.usePasted, exact: true }).click();
     await expect(
@@ -90,6 +91,7 @@ test.describe('tarjetas desde tus archivos con la bandera prendida', () => {
       }
     });
     await page.goto(text.paths.index);
+    await page.getByText(text.source.pasteOpen, { exact: true }).click();
     await page.getByLabel(text.source.pasteLabel, { exact: true }).fill(MATERIAL);
     await page.getByRole('button', { name: text.source.usePasted, exact: true }).click();
     await expect(

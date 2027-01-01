@@ -29,6 +29,18 @@ export const deckStatsText = {
     topic: isPregradoBuild() ? 'Estudiarlo completo' : 'Estudiar un tema',
     search: 'Buscar tarjetas de este mazo',
   },
+  /** El renglón de un mazo propio. Las nuevas van aparte de las que ya toca repasar, porque Repasar cuenta las dos */
+  status: ({ total, due, fresh }: { total: number; due: number; fresh: number }) => {
+    const cards = `${total.toLocaleString('es-MX')} ${plural(total, 'tarjeta', 'tarjetas')}`;
+    const parts = [
+      ...(due > 0 ? [`${due.toLocaleString('es-MX')} por repasar`] : []),
+      ...(fresh > 0
+        ? [`${fresh.toLocaleString('es-MX')} ${plural(fresh, 'nueva', 'nuevas')}`]
+        : []),
+    ];
+    return parts.length > 0 ? `${cards}, ${parts.join(' y ')}` : `${cards}, al día`;
+  },
+  allSuspended: 'Todas sus tarjetas están suspendidas',
   list: {
     title: 'Cifras por mazo',
     description: isPregradoBuild()

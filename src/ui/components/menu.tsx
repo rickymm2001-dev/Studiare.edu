@@ -23,6 +23,7 @@ export function Menu({
   align = 'end',
   side = 'bottom',
   className,
+  onCloseAutoFocus,
   children,
 }: {
   /** El botón que lo abre. Le da nombre al menú, así que lleva texto o aria-label */
@@ -30,6 +31,8 @@ export function Menu({
   align?: Align;
   side?: Side;
   className?: string;
+  /** Al cerrarse el foco regresa al botón. Con preventDefault se queda en lo que la acción abrió */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
   return (
@@ -41,6 +44,7 @@ export function Menu({
           side={side}
           sideOffset={6}
           collisionPadding={8}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
           className={cn(
             surface,
             'max-h-[min(70vh,28.75rem)] max-w-[min(20rem,calc(100vw-1rem))] min-w-50 overflow-y-auto rounded-[1rem] p-1.5',

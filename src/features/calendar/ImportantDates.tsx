@@ -1,7 +1,7 @@
 // Tus fechas importantes, en el Calendario de pregrado. El alumno agrega, edita y borra sus parciales, ordinarios,
 // extraordinarios y otras fechas. Todo se guarda en el servidor, y sin conexión solo se ve lo último conocido. En el
 // formulario el alumno elige quién la ve, sin opción puesta de antemano, y una línea fija dice qué pasa con lo elegido. La nota se pinta como texto, nunca como HTML
-import { Plus } from 'lucide-react';
+import { Ellipsis, Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -39,6 +39,7 @@ import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { Menu, MenuItem } from '@/ui/components/menu';
 import { Card, CardTitle } from '@/ui/components/card';
 import { Disclosure } from '@/ui/components/disclosure';
 import { CheckboxField, SelectField, TextField } from '@/ui/components/field';
@@ -300,13 +301,10 @@ export function ImportantDates({
 
   return (
     <Card lift={false} aria-labelledby="fechas-importantes" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-          <CardTitle id="fechas-importantes" className="group-title">
-            {text.title}
-          </CardTitle>
-          <p className="text-sm text-fg-muted">{text.lead}</p>
-        </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+        <CardTitle id="fechas-importantes" className="group-title">
+          {text.title}
+        </CardTitle>
         <Button
           ref={addButton}
           type="button"
@@ -321,6 +319,7 @@ export function ImportantDates({
           <Plus aria-hidden />
           {text.add}
         </Button>
+        <p className="text-sm text-fg-muted max-sm:col-span-2">{text.lead}</p>
       </div>
 
       {!online ? (
@@ -440,8 +439,8 @@ function DateRow({
   const what = studentDatesText.dayAndTitle(day, title);
   return (
     <li className="flex flex-col gap-2 py-2.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+      <div className="flex items-center gap-x-4">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-sm">
             <strong>{day}</strong>, {title}
           </span>
@@ -452,7 +451,34 @@ function DateRow({
             {instructorSees(date) ? text.seenByInstructor : text.onlyMe}
           </span>
         </span>
-        <span className="flex gap-1">
+        {/* En el teléfono las dos acciones van en un menú, para que la fecha no gaste otro renglón */}
+        <span className="sm:hidden">
+          <Menu
+            trigger={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-mr-2 text-fg-muted"
+                disabled={disabled}
+                aria-label={text.moreFor(what)}
+              >
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <MenuItem onSelect={onEdit}>{text.edit}</MenuItem>
+            <MenuItem
+              danger
+              onSelect={() => {
+                onAsk(true);
+              }}
+            >
+              {text.remove}
+            </MenuItem>
+          </Menu>
+        </span>
+        <span className="flex gap-1 max-sm:hidden">
           <Button
             type="button"
             variant="ghost"

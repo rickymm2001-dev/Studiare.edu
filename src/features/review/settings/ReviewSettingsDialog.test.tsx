@@ -109,12 +109,13 @@ describe('Ajustes del repaso', () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, withCards(3));
     expect(await screen.findByRole('button', { name: t.reviewSetup.start(3) }, WAIT)).toBeVisible();
-    // Cada ajuste tiene un solo lugar. Fuera del panel no hay campos de límites
+    // Cada ajuste tiene un solo lugar. Fuera del panel no hay campos de límites ni otro botón que lo abra
+    expect(screen.queryByRole('button', { name: text.change })).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: t.settings.newCardsPerDay })).toBeNull();
     expect(screen.queryByText('Límites de hoy')).toBeNull();
     expect(screen.getByText(text.limits(20, 200), { exact: false })).toBeVisible();
 
-    await typing.click(screen.getByRole('button', { name: text.change }));
+    await typing.click(screen.getByRole('button', { name: text.open }));
     expect(
       within(await panel()).getByRole('spinbutton', { name: t.settings.newCardsPerDay }),
     ).toHaveValue(20);

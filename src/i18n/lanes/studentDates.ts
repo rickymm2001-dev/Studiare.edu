@@ -70,6 +70,7 @@ export const studentDatesText = {
     editFor: (what: string) => `Editar ${what}`,
     remove: 'Borrar',
     removeFor: (what: string) => `Borrar ${what}`,
+    moreFor: (what: string) => `Opciones de ${what}`,
     confirmRemove: (what: string) => `¿Borrar ${what}? No se puede deshacer.`,
     confirmYes: 'Sí, borrar',
     confirmNo: 'No, dejarla',

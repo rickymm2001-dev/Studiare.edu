@@ -10,7 +10,7 @@ export const studyHubText = {
 
   search: {
     label: 'Buscar un mazo o una tarjeta',
-    placeholder: 'Busca un mazo o una tarjeta…',
+    placeholder: 'Busca mazo o tarjeta',
     open: 'Filtros',
     close: 'Ver mis mazos',
     filtersLabel: 'Filtros de la búsqueda',

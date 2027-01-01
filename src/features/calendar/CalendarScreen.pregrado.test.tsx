@@ -175,6 +175,39 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado', () => {
     expect(start).toHaveAttribute('href', SCREENS.review.path);
   });
 
+  it('hoy cuenta lo mismo que Repasar, que no junta el mismo día dos tarjetas de una nota', async () => {
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: async (api, user) => {
+        const now = new Date().toISOString();
+        const deck: Deck = {
+          id: newId(),
+          name: 'Mazo de prueba',
+          description: '',
+          ownerId: user.id,
+          origin: 'manual',
+          visibility: 'private',
+          isDemo: false,
+          createdAt: now,
+        };
+        await api.repos.decks.put(deck);
+        const noteId = newId();
+        for (const ordinal of [0, 1]) {
+          await api.repos.cards.put({
+            id: newId(),
+            noteId,
+            deckId: deck.id,
+            ordinal,
+            createdAt: now,
+          });
+        }
+      },
+    });
+    await screen.findByRole('link', { name: t.calendar.detail.start }, WAIT);
+    const day = within(screen.getByRole('region', { name: own.day.title }));
+    expect(day.getByText(t.calendar.pills.newCards(1))).toBeVisible();
+    expect(day.queryByText(t.calendar.pills.newCards(2))).toBeNull();
+  });
+
   it('Este mes dice la carga del mes, sin Sesiones hechas, que en pregrado siempre diría cero', async () => {
     app = await renderApp(SCREENS.calendar.path);
     const month = await screen.findByRole('region', { name: t.calendar.month.title }, WAIT);

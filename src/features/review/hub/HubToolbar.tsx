@@ -133,7 +133,7 @@ export function HubSearchBox({
               onArrowDown();
             }
           }}
-          className="min-h-touch w-full rounded-full border border-line-strong bg-surface pr-12 pl-12 text-base text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-focus"
+          className="min-h-touch w-full rounded-full border border-line-strong bg-surface pr-4 pl-12 text-base text-fg placeholder:text-ellipsis placeholder:text-fg-muted lg:pr-12 focus-visible:outline-2 focus-visible:outline-focus"
         />
         {value === '' ? (
           <span

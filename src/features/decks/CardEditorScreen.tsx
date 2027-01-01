@@ -203,17 +203,16 @@ function CardEditor({
             variant={preview ? 'tint' : 'ghost'}
             size="sm"
             className="min-h-touch min-w-touch text-primary-ink lg:min-h-9"
-            aria-label={previewLabel}
             onClick={() => {
               setPreview(!preview);
             }}
           >
             {preview ? <Pencil aria-hidden /> : <Eye aria-hidden />}
-            <span className="max-sm:hidden">{previewLabel}</span>
+            {previewLabel}
           </Button>
         }
       />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,42.5rem)_minmax(0,20rem)] lg:justify-between lg:gap-10">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <CardForm
           // Otra tarjeta es otro borrador. Cambiar de mazo con una nueva conserva lo escrito
           key={noteId ?? 'nueva'}
@@ -392,7 +391,8 @@ function CardForm({
   return (
     <>
       <form
-        className="flex min-w-0 flex-col gap-4"
+        // Va al centro de lo que deja la lista, así el hueco no queda todo de un lado
+        className="mx-auto flex w-full max-w-170 min-w-0 flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           void submit(false);
@@ -450,7 +450,7 @@ function CardForm({
         {preview ? (
           <CardPreview key={draft.kind} draft={draft} placeholders={placeholders} />
         ) : (
-          <div className="flex min-h-85 flex-col rounded-xl border border-line-strong bg-surface focus-within:border-indicator">
+          <div className="flex min-h-85 flex-col rounded-xl border border-line-strong bg-surface focus-within:border-indicator has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus">
             <Face
               fieldRef={first}
               label={labels.front}
@@ -552,8 +552,11 @@ function Face({
 }) {
   const id = useId();
   return (
-    <div className="flex flex-1 flex-col gap-1 px-5 py-4 sm:px-7 sm:py-5">
-      <label htmlFor={id} className="text-base font-semibold text-fg-muted">
+    <div className="group flex flex-1 flex-col gap-1 px-5 py-4 sm:px-7 sm:py-5">
+      <label
+        htmlFor={id}
+        className="text-base font-semibold text-fg-muted group-focus-within:text-primary-ink"
+      >
         {label}
       </label>
       <textarea
@@ -566,8 +569,8 @@ function Face({
           onChange(event.target.value);
         }}
         className={cn(
-          // El cuadro completo marca el foco con su borde y el campo con su anillo
-          'field-sizing-content min-h-22 w-full flex-1 resize-none rounded-sm bg-transparent placeholder:font-normal placeholder:text-fg-muted',
+          // El anillo del foco va en la tarjeta completa y la etiqueta en azul dice en qué lado se escribe
+          'field-sizing-content min-h-22 w-full flex-1 resize-none bg-transparent outline-none placeholder:font-normal placeholder:text-fg-muted',
           className,
         )}
       />

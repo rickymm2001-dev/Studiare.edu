@@ -148,9 +148,15 @@ export function MyDayPanel({
           </Button>
         ) : null}
         {onAdd ? (
-          <Button type="button" variant="tint" className="py-2 whitespace-normal" onClick={onAdd}>
+          <Button
+            type="button"
+            variant="tint"
+            aria-label={text.day.add(dayAndMonth(day))}
+            onClick={onAdd}
+          >
             <Plus aria-hidden />
-            {text.day.add(dayAndMonth(day))}
+            {/* El mes ya se lee arriba, y completo partía el botón en dos renglones */}
+            {text.day.add(String(Number(day.slice(8))))}
           </Button>
         ) : null}
       </section>
@@ -167,7 +173,10 @@ export function MyDayPanel({
                   key={mark.id}
                   day={mark.day}
                   tile={SUBJECT_TONE_CLASSES[mark.tone].tile}
+                  // Una fecha de otro mes dice el mes, porque con el día de la semana parece de este
+                  otherMonth={mark.day.slice(0, 7) !== today.slice(0, 7)}
                   title={mark.title}
+                  note={mark.note}
                   line={text.next.left(days)}
                 />
               ))}
@@ -207,20 +216,25 @@ export function MyDayPanel({
 function NextRow({
   day,
   tile,
+  otherMonth,
   title,
+  note,
   line,
 }: {
   day: string;
   tile: string;
+  otherMonth: boolean;
   title: string;
+  note: string | null;
   line: string;
 }) {
   return (
     <li className="flex items-center gap-3">
-      <DayTile day={day} className={tile} />
+      <DayTile day={day} top={otherMonth ? 'month' : 'weekday'} className={tile} />
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold break-words">{title}</span>
         <span className="sr-only">{longDay(day)}</span>
+        {note === null ? null : <span className="truncate text-sm text-fg-muted">{note}</span>}
         <span className="text-sm text-fg-muted">{line}</span>
       </span>
     </li>

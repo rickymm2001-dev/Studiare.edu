@@ -4,7 +4,7 @@
 // se muestra. Cada propuesta llega en borrador con su cita y la etiqueta de generada por IA, y el alumno la aprueba, la
 // edita o la descarta, una por una o todas. Sin el alcance ai se ve el candado con la invitación a los planes. Si la
 // IA no está, se dice con calma y el camino a mano sigue igual
-import { Check, Lock, Sparkles } from 'lucide-react';
+import { Lock, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { AiAccessNotice } from '@/ai/AiAccessNotice';
@@ -65,7 +65,8 @@ export function FileCardsAi(props: Props) {
           <Sparkles aria-hidden className="size-5 text-fg-muted" />
           {text.title}
         </CardTitle>
-        <CardDescription>{text.intro}</CardDescription>
+        {/* Sin el alcance, el candado ya dice qué hace la IA */}
+        {scope === 'closed' ? null : <CardDescription>{text.intro}</CardDescription>}
       </CardHeader>
       {scope === 'checking' ? (
         <p role="status" className="text-sm text-fg-muted">
@@ -98,7 +99,7 @@ export function FileCardsAi(props: Props) {
 function AiLocked() {
   const copy = text.locked;
   return (
-    <section aria-labelledby={copy.id} className="flex flex-col gap-3 border-t border-line pt-4">
+    <section aria-labelledby={copy.id} className="flex flex-col gap-3">
       <h3 id={copy.id} className="flex items-center gap-3 font-bold">
         <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-heading">
           <Lock aria-hidden className="size-5" />
@@ -106,18 +107,9 @@ function AiLocked() {
         {copy.title}
       </h3>
       <p className="text-sm text-fg-muted">{copy.intro}</p>
-      <ul className="flex flex-col gap-1.5 text-sm">
-        {copy.points.map((point) => (
-          <li key={point} className="flex items-start gap-2">
-            <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-            <span>{point}</span>
-          </li>
-        ))}
-      </ul>
-      <Button asChild className="self-start">
+      <Button asChild variant="secondary" className="self-start">
         <Link to={contentLaneText.paths.store}>{copy.cta}</Link>
       </Button>
-      <p className="text-sm text-fg-muted">{copy.kept}</p>
     </section>
   );
 }

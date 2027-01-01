@@ -21,7 +21,8 @@ export const fileCardsLaneText = {
     dropText: 'Suelta aquí tu archivo',
     chooseFile: 'Elegir archivo',
     noFileChosen: 'Ningún archivo elegido',
-    pasteLabel: 'O pega un texto',
+    pasteOpen: 'O pega un texto',
+    pasteLabel: 'Texto de tu material',
     pasteHint: 'Separa los párrafos con un renglón en blanco.',
     usePasted: 'Usar este texto',
     pastedTitle: 'Texto pegado',
@@ -119,12 +120,7 @@ export const fileCardsLaneText = {
       title: 'Las tarjetas con IA son de Max y Ultra',
       intro:
         'Con Max o Ultra, la IA lee los pasajes que elijas y te propone tarjetas para revisar.',
-      points: [
-        'Propuestas con la frase exacta de tu material',
-        'Tú apruebas, editas o descartas cada una',
-      ] as readonly string[],
       cta: 'Ver planes',
-      kept: 'Hacer tarjetas a mano desde tus archivos sigue abierto para ti.',
     },
     results: {
       title: 'Tarjetas propuestas',

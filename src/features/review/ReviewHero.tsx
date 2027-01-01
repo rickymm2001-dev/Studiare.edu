@@ -98,7 +98,7 @@ export function ReviewHero({
               </strong>
               <Icon aria-hidden className={cn('size-5 shrink-0 sm:hidden', ink)} />
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-semibold">
+                <p className="flex items-center gap-1.5 text-base font-semibold">
                   <Icon aria-hidden className={cn('hidden size-4 shrink-0 sm:block', ink)} />
                   {t.review.counters[key]}
                 </p>
