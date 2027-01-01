@@ -35,6 +35,16 @@ export const instructorLessonQuizText = {
     indexFailed:
       'No se pudo cargar la lista de clases del curso. Esta clase se puede editar igual.',
     titleNeeded: 'Escribe el nombre de la clase.',
+    // Al enviar o publicar con el nombre, la descripción o la duración a medio cambiar
+    publishAsk: {
+      body: 'Lo que cambiaste en Datos todavía no está guardado.',
+      keeps: (sends: boolean) =>
+        sends
+          ? 'Si envías solo lo guardado, tus cambios se quedan aquí para guardarlos después.'
+          : 'Si publicas solo lo guardado, los alumnos no ven tus cambios hasta que los guardes.',
+      save: (sends: boolean) => (sends ? 'Guardar y enviar' : 'Guardar y publicar'),
+      skip: (sends: boolean) => (sends ? 'Enviar lo guardado' : 'Publicar lo guardado'),
+    },
   },
   lessonIndex: {
     label: 'Clases del curso',
@@ -69,7 +79,7 @@ export const instructorLessonQuizText = {
     video:
       'Aquí subes el video, lo cambias o agregas otro. Mientras sube puedes pasar a otra clase.',
     files: 'Los archivos que subas aquí los descargan los alumnos con acceso.',
-    status: 'Aquí ves si la clase está publicada, pendiente o en borrador.',
+    status: 'Aquí ves si la clase está publicada, pendiente, en borrador o escondida.',
   },
   // La pantalla de un cuestionario
   quizScreen: {
@@ -98,6 +108,15 @@ export const instructorLessonQuizText = {
     published: 'Quedó publicado. Lo ven los alumnos que ya tienen acceso.',
     limit: (minutes: number) => `${String(minutes)} min de tiempo límite`,
     titleNeeded: 'Escribe el nombre del cuestionario.',
+    // Al publicar con una pregunta a medias
+    publishAsk: {
+      body: 'La pregunta que estás escribiendo todavía no está guardada.',
+      keeps:
+        'Si publicas solo lo guardado, los alumnos ven el cuestionario sin ese cambio hasta que la guardes.',
+      save: 'Guardar y publicar',
+      skip: 'Publicar lo guardado',
+      stopped: 'No se publicó, porque la pregunta no se pudo guardar. Revisa qué le falta.',
+    },
   },
   lesson: {
     openScreen: 'Abrir en su pantalla',
@@ -164,6 +183,9 @@ export const instructorLessonQuizText = {
     videoChoose: 'Elegir video',
     videoChange: 'Elegir otro video',
     videoNone: 'Ningún video elegido',
+    // Con un solo video ya cargado. Cada botón dice qué hace con el archivo que se elija
+    videoSwapThis: 'Cambiar',
+    videoAddOther: 'Agregar otro video',
     videoDropFirst: 'Arrastra el archivo aquí o elígelo de tu equipo.',
     videoDrop: 'Arrastra aquí otro video',
     videoLength: (seconds: number) => {

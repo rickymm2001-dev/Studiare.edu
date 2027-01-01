@@ -19,6 +19,7 @@ const text = panelsLaneText.instructor;
 const copy = text.quizScreen;
 const words = text.quizzes;
 const S1 = '11111111-1111-4111-8111-111111111111';
+const B1 = '22222222-2222-4222-8222-222222222222';
 const L1 = '33333333-3333-4333-8333-333333333333';
 const Q1 = '55555555-5555-4555-8555-555555555555';
 const FROM = { from: 'admin' };
@@ -187,6 +188,22 @@ describe('las preguntas de un cuestionario', () => {
     expect(api.saveQuestion).toHaveBeenCalledTimes(1);
   });
 
+  it('corrigiendo una que ya existe también se puede guardar y agregar otra, y sin cambios no se ofrece', async () => {
+    const me = user();
+    const { api } = open(TWO);
+    await loaded();
+    expect(screen.queryByRole('button', { name: words.saveAndNew })).toBeNull();
+    await me.type(prompt(), ' De relleno');
+    await me.click(screen.getByRole('button', { name: words.saveAndNew }));
+    await waitFor(() => {
+      expect(prompt()).toHaveValue('');
+    });
+    expect(api.saveQuestion).toHaveBeenCalledExactlyOnceWith(
+      Q1,
+      expect.objectContaining({ id: P1.id, prompt: `${P1.prompt} De relleno` }),
+    );
+  });
+
   it('elegir otra con cambios sin guardar pregunta antes, y quedarse no pierde nada', async () => {
     const me = user();
     open(TWO);
@@ -279,10 +296,39 @@ describe('lo demás de un cuestionario', () => {
       state: FROM,
     });
     cleanup();
-    const second = open(QUIZ, { at: text.quizScreenPath(S1, Q1, 'block', 'unidad') });
+    // El de una unidad lleva de vuelta su unidad, para que el curso la abra
+    const second = open(QUIZ, { at: text.quizScreenPath(S1, Q1, 'block', B1) });
     await loaded();
     await me.click(screen.getByRole('link', { name: copy.backToCourse }));
-    expect(second.where()).toMatchObject({ pathname: text.subjectPath(S1), state: FROM });
+    expect(second.where()).toMatchObject({
+      pathname: text.subjectPath(S1),
+      search: `?unidad=${B1}`,
+      state: FROM,
+    });
+    cleanup();
+    // El de todo el curso se abrió en la pestaña Cuestionarios del curso
+    const third = open(QUIZ, { at: text.quizScreenPath(S1, Q1, 'subject', S1) });
+    await loaded();
+    await me.click(screen.getByRole('link', { name: copy.backToCourse }));
+    expect(third.where()).toMatchObject({
+      pathname: text.subjectPath(S1),
+      search: '?vista=cuestionarios',
+      state: FROM,
+    });
+  });
+
+  it('borrar un borrador de una unidad también regresa a su unidad', async () => {
+    const me = user();
+    const { where } = open(TWO, { at: text.quizScreenPath(S1, Q1, 'block', B1) });
+    await loaded();
+    await me.click((await menu(me)).getByRole('menuitem', { name: copy.deleteItem }));
+    await me.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: text.deleteConfirm,
+      }),
+    );
+    expect(await screen.findByText('La página del curso')).toBeVisible();
+    expect(where()).toMatchObject({ search: `?unidad=${B1}`, state: FROM });
   });
 
   it('el tiempo límite va con el nombre y se revisa antes de mandarlo', async () => {
@@ -357,6 +403,62 @@ describe('lo demás de un cuestionario', () => {
     expect(screen.getByText(text.statusesMasculine.published)).toBeVisible();
     await waitFor(() => {
       expect(title).toHaveFocus();
+    });
+  });
+
+  describe('publicar con una pregunta a medias', () => {
+    const ask = copy.publishAsk;
+    async function halfway(overrides: Parameters<typeof fakeApi>[0] = {}) {
+      const me = user();
+      const shown = open(TWO, overrides);
+      await loaded();
+      await me.type(prompt(), ' De relleno');
+      await me.click(screen.getByRole('button', { name: text.publishFor('Repaso') }));
+      const question = await screen.findByRole('dialog', { name: text.unsaved.title });
+      expect(question).toHaveAccessibleDescription(ask.body);
+      expect(shown.api.setQuizStatus).not.toHaveBeenCalled();
+      return { me, question, ...shown };
+    }
+
+    it('pregunta antes, y puede publicar lo que ya estaba guardado sin perder lo escrito', async () => {
+      const { me, api } = await halfway();
+      await me.click(screen.getByRole('button', { name: ask.skip }));
+      expect(await screen.findByText(copy.published)).toBeVisible();
+      expect(api.setQuizStatus).toHaveBeenCalledWith(Q1, 'published');
+      expect(api.saveQuestion).not.toHaveBeenCalled();
+      expect(prompt()).toHaveValue(`${P1.prompt} De relleno`);
+    });
+
+    it('o guardarla y publicar, en ese orden', async () => {
+      const order: string[] = [];
+      const { me } = await halfway({
+        saveQuestion: () => {
+          order.push('guardar');
+          return Promise.resolve(ok(P1.id));
+        },
+        setQuizStatus: () => {
+          order.push('publicar');
+          return Promise.resolve(ok('published'));
+        },
+      });
+      await me.click(screen.getByRole('button', { name: ask.save }));
+      expect(await screen.findByText(copy.published)).toBeVisible();
+      expect(order).toEqual(['guardar', 'publicar']);
+    });
+
+    it('si a la pregunta le falta algo no publica, y dice qué', async () => {
+      const me = user();
+      const { api } = open(TWO);
+      await loaded();
+      await me.clear(prompt());
+      // Desde la otra pestaña la pregunta a medias no se ve
+      await me.click(screen.getByRole('tab', { name: copy.results }));
+      await me.click(screen.getByRole('button', { name: text.publishFor('Repaso') }));
+      await me.click(await screen.findByRole('button', { name: ask.save }));
+      expect(await screen.findByText(ask.stopped)).toBeVisible();
+      expect(await screen.findByText(words.needPrompt)).toBeVisible();
+      expect(api.setQuizStatus).not.toHaveBeenCalled();
+      expect(api.saveQuestion).not.toHaveBeenCalled();
     });
   });
 

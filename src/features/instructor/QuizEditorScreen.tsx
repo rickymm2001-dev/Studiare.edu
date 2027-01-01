@@ -1,6 +1,6 @@
 // La pantalla de un cuestionario (D1), en su propia dirección. Sus preguntas, con la lista a un lado y la elegida al otro, y sus
-// resultados. La pestaña va en la dirección (?vista=) y de dónde se llegó también (?clase= o ?unidad=), para que Volver regrese
-// ahí. Cambiar de pestaña no pierde una pregunta a medias. Salir o cambiar de pregunta sí avisa antes
+// resultados. La pestaña va en la dirección (?vista=) y de dónde se llegó también (?clase= o ?unidad=, y sin ninguno es de todo el
+// curso), para que Volver regrese ahí. Cambiar de pestaña no pierde una pregunta a medias. Salir o cambiar de pregunta sí avisa antes
 import { Clock, EyeOff, PencilLine, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,7 +29,9 @@ import {
   useInstructorLoad,
 } from './instructorState';
 import { BackLink } from './lesson/BackLink';
+import { PublishAsk } from './lesson/PublishAsk';
 import { ScreenNote, type ScreenSaid } from './lesson/ScreenNote';
+import type { SaveQuestion } from './QuestionForm';
 import { QuizEditor, type OpenQuestion } from './QuizEditor';
 import { QuizResultsTab } from './QuizResultsTab';
 import { UnsavedScope } from './unsavedChanges';
@@ -39,19 +41,28 @@ const copy = text.quizScreen;
 const words = text.quizzes;
 
 const VIEW_PARAM = 'vista';
+const UNIT_PARAM = 'unidad';
 type View = 'preguntas' | 'resultados';
 /** El tiempo límite más largo que acepta la base, en minutos */
 const MAX_MINUTES = 240;
 
-/** A dónde regresa. A la pestaña Cuestionarios de su clase, o a la página del curso si es de una unidad o de todo el curso */
+/**
+ * A dónde regresa, que es donde se abrió. Uno de una clase, a la pestaña Cuestionarios de su clase. Uno de una unidad, a la página
+ * del curso con esa unidad en la dirección. Uno de todo el curso, a la pestaña Cuestionarios del curso
+ */
 function backOf(subjectId: string, search: string): { to: string; label: string } {
-  const lessonId = new URLSearchParams(search).get('clase');
-  return lessonId
-    ? {
-        to: `${text.lessonScreenPath(subjectId, lessonId)}?${VIEW_PARAM}=cuestionarios`,
-        label: copy.backToLesson,
-      }
-    : { to: text.subjectPath(subjectId), label: copy.backToCourse };
+  const from = new URLSearchParams(search);
+  const lessonId = from.get('clase');
+  if (lessonId)
+    return {
+      to: `${text.lessonScreenPath(subjectId, lessonId)}?${VIEW_PARAM}=cuestionarios`,
+      label: copy.backToLesson,
+    };
+  const unitId = from.get(UNIT_PARAM);
+  const where = unitId
+    ? new URLSearchParams({ [UNIT_PARAM]: unitId })
+    : new URLSearchParams({ [VIEW_PARAM]: 'cuestionarios' });
+  return { to: `${text.subjectPath(subjectId)}?${where.toString()}`, label: copy.backToCourse };
 }
 
 export function QuizEditorScreen({ api = instructorApi }: { api?: InstructorApi }) {
@@ -95,7 +106,11 @@ function QuizScreen({ api, quizId }: { api: InstructorApi; quizId: string }) {
 }
 
 /** Lo que espera una respuesta antes de seguir */
-type Asking = { what: 'switch'; id: string | null } | { what: 'hide' } | { what: 'delete' };
+type Asking =
+  | { what: 'switch'; id: string | null }
+  | { what: 'publish' }
+  | { what: 'hide' }
+  | { what: 'delete' };
 
 function QuizParts({
   api,
@@ -134,6 +149,8 @@ function QuizParts({
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState<OpenQuestion>({ key: 0, id: quiz.questions[0]?.id ?? null });
   const emptyId = useId();
+  /** Guarda la pregunta abierta, para publicar con ella ya guardada */
+  const saveQuestion = useRef<SaveQuestion>(null);
 
   const show = (id: string | null) => {
     setOpen((before) => ({ key: before.key + 1, id }));
@@ -151,6 +168,21 @@ function QuizParts({
     setNote({ kind: 'ok', text: status === 'published' ? copy.published : words.hidden });
     reload();
     return null;
+  };
+  const publish = async () => {
+    setAsking(null);
+    const failed = await setStatus('published');
+    if (failed !== null) setNote({ kind: 'error', text: failed });
+  };
+  const saveAndPublish = async () => {
+    setAsking(null);
+    if (await saveQuestion.current?.()) {
+      await publish();
+      return;
+    }
+    // Lo que le falta se dice en la pregunta, que puede estar en la otra pestaña
+    setNote({ kind: 'error', text: copy.publishAsk.stopped });
+    if (view !== 'preguntas') setView('preguntas');
   };
   // El botón de publicar se va al publicar. El foco pasa al nombre, para no volver al inicio de la página
   const shownStatus = useRef(quiz.status);
@@ -209,9 +241,9 @@ function QuizParts({
                     aria-label={text.publishFor(quiz.title)}
                     aria-describedby={empty ? emptyId : undefined}
                     onClick={() => {
-                      void setStatus('published').then((failed) => {
-                        if (failed !== null) setNote({ kind: 'error', text: failed });
-                      });
+                      // Se publica lo guardado. Con una pregunta a medias primero se pregunta
+                      if (dirty) setAsking({ what: 'publish' });
+                      else void publish();
                     }}
                   >
                     {text.publish}
@@ -312,6 +344,7 @@ function QuizParts({
                   }}
                   onDirty={setDirty}
                   onSaid={setNote}
+                  saveRef={saveQuestion}
                 />
               </div>
             ),
@@ -355,6 +388,18 @@ function QuizParts({
         onLeave={() => {
           setAsking(null);
           if (asking?.what === 'switch') show(asking.id);
+        }}
+      />
+      <PublishAsk
+        open={asking?.what === 'publish'}
+        body={copy.publishAsk.body}
+        keeps={copy.publishAsk.keeps}
+        saveLabel={copy.publishAsk.save}
+        skipLabel={copy.publishAsk.skip}
+        onSave={() => void saveAndPublish()}
+        onSkip={() => void publish()}
+        onCancel={() => {
+          setAsking(null);
         }}
       />
       <ConfirmDialog

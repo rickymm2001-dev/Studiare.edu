@@ -1,5 +1,6 @@
 // Los archivos PDF e imagen de una clase. Se eligen, se les pone el nombre que ve el alumno y se suben por la función
-// lesson-file-upload. El navegador nunca ve la ruta de un archivo, solo su nombre y su tipo. Quitar uno pregunta antes
+// lesson-file-upload. El navegador nunca ve la ruta de un archivo, solo su nombre y su tipo. Quitar uno pregunta antes. La subida
+// vive en fileUploads.ts, así que al volver a la clase se ve que sigue o en qué quedó
 import { FileText, Image } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
@@ -12,6 +13,7 @@ import { cn } from '@/ui/cn';
 import { ActionNote } from '../InstructorShared';
 import { text, useActionNote } from '../instructorState';
 import { useScopeBusy, useUnsavedChanges } from '../useUnsavedChanges';
+import { dismissFileUpload, startFileUpload, useFileUpload, watchFileUpload } from './fileUploads';
 import { LessonSection } from './LessonSection';
 
 const copy = text.lesson;
@@ -45,18 +47,49 @@ export function FilesPanel({
   const labelId = useId();
   const inputId = `${labelId}-archivo`;
   const files = lesson.assets.filter((a) => a.kind !== 'video');
-  const [name, setName] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const upload = useFileUpload(lesson.id);
+  const sending = upload !== null && upload.result === null ? upload : null;
+  const failed = upload?.result?.ok === false ? upload : null;
+  // Lo que no se pudo subir sigue elegido al volver a la clase, para intentarlo otra vez
+  const [chosen, setChosen] = useState<File | null>(failed?.file ?? null);
+  const [typed, setTyped] = useState(failed?.name ?? '');
+  const file = sending?.file ?? chosen;
+  const name = sending?.name ?? typed;
+  const [dropping, setDropping] = useState(false);
+  const busy = sending !== null || dropping;
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const { note, setNote } = useActionNote();
+  const said =
+    note ??
+    (upload?.result
+      ? upload.result.ok
+        ? { kind: 'ok' as const, text: copy.fileUploaded }
+        : { kind: 'error' as const, text: copy.fileFailed[upload.result.reason] }
+      : null);
   useScopeBusy(busy);
   // Un nombre que se escribió a mano para un archivo que todavía no se sube
   useUnsavedChanges(file !== null && !busy && name.trim() !== baseName(file.name));
 
-  // El botón de subir se va con el archivo, y el foco pasa a elegir otro
+  /** El último archivo llegó completo, y falta poner el foco */
   const sent = useRef(false);
+  const latest = useRef(reload);
+  useEffect(() => {
+    latest.current = reload;
+  });
+  // Mientras la clase está a la vista se entera de cómo quedó. Lo que no subió sigue elegido
+  useEffect(
+    () =>
+      watchFileUpload(lesson.id, ({ file: tried, name: called, result }) => {
+        const done = result?.ok === true;
+        sent.current = done;
+        setChosen(done ? null : tried);
+        setTyped(done ? '' : called);
+        if (done) latest.current();
+      }),
+    [lesson.id],
+  );
+  // El botón de subir se va con el archivo, y el foco pasa a elegir otro
   useEffect(() => {
     if (file !== null || !sent.current) return;
     sent.current = false;
@@ -64,38 +97,34 @@ export function FilesPanel({
   }, [file, inputId]);
 
   const choose = (picked: File | undefined) => {
+    dismissFileUpload(lesson.id);
     setNote(picked && tooBig(picked) ? { kind: 'error', text: copy.fileFailed.too_large } : null);
     const kept = picked && !tooBig(picked) ? picked : null;
-    setFile(kept);
-    setName(kept ? baseName(kept.name) : '');
+    setChosen(kept);
+    setTyped(kept ? baseName(kept.name) : '');
   };
 
-  const upload = async (event: SyntheticEvent) => {
+  const start = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (!file || busy) return;
-    setBusy(true);
+    if (!chosen || busy) return;
     setNote(null);
-    const result = await api.uploadLessonFile(lesson.id, file, name.trim() || baseName(file.name));
-    setBusy(false);
-    if (!result.ok) {
-      setNote({ kind: 'error', text: copy.fileFailed[result.reason] });
-      return;
-    }
-    setNote({ kind: 'ok', text: copy.fileUploaded });
-    sent.current = true;
-    setFile(null);
-    setName('');
-    reload();
+    void startFileUpload({
+      api,
+      lessonId: lesson.id,
+      file: chosen,
+      name: typed.trim() || baseName(chosen.name),
+    });
   };
 
   const target = files.find((f) => f.id === removing);
   const remove = async () => {
     if (!target) return;
-    setBusy(true);
+    setDropping(true);
     const result = await api.removeLessonFile(target.id);
-    setBusy(false);
+    setDropping(false);
     if (result.ok) {
       setRemoving(null);
+      dismissFileUpload(lesson.id);
       setNote({ kind: 'ok', text: copy.fileRemoved });
       reload();
       return;
@@ -112,7 +141,7 @@ export function FilesPanel({
       id={sectionId}
       className={className}
     >
-      <ActionNote note={note} />
+      <ActionNote note={said} />
       {files.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">{copy.filesEmpty}</p>
       ) : (
@@ -170,7 +199,7 @@ export function FilesPanel({
         ) : null}
       </ConfirmDialog>
       <form
-        onSubmit={(event) => void upload(event)}
+        onSubmit={start}
         className={cn('flex min-w-0 flex-col gap-3', file && 'rounded-lg bg-primary-soft p-4')}
       >
         <span id={labelId} className="sr-only">
@@ -194,14 +223,15 @@ export function FilesPanel({
               maxLength={NAME_MAX}
               disabled={busy}
               onChange={(event) => {
-                setName(event.target.value);
+                setTyped(event.target.value);
               }}
             />
             <div>
               <Button type="submit" variant="light" disabled={busy}>
-                {busy ? copy.fileUploading : copy.fileUpload}
+                {sending ? copy.fileUploading : copy.fileUpload}
               </Button>
             </div>
+            {sending ? <p className="m-0 text-sm text-fg-muted">{copy.videoKeepsGoing}</p> : null}
           </>
         ) : null}
       </form>

@@ -1,7 +1,7 @@
 // La pantalla de una clase, en su propia dirección. A la izquierda el índice del curso y a la derecha la clase por pestañas, con su
 // video y sus archivos, su transcripción (tras la bandera lessonTranscript), sus cuestionarios y sus datos. La pestaña va en la
-// dirección (?vista=). Una subida de video no depende de esta pantalla (videoUploads.ts), así que se puede pasar a otra clase, volver
-// al curso o ir a otra parte y sigue. Lo escrito sin guardar sí pregunta antes de salir
+// dirección (?vista=). Una subida no depende de esta pantalla (videoUploads.ts y fileUploads.ts), así que se puede pasar a otra
+// clase, volver al curso o ir a otra parte y sigue. Lo escrito sin guardar sí pregunta antes de salir
 import { Clock, EyeOff, FolderInput, PencilLine, Send, Trash2, Undo2 } from 'lucide-react';
 import {
   lazy,
@@ -38,6 +38,8 @@ import { LessonIndex } from './LessonIndex';
 import { LessonSection } from './LessonSection';
 import { LessonTour, type TourStep } from './LessonTour';
 import type { VideoTools } from './lessonVideo';
+import { onFileUploadEnded } from './fileUploads';
+import { PublishAsk } from './PublishAsk';
 import { ScreenNote, type ScreenSaid } from './ScreenNote';
 import { SectionHeadingContext } from './sectionHeading';
 import { useLessonActions } from './useLessonActions';
@@ -88,18 +90,20 @@ export function LessonEditorScreen({
   const course = useInstructorLoad(() => api.getSubject(subjectId), `subject-${subjectId}`);
   const tree = course.state.status === 'ready' ? course.state.value : null;
   const uploading = useUploadingVideos();
-  // Un video que termina de subir desde otra clase también cambia lo que dice el índice
+  // Un video o un archivo que termina de subir desde otra clase también cambia lo que dice el índice
   const reload = useRef(course.reload);
   useEffect(() => {
     reload.current = course.reload;
   });
-  useEffect(
-    () =>
-      onVideoUploadEnded(() => {
-        reload.current();
-      }),
-    [],
-  );
+  useEffect(() => {
+    const again = () => {
+      reload.current();
+    };
+    const stops = [onVideoUploadEnded(again), onFileUploadEnded(again)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, []);
 
   const [, setView] = useView();
   const tourButton = useRef<HTMLButtonElement>(null);
@@ -273,6 +277,7 @@ function LessonParts({
   const [view, setView] = useView();
   const [note, setNote] = useState<ScreenSaid | null>(null);
   const [asking, setAsking] = useState<ContentAsk | null>(null);
+  const [sendAsk, setSendAsk] = useState(false);
   const [gone, setGone] = useState(false);
   const draft = useLessonData(api, lesson);
   const { id, status, title } = lesson;
@@ -326,8 +331,9 @@ function LessonParts({
     if (view === 'datos' && renaming.current && titleField.current) focusTitle();
   }, [view, focusTitle]);
 
-  const save = async () => {
-    if (draft.busy) return;
+  /** true es que quedó guardado */
+  const save = async (): Promise<boolean> => {
+    if (draft.busy) return false;
     const result = await draft.save();
     if (result.ok) {
       setNote({ kind: 'ok', text: text.saved });
@@ -335,13 +341,28 @@ function LessonParts({
     } else if (result.field === null) setNote({ kind: 'error', text: result.text });
     // Lo que no vale se dice en su campo, que puede estar en otra pestaña
     else setView('datos');
+    return result.ok;
   };
 
   // Una vacía no se puede enviar, el servidor la regresa. Lo que le toca es subir su video
   const filled = lesson.assets.length > 0 || (quizCount ?? 0) > 0;
   const sends = (status === 'draft' && filled) || (status === 'pending' && !needsApproval);
   const sendText = needsApproval ? text.submit : text.publish;
-  const send = () => void actions.setStatus('lesson', id, 'published');
+  // Una escondida ya se aprobó antes, así que vuelve a publicarse sin esperar al administrador
+  const asksApproval = needsApproval && status !== 'hidden';
+  const sendSaved = () => {
+    setSendAsk(false);
+    void actions.setStatus('lesson', id, 'published');
+  };
+  // Se publica lo que está guardado. Con algo escrito sin guardar primero se pregunta
+  const send = () => {
+    if (draft.dirty) setSendAsk(true);
+    else sendSaved();
+  };
+  const saveAndSend = async () => {
+    setSendAsk(false);
+    if (await save()) sendSaved();
+  };
   // Un solo botón lleno. Si lo que sigue es elegir o subir el video, o guardar lo escrito, el lleno es ese
   const [videoStep, setVideoStep] = useState(false);
   const elsewhere = (view === 'video' && videoStep) || draft.dirty;
@@ -397,7 +418,12 @@ function LessonParts({
             {text.withdraw}
           </MenuItem>
         ) : status === 'hidden' || (status === 'draft' && !filled) ? (
-          <MenuItem onSelect={send}>
+          <MenuItem
+            onSelect={() => {
+              if (draft.dirty) afterMenu(send);
+              else send();
+            }}
+          >
             <Send aria-hidden />
             {status === 'draft' ? sendText : text.publish}
           </MenuItem>
@@ -453,7 +479,7 @@ function LessonParts({
     <>
       {actionsSlot ? createPortal(header, actionsSlot) : null}
       <ScreenNote
-        note={note}
+        note={draft.busy ? { kind: 'busy', text: text.saving } : note}
         onClose={() => {
           setNote(null);
         }}
@@ -480,6 +506,18 @@ function LessonParts({
           }}
         />
       ) : null}
+      <PublishAsk
+        open={sendAsk}
+        body={copy.publishAsk.body}
+        keeps={copy.publishAsk.keeps(asksApproval)}
+        saveLabel={copy.publishAsk.save(asksApproval)}
+        skipLabel={copy.publishAsk.skip(asksApproval)}
+        onSave={() => void saveAndSend()}
+        onSkip={sendSaved}
+        onCancel={() => {
+          setSendAsk(false);
+        }}
+      />
       <div id="clase-pestanas" className="min-w-0">
         <Tabs<View>
           label={copy.tabsLabel}
@@ -574,7 +612,15 @@ function LessonParts({
           ]}
         />
       </div>
-      <SaveBar dirty={draft.dirty} status="" onDiscard={draft.discard} onSave={() => void save()} />
+      <SaveBar
+        dirty={draft.dirty}
+        status=""
+        className="[&_button]:pointer-coarse:min-h-touch"
+        onDiscard={() => {
+          if (!draft.busy) draft.discard();
+        }}
+        onSave={() => void save()}
+      />
     </>
   );
 }

@@ -2,7 +2,7 @@
 // pregunta elegida. Las respuestas correctas las ve aquí el dueño de la materia porque la función de la base lo comprueba. Con
 // intentos de alumnos la base no deja cambiar el tipo de una pregunta. Cuál está abierta lo lleva la pantalla (QuizEditorScreen)
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { InstructorResult, QuizDetail } from '@/data/instructor/instructorApi';
 import { afterMenu } from '@/features/admin/prices/afterMenu';
@@ -10,7 +10,7 @@ import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/components/dialog';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
-import { QuestionForm } from './QuestionForm';
+import { QuestionForm, type SaveQuestion } from './QuestionForm';
 import { failureOf, failureText, moved, text } from './instructorState';
 import type { ScreenSaid } from './lesson/ScreenNote';
 import { UnsavedScope } from './unsavedChanges';
@@ -34,6 +34,7 @@ export function QuizEditor({
   onKept,
   onDirty,
   onSaid,
+  saveRef,
 }: {
   api: InstructorApi;
   quiz: QuizDetail;
@@ -47,6 +48,8 @@ export function QuizEditor({
   /** La pregunta abierta tiene algo sin guardar */
   onDirty: (dirty: boolean) => void;
   onSaid: (said: ScreenSaid) => void;
+  /** Con esto la pantalla guarda la pregunta abierta antes de publicar */
+  saveRef?: Ref<SaveQuestion>;
 }) {
   const { questions } = quiz;
   const [busy, setBusy] = useState(false);
@@ -228,6 +231,7 @@ export function QuizEditor({
           <UnsavedScope onChange={onDirty}>
             <QuestionForm
               key={open.key}
+              saveRef={saveRef}
               question={questions[openAt] ?? null}
               lockKind={quiz.hasAttempts && open.id !== null}
               heading={

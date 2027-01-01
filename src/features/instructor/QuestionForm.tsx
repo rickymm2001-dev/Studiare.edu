@@ -4,7 +4,7 @@
 // pregrado nada propone esas etiquetas todavía, así que su bloque no se pinta. El código se conserva para los
 // simuladores, y las etiquetas que ya traiga una pregunta se guardan tal como llegaron
 import { Check, Plus, X } from 'lucide-react';
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useId, useImperativeHandle, useState, type Ref, type SyntheticEvent } from 'react';
 import { isPregradoBuild } from '@/config/audience';
 import type { QuestionInput, QuizQuestion } from '@/data/instructor/instructorApi';
 import { QUESTION_KINDS, type QuestionKind } from '@/data/instructor/schemas';
@@ -19,6 +19,9 @@ const copy = text.quizzes;
 /** Lo que se marca se ve rodeado al llegar con el teclado, porque su círculo va escondido */
 const focusInside =
   'cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus';
+
+/** Guarda la pregunta desde afuera del formulario, por ejemplo al publicar. true es que quedó guardada */
+export type SaveQuestion = () => Promise<boolean>;
 
 interface DraftOption {
   id: string;
@@ -42,6 +45,7 @@ export function QuestionForm({
   showBias = !isPregradoBuild(),
   onCancel,
   onSave,
+  saveRef,
 }: {
   /** null es una nueva */
   question: QuizQuestion | null;
@@ -53,6 +57,7 @@ export function QuestionForm({
   onCancel?: (() => void) | undefined;
   /** Devuelve el texto de la falla, o null si quedó guardada. another es que después sigue otra nueva */
   onSave: (input: QuestionInput, another: boolean) => Promise<string | null>;
+  saveRef?: Ref<SaveQuestion> | undefined;
 }) {
   const names = useId();
   const [kind, setKind] = useState<QuestionKind>(question?.kind ?? 'single');
@@ -128,21 +133,22 @@ export function QuestionForm({
     return { ...base, options: [], correct: answers.length === 0 ? null : answers };
   };
 
-  const save = (another: boolean) => {
-    if (busy) return;
+  const save = async (another: boolean): Promise<boolean> => {
+    if (busy) return false;
     const built = build();
     if (typeof built === 'string') {
       setProblem(built);
-      return;
+      return false;
     }
     setProblem(null);
     setBusy(true);
-    void onSave(built, another).then((error) => {
-      setBusy(false);
-      if (error === null) setSaved(typed);
-      else setProblem(error);
-    });
+    const error = await onSave(built, another);
+    setBusy(false);
+    if (error === null) setSaved(typed);
+    else setProblem(error);
+    return error === null;
   };
+  useImperativeHandle(saveRef, () => () => save(false));
   const pickKind = (next: QuestionKind) => {
     setProblem(null);
     // De varias a una no se adivina cuál se queda, así que se marca otra vez
@@ -156,7 +162,7 @@ export function QuestionForm({
       className="flex min-w-0 flex-col gap-5"
       onSubmit={(event: SyntheticEvent) => {
         event.preventDefault();
-        save(false);
+        void save(false);
       }}
     >
       <h2 className="m-0 text-lg font-bold text-heading">{heading}</h2>
@@ -410,13 +416,13 @@ export function QuestionForm({
         >
           {busy ? text.saving : copy.saveQuestion}
         </Button>
-        {question === null ? (
+        {dirty || question === null ? (
           <Button
             type="button"
             variant="secondary"
             disabled={busy}
             onClick={() => {
-              save(true);
+              void save(true);
             }}
           >
             {copy.saveAndNew}

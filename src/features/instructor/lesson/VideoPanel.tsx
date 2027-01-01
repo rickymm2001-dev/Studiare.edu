@@ -1,7 +1,7 @@
 // El video de una clase. Los que ya tiene, los que van en camino y el lugar para subir uno. La subida vive en videoUploads.ts, así
 // que salir de la clase no la corta y al volver se ve en qué va. El navegador nunca ve el id del video. El instructor ve cada
 // uno con el mismo reproductor del alumno (LessonPlayer), que pide la dirección al servidor igual que en la clase
-import { Play, Video, X } from 'lucide-react';
+import { Play, Plus, RefreshCw, Video, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { LessonDetail } from '@/data/instructor/instructorApi';
@@ -74,6 +74,7 @@ export function VideoPanel({
 } & VideoTools) {
   const labelId = useId();
   const viewId = useId();
+  const limitsId = useId();
   const videos = lesson.assets.filter((a) => a.kind === 'video');
   // Cuántas veces cambió el video que se ve, para que el reproductor vuelva a pedirlo
   const [swaps, setSwaps] = useState(0);
@@ -115,7 +116,9 @@ export function VideoPanel({
   const closed = unavailable || swap.ready === 'no';
   // Lo que eligió el instructor. Vacío es un video más, un número es el video que se cambia por este, y null es que
   // no ha elegido y vale lo sugerido
-  const [choice, setChoice] = useState<string | null>(null);
+  const [choice, setChoice] = useState<string | null>(() =>
+    upload?.outcome?.kind === 'failed' ? String(upload.part) : null,
+  );
   // Se sugiere primero volver a subir lo que no llegó completo y después el original de lo que sigue en YouTube y no tiene
   // ya uno en camino
   const taken = [...waitingParts, ...arrived];
@@ -262,10 +265,26 @@ export function VideoPanel({
   // Abrir o cerrar el único video cambia un botón por otro, y el foco pasa al que toma su lugar
   const [swapped, setSwapped] = useState(false);
   const tile = cover && only !== undefined && shown === null && file === null ? only : null;
+  // Con un solo video cargado y nada pendiente no hace falta una lista para decir qué hacer con el que se suba. Hay un botón para
+  // cambiarlo y otro para agregar uno más, y cada uno abre de una vez la lista de archivos
+  const plain =
+    cover && !busy && only?.source === 'bunny' && parts.length === 1 && waitingParts.length === 0
+      ? only
+      : null;
   const toggle = (part: number | null) => {
     setSwapped(true);
     setViewing(part);
   };
+  // Con esos dos botones, elegir el archivo o arrepentirse cambia unos por otros
+  const hasFile = file !== null;
+  const hadFile = useRef(hasFile);
+  useEffect(() => {
+    if (hadFile.current === hasFile) return;
+    hadFile.current = hasFile;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    document.getElementById(`${labelId}-video`)?.focus({ preventScroll: true });
+  }, [hasFile, labelId]);
   // Sin ningún video, elegirlo es lo principal de la clase
   const first = parts.length === 0;
   const step = !closed && !busy && (first || file !== null);
@@ -396,7 +415,7 @@ export function VideoPanel({
         <VideoSwapClosed missing={swap.failure === 'unavailable'} run={() => run()} />
       ) : (
         <>
-          {parts.length > 0 && !busy ? (
+          {parts.length > 0 && !busy && plain === null ? (
             <SelectField
               className="max-w-xl"
               label={copy.partLabel}
@@ -464,6 +483,46 @@ export function VideoPanel({
                   <p className="m-0 text-fg-muted">{copy.videoKeepsGoing}</p>
                 </div>
               </>
+            ) : plain !== null && file === null ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    {
+                      id: `${labelId}-video`,
+                      to: String(plain.part),
+                      label: copy.videoSwapThis,
+                      icon: <RefreshCw aria-hidden />,
+                    },
+                    {
+                      id: `${labelId}-otro`,
+                      to: '',
+                      label: copy.videoAddOther,
+                      icon: <Plus aria-hidden />,
+                    },
+                  ].map((one) => (
+                    <FileChooser
+                      key={one.id}
+                      id={one.id}
+                      labelledBy={labelId}
+                      accept={acceptOf(limits)}
+                      fileName={null}
+                      chooseText={one.label}
+                      emptyText=""
+                      icon={one.icon}
+                      {...(limits ? { describedBy: limitsId } : {})}
+                      onChoose={(picked) => {
+                        setChoice(one.to);
+                        choose(picked ?? null);
+                      }}
+                    />
+                  ))}
+                </div>
+                {limits ? (
+                  <p id={limitsId} className="m-0 max-w-[60ch] text-sm text-fg-muted">
+                    {copy.videoLimits(sizeLabel(limits.maxBytes), typesLabel(limits))}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <FileChooser
                 id={`${labelId}-video`}
@@ -495,6 +554,16 @@ export function VideoPanel({
             )}
             {file !== null && !busy ? (
               <>
+                {plain ? (
+                  <div className="flex flex-col gap-0.5">
+                    <p className="m-0 font-semibold">
+                      {replaces === '' ? copy.partNew(nextPart) : copy.partReplace(plain.part)}
+                    </p>
+                    {replaces === '' ? null : (
+                      <p className="m-0 max-w-[60ch] text-sm">{copy.partReplaceHint}</p>
+                    )}
+                  </div>
+                ) : null}
                 <p className="m-0 flex flex-wrap gap-x-3 text-sm text-fg-muted tabular-nums">
                   <span>{sizeLabel(file.size)}</span>
                   {length?.file === file ? (
@@ -510,10 +579,21 @@ export function VideoPanel({
                     {copy.videoSwap.keptOther(resumable.name)}
                   </p>
                 ) : null}
-                <div>
+                <div className="flex flex-wrap gap-2">
                   <Button disabled={swap.ready !== 'yes'} onClick={start}>
                     {continues ? copy.videoContinue : copy.videoUpload}
                   </Button>
+                  {plain ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        choose(null);
+                        setChoice(null);
+                      }}
+                    >
+                      {text.cancel}
+                    </Button>
+                  ) : null}
                 </div>
               </>
             ) : null}

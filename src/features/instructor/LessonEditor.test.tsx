@@ -12,6 +12,7 @@ import type { InstructorApi } from '@/data/instructor/api';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
 import { t } from '@/i18n/es-MX';
 import { panelsLaneText } from '@/i18n/lanes/panels';
+import { resetFileUploads } from './lesson/fileUploads';
 import { resetVideoUploads } from './lesson/videoUploads';
 import { resumeUntil } from './lesson/lessonVideo';
 import { LessonEditor } from './LessonEditor';
@@ -30,6 +31,7 @@ afterEach(() => {
   cleanup();
   // Las subidas viven fuera de la pantalla, así que la de una prueba no pasa a la otra
   resetVideoUploads();
+  resetFileUploads();
   vi.restoreAllMocks();
   playerCloud.current = null;
   // Lo que el panel recuerda de las subidas incompletas vive en la pestaña

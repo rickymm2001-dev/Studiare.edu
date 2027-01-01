@@ -97,7 +97,13 @@ export function VideoSwapClosed({
       <p role="status" className="m-0 text-sm">
         {missing ? copy.closedMissing : copy.closedUnknown}
       </p>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => void check()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="pointer-coarse:min-h-touch"
+        disabled={busy}
+        onClick={() => void check()}
+      >
         {busy ? copy.checking : copy.check}
       </Button>
     </div>

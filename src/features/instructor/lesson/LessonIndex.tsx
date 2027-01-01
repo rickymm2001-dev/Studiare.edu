@@ -1,8 +1,10 @@
 // El índice de la pantalla de una clase. Las unidades del curso se abren y se cierran, y cada clase es un enlace con una marca de en
-// qué va. Donde no cabe a un lado queda arriba, plegado en un renglón que dice dónde está la clase
+// qué va. A un lado se queda a la vista al bajar por la clase, y si el curso es largo la lista se recorre por su cuenta. Donde no cabe
+// a un lado queda arriba, plegado en un renglón que dice dónde está la clase
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
-import { useId, useState, type Ref } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
+import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import type { SubjectTree } from '@/data/instructor/instructorApi';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -29,6 +31,7 @@ export function LessonIndex({
 }) {
   const bodyId = useId();
   const navState: unknown = useLocation().state;
+  const inBar = useContext(ViewBarSlotContext) !== null;
   const here = tree.blocks.find((block) => block.lessons.some((one) => one.id === lessonId));
   // La unidad de la clase abierta llega abierta. Al pasar a una clase de otra unidad también se abre la suya
   const [openUnits, setOpenUnits] = useState<ReadonlySet<string>>(new Set(here ? [here.id] : []));
@@ -44,12 +47,28 @@ export function LessonIndex({
     tree.blocks.flatMap((block) => block.lessons.map((lesson) => markOf(lesson, uploading))),
   );
 
+  // En un curso largo la clase abierta puede quedar fuera de lo que se ve de la lista
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const link = box?.querySelector('[aria-current="page"]');
+    if (!box || !link || box.scrollHeight <= box.clientHeight) return;
+    const at = link.getBoundingClientRect();
+    const seen = box.getBoundingClientRect();
+    if (at.top >= seen.top && at.bottom <= seen.bottom) return;
+    box.scrollTop += at.top - seen.top - (box.clientHeight - at.height) / 2;
+  }, [lessonId]);
+
   return (
     <nav
       id="clase-indice"
       aria-label={copy.label}
       className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface p-2 @4xl:py-3',
+        'flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface p-2 @4xl:sticky @4xl:py-3',
+        // El alto deja ver completa la tarjeta, con su explicación de los iconos, también antes de bajar
+        inBar
+          ? '@4xl:top-4 @4xl:max-h-[calc(100dvh-6rem)]'
+          : '@4xl:top-30 @4xl:max-h-[calc(100dvh-9rem)]',
         className,
       )}
     >
@@ -92,7 +111,11 @@ export function LessonIndex({
         id={bodyId}
         className={cn('flex min-h-0 flex-col gap-2', !unfolded && 'max-@4xl:hidden')}
       >
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        <ul
+          ref={list}
+          // El margen es para que el contorno del foco no se corte en la orilla
+          className="m-0 flex min-h-0 list-none flex-col gap-0.5 p-0 [scrollbar-width:thin] @4xl:-m-1 @4xl:overflow-y-auto @4xl:p-1"
+        >
           {tree.blocks.map((block) => {
             const open = openUnits.has(block.id);
             const listId = `${bodyId}-${block.id}`;
@@ -161,7 +184,7 @@ export function LessonIndex({
         {/* Solo las marcas que salen arriba */}
         <ul
           aria-label={copy.legendLabel}
-          className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 border-t border-line px-2 pt-2.5 pb-0.5 text-xs text-fg-muted"
+          className="m-0 flex shrink-0 list-none flex-wrap gap-x-3 gap-y-1 border-t border-line px-2 pt-2.5 pb-0.5 text-xs text-fg-muted"
         >
           {MARKS.filter((mark) => marks.has(mark)).map((mark) => (
             <li key={mark} className="inline-flex items-center gap-1">

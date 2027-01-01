@@ -11,7 +11,8 @@ import { text } from '../instructorState';
 const noteMs = (words: string) => Math.max(8000, words.length * 65);
 
 export interface ScreenSaid {
-  kind: 'ok' | 'error';
+  /** busy es algo que va en camino. No se cierra, lo que pase después toma su lugar */
+  kind: 'ok' | 'error' | 'busy';
   text: string;
 }
 
@@ -32,19 +33,27 @@ export function ScreenNote({ note, onClose }: { note: ScreenSaid | null; onClose
   }, [note]);
   // Al cerrarlo, el foco regresa a donde estaba antes de llegar a su botón
   const before = useRef<HTMLElement | null>(null);
+  const waits = note?.kind === 'busy';
   return (
     <div
       className={
         note
           ? cn(
-              'sticky z-20 max-w-full self-start rounded-lg shadow-md [&>p]:pr-13',
+              'sticky z-20 max-w-full self-start rounded-lg shadow-md',
+              waits ? '' : '[&>p]:pr-13',
               inBar ? 'top-4' : 'top-30',
             )
           : 'contents'
       }
     >
-      <ActionNote note={note} />
-      {note ? (
+      {note?.kind === 'busy' ? (
+        <p role="status" className="m-0 rounded-lg bg-primary-soft p-3 text-sm text-heading">
+          {note.text}
+        </p>
+      ) : (
+        <ActionNote note={note === null ? null : { kind: note.kind, text: note.text }} />
+      )}
+      {note && !waits ? (
         <button
           type="button"
           aria-label={text.subject.closeNote}

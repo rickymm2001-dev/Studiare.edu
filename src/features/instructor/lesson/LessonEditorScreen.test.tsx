@@ -13,6 +13,7 @@ import { panelsLaneText } from '@/i18n/lanes/panels';
 import { LESSON_TITLE_MAX } from '../lessonLimits';
 import { UnsavedChangesArea } from '../unsavedChanges';
 import { resetVideoUploadAvailability } from '../videoUploadAvailability';
+import { resetFileUploads } from './fileUploads';
 import { LessonEditorScreen } from './LessonEditorScreen';
 import { resetVideoUploads } from './videoUploads';
 
@@ -92,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetVideoUploads();
+  resetFileUploads();
   resetVideoUploadAvailability();
   sessionStorage.clear();
   localStorage.clear();
@@ -257,13 +259,14 @@ describe('una subida de video al cambiar de pantalla', () => {
     });
   });
 
-  it('un archivo PDF que se está subiendo tampoco se corta al salir', async () => {
+  /** Empieza a subir un PDF en Corazón y se pasa a Pulmón */
+  async function leavingFile() {
     const user = userEvent.setup();
-    let finish: ((value: unknown) => void) | undefined;
-    const { api } = open(undefined, {
+    const held: { finish?: (value: unknown) => void } = {};
+    const shown = open(undefined, {
       uploadLessonFile: () =>
         new Promise((resolve) => {
-          finish = resolve;
+          held.finish = resolve;
         }),
     });
     await heading('Corazón');
@@ -275,9 +278,44 @@ describe('una subida de video al cambiar de pantalla', () => {
     await user.click(await inIndex('Pulmón'));
     await heading('Pulmón');
     noQuestion();
+    const back = async () => {
+      await user.click(await inIndex('Corazón'));
+      await heading('Corazón');
+    };
+    return { user, held, back, ...shown };
+  }
+
+  it('un archivo PDF que se está subiendo tampoco se corta al salir, y al volver se ve que sigue', async () => {
+    const { api, held, back } = await leavingFile();
     // Nadie le pasó cómo cortarla, así que llega completa
     expect(api.uploadLessonFile.mock.calls[0]).toHaveLength(3);
-    act(() => finish?.({ ok: true }));
+    // La otra clase no la muestra
+    expect(screen.queryByRole('button', { name: text.lesson.fileUploading })).toBeNull();
+    await back();
+    expect(await screen.findByRole('button', { name: text.lesson.fileUploading })).toBeDisabled();
+    expect(screen.getByLabelText(text.lesson.fileNameLabel)).toHaveValue('guia');
+    const reads = api.getLesson.mock.calls.length;
+    act(() => held.finish?.({ ok: true }));
+    expect(await screen.findByText(text.lesson.fileUploaded)).toBeVisible();
+    // Y la clase se lee otra vez, para que el archivo salga en su lista
+    await waitFor(() => {
+      expect(api.getLesson.mock.calls.length).toBeGreaterThan(reads);
+    });
+    expect(api.uploadLessonFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el archivo no se pudo subir mientras veía otra clase, al volver lo dice y sigue elegido', async () => {
+    const { user, api, held, back } = await leavingFile();
+    await act(async () => {
+      held.finish?.({ ok: false, reason: 'rejected' });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(text.lesson.fileFailed.rejected)).toBeNull();
+    await back();
+    expect(await screen.findByText(text.lesson.fileFailed.rejected)).toBeVisible();
+    expect(screen.getByLabelText(text.lesson.fileNameLabel)).toHaveValue('guia');
+    await user.click(screen.getByRole('button', { name: text.lesson.fileUpload }));
+    expect(api.uploadLessonFile).toHaveBeenCalledTimes(2);
   });
 
   it('mientras sube no se puede eliminar la clase, y dice por qué', async () => {
@@ -413,16 +451,161 @@ describe('la pantalla de una clase', () => {
     const field = await screen.findByLabelText(text.lesson.titleLabel);
     expect(field).toHaveAttribute('maxlength', String(LESSON_TITLE_MAX));
     await user.type(field, ' sano');
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    const sendSaved = async () => {
+      await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+      await user.click(
+        await screen.findByRole('button', { name: text.lessonScreen.publishAsk.skip(true) }),
+      );
+    };
+    await sendSaved();
     expect(await screen.findByText(text.published)).toBeVisible();
     expect(field).toHaveValue('Corazón sano');
     online = false;
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await sendSaved();
     await waitFor(() => {
       expect(screen.getAllByText(text.stale)[0]).toBeVisible();
     });
     expect(field).toBeVisible();
     expect(field).toHaveValue('Corazón sano');
+  });
+
+  /** Una clase con su video y el nombre a medio cambiar */
+  async function renaming(overrides: Parameters<typeof fakeApi>[0] = {}) {
+    const user = userEvent.setup();
+    const shown = open(`${text.lessonScreenPath(S1, L1)}?vista=datos`, {
+      getLesson: (id: string) => Promise.resolve(ok(detail(id, { assets: [VIDEO] }))),
+      ...overrides,
+    });
+    await user.type(await screen.findByLabelText(text.lesson.titleLabel), ' sano');
+    return { user, ...shown };
+  }
+  const sendAsk = text.lessonScreen.publishAsk;
+
+  it('enviarla con algo sin guardar pregunta antes, y se puede guardar y enviar de una vez', async () => {
+    const order: string[] = [];
+    const { user, api } = await renaming({
+      updateLesson: () => {
+        order.push('guardar');
+        return Promise.resolve(ok(true));
+      },
+      setStatus: () => {
+        order.push('enviar');
+        return Promise.resolve(ok('pending'));
+      },
+    });
+    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    const question = await screen.findByRole('dialog', { name: text.unsaved.title });
+    expect(question).toHaveAccessibleDescription(sendAsk.body);
+    expect(within(question).getByText(sendAsk.keeps(true))).toBeVisible();
+    expect(order).toEqual([]);
+    // Cancelar no hace nada
+    await user.click(within(question).getByText(text.cancel));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(order).toEqual([]);
+    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(await screen.findByRole('button', { name: sendAsk.save(true) }));
+    expect(await screen.findByText(text.submitted)).toBeVisible();
+    expect(order).toEqual(['guardar', 'enviar']);
+    expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón sano', '', null);
+  });
+
+  it('si lo escrito no se puede guardar, no la envía', async () => {
+    const { user, api } = await renaming({
+      updateLesson: () => Promise.resolve(fail('network')),
+    });
+    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(await screen.findByRole('button', { name: sendAsk.save(true) }));
+    expect(await screen.findByText(text.failed.network)).toBeVisible();
+    expect(api.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('mientras guarda lo dice, y un segundo toque no lo manda dos veces', async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const { user, api } = await renaming({
+      updateLesson: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const save = screen.getByRole('button', { name: t.settings.saveChanges });
+    await user.click(save);
+    expect(await screen.findByText(text.saving)).toBeVisible();
+    await user.click(save);
+    await user.click(screen.getByRole('button', { name: t.settings.discard }));
+    expect(screen.getByLabelText(text.lesson.titleLabel)).toHaveValue('Corazón sano');
+    expect(api.updateLesson).toHaveBeenCalledTimes(1);
+    act(() => finish?.(ok(true)));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    expect(screen.queryByText(text.saving)).toBeNull();
+  });
+
+  describe('con un solo video cargado', () => {
+    const withVideo = {
+      getLesson: (id: string) => Promise.resolve(ok(detail(id, { assets: [VIDEO] }))),
+    };
+    const fileFor = (label: string) =>
+      screen.findByLabelText(`${text.lesson.videoFileLabel} ${label}`);
+    const clip = new File(['x'], 'nuevo.mp4', { type: 'video/mp4' });
+
+    it.each([
+      [text.lesson.videoSwapThis, text.lesson.partReplace(1), 1],
+      [text.lesson.videoAddOther, text.lesson.partNew(2), 2],
+    ])('%s elige el archivo, dice qué va a pasar y sube a su número', async (label, says, part) => {
+      const user = userEvent.setup();
+      const { api } = open(undefined, withVideo);
+      const input = await fileFor(label);
+      // Nada que escoger de una lista
+      expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
+      expect(screen.queryByText(says)).toBeNull();
+      fireEvent.change(input, { target: { files: [clip] } });
+      expect(await screen.findByText(says)).toBeVisible();
+      expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
+      const upload = screen.getByRole('button', { name: text.lesson.videoUpload });
+      await waitFor(() => {
+        expect(upload).toBeEnabled();
+      });
+      await user.click(upload);
+      expect(api.uploadLessonVideo).toHaveBeenCalledWith(
+        expect.objectContaining({ part, file: clip }),
+      );
+    });
+
+    it('cancelar antes de subir regresa a los dos botones, y el foco no se pierde', async () => {
+      const user = userEvent.setup();
+      const { api } = open(undefined, withVideo);
+      fireEvent.change(await fileFor(text.lesson.videoAddOther), { target: { files: [clip] } });
+      await user.click(await screen.findByRole('button', { name: text.cancel }));
+      expect(await fileFor(text.lesson.videoSwapThis)).toHaveFocus();
+      expect(await fileFor(text.lesson.videoAddOther)).toBeInTheDocument();
+      expect(api.uploadLessonVideo).not.toHaveBeenCalled();
+    });
+
+    it('con una subida por retomar la lista sí sale', async () => {
+      open(undefined, {
+        ...withVideo,
+        lessonVideoStatus: () =>
+          Promise.resolve({
+            ok: true,
+            checked: true,
+            parts: [
+              {
+                job: 'J1',
+                part: 1,
+                state: 'waiting',
+                progress: null,
+                expectedSeconds: 600,
+                measuredSeconds: null,
+                canRestore: false,
+                canYoutube: false,
+              },
+            ],
+          }),
+      });
+      expect(await screen.findByLabelText(text.lesson.partLabel)).toHaveValue('1');
+      expect(
+        screen.queryByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoSwapThis}`),
+      ).toBeNull();
+    });
   });
 
   it('esconder pregunta antes', async () => {
