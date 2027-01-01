@@ -146,7 +146,8 @@ export function AccountDataCard({
 
   // Lo que se lee del perfil, en dos columnas como los campos del diseño (D-150). El alias y el correo
   // primero, la especialidad a la vista (B9), la fecha del examen, la zona horaria con la que se
-  // cuentan sus días de estudio y al final los datos opcionales de la cuenta
+  // cuentan sus días de estudio y al final los datos opcionales de la cuenta. En pregrado la zona horaria cierra la lista
+  const timeZoneRow = { label: t.settings.timeZone, value: user.timeZone };
   const rows = [
     { label: t.onboarding.alias, value: user.alias },
     { label: t.account.email, value: account?.email ?? text.noEmail },
@@ -159,8 +160,9 @@ export function AccountDataCard({
         ]
       : []),
     ...(pregrado ? [] : [{ label: text.examDate, value: examDateLabel(user) }]),
-    { label: t.settings.timeZone, value: user.timeZone },
+    ...(pregrado ? [] : [timeZoneRow]),
     ...accountRows(detailsOf(account), { withSpecialty: !hasAccountFields }),
+    ...(pregrado ? [timeZoneRow] : []),
   ];
 
   const startEditing = () => {
@@ -277,7 +279,12 @@ export function AccountDataCard({
               <CardDescription>{settingsTabsText.profile.optional}</CardDescription>
             </div>
           </div>
-          <Button ref={editButton} size="sm" className="max-sm:w-full" onClick={startEditing}>
+          <Button
+            ref={editButton}
+            size="sm"
+            className="max-lg:min-h-touch max-sm:w-full"
+            onClick={startEditing}
+          >
             <Pencil aria-hidden />
             {text.edit}
           </Button>
@@ -286,7 +293,12 @@ export function AccountDataCard({
           {rows.map((row) => (
             <div
               key={row.label}
-              className="flex min-w-0 flex-col gap-0.5 border-t border-line py-3 max-sm:col-span-2"
+              // En el teléfono van de dos en dos. Solo el correo, que va primero, y la zona horaria ocupan todo lo ancho
+              className={cn(
+                'flex min-w-0 flex-col gap-0.5 border-t border-line py-3',
+                row.label === t.account.email && 'max-sm:order-first max-sm:col-span-2',
+                row.label === t.settings.timeZone && 'max-sm:col-span-2',
+              )}
             >
               <dt className="text-sm text-fg-muted">{row.label}</dt>
               <dd

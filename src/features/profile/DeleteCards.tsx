@@ -20,7 +20,6 @@ import {
   type EraseResult,
 } from '@/data/cloud/privacy';
 import { t } from '@/i18n/es-MX';
-import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { Button } from '@/ui/components/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
@@ -244,11 +243,10 @@ export function DeleteAccountCard({ loadCloud, wipeLocal, onDone, onBusyChange }
       title={t.settings.accountDeleteTitle}
       description={t.settings.accountDeleteDescription}
     >
-      <p className="text-sm text-fg-muted">
-        {isPregradoBuild()
-          ? settingsTabsText.privacy.exportFirst
-          : t.settings.accountDeleteExportHint}
-      </p>
+      {/* En pregrado el cajón que la contiene ya ofrece la descarga arriba */}
+      {isPregradoBuild() ? null : (
+        <p className="text-sm text-fg-muted">{t.settings.accountDeleteExportHint}</p>
+      )}
       <p className="text-sm text-fg-muted">{t.settings.accountDeletePayments}</p>
       {/* Los planes con tarjeta solo existen en pregrado y con su bandera prendida */}
       {isPregradoBuild() && isFeatureEnabled('coursePlans') ? (

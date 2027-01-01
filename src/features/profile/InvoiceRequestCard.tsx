@@ -114,6 +114,8 @@ export function InvoiceRequestCard({
 
   const ready = state.status === 'ready' ? state : null;
   const available = ready ? requestablePayments(ready.payments, ready.requests) : [];
+  const hasInvoicing =
+    ready !== null && (ready.requests.length > 0 || invoiceablePayments(ready.payments).length > 0);
   const paymentOf = new Map((ready?.payments ?? []).map((payment) => [payment.id, payment]));
 
   const change = (patch: Partial<InvoiceDraft>) => {
@@ -308,13 +310,15 @@ export function InvoiceRequestCard({
           <CardTitle as={pregrado ? 'h2' : 'h3'} id="facturas-titulo">
             {text.title}
           </CardTitle>
-          <CardDescription>{text.description}</CardDescription>
+          {/* En pregrado la explicación sale cuando ya hay un pago o una solicitud. Sin nada basta la línea de abajo */}
+          {!pregrado || hasInvoicing ? <CardDescription>{text.description}</CardDescription> : null}
         </div>
         {ready && available.length > 0 && (pregrado || !editing) ? (
           <Button
             ref={requestButton}
             variant={pregrado ? 'tint' : 'secondary'}
             size="sm"
+            className={pregrado ? 'max-lg:min-h-touch' : undefined}
             onClick={() => {
               setDraft({
                 ...emptyDraft(accountEmail ?? ''),
@@ -338,6 +342,7 @@ export function InvoiceRequestCard({
           <Button
             variant="secondary"
             size="sm"
+            className={pregrado ? 'max-lg:min-h-touch' : undefined}
             onClick={() => {
               setState({ status: 'loading' });
               setReload((value) => value + 1);

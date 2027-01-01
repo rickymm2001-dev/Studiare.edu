@@ -99,6 +99,18 @@ describe.runIf(isPregradoBuild())('pestaña Perfil', () => {
     expect(app?.router.state.location.hash).toBe('');
   });
 
+  it('los datos van de dos en dos y solo el correo y la zona horaria ocupan todo lo ancho en el teléfono', async () => {
+    app = await renderApp(SCREENS.settings.path);
+    const card = await screen.findByRole('region', { name: text.title }, WAIT);
+    const terms = within(card).getAllByRole('term');
+    const wide = terms
+      .filter((term) => term.parentElement?.classList.contains('max-sm:col-span-2'))
+      .map((term) => term.textContent);
+    expect(wide).toEqual([t.account.email, t.settings.timeZone]);
+    expect(terms.at(-1)).toHaveTextContent(t.settings.timeZone);
+    expect(within(card).getByRole('button', { name: text.edit })).toHaveClass('max-lg:min-h-touch');
+  });
+
   it('Carga diaria dice los límites y manda a Ajustes del repaso', async () => {
     app = await renderApp(SCREENS.settings.path);
     const card = await screen.findByRole('region', { name: t.dailyLoad.title }, WAIT);

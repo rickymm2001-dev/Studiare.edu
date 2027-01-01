@@ -3,7 +3,7 @@
 export const settingsTabsText = {
   /** El nombre del grupo de pestañas para el lector de pantalla */
   tabsLabel: 'Apartados de Configuración',
-  tabs: { perfil: 'Perfil', apariencia: 'Apariencia', privacidad: 'Privacidad y datos' },
+  tabs: { perfil: 'Perfil', apariencia: 'Apariencia', privacidad: 'Privacidad' },
   profile: {
     optional: 'Todo es opcional, menos tu alias.',
     visibility:
@@ -42,8 +42,7 @@ export const settingsTabsText = {
   privacy: {
     erase: 'Borrar datos o cuenta',
     closeErase: 'Cerrar borrar datos o cuenta',
-    /** Dentro del cajón el botón de descargar ya no está arriba, así que se dice dónde está */
-    exportFirst:
-      'Antes de eliminar, cierra este panel y usa Descargar mis datos. Después de eliminar no se pueden recuperar.',
+    /** Arriba del botón de descargar que va dentro del cajón */
+    exportFirst: 'Antes de borrar, guarda una copia. Después no se puede recuperar.',
   },
 } as const;

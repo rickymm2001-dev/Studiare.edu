@@ -111,7 +111,8 @@ export function AppearanceTab() {
                   }}
                 >
                   <ThemePreview theme={option} />
-                  <span className="flex min-h-touch w-full items-center border-t border-line px-2.5 py-2">
+                  {/* En un teléfono muy angosto el nombre se queda con el lugar de la palomita. El borde y el fondo ya dicen cuál es */}
+                  <span className="flex min-h-touch w-full items-center border-t border-line px-2.5 py-2 max-[359px]:px-1.5 max-[359px]:[&_svg]:hidden">
                     <ChoiceName name={t.theme[option]} selected={theme === option} />
                   </span>
                 </Choice>
@@ -121,15 +122,19 @@ export function AppearanceTab() {
           <Card aria-labelledby="tamano-titulo">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <CardTitle id="tamano-titulo">{text.size}</CardTitle>
-              <SegmentedControl
-                label={text.size}
-                value={appearance.size}
-                options={SIZE_CHOICES.map((size) => ({ value: size, label: text.sizes[size] }))}
-                onChange={(size) => {
-                  change('size', size, tabText.changed.size(text.sizes[size]));
-                }}
-                itemClassName="max-sm:flex-1 max-sm:px-2"
-              />
+              {/* En el teléfono van dos y dos, porque Muy grande no cabe en una cuarta parte y menos con la letra grande */}
+              <div className="max-[479px]:w-full">
+                <SegmentedControl
+                  label={text.size}
+                  value={appearance.size}
+                  options={SIZE_CHOICES.map((size) => ({ value: size, label: text.sizes[size] }))}
+                  onChange={(size) => {
+                    change('size', size, tabText.changed.size(text.sizes[size]));
+                  }}
+                  className="max-[479px]:grid max-[479px]:w-full max-[479px]:grid-cols-2 max-[479px]:rounded-xl"
+                  itemClassName="max-lg:min-h-touch max-xl:px-2.5"
+                />
+              </div>
             </div>
             <p className="rounded-md bg-muted px-4 py-5 text-base leading-relaxed text-fg">
               {tabText.sample}
@@ -199,7 +204,7 @@ export function AppearanceTab() {
             <Button
               variant="tint"
               size="sm"
-              className="self-start"
+              className="self-start max-lg:min-h-touch"
               onClick={() => {
                 celebrate('goal');
               }}

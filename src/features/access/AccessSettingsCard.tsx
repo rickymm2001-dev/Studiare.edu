@@ -6,7 +6,7 @@ import { useCloud } from '@/app/cloudState';
 import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { accessLaneText } from '@/i18n/lanes/access';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card';
+import { Card, CardHeader, CardTitle } from '@/ui/components/card';
 import { SettingsRow } from '../settings/SettingsRow';
 
 const text = accessLaneText.settings;
@@ -19,7 +19,6 @@ export function AccessSettingsCard() {
     <Card aria-labelledby="acceso-titulo">
       <CardHeader>
         <CardTitle id="acceso-titulo">{text.title}</CardTitle>
-        <CardDescription>{text.description}</CardDescription>
       </CardHeader>
       <div className="-mb-2 flex flex-col">
         <SettingsRow

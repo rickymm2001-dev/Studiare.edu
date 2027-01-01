@@ -98,6 +98,8 @@ describe('Facturas en Perfil', () => {
     show();
     expect(await screen.findByText(text.noPayments)).toBeVisible();
     expect(screen.queryByRole('button', { name: text.request })).toBeNull();
+    // En pregrado basta esa línea. La explicación sale cuando ya hay algo que facturar
+    expect(screen.queryAllByText(text.description)).toHaveLength(isPregradoBuild() ? 0 : 1);
   });
 
   it('lista sus solicitudes con su pago y su estado', async () => {

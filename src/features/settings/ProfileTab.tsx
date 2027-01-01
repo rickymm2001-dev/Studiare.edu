@@ -84,7 +84,7 @@ function DailyLoadRow({ session }: { session: ReadySession }) {
             : text.limits(newCardsPerDay, reviewsPerDay)}
         </CardDescription>
       </div>
-      <Button asChild variant="tint" size="sm">
+      <Button asChild variant="tint" size="sm" className="max-lg:min-h-touch">
         <Link to={reviewSettingsPath()} state={reviewSettingsLinkState}>
           <SlidersHorizontal aria-hidden />
           {text.change}

@@ -34,7 +34,7 @@ export function SyncStatus() {
       <Button
         variant={isPregradoBuild() ? 'tint' : 'secondary'}
         size={isPregradoBuild() ? 'sm' : 'md'}
-        className="self-start"
+        className={isPregradoBuild() ? 'self-start max-lg:min-h-touch' : 'self-start'}
         disabled={state.running || syncNow === null}
         onClick={() => {
           void syncNow?.();

@@ -124,6 +124,18 @@ export function DataSection({ session }: { session: ReadySession }) {
       setExportState('failed');
     }
   };
+  const exportLabel =
+    exportState === 'busy'
+      ? t.settings.exporting
+      : exportState === 'failed'
+        ? t.settings.exportRetry
+        : t.settings.export;
+  const exportError =
+    exportState === 'failed' ? (
+      <p role="alert" className="text-sm text-danger">
+        {t.settings.exportFailed}
+      </p>
+    ) : null;
   return (
     <>
       <Card aria-labelledby="exportar-titulo">
@@ -135,24 +147,17 @@ export function DataSection({ session }: { session: ReadySession }) {
         </CardHeader>
         <Button
           variant={pregrado ? 'primary' : 'secondary'}
-          className={pregrado ? 'mt-2 w-full' : 'self-start'}
+          className={pregrado ? 'mt-2 w-full sm:max-lg:w-auto sm:max-lg:self-start' : 'self-start'}
           disabled={exportState === 'busy'}
           onClick={() => {
             void download();
           }}
         >
           <Download aria-hidden />
-          {exportState === 'busy'
-            ? t.settings.exporting
-            : exportState === 'failed'
-              ? t.settings.exportRetry
-              : t.settings.export}
+          {exportLabel}
         </Button>
-        {exportState === 'failed' ? (
-          <p role="alert" className="text-sm text-danger">
-            {t.settings.exportFailed}
-          </p>
-        ) : null}
+        {/* Con el cajón abierto la falla se dice adentro, para no avisar dos veces */}
+        {erasing ? null : exportError}
         {pregrado && deleteAllData ? (
           <div className="-mb-2 mt-4 flex flex-col border-t border-line pt-2">
             <SettingsRow
@@ -177,6 +182,22 @@ export function DataSection({ session }: { session: ReadySession }) {
         >
           <CardNestingContext value={ERASE_NESTING}>
             <div className="flex flex-col gap-6">
+              {/* La misma descarga de la tarjeta, a la mano antes de algo que no se deshace */}
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-fg-muted">{text.exportFirst}</p>
+                <Button
+                  variant="tint"
+                  className="self-start"
+                  disabled={exportState === 'busy' || eraseBusy}
+                  onClick={() => {
+                    void download();
+                  }}
+                >
+                  <Download aria-hidden />
+                  {exportLabel}
+                </Button>
+                {exportError}
+              </div>
               <DeleteDataCard
                 loadCloud={loadCloud}
                 wipeLocal={wipeLocal}
