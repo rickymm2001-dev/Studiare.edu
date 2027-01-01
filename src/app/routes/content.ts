@@ -7,7 +7,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { fileCardsPaths } from '@/i18n/lanes/fileCardsPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { supportLaneText } from '@/i18n/lanes/support';
+import { supportPaths } from '@/i18n/lanes/supportPaths';
 
 const { paths } = contentLaneText;
 
@@ -48,7 +48,7 @@ export const storeRoutes: RouteObject[] = [
   },
   // Invitación a un grupo de estudio del seguimiento por WhatsApp y Meet. Sin la bandera courseSupport lleva a Mis cursos
   {
-    path: supportLaneText.join.path,
+    path: supportPaths.join,
     lazy: async () => ({
       Component: (await import('@/features/support/JoinGroupScreen')).JoinGroupScreen,
     }),

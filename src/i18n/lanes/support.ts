@@ -1,6 +1,7 @@
 // Textos del seguimiento del instructor por WhatsApp y sesión semanal en Google Meet (pedido de Ricardo del 16 de
 // diciembre de 2026). Se importa directo, sin pasar por es-MX.ts. Español de México con trato de tú y sin dos puntos.
 // Ningún precio va aquí. El número de WhatsApp, los enlaces y la formación del instructor salen de la base
+import { supportPaths } from './supportPaths';
 
 const WEEKDAYS = [
   'domingo',
@@ -178,7 +179,7 @@ export const supportLaneText = {
 
   // ------------------------------------------------------------------------------- Invitación a un grupo
   join: {
-    path: '/grupo/:code',
+    path: supportPaths.join,
     title: 'Te invitaron a un grupo de estudio',
     loading: 'Buscando el grupo',
     signIn: 'Entra o crea tu cuenta para unirte',
