@@ -1,7 +1,6 @@
-// Mide las tarjetas de Resumen y dice dónde va cada una (balance.ts). Cada tarjeta se reconoce por su data-card. El alto de
-// una casi no cambia al pasar de una columna angosta a otra, así que moverla no cambia la cuenta
+// Mide las tarjetas de Resumen y dice dónde va cada una (balance.ts). Cada tarjeta se reconoce por su data-card
 import { useEffect, useState } from 'react';
-import { balance, type Heights, type Placement } from './balance';
+import { settle, type Heights, type Placement } from './balance';
 
 const START: Placement = { reviews: 'side', dates: 'side' };
 
@@ -16,15 +15,15 @@ export function useBalance(active: boolean) {
     const measure = () => {
       const height = (key: keyof Heights) =>
         grid.querySelector<HTMLElement>(`[data-card="${key}"]`)?.offsetHeight ?? 0;
-      const next = balance({
+      const heights: Heights = {
         attend: height('attend'),
         chart: height('chart'),
         courses: height('courses'),
         quizzes: height('quizzes'),
         reviews: height('reviews'),
         dates: height('dates'),
-      });
-      setAt((now) => (now.reviews === next.reviews && now.dates === next.dates ? now : next));
+      };
+      setAt((now) => settle(heights, now));
     };
     const watching = new ResizeObserver(measure);
     watching.observe(grid);

@@ -121,14 +121,14 @@ describe('Encuestas y Personas', () => {
     expect(await read(ids.waitlist)).toBeNull();
   });
 
-  it('dice cuántos alumnos activos e instructores con cursos hay', async () => {
+  it('dice cuántos alumnos con acceso e instructores con cursos hay', async () => {
     const counts = vi.spyOn(directoryApi, 'counts');
     counts.mockResolvedValue({
       ok: true,
       value: { activeStudents: 20, activeInstructors: 1, profilesToReview: 0 },
     });
     expect((await read(ids.people))?.status).toBe(
-      '20 alumnos activos • 1 instructor con cursos activos',
+      '20 alumnos con acceso • 1 instructor con cursos activos',
     );
     counts.mockResolvedValue({ ok: false, reason: 'network' });
     expect(await read(ids.people)).toBeNull();

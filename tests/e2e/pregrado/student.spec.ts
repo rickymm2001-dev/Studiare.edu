@@ -227,7 +227,7 @@ test.describe('clase de pregrado', () => {
         t.lanes.lesson.tabs.cards,
         t.lanes.lesson.tabs.doubts,
       ]);
-      // En Esquema, Crear tarjeta y Guardar duda van juntos debajo del recuadro de apuntes
+      // En Esquema, Tarjeta y Duda van juntos en la barra de abajo
       await panel
         .getByRole('button', { name: lessonStudyPanelText.view.outline, exact: true })
         .click();

@@ -254,11 +254,15 @@
   content: none;
 }
 
-/* Las etiquetas de una nota por minuto. La de tarjeta en gris con su dibujo y la de duda en su píldora */
+/*
+  Las etiquetas de una nota por minuto. La de tarjeta en gris con su dibujo y la de duda en su píldora. El clic las atraviesa
+  y deja el cursor al final de su línea. Si lo recibieran, el cursor se quedaría donde estaba y se escribiría en otra línea
+*/
 .outline-labels {
   white-space: normal;
   word-spacing: 0.25rem;
   user-select: none;
+  pointer-events: none;
 }
 
 /* Un espacio y no un margen, así las etiquetas que bajan de renglón empiezan en la orilla del texto */

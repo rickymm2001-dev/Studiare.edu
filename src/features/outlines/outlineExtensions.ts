@@ -334,8 +334,9 @@ function drawLine(text: string): LinePart[] {
       const piece = text.slice(start, end);
       const [, open = '', inside = '', close = ''] =
         kind === 'cloze' ? (CLOZE_PARTS.exec(piece) ?? []) : ['', '[[', piece.slice(2, -2), ']]'];
-      // Un hueco dentro de otro se queda escrito tal cual, porque no se sabría de cuál son las llaves
-      if (open === '' || inside.includes('{{')) {
+      // Un hueco dentro de otro se queda escrito tal cual, porque no se sabría de cuál son las llaves. Uno vacío también,
+      // porque sin nada adentro se escondería entero y la línea parecería en blanco
+      if (open === '' || inside.trim() === '' || inside.includes('{{')) {
         parts.push({ start, end, className: `outline-token outline-token--${kind}` });
         continue;
       }

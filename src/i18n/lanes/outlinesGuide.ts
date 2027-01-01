@@ -44,7 +44,7 @@ export const outlinesGuideText = {
     {
       key: 'duda',
       group: 'buttons',
-      name: 'Guardar duda',
+      name: 'Duda',
       body: 'Está en los apuntes de cada clase. Guarda la línea donde escribes en Mis dudas, para mandarla después a tu instructor. Si el video está abierto, la línea recuerda en qué minuto ibas.',
       lines: [line('¿Esto viene en el parcial?')],
       outcome:

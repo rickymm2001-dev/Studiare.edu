@@ -334,7 +334,7 @@ describe('Apuntes de una clase', () => {
     const topics = within(
       await screen.findByRole('navigation', { name: outlinesGuideText.topicsLabel }, WAIT),
     );
-    await user.click(topics.getByRole('link', { name: 'Guardar duda' }));
+    await user.click(topics.getByRole('link', { name: 'Duda' }));
     await user.click(screen.getByRole('link', { name: outlinesGuideText.backToOutline }));
     await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
     expect(app?.router.state.location.search).toBe(`?apunte=${outline.id}`);

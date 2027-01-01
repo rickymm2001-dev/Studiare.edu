@@ -34,9 +34,19 @@ async function readableLines(page: Page) {
   return page.evaluate((toolbarName) => {
     const bar = document.querySelector(`[role="toolbar"][aria-label="${toolbarName}"]`);
     const nav = document.querySelector('#menu-principal')?.getBoundingClientRect();
+    // El pie de los apuntes, con Tarjeta, Duda y Minuto, va fijo arriba del menú. Acostado se va con la página
+    const foot = document.querySelector('.lesson-notes__feedback')?.parentElement;
+    const footTop =
+      foot && getComputedStyle(foot).position === 'sticky'
+        ? foot.getBoundingClientRect().top
+        : Infinity;
     const video = document.querySelector('[data-lesson-video]')?.getBoundingClientRect();
     const top = Math.max(bar?.getBoundingClientRect().bottom ?? 0, video?.bottom ?? 0);
-    const bottom = Math.min(window.innerHeight, nav && nav.height > 0 ? nav.top : Infinity);
+    const bottom = Math.min(
+      window.innerHeight,
+      footTop,
+      nav && nav.height > 0 ? nav.top : Infinity,
+    );
     const range = window.getSelection()?.getRangeAt(0);
     const line = range?.startContainer.parentElement?.closest('p, li, div') ?? null;
     // La barra de arriba de la página es la que pone el logo. La del editor va completa debajo de ella
@@ -122,15 +132,17 @@ test.describe('apuntes de la clase en el teléfono', () => {
   });
 
   for (const width of [390, 360]) {
-    test(`a ${String(width)} px la barra del editor y los botones de la clase van en un renglón cada uno`, async ({
+    test(`a ${String(width)} px las herramientas del esquema y la barra de abajo van en un renglón cada una`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
       await openLesson(page);
       const toolbar = page.getByRole('toolbar', { name: editorText.toolbar });
-      const save = toolbar.getByRole('button', { name: lessonLaneText.notes.saveDoubt });
-      await expect(save).toBeVisible();
-      await expect(toolbar.getByText(editorText.card, { exact: true })).toBeVisible();
+      const foot = page.locator('.lesson-notes__feedback').locator('..');
+      await expect(
+        foot.getByRole('button', { name: lessonLaneText.notes.saveDoubt }),
+      ).toBeVisible();
+      await expect(foot.getByText(editorText.card, { exact: true })).toBeVisible();
       const rows = (root: ReturnType<Page['locator']>, pick: string) =>
         root.evaluate((element, selector) => {
           const middles = [...element.querySelectorAll(selector)]
@@ -140,6 +152,7 @@ test.describe('apuntes de la clase en el teléfono', () => {
           return Math.max(...middles) - Math.min(...middles);
         }, pick);
       expect(await rows(toolbar, 'button')).toBeLessThan(8);
+      expect(await rows(foot, 'button')).toBeLessThan(8);
       await page.getByRole('button', { name: lessonLaneText.seenMark.mark }).click();
       await expect(
         page.getByRole('button', { name: lessonLaneText.seenMark.unmark }),

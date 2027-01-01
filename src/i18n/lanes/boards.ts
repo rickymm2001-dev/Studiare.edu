@@ -67,7 +67,7 @@ export const boardsText = {
       toSolve: (n: number) => `${String(n)} por resolver`,
       nothingToSolve: 'Nada por resolver',
       people: (students: number, instructors: number) =>
-        `${plural(students, 'alumno activo', 'alumnos activos')} • ${plural(instructors, 'instructor con cursos activos', 'instructores con cursos activos')}`,
+        `${plural(students, 'alumno con acceso', 'alumnos con acceso')} • ${plural(instructors, 'instructor con cursos activos', 'instructores con cursos activos')}`,
       noPromoters: 'Todavía no hay promotores',
       // Solo cuenta a los promotores. Lo de los instructores va en la tabla de regalías
       toPay: (amount: string, n: number) =>

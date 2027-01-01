@@ -742,6 +742,14 @@ describe('OutlineEditor', () => {
         expect(shown('p')[1]).toContain('La {{c1::a {{c2::b}} c}} d');
       });
 
+      it('un hueco o un enlace sin nada adentro se queda escrito, así la línea no parece en blanco', async () => {
+        await mountWith([node(A, '{{c1::}}'), node(B, '{{c1::::pista}}'), node(C, '[[ ]]')], {
+          look: 'notes',
+        });
+        expect(shown('.outline-mark')).toEqual([]);
+        expect(shown('.outline-token')).toEqual(['{{c1::}}', '{{c1::::pista}}', '[[ ]]']);
+      });
+
       it('la marca se ve como se escribe cuando el cursor llega a ella', async () => {
         const editor = await mountWith(LINES, { look: 'notes' });
         act(() => {

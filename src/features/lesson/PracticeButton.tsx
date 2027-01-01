@@ -1,6 +1,7 @@
 // Practicar N, el botón que abre las tarjetas de la clase dentro de su panel. N son las que de verdad van a salir, sin las
-// suspendidas ni las borradas, igual que en la lista de Tarjetas (lessonCards). Se cuenta aquí y no en los apuntes, así una tarjeta nueva solo vuelve a pintar este botón.
-// Sin tarjetas no sale. Apagado no podía explicar por qué, y era lo primero que veía quien apenas empieza
+// suspendidas ni las borradas, igual que en la lista de Tarjetas (lessonCards). Se cuenta aquí y no en los apuntes, así una
+// tarjeta nueva solo vuelve a pintar este botón. Sin tarjetas no sale. Apagado no podía explicar por qué, y era lo primero
+// que veía quien apenas empieza
 import { Layers } from 'lucide-react';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';

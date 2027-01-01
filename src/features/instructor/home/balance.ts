@@ -43,6 +43,18 @@ export function gapOf(h: Heights, at: Placement): number {
   return Math.abs(side - stack(h.chart, narrow));
 }
 
+/** Lo mínimo que tienen que emparejarse las columnas para mover una tarjeta que ya se está viendo */
+const WORTH_IT = 48;
+
+/**
+ * El acomodo que sigue al de ahora. El alto de una tarjeta cambia un poco de una columna a otra, así que por unos pixeles
+ * no se mueve nada. Si no, una tarjeta podría pasar de un lado a otro sin parar
+ */
+export function settle(h: Heights, now: Placement): Placement {
+  const next = balance(h);
+  return gapOf(h, now) - gapOf(h, next) < WORTH_IT ? now : next;
+}
+
 /** El acomodo más parejo. Si empatan gana el que deja más tarjetas a un lado, que es el primero que se prueba */
 export function balance(h: Heights): Placement {
   let best: Placement = { reviews: 'side', dates: 'side' };

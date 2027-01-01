@@ -1300,14 +1300,11 @@ describe('Apuntes de la clase', () => {
     expect(screen.getByText(lessonLaneText.doubts.empty)).toBeVisible();
   });
 
-  it('la ayuda de las marcas va cerrada y al abrirla trae un ejemplo de cada una', async () => {
+  it('la ayuda va en su botón y al abrirla trae un ejemplo de cada marca', async () => {
     await openNotes();
     const help = lessonLaneText.notes.marksHelp;
-    const toggle = screen.getByRole('button', { name: help.toggle });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText(help.intro)).not.toBeVisible();
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText(help.intro)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: lessonStudyPanelText.help.open }));
     expect(screen.getByText(help.intro)).toBeVisible();
     for (const row of help.rows) expect(screen.getByText(row.example)).toBeVisible();
   });
@@ -1332,67 +1329,55 @@ describe('Apuntes de la clase', () => {
     ).toBe(true);
   });
 
-  it('la maqueta de apuntes conoce las piezas del editor', async () => {
-    // lesson.css acomoda el editor desde fuera, y para eso cuenta con este marcado. Si el editor cambia, esta
-    // prueba avisa para ajustar lesson.css
+  it('el esquema lleva sus herramientas en una fila con nombre, arriba de la barra de siempre', async () => {
     setDesktop(true);
     await openNotes();
     const editor = t.outlines.editor;
-    const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
-    const root = toolbar.parentElement as HTMLElement;
-    expect(root.parentElement).toHaveClass('lesson-notes__editor');
-    expect(root.parentElement?.parentElement).toHaveClass('lesson-notes--rail');
-    expect(root.closest('.lesson-notes')).not.toBeNull();
-    // Los apuntes llenan el panel, que es una columna, así los botones y la ayuda de las marcas quedan al pie
-    const notes = root.closest('.lesson-notes');
+    const notes = document.querySelector('.lesson-notes');
+    // Los apuntes llenan el panel, que es una columna, así la barra queda al pie
     expect(notes).toHaveClass('flex-1');
     expect(notes?.parentElement).toBe(screen.getByRole('tabpanel', { name: 'Apuntes' }));
-    expect(notes?.lastElementChild).toHaveClass('lesson-notes__help');
-    // En computadora Tarjeta no va en la barra. El editor la pinta junto a Guardar duda, como Crear tarjeta
-    expect(Array.from(toolbar.children).map((child) => child.getAttribute('aria-label'))).toEqual([
+    const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
+    const tools = within(toolbar).getAllByRole('button');
+    const names = [
       editor.indent,
       editor.outdent,
-      editor.undo,
-      editor.redo,
       editor.insertTag,
       editor.insertLink,
-    ]);
-    expect(Array.from(toolbar.children).every((child) => child.tagName === 'BUTTON')).toBe(true);
-    const actions = document.querySelector('.lesson-notes__actions') as HTMLElement;
-    const card = within(actions).getByRole('button', { name: editor.cardLabel });
+      editor.undo,
+      editor.redo,
+    ];
+    expect(tools.map((tool) => tool.getAttribute('aria-label'))).toEqual(names);
+    expect(tools.map((tool) => tool.title)).toEqual(names);
+    // Sin recuadro ni leyendas del editor. La ayuda va en su botón
+    const textbox = screen.getByRole('textbox', { name: editor.label });
+    expect(textbox).toHaveClass('outline-notes');
+    expect(screen.queryByText(editor.marksLabel)).toBeNull();
+    // Tarjeta, Duda y Minuto van después, en el mismo pie
+    const foot = toolbar.parentElement as HTMLElement;
+    const card = within(foot).getByRole('button', { name: editor.cardLabel });
     expect(card).toHaveTextContent(lessonLaneText.notes.createCard);
-    expect(within(actions).getByRole('button', { name: lessonLaneText.notes.saveDoubt })).toBe(
+    expect(toolbar.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(foot).getByRole('button', { name: lessonLaneText.notes.saveDoubt })).toBe(
       saveButton(),
     );
-    expect(Array.from(root.children).map((child) => child.tagName)).toEqual([
-      'DIV',
-      'DIV',
-      'P',
-      'P',
-      'P',
-    ]);
-    expect(root.children[0]).toBe(toolbar);
-    const box = root.children[1] as HTMLElement;
-    const textbox = within(box).getByRole('textbox', { name: editor.label });
-    expect(textbox).toHaveClass('outline-editor');
-    expect(box.firstElementChild).toContainElement(textbox);
-    expect(root.children[2]).toHaveAttribute('role', 'status');
-    expect(root.children[3]).toHaveTextContent(editor.marksLabel);
-    expect(root.children[4]).toHaveTextContent(editor.escapeHint);
+    expect(
+      within(foot).getByRole('button', { name: lessonStudyPanelText.composer.minute }),
+    ).toBeVisible();
   });
 
-  it('en el teléfono Tarjeta sigue en la barra del editor', async () => {
+  it('en el teléfono las herramientas van arriba, antes del texto, y Tarjeta abajo con las demás', async () => {
     await openNotes();
     const editor = t.outlines.editor;
     const toolbar = screen.getByRole('toolbar', { name: editor.toolbar });
-    expect(toolbar.children[0]).toHaveAttribute('aria-label', editor.cardLabel);
-    expect(document.querySelector('.lesson-notes__actions')).toBeNull();
+    const textbox = screen.getByRole('textbox', { name: editor.label });
+    expect(toolbar.compareDocumentPosition(textbox)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(toolbar).queryByRole('button', { name: editor.cardLabel })).toBeNull();
+    const card = screen.getByRole('button', { name: editor.cardLabel });
+    expect(textbox.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // Con su palabra a la vista en cualquier ancho, no solo el dibujo
-    const word = within(toolbar.children[0] as HTMLElement).getByText(editor.card);
-    expect(word.className).not.toMatch(/hidden|sr-only/);
-    // Guardar duda va en el mismo renglón y es secundario, para que lo primero sea hacer la tarjeta
-    const save = within(toolbar).getByRole('button', { name: lessonLaneText.notes.saveDoubt });
-    expect(save).not.toHaveClass('bg-primary');
+    expect(within(card).getByText(editor.card).className).not.toMatch(/hidden|sr-only/);
+    expect(saveButton()).not.toHaveClass('bg-primary');
   });
 
   it('sin internet dice que se guardó en este dispositivo, y con internet lo de siempre', async () => {
