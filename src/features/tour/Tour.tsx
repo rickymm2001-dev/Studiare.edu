@@ -28,7 +28,7 @@ import {
   type TourTrigger,
 } from './tourMachine';
 import { markTourHandled } from './tourState';
-import { TourOverlay, type TourChapter } from './TourOverlay';
+import { TourOverlay } from './TourOverlay';
 
 /** Desde este ancho el globo deja de ser una hoja abajo. Es el sm de Tailwind (4.3) */
 const WIDE_QUERY = '(min-width: 40rem)';
@@ -52,19 +52,6 @@ export interface TourProps {
   navigate: TourNavigate;
   /** Qué recorrido es. Sin decirlo es el de siempre. TourHost pasa la audiencia de la construcción */
   audience?: TourAudience;
-  /** En qué paso empieza, para retomar donde se quedó */
-  initialStep?: number;
-  /** Cada paso al que llega, para recordarlo */
-  onStep?: (index: number) => void;
-  /**
-   * Quien monta el recorrido decide qué pasa al terminar o saltar. Sin esto el alumno queda como visto, vuelve a
-   * Inicio y se llama onDone
-   */
-  onEnd?: (outcome: 'completed' | 'skipped') => void;
-  /** Cuando el recorrido es un capítulo. El globo dice su nombre y deja pasar al siguiente */
-  chapter?: TourChapter;
-  /** false cuando quien lo monta ya midió tour_started, para no repetirlo al retomar */
-  measureStart?: boolean;
 }
 
 /** Lo que muestra el globo ahora. Es el último paso que ya encontró su ancla */
@@ -105,11 +92,6 @@ export function Tour({
   pathname,
   navigate,
   audience = 'enarm',
-  initialStep = 0,
-  onStep,
-  onEnd,
-  chapter,
-  measureStart = true,
 }: TourProps) {
   const steps = tourStepsFor(audience);
   const reduce = tourReducerFor(steps);
@@ -118,13 +100,7 @@ export function Tour({
   const wide = useMediaQuery(WIDE_QUERY);
   const layout: NavLayout = rail ? 'rail' : 'bar';
 
-  const [state, setState] = useState<TourState>(() => {
-    let first = reduce(IDLE, { type: 'start', trigger });
-    for (let at = 0; at < Math.min(initialStep, steps.length - 1); at += 1) {
-      first = reduce(first, NEXT);
-    }
-    return first;
-  });
+  const [state, setState] = useState<TourState>(() => reduce(IDLE, { type: 'start', trigger }));
   const [shown, setShown] = useState<Shown | null>(null);
   // Siempre el estado más nuevo, para que dos clics seguidos no se pisen antes de pintar
   const latest = useRef(state);
@@ -135,8 +111,7 @@ export function Tour({
   useEffect(() => {
     if (startMeasured.current) return;
     startMeasured.current = true;
-    const first = measurementsOf(IDLE, latest.current, steps);
-    emit(measureStart ? first : first.filter(({ event }) => event !== 'tour_started'));
+    emit(measurementsOf(IDLE, latest.current, steps));
     // steps no cambia en la vida del recorrido
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar
   }, []);
@@ -149,9 +124,7 @@ export function Tour({
       latest.current = next;
       emit(measurementsOf(previous, next, steps));
       setState(next);
-      if (next.status === 'ended' && onEnd) {
-        onEnd(next.outcome);
-      } else if (next.status === 'ended') {
+      if (next.status === 'ended') {
         // Terminó o saltó. Queda como visto, vuelve a Inicio y el foco va a su título (4.2)
         markTourHandled(userId);
         void navigate(screenPath('home'));
@@ -159,16 +132,12 @@ export function Tour({
         focusHomeTitle();
       }
     },
-    [navigate, onDone, onEnd, userId, steps, reduce],
+    [navigate, onDone, userId, steps, reduce],
   );
 
   const running = state.status === 'running';
   const index = state.status === 'running' ? state.index : -1;
   const step = state.status === 'running' ? stepOf(state, steps) : null;
-
-  useEffect(() => {
-    if (index >= 0) onStep?.(index);
-  }, [index, onStep]);
 
   // Cada paso navega a su pantalla. Una sola vez por paso, aunque el alumno cambie de ruta por su cuenta
   useEffect(() => {
@@ -211,7 +180,6 @@ export function Tour({
       target={shown.element}
       layout={layout}
       audience={audience}
-      chapter={chapter}
       phone={!wide}
       onNext={() => {
         act(NEXT);

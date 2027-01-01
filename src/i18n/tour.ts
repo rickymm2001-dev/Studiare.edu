@@ -94,7 +94,11 @@ export const tourTexts = {
         name: 'Conoce Studiare',
         hint: 'Dónde está cada cosa',
         done: 'Ya sabes dónde está todo',
-        learned: ['Volver a tu última clase', 'Encontrar tus cursos', 'Llegar a tu cuenta'],
+        learned: [
+          'Volver a tu última clase',
+          'Encontrar tus cursos',
+          'Buscar desde cualquier pantalla',
+        ],
       },
       lesson: {
         name: 'La clase y tus apuntes',
@@ -104,6 +108,16 @@ export const tourTexts = {
           'Escribir sin salir de la clase',
           'Hacer una tarjeta desde una línea',
           'Guardar una duda con su minuto',
+        ],
+      },
+      tools: {
+        name: 'Tus herramientas de apuntes',
+        hint: 'Ordena, haz tarjetas y practica',
+        done: 'Ya dominas tus apuntes',
+        learned: [
+          'Ordenar tus notas con sangría',
+          'Hacer tarjetas mientras escribes',
+          'Practicar las de una clase',
         ],
       },
       review: {
@@ -116,20 +130,63 @@ export const tourTexts = {
           'Elegir qué repasar',
         ],
       },
+      calendar: {
+        name: 'Calendario',
+        hint: 'Tus fechas y tus repasos',
+        done: 'Ya manejas tu calendario',
+        learned: [
+          'Leer lo que viene en tu mes',
+          'Cambiar la forma de verlo',
+          'Llevar tus repasos a tu calendario',
+        ],
+      },
+      account: {
+        name: 'Tu cuenta',
+        hint: 'Progreso, ajustes y ayuda',
+        done: 'Ya conoces Studiare',
+        learned: ['Ver cómo vas', 'Encontrar tus ajustes', 'Repetir este recorrido cuando quieras'],
+      },
     },
     steps: {
+      basics: {
+        menu: {
+          title: 'Empecemos por el menú',
+          text: 'Desde aquí llegas a cada parte de Studiare. Sigue para ver las principales.',
+        },
+        home: {
+          title: 'Inicio',
+          text: 'Aquí sigues tu última clase y ves lo que te toca repasar hoy.',
+        },
+        catalog: {
+          title: 'Prueba antes de elegir',
+          text: 'Cada materia enseña sus unidades y sus clases antes de que decidas, y algunas clases se pueden probar.',
+        },
+        myCourses: {
+          title: 'Sigue donde te quedaste',
+          text: 'Tus cursos guardan tu avance. Desde aquí abres cualquier clase.',
+        },
+        study: {
+          title: 'Todo tu estudio está junto',
+          text: 'En Estudio tienes Repasar con tus tarjetas y tus mazos, la búsqueda y tus apuntes.',
+        },
+        search: {
+          title: 'Busca sin recorrer',
+          text: 'Presiona la tecla / y escribe a dónde quieres ir o qué tarjeta buscas.',
+          phoneText: 'Toca la lupa y escribe a dónde quieres ir o qué tarjeta buscas.',
+        },
+      },
       lesson: {
         note: {
           title: 'Escribe sin salir de la clase',
-          text: 'En cada clase tienes la pestaña Apuntes junto al video. Lo que escribes se guarda solo.',
+          text: 'En cada clase tienes la pestaña Apuntes junto al video. Cada Enter guarda tu nota con el minuto del video.',
         },
         card: {
           title: 'Convierte una línea en tarjeta',
-          text: 'Usa Crear tarjeta o escribe >> entre la pregunta y la respuesta. La encuentras en la pestaña Tarjetas y en Repasar.',
+          text: 'Toca Tarjeta o escribe >> entre la pregunta y la respuesta. La encuentras en la pestaña Tarjetas y en Repasar.',
         },
         doubt: {
           title: 'Guarda tu duda con su minuto',
-          text: 'Guardar duda deja en Mis dudas la línea donde escribes, con el minuto si el video lo da. Si tu curso tiene seguimiento, las mandas por WhatsApp a tu instructor.',
+          text: 'Duda deja en Mis dudas la línea que escribes, con el minuto si el video lo da. Si tu curso tiene seguimiento, las mandas por WhatsApp a tu instructor.',
         },
         seen: {
           title: 'Lleva la cuenta',
@@ -137,7 +194,36 @@ export const tourTexts = {
         },
         folders: {
           title: 'Tus apuntes, por materia',
-          text: 'Cada materia arma su carpeta. Dentro de un apunte, Practicar te deja repasar sus tarjetas, y la Guía de apuntes explica cada herramienta.',
+          text: 'Cada materia arma su carpeta. Dentro de un apunte, Practicar te deja repasar sus tarjetas.',
+        },
+      },
+      tools: {
+        indent: {
+          title: 'Ordena con sangría',
+          text: 'En la vista Esquema, Tab mete la línea un nivel y Shift Tab la saca. En Por minuto están en Más herramientas.',
+          phoneText:
+            'Los botones de sangría meten la línea en la de arriba o la sacan. En Por minuto están en Más herramientas.',
+        },
+        marks: {
+          title: 'Las marcas hacen tarjetas',
+          text: 'Con una marca al escribir, la línea se vuelve tarjeta. Prueba las tres.',
+        },
+        minute: {
+          title: 'Cada nota, con su minuto',
+          text: 'En Por minuto, cada nota guarda el minuto del video y al tocarlo regresas ahí. Con el campo vacío, Minuto deja una marca para volver.',
+        },
+        shortcuts: {
+          title: 'Atajos sin soltar el teclado',
+          text: 'Funcionan en la clase mientras escribes tus apuntes.',
+          phoneText: 'Toca Minuto para marcar por dónde vas sin dejar de escribir.',
+        },
+        practicar: {
+          title: 'Practica lo de la clase',
+          text: 'Cuando la clase ya tiene tarjetas, Practicar las abre en el mismo panel, sin salir de la clase.',
+        },
+        guide: {
+          title: 'La guía completa vive aquí',
+          text: 'Elige un tema y te enseña cómo se usa, con un ejemplo y una práctica.',
         },
       },
       review: {
@@ -165,6 +251,67 @@ export const tourTexts = {
           text: 'En las pestañas de Estudio están tus mazos, la búsqueda de tarjetas y tus apuntes.',
         },
       },
+      calendar: {
+        month: {
+          title: 'Tu mes de estudio',
+          text: 'Aquí ves, día por día, lo que viene y lo que ya hiciste.',
+        },
+        add: {
+          title: 'Elige un día y agrega',
+          text: 'Toca un día, usa Agregar fecha y la fecha ya viene puesta. Di si es examen, pendiente u otra cosa.',
+        },
+        addBasic: {
+          title: 'Anota tus exámenes',
+          text: 'Debajo del calendario, en Tus fechas importantes, agregas tus parciales, ordinarios y extraordinarios. Al guardar eliges quién los ve.',
+        },
+        color: {
+          title: 'Dale su color',
+          text: 'Cada fecha lleva el color que elijas. Si no eliges, usa el de su materia.',
+        },
+        instructor: {
+          title: 'Decide si tu instructor la ve',
+          text: 'Es un sí o un no y solo sale en los exámenes. Lo demás nada más lo ves tú.',
+        },
+        viewsWeek: {
+          title: 'Míralo como te acomode',
+          text: 'Mes, Semana o Agenda. En la agenda marcas como hechos tus pendientes.',
+        },
+        views: {
+          title: 'Míralo como te acomode',
+          text: 'Mes o Agenda. La agenda junta cuatro semanas en una sola lista.',
+        },
+        export: {
+          title: 'Lleva tus repasos',
+          text: 'En Más opciones descargas tus días de repaso para el calendario que ya usas.',
+        },
+      },
+      account: {
+        progress: {
+          title: 'Mira cómo vas',
+          text: 'Progreso cuenta tus días seguidos de estudio y te adelanta cuántos repasos vienen.',
+        },
+        account: {
+          title: 'Tu cuenta está aquí',
+          text: 'En este menú están Configuración, Ayuda y los textos legales.',
+          phoneText: 'En Cuenta encuentras Progreso, Calendario, Configuración y Ayuda.',
+        },
+        settings: {
+          title: 'Tus ajustes',
+          text: 'Perfil, Apariencia y Privacidad van cada uno en su pestaña.',
+        },
+        inviteRewards: {
+          title: 'Invita y gana créditos',
+          text: 'Cuando alguien llega por tu invitación puedes ganar créditos para más cursos. En el menú de tu cuenta, Invitar tiene tu enlace y las reglas.',
+        },
+        invite: {
+          title: 'Invita a tus compañeros',
+          text: 'En el menú de tu cuenta, Invitar tiene tu enlace para compartir.',
+        },
+        again: {
+          title: 'Vuelve cuando quieras',
+          text: 'El recorrido vive en Ayuda y en Configuración, capítulo por capítulo.',
+        },
+      },
     },
     practice: {
       label: 'Práctica, no se guarda',
@@ -173,10 +320,10 @@ export const tourTexts = {
       noteExample: 'Repasar esto antes del parcial',
       noteSaved: 'Nota guardada',
       cardLine: 'Unidad funcional del riñón >> Nefrona',
-      makeCard: 'Crear tarjeta',
+      makeCard: 'Tarjeta',
       cardMade: 'Tarjeta creada. Pregunta Unidad funcional del riñón, respuesta Nefrona',
       doubtLine: 'No me quedó claro el segundo paso',
-      saveDoubt: 'Guardar duda',
+      saveDoubt: 'Duda',
       doubtSaved: 'Duda guardada con el minuto 12 del ejemplo',
       lessonName: 'Clase de ejemplo',
       markSeen: 'Marcar como vista',
@@ -194,6 +341,21 @@ export const tourTexts = {
       undo: 'Deshacer',
       suspended: 'Tarjeta suspendida. Ya no sale al repasar.',
       restored: 'La tarjeta vuelve a salir al repasar.',
+      parentLine: 'Partes de la nefrona',
+      childLine: 'Glomérulo',
+      indented: 'La segunda línea quedó dentro de la primera.',
+      outdented: 'La segunda línea quedó al mismo nivel que la primera.',
+      marksLabel: 'Marca',
+      cardsLabel: 'Tarjetas que salen',
+      cardsOut: (count: number) =>
+        count === 1 ? 'Sale una tarjeta.' : `Salen ${String(count)} tarjetas.`,
+      minuteSaved: 'Quedó el minuto 12 del ejemplo.',
+      exampleMinute: 'min 12',
+      examExample: 'Parcial de ejemplo',
+      daysLabel: 'Días de ejemplo',
+      day: (day: number) => `Día ${String(day)} de ejemplo`,
+      dateField: 'Título de la fecha',
+      dateSaved: (day: number) => `Quedó en el día ${String(day)} del ejemplo.`,
     },
   },
   /** El contador que va al principio del título, así el lector de pantalla lo dice (4.4) */

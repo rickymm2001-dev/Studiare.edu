@@ -1,5 +1,5 @@
-// El recorrido de pregrado por capítulos. La lista de capítulos, cada capítulo paso a paso y su cierre. El primer
-// capítulo son los pasos de siempre (Tour.tsx). El alumno queda como visto solo al salir, porque mientras tenga la marca
+// El recorrido de pregrado por capítulos. La lista de capítulos, cada capítulo paso a paso y su cierre. El alumno queda
+// como visto solo al salir, porque mientras tenga la marca
 // del registro TourLauncher conserva montado el recorrido, y si recarga a la mitad lo encuentra donde se quedó
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
@@ -12,22 +12,32 @@ import { Button } from '@/ui/components/button';
 import { ChapterDialog } from './ChapterDialog';
 import {
   CHAPTER_IDS,
-  CHAPTER_STEPS,
   chapterPath,
+  chapterSteps,
   markChapterSeen,
   nextChapter,
   readProgress,
   saveResume,
+  tourContext,
   type ChapterId,
-  type PracticeChapterId,
+  type ChapterStep,
   type PracticeId,
 } from './chapters';
+import type { TourScreenKey } from './anchors';
 import { focusHomeTitle } from './focusHomeTitle';
 import { CardPractice, DoubtPractice, NotePractice, SeenPractice } from './practice/LessonPractice';
+import { ColorPractice, DatePractice, InstructorPractice } from './practice/CalendarPractice';
 import { AnswerPractice, FixPractice } from './practice/ReviewPractice';
-import { PREGRADO_TOUR_STEPS, TOUR_SCREEN_ATTRIBUTE } from './steps';
+import {
+  IndentPractice,
+  MarksPractice,
+  MinutePractice,
+  ShortcutsPractice,
+} from './practice/ToolsPractice';
+import { TOUR_SCREEN_ATTRIBUTE, type TourStepKey } from './steps';
 import { ANCHOR_POLL_MS, ANCHOR_WAIT_MS, isShown } from './stepTarget';
-import { Tour, type TourNavigate } from './Tour';
+import type { TourNavigate } from './Tour';
+import { useTourDates } from './tourDates';
 import type { TourTrigger } from './tourMachine';
 import { markTourHandled } from './tourState';
 
@@ -41,17 +51,21 @@ const PRACTICES: Record<PracticeId, ComponentType> = {
   card: CardPractice,
   doubt: DoubtPractice,
   seen: SeenPractice,
+  indent: IndentPractice,
+  marks: MarksPractice,
+  minute: MinutePractice,
+  shortcuts: ShortcutsPractice,
   answer: AnswerPractice,
   fix: FixPractice,
+  date: DatePractice,
+  color: ColorPractice,
+  instructor: InstructorPractice,
 };
 
 type View =
   | { kind: 'list' }
   | { kind: 'chapter'; chapter: ChapterId; step: number }
   | { kind: 'end'; chapter: ChapterId };
-
-const stepCount = (chapter: ChapterId): number =>
-  chapter === 'basics' ? PREGRADO_TOUR_STEPS.length : CHAPTER_STEPS[chapter].length;
 
 interface StepWords {
   title: string;
@@ -60,12 +74,12 @@ interface StepWords {
   phoneText?: string;
 }
 
-const stepTexts = (chapter: PracticeChapterId, key: string): StepWords =>
+const stepTexts = (chapter: ChapterId, key: string): StepWords =>
   (text.steps[chapter] as Record<string, StepWords>)[key] ?? { title: '', text: '' };
 
 /** El paso que se ve, con lo que señala */
 interface Frame {
-  chapter: PracticeChapterId;
+  chapter: ChapterId;
   index: number;
   element: HTMLElement | null;
 }
@@ -116,6 +130,43 @@ const focusOrigin = (left: HTMLElement | null) => {
   window.setTimeout(attempt, 0);
 };
 
+/** Lo que señala el paso, cuando aparezca. Mientras tanto el globo va al centro, sin soltar el foco */
+function useStepTarget(
+  stepKey: string,
+  screen: TourScreenKey | undefined,
+  anchor: string | undefined,
+  compact: boolean,
+) {
+  const [found, setFound] = useState<{ key: string; element: HTMLElement | null } | null>(null);
+  useEffect(() => {
+    if (stepKey === '' || !screen) return;
+    const startedAt = Date.now();
+    let readyAt: number | null = null;
+    let timer = 0;
+    const attempt = () => {
+      const now = Date.now();
+      if (document.querySelector(`[${TOUR_SCREEN_ATTRIBUTE}="${screen}"]`)) readyAt ??= now;
+      const element =
+        readyAt === null || !anchor
+          ? null
+          : ([...document.querySelectorAll<HTMLElement>(anchor)].find(isShown) ?? null);
+      const gaveUp =
+        now - startedAt >= ANCHOR_WAIT_MS || (readyAt !== null && now - readyAt >= ANCHOR_GRACE_MS);
+      if (element || gaveUp) {
+        if (element) bringIntoView(element, compact);
+        setFound({ key: stepKey, element });
+        return;
+      }
+      timer = window.setTimeout(attempt, ANCHOR_POLL_MS);
+    };
+    timer = window.setTimeout(attempt, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [stepKey, screen, anchor, compact]);
+  return found;
+}
+
 export function ChapterTour({
   trigger,
   userId,
@@ -132,6 +183,10 @@ export function ChapterTour({
   const [view, setView] = useState<View>({ kind: 'list' });
   const phone = !useMediaQuery('(min-width: 40rem)');
   const rail = useMediaQuery(DESKTOP_QUERY);
+  // Lo que está encendido decide qué pasos tiene cada capítulo
+  const context = tourContext(useTourDates(userId));
+  const stepsOf = (chapter: ChapterId): readonly ChapterStep[] => chapterSteps(chapter, context);
+  const stepCount = (chapter: ChapterId): number => stepsOf(chapter).length;
   // Ver el recorrido, que todavía tiene el foco al montarse esto. Quien lo recibe al registrarse no pulsó nada
   const [opener] = useState(() =>
     trigger === 'settings' && document.activeElement instanceof HTMLButtonElement
@@ -191,27 +246,15 @@ export function ChapterTour({
     [userId],
   );
 
-  const onBasicsStep = useCallback(
-    (step: number) => {
-      saveResume(userId, 'basics', step);
-    },
-    [userId],
-  );
-  const onBasicsEnd = useCallback(
-    (outcome: 'completed' | 'skipped') => {
-      if (outcome === 'completed') finish('basics');
-      else leave(true);
-    },
-    [finish, leave],
-  );
+  // ------------------------------------------------------------- El paso de un capítulo
 
-  // ------------------------------------------------------------- El paso de un capítulo con práctica
-
-  const running = view.kind === 'chapter' && view.chapter !== 'basics' ? view : null;
-  const chapter = running ? (running.chapter as PracticeChapterId) : null;
-  const index = running?.step ?? 0;
-  const step = chapter ? CHAPTER_STEPS[chapter][index] : undefined;
-  const stepKey = chapter ? `${chapter}:${String(index)}` : '';
+  const running = view.kind === 'chapter' ? view : null;
+  const chapter = running?.chapter ?? null;
+  const list = chapter ? stepsOf(chapter) : [];
+  // Si lo encendido cambió mientras tanto, el capítulo puede haber quedado más corto
+  const index = running ? Math.min(running.step, Math.max(0, list.length - 1)) : 0;
+  const step = list[index];
+  const stepKey = step ? `${chapter ?? ''}:${step.key}` : '';
 
   useEffect(() => {
     if (chapter) saveResume(userId, chapter, index);
@@ -226,36 +269,8 @@ export function ChapterTour({
     if (path !== null && path !== pathname) void navigate(path);
   }, [stepKey, path, pathname, navigate]);
 
-  // Lo que señala el paso, cuando aparezca. Mientras tanto el globo va al centro, sin soltar el foco
-  const [found, setFound] = useState<{ key: string; element: HTMLElement | null } | null>(null);
   const screen = step?.screen;
-  const anchor = step?.anchor;
-  useEffect(() => {
-    if (stepKey === '' || !screen) return;
-    const startedAt = Date.now();
-    let readyAt: number | null = null;
-    let timer = 0;
-    const attempt = () => {
-      const now = Date.now();
-      if (document.querySelector(`[${TOUR_SCREEN_ATTRIBUTE}="${screen}"]`)) readyAt ??= now;
-      const element =
-        readyAt === null || !anchor
-          ? null
-          : ([...document.querySelectorAll<HTMLElement>(anchor)].find(isShown) ?? null);
-      const gaveUp =
-        now - startedAt >= ANCHOR_WAIT_MS || (readyAt !== null && now - readyAt >= ANCHOR_GRACE_MS);
-      if (element || gaveUp) {
-        if (element) bringIntoView(element, !rail);
-        setFound({ key: stepKey, element });
-        return;
-      }
-      timer = window.setTimeout(attempt, ANCHOR_POLL_MS);
-    };
-    timer = window.setTimeout(attempt, 0);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [stepKey, screen, anchor, rail]);
+  const found = useStepTarget(stepKey, screen, step?.anchor, !rail);
 
   // Mientras busca lo que señala el paso nuevo se queda el anterior, como en el recorrido sobre el menú
   const element = screen && found?.key === stepKey ? found.element : null;
@@ -271,46 +286,38 @@ export function ChapterTour({
 
   // ------------------------------------------------------------- Lo que se pinta
 
-  if (view.kind === 'chapter' && view.chapter === 'basics') {
-    return (
-      <Tour
-        trigger={trigger}
-        userId={userId}
-        onDone={onDone}
-        pathname={pathname}
-        navigate={navigate}
-        audience="pregrado"
-        chapter={{
-          name: text.names.basics.name,
-          onSkipChapter: () => {
-            open('lesson');
-          },
-        }}
-        measureStart={false}
-        initialStep={view.step}
-        onStep={onBasicsStep}
-        onEnd={onBasicsEnd}
-      />
-    );
-  }
+  // Los pasos que antes eran el recorrido sobre el menú se siguen midiendo, una vez cada uno
+  const measured = useRef(new Set<TourStepKey>());
+  const measure = ready ? step.measure : undefined;
+  useEffect(() => {
+    if (measure === undefined || measured.current.has(measure)) return;
+    measured.current.add(measure);
+    track('tour_step_viewed', { step: measure });
+  }, [measure]);
 
   const dialog = { phone, compact: !rail };
 
-  if (running && chapter && step) {
+  if (chapter && step) {
     const frame: Frame = ready
       ? { chapter, index, element }
       : (kept ?? { chapter, index, element });
-    const shownStep = CHAPTER_STEPS[frame.chapter][frame.index] ?? step;
-    const key = `${frame.chapter}:${String(frame.index)}`;
+    const shownStep = stepsOf(frame.chapter)[frame.index] ?? step;
+    const key = `${frame.chapter}:${shownStep.key}`;
     const total = stepCount(frame.chapter);
     const words = stepTexts(frame.chapter, shownStep.key);
-    const Practice = shownStep.practice ? PRACTICES[shownStep.practice] : null;
+    // En el teléfono no hay teclado, así que los atajos no se enseñan
+    const Practice =
+      shownStep.practice && !(phone && shownStep.practice === 'shortcuts')
+        ? PRACTICES[shownStep.practice]
+        : null;
     // Mientras llega el paso nuevo los botones del anterior no hacen nada, para no brincarse uno
     const go = (direction: 1 | -1) => {
       if (!ready) return;
       const next = index + direction;
-      if (next >= stepCount(chapter)) finish(chapter);
-      else if (next >= 0) setView({ kind: 'chapter', chapter, step: next });
+      if (next >= stepCount(chapter)) {
+        if (chapter === 'basics') track('tour_completed', { step: 'study' });
+        finish(chapter);
+      } else if (next >= 0) setView({ kind: 'chapter', chapter, step: next });
     };
     const following = CHAPTER_IDS[CHAPTER_IDS.indexOf(chapter) + 1];
     return (
@@ -324,7 +331,9 @@ export function ChapterTour({
         waiting={!ready && !kept}
         step={{ number: frame.index + 1, total }}
         onLeave={() => {
-          leave();
+          // El primer capítulo es el que recibe quien se registra, así que salir de él se mide y lo deja en Inicio
+          if (chapter === 'basics') track('tour_skipped', { step: step.measure ?? 'study' });
+          leave(chapter === 'basics');
         }}
         onArrow={go}
         footer={

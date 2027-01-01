@@ -5,10 +5,13 @@ import { tourTexts } from '@/i18n/tour';
 import {
   CHAPTER_IDS,
   CHAPTER_STEPS,
+  chapterPath,
+  chapterSteps,
   markChapterSeen,
   nextChapter,
   readProgress,
   saveResume,
+  type TourDates,
 } from './chapters';
 import { TOUR_STORAGE_KEY, markTourPending, readTourState } from './steps';
 import { markTourHandled } from './tourState';
@@ -19,12 +22,48 @@ beforeEach(() => {
 
 describe('capítulos', () => {
   it('ninguno está vacío y cada paso tiene sus textos', () => {
-    expect([...CHAPTER_IDS]).toEqual(['basics', 'lesson', 'review']);
-    for (const id of ['lesson', 'review'] as const) {
+    expect([...CHAPTER_IDS]).toEqual([
+      'basics',
+      'lesson',
+      'tools',
+      'review',
+      'calendar',
+      'account',
+    ]);
+    for (const id of CHAPTER_IDS) {
       const keys = CHAPTER_STEPS[id].map((step) => step.key);
       expect(keys.length).toBeGreaterThan(0);
       expect(Object.keys(tourTexts.chapters.steps[id])).toEqual(keys);
     }
+  });
+
+  it('el Calendario solo enseña lo que esté encendido', () => {
+    const keys = (dates: TourDates) =>
+      chapterSteps('calendar', { flag: () => true, dates }).map((step) => step.key);
+    expect(keys('off')).toEqual(['month', 'views', 'export']);
+    expect(keys('basic')).toEqual(['month', 'addBasic', 'views', 'export']);
+    expect(keys('rich')).toEqual(['month', 'add', 'color', 'instructor', 'viewsWeek', 'export']);
+  });
+
+  it('invitar sale solo con su bandera y promete créditos solo si se dan', () => {
+    const keys = (...on: string[]) =>
+      chapterSteps('account', { flag: (flag) => on.includes(flag), dates: 'off' })
+        .map((step) => step.key)
+        .filter((key) => key.startsWith('invite'));
+    expect(keys()).toEqual([]);
+    expect(keys('inviteArea')).toEqual(['invite']);
+    expect(keys('inviteArea', 'referralRewards')).toEqual(['inviteRewards']);
+    expect(keys('referralRewards')).toEqual([]);
+  });
+
+  it('cada paso con pantalla sabe a qué ruta ir', () => {
+    const paths = CHAPTER_IDS.flatMap((id) => CHAPTER_STEPS[id])
+      .filter((step) => step.screen)
+      .map(chapterPath);
+    expect(paths).toContain('/cursos');
+    expect(paths).toContain('/mis-cursos');
+    expect(paths).toContain('/apuntes?guia');
+    expect(paths).not.toContain(null);
   });
 
   it('los textos no llevan dos puntos, exclamaciones ni atajos con Ctrl', () => {
@@ -72,7 +111,7 @@ describe('lo que se recuerda', () => {
   it('sugiere el siguiente sin ver, dando la vuelta', () => {
     expect(nextChapter([])).toBe('basics');
     expect(nextChapter(['basics'], 'basics')).toBe('lesson');
-    expect(nextChapter(['review'], 'review')).toBe('basics');
+    expect(nextChapter(['account'], 'account')).toBe('basics');
     expect(nextChapter([...CHAPTER_IDS], 'review')).toBeNull();
   });
 });

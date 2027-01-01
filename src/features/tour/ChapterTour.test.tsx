@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPregradoBuild } from '@/config/audience';
 import { tourTexts } from '@/i18n/tour';
 import { ChapterTour } from './ChapterTour';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { CHAPTER_IDS, markChapterSeen, readProgress, saveResume } from './chapters';
 import { markTourPending, readTourState } from './steps';
 import { TourHost } from './TourHost';
@@ -43,13 +44,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('lista de capítulos', () => {
-  it('abre con los tres capítulos y saltarla deja al alumno como visto sin moverlo', async () => {
+  it('abre con los seis capítulos y saltarla deja al alumno como visto sin moverlo', async () => {
     markTourPending(USER);
     renderTour('auto');
     expect(screen.getByRole('dialog', { name: text.title })).toBeInTheDocument();
     expect(
       within(screen.getByRole('list', { name: text.listLabel })).getAllByRole('button'),
-    ).toHaveLength(3);
+    ).toHaveLength(6);
     await press(text.skipAll);
     expect(onDone).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
@@ -106,7 +107,16 @@ describe('Conoce Studiare', () => {
     renderTour();
     await press(text.resume(6));
     await basics(6);
-    await press(tourTexts.finish);
+    // El paso señala algo de otra pantalla y el botón hace caso cuando ya se ve
+    // Sin matchMedia es un teléfono, así que se lee lo que se hace con el dedo
+    await screen.findByText(text.steps.basics.search.phoneText, undefined, { timeout: 5000 });
+    await vi.waitFor(
+      async () => {
+        await press(tourTexts.finish);
+        expect(screen.getByRole('dialog', { name: text.names.basics.done })).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(screen.getByRole('dialog', { name: text.names.basics.done })).toBeInTheDocument();
     expect(readProgress(USER)).toEqual({ seen: ['basics'] });
     expect(onDone).not.toHaveBeenCalled();
@@ -174,8 +184,41 @@ describe('un capítulo', () => {
 
     expect(screen.getByRole('dialog', { name: text.names.lesson.done })).toBeInTheDocument();
     expect(readProgress(USER)).toEqual({ seen: ['lesson'] });
-    await press(text.nextChapter(text.names.review.name));
-    await screen.findByText(text.steps.review.today.text, undefined, { timeout: 5000 });
+    await press(text.nextChapter(text.names.tools.name));
+    expect(
+      screen.getByRole('dialog', { name: new RegExp(text.steps.tools.indent.title) }),
+    ).toBeInTheDocument();
+  }, 20_000);
+
+  it('las prácticas de las herramientas responden y no guardan nada', async () => {
+    renderTour();
+    await userEvent.click(chapterButton(text.names.tools.name));
+    const before = localStorage.length;
+    await press(lessonStudyPanelText.composer.indent);
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.indented);
+    await press(tourTexts.next);
+    // Las tarjetas salen del mismo motor que los apuntes
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.cardsOut(1));
+    await press('::');
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.cardsOut(2));
+    await press(tourTexts.next);
+    await press(lessonStudyPanelText.composer.minute);
+    expect(screen.getByRole('status')).toHaveTextContent(text.practice.minuteSaved);
+    expect(localStorage.length).toBe(before);
+  });
+
+  it('sin fechas encendidas el Calendario no enseña a anotar ninguna', async () => {
+    renderTour();
+    await userEvent.click(chapterButton(text.names.calendar.name));
+    await screen.findByText(text.steps.calendar.month.text, undefined, { timeout: 5000 });
+    // El botón hace caso hasta que el paso está listo. Sin la pantalla pintada, tras la espera
+    await vi.waitFor(
+      async () => {
+        if (screen.queryByText(text.steps.calendar.month.text)) await press(tourTexts.next);
+        expect(screen.getByRole('dialog').textContent).toContain(text.steps.calendar.views.text);
+      },
+      { timeout: 12_000 },
+    );
   }, 20_000);
 
   it('Escape sale y recuerda el paso', async () => {

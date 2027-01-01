@@ -1,36 +1,115 @@
 // El recorrido de pregrado por capítulos. Cada capítulo se abre suelto, recuerda si ya se vio y en qué paso se quedó.
-// El primero, basics, son los pasos de siempre sobre el menú (steps.ts). Los demás explican una herramienta, con una
-// práctica que no guarda nada. Va por demanda con el resto del recorrido
-import { screenPath, type ScreenKey } from '@/app/screens';
-import { outlinesViewText } from '@/i18n/lanes/outlinesView';
+// Un paso puede llevar a una pantalla y señalar algo de ella, o explicar una herramienta con una práctica que no guarda
+// nada. Solo enseña lo que esté encendido (when). Va por demanda con el resto del recorrido
+import { SCREENS, type ScreenKey } from '@/app/screens';
+import { isFeatureEnabled, type FeatureFlag } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
-import { readTourState, writeTourState } from './steps';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
+import { outlinesViewText } from '@/i18n/lanes/outlinesView';
+import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
+import { pregradoPathOf, type PregradoScreenKey, type TourScreenKey } from './anchors';
+import { readTourState, writeTourState, type TourStepKey } from './steps';
 
-export const CHAPTER_IDS = ['basics', 'lesson', 'review'] as const;
+export const CHAPTER_IDS = ['basics', 'lesson', 'tools', 'review', 'calendar', 'account'] as const;
 export type ChapterId = (typeof CHAPTER_IDS)[number];
-export type PracticeChapterId = Exclude<ChapterId, 'basics'>;
 
-export type PracticeId = 'note' | 'card' | 'doubt' | 'seen' | 'answer' | 'fix';
+export type PracticeId =
+  | 'note'
+  | 'card'
+  | 'doubt'
+  | 'seen'
+  | 'indent'
+  | 'marks'
+  | 'minute'
+  | 'shortcuts'
+  | 'answer'
+  | 'fix'
+  | 'date'
+  | 'color'
+  | 'instructor';
+
+/**
+ * Cómo están las fechas del alumno. off es sin la bandera o sin cómo guardarlas, basic es la lista de antes y rich es
+ * el calendario con título, color, semana y pendientes
+ */
+export type TourDates = 'off' | 'basic' | 'rich';
+
+export interface TourContext {
+  flag: (flag: FeatureFlag) => boolean;
+  dates: TourDates;
+}
+
+export const tourContext = (dates: TourDates): TourContext => ({
+  flag: (flag) => isFeatureEnabled(flag),
+  dates,
+});
 
 export interface ChapterStep {
   /** La clave de sus textos en tourTexts.chapters */
   key: string;
   /** La pantalla a la que navega. Sin ella el paso va al centro, donde esté el alumno */
-  screen?: ScreenKey;
+  screen?: TourScreenKey;
+  /** Lo que va después de la ruta de la pantalla, como ?guia */
+  search?: string;
   /** Lo que señala en esa pantalla. Si no aparece, el paso va al centro */
   anchor?: string;
   practice?: PracticeId;
+  /** Con qué clave del recorrido sobre el menú se mide, para no cortar la serie */
+  measure?: TourStepKey;
+  /** Cuándo se enseña. Sin esto, siempre */
+  when?: (context: TourContext) => boolean;
 }
 
 const byLabel = (label: string) => `[aria-label="${label}"]`;
+const byTour = (anchor: string) => `[data-tour="${anchor}"]`;
+const CALENDAR = 'section[aria-labelledby="calendario-centro"]';
 
-export const CHAPTER_STEPS: Readonly<Record<PracticeChapterId, readonly ChapterStep[]>> = {
+export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> = {
+  basics: [
+    { key: 'menu', screen: 'home', anchor: byTour('nav-menu'), measure: 'welcome' },
+    {
+      key: 'home',
+      screen: 'home',
+      anchor: byLabel(t.lanes.homeStudent.today.label),
+      measure: 'home',
+    },
+    {
+      key: 'catalog',
+      screen: 'catalog',
+      anchor: '[data-catalog-layout] > nav',
+      measure: 'courses',
+    },
+    {
+      key: 'myCourses',
+      screen: 'myCourses',
+      anchor: byLabel(contentLaneText.myCourses.subjectsRegion),
+      measure: 'myCourses',
+    },
+    { key: 'study', screen: 'myCourses', anchor: byTour('nav-review'), measure: 'study' },
+    { key: 'search', screen: 'myCourses', anchor: `button${byLabel(shellNavText.search.title)}` },
+  ],
   lesson: [
     { key: 'note', practice: 'note' },
     { key: 'card', practice: 'card' },
     { key: 'doubt', practice: 'doubt' },
     { key: 'seen', practice: 'seen' },
     { key: 'folders', screen: 'outlines', anchor: byLabel(outlinesViewText.folders.label) },
+  ],
+  tools: [
+    { key: 'indent', practice: 'indent' },
+    { key: 'marks', practice: 'marks' },
+    { key: 'minute', practice: 'minute' },
+    { key: 'shortcuts', practice: 'shortcuts' },
+    { key: 'practicar' },
+    {
+      key: 'guide',
+      screen: 'outlines',
+      search: '?guia',
+      anchor: `nav${byLabel(outlinesGuideText.topicsLabel)}`,
+    },
   ],
   review: [
     // El resumen lleva el título enlazado cuando hoy no toca nada y su propio nombre cuando hay tarjetas (ReviewHero)
@@ -45,10 +124,63 @@ export const CHAPTER_STEPS: Readonly<Record<PracticeChapterId, readonly ChapterS
     { key: 'choose', screen: 'review', anchor: '[aria-labelledby="que-repasar"] fieldset' },
     { key: 'search', screen: 'review', anchor: byLabel(t.studyTabs.label) },
   ],
+  calendar: [
+    { key: 'month', screen: 'calendar', anchor: CALENDAR },
+    { key: 'add', practice: 'date', when: ({ dates }) => dates === 'rich' },
+    { key: 'addBasic', screen: 'calendar', when: ({ dates }) => dates === 'basic' },
+    { key: 'color', practice: 'color', when: ({ dates }) => dates === 'rich' },
+    { key: 'instructor', practice: 'instructor', when: ({ dates }) => dates === 'rich' },
+    {
+      key: 'viewsWeek',
+      screen: 'calendar',
+      anchor: `${CALENDAR} fieldset`,
+      when: ({ dates }) => dates === 'rich',
+    },
+    {
+      key: 'views',
+      screen: 'calendar',
+      anchor: `${CALENDAR} fieldset`,
+      when: ({ dates }) => dates !== 'rich',
+    },
+    { key: 'export', screen: 'calendar', anchor: `button${byLabel(studentCalendarText.more)}` },
+  ],
+  account: [
+    { key: 'progress', screen: 'progress', anchor: '[aria-labelledby="progreso-racha"]' },
+    {
+      key: 'account',
+      screen: 'progress',
+      anchor: `${byTour('nav-more-top')}, ${byTour('nav-more')}`,
+      measure: 'account',
+    },
+    {
+      key: 'settings',
+      screen: 'settings',
+      anchor: `[role="tablist"]${byLabel(settingsTabsText.tabsLabel)}`,
+    },
+    {
+      key: 'inviteRewards',
+      when: ({ flag }) => flag('inviteArea') && flag('referralRewards'),
+    },
+    { key: 'invite', when: ({ flag }) => flag('inviteArea') && !flag('referralRewards') },
+    { key: 'again' },
+  ],
 };
 
-export const chapterPath = (step: ChapterStep): string | null =>
-  step.screen ? screenPath(step.screen) : null;
+/** Los pasos de un capítulo que tocan con lo que está encendido */
+export const chapterSteps = (chapter: ChapterId, context: TourContext): readonly ChapterStep[] =>
+  CHAPTER_STEPS[chapter].filter((step) => step.when?.(context) ?? true);
+
+const isPregradoScreen = (screen: TourScreenKey): screen is PregradoScreenKey =>
+  screen === 'catalog' || screen === 'myCourses';
+
+export function chapterPath(step: ChapterStep): string | null {
+  const { screen, search = '' } = step;
+  if (!screen) return null;
+  const path = isPregradoScreen(screen)
+    ? pregradoPathOf(screen)
+    : SCREENS[screen satisfies ScreenKey].path;
+  return `${path}${search}`;
+}
 
 // ===================================================================== Lo que se recuerda
 

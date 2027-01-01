@@ -13,7 +13,7 @@ import type { User } from '@/data/schemas/people';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { createOutline } from '@/data/usecases/outlines';
 import { t } from '@/i18n/es-MX';
-import { CHAPTER_STEPS, type PracticeChapterId } from './chapters';
+import { CHAPTER_IDS, CHAPTER_STEPS, chapterPath, type ChapterId } from './chapters';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 vi.setConfig({ testTimeout: 60_000 });
@@ -26,7 +26,7 @@ afterEach(async () => {
   app = undefined;
 });
 
-const anchorsOf = (chapter: PracticeChapterId, screenKey: string) =>
+const anchorsOf = (chapter: ChapterId, screenKey: string) =>
   CHAPTER_STEPS[chapter].flatMap((step) =>
     step.screen === screenKey && step.anchor ? [step.anchor] : [],
   );
@@ -70,4 +70,21 @@ describe.runIf(isPregradoBuild())('las anclas de los capítulos', () => {
     });
     await expectAnchors(anchorsOf('lesson', 'outlines'));
   });
+
+  // Los demás pasos, cada uno en la ruta a la que navega. Las carpetas y Repasar ya se miran arriba con sus datos. Mis
+  // cursos señala la lista de cursos, que solo existe con un curso; sin él el paso va al centro, así que no se mira
+  const covered = ['folders', 'myCourses'];
+  const steps = CHAPTER_IDS.flatMap((id) => CHAPTER_STEPS[id]).filter(
+    (step) => step.anchor && !covered.includes(step.key) && step.screen !== 'review',
+  );
+
+  it.each([...new Set(steps.map((step) => chapterPath(step) ?? ''))])(
+    'las anclas de %s existen',
+    async (path) => {
+      app = await renderApp(path);
+      await expectAnchors(
+        steps.flatMap((step) => (chapterPath(step) === path ? [step.anchor ?? ''] : [])),
+      );
+    },
+  );
 });
