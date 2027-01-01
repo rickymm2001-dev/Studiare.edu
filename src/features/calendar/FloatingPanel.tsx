@@ -3,10 +3,10 @@
 // fijos aunque lo demás se recorra. A dónde regresa el foco lo decide quien lo abre
 import { X } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { Dialog } from '@/ui/components/dialog';
-import { seenRect, type PanelAnchor } from './panelAnchor';
+import { seenRect, toastRoom, type PanelAnchor } from './panelAnchor';
 
 export interface FloatingPanelProps {
   /** byPress dice que se cerró por tocar fuera, y entonces el clic de ese toque todavía viene */
@@ -39,6 +39,24 @@ export function FloatingPanel({
   children: (close: ReactNode) => ReactNode;
 }) {
   const pressed = useRef(false);
+  const bubble = useRef<HTMLDivElement>(null);
+  const escape = useEffectEvent(() => {
+    onClose(false);
+  });
+  // Con el foco adentro, Escape cierra la burbuja. Radix se lo daba al aviso de abajo por ser lo último que salió, y se perdía
+  // el Deshacer
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !bubble.current?.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      escape();
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+    };
+  }, []);
   // Radix vuelve a medir cuando recibe otro objeto
   const virtualRef = useMemo(
     () => ({
@@ -80,11 +98,12 @@ export function FloatingPanel({
       <Popover.Anchor virtualRef={virtualRef} />
       <Popover.Portal>
         <Popover.Content
+          ref={bubble}
           aria-label={label}
           side="right"
           align="start"
           sideOffset={8}
-          collisionPadding={12}
+          collisionPadding={{ top: 12, left: 12, right: 12, bottom: toastRoom() }}
           onPointerDownOutside={() => {
             pressed.current = true;
           }}

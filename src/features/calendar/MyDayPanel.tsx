@@ -88,7 +88,8 @@ export function MyDayPanel({
         <div aria-live="polite" className="flex flex-col gap-3">
           <p className="sr-only">{longDay(day)}</p>
           {marks.length > 0 || done.length > 0 ? (
-            <ul className="flex flex-col gap-2.5">
+            // Con el dedo van más separadas, para que lo que se toca de una no quede sobre la otra
+            <ul className={cn('flex flex-col gap-2.5', actions && 'pointer-coarse:gap-5')}>
               {marks.map((mark) => (
                 <MarkLine key={mark.id} mark={mark} actions={actions} />
               ))}

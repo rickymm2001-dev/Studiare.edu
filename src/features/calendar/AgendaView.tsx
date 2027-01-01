@@ -72,16 +72,21 @@ export function AgendaView({
                     {row.day === today ? text.today(weekdayName(row.day)) : weekdayName(row.day)}
                   </span>
                 </button>
-                <ul className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-2 py-1.5">
+                <ul
+                  className={cn(
+                    'flex min-w-0 flex-1 flex-col justify-center gap-2 px-2 py-1.5',
+                    actions && 'pointer-coarse:gap-5 pointer-coarse:py-3',
+                  )}
+                >
                   {row.marks.map((mark) => (
                     <MarkLine key={mark.id} mark={mark} actions={actions} />
                   ))}
                   {row.done.map((line) => (
                     <li key={line} className="flex items-start gap-2.5 text-base text-fg-muted">
-                      <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+                      <span aria-hidden className="grid size-6 shrink-0 place-items-center">
                         <Check className="size-3.5" />
                       </span>
-                      {line}
+                      <span className="pt-0.5">{line}</span>
                     </li>
                   ))}
                   {row.scheduled > 0 ? (

@@ -1,5 +1,6 @@
 // Mis calendarios. Una casilla por cada cosa que el Calendario sabe pintar, y con fechas propias el interruptor de solo
 // exámenes. Solo cambia lo que se ve en este navegador
+import { Check } from 'lucide-react';
 import { useId } from 'react';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
@@ -40,18 +41,34 @@ export function MyCalendars({
         {options.map((option) => (
           <li key={option.key}>
             <label className="flex min-h-touch cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-base hover:bg-muted @[66rem]:pointer-fine:min-h-8">
-              <input
-                type="checkbox"
-                className="size-4.5 shrink-0 accent-(--color-indicator)"
-                checked={!hidden.has(option.key)}
-                // Solo exámenes manda sobre las casillas de lo que no es un examen
-                disabled={onlyExams === true && !option.key.startsWith('subject:')}
-                onChange={() => {
-                  onToggle(option.key);
-                }}
-              />
+              {/* La casilla va del color de su calendario. Apagada queda solo la orilla */}
+              <span
+                className={cn(
+                  'relative grid size-4.5 shrink-0 place-items-center rounded has-disabled:opacity-50',
+                  option.swatch,
+                )}
+              >
+                <input
+                  type="checkbox"
+                  className="peer absolute inset-0 m-0 size-full cursor-pointer appearance-none rounded forced-colors:appearance-auto"
+                  checked={!hidden.has(option.key)}
+                  // Solo exámenes manda sobre las casillas de lo que no es un examen
+                  disabled={onlyExams === true && !option.key.startsWith('subject:')}
+                  onChange={() => {
+                    onToggle(option.key);
+                  }}
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0.5 rounded-xs bg-surface peer-checked:hidden forced-colors:hidden"
+                />
+                <Check
+                  aria-hidden
+                  strokeWidth={3.5}
+                  className="pointer-events-none relative hidden size-3 text-surface peer-checked:block forced-colors:hidden"
+                />
+              </span>
               <span className="min-w-0 flex-1 break-words">{option.label}</span>
-              <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', option.swatch)} />
             </label>
           </li>
         ))}

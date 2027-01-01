@@ -32,8 +32,23 @@ export function KindMark({
     );
   }
   return (
-    <span aria-hidden className={cn(size, 'place-items-center', inline ? 'inline-grid' : 'grid')}>
-      <span className={cn('size-1.5 rounded-full', tones?.solid ?? 'bg-current')} />
+    // Dentro de un texto el punto no lleva caja, para no dejar un hueco antes del título
+    <span
+      aria-hidden
+      className={
+        inline
+          ? cn(
+              'mr-1 inline-block rounded-full align-middle',
+              tones?.solid ?? 'bg-current',
+              className,
+              'size-1.5',
+            )
+          : cn(size, 'grid place-items-center')
+      }
+    >
+      {inline ? null : (
+        <span className={cn('size-1.5 rounded-full', tones?.solid ?? 'bg-current')} />
+      )}
     </span>
   );
 }

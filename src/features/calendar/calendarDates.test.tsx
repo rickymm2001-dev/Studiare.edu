@@ -397,6 +397,41 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     });
   });
 
+  it('con un detalle abierto, tocar otra fecha abre la otra, y tocar la misma lo cierra', async () => {
+    server.rows = [
+      row(),
+      row({ id: '33333333-3333-4333-8333-333333333333', kind: 'pending', title: 'Comprar bata' }),
+    ];
+    const user = await ready();
+    await goToDay(user);
+    const shown = () => screen.queryByRole('dialog', { name: text.detail.label });
+    await user.click(need(pieceOf(PARTIAL)));
+    await waitFor(() => {
+      expect(shown()).toHaveTextContent('Parcial de Bioquímica');
+    });
+    await user.click(need(pieceOf(/^Comprar bata/)));
+    // Radix avisa del clic de afuera un momento después
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(shown()).toHaveTextContent('Comprar bata');
+    await user.click(need(pieceOf(/^Comprar bata/)));
+    await waitFor(() => {
+      expect(shown()).toBeNull();
+    });
+  });
+
+  it('después de un cambio, Escape cierra el detalle y deja el aviso con Deshacer', async () => {
+    server.rows = [row({ kind: 'pending', title: 'Comprar bata' })];
+    const user = await ready();
+    await goToDay(user);
+    await user.click(need(pieceOf(/^Comprar bata/)));
+    const detail = within(await screen.findByRole('dialog', { name: text.detail.label }));
+    await user.click(detail.getByRole('button', { name: text.detail.markDone }));
+    await screen.findByRole('button', { name: text.toast.undo });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: text.detail.label })).toBeNull();
+    expect(screen.getByRole('button', { name: text.toast.undo })).toBeVisible();
+  });
+
   it('compartir desde el detalle sin haber aceptado lleva a la edición, y dejar de compartir no pide nada', async () => {
     server.rows = [row()];
     const user = await ready();
@@ -492,6 +527,8 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
         expect(moved.closest('td')?.dataset.drop).toBe(addDays(DAY, 1));
         expect(moved).toHaveFocus();
       });
+      // Y Mi día se va con ella, para que no parezca que se perdió
+      expect(rowOf(PARTIAL)).toBeVisible();
     });
   });
 
@@ -547,6 +584,20 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     await user.click(dayButton(DAY));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(dayButton(DAY)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('en el teléfono abrir otra alta quita el aviso de la anterior, que tapaba el botón de guardar', async () => {
+    stubViewport('narrow');
+    const user = await ready();
+    await user.click(firstAdd());
+    const first = within(await newDialog());
+    await user.click(first.getByRole('button', { name: text.groups.pending }));
+    await user.type(first.getByRole('textbox', { name: text.form.title }), 'Comprar bata');
+    await user.click(first.getByRole('button', { name: text.form.save }));
+    await screen.findByRole('button', { name: text.toast.undo });
+    await user.click(firstAdd());
+    await newDialog();
+    expect(screen.queryByRole('button', { name: text.toast.undo })).toBeNull();
   });
 
   it('el tipo de examen se elige en fichas, y cambiarlo ya cuenta como algo sin guardar', async () => {
@@ -740,6 +791,19 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     await waitFor(() => {
       expect(server.rows).toHaveLength(0);
     });
+  });
+
+  it('al levantar el dedo que abrió el menú no se abre también el detalle', async () => {
+    server.rows = [row()];
+    const user = await ready();
+    await goToDay(user);
+    const piece = need(pieceOf(PARTIAL));
+    fireEvent.pointerDown(piece, { pointerType: 'touch' });
+    fireEvent.contextMenu(piece);
+    await screen.findByRole('menu');
+    fireEvent.click(piece, { detail: 1 });
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: text.detail.label })).toBeNull();
   });
 
   it('la semana se elige, se recuerda y pinta cada cosa a su hora', async () => {

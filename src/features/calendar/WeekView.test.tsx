@@ -219,6 +219,34 @@ describe('WeekView', () => {
   });
 });
 
+describe('WeekView, lo que se encima', () => {
+  it('lo que empieza después va encima y un poco a la derecha, con todo el ancho para su título', () => {
+    show([
+      date({ startsAt: '09:00', endsAt: '12:00' }),
+      date({
+        id: '22222222-2222-4222-8222-222222222222',
+        title: 'Seminario',
+        startsAt: '10:00',
+        endsAt: '11:00',
+      }),
+    ]);
+    const other = screen.getByRole('button', { name: /^Seminario/ });
+    expect(exam().style.left).toContain('0rem');
+    expect(other.style.left).toContain('0.625rem');
+    expect(other.style.width).toContain('1 * (100% - 0.625rem)');
+    // La de arriba va después en la página, y así queda encima
+    expect(exam().compareDocumentPosition(other)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('en una hora el título y la hora en que empieza comparten los renglones', () => {
+    show([date({ startsAt: '09:00', endsAt: '10:00' })]);
+    expect(within(exam()).getByText('9 a. m.')).toBeInTheDocument();
+    cleanup();
+    show([date({ startsAt: '09:00', endsAt: '11:00' })]);
+    expect(within(exam()).getByText('9 a 11 a. m.')).toBeInTheDocument();
+  });
+});
+
 describe('WeekView, lo que mide', () => {
   /** jsdom no mide. La rejilla de 6 a 23 mide aquí 680 */
   const opensAt = (dates: CalendarDate[]) => {
@@ -265,7 +293,7 @@ describe('WeekView, lo que mide', () => {
     }));
     show(dates);
     [first, second] = styles();
-    expect(first?.height).toBe('2.75rem');
+    expect(first?.height).toBe('3rem');
     expect(first?.left).not.toBe(second?.left);
   });
 

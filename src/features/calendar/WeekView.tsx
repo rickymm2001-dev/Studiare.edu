@@ -18,10 +18,8 @@ import {
   clockOf,
   drawnSpan,
   hourRange,
-  laneBlocks,
   moveCalendarDay,
   type DateSpan,
-  type Lane,
 } from '@/engines/agenda';
 import { t } from '@/i18n/es-MX';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
@@ -38,15 +36,24 @@ import { PieceMenu } from './PieceMenu';
 import { dropAt, useCalendarDrag } from './useCalendarDrag';
 import { PIECE_KEYS, usePieceKeys } from './usePieceKeys';
 import { wallClock } from './wallClock';
+import { stackBlocks, type Stacked } from './weekLayout';
 
 const text = calendarDatesText.week;
-/** El alto de una hora, en rem para que crezca con la letra */
-const HOUR_REM = 2.75;
+/** El alto de una hora, en rem para que crezca con la letra. Media hora mide 24 px, lo mínimo para leerla y tocarla */
+const HOUR_REM = 3;
 /** Más bajo que esto no se lee */
 const MIN_REM = 1.5;
-/** Con el dedo ninguna fecha mide menos de una hora, que son los 44 px que hacen falta para tocarla */
+/** Con el dedo ninguna fecha mide menos de una hora, que pasa de los 44 px que hacen falta para tocarla */
 const TOUCH_QUERY = '(pointer: coarse)';
 const TOUCH_MINUTES = 60;
+/** Con ratón, lo que tiene que verse de una fecha antes de que otra pueda ir encima */
+const TITLE_MINUTES = 30;
+/** Cuánto se recorre a la derecha lo que va encima de otra */
+const STEP_REM = 0.625;
+/** Cuántos renglones de letra caben en esos minutos, sin contar la orilla */
+const linesIn = (minutes: number): number =>
+  Math.max(1, Math.floor(((minutes / 60) * HOUR_REM - 0.375) / 1.1));
+const CLAMP = ['line-clamp-1', 'line-clamp-2', 'line-clamp-3'] as const;
 /** Si la semana no trae nada con hora, la rejilla abre aquí */
 const OPENS_AT = 8;
 const columns = (days: number): CSSProperties => ({
@@ -144,7 +151,7 @@ export function WeekView({
       aria-label={text.label}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      className="select-none"
+      className="flex flex-1 flex-col select-none"
     >
       <div
         className="grid overflow-y-hidden [scrollbar-gutter:stable] [scrollbar-width:thin]"
@@ -211,8 +218,9 @@ export function WeekView({
         role="group"
         aria-label={text.hours}
         tabIndex={0}
-        // También en el teléfono tiene tope, para que los días no se vayan de la vista y la semana abra donde empieza lo suyo
-        className="max-h-[56dvh] overflow-y-auto -outline-offset-2 [scrollbar-gutter:stable] [scrollbar-width:thin] sm:max-h-136"
+        // También en el teléfono tiene tope, para que los días no se vayan de la vista y la semana abra donde empieza lo suyo.
+        // Junto a Mi día crece hasta donde él llega, y no queda un hueco abajo
+        className="max-h-[56dvh] overflow-y-auto -outline-offset-2 [scrollbar-gutter:stable] [scrollbar-width:thin] sm:max-h-136 @[56rem]:max-h-none @[56rem]:flex-[1_1_34rem]"
       >
         <div
           className="relative grid"
@@ -362,15 +370,18 @@ function DayColumn({
   now: number | null;
   className: string;
 }) {
-  const least = useMediaQuery(TOUCH_QUERY) ? TOUCH_MINUTES : 0;
-  // Los carriles salen de lo que mide cada una, para que al hacerla más alta no tape la que sigue
-  const lanes = laneBlocks(
+  const touch = useMediaQuery(TOUCH_QUERY);
+  const least = touch ? TOUCH_MINUTES : 0;
+  // El acomodo sale de lo que mide cada una, para que al hacerla más alta no tape la que sigue. Con el dedo, lo que queda a
+  // la vista de la de abajo mide una hora
+  const placed = stackBlocks(
     marks.flatMap(({ mark, span }) => {
       const block = blockOf(span);
       if (!block) return [];
       const { start, end } = block;
       return [{ item: { mark, span }, start, end: Math.max(end, start + least) }];
     }),
+    touch ? TOUCH_MINUTES : TITLE_MINUTES,
   );
   const top = (minutes: number) => `${String((minutes / 60 - hours.from) * HOUR_REM)}rem`;
   const frame = (span: DateSpan): CSSProperties => {
@@ -402,14 +413,14 @@ function DayColumn({
           className="pointer-events-none absolute inset-x-0 h-px bg-line"
         />
       ))}
-      {lanes.map((block) => (
+      {placed.map((block) => (
         <HourPiece
           key={block.item.mark.id}
           block={block}
           style={{
             ...frame(block.item.span),
-            left: `calc(${String((block.lane / block.lanes) * 100)}% + 2px)`,
-            width: `calc(${String(100 / block.lanes)}% - 4px)`,
+            left: `calc(${across(block, block.lane)} + 2px)`,
+            width: `calc((100% - ${step(block)}) / ${String(block.lanes)} - 4px)`,
           }}
           actions={actions}
           dragging={dragging === block.item.mark.id}
@@ -455,13 +466,18 @@ function DayColumn({
   );
 }
 
+const step = ({ depth }: Stacked<Placed>): string => `${String(depth * STEP_REM)}rem`;
+/** A cuánto de la izquierda empieza un carril */
+const across = (block: Stacked<Placed>, lane: number): string =>
+  `${step(block)} + (100% - ${step(block)}) * ${String(lane / block.lanes)}`;
+
 function HourPiece({
   block,
   style,
   actions,
   dragging,
 }: {
-  block: Lane<Placed>;
+  block: Stacked<Placed>;
   style: CSSProperties;
   actions: PieceActions;
   dragging: boolean;
@@ -471,7 +487,9 @@ function HourPiece({
   const tones = SUBJECT_TONE_CLASSES[tone];
   const time =
     span.startsAt === null ? null : calendarDatesText.timeRange(span.startsAt, span.endsAt);
-  const short = block.end - block.start < 45;
+  const lines = linesIn(block.seen);
+  // Con poco alto, la hora en que empieza sigue al título y usa lo que le sobra al renglón. Con más, va en el suyo
+  const flows = lines <= CLAMP.length - 1;
   return (
     <PieceMenu mark={mark} actions={actions}>
       <button
@@ -485,8 +503,8 @@ function HourPiece({
           actions.open(mark, event.currentTarget);
         }}
         className={cn(
-          'absolute z-1 flex flex-col overflow-hidden rounded-md border px-1.5 text-left text-sm',
-          short ? 'justify-center' : 'py-1',
+          '@container absolute z-1 flex flex-col overflow-hidden rounded-md border px-1 py-0.5 text-left text-sm ring-1 ring-surface focus-visible:z-10',
+          block.end - block.start < 45 && 'justify-center py-0',
           tones.chip,
           tones.border,
           exam ? 'font-bold' : 'font-semibold',
@@ -495,19 +513,39 @@ function HourPiece({
           dragging && 'z-20 shadow-raised pointer-fine:cursor-grabbing',
         )}
       >
-        <span className="flex max-w-full min-w-0 items-start gap-1">
-          <KindMark
-            kind={date.kind}
-            done={done}
-            tone={done ? null : tone}
-            className="mt-1 size-3"
-          />
-          <span className={cn('min-w-0 break-words', short ? 'truncate' : 'line-clamp-3')}>
+        <span
+          className={cn(
+            'max-w-full shrink-0 break-words hyphens-auto',
+            CLAMP[Math.min(flows ? lines : lines - 1, CLAMP.length) - 1],
+          )}
+        >
+          <span>
+            <KindMark
+              kind={date.kind}
+              done={done}
+              tone={done ? null : tone}
+              inline
+              // En una columna muy angosta ese lugar es del título. El punto no dice más que el color, así que se va antes
+              className={cn(
+                'hidden',
+                date.kind === 'other' ? '@[6rem]:inline-block' : 'size-3 @[3.5rem]:inline-block',
+              )}
+            />
             {title}
+            {flows && span.startsAt !== null ? (
+              <>
+                {/* El espacio va afuera. Dentro no dejaría bajar la hora, y partiría la última palabra del título */}{' '}
+                <span className="font-normal whitespace-nowrap tabular-nums">
+                  {calendarDatesText.timeRange(span.startsAt, null)}
+                </span>
+              </>
+            ) : null}
           </span>
         </span>
-        {short || time === null ? null : (
-          <span className="max-w-full truncate font-normal tabular-nums">{time}</span>
+        {flows || time === null ? null : (
+          <span className="line-clamp-2 max-w-full font-normal text-balance break-words tabular-nums">
+            {time}
+          </span>
         )}
         {actions.editable ? (
           <span

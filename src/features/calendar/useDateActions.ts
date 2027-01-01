@@ -2,7 +2,7 @@
 // inmediato y, si el servidor no lo acepta, regresa a como estaba y lo dice. Lo del formulario espera la respuesta, porque ahí
 // se corrige. Los cambios van en fila, uno después de otro, y al terminar la fila se vuelve a leer. Cada cambio deja un aviso
 // con Deshacer, y deshacer también pasa por el servidor
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   deleteStudentDate,
   saveCalendarDate,
@@ -45,6 +45,8 @@ export interface DateActions {
   remove: (date: CalendarDate) => void;
   /** Deshace lo último, desde el teclado */
   undo: () => void;
+  /** Quita el aviso de lo último. Z lo sigue deshaciendo */
+  quiet: () => void;
   withdraw: () => Promise<boolean>;
 }
 
@@ -72,13 +74,12 @@ export function useDateActions(
   const waiting = useRef(0);
   const toast = useRef<number | null>(null);
   const lastUndo = useRef<(() => void) | null>(null);
+  const quiet = useCallback(() => {
+    if (toast.current !== null) dismissToast(toast.current);
+    toast.current = null;
+  }, []);
   // Un aviso de esta pantalla no se queda con Deshacer en otra, donde ya no se vería qué cambió
-  useEffect(
-    () => () => {
-      if (toast.current !== null) dismissToast(toast.current);
-    },
-    [],
-  );
+  useEffect(() => quiet, [quiet]);
 
   const enqueue = <T>(work: (cloud: Cloud | null) => Promise<T>): Promise<T> => {
     waiting.current += 1;
@@ -96,7 +97,7 @@ export function useDateActions(
   };
 
   const say = (message: string, action?: { label: string; onSelect: () => void }) => {
-    if (toast.current !== null) dismissToast(toast.current);
+    quiet();
     toast.current = showToast(action ? { text: message, action } : { text: message });
   };
   const undo = () => {
@@ -256,6 +257,7 @@ export function useDateActions(
       erase(date, text.removed(nameOf(date)), true);
     },
     undo,
+    quiet,
     withdraw: () =>
       enqueue(async (cloud) => {
         const result = cloud ? await withdrawNameConsent(cloud) : NO_CLOUD;

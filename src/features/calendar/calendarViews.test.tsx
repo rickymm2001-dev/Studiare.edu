@@ -9,7 +9,7 @@ import { marksByDay } from '@/engines/agenda';
 import { t } from '@/i18n/es-MX';
 import { studentCalendarText as text } from '@/i18n/lanes/studentCalendar';
 import { AgendaView } from './AgendaView';
-import { calendarOptions, dateMarks } from './dateMarks';
+import { calendarOptions, dateMarks, nextMarks } from './dateMarks';
 import { MiniMonth } from './MiniMonth';
 import { MonthView, type MonthDay } from './MonthView';
 import { MyCalendars } from './MyCalendars';
@@ -126,6 +126,65 @@ describe('MonthView', () => {
       'border-tone-3',
       'font-medium',
     );
+  });
+});
+
+describe('MonthView, un día con muchas cosas', () => {
+  const pending = (id: string, patch: Partial<CalendarDate> = {}): CalendarDate => ({
+    ...withDetails(date(id)),
+    kind: 'pending',
+    title: `Pendiente ${id}`,
+    ...patch,
+  });
+  const crowded = dateMarks([
+    pending('p', { doneAt: '2027-01-10T12:00:00Z' }),
+    pending('q'),
+    pending('r'),
+    { ...withDetails(date('x')), startsAt: '09:00' },
+  ]);
+
+  it('el examen va primero y lo demás se abre en su día, sin abrir el alta', async () => {
+    const onSelect = vi.fn();
+    const onShow = vi.fn();
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    actions.add.mockClear();
+    render(
+      <MonthView
+        month={{ year: 2027, month: 1 }}
+        today={TODAY}
+        selected={TODAY}
+        busiest={null}
+        dayOf={(day) => (day === EXAM ? { ...EMPTY, marks: crowded } : EMPTY)}
+        onSelect={onSelect}
+        onShow={onShow}
+        actions={actions}
+      />,
+    );
+    const pieces = [...document.querySelectorAll<HTMLElement>('[data-piece]')];
+    expect(pieces.map((piece) => piece.dataset.piece)).toEqual(['x', 'q']);
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: /^\+2 más, .*viernes, 22 de enero/ }));
+    expect(onShow).toHaveBeenCalledExactlyOnceWith(EXAM);
+    expect(actions.add).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('Lo que sigue no repite el día elegido, y el próximo examen sale aunque haya muchos pendientes', () => {
+    const marks = dateMarks([
+      pending('hoy', { day: TODAY }),
+      ...['1', '2', '3', '4'].map((id) => pending(id, { day: `2027-01-1${id}` })),
+      withDetails(date('examen')),
+    ]);
+    const ids = (selected: string, limit = 3) =>
+      nextMarks(marks, { today: TODAY, selected, limit }).map(({ mark }) => mark.id);
+    expect(ids(TODAY)).toEqual(['2', '3', 'examen']);
+    expect(ids(EXAM)).toEqual(['hoy', '1', '2']);
+    expect(ids(TODAY, 9)).toEqual(['2', '3', '4', 'examen']);
   });
 });
 

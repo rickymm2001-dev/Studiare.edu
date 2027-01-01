@@ -29,9 +29,10 @@ export function ColorDots({
     ...COLOR_OPTIONS,
   ];
   return (
-    <fieldset disabled={disabled} className="min-w-0 disabled:opacity-50">
+    <fieldset disabled={disabled} className="@container min-w-0 disabled:opacity-50">
       <legend className="sr-only">{calendarDatesText.form.color}</legend>
-      <div className="-mx-1 flex flex-wrap">
+      {/* En un renglón si los siete caben. Si no, en dos parejos, para que no baje uno solo */}
+      <div className="-mx-1.5 grid w-fit grid-cols-4 @[18.5rem]:grid-cols-7 pointer-fine:grid-cols-7">
         {options.map((option) => (
           <label
             key={option.color ?? 'materia'}

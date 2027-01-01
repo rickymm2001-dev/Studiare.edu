@@ -25,6 +25,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -40,7 +41,6 @@ import {
   monthWeeks,
   REVIEWS_CALENDAR,
   showsCalendar,
-  upcomingMarks,
   visibleMarks,
   weekOf,
   type DateSpan,
@@ -75,7 +75,7 @@ import {
   type CalendarPrefs,
   type CalendarView,
 } from './calendarPrefs';
-import { calendarOptions, dateMarks, nameOf, type DateMark } from './dateMarks';
+import { calendarOptions, dateMarks, nameOf, nextMarks, type DateMark } from './dateMarks';
 import type { DatePanelsHandle } from './DatePanels';
 import { monthAndYear, shortDay } from './dayFormat';
 import { itemsForDay, studyDoneLines } from './dayItems';
@@ -110,6 +110,8 @@ const FORECAST_DAYS = 60;
 const NO_CONTENT = { decks: [], cards: [] };
 const NO_EVENTS: [] = [];
 const UPCOMING = 4;
+/** Con menos que esto a la vista, en px, Mi día no se alcanza a leer */
+const DAY_PANEL_SEEN = 160;
 const datesText = calendarDatesText;
 const VIEWS: readonly { value: CalendarView; label: string }[] = [
   { value: 'month', label: text.view.month },
@@ -145,6 +147,13 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const [ghost, setGhost] = useState<DraftPiece | null>(null);
   const wide = useMediaQuery(WIDE_QUERY);
   const centerTitle = useRef<HTMLHeadingElement>(null);
+  const dayPanel = useRef<HTMLDivElement>(null);
+
+  // Otro día se lee desde el principio
+  useEffect(() => {
+    const panel = dayPanel.current;
+    if (panel) panel.scrollTop = 0;
+  }, [selected]);
 
   const load = useCalendarLoad(session, events ?? NO_EVENTS, content ?? NO_CONTENT, FORECAST_DAYS);
   const activity = useMemo(
@@ -241,6 +250,17 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     const [first, last] =
       view === 'week' ? [firstShown, lastShown] : [from, addDays(from, AGENDA_DAYS - 1)];
     if (day < first || day > last) setFrom(day);
+  };
+  /** Elige un día para ver todo lo suyo. En una tableta Mi día está debajo del mes, y si no se ve baja hasta él */
+  const showDay = (day: string) => {
+    goTo(day);
+    const panel = dayPanel.current;
+    if (panel && panel.getBoundingClientRect().top > window.innerHeight - DAY_PANEL_SEEN) {
+      panel.scrollIntoView({
+        block: 'start',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
+    }
   };
   /** Elige un día y solo mueve el centro si ahí no se ve. Así lo que se arrastra no cambia la página debajo de la mano */
   const reveal = (day: string) => {
@@ -466,7 +486,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             {calendars(false)}
           </div>
 
-          <section aria-labelledby={CALENDAR_TITLE_ID} className="min-w-0">
+          <section aria-labelledby={CALENDAR_TITLE_ID} className="flex min-w-0 flex-col">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 @[40rem]:px-4">
               {/* En el teléfono van dos renglones, el título con sus botones y luego Hoy con las vistas. En 320 px cabe hasta
                   septiembre. Si con la letra grande algo no cabe, baja de renglón. Lo que se parte es la barra, no las palabras */}
@@ -583,7 +603,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                     value={view}
                     onChange={setView}
                     className="flex flex-nowrap"
-                    itemClassName="flex-1 px-1 @[40rem]:px-4"
+                    itemClassName="flex-1 px-1 pointer-coarse:min-h-touch @[40rem]:px-4"
                   />
                 </div>
               </div>
@@ -671,26 +691,34 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 busiest={showsReviews ? (summary.busiest?.day ?? null) : null}
                 dayOf={dayOf}
                 onSelect={goTo}
+                onShow={showDay}
                 actions={pieces}
                 draft={ghost}
               />
             )}
           </section>
 
-          <div className="min-w-0 border-t border-line @[56rem]:border-t-0 @[56rem]:border-l">
+          {/* Con muchas cosas en un día se recorre solo, para que el mes no se estire ni se vaya de la vista */}
+          <div
+            ref={dayPanel}
+            className="min-w-0 scroll-mt-20 border-t border-line [scrollbar-width:thin] @[56rem]:max-h-200 @[56rem]:overflow-y-auto @[56rem]:border-t-0 @[56rem]:border-l"
+          >
             <MyDayPanel
               today={today}
               info={myDay}
               onAdd={onAdd}
               actions={pieces}
-              upcoming={upcomingMarks(marks, today, UPCOMING)}
+              upcoming={nextMarks(marks, { today, selected, limit: UPCOMING })}
               month={{
                 day: bounds.first,
                 scheduled: summary.scheduled,
                 busiest: summary.busiest,
                 note:
                   load === null
-                    ? base.detailNoDecks
+                    ? // Si el día ya lo dijo, el mes no lo repite
+                      myDay.notice === base.detailNoDecks
+                      ? null
+                      : base.detailNoDecks
                     : summary.forecastCovers
                       ? null
                       : base.month.partial(FORECAST_DAYS),
@@ -711,6 +739,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             wide={wide}
             ghost={ghost}
             onDraft={setGhost}
+            onSaved={reveal}
           />
         </Suspense>
       ) : unknown ? (

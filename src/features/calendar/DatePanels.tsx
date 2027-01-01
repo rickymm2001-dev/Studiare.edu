@@ -61,6 +61,10 @@ type Panel =
   | { kind: 'detail'; id: string; anchor: PanelAnchor }
   | null;
 
+/** Lo mismo abierto. Tocar otra vez la fecha que ya enseña su detalle es la misma, y así se cierra */
+const samePanel = (one: Panel, other: Panel): boolean =>
+  one === other || (one?.kind === 'detail' && other?.kind === 'detail' && one.id === other.id);
+
 interface Attempt {
   /** Ya intentó guardar, y desde ahí se dice lo que falta */
   checked: boolean;
@@ -95,6 +99,7 @@ export function DatePanels({
   wide,
   ghost,
   onDraft,
+  onSaved,
 }: {
   ref?: Ref<DatePanelsHandle>;
   state: CalendarDatesState;
@@ -106,6 +111,8 @@ export function DatePanels({
   ghost: DraftPiece | null;
   /** Dice al calendario dónde va la fecha nueva mientras se escribe */
   onDraft: (piece: DraftPiece | null) => void;
+  /** Dice en qué día quedó, para que se vea aunque se haya cambiado de día al escribirla */
+  onSaved?: (day: string) => void;
 }) {
   const { entries, consentedAt, noticeAccepted, acceptNotice, online } = state;
   const [panel, setPanel] = useState<Panel>(null);
@@ -125,12 +132,18 @@ export function DatePanels({
   const subjects = useDateSubjects(online);
   const canSave = canSaveDates(state);
 
-  const show = useCallback((next: Panel) => {
-    if (recovery.current !== null) dismissToast(recovery.current);
-    recovery.current = null;
-    setAttempt(FRESH);
-    setPanel(next);
-  }, []);
+  const { quiet } = actions;
+  const show = useCallback(
+    (next: Panel) => {
+      if (recovery.current !== null) dismissToast(recovery.current);
+      recovery.current = null;
+      // En el teléfono el formulario llega hasta abajo, y el aviso de la fecha anterior tapaba su botón de guardar
+      if (!wide && next?.kind !== 'detail') quiet();
+      setAttempt(FRESH);
+      setPanel(next);
+    },
+    [wide, quiet],
+  );
   const openEdit = useCallback(
     (date: CalendarDate, { anchor = null, share = false }: EditOptions = {}) => {
       const start = draftOf(date);
@@ -190,7 +203,8 @@ export function DatePanels({
   }, [dirty]);
 
   const close = (byPress = false) => {
-    if (busy) return;
+    // La burbuja avisa después del clic que la cierra, y ese clic ya pudo abrir otra fecha
+    if (busy || !samePanel(showing.current, panel)) return;
     if (form !== null && dirty) {
       if (byPress) {
         held.current = true;
@@ -212,7 +226,7 @@ export function DatePanels({
         },
       });
     }
-    setPanel(null);
+    setPanel((old) => (samePanel(old, panel) ? null : old));
   };
   /** Para cuando un panel ya se fue. Si abrió otro, como el detalle al cajón, el foco es del nuevo */
   const giveFocusBack = (closed: NonNullable<Panel>) => (event: Event) => {
@@ -251,6 +265,7 @@ export function DatePanels({
       setBusy(false);
       if (result.ok) {
         setPanel(null);
+        onSaved?.(input.day);
         return;
       }
       const problem = result.problem ?? null;
@@ -325,6 +340,7 @@ export function DatePanels({
       ) : null}
       {panel?.kind === 'detail' && detail ? (
         <FloatingPanel
+          key={detail.id}
           onClose={close}
           onCloseAutoFocus={giveFocusBack(panel)}
           label={text.detail.label}

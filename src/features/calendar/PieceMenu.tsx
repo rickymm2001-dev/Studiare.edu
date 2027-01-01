@@ -7,7 +7,7 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import { COLOR_OPTIONS, dateTone, type DateMark } from './dateMarks';
-import { rescueFocus } from './panelAnchor';
+import { rescueFocus, toastRoom } from './panelAnchor';
 import type { PieceActions } from './pieces';
 
 const text = calendarDatesText.detail;
@@ -40,14 +40,40 @@ export function PieceMenu({
   const chosen = date.color ?? AUTO;
   // Con asChild es el botón de la fecha
   const trigger = useRef<HTMLSpanElement>(null);
+  // Cuando el menú sale por dejar el dedo, hay teléfonos que al levantarlo todavía mandan el clic. Ese clic abría el detalle
+  // encima y cerraba el menú antes de poder usarlo
+  const finger = useRef<'no' | 'down' | 'opened'>('no');
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger ref={trigger} asChild disabled={!actions.editable}>
+    <ContextMenu.Root
+      modal={false}
+      onOpenChange={(open) => {
+        if (open && finger.current === 'down') finger.current = 'opened';
+      }}
+    >
+      <ContextMenu.Trigger
+        ref={trigger}
+        asChild
+        disabled={!actions.editable}
+        onPointerDownCapture={(event) => {
+          finger.current = event.pointerType === 'touch' ? 'down' : 'no';
+        }}
+        onMouseDownCapture={(event) => {
+          if (finger.current === 'opened') event.preventDefault();
+        }}
+        onClickCapture={(event) => {
+          // Con el teclado el clic llega con detail en cero, y ese sí es una orden nueva
+          if (finger.current === 'opened' && event.detail > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          finger.current = 'no';
+        }}
+      >
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
-          collisionPadding={8}
+          collisionPadding={{ top: 8, left: 8, right: 8, bottom: toastRoom() }}
           aria-label={mark.title}
           // Al borrarla ya no está el botón que abrió el menú
           onCloseAutoFocus={() => {

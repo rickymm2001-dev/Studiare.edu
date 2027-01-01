@@ -160,7 +160,6 @@ export function DateFields({
   const subjectTitle = options.find((subject) => subject.id === draft.subjectId)?.title ?? null;
   const consentError = errorFor('notice_required', 'consent_required');
   const dense = compact ? DENSE : '';
-  const label = 'text-base font-semibold text-fg';
 
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-5')}>
@@ -190,7 +189,7 @@ export function DateFields({
           onAccepted(false);
         }}
         className="flex flex-nowrap"
-        itemClassName="flex-1 px-2"
+        itemClassName="flex-1 px-2 pointer-coarse:min-h-touch"
       />
 
       <Row compact={compact} icon={<GraduationCap className="size-4.5" />}>
@@ -289,18 +288,20 @@ export function DateFields({
       </Row>
 
       <Row compact={compact} icon={<Palette className="size-4.5" />}>
-        {compact ? null : (
-          <p aria-hidden className={label}>
-            {text.color}
-          </p>
-        )}
-        <ColorDots
-          value={draft.color}
-          subjectTitle={subjectTitle}
-          onChange={(color) => {
-            change({ color });
-          }}
-        />
+        <div className="flex flex-col gap-1">
+          {compact ? null : (
+            <p aria-hidden className="text-base font-semibold text-fg">
+              {text.color}
+            </p>
+          )}
+          <ColorDots
+            value={draft.color}
+            subjectTitle={subjectTitle}
+            onChange={(color) => {
+              change({ color });
+            }}
+          />
+        </div>
       </Row>
 
       {compact ? null : (

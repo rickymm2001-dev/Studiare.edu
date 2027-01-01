@@ -43,6 +43,7 @@ const actions: DateActions = {
   setDone: vi.fn(),
   remove: vi.fn(),
   undo: vi.fn(),
+  quiet: vi.fn(),
   withdraw: vi.fn(),
 };
 const handle = createRef<DatePanelsHandle>();

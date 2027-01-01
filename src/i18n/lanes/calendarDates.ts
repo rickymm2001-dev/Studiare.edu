@@ -31,6 +31,9 @@ const colors: Record<DateColor, string> = {
 
 export const calendarDatesText = {
   timeRange,
+  /** En el mes, cuando a un día no le caben todas */
+  moreOf: (left: number, day: string) =>
+    `+${left.toLocaleString('es-MX')} más, ver todo lo del ${day}`,
   allDay: 'Todo el día',
   done: 'hecho',
   colors,

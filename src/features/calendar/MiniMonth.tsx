@@ -8,7 +8,7 @@ import { t } from '@/i18n/es-MX';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
-import type { DateMark } from './dateMarks';
+import { byWeight, type DateMark } from './dateMarks';
 import { longDay, monthAndYear } from './dayFormat';
 
 const text = studentCalendarText.mini;
@@ -120,7 +120,8 @@ export function MiniMonth({
                   <td
                     key={day}
                     className={cn(
-                      'p-0',
+                      // Los puntos van en este espacio, debajo del anillo del día elegido
+                      'p-0 pb-1.5',
                       band.includes(day) &&
                         'bg-primary-soft/60 first:rounded-l-full last:rounded-r-full',
                     )}
@@ -148,16 +149,18 @@ export function MiniMonth({
                     >
                       {Number(day.slice(8))}
                       {own.length > 0 ? (
-                        <span aria-hidden className="absolute -bottom-0.5 flex gap-0.5">
-                          {own.slice(0, 3).map((mark) => (
-                            <span
-                              key={mark.id}
-                              className={cn(
-                                'size-1 rounded-full',
-                                SUBJECT_TONE_CLASSES[mark.tone].solid,
-                              )}
-                            />
-                          ))}
+                        <span aria-hidden className="absolute -bottom-1.25 flex gap-0.5">
+                          {byWeight(own)
+                            .slice(0, 3)
+                            .map((mark) => (
+                              <span
+                                key={mark.id}
+                                className={cn(
+                                  'size-1 rounded-full',
+                                  SUBJECT_TONE_CLASSES[mark.tone].solid,
+                                )}
+                              />
+                            ))}
                         </span>
                       ) : null}
                     </button>

@@ -22,6 +22,12 @@ export const seenRect = (element: Element | null): DOMRect | null => {
   return rect !== null && rect.width > 0 ? rect : null;
 };
 
+/**
+ * Lo que ocupa abajo el aviso con Deshacer, para que no tape un botón de una burbuja ni de un menú. En el teléfono y la
+ * tableta va arriba de la barra de la app
+ */
+export const toastRoom = (): number => (window.innerWidth < 1024 ? 152 : 92);
+
 /** Nada tiene el foco. Pasa cuando lo que lo tenía se fue de la página */
 const isLost = () => document.activeElement === null || document.activeElement === document.body;
 

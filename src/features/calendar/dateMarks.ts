@@ -8,6 +8,7 @@ import {
   PERSONAL_CALENDAR,
   REVIEWS_CALENDAR,
   subjectCalendar,
+  upcomingMarks,
   type CalendarMark,
 } from '@/engines/agenda';
 import { t } from '@/i18n/es-MX';
@@ -112,6 +113,26 @@ const markOf = (date: CalendarDate): DateMark => {
 
 export const dateMarks = (dates: readonly (StudentDate | CalendarDate)[]): DateMark[] =>
   dates.map((date) => markOf('doneAt' in date ? date : withDetails(date)));
+
+const weight = (mark: DateMark): number => (mark.exam ? 0 : mark.done === true ? 2 : 1);
+
+/** Las fechas de un día para donde no caben todas. Los exámenes van primero y lo ya hecho al final */
+export const byWeight = (marks: readonly DateMark[]): DateMark[] =>
+  [...marks].sort((a, b) => weight(a) - weight(b));
+
+/**
+ * Lo que sigue. Lo del día elegido ya está arriba, en Mi día, y aquí no se repite. El próximo examen sale siempre, aunque
+ * antes haya tantos pendientes que ocupen todos los lugares
+ */
+export function nextMarks(
+  marks: readonly DateMark[],
+  { today, selected, limit }: { today: string; selected: string; limit: number },
+): { mark: DateMark; days: number }[] {
+  const all = upcomingMarks(marks, today, marks.length).filter(({ mark }) => mark.day !== selected);
+  const first = all.slice(0, limit);
+  const exam = all.find(({ mark }) => mark.exam);
+  return exam === undefined || first.includes(exam) ? first : [...first.slice(0, -1), exam];
+}
 
 /** Un calendario por materia con fechas, el personal si hay fechas sin materia, y siempre los repasos y lo hecho */
 export function calendarOptions(

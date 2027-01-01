@@ -9,11 +9,12 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { monthWeeks, moveCalendarDay } from '@/engines/agenda';
 import type { YearMonth } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
-import type { DateMark } from './dateMarks';
+import { byWeight, type DateMark } from './dateMarks';
 import { DatePiece, DraftChip } from './DatePiece';
 import { longDay, monthAndYear } from './dayFormat';
 import { linesFor, type DraftPiece, type PieceActions } from './pieces';
@@ -45,7 +46,7 @@ const NOTHING: MonthDay = { marks: [], scheduled: 0, done: 0, studied: [], notes
 /** Las píldoras de un día y cuántas se quedaron fuera */
 function pillsOf({ marks, studied }: MonthDay, max: number) {
   const pills = [
-    ...marks.map((mark) => ({ key: mark.id, label: mark.title, mark })),
+    ...byWeight(marks).map((mark) => ({ key: mark.id, label: mark.title, mark })),
     ...studied.map((label) => ({ key: label, label, mark: null })),
   ];
   const shown = pills.length > max ? pills.slice(0, max - 1) : pills;
@@ -59,6 +60,7 @@ export function MonthView({
   busiest,
   dayOf,
   onSelect,
+  onShow = onSelect,
   actions = null,
   draft = null,
 }: {
@@ -69,6 +71,8 @@ export function MonthView({
   busiest: string | null;
   dayOf: (day: string) => MonthDay;
   onSelect: (day: string) => void;
+  /** Elige un día para ver todo lo que trae */
+  onShow?: (day: string) => void;
   /** Lo que se puede hacer con una fecha. null con la base de antes, y entonces solo se ven */
   actions?: PieceActions | null;
   /** La fecha nueva que se está escribiendo */
@@ -117,7 +121,8 @@ export function MonthView({
   };
 
   return (
-    <div className="@container">
+    // Junto a Mi día crece hasta donde él llega, y las semanas se reparten lo que sobra
+    <div className="@container grid flex-1 pb-1.5 sm:pb-0">
       <table
         ref={table}
         onKeyDown={onKeyDown}
@@ -182,7 +187,9 @@ export function MonthView({
                   />
                   {pieceActions ? (
                     <DayPieces
+                      day={day}
                       info={infoOf.get(day) ?? NOTHING}
+                      onShow={onShow}
                       actions={pieceActions}
                       draft={draft?.day === day ? draft : null}
                       dragging={drag?.id ?? null}
@@ -282,18 +289,23 @@ function DayButton({
         </span>
       </span>
       <span aria-hidden className="flex h-3 items-center justify-center gap-0.5 @[36rem]:hidden">
-        {marks.slice(0, MAX_DOTS).map((mark) =>
-          mark.exam ? (
-            <span key={mark.id} className={cn('rounded-xs', SUBJECT_TONE_CLASSES[mark.tone].tile)}>
-              <Flag className="size-3" />
-            </span>
-          ) : (
-            <span
-              key={mark.id}
-              className={cn('size-1.5 rounded-full', SUBJECT_TONE_CLASSES[mark.tone].solid)}
-            />
-          ),
-        )}
+        {byWeight(marks)
+          .slice(0, MAX_DOTS)
+          .map((mark) =>
+            mark.exam ? (
+              <span
+                key={mark.id}
+                className={cn('rounded-xs', SUBJECT_TONE_CLASSES[mark.tone].tile)}
+              >
+                <Flag className="size-3" />
+              </span>
+            ) : (
+              <span
+                key={mark.id}
+                className={cn('size-1.5 rounded-full', SUBJECT_TONE_CLASSES[mark.tone].solid)}
+              />
+            ),
+          )}
         {marks.length === 0 && active ? (
           <span className="size-1.5 rounded-full bg-line-strong" />
         ) : null}
@@ -342,12 +354,16 @@ const MorePills = ({ count }: { count: number }) => (
 
 /** Las fechas de un día en el calendario nuevo, encima del botón del día. Lo demás deja pasar el clic al día */
 function DayPieces({
+  day,
   info,
+  onShow,
   actions,
   draft,
   dragging,
 }: {
+  day: string;
   info: MonthDay;
+  onShow: (day: string) => void;
   actions: PieceActions;
   draft: DraftPiece | null;
   /** La que se arrastra */
@@ -380,9 +396,17 @@ function DayPieces({
       )}
       {draft ? <DraftChip draft={draft} lines={lines} /> : null}
       {left > 0 ? (
-        <span aria-hidden className="flex">
+        // Los enseña en Mi día. Sin su propio botón, el clic era del día y abría el alta
+        <button
+          type="button"
+          aria-label={calendarDatesText.moreOf(left, longDay(day))}
+          onClick={() => {
+            onShow(day);
+          }}
+          className="press pointer-events-auto flex min-h-6 items-center rounded-sm text-left -outline-offset-2 hover:bg-primary-soft pointer-coarse:min-h-touch"
+        >
           <MorePills count={left} />
-        </span>
+        </button>
       ) : null}
     </div>
   );

@@ -38,14 +38,18 @@ export function MarkLine({ mark, actions }: { mark: DateMark; actions: PieceActi
           onClick={() => {
             actions.toggleDone(mark);
           }}
-          // El círculo mide 20 px y se toca en 44
-          className={cn(
-            'press relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 before:absolute before:-inset-3 before:content-[""]',
-            tones.border,
-            done ? cn(tones.solid, 'text-surface') : 'text-transparent hover:bg-muted',
-          )}
+          // El círculo mide 20 px y se toca en 44. Ocupa lo mismo que la seña de las demás, para que los títulos empiecen parejos
+          className="group press relative grid size-6 shrink-0 place-items-center rounded-full before:absolute before:-inset-2.5 before:content-['']"
         >
-          <Check aria-hidden strokeWidth={3.5} className="size-3" />
+          <span
+            className={cn(
+              'grid size-5 place-items-center rounded-full border-2',
+              tones.border,
+              done ? cn(tones.solid, 'text-surface') : 'text-transparent group-hover:bg-muted',
+            )}
+          >
+            <Check aria-hidden strokeWidth={3.5} className="size-3" />
+          </span>
         </button>
       ) : (
         <span
@@ -68,13 +72,14 @@ export function MarkLine({ mark, actions }: { mark: DateMark; actions: PieceActi
             onKeyDown={(event) => {
               removeFromRow(event, mark, actions);
             }}
-            className="-my-1 flex min-h-8 min-w-0 flex-1 flex-col rounded-md px-1.5 py-1 text-left -outline-offset-2 hover:bg-muted pointer-coarse:min-h-touch pointer-coarse:justify-center"
+            // El primer renglón queda a la altura de la seña. Con el dedo crece hacia arriba y hacia abajo hasta 44 px
+            className="-mt-0.5 -mb-1 flex min-w-0 flex-1 flex-col rounded-md px-1.5 py-1 text-left -outline-offset-2 hover:bg-muted pointer-coarse:-mt-2.5 pointer-coarse:-mb-3 pointer-coarse:py-3"
           >
             {name}
           </button>
         </PieceMenu>
       ) : (
-        <span className="flex min-w-0 flex-col">{name}</span>
+        <span className="flex min-w-0 flex-col pt-0.5">{name}</span>
       )}
     </li>
   );
