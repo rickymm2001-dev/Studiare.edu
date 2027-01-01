@@ -10,13 +10,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { AUDIENCE } from '@/config/audience';
+import { ChapterTour } from './ChapterTour';
 import {
   readTourState,
   TOUR_NAV_ATTRIBUTE,
   TOUR_SCREEN_ATTRIBUTE,
   type TourAudience,
 } from './steps';
-import { Tour, type TourNavigate } from './Tour';
+import { Tour, type TourNavigate, type TourProps } from './Tour';
 import type { TourTrigger } from './tourMachine';
 import { useTourRequest } from './tourRequest';
 import { shouldAutoStart, tourAvailable } from './tourState';
@@ -41,6 +42,15 @@ function audienceOfMenu(): TourAudience {
     document.querySelector(`[${TOUR_NAV_ATTRIBUTE}="nav-catalog"]`) !== null
     ? 'pregrado'
     : 'enarm';
+}
+
+/**
+ * El recorrido que toca, decidido al empezar para que no cambie a la mitad. Pregrado va por capítulos y el otro
+ * público sigue con sus pasos en fila
+ */
+function RunningTour(props: Omit<TourProps, 'audience'>) {
+  const [audience] = useState(audienceOfMenu);
+  return audience === 'pregrado' ? <ChapterTour {...props} /> : <Tour {...props} />;
 }
 
 export function TourHost({
@@ -85,13 +95,12 @@ export function TourHost({
 
   const trigger: TourTrigger | null = auto ? 'auto' : offerable ? requested : null;
   return trigger === null ? null : (
-    <Tour
+    <RunningTour
       trigger={trigger}
       userId={userId}
       onDone={onDone}
       pathname={pathname}
       navigate={navigate}
-      audience={audienceOfMenu()}
     />
   );
 }

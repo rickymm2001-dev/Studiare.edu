@@ -68,6 +68,130 @@ export const tourTexts = {
       text: 'En este menú están invitar amigos y la configuración. Aquí vuelves a ver este recorrido.',
     },
   } satisfies Record<PregradoTourStep, { title: string; text: string }>,
+  /** El recorrido de pregrado por capítulos. La lista, los pasos de cada uno, el cierre y las prácticas */
+  chapters: {
+    title: 'Recorrido por Studiare',
+    resumeTitle: 'Sigue donde te quedaste',
+    intro: 'Son capítulos cortos y en algunos practicas sin guardar nada. Sal cuando quieras.',
+    listLabel: 'Capítulos',
+    start: 'Empezar',
+    resume: (step: number) => `Seguir en el paso ${String(step)}`,
+    skipAll: 'Saltar el recorrido',
+    close: 'Cerrar',
+    leave: 'Salir del recorrido',
+    skipChapter: 'Saltar capítulo',
+    seen: 'Visto',
+    stepsCount: (total: number) => `${String(total)} pasos`,
+    at: (step: number) => `Vas en el paso ${String(step)}`,
+    progress: (chapter: string, number: number, total: number) =>
+      `${chapter}, paso ${String(number)} de ${String(total)}`,
+    learned: 'Lo que ya sabes hacer',
+    nextChapter: (chapter: string) => `Seguir con ${chapter}`,
+    showChapters: 'Ver los capítulos',
+    names: {
+      basics: {
+        name: 'Conoce Studiare',
+        hint: 'Dónde está cada cosa',
+        done: 'Ya sabes dónde está todo',
+        learned: ['Volver a tu última clase', 'Encontrar tus cursos', 'Llegar a tu cuenta'],
+      },
+      lesson: {
+        name: 'La clase y tus apuntes',
+        hint: 'Notas, tarjetas y dudas',
+        done: 'Ya sabes tomar apuntes en clase',
+        learned: [
+          'Escribir sin salir de la clase',
+          'Hacer una tarjeta desde una línea',
+          'Guardar una duda con su minuto',
+        ],
+      },
+      review: {
+        name: 'Repasar',
+        hint: 'Lo que hoy te toca',
+        done: 'Ya sabes repasar',
+        learned: [
+          'Calificar según lo que recordaste',
+          'Corregir o suspender una tarjeta',
+          'Elegir qué repasar',
+        ],
+      },
+    },
+    steps: {
+      lesson: {
+        note: {
+          title: 'Escribe sin salir de la clase',
+          text: 'En cada clase tienes la pestaña Apuntes junto al video. Lo que escribes se guarda solo.',
+        },
+        card: {
+          title: 'Convierte una línea en tarjeta',
+          text: 'Usa Crear tarjeta o escribe >> entre la pregunta y la respuesta. La encuentras en la pestaña Tarjetas y en Repasar.',
+        },
+        doubt: {
+          title: 'Guarda tu duda con su minuto',
+          text: 'Guardar duda deja en Mis dudas la línea donde escribes, con el minuto si el video lo da. Si tu curso tiene seguimiento, las mandas por WhatsApp a tu instructor.',
+        },
+        seen: {
+          title: 'Lleva la cuenta',
+          text: 'Marca la clase como vista cuando la termines y tu temario lo recuerda.',
+        },
+        folders: {
+          title: 'Tus apuntes, por materia',
+          text: 'Cada materia arma su carpeta. Dentro de un apunte, Practicar te deja repasar sus tarjetas, y la Guía de apuntes explica cada herramienta.',
+        },
+      },
+      review: {
+        today: {
+          title: 'Aquí está lo de hoy',
+          text: 'Repasar junta las tarjetas que te tocan y calcula cuánto vas a tardar.',
+        },
+        answer: {
+          title: 'Prueba con una tarjeta',
+          text: 'Contesta de memoria, voltéala y califica según lo que recordaste. Lo que te cuesta regresa pronto.',
+        },
+        fix: {
+          title: 'Si algo no cuadra, se arregla',
+          text: 'Durante el repaso puedes editar la tarjeta con la tecla E o suspenderla con la tecla S. Al suspenderla aparece Deshacer.',
+        },
+        choose: {
+          title: 'Repasa solo lo que necesitas',
+          text: 'Elige lo del día, solo lo vencido, solo las nuevas o un mazo completo aunque no toque.',
+        },
+        search: {
+          title: 'Encuentra cualquier tarjeta',
+          text: 'En las pestañas de Estudio están tus mazos, la búsqueda de tarjetas y tus apuntes.',
+        },
+      },
+    },
+    practice: {
+      label: 'Práctica, no se guarda',
+      noteField: 'Escribe una nota',
+      notePlaceholder: 'Escribe algo y presiona Enter',
+      noteExample: 'Repasar esto antes del parcial',
+      noteSaved: 'Nota guardada',
+      cardLine: 'Capital de Francia >> París',
+      makeCard: 'Crear tarjeta',
+      cardMade: 'Tarjeta creada. Pregunta Capital de Francia, respuesta París',
+      doubtLine: 'No me quedó claro el segundo paso',
+      saveDoubt: 'Guardar duda',
+      doubtSaved: 'Duda guardada con el minuto 12 del ejemplo',
+      lessonName: 'Clase de ejemplo',
+      markSeen: 'Marcar como vista',
+      unmarkSeen: 'Desmarcar como vista',
+      marked: 'Marcada como vista',
+      question: '¿Cuál es la capital de Francia?',
+      answer: 'París',
+      reveal: 'Mostrar respuesta',
+      rated: (rating: string) =>
+        `Calificaste ${rating}. Lo que te cuesta vuelve antes y lo que ya sabes tarda más.`,
+      answerField: 'Respuesta de la tarjeta',
+      edit: 'Editar',
+      doneEditing: 'Listo',
+      suspend: 'Suspender',
+      undo: 'Deshacer',
+      suspended: 'Tarjeta suspendida. Ya no sale al repasar.',
+      restored: 'La tarjeta vuelve a salir al repasar.',
+    },
+  },
   /** El contador que va al principio del título, así el lector de pantalla lo dice (4.4) */
   counter: (number: number, total: number) => `Paso ${String(number)} de ${String(total)}`,
   skip: 'Saltar introducción',
