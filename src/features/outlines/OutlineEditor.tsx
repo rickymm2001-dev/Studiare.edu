@@ -68,8 +68,11 @@ export interface OutlineEditorProps {
    * quien lo usa no carga ProseMirror antes de tiempo
    */
   jumpRef?: { current: ((nodeId: string) => void) | null };
-  /** Entrega el editor ya creado, por ejemplo para pedirle el foco o para las pruebas */
-  onReady?: (editor: Editor) => void;
+  /**
+   * Entrega el editor ya creado, por ejemplo para pedirle el foco o para las pruebas. makeCard hace tarjeta la línea del
+   * cursor y dice si cambió algo. La clase la usa en su atajo, así no carga ProseMirror antes de tiempo
+   */
+  onReady?: (editor: Editor, makeCard: () => boolean) => void;
   /**
    * Dónde queda pegada la barra de herramientas al desplazarse, un valor de CSS como `0px`. Sin él va
    * debajo del encabezado de la app. Sirve cuando el editor vive en un panel con su propio desplazamiento
@@ -357,7 +360,7 @@ export function OutlineEditor({
   }, [editor, readOnly]);
 
   useEffect(() => {
-    onReady?.(editor);
+    onReady?.(editor, () => convertCurrentLine(editor, 'forward'));
   }, [editor, onReady]);
 
   useEffect(() => {

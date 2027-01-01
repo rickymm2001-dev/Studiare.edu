@@ -1,19 +1,24 @@
 // La ayuda de las marcas en los apuntes de la clase (lámina 11). Ricardo anotó que la leyenda de marcas sola no se
 // entendía. Aquí va cerrada, con una pregunta que dice para qué sirve, y al abrirla cada marca trae un ejemplo y lo
-// que hace. Los ejemplos son datos de primer semestre que nadie discute, como la nefrona, para que se sientan de la carrera
+// que hace. Los ejemplos son datos de primer semestre que nadie discute, como la nefrona, para que se sientan de la carrera.
+// Al final van los atajos de teclado de la clase, donde hay teclado
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { cn } from '@/ui/cn';
+import { ShortcutList } from './ShortcutList';
 
 const text = lessonLaneText.notes.marksHelp;
+
+const HEADING = 'm-0 text-xs font-semibold tracking-wide text-fg-muted uppercase';
 
 type Row = (typeof text.rows)[number];
 
 function Rows({ title, rows }: { title: string; rows: readonly Row[] }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h3 className="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">{title}</h3>
+      <h3 className={HEADING}>{title}</h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {rows.map((row) => (
           <li key={row.mark} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-sm">
@@ -82,6 +87,9 @@ export function MarksHelp({
         <p className="m-0 text-sm text-fg-muted">{text.intro}</p>
         <Rows title={text.cardsTitle} rows={text.rows.slice(0, text.cardRows)} />
         <Rows title={text.notesTitle} rows={text.rows.slice(text.cardRows)} />
+        <ShortcutList className="gap-1.5">
+          <h3 className={HEADING}>{lessonStudyPanelText.help.shortcutsTitle}</h3>
+        </ShortcutList>
       </div>
     </div>
   );

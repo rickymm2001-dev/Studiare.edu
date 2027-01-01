@@ -33,6 +33,7 @@ import { useLessonClockSource, type LessonClockSource } from '@/features/video/u
 import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { readLastLesson } from '@/features/home/student/lastLesson';
 import { presetFromRouteState } from '../review/reviewPreset';
 import { LessonScreen, type LessonScreenProps } from './LessonScreen';
@@ -1189,6 +1190,8 @@ describe('Apuntes de la clase', () => {
       nodes: [{ id: lineId, text: seedLine, children: [] }],
     });
     fireEvent.click(tabNamed(lessonLaneText.tabs.notes));
+    // Estas pruebas son del esquema. Un apunte vacío abre por minuto (LessonStudy.test.tsx)
+    fireEvent.click(await screen.findByRole('button', { name: lessonStudyPanelText.view.outline }));
     await screen.findByRole('textbox', { name: t.outlines.editor.label }, { timeout: 20_000 });
     // Al abrir, el editor avisa su primera línea y su primer cambio. Se espera a que termine, como un alumno que
     // tarda en pulsar un botón
@@ -1462,9 +1465,14 @@ describe('Tarjetas de la clase', () => {
     expect(await screen.findByText(lessonLaneText.cards.listTitle(1))).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
-    // Empieza de una vez, solo con el mazo de esta clase
+    // Empieza de una vez, solo con las de esta clase y sin salir de ella
     fireEvent.click(screen.getByRole('button', { name: lessonLaneText.cards.review }));
-    expect(reviewAsked()).toEqual({ mode: 'today', unitId: ids.lessonDeckId, start: true });
+    const practice = await screen.findByRole('region', {
+      name: lessonStudyPanelText.practice.title,
+    });
+    expect(await within(practice).findByText('¿Qué nervio inerva el deltoides?')).toBeVisible();
+    expect(reviewAsked()).toBeNull();
+    expect(screen.getByTestId('player')).toBeVisible();
   });
 
   it('el formulario va compacto y lo que no se ve sigue para el lector de pantalla', async () => {

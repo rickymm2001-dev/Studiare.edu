@@ -1,13 +1,12 @@
 // Tarjetas de la clase. Una tarjeta rápida, básica o de hueco, que se guarda en el mazo de la clase con el minuto
 // actual si el reproductor lo informa, la lista de las tarjetas de esta clase con su pregunta, su respuesta y su minuto,
-// Editar todo, que abre el editor de mazo de siempre, y al pie Repasar las de esta clase. Una tarjeta que salió de una
-// línea de los apuntes no guarda minuto propio, así que lleva el de su línea. Todo sale de los casos de uso de lessonStudy, y las mismas
+// Editar todo, que abre el editor de mazo de siempre, y al pie Repasar las de esta clase, que las practica en este mismo
+// panel con el video al lado (LessonPractice). Una tarjeta que salió de una línea de los apuntes no guarda minuto propio,
+// así que lleva el de su línea. Todo sale de los casos de uso de lessonStudy, y las mismas
 // acciones (lessonStudyActions) servirán a la transcripción después
 import { Layers } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import type { ReadySession } from '../shared/RequireSession';
-import { screenPath } from '@/app/screens';
 import { htmlToText } from '@/data/content/plainText';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
@@ -15,7 +14,7 @@ import { isLive, type Note } from '@/data/schemas/decks';
 import { errorOwnerKey } from '@/data/usecases/errorCards';
 import { lessonStudyIds, type LessonContext } from '@/data/usecases/lessonStudy';
 import { maskCloze } from '@/engines/cloze';
-import type { LessonMoment, MomentMap } from '@/engines/lessonMoments';
+import type { LessonMoment } from '@/engines/lessonMoments';
 import { validateDraft, type DraftError, type NoteDraft } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
@@ -24,9 +23,9 @@ import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { emptyDraft } from '../decks/noteDraft';
 import { NoteDraftFields } from '../decks/NoteDraftFields';
-import { startReviewState } from '../review/reviewPreset';
 import { useLessonClock } from '../video/useLessonClock';
 import type { CardDraftMemory } from './cardDraftMemory';
+import { cardMoment } from './cardMoment';
 import { useLessonStudyActions } from './lessonStudyActions';
 import { MomentButton } from './MomentButton';
 import { momentClock } from './momentLabel';
@@ -68,26 +67,21 @@ function facesOf(note: Note): { front: string; back: string } {
 /** Primeras palabras de una tarjeta, para nombrar su botón de minuto */
 const previewOf = (front: string) => (front.length > 60 ? `${front.slice(0, 57)}…` : front);
 
-/** El minuto de la tarjeta, o el de la línea de los apuntes de la que salió */
-function momentOf(note: Note, outlineId: string, moments: MomentMap): LessonMoment | null {
-  if (note.lessonAt) return { part: note.lessonAt.part, seconds: note.lessonAt.seconds };
-  if (note.outlineId !== outlineId || !note.outlineNodeId) return null;
-  return moments[note.outlineNodeId] ?? null;
-}
-
 export const LessonCardsPanel = memo(function LessonCardsPanel({
   session,
   context,
   memory,
+  onPractice,
 }: {
   session: ReadySession;
   /** Debe ser estable entre pinturas */
   context: LessonContext;
   /** Donde se queda la tarjeta a medias al cambiar de pestaña. Debe ser estable entre pinturas */
   memory?: CardDraftMemory;
+  /** Abre las tarjetas de la clase para practicarlas en el panel. Debe ser estable entre pinturas */
+  onPractice: () => void;
 }) {
   const { repos } = useDataApi();
-  const navigate = useNavigate();
   const clock = useLessonClock();
   const { available } = clock;
   const seek = useCallback(
@@ -114,7 +108,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
       .map((note) => ({
         id: note.id,
         ...facesOf(note),
-        at: momentOf(note, ids.outlineId, outline?.moments ?? {}),
+        at: cardMoment(note, ids.outlineId, outline?.moments ?? {}),
       }));
     return { deck, cards };
   }, [api, repos, userId, context]);
@@ -272,13 +266,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
         {deck && cards.length > 0 ? (
           // En computadora queda al pie del panel aunque la lista sea larga. En el teléfono va al final de la lista
           <div className="mt-auto pt-3 lesson-wide:sticky lesson-wide:border-t lesson-wide:border-line lesson-wide:bg-surface lesson-wide:bottom-0 lesson-wide:-mb-3 lesson-wide:pb-3">
-            <Button
-              variant="tint"
-              className="w-full"
-              onClick={() => {
-                void navigate(screenPath('review'), { state: startReviewState(deck.id) });
-              }}
-            >
+            <Button variant="tint" className="w-full" onClick={onPractice}>
               <Layers aria-hidden />
               {text.review}
             </Button>

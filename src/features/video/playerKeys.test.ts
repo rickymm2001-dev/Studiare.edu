@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 // Atajos del reproductor. Qué tecla hace qué, cuándo no le toca actuar y que nunca choca con el escudo de captura
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { captureShortcut, type KeyStroke } from '@/engines/captureShortcut';
 import {
   isNearEnd,
   keyContextOf,
   NEXT_LESSON_LEAD_SECONDS,
+  playerIsRunning,
   playerShortcut,
+  requestPlayer,
   SKIP_SECONDS,
   skipTarget,
 } from './playerKeys';
@@ -180,5 +182,45 @@ describe('keyContextOf', () => {
   it('sin un elemento no hay contexto', () => {
     expect(keyContextOf(null)).toEqual({ editable: false, activates: false });
     expect(keyContextOf(window)).toEqual({ editable: false, activates: false });
+  });
+});
+
+describe('requestPlayer', () => {
+  const stage = (inside: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = `<div data-box>${inside}</div>`;
+    return root;
+  };
+
+  it('manda sobre el marco la tecla que el reproductor ya entiende y dice si la tomó', () => {
+    const root = stage('<iframe></iframe>');
+    const seen = vi.fn();
+    root.querySelector('[data-box]')?.addEventListener('keydown', (event) => {
+      if (!(event instanceof KeyboardEvent)) return;
+      seen(playerShortcut(event, keyContextOf(event.target)));
+      event.preventDefault();
+    });
+    for (const action of ['toggle', 'back', 'forward'] as const) {
+      expect(requestPlayer(root, action)).toBe(true);
+      expect(seen).toHaveBeenLastCalledWith(action);
+    }
+  });
+
+  it('si nadie la toma, o no hay video, dice que no', () => {
+    expect(requestPlayer(stage('<iframe></iframe>'), 'toggle')).toBe(false);
+    expect(requestPlayer(stage('<p>Demostración</p>'), 'toggle')).toBe(false);
+    expect(requestPlayer(null, 'toggle')).toBe(false);
+  });
+});
+
+describe('playerIsRunning', () => {
+  it('corre si hay marco y no está el botón grande de play', () => {
+    const root = document.createElement('div');
+    expect(playerIsRunning(null)).toBe(false);
+    expect(playerIsRunning(root)).toBe(false);
+    root.innerHTML = '<iframe></iframe>';
+    expect(playerIsRunning(root)).toBe(true);
+    root.innerHTML = '<iframe></iframe><button data-play-cover="paused"></button>';
+    expect(playerIsRunning(root)).toBe(false);
   });
 });

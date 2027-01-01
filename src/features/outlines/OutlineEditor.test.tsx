@@ -376,6 +376,34 @@ describe('OutlineEditor', () => {
     });
   });
 
+  it('entrega con el editor cómo hacer tarjeta la línea del cursor, para el atajo de la clase', async () => {
+    let instance: Editor | undefined;
+    let makeCard: (() => boolean) | undefined;
+    const onChange = vi.fn();
+    render(
+      <OutlineEditor
+        nodes={[node(A, 'Unidad funcional del riñón')]}
+        onChange={onChange}
+        badgeOf={badgeOf}
+        onReady={(editor, toCard) => {
+          instance = editor;
+          makeCard = toCard;
+        }}
+      />,
+    );
+    await waitFor(() => {
+      expect(makeCard).toBeDefined();
+    });
+    act(() => {
+      instance?.commands.setTextSelection(posIn(instance, 0, 4));
+      expect(makeCard?.()).toBe(true);
+    });
+    await waitFor(() => {
+      expect(lastCall(onChange)[0]?.text).toContain('>>');
+    });
+    expect(lastCall(onChange)[0]?.id).toBe(A);
+  });
+
   it('solo para leer no deja escribir, no pinta la barra ni el botón de la línea, y vuelve a abrir al quitarlo', async () => {
     let instance: Editor | undefined;
     const onChange = vi.fn();

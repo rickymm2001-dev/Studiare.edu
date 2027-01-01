@@ -87,3 +87,34 @@ export function keyContextOf(target: EventTarget | null): KeyContext {
   const activates = target.closest('button, a[href], summary, [role="button"]') !== null;
   return { editable, activates };
 }
+
+/** La tecla que le pide cada cosa al reproductor, de las que no dependen de dónde está el foco */
+const REQUEST_KEY: Record<PlayerShortcut, string> = {
+  toggle: 'k',
+  back: 'ArrowLeft',
+  forward: 'ArrowRight',
+};
+
+/**
+ * Le pide algo al reproductor que está dentro de root desde otra parte de la clase, como los atajos con Ctrl al escribir
+ * apuntes. Manda la misma tecla suelta que el reproductor ya entiende, sobre su marco, sin mover el foco de donde se
+ * escribe. Así pasa por sus mismas reglas, y no hace nada con el escudo de captura puesto, en la demostración o antes de
+ * que el video cargue. Devuelve si la tomó
+ */
+export function requestPlayer(root: ParentNode | null, action: PlayerShortcut): boolean {
+  const frame = root?.querySelector('iframe');
+  if (!frame) return false;
+  const stroke = new KeyboardEvent('keydown', {
+    key: REQUEST_KEY[action],
+    bubbles: true,
+    cancelable: true,
+  });
+  // El reproductor cancela el aviso cuando la tecla es suya
+  return !frame.dispatchEvent(stroke);
+}
+
+/** Si el video está corriendo. Detenido o sin empezar, el reproductor pinta encima su botón grande de play */
+export function playerIsRunning(root: ParentNode | null): boolean {
+  if (!root?.querySelector('iframe')) return false;
+  return root.querySelector('[data-play-cover]') === null;
+}

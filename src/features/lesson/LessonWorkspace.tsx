@@ -16,6 +16,10 @@
 // dudas, Transcripción con su bandera, Cuestionario, Materiales y Temario. Con el teclado abierto o con poca altura el
 // video deja de ser fijo (useVideoPinned), así lo que escribes y lo de arriba quedan a la vista.
 //
+// Practicar, desde Apuntes o desde Tarjetas, abre las tarjetas de la clase en el lugar de las pestañas (LessonPractice). El
+// video se pausa y al salir sigue, si se estaba viendo. Las pestañas se quedan montadas y escondidas, así nada de lo escrito
+// se pierde. Los atajos para mover el video sin soltar el teclado valen en toda la clase (useLessonShortcuts)
+//
 // Las dos maquetas comparten un solo árbol, así el reproductor, que además va memoizado, y el editor de apuntes no se
 // vuelven a montar al cambiar de pestaña ni al girar la pantalla. El tiempo del video nunca pasa por el estado de esta
 // pantalla, vive en el reloj (useLessonClock)
@@ -51,6 +55,7 @@ import { PomodoroChip } from '@/features/pomodoro/PomodoroChip';
 import { PomodoroNotice } from '@/features/pomodoro/Pomodoro';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
+import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { accessLaneText } from '@/i18n/lanes/access';
@@ -71,6 +76,7 @@ import { resolveWatchedPercent } from '@/engines/lessonCompletion';
 import { defaultSetLessonSeen } from '../store/loaders';
 import { LessonSeenButton, type SetLessonSeen } from './LessonSeenButton';
 import { LessonPlayer } from '../video/LessonPlayer';
+import { playerIsRunning, requestPlayer } from '../video/playerKeys';
 import { useLessonClock } from '../video/useLessonClock';
 import { createCardDraftMemory } from './cardDraftMemory';
 import { LessonCardsPanel } from './LessonCardsPanel';
@@ -89,7 +95,9 @@ import {
   type UnitStep,
 } from './LessonPieces';
 import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
+import { createNoteDraftMemory } from './noteDraftMemory';
 import { useDesktopLayout } from './useDesktopLayout';
+import { useLessonShortcuts } from './useLessonShortcuts';
 import { useVideoPinned } from './useVideoPinned';
 import { useLessonSupport, type LessonSupportOptions } from './useLessonSupport';
 import './lesson.css';
@@ -99,8 +107,14 @@ const LessonTranscriptPanel = lazy(() =>
   import('./LessonTranscriptPanel').then((module) => ({ default: module.LessonTranscriptPanel })),
 );
 
+// Practicar trae el motor del repaso, que no hace falta para ver la clase
+const LessonPractice = lazy(() =>
+  import('./LessonPractice').then((module) => ({ default: module.LessonPractice })),
+);
+
 const text = contentLaneText.lesson;
 const lane = lessonLaneText;
+const practice = lessonStudyPanelText.practice;
 
 export type LessonMaterialsInputs = Pick<
   LessonMaterialsProps,
@@ -121,6 +135,9 @@ export interface LessonWorkspaceProps {
   setLessonSeen?: SetLessonSeen;
 }
 
+/** Desde dónde se abrió Practicar. De eso depende lo que dice el botón para regresar */
+type PracticeOrigin = 'notes' | 'cards';
+
 /** Las pestañas del panel. En computadora el cuestionario y los materiales van debajo de la franja, no en pestañas */
 type StudyTab = 'notes' | 'cards' | 'doubts' | 'transcript' | 'quiz' | 'materials' | 'syllabus';
 
@@ -139,6 +156,8 @@ const PANEL_TABS = {
     'lesson-wide:min-h-0 lesson-wide:flex-1 lesson-wide:overflow-y-auto lesson-wide:px-4 lesson-wide:pt-4 lesson-wide:pb-3 lesson-wide:scroll-pb-20 lesson-wide:-outline-offset-2',
 };
 
+const PANEL_TABS_AWAY = { ...PANEL_TABS, root: cn(PANEL_TABS.root, 'hidden') };
+
 /** Las proporciones de la maqueta. El panel de estudio nunca baja de 24 rem, donde los apuntes todavía se escriben bien */
 const DESKTOP_COLUMNS =
   'lesson-wide:grid-cols-[minmax(0,1.75fr)_minmax(24rem,1fr)] lesson-wide:grid-rows-[auto_1fr] lesson-wide:gap-4';
@@ -154,6 +173,50 @@ const SIDE_NAV_STICKY = 'var(--lesson-video-height, 56.25vw)';
 /** Las mismas dos cuando el video no va fijo. Solo queda la barra de arriba, si la hay */
 const MOBILE_STICKY_FREE = 'var(--spacing-app-bar)';
 const SIDE_NAV_STICKY_FREE = '0px';
+
+/**
+ * Practicar las tarjetas en el panel. Pausa el video al abrir y lo sigue al cerrar, solo si aquí se pausó y nadie lo movió
+ * mientras. Al cerrar, el foco regresa al botón que lo abrió
+ */
+function usePractice(
+  videoRef: RefObject<HTMLElement | null>,
+  panelRef: RefObject<HTMLElement | null>,
+) {
+  const [from, setFrom] = useState<PracticeOrigin | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const paused = useRef(false);
+  const open = useCallback(
+    (origin: PracticeOrigin) => {
+      const active = document.activeElement;
+      opener.current =
+        active instanceof HTMLButtonElement && panelRef.current?.contains(active) ? active : null;
+      paused.current =
+        playerIsRunning(videoRef.current) && requestPlayer(videoRef.current, 'toggle');
+      setFrom(origin);
+    },
+    [videoRef, panelRef],
+  );
+  const close = useCallback(() => {
+    if (paused.current && !playerIsRunning(videoRef.current)) {
+      requestPlayer(videoRef.current, 'toggle');
+    }
+    paused.current = false;
+    setFrom(null);
+  }, [videoRef]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && from === null) {
+      const back = opener.current;
+      const target =
+        back?.isConnected === true && !(back instanceof HTMLButtonElement && back.disabled)
+          ? back
+          : panelRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      target?.focus();
+    }
+    wasOpen.current = from !== null;
+  }, [from, panelRef]);
+  return { from, open, close };
+}
 
 /** Mide el alto de lo que va fijo arriba en el teléfono y lo deja en una variable de CSS de la raíz, sin pasar por React */
 function useVideoHeight(
@@ -257,6 +320,19 @@ export function LessonWorkspace({
   const [tab, setTab] = useState<StudyTab>('notes');
   // La tarjeta a medias se queda mientras la clase esté abierta, aunque se cambie de pestaña
   const [cardDraft] = useState(createCardDraftMemory);
+  const [noteDraft] = useState(createNoteDraftMemory);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const {
+    from: practicing,
+    open: openPractice,
+    close: closePractice,
+  } = usePractice(videoRef, panelRef);
+  const practiceNotes = useCallback(() => {
+    openPractice('notes');
+  }, [openPractice]);
+  const practiceCards = useCallback(() => {
+    openPractice('cards');
+  }, [openPractice]);
   const watching = page.canWatch;
   // Sin sesión en la nube solo se llega aquí con una clase de muestra. El servidor no entrega su video sin cuenta
   const signedOut = useSignedOut();
@@ -291,6 +367,16 @@ export function LessonWorkspace({
   const doubtTarget = useMemo(
     () => ({ subjectSlug: page.subjectSlug, lessonId: page.id, lessonTitle: page.title }),
     [page.subjectSlug, page.id, page.title],
+  );
+
+  // Mover el video sin salir de los apuntes. Si el reproductor no responde, la tecla sigue siendo del navegador
+  useLessonShortcuts(
+    {
+      toggle: () => requestPlayer(videoRef.current, 'toggle'),
+      back: () => requestPlayer(videoRef.current, 'back'),
+      forward: () => requestPlayer(videoRef.current, 'forward'),
+    },
+    watching,
   );
 
   // Saltar al minuto de la dirección, una sola vez, en cuanto el reproductor informa el tiempo. Un enlace sin parte
@@ -436,6 +522,9 @@ export function LessonWorkspace({
             layout={desktop ? 'rail' : 'bar'}
             target={doubtTarget}
             support={support}
+            memory={noteDraft}
+            shortcuts={practicing === null}
+            onPractice={practiceNotes}
           />
         </ToolsGate>
       )}
@@ -449,7 +538,12 @@ export function LessonWorkspace({
           tool="repasar"
           {...(toolsOptions ? { options: toolsOptions } : {})}
         >
-          <LessonCardsPanel session={ready} context={context} memory={cardDraft} />
+          <LessonCardsPanel
+            session={ready}
+            context={context}
+            memory={cardDraft}
+            onPractice={practiceCards}
+          />
         </ToolsGate>
       )}
     </WithSession>
@@ -607,22 +701,47 @@ export function LessonWorkspace({
             </div>
           </div>
           <aside
+            ref={panelRef}
             aria-label={lane.panelLabel}
             // En computadora mide lo que el video con lo que va debajo, y nunca menos de lo que ocupan los apuntes sin
             // desplazarse. Lo de adentro va fuera del flujo para que unos apuntes largos no estiren la página
-            className="min-w-0 lesson-wide:relative lesson-wide:col-start-2 lesson-wide:row-span-2 lesson-wide:row-start-1 lesson-wide:min-h-[30rem]"
+            className="min-w-0 lesson-wide:relative lesson-wide:col-start-2 lesson-wide:row-span-2 lesson-wide:row-start-1 lesson-wide:min-h-[33rem]"
           >
             <div className="lesson-wide:absolute lesson-wide:inset-0">
               {/* No pasa del alto de la ventana y acompaña al bajar, así sus pestañas y sus botones quedan a la mano */}
-              <div className="lesson-wide:sticky lesson-wide:top-4 lesson-wide:flex lesson-wide:h-full lesson-wide:max-h-[max(30rem,calc(100dvh-10rem))] lesson-wide:flex-col lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface">
+              <div className="lesson-wide:sticky lesson-wide:top-4 lesson-wide:flex lesson-wide:h-full lesson-wide:max-h-[max(33rem,calc(100dvh-10rem))] lesson-wide:flex-col lesson-wide:overflow-hidden lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface">
                 <Tabs
                   label={desktop ? lane.panelLabel : lane.sectionsLabel}
                   idPrefix={desktop ? 'clase-panel' : 'clase-secciones'}
                   tabs={tabs}
                   active={tab}
                   onChange={setTab}
-                  classNames={PANEL_TABS}
+                  // Mientras se practica siguen montadas, así lo escrito y el lugar del editor no se pierden
+                  classNames={practicing === null ? PANEL_TABS : PANEL_TABS_AWAY}
                 />
+                {practicing === null ? null : (
+                  <WithSession>
+                    {(ready) => (
+                      <Suspense
+                        fallback={
+                          <div className="lesson-wide:p-4">
+                            <LoadingState label={practice.loading} />
+                          </div>
+                        }
+                      >
+                        <LessonPractice
+                          session={ready}
+                          context={context}
+                          backLabel={
+                            practicing === 'notes' ? practice.backToNotes : practice.backToCards
+                          }
+                          onClose={closePractice}
+                          {...(toolsOptions ? { toolsOptions } : {})}
+                        />
+                      </Suspense>
+                    )}
+                  </WithSession>
+                )}
               </div>
             </div>
           </aside>
