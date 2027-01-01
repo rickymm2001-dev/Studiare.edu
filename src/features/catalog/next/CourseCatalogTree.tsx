@@ -1,7 +1,8 @@
 // La columna izquierda de la tienda. Cada curso lleva su icono con el tono de su materia, su título y, abajo, su precio o
 // lo que el alumno ya tiene de él. Abre su ficha en el centro sin salir de /cursos. El elegido va con su borde y en pastel.
 // Un curso próximo sale al final con Próximamente y abre ahí mismo su registro anticipado. En una ventana angosta y en el
-// teléfono la lista va en una fila que se desliza, solo con el icono y el título
+// teléfono la lista va en una fila que se desliza, solo con el icono y el título, y el elegido queda a la vista
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import type { UpcomingCourse } from '@/data/waitlist/waitlist';
 import { coursePath } from '@/features/store/paths';
@@ -9,10 +10,14 @@ import { t } from '@/i18n/es-MX';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { cn } from '@/ui/cn';
 import { SubjectTile } from '@/ui/components/subject-tile';
+import { revealDelta } from '../tabsScroll';
 import { upcomingPath, type CatalogCourse, type CourseHolding } from './CourseCatalogModel';
 import { subjectLook } from './subjectLook';
 
 const text = courseCatalogLaneText;
+
+/** Lo que queda junto al elegido en la fila, para que asome el curso vecino */
+const PEEK = 40;
 
 function TreeItem({
   slug,
@@ -104,8 +109,27 @@ export function CourseCatalogTree({
     );
     return loose ? text.tree.loose : text.tree.notForSale;
   };
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const selected = selectedUpcoming ?? selectedSlug;
+  const listed =
+    courses.some((course) => course.subject.slug === selectedSlug) ||
+    upcoming.some((course) => course.slug === selectedUpcoming);
+  // Quien llega por la dirección de un curso que no está entre los primeros lo ve en la fila. Solo se recorre la fila, de
+  // lado, así que la página no se mueve. Una vez a la vista ya no se toca, para no pelear con quien la está deslizando
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const chosen = list?.querySelector('[aria-current="page"]');
+    if (!list || !chosen || list.scrollWidth <= list.clientWidth) return;
+    const delta = revealDelta(list.getBoundingClientRect(), chosen.getBoundingClientRect(), {
+      start: PEEK,
+      end: PEEK,
+    });
+    if (delta !== 0) list.scrollLeft += delta;
+  }, [selected, listed]);
+
   return (
     <ul
+      ref={listRef}
       className={cn(
         // relative, para que la nota oculta de cada curso se recorte con la fila y no ensanche la página en el teléfono
         'relative m-0 flex list-none gap-2 p-0 max-xl:-mx-5 max-xl:overflow-x-auto max-xl:px-5 max-xl:py-1 xl:flex-col',

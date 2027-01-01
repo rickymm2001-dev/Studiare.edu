@@ -204,6 +204,43 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     expect(layout.className).toContain('grid-cols-1');
     expect(layout.className).toContain('min-w-0');
   });
+
+  it('en esa fila el curso de la dirección queda a la vista, y la página no se mueve', async () => {
+    // Cada curso mide 300 px y la ventana 360. jsdom no mide, así que las medidas se ponen aquí
+    const ITEM = 300;
+    const VIEW = 360;
+    const isRow = (node: Element) => node.tagName === 'UL' && node.closest('nav') !== null;
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return isRow(this) ? VIEW : 0;
+    });
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return isRow(this) ? this.children.length * ITEM : 0;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const item = this.closest('li');
+      const row = item?.parentElement;
+      if (!item || !row || !isRow(row)) return new DOMRect(0, 0, isRow(this) ? VIEW : 0, 44);
+      return new DOMRect([...row.children].indexOf(item) * ITEM - row.scrollLeft, 0, ITEM, 44);
+    });
+    const scrollPage = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const row = () => tree().querySelector('ul') as HTMLElement;
+
+    const first = open();
+    await course('Materia de prueba');
+    expect(row().scrollLeft).toBeLessThanOrEqual(0);
+    first.unmount();
+
+    open({ subjectSlug: 'otra-materia' }, '/cursos/otra-materia');
+    await course('Anatomía de prueba');
+    const chosen = itemOf('Anatomía de prueba').getBoundingClientRect();
+    expect(chosen.left).toBeGreaterThanOrEqual(0);
+    expect(chosen.right).toBeLessThanOrEqual(VIEW);
+    expect(row().scrollLeft).toBeGreaterThan(0);
+    expect(scrollPage).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
 });
 
 describe('Tienda de cursos, lo que lee un buscador', () => {

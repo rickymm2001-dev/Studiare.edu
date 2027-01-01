@@ -2,9 +2,10 @@
 // SPEI, y la pantalla de resultado en sus estados. Los precios salen del servidor simulado, que es quien los decide.
 // Ninguna prueba escribe un monto. Lo comparan con el que dio el servidor, ya con el formato de la app
 import { t } from '@/i18n/es-MX';
+import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { IDS, WORLD_PRICES } from './support/courseWorld';
+import { addExampleSubject, IDS, WORLD_PRICES } from './support/courseWorld';
 import { expect, setFlags, signIn, STUDENT, test } from './support/fixtures';
 
 const catalog = t.lanes.catalog.catalog;
@@ -81,6 +82,28 @@ test.describe('catálogo de cursos de pregrado', () => {
       }));
       expect(widths.scroll, path).toBeLessThanOrEqual(widths.client);
     }
+  });
+
+  test('en teléfono la fila de cursos trae a la vista el de la dirección, sin bajar la página', async ({
+    page,
+    cloud,
+    courses,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'pregrado-mobile', 'Solo con el proyecto de teléfono');
+    addExampleSubject(courses.world);
+    // La lista de cursos junto a la ficha es la de la tienda con carrito, la que está prendida en producción
+    await setFlags(page, cloud, { courseCart: true });
+    await page.goto('/cursos/biologia-celular-y-molecular');
+    const row = page.getByRole('navigation', { name: courseCatalogLaneText.treeTitle });
+    const chosen = row.locator('[aria-current="page"]');
+    await expect(chosen).toContainText('Biología celular y molecular');
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+    expect(await row.locator('ul').evaluate((list) => list.scrollLeft)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // Al tocar uno que ya se ve cambia el curso y la página sigue arriba
+    await row.getByRole('link', { name: /Materia de prueba Dos/ }).click();
+    await expect(page).toHaveURL(/\/cursos\/materia-dos$/);
+    await expect(row.locator('[aria-current="page"]')).toBeInViewport({ ratio: 1 });
   });
 
   test('la dirección vieja de la tienda lleva al catálogo nuevo', async ({ page }) => {
