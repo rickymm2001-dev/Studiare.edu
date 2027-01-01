@@ -166,8 +166,18 @@ test.describe('tablero de administración', () => {
     const payments = page.getByRole('tab', { name: board.tabs.payments, exact: true });
     await expect(first).toHaveAttribute('aria-selected', 'true');
     await first.focus();
-    for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowRight');
-    await expect(payments).toBeFocused();
+    // Una por una. Radix mueve el foco después de la tecla, y cuatro seguidas se adelantan y se saltan una
+    for (const next of [
+      page.getByRole('tab', { name: admin.orders.title, exact: true }),
+      page.getByRole('tab', { name: admin.salesDesk.tabs.refunds, exact: true }),
+      page.getByRole('tab', { name: admin.salesDesk.tabs.invoices }),
+      payments,
+    ]) {
+      await page.keyboard.press('ArrowRight');
+      await expect(next).toBeFocused();
+    }
+    // Las flechas solo mueven el foco. Nada se abre hasta Enter
+    await expect(first).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.href.endsWith(paths.adminCommissions));
     await expect(payments).toBeFocused();
