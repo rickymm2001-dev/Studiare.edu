@@ -1,6 +1,7 @@
 // El apartado que se está pintando, para que sus pestañas (SectionTabs) sepan cuáles son y cuál está abierta
 import { createContext } from 'react';
 import type { PanelSection } from './panelSections';
+import type { PanelStatus } from './panelStatus';
 
 export interface PanelPlaceValue {
   /** Ya sin las pestañas que apagan las banderas */
@@ -11,6 +12,8 @@ export interface PanelPlaceValue {
   hidden: boolean;
   /** Las pestañas ya abiertas se quedan puestas, para no perder lo que se estaba escribiendo */
   keepVisited: boolean;
+  /** Cómo va cada apartado y cada pestaña */
+  lines: Readonly<Record<string, PanelStatus | null>>;
 }
 
 export const PanelPlaceContext = createContext<PanelPlaceValue | null>(null);

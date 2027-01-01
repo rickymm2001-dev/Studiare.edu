@@ -6,7 +6,7 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { installContentServer, type ContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { chooseSection } from './support/panelMenu';
-import { expect, INSTRUCTOR, signIn, test as base } from './support/fixtures';
+import { expect, INSTRUCTOR, setFlags, signIn, test as base } from './support/fixtures';
 
 const test = base.extend<{ content: ContentServer }>({
   content: [
@@ -41,6 +41,31 @@ test.describe('panel del instructor', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: board.sections.sales.title }),
     ).toBeVisible();
+  });
+
+  test('con algo escrito en Citas, cambiar de pestaña pregunta antes de perderlo', async ({
+    page,
+    cloud,
+  }) => {
+    await setFlags(page, cloud, {
+      courseBooking: true,
+      instructorProfiles: true,
+      courseSupport: true,
+    });
+    await page.goto(`${panelsNav.paths.instructor}/perfil?tab=citas`);
+    const field = page.getByLabel(text.booking.urlLabel);
+    await field.fill('https://citas.prueba/yo');
+    const support = page.getByRole('tab', { name: board.tabs.support });
+    await support.click();
+    const alert = page.getByRole('alertdialog');
+    await alert.getByRole('button', { name: text.unsaved.stay }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(page).toHaveURL(/\?tab=citas$/);
+    await expect(field).toHaveValue('https://citas.prueba/yo');
+    await support.click();
+    await alert.getByRole('button', { name: text.unsaved.leave }).click();
+    await expect(page).toHaveURL(/\?tab=seguimiento$/);
+    await expect(support).toHaveAttribute('aria-selected', 'true');
   });
 
   test('de cero a un curso con su unidad, su clase y su cuestionario', async ({

@@ -20,7 +20,6 @@ import { LoadingState } from '@/ui/states/states';
 import {
   activeSection,
   activeTab,
-  lineKeyOf,
   redirectOf,
   SECTION_CARD,
   sectionIdOf,
@@ -33,6 +32,7 @@ import { PanelPlaceContext } from './panelPlace';
 import type { PanelStatus } from './panelStatus';
 
 const text = panelFrameText;
+const NO_LINES: Readonly<Record<string, PanelStatus | null>> = {};
 // El pie va dentro del contenido y no debajo de todo, para que al llegar al final no empuje el menú
 const AppFooter = lazy(async () => ({
   default: (await import('@/app/layout/AppFooter')).AppFooter,
@@ -43,7 +43,7 @@ export function PanelFrame({
   label,
   name,
   groups,
-  lines = {},
+  lines = NO_LINES,
   pending = {},
   keepVisited = false,
 }: {
@@ -87,10 +87,10 @@ export function PanelFrame({
   }
   if (moved !== null) return <Navigate to={moved} state={state} replace />;
 
-  // Con pestañas, lo que se dice bajo el título es de la que está abierta
+  // Con pestañas, cómo va la abierta lo dicen ellas a su lado (SectionTabs)
   const tab = current ? activeTab(current, search) : undefined;
-  const line = current ? (lines[tab ? lineKeyOf(tab) : current.id] ?? null) : null;
-  const hint = tab ? tab.hint : current?.hint;
+  const line = current && !tab ? (lines[current.id] ?? null) : null;
+  const hint = tab ? undefined : current?.hint;
   const mounted = sections.filter(
     (section) => (visits[section.id] ?? 0) > 0 && (keepVisited || section.id === id),
   );
@@ -138,6 +138,7 @@ export function PanelFrame({
               visit={visits[section.id] ?? 0}
               hidden={section.id !== id}
               keepVisited={keepVisited}
+              lines={lines}
             />
           ))}
           {/* Lo que no es un apartado, como la página de un curso */}
@@ -159,17 +160,19 @@ function SectionBody({
   visit,
   hidden,
   keepVisited,
+  lines,
 }: {
   section: PanelSection;
   visit: number;
   hidden: boolean;
   keepVisited: boolean;
+  lines: Readonly<Record<string, PanelStatus | null>>;
 }) {
   const title = section.screen ?? section.title;
   const nesting = useMemo(() => ({ title, visit, page: true }), [title, visit]);
   const place = useMemo(
-    () => ({ section, visit, hidden, keepVisited }),
-    [section, visit, hidden, keepVisited],
+    () => ({ section, visit, hidden, keepVisited, lines }),
+    [section, visit, hidden, keepVisited, lines],
   );
   const body = (
     <Suspense fallback={<LoadingState />}>
@@ -239,6 +242,7 @@ function PanelMenu({
         <p
           aria-hidden
           data-side-title
+          data-panel-name
           className="m-0 truncate px-3.5 text-xs font-bold text-menu-label"
         >
           {name}

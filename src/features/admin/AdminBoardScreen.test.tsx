@@ -305,6 +305,29 @@ describe('AdminBoardScreen', () => {
         'Faltan 5 precios en 2 cursos',
       );
     });
+    expect(shortcut(text.sections.courses.title)).not.toHaveTextContent(text.tabs.waitlist);
+    expect(shortcut(text.sections.sales.title)).not.toHaveTextContent(text.tabs.payments);
+  });
+
+  it('un acceso directo junta cómo van sus pestañas, también lo que se debe a promotores y los registrados', async () => {
+    const status: StatusReaders = {
+      [panelsNav.adminPanels.courses]: () => Promise.resolve({ status: text.status.allPriced }),
+      [panelsNav.adminPanels.commissions]: () =>
+        Promise.resolve({ status: text.status.toPay(formatMxn(12.5), 2) }),
+      [panelsNav.adminPanels.waitlist]: () =>
+        Promise.resolve({ status: text.status.registered(3) }),
+    };
+    show({}, panelsNav.paths.admin, status);
+    const sales = shortcut(text.sections.sales.title);
+    await waitFor(() => {
+      expect(sales).toHaveTextContent(
+        panelFrameText.tabStatus(text.tabs.payments, text.status.toPay(formatMxn(12.5), 2)),
+      );
+    });
+    expect(sales).toHaveTextContent(text.status.nothingToSolve);
+    const courses = shortcut(text.sections.courses.title);
+    expect(courses).toHaveTextContent(text.status.allPriced);
+    expect(courses).toHaveTextContent('Próximos cursos, 3 personas registradas');
   });
 
   it('solo nombra lo que tiene algo, y sin nada lo dice, sin enlaces, también en los apartados', async () => {

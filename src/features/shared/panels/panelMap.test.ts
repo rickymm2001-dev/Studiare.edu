@@ -57,5 +57,9 @@ describe('panelEntries', () => {
     expect(entries.map((entry) => entry.path)).toContain(paths.adminCommissions);
     expect(entries.map((entry) => entry.path)).not.toContain('/admin/blog');
     expect(new Set(entries.map((entry) => entry.path)).size).toBe(entries.length);
+    // La primera pestaña se encuentra con su apartado
+    expect(entries.find((entry) => entry.path === paths.adminSales)?.also).toContain(
+      'devoluciones',
+    );
   });
 });

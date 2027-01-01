@@ -131,6 +131,25 @@ describe('SearchPalette', () => {
     expect(screen.queryByRole('option', { name: panelsNav.admin.nav })).toBeNull();
   });
 
+  it.each([
+    ['comisiones', 'Administración, Pagos'],
+    ['promotores', 'Administración, Pagos'],
+    ['regalias', 'Administración, Pagos'],
+    ['devoluciones', 'Administración, Ventas'],
+    ['compras', 'Administración, Ventas'],
+    ['precios', 'Administración, Cursos'],
+    ['avisos', 'Administración, Por revisar'],
+  ])(
+    'lo que se fusionó en un panel se encuentra por su nombre de antes, %s',
+    async (word, name) => {
+      const person = userEvent.setup();
+      show(SCREENS.home.path, 'admin');
+      await person.keyboard('/');
+      await person.type(await field(), word);
+      expect(await screen.findByRole('option', { name })).toBeVisible();
+    },
+  );
+
   it('de un panel trae sus apartados y sus pestañas, y al alumno no le salen', async () => {
     const person = userEvent.setup();
     const router = show(SCREENS.home.path, 'admin');

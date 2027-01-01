@@ -1,10 +1,10 @@
-// Accesos directos de Inicio. Cada apartado con cómo va hoy, para saber dónde hace falta entrar
+// Accesos directos de Inicio. Cada apartado con cómo va hoy, también sus pestañas, para saber dónde hace falta entrar
 import { ChevronRight, Zap } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { BoardCard } from '@/features/admin/board/BoardCard';
 import { cn } from '@/ui/cn';
-import { sectionPath, type PanelSection } from './panelSections';
+import { sectionPath, summaryOf, type PanelSection } from './panelSections';
 import type { PanelStatus } from './panelStatus';
 
 export function ShortcutsCard({
@@ -25,7 +25,7 @@ export function ShortcutsCard({
     <BoardCard id={id} title={title} icon={<Zap strokeWidth={2} />} line={period}>
       <ul className="m-0 mt-4 grid list-none gap-x-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
         {sections.map((section) => {
-          const line = lines[section.id];
+          const summary = summaryOf(section, lines);
           const Icon = section.icon;
           return (
             <li
@@ -40,14 +40,20 @@ export function ShortcutsCard({
                 >
                   {section.title}
                 </Link>
-                <span
-                  className={cn(
-                    'text-sm',
-                    line?.alert ? 'font-semibold text-warning' : 'text-fg-muted',
-                  )}
-                >
-                  {line?.status ?? section.hint}
-                </span>
+                {summary.length === 0 ? (
+                  <span className="text-sm text-fg-muted">{section.hint}</span>
+                ) : null}
+                {summary.map(({ status, alert }) => (
+                  <span
+                    key={status}
+                    className={cn(
+                      'text-sm',
+                      alert ? 'font-semibold text-warning' : 'text-fg-muted',
+                    )}
+                  >
+                    {status}
+                  </span>
+                ))}
               </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
             </li>

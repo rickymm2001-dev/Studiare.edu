@@ -225,7 +225,19 @@ export interface PanelEntry {
   path: string;
   label: string;
   icon: PanelPlace['icon'];
+  /** Otras palabras con las que se encuentra, como el nombre completo de la pantalla. No se muestran */
+  also: string;
 }
+
+const wordsOf = ({
+  label,
+  title,
+  hint,
+}: {
+  label?: string | undefined;
+  title?: string | undefined;
+  hint?: string | undefined;
+}) => [label, title, hint].filter(Boolean).join(' ');
 
 /** A dónde se puede ir en un panel, para el buscador. Inicio no va, porque el menú de la persona ya lo trae */
 export function panelEntries(base: string): PanelEntry[] {
@@ -236,12 +248,20 @@ export function panelEntries(base: string): PanelEntry[] {
     .flatMap((place) => {
       const path = sectionPath(base, place.id);
       const { icon } = place;
+      // La primera pestaña tiene la dirección del apartado, así que se encuentra con él
+      const [first, ...rest] = place.tabs ?? [];
       return [
-        { path, label: panelFrameText.searchEntry(name, place.title), icon },
-        ...(place.tabs ?? []).slice(1).map((tab) => ({
+        {
+          path,
+          label: panelFrameText.searchEntry(name, place.title),
+          icon,
+          also: first ? wordsOf(first) : wordsOf({ title: place.screen, hint: place.hint }),
+        },
+        ...rest.map((tab) => ({
           path: `${path}${searchOfTab(place, tab.id)}`,
           label: panelFrameText.searchEntry(name, tab.label),
           icon,
+          also: wordsOf(tab),
         })),
       ];
     });

@@ -29,6 +29,8 @@ interface Entry {
   path: string;
   label: string;
   icon: LucideIcon;
+  /** Otras palabras con las que también se encuentra. No se muestran */
+  also?: string;
 }
 
 /** Sin acentos ni mayúsculas, para que «calificacion» encuentre Calificación */
@@ -108,10 +110,17 @@ export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => v
   const typed = query.trim();
   const words = plain(query).split(/\s+/).filter(Boolean);
   const panels = usePanelEntries(nav);
-  const options: Entry[] = entriesOf(nav, panels).filter((entry) => {
-    const label = plain(entry.label);
-    return words.every((word) => label.includes(word));
-  });
+  const all = entriesOf(nav, panels);
+  const has = (value: string) => {
+    const where = plain(value);
+    return words.every((word) => where.includes(word));
+  };
+  // Primero lo que se llama así, y después lo que solo trata de eso
+  const named = all.filter((entry) => has(entry.label));
+  const options: Entry[] = [
+    ...named,
+    ...all.filter((entry) => !named.includes(entry) && has(`${entry.label} ${entry.also ?? ''}`)),
+  ];
   if (typed) {
     options.push({
       path: `${screenPath('explore')}?q=${encodeURIComponent(typed)}`,

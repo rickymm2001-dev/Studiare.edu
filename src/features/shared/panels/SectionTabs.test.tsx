@@ -102,7 +102,7 @@ describe('SectionTabs', () => {
     await user.click(tab('Cupones'));
     expect(where(router)).toBe('/panel/cursos?q=ana&tab=cupones');
     expect(screen.getByText('Códigos')).toBeVisible();
-    // Lo de arriba es de la pestaña abierta, y el título sigue siendo el del apartado
+    // Lo que va junto a las pestañas es de la abierta, y el título sigue siendo el del apartado
     expect(screen.getByText('Códigos de descuento')).toBeVisible();
     expect(screen.queryByText('Faltan 2 precios')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Cursos' })).toBeVisible();

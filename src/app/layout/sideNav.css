@@ -1,5 +1,5 @@
 /* El menú lateral de pregrado (SideNav.tsx) y la barra del título (ViewBar.tsx). Sus dos anchos, lo que se esconde al abatirlo y su movimiento. Solo se mueven
-   opacity, transform y el ancho del menú. Los colores salen de los tokens del menú (tokens.css) */
+   opacity, transform, el ancho del menú y el alto del nombre del panel. Los colores salen de los tokens del menú (tokens.css) */
 
 /* Con la barra del título no hay barra de arriba. Lo que se queda fijo al bajar se pega a la orilla de la ventana */
 html:has([data-view-bar]) {
@@ -28,7 +28,7 @@ html:has([data-focus-frame]) {
   display: none;
 }
 
-/* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún renglón cambia de alto al abatir */
+/* Los nombres miden siempre lo mismo y el menú los recorta, así que ningún apartado cambia de alto al abatir */
 [data-side-nav] [data-side-item] [data-side-text] {
   width: 9.2rem;
   flex: none;
@@ -38,6 +38,18 @@ html:has([data-focus-frame]) {
 }
 [data-side-nav][data-collapsed] [data-side-letters] {
   transform: translateX(-6px);
+}
+
+/* El nombre del panel deja su lugar al abatir, para que no quede un hueco bajo la línea. Lo de abajo sube a la vez que el
+   menú se angosta, no de golpe */
+[data-side-nav] [data-panel-name] {
+  height: 1rem;
+  line-height: 1rem;
+  flex: none;
+}
+[data-side-nav][data-collapsed] [data-panel-name] {
+  height: 0;
+  margin-top: -0.75rem;
 }
 
 /* Abatido, el nombre de cada grupo es una línea */
@@ -93,6 +105,12 @@ html:has([data-focus-frame]) {
     [data-side-nav]
     :is([data-side-text], [data-side-title], [data-side-rule], [data-side-dot]) {
     transition: opacity 160ms ease-out;
+  }
+  html:not([data-motion='off']) [data-side-nav] [data-panel-name] {
+    transition:
+      opacity 160ms ease-out,
+      height 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      margin-top 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   html:not([data-motion='off']) [data-side-nav] [data-side-letters] {
     transition:

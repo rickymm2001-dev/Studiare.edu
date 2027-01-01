@@ -20,6 +20,7 @@ export function Tabs<Id extends string>({
   tabs,
   value,
   onChange,
+  aside,
   manual = false,
   keepVisited = false,
   className,
@@ -31,6 +32,8 @@ export function Tabs<Id extends string>({
   tabs: readonly TabOption<Id>[];
   value: Id;
   onChange: (id: Id) => void;
+  /** Algo breve sobre la pestaña abierta. Va a la derecha de la barra, y debajo de ella en pantallas angostas */
+  aside?: ReactNode;
   /** Las flechas solo mueven el foco y se abre con Enter o Espacio. Para pestañas que tardan en cargar */
   manual?: boolean;
   /** Las que ya se abrieron se quedan puestas y escondidas, para no perder lo que se estaba escribiendo */
@@ -75,6 +78,38 @@ export function Tabs<Id extends string>({
     };
   }, [value, shape]);
 
+  const bar = (
+    <RadixTabs.List
+      ref={list}
+      aria-label={label}
+      className={cn(
+        'relative inline-flex max-w-full shrink-0 items-center gap-0.5 self-start overflow-x-auto overflow-y-hidden rounded-full bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        listClassName,
+      )}
+    >
+      <span
+        ref={mark}
+        aria-hidden
+        className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line-strong bg-surface data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
+      />
+      {tabs.map((tab) => (
+        <RadixTabs.Trigger
+          key={tab.id}
+          value={tab.id}
+          className="press relative inline-flex min-h-10 pointer-coarse:min-h-touch shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-fg-muted -outline-offset-2 hover:text-fg data-[state=active]:text-heading [&_svg]:size-4"
+        >
+          {tab.icon}
+          {tab.label}
+          {/* El espacio es para que el nombre y el conteo no se lean pegados */}
+          {tab.count === undefined ? null : ' '}
+          {tab.count === undefined ? null : (
+            <span className="font-normal text-fg-muted">{tab.count.toLocaleString('es-MX')}</span>
+          )}
+        </RadixTabs.Trigger>
+      ))}
+    </RadixTabs.List>
+  );
+
   return (
     <RadixTabs.Root
       value={value}
@@ -85,35 +120,15 @@ export function Tabs<Id extends string>({
       activationMode={manual ? 'manual' : 'automatic'}
       className={cn('flex min-w-0 flex-col gap-4', className)}
     >
-      <RadixTabs.List
-        ref={list}
-        aria-label={label}
-        className={cn(
-          'relative inline-flex max-w-full items-center gap-0.5 self-start overflow-x-auto overflow-y-hidden rounded-full bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-          listClassName,
-        )}
-      >
-        <span
-          ref={mark}
-          aria-hidden
-          className="pointer-events-none absolute inset-y-1 left-0 w-0 rounded-full border border-line-strong bg-surface data-ready:transition-[transform,width] data-ready:duration-(--enarm-t-base) data-ready:ease-(--enarm-ease)"
-        />
-        {tabs.map((tab) => (
-          <RadixTabs.Trigger
-            key={tab.id}
-            value={tab.id}
-            className="press relative inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-fg-muted -outline-offset-2 hover:text-fg data-[state=active]:text-heading [&_svg]:size-4"
-          >
-            {tab.icon}
-            {tab.label}
-            {/* El espacio es para que el nombre y el conteo no se lean pegados */}
-            {tab.count === undefined ? null : ' '}
-            {tab.count === undefined ? null : (
-              <span className="font-normal text-fg-muted">{tab.count.toLocaleString('es-MX')}</span>
-            )}
-          </RadixTabs.Trigger>
-        ))}
-      </RadixTabs.List>
+      {/* Con null la barra queda igual envuelta, para que no se vuelva a montar cuando llega lo que se dice */}
+      {aside === undefined ? (
+        bar
+      ) : (
+        <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:gap-5">
+          {bar}
+          {aside === null ? null : <div className="min-w-0 lg:flex-1 lg:text-right">{aside}</div>}
+        </div>
+      )}
       {tabs.map((tab) => (
         <RadixTabs.Content
           key={tab.id}

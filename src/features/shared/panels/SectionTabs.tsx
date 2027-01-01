@@ -5,11 +5,12 @@
 import { Suspense, use, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
+import { cn } from '@/ui/cn';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
 import { PanelPlaceContext, type PanelPlaceValue } from './panelPlace';
-import { activeTab, SECTION_CARD, searchOfTab, type PanelTab } from './panelSections';
+import { activeTab, lineKeyOf, SECTION_CARD, searchOfTab, type PanelTab } from './panelSections';
 
 type Screens = Readonly<Record<string, ComponentType>>;
 
@@ -19,7 +20,7 @@ export function SectionTabs({ screens }: { screens: Screens }) {
 }
 
 function PlaceTabs({ place, screens }: { place: PanelPlaceValue; screens: Screens }) {
-  const { section, visit, hidden, keepVisited } = place;
+  const { section, visit, hidden, keepVisited, lines } = place;
   const { search } = useLocation();
   const navigate = useNavigate();
   const tabs = section.tabs ?? [];
@@ -35,12 +36,28 @@ function PlaceTabs({ place, screens }: { place: PanelPlaceValue; screens: Screen
     setSeen(opening);
     setVisits((before) => ({ ...before, [id]: (before[id] ?? 0) + 1 }));
   }
+  // Cómo va la pestaña abierta, o su pista mientras no se sabe. Va a un lado de las pestañas, y en el teléfono debajo
+  const open = tabs.find((tab) => tab.id === id);
+  const line = open ? lines[lineKeyOf(open)] : null;
+  const said = line?.status ?? open?.hint;
   return (
     <Tabs
       label={panelFrameText.tabs(section.title)}
       manual
       keepVisited={keepVisited}
       value={id}
+      aside={
+        said ? (
+          <p
+            className={cn(
+              'm-0 text-sm',
+              line?.alert ? 'font-semibold text-warning' : 'text-fg-muted',
+            )}
+          >
+            {said}
+          </p>
+        ) : null
+      }
       onChange={(next) => {
         void navigate({ search: searchOfTab(section, next, search) });
       }}

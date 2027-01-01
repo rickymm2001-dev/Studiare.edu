@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // El Panel del instructor. El menú con sus apartados, cada uno con su dirección, e Inicio al llegar. Lo que depende de una
 // bandera solo sale con ella. La API es de mentira. Las tarjetas de Inicio se prueban en home/InstructorHomeSection.test.tsx
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
@@ -12,11 +12,13 @@ import { instructorApi } from '@/data/instructor/api';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
+import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { createInstructorHomeReaders } from './home/homeData';
 import { InstructorBoardScreen } from './InstructorBoardScreen';
+import { UnsavedChangesArea } from './unsavedChanges';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
@@ -86,6 +88,75 @@ describe('Panel del instructor', () => {
       ['Perfil y contacto', at(ids.profile)],
     ]);
     expect(entry(board.sections.home)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('los accesos directos de Resumen dicen también cómo van las pestañas', async () => {
+    writeStoredFlags({ courseBooking: true, instructorProfiles: true });
+    open();
+    const row = within(
+      screen.getByRole('region', { name: panelHomeText.instructor.shortcuts.title }),
+    )
+      .getByRole('link', { name: board.sections.profile.title })
+      .closest('li');
+    await waitFor(() => {
+      expect(row).toHaveTextContent(
+        panelFrameText.tabStatus(board.tabs.booking, board.status.noBooking),
+      );
+    });
+    expect(row).toHaveTextContent('Citas, todavía no pones tu enlace');
+  });
+
+  it('con algo escrito en Citas, cambiar de pestaña pregunta antes, y solo el ancla no', async () => {
+    writeStoredFlags({ courseBooking: true, instructorProfiles: true, courseSupport: true });
+    const user = userEvent.setup();
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/instructor',
+          element: (
+            <UnsavedChangesArea>
+              <InstructorBoardScreen readers={readers} />
+            </UnsavedChangesArea>
+          ),
+          children: [{ path: '*' }],
+        },
+      ],
+      { initialEntries: [`${at(ids.profile)}?tab=citas`] },
+    );
+    render(<RouterProvider router={router} />);
+    const field = await screen.findByLabelText(copy.booking.urlLabel, {}, WAIT);
+    await user.type(field, 'https://citas.prueba');
+    await act(() => router.navigate(`${at(ids.profile)}?tab=citas#abajo`));
+    expect(router.state.location.hash).toBe('#abajo');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    const other = board.tabs.profile;
+    await user.click(screen.getByRole('tab', { name: other }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: copy.unsaved.stay,
+      }),
+    );
+    expect(screen.getByLabelText(copy.booking.urlLabel)).toHaveValue('https://citas.prueba');
+    expect(screen.getByRole('tab', { name: board.tabs.booking })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await user.click(screen.getByRole('tab', { name: other }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: copy.unsaved.leave,
+      }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
+    expect(screen.getByRole('tab', { name: other })).toHaveAttribute('aria-selected', 'true');
+    // Ya sin nada escrito no pregunta
+    await user.click(screen.getByRole('tab', { name: board.tabs.booking }));
+    expect(await screen.findByLabelText(copy.booking.urlLabel, {}, WAIT)).toHaveValue('');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('elegir un apartado cambia la página y la dirección, y el menú se queda', async () => {
