@@ -5,7 +5,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { usePreferences, DEFAULT_PREFERENCES } from '@/app/preferences';
 import type { QuizQuestion, QuizResult } from '@/data/catalog/quizzes';
@@ -13,11 +13,13 @@ import { DataProvider } from '@/data/DataProvider';
 import { useDataApi, type DataApi } from '@/data/context';
 import { isLive } from '@/data/schemas/decks';
 import { UserSettingsSchema, type User } from '@/data/schemas/people';
-import type { LessonContext } from '@/data/usecases/lessonStudy';
+import { errorOwnerKey } from '@/data/usecases/errorCards';
+import { lessonStudyIds, type LessonContext } from '@/data/usecases/lessonStudy';
 import { makeUser } from '@/data/testing/fixtures';
 import { assessmentText } from '@/i18n/lanes/assessment';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import type { MyAccessResult } from '@/data/catalog/myCourses';
+import { presetFromRouteState } from '../review/reviewPreset';
 import { accessEntry, NOW } from '../store/testFixtures';
 import { QuizMistakeCards } from './QuizMistakeCards';
 import { QuizResultView } from './QuizResultView';
@@ -133,12 +135,18 @@ function Seeded({ user, children }: { user: User; children: ReactNode }) {
   return ready ? <>{children}</> : null;
 }
 
+/** Lo que lleva la ruta a la que se llegó */
+function RouteState() {
+  return <span data-testid="ruta">{JSON.stringify(useLocation().state)}</span>;
+}
+
 function mount(ui: ReactNode, user: User = makeUser()) {
   usePreferences.setState({ sessionUserId: user.id });
   render(
     <DataProvider kind="real">
       <MemoryRouter>
         <Seeded user={user}>{ui}</Seeded>
+        <RouteState />
       </MemoryRouter>
     </DataProvider>,
   );
@@ -152,6 +160,25 @@ const cards = async () => {
 };
 
 describe('QuizMistakeCards', () => {
+  it('Repasar empieza de una vez con el mazo de la clase, donde quedaron las fallas', async () => {
+    const user = mount(
+      <QuizMistakeCards
+        context={ctx}
+        quiz={quiz}
+        questions={questions}
+        result={result()}
+        toolsOptions={toolsOptions(granted)}
+      />,
+    );
+    const review = await screen.findByRole('link', { name: text.review });
+    expect(review).toHaveAttribute('href', '/repasar');
+    fireEvent.click(review);
+    const { lessonDeckId } = lessonStudyIds(await errorOwnerKey(captured as DataApi, user.id), ctx);
+    expect(
+      presetFromRouteState(JSON.parse(screen.getByTestId('ruta').textContent || 'null')),
+    ).toEqual({ mode: 'today', unitId: lessonDeckId, start: true });
+  });
+
   it('vuelve tarjetas las incorrectas y las sin contestar, avisa y no toca acertadas ni abiertas', async () => {
     mount(
       <QuizMistakeCards

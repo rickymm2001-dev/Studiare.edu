@@ -20,7 +20,7 @@ import {
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
-import { reviewPresetState } from '../review/reviewPreset';
+import { startReviewState } from '../review/reviewPreset';
 import { useToolsAccess, type UseToolsAccessOptions } from '../shared/useToolsAccess';
 import { mistakesOf } from './quizMistakes';
 
@@ -142,10 +142,7 @@ function Queued({
               <div className="flex flex-wrap gap-2">
                 {lessonDeckId ? (
                   <Button asChild variant="tint">
-                    <Link
-                      to={screenPath('review')}
-                      state={reviewPresetState({ mode: 'today', unitId: lessonDeckId })}
-                    >
+                    <Link to={screenPath('review')} state={startReviewState(lessonDeckId)}>
                       <Layers aria-hidden />
                       {text.review}
                     </Link>

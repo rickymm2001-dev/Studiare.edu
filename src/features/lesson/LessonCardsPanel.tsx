@@ -24,7 +24,7 @@ import { Button } from '@/ui/components/button';
 import { LoadingState } from '@/ui/states/states';
 import { emptyDraft } from '../decks/noteDraft';
 import { NoteDraftFields } from '../decks/NoteDraftFields';
-import { reviewPresetState } from '../review/reviewPreset';
+import { startReviewState } from '../review/reviewPreset';
 import { useLessonClock } from '../video/useLessonClock';
 import type { CardDraftMemory } from './cardDraftMemory';
 import { useLessonStudyActions } from './lessonStudyActions';
@@ -276,9 +276,7 @@ export const LessonCardsPanel = memo(function LessonCardsPanel({
               variant="tint"
               className="w-full"
               onClick={() => {
-                void navigate(screenPath('review'), {
-                  state: reviewPresetState({ mode: 'today', unitId: deck.id }),
-                });
+                void navigate(screenPath('review'), { state: startReviewState(deck.id) });
               }}
             >
               <Layers aria-hidden />

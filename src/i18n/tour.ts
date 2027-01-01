@@ -181,7 +181,7 @@ export const tourTexts = {
       lessonName: 'Clase de ejemplo',
       markSeen: 'Marcar como vista',
       unmarkSeen: 'Desmarcar como vista',
-      marked: 'Marcada como vista',
+      marked: 'Vista',
       question: '¿Cuál es la unidad funcional del riñón?',
       answer: 'Nefrona',
       reveal: 'Mostrar respuesta',

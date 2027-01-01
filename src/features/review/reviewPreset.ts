@@ -17,12 +17,20 @@ export interface ReviewPreset {
   start?: true;
 }
 
-/** Los modos que piden los botones de Mazos. Los demás los elige el alumno dentro de Repasar */
+/** Los modos que piden los botones. Los demás los elige el alumno dentro de Repasar */
 const PRESET_MODES: readonly ReviewMode[] = ['today', 'topic'];
 
 /** Lo que va en el estado de la ruta al navegar a Repasar */
 export function reviewPresetState(preset: ReviewPreset): { reviewPreset: ReviewPreset } {
   return { reviewPreset: preset };
+}
+
+/** Lo que lleva el botón que ya dijo qué se repasa. Abre la sesión de una vez, con ese mazo o con todos */
+export function startReviewState(
+  unitId: string | null = null,
+  mode: ReviewMode = 'today',
+): { reviewPreset: ReviewPreset } {
+  return reviewPresetState({ mode, unitId, start: true });
 }
 
 /** La petición que trae el estado de una ruta. null si no trae ninguna o no es válida */

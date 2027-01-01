@@ -57,6 +57,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { cn } from '@/ui/cn';
 import { Tabs, type TabItem } from '../catalog/Tabs';
 import { useSignedOut } from '../catalog/useSignedOut';
+import { startReviewState } from '../review/reviewPreset';
 import type { ReadySession } from '../shared/RequireSession';
 import { ToolsGate } from '../shared/ToolsGate';
 import type { UseToolsAccessOptions } from '../shared/useToolsAccess';
@@ -358,6 +359,7 @@ export function LessonWorkspace({
         label: lane.afterUnit.review,
         name: lane.afterUnit.review,
         href: screenPath('review'),
+        state: startReviewState(),
         announce: lane.afterUnit.announceReview,
       };
     }

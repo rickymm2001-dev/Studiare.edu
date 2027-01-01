@@ -12,7 +12,7 @@ import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import type { DataApi } from '@/data/context';
-import type { User } from '@/data/schemas/people';
+import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import { createEvent } from '@/data/events/createEvent';
 import { fakeRpc } from '@/data/testing/bankCloud';
 import { subscribe } from '@/data/testing/fixtures';
@@ -21,7 +21,7 @@ import { seedManualCards, seedOverdueCards } from '@/data/testing/seedCards';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
 import { studyHubText as text } from '@/i18n/lanes/studyHub';
-import { reviewPresetState } from '../reviewPreset';
+import { reviewPresetState, startReviewState } from '../reviewPreset';
 import { DESKTOP_QUERY } from '@/ui/hooks/use-media-query';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -232,6 +232,28 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     );
     await user.click(list.getByRole('button', { name: text.decks.reviewOf('Embriología') }));
     expect(await screen.findByText(t.review.progress(1, limit), undefined, WAIT)).toBeVisible();
+  });
+
+  it('pedir un mazo completo lo abre aunque hoy no le toque ninguna, y pedir las de hoy se queda en su hoja', async () => {
+    asDesktop();
+    let deckId = '';
+    app = await renderApp('/mazos', {
+      user: { settings: UserSettingsSchema.parse({ newCardsPerDay: 0 }) },
+      seed: async (api, student) => {
+        await subscribe(api, student);
+        ({ deckId } = await seedManualCards(api, student, { count: 2, suspended: 0 }));
+      },
+    });
+    const { router } = app;
+    await decksList();
+    await act(() => router.navigate('/repasar', { state: startReviewState(deckId) }));
+    await decksList();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(router.state.location.pathname).toBe('/repasar');
+    await act(() => router.navigate('/mazos'));
+    await decksList();
+    await act(() => router.navigate('/repasar', { state: startReviewState(deckId, 'topic') }));
+    expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
   });
 
   it('quien llega a repasar un mazo lo encuentra abierto, con los que lo contienen desplegados', async () => {

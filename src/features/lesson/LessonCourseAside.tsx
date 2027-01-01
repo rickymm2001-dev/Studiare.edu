@@ -8,6 +8,7 @@ import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { startReviewState } from '../review/reviewPreset';
 import type { SyllabusEntry } from '../store/lessonView';
 import { LessonSyllabusPanel, type NextUnitLink } from './LessonSyllabusPanel';
 
@@ -63,7 +64,9 @@ export function LessonCourseAside({
       />
       {reviewLink ? (
         <Button asChild variant="link" size="sm" className="min-h-touch self-start px-2.5">
-          <Link to={screenPath('review')}>{text.reviewCards}</Link>
+          <Link to={screenPath('review')} state={startReviewState()}>
+            {text.reviewCards}
+          </Link>
         </Button>
       ) : null}
     </aside>

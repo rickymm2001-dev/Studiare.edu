@@ -25,7 +25,7 @@ import { t } from '@/i18n/es-MX';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { Button } from '@/ui/components/button';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
-import { reviewPresetState } from '../review/reviewPreset';
+import { startReviewState } from '../review/reviewPreset';
 import type { ReviewMode } from '../review/selection';
 import type { ReadySession } from '../shared/RequireSession';
 import { cardEditorPath, searchPathOfDeck } from './deckActionPaths';
@@ -101,15 +101,9 @@ export function OwnDeckRow({
     !readOnly && active.length > 0 && selectionUnitId(decks, deck.id, CONTAINER_DECKS) === deck.id;
   const empty = active.length + paused.length === 0;
 
-  // Repasar empieza de una vez con las de hoy de este mazo. Estudiarlo completo se elige en Repasar
+  // Empieza de una vez, con las de hoy de este mazo o con todas
   const review = (mode: ReviewMode) => {
-    void navigate(screenPath('review'), {
-      state: reviewPresetState({
-        mode,
-        unitId: deck.id,
-        ...(mode === 'today' ? { start: true } : {}),
-      }),
-    });
+    void navigate(screenPath('review'), { state: startReviewState(deck.id, mode) });
   };
   const open = (next: Panel) => {
     opening.current = true;

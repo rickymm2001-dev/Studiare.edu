@@ -23,7 +23,7 @@ import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
 import type { StudentDate } from '@/data/catalog/studentDates';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { CARD_KINDS } from '@/features/review/cardKinds';
-import { reviewPresetState } from '@/features/review/reviewPreset';
+import { startReviewState } from '@/features/review/reviewPreset';
 import { StackedBar } from '@/features/review/StackedBar';
 import { defaultLoadCourseLessons, type LoadCourseLessons } from '@/features/store/loaders';
 import { courseProgress } from '@/features/store/myCoursesView';
@@ -49,7 +49,7 @@ import { useMySupport, type LoadMySupport } from './useMySupport';
 
 const text = t.lanes.homeStudent;
 /** Las de hoy de todos sus mazos, sin pasar por lo de elegir. El botón ya dijo cuántas son */
-const START_TODAY = reviewPresetState({ mode: 'today', unitId: null, start: true });
+const START_TODAY = startReviewState();
 const accessPaths = t.lanes.access.paths;
 
 /** Lo que Inicio cuenta de las herramientas del alumno */

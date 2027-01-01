@@ -27,7 +27,7 @@ import { CheckboxField } from '@/ui/components/field';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
-import { reviewPresetState } from '../review/reviewPreset';
+import { startReviewState } from '../review/reviewPreset';
 import { lineBadge } from './lineBadge';
 import { OutlineAside } from './OutlineAside';
 import { LessonLink, LineMoment } from './OutlineLessonLinks';
@@ -73,9 +73,7 @@ export function OutlineWorkspace(props: OutlineViewProps) {
     // Lo último que escribió ya es tarjeta cuando abre el repaso. Si no se pudo guardar se queda aquí, con su aviso
     const flushed = await doc.flush();
     if (!flushed.saved) return;
-    void navigate(screenPath('review'), {
-      state: reviewPresetState({ mode: 'today', unitId: deck.id }),
-    });
+    void navigate(screenPath('review'), { state: startReviewState(deck.id) });
   };
 
   return (

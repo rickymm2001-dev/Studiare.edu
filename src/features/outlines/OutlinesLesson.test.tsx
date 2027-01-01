@@ -2,7 +2,7 @@
 // Apuntes que vienen de una clase (Clase como centro). La lista los pone en la carpeta de su materia y deja Sueltos a
 // los demás, sin perder la búsqueda. El apunte abierto lleva a la clase y a cada minuto marcado
 import 'fake-indexeddb/auto';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { screenPath } from '@/app/screens';
@@ -20,7 +20,8 @@ import { t } from '@/i18n/es-MX';
 import { lessonStudyLaneText } from '@/i18n/lanes/lessonStudy';
 import { outlinesGuideText } from '@/i18n/lanes/outlinesGuide';
 import { outlinesViewText } from '@/i18n/lanes/outlinesView';
-import { reviewPresetState } from '../review/reviewPreset';
+import { shellNavText } from '@/i18n/lanes/shellNav';
+import { startReviewState } from '../review/reviewPreset';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 vi.mock('@/data/cloud/client', () => ({
@@ -234,7 +235,7 @@ describe('Apuntes de una clase', () => {
   const page = outlinesViewText.page;
   const titleField = () => screen.getByLabelText(t.outlines.editor.titleLabel);
 
-  it('Practicar guarda lo que falta y abre Repasar con el mazo del apunte', async () => {
+  it('Practicar guarda lo que falta y abre la sesión con el mazo del apunte, y Atrás regresa a él', async () => {
     const user = userEvent.setup();
     const { app: opened, outline } = await openWithCard();
     const visited: { pathname: string; state: unknown }[] = [];
@@ -246,10 +247,15 @@ describe('Apuntes de una clase', () => {
     await waitFor(() => {
       expect(visited).toContainEqual({
         pathname: screenPath('review'),
-        state: reviewPresetState({ mode: 'today', unitId: outline.deckId }),
+        state: startReviewState(outline.deckId),
       });
     }, WAIT);
     expect((await opened.api.repos.outlines.get(outline.id))?.title).toBe('Saludos y más');
+    expect(await screen.findByText(t.review.progress(1, 1), undefined, WAIT)).toBeVisible();
+    expect(opened.router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    await act(() => opened.router.navigate(-1));
+    await screen.findByRole('textbox', { name: t.outlines.editor.label }, WAIT);
+    expect(opened.router.state.location.search).toContain(`apunte=${outline.id}`);
   });
 
   it('Practicar no se va si lo escrito no se pudo guardar', async () => {

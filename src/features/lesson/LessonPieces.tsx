@@ -183,6 +183,8 @@ export interface UnitStep {
   /** El nombre completo del enlace, con el de la unidad */
   name: string;
   href: string;
+  /** Lo que lleva el enlace a repasar, para empezar de una vez */
+  state?: unknown;
   /** Lo que anuncia el lector de pantalla cuando aparece */
   announce: string;
 }
@@ -239,7 +241,7 @@ export function UnitStepLink({ step }: { step: UnitStep }) {
   return (
     <>
       <Button asChild size="sm" className={HEADER_BUTTON}>
-        <Link to={step.href} aria-label={step.name} title={step.name}>
+        <Link to={step.href} state={step.state} aria-label={step.name} title={step.name}>
           {step.label}
           <ChevronRight aria-hidden className="max-sm:hidden" />
         </Link>

@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { DayTile } from '@/features/home/student/DayTile';
+import { startReviewState } from '@/features/review/reviewPreset';
 import { t } from '@/i18n/es-MX';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
@@ -144,7 +145,7 @@ export function MyDayPanel({
         </div>
         {canStart ? (
           <Button asChild>
-            <Link to={screenPath('review')}>
+            <Link to={screenPath('review')} state={startReviewState()}>
               {t.calendar.detail.start}
               <ChevronRight aria-hidden />
             </Link>

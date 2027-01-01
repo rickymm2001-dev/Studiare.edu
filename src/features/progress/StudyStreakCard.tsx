@@ -11,6 +11,7 @@ import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
+import { startReviewState } from '../review/reviewPreset';
 import { Fold } from './Fold';
 
 const text = landingLaneText.progress.streak;
@@ -86,7 +87,9 @@ export function StudyStreakCard({
       </div>
       {day ? (
         <Button asChild variant="tint" className="self-start">
-          <Link to={screenPath('review')}>{progressStudentText.week.review}</Link>
+          <Link to={screenPath('review')} state={startReviewState()}>
+            {progressStudentText.week.review}
+          </Link>
         </Button>
       ) : null}
       <Fold title={progressStudentText.how}>

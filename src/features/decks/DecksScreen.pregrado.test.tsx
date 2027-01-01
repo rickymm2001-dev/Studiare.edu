@@ -10,8 +10,10 @@ import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
 import { writeStoredFlags } from '@/config/featureFlags';
+import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
 import { fakeRpc } from '@/data/testing/bankCloud';
 import { subscribe } from '@/data/testing/fixtures';
+import { seedManualCards } from '@/data/testing/seedCards';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { topicTaxonomy } from '@/demo/content';
 import { deckCatalogText } from '@/i18n/cloudDecks';
@@ -225,6 +227,28 @@ describe.runIf(isPregradoBuild())('Mazos en pregrado', () => {
     expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
     await act(() => router.navigate(-1));
     expect(await screen.findByRole('button', { name }, WAIT)).toBeVisible();
+    expect(router.state.location.pathname).toBe(SCREENS.decks.path);
+  });
+
+  it('Estudiarlo completo, en el menú del mazo, abre la sesión con todas las suyas aunque pasen del límite de hoy', async () => {
+    const count = DEFAULT_THRESHOLDS.fsrs.newCardsPerDay + 2;
+    const name = 'Histología';
+    app = await renderApp(SCREENS.decks.path, {
+      seed: async (api, student) => {
+        await subscribe(api, student);
+        const { deckId } = await seedManualCards(api, student, { count, suspended: 0 });
+        const deck = await api.repos.decks.get(deckId);
+        if (deck) await api.repos.decks.put({ ...deck, name });
+      },
+    });
+    const { router } = app;
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: studyHubText.decks.reviewOf(name) }, WAIT);
+    await user.click(screen.getByRole('button', { name: studyHubText.decks.more(name) }));
+    await user.click(await screen.findByRole('menuitem', { name: deckStatsText.actions.topic }));
+    expect(await screen.findByText(t.review.progress(1, count), undefined, WAIT)).toBeVisible();
+    await act(() => router.navigate(-1));
+    await screen.findByRole('button', { name: studyHubText.decks.more(name) }, WAIT);
     expect(router.state.location.pathname).toBe(SCREENS.decks.path);
   });
 

@@ -9,7 +9,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { usePreferences, DEFAULT_PREFERENCES } from '@/app/preferences';
@@ -34,6 +34,7 @@ import { t } from '@/i18n/es-MX';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { readLastLesson } from '@/features/home/student/lastLesson';
+import { presetFromRouteState } from '../review/reviewPreset';
 import { LessonScreen, type LessonScreenProps } from './LessonScreen';
 import { accessEntry, CATALOG, IDS, myCourses, NOW, TEST_PRICES } from './testFixtures';
 
@@ -195,11 +196,21 @@ const renderLesson = (
             now={() => NOW}
             {...props}
           />
+          <RouteState />
         </MemoryRouter>
       </Seeded>
     </DataProvider>,
   );
 };
+
+/** Lo que lleva la ruta a la que se llegó */
+function RouteState() {
+  return <span data-testid="ruta">{JSON.stringify(useLocation().state)}</span>;
+}
+const reviewAsked = () =>
+  presetFromRouteState(JSON.parse(screen.getByTestId('ruta').textContent || 'null'));
+/** Empezar ya con las de hoy de todos los mazos */
+const START_ALL = { mode: 'today', unitId: null, start: true };
 
 /** La clase dos tal como la arma la pantalla, para sembrar lo que el alumno ya tenía */
 const CTX: LessonContext = {
@@ -864,9 +875,10 @@ describe('Marcar como vista', () => {
       loadCatalog: withSecondUnit,
     });
     fireEvent.click(await screen.findByRole('button', { name: marks.mark }));
-    expect(
-      await screen.findByRole('link', { name: lessonLaneText.afterUnit.review }),
-    ).toHaveAttribute('href', '/repasar');
+    const review = await screen.findByRole('link', { name: lessonLaneText.afterUnit.review });
+    expect(review).toHaveAttribute('href', '/repasar');
+    fireEvent.click(review);
+    expect(reviewAsked()).toEqual(START_ALL);
   });
 
   it('en el temario una clase marcada dice Vista y no además su porcentaje', async () => {
@@ -1061,6 +1073,9 @@ describe('Pestañas de la clase', () => {
     fireEvent.keyDown(tabNamed('Temario'), { key: 'ArrowRight' });
     expect(tabNamed('Apuntes')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: lessonLaneText.tabs.lesson })).toBeNull();
+    fireEvent.click(tabNamed('Temario'));
+    fireEvent.click(screen.getByRole('link', { name: lessonLaneText.reviewCards }));
+    expect(reviewAsked()).toEqual(START_ALL);
   });
 
   it('la clase de muestra, sin acceso, no lleva la pestaña de Materiales', async () => {
@@ -1447,7 +1462,9 @@ describe('Tarjetas de la clase', () => {
     expect(await screen.findByText(lessonLaneText.cards.listTitle(1))).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Ir al minuto 2:05/ }));
     expect(player.seek).toHaveBeenCalledWith({ part: 1, seconds: 125 });
-    expect(screen.getByRole('button', { name: lessonLaneText.cards.review })).toBeVisible();
+    // Empieza de una vez, solo con el mazo de esta clase
+    fireEvent.click(screen.getByRole('button', { name: lessonLaneText.cards.review }));
+    expect(reviewAsked()).toEqual({ mode: 'today', unitId: ids.lessonDeckId, start: true });
   });
 
   it('el formulario va compacto y lo que no se ve sigue para el lector de pantalla', async () => {

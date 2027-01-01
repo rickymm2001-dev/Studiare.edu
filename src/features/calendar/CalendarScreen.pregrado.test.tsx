@@ -13,9 +13,11 @@ import { writeStoredFlags } from '@/config/featureFlags';
 import { writeCachedDates } from '@/data/catalog/studentDates';
 import { newId } from '@/data/ids';
 import type { Deck } from '@/data/schemas/decks';
+import { seedManualCards } from '@/data/testing/seedCards';
 import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { landingLaneText } from '@/i18n/lanes/landing';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { recordStudyMark } from '../progress/studyMarks';
@@ -147,32 +149,21 @@ describe.runIf(isPregradoBuild())('Calendario de pregrado', () => {
     expect(screen.queryByRole('link', { name: t.calendar.detail.start })).toBeNull();
   });
 
-  it('con tarjetas para hoy, Empezar ahora lleva a Repasar', async () => {
+  it('con tarjetas para hoy, Empezar ahora abre la sesión de una vez, y Atrás regresa al Calendario', async () => {
     app = await renderApp(SCREENS.calendar.path, {
       seed: async (api, user) => {
-        const now = new Date().toISOString();
-        const deck: Deck = {
-          id: newId(),
-          name: 'Mazo de prueba',
-          description: '',
-          ownerId: user.id,
-          origin: 'manual',
-          visibility: 'private',
-          isDemo: false,
-          createdAt: now,
-        };
-        await api.repos.decks.put(deck);
-        await api.repos.cards.put({
-          id: newId(),
-          noteId: newId(),
-          deckId: deck.id,
-          ordinal: 0,
-          createdAt: now,
-        });
+        await seedManualCards(api, user, { count: 1, suspended: 0 });
       },
     });
     const start = await screen.findByRole('link', { name: t.calendar.detail.start }, WAIT);
     expect(start).toHaveAttribute('href', SCREENS.review.path);
+    const { router } = app;
+    await userEvent.setup().click(start);
+    expect(await screen.findByText(t.review.progress(1, 1), undefined, WAIT)).toBeVisible();
+    expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    await act(() => router.navigate(-1));
+    await screen.findByRole('link', { name: t.calendar.detail.start }, WAIT);
+    expect(router.state.location.pathname).toBe(SCREENS.calendar.path);
   });
 
   it('hoy cuenta lo mismo que Repasar, que no junta el mismo día dos tarjetas de una nota', async () => {

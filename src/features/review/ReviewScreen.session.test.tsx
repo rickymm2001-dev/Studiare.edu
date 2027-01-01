@@ -12,10 +12,11 @@ import type { DataApi } from '@/data/context';
 import { newId } from '@/data/testing/fixtures';
 import { seedManualCards, seedOverdueCards } from '@/data/testing/seedCards';
 import type { User } from '@/data/schemas/people';
+import { ensureCourseDecks, saveLessonCard, type LessonContext } from '@/data/usecases/lessonStudy';
 import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
-import { reviewPresetState } from './reviewPreset';
+import { reviewPresetState, startReviewState } from './reviewPreset';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -281,6 +282,40 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     expect(
       await screen.findByText(t.review.progress(1, 1), undefined, { timeout: 15_000 }),
     ).toBeVisible();
+  });
+
+  it('Repasar las de una clase abre la sesión solo con ellas, aunque su mazo vaya dentro del curso', async () => {
+    const lesson = (id: string, title: string): LessonContext => ({
+      lessonId: id,
+      blockId: '9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+      courseTitle: 'Anatomía 1',
+      lessonTitle: title,
+      subjectName: 'Anatomía',
+    });
+    let lessonDeckId = '';
+    app = await renderApp(SCREENS.home.path, {
+      seed: async (api, user) => {
+        const first = lesson('3f2b8c1e-5a4d-4e7f-9b1a-2c3d4e5f6a7b', 'Plexo braquial');
+        const second = lesson('4f2b8c1e-5a4d-4e7f-9b1a-2c3d4e5f6a7b', 'Plexo lumbar');
+        for (const [context, front] of [
+          [first, 'Deltoides'],
+          [second, 'Cuádriceps'],
+          [second, 'Psoas'],
+        ] as const) {
+          await saveLessonCard(api, user, context, { kind: 'basic', front, back: 'Nervio' }, null);
+        }
+        lessonDeckId = (await ensureCourseDecks(api, user, first)).lessonDeckId;
+      },
+    });
+    const { router } = app;
+    await screen.findByRole('link', { name: 'Repasar 3 tarjetas' }, { timeout: 15_000 });
+    await act(() =>
+      router.navigate(SCREENS.review.path, { state: startReviewState(lessonDeckId) }),
+    );
+    expect(
+      await screen.findByText(t.review.progress(1, 1), undefined, { timeout: 15_000 }),
+    ).toBeVisible();
+    expect(screen.getByText('Deltoides')).toBeVisible();
   });
 
   it('si ya no hay tarjetas para hoy, la petición de empezar se queda en Repasar', async () => {

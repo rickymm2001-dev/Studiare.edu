@@ -198,6 +198,27 @@ test.describe('de Inicio a la primera tarjeta', () => {
   });
 });
 
+test('Repasar las de la clase abre la sesión con ellas, y Atrás regresa a la clase', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  await signIn(page, cloud, courses, STUDENT);
+  courses.grantAccess(STUDENT.email, { scope: 'block', targetId: IDS.blockA, source: 'purchase' });
+  await openLesson(page);
+  await page.getByRole('tab', { name: lessonLaneText.tabs.cards }).click();
+  const quick = page.getByRole('form', { name: lessonLaneText.cards.quickTitle });
+  await quick.getByLabel(t.decks.editor.front, { exact: true }).fill('Pregunta de la clase');
+  await quick.getByLabel(t.decks.editor.back, { exact: true }).fill('Respuesta de la clase');
+  await quick.getByRole('button', { name: lessonLaneText.cards.save }).click();
+  await page.getByRole('button', { name: lessonLaneText.cards.review }).click();
+  await expect(page).toHaveURL(new RegExp(`${shellNavText.paths.reviewSession}$`));
+  await expect(page.getByText('Pregunta de la clase')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: lessonLaneText.tabs.cards })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/clase/${IDS.lessonMain}`);
+});
+
 test.describe('Inicio con sesión en vivo', () => {
   /** La sesión semanal, el día de la semana que se pida */
   async function withLive(page: Page, daysFromToday: number) {

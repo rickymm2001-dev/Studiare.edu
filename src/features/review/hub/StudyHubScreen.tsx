@@ -126,7 +126,9 @@ function Hub({
       return hub.today.total > 0 ? hub.sessionOf(request.mode) : null;
     }
     const node = findNode(hub.tree, request.unitId);
-    return node && node.units.length > 0 && node.due > 0
+    // Estudiarlo completo trae todas sus tarjetas, aunque hoy no le toque ninguna
+    const waiting = request.mode === 'topic' ? node?.active : node?.due;
+    return node && node.units.length > 0 && waiting
       ? hub.sessionOf(request.mode, node.units)
       : null;
   });

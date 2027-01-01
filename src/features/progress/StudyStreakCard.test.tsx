@@ -2,11 +2,12 @@
 // La racha de pregrado en Progreso. Dice qué cuenta y cuál de las tres cosas ya se hizo hoy
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DayReasons, StreakState } from '@/engines/streak';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
+import { presetFromRouteState } from '../review/reviewPreset';
 import { StudyStreakCard } from './StudyStreakCard';
 
 afterEach(cleanup);
@@ -21,6 +22,10 @@ const streak = (patch: Partial<StreakState> = {}): StreakState => ({
   closedDays: [],
   ...patch,
 });
+/** Lo que lleva la ruta a la que se llegó */
+function RouteState() {
+  return <span data-testid="ruta">{JSON.stringify(useLocation().state)}</span>;
+}
 const NOTHING: DayReasons = { goal: false, cards: false, lesson: false, quiz: false };
 
 describe('StudyStreakCard', () => {
@@ -57,7 +62,7 @@ describe('StudyStreakCard', () => {
     expect(screen.getByText('Tu mejor marca es de 1 día.')).toBeVisible();
   });
 
-  it('con el día de hoy dice cuántos de los últimos siete cuentan y lleva a repasar', () => {
+  it('con el día de hoy dice cuántos de los últimos siete cuentan y empieza el repaso de una vez', async () => {
     const closed = (day: string, goalMet: boolean) => ({ day, goalMet, freezeUsed: false });
     render(
       <MemoryRouter>
@@ -74,13 +79,16 @@ describe('StudyStreakCard', () => {
           today={NOTHING}
           day="2027-01-15"
         />
+        <RouteState />
       </MemoryRouter>,
     );
     expect(screen.getByRole('img', { name: progressStudentText.week.label(2) })).toBeVisible();
-    expect(screen.getByRole('link', { name: progressStudentText.week.review })).toHaveAttribute(
-      'href',
-      '/repasar',
-    );
+    const review = screen.getByRole('link', { name: progressStudentText.week.review });
+    expect(review).toHaveAttribute('href', '/repasar');
+    await userEvent.click(review);
+    expect(
+      presetFromRouteState(JSON.parse(screen.getByTestId('ruta').textContent || 'null')),
+    ).toEqual({ mode: 'today', unitId: null, start: true });
   });
 
   it('sin nada hoy dice que todavía no cuenta', () => {

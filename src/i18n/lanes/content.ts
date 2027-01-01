@@ -142,7 +142,6 @@ export const contentLaneText = {
     downloadNoAccess: 'Tu acceso a este archivo ya no está vigente.',
     navLabel: 'Clases de la unidad',
     previous: 'Clase anterior',
-    next: 'Clase siguiente',
     noAccessTitle: 'Esta clase no está incluida en tu acceso',
     // Lo que de verdad se ofrece en la clase con candado. La clase sola si tiene precio, y la ficha del curso, donde
     // están la unidad, el curso completo y el carrito
