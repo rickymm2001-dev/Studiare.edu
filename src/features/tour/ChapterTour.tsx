@@ -3,6 +3,9 @@
 // del registro TourLauncher conserva montado el recorrido, y si recarga a la mitad lo encuentra donde se quedó
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useInviteWithoutCredits } from '@/app/layout/useInviteWithoutCredits';
+import { navForRole } from '@/app/navigation';
+import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { track } from '@/data/analytics/catalog';
 import { tourTexts } from '@/i18n/tour';
@@ -12,18 +15,19 @@ import { Button } from '@/ui/components/button';
 import { ChapterDialog } from './ChapterDialog';
 import {
   CHAPTER_IDS,
+  KEYBOARD_QUERY,
   chapterPath,
   chapterSteps,
   markChapterSeen,
   nextChapter,
   readProgress,
+  resumeIndex,
   saveResume,
   tourContext,
   type ChapterId,
   type ChapterStep,
   type PracticeId,
 } from './chapters';
-import type { TourScreenKey } from './anchors';
 import { focusHomeTitle } from './focusHomeTitle';
 import { CardPractice, DoubtPractice, NotePractice, SeenPractice } from './practice/LessonPractice';
 import { ColorPractice, DatePractice, InstructorPractice } from './practice/CalendarPractice';
@@ -64,7 +68,8 @@ const PRACTICES: Record<PracticeId, ComponentType> = {
 
 type View =
   | { kind: 'list' }
-  | { kind: 'chapter'; chapter: ChapterId; step: number }
+  // Con los pasos que había al abrirlo, para que no cambien a la mitad
+  | { kind: 'chapter'; chapter: ChapterId; step: number; steps: readonly ChapterStep[] }
   | { kind: 'end'; chapter: ChapterId };
 
 interface StepWords {
@@ -82,6 +87,8 @@ interface Frame {
   chapter: ChapterId;
   index: number;
   element: HTMLElement | null;
+  step: ChapterStep;
+  total: number;
 }
 
 /**
@@ -131,12 +138,8 @@ const focusOrigin = (left: HTMLElement | null) => {
 };
 
 /** Lo que señala el paso, cuando aparezca. Mientras tanto el globo va al centro, sin soltar el foco */
-function useStepTarget(
-  stepKey: string,
-  screen: TourScreenKey | undefined,
-  anchor: string | undefined,
-  compact: boolean,
-) {
+function useStepTarget(stepKey: string, step: ChapterStep | undefined, compact: boolean) {
+  const { screen, anchor, fallback } = step ?? {};
   const [found, setFound] = useState<{ key: string; element: HTMLElement | null } | null>(null);
   useEffect(() => {
     if (stepKey === '' || !screen) return;
@@ -146,13 +149,16 @@ function useStepTarget(
     const attempt = () => {
       const now = Date.now();
       if (document.querySelector(`[${TOUR_SCREEN_ATTRIBUTE}="${screen}"]`)) readyAt ??= now;
-      const element =
-        readyAt === null || !anchor
-          ? null
-          : ([...document.querySelectorAll<HTMLElement>(anchor)].find(isShown) ?? null);
+      const shown = (selector: string | undefined) =>
+        selector
+          ? ([...document.querySelectorAll<HTMLElement>(selector)].find(isShown) ?? null)
+          : null;
+      // Ayuda no lleva la marca de pantalla, así que se busca de una vez
+      let element = readyAt !== null || screen === 'help' ? shown(anchor) : null;
       const gaveUp =
         now - startedAt >= ANCHOR_WAIT_MS || (readyAt !== null && now - readyAt >= ANCHOR_GRACE_MS);
       if (element || gaveUp) {
+        if (!element && readyAt !== null) element = shown(fallback);
         if (element) bringIntoView(element, compact);
         setFound({ key: stepKey, element });
         return;
@@ -163,7 +169,7 @@ function useStepTarget(
     return () => {
       window.clearTimeout(timer);
     };
-  }, [stepKey, screen, anchor, compact]);
+  }, [stepKey, screen, anchor, fallback, compact]);
   return found;
 }
 
@@ -183,9 +189,17 @@ export function ChapterTour({
   const [view, setView] = useState<View>({ kind: 'list' });
   const phone = !useMediaQuery('(min-width: 40rem)');
   const rail = useMediaQuery(DESKTOP_QUERY);
-  // Lo que está encendido decide qué pasos tiene cada capítulo
-  const context = tourContext(useTourDates(userId));
-  const stepsOf = (chapter: ChapterId): readonly ChapterStep[] => chapterSteps(chapter, context);
+  // Lo que está encendido decide qué pasos tiene cada capítulo. Los créditos se prometen solo a quien los promete el menú
+  const nav = navForRole(usePreferences((state) => state.role));
+  const withoutCredits = useInviteWithoutCredits(nav);
+  const context = tourContext(useTourDates(userId), {
+    credits: nav.groups.length === 0 && !withoutCredits,
+    keyboard: useMediaQuery(KEYBOARD_QUERY),
+  });
+  const stepsOf = (chapter: ChapterId): readonly ChapterStep[] =>
+    view.kind === 'chapter' && view.chapter === chapter
+      ? view.steps
+      : chapterSteps(chapter, context);
   const stepCount = (chapter: ChapterId): number => stepsOf(chapter).length;
   // Ver el recorrido, que todavía tiene el foco al montarse esto. Quien lo recibe al registrarse no pulsó nada
   const [opener] = useState(() =>
@@ -234,8 +248,9 @@ export function ChapterTour({
 
   const open = (chapter: ChapterId) => {
     const { at } = readProgress(userId);
-    const step = at?.chapter === chapter && at.step < stepCount(chapter) ? at.step : 0;
-    setView({ kind: 'chapter', chapter, step });
+    const steps = chapterSteps(chapter, context);
+    const step = at?.chapter === chapter ? (resumeIndex(at, steps) ?? 0) : 0;
+    setView({ kind: 'chapter', chapter, step, steps });
   };
 
   const finish = useCallback(
@@ -251,14 +266,14 @@ export function ChapterTour({
   const running = view.kind === 'chapter' ? view : null;
   const chapter = running?.chapter ?? null;
   const list = chapter ? stepsOf(chapter) : [];
-  // Si lo encendido cambió mientras tanto, el capítulo puede haber quedado más corto
-  const index = running ? Math.min(running.step, Math.max(0, list.length - 1)) : 0;
+  const index = running?.step ?? 0;
   const step = list[index];
+  const stepName = step?.key;
   const stepKey = step ? `${chapter ?? ''}:${step.key}` : '';
 
   useEffect(() => {
-    if (chapter) saveResume(userId, chapter, index);
-  }, [userId, chapter, index]);
+    if (chapter) saveResume(userId, chapter, index, stepName);
+  }, [userId, chapter, index, stepName]);
 
   // Cada paso con pantalla navega una sola vez
   const path = step ? chapterPath(step) : null;
@@ -270,7 +285,7 @@ export function ChapterTour({
   }, [stepKey, path, pathname, navigate]);
 
   const screen = step?.screen;
-  const found = useStepTarget(stepKey, screen, step?.anchor, !rail);
+  const found = useStepTarget(stepKey, step, !rail);
 
   // Mientras busca lo que señala el paso nuevo se queda el anterior, como en el recorrido sobre el menú
   const element = screen && found?.key === stepKey ? found.element : null;
@@ -278,7 +293,7 @@ export function ChapterTour({
   const [kept, setKept] = useState<Frame | null>(null);
   if (ready && chapter) {
     if (kept?.chapter !== chapter || kept.index !== index || kept.element !== element) {
-      setKept({ chapter, index, element });
+      setKept({ chapter, index, element, step, total: list.length });
     }
   } else if (!chapter && kept) {
     setKept(null);
@@ -298,26 +313,24 @@ export function ChapterTour({
   const dialog = { phone, compact: !rail };
 
   if (chapter && step) {
-    const frame: Frame = ready
-      ? { chapter, index, element }
-      : (kept ?? { chapter, index, element });
-    const shownStep = stepsOf(frame.chapter)[frame.index] ?? step;
+    const current: Frame = { chapter, index, element, step, total: list.length };
+    const frame = ready ? current : (kept ?? current);
+    const shownStep = frame.step;
     const key = `${frame.chapter}:${shownStep.key}`;
-    const total = stepCount(frame.chapter);
+    const { total } = frame;
     const words = stepTexts(frame.chapter, shownStep.key);
-    // En el teléfono no hay teclado, así que los atajos no se enseñan
-    const Practice =
-      shownStep.practice && !(phone && shownStep.practice === 'shortcuts')
-        ? PRACTICES[shownStep.practice]
-        : null;
-    // Mientras llega el paso nuevo los botones del anterior no hacen nada, para no brincarse uno
+    const Practice = shownStep.practice ? PRACTICES[shownStep.practice] : null;
+    // Mientras llega el paso nuevo los botones del anterior no hacen nada, para no brincarse uno. Lo dicen con
+    // aria-disabled, que no les quita el foco, y solo se ven apagados si la espera se nota
+    const busy = !ready || undefined;
+    const waitingLook = 'transition-opacity aria-disabled:opacity-50 aria-disabled:delay-300';
     const go = (direction: 1 | -1) => {
-      if (!ready) return;
+      if (!ready || !running) return;
       const next = index + direction;
-      if (next >= stepCount(chapter)) {
+      if (next >= list.length) {
         if (chapter === 'basics') track('tour_completed', { step: 'study' });
         finish(chapter);
-      } else if (next >= 0) setView({ kind: 'chapter', chapter, step: next });
+      } else if (next >= 0) setView({ ...running, step: next });
     };
     const following = CHAPTER_IDS[CHAPTER_IDS.indexOf(chapter) + 1];
     return (
@@ -352,7 +365,8 @@ export function ChapterTour({
               {frame.index > 0 ? (
                 <Button
                   variant="secondary"
-                  className="px-4"
+                  className={cn('px-4', waitingLook)}
+                  aria-disabled={busy}
                   onClick={() => {
                     go(-1);
                   }}
@@ -361,7 +375,8 @@ export function ChapterTour({
                 </Button>
               ) : null}
               <Button
-                className="px-4"
+                className={cn('px-4', waitingLook)}
+                aria-disabled={busy}
                 onClick={() => {
                   go(1);
                 }}
@@ -439,8 +454,9 @@ export function ChapterTour({
     );
   }
 
-  const resume =
-    progress.at && progress.at.step < stepCount(progress.at.chapter) ? progress.at : null;
+  const { at } = progress;
+  const resumeStep = at ? resumeIndex(at, stepsOf(at.chapter)) : null;
+  const resume = at && resumeStep !== null ? { chapter: at.chapter, step: resumeStep } : null;
   const first = resume?.chapter ?? nextChapter(progress.seen) ?? CHAPTER_IDS[0];
   const started = resume !== null || progress.seen.length > 0;
   const halfway = resume !== null && resume.step > 0;
@@ -506,15 +522,17 @@ export function ChapterTour({
                 >
                   {seen ? <Check className="size-4" /> : position + 1}
                 </span>
-                {/* En el teléfono el estado va debajo, para que el nombre tenga todo el ancho */}
-                <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+                {/* El estado va a la derecha también en el teléfono, así la lista cabe sin desplazarse tanto */}
+                <span className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="font-semibold">{text.names[id].name}</span>{' '}
                     <span className="text-sm text-fg-muted">{text.names[id].hint}</span>
                   </span>{' '}
                   <span className="shrink-0 text-sm text-fg-muted">
                     {resume?.chapter === id
-                      ? text.at(resume.step + 1)
+                      ? phone
+                        ? text.halfway
+                        : text.at(resume.step + 1)
                       : seen
                         ? text.seen
                         : text.stepsCount(stepCount(id))}

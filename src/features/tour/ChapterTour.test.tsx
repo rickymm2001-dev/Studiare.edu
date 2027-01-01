@@ -5,13 +5,25 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPregradoBuild } from '@/config/audience';
+import * as featureFlags from '@/config/featureFlags';
 import { tourTexts } from '@/i18n/tour';
 import { ChapterTour } from './ChapterTour';
+import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
+import { stubViewport } from '@/ui/hooks/stubViewport';
+import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
+import { COLOR_TONES, dateTone } from '../calendar/dateMarks';
+import { ColorPractice, DatePractice } from './practice/CalendarPractice';
 import { CHAPTER_IDS, markChapterSeen, readProgress, saveResume } from './chapters';
 import { markTourPending, readTourState } from './steps';
 import { TourHost } from './TourHost';
 import { useTourRequest } from './tourRequest';
+
+// Lo que el menú sabe de los créditos por invitar. Su propio hook pide un router y la nube
+const invite = vi.hoisted(() => ({ withoutCredits: false }));
+vi.mock('@/app/layout/useInviteWithoutCredits', () => ({
+  useInviteWithoutCredits: () => invite.withoutCredits,
+}));
 
 const USER = 'ana';
 const text = tourTexts.chapters;
@@ -40,8 +52,30 @@ beforeEach(() => {
   localStorage.clear();
   onDone.mockClear();
   navigate.mockClear();
+  invite.withoutCredits = false;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Una pantalla de mentira con su marca. Lo que trae data-shown ocupa lugar y guarda si se le dio a la vista */
+function fakePage(screenKey: string, html: string) {
+  const page = document.createElement('div');
+  page.setAttribute('data-tour-screen', screenKey);
+  page.innerHTML = html;
+  document.body.append(page);
+  const scrolled = vi.fn();
+  for (const element of page.querySelectorAll<HTMLElement>('[data-shown]')) {
+    element.scrollIntoView = () => {
+      scrolled(element.dataset.shown);
+    };
+    vi.spyOn(element, 'getClientRects').mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+  }
+  return { page, scrolled };
+}
 
 describe('lista de capítulos', () => {
   it('abre con los seis capítulos y saltarla deja al alumno como visto sin moverlo', async () => {
@@ -227,7 +261,7 @@ describe('un capítulo', () => {
     await press(tourTexts.next);
     await userEvent.keyboard('{Escape}');
     expect(onDone).toHaveBeenCalledOnce();
-    expect(readProgress(USER).at).toEqual({ chapter: 'lesson', step: 1 });
+    expect(readProgress(USER).at).toEqual({ chapter: 'lesson', step: 1, key: 'card' });
     expect(readTourState().handled).toEqual([USER]);
   });
 
@@ -333,4 +367,139 @@ describe('un capítulo', () => {
       page.remove();
     });
   }, 20_000);
+});
+
+describe('lo que cambia con el alumno y con su equipo', () => {
+  const step = (chapter: string, title: string) =>
+    screen.findByRole(
+      'dialog',
+      { name: new RegExp(`^${chapter}, paso \\d+ de \\d+ .*${title}`) },
+      { timeout: 5000 },
+    );
+
+  it('sin cursos, el paso de Mis cursos señala su entrada del menú', async () => {
+    const { page, scrolled } = fakePage(
+      'myCourses',
+      '<a data-tour="nav-myCourses" data-shown="menu"></a>',
+    );
+    saveResume(USER, 'basics', 3, 'myCourses');
+    renderTour('settings', '/mis-cursos');
+    await press(text.resume(4));
+    await step(text.names.basics.name, text.steps.basics.myCourses.title);
+    await vi.waitFor(
+      () => {
+        expect(scrolled).toHaveBeenCalledWith('menu');
+      },
+      { timeout: 5000 },
+    );
+    page.remove();
+  }, 20_000);
+
+  it('mientras busca lo que señala, Siguiente dice que no está disponible', async () => {
+    renderTour();
+    await userEvent.click(chapterButton(text.names.basics.name));
+    const next = screen.getByRole('button', { name: tourTexts.next });
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    expect(next).not.toBeDisabled();
+    await vi.waitFor(
+      () => {
+        expect(next).not.toHaveAttribute('aria-disabled');
+      },
+      { timeout: 5000 },
+    );
+  }, 20_000);
+
+  it('sin teclado no hay paso de atajos, y con él sí', async () => {
+    saveResume(USER, 'tools', 2, 'minute');
+    renderTour();
+    await press(text.resume(3));
+    await press(tourTexts.next);
+    // El que sigue a Minuto es la guía, que abre Apuntes
+    await step(text.names.tools.name, text.steps.tools.guide.title);
+    cleanup();
+    localStorage.clear();
+
+    stubViewport('wide');
+    saveResume(USER, 'tools', 2, 'minute');
+    renderTour();
+    await press(text.resume(3));
+    await press(tourTexts.next);
+    expect(
+      screen.getByRole('dialog', { name: new RegExp(text.steps.tools.shortcuts.title) }),
+    ).toBeInTheDocument();
+  });
+
+  it('retoma por la clave del paso aunque los números se hayan recorrido', async () => {
+    saveResume(USER, 'tools', 5, 'guide');
+    renderTour();
+    await press(text.resume(4));
+    expect(
+      screen.getByRole('dialog', { name: new RegExp(text.steps.tools.guide.title) }),
+    ).toBeInTheDocument();
+    expect(readProgress(USER).at).toEqual({ chapter: 'tools', step: 3, key: 'guide' });
+  });
+
+  it.each([
+    [false, 'inviteRewards'],
+    [true, 'invite'],
+  ] as const)(
+    'sin créditos para la cuenta %s, invitar es %s',
+    async (withoutCredits, key) => {
+      vi.spyOn(featureFlags, 'isFeatureEnabled').mockReturnValue(true);
+      invite.withoutCredits = withoutCredits;
+      saveResume(USER, 'account', 3, key);
+      renderTour();
+      await press(text.resume(4));
+      await step(text.names.account.name, text.steps.account[key].title);
+      vi.restoreAllMocks();
+    },
+    20_000,
+  );
+
+  it('el último paso de la cuenta abre Ayuda y señala Ver el recorrido', async () => {
+    const button = document.createElement('button');
+    button.setAttribute('data-tour-request', '');
+    const scrolled = vi.fn();
+    button.scrollIntoView = scrolled;
+    vi.spyOn(button, 'getClientRects').mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+    document.body.append(button);
+    saveResume(USER, 'account', 4, 'again');
+    renderTour();
+    await userEvent.click(chapterButton(text.names.account.name));
+    await vi.waitFor(
+      () => {
+        expect(scrolled).toHaveBeenCalled();
+      },
+      { timeout: 5000 },
+    );
+    expect(navigate).toHaveBeenLastCalledWith('/ayuda');
+    button.remove();
+  }, 20_000);
+});
+
+describe('las prácticas del Calendario', () => {
+  const practice = text.practice;
+
+  it('la fecha de ejemplo lleva el fondo suave y la tinta de su tono', async () => {
+    render(<ColorPractice />);
+    const chip = screen.getByText(practice.colorExample);
+    const ofSubject = dateTone({ color: null, subjectTitle: practice.exampleSubject });
+    expect(chip).toHaveClass(...SUBJECT_TONE_CLASSES[ofSubject].chip.split(' '));
+    await userEvent.click(screen.getByRole('radio', { name: calendarDatesText.colors.navy }));
+    expect(chip).toHaveClass(...SUBJECT_TONE_CLASSES[COLOR_TONES.navy].chip.split(' '));
+    expect(screen.getByRole('radio', { name: calendarDatesText.colorAuto })).toBeInTheDocument();
+  });
+
+  it('empieza sin día elegido y el campo sale al tocar uno', async () => {
+    render(<DatePractice />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+    const day = screen.getByRole('button', { name: practice.day(16) });
+    await userEvent.click(day);
+    expect(day).toHaveClass('bg-primary-soft', 'border-indicator');
+    await userEvent.type(screen.getByRole('textbox', { name: practice.dateField }), 'Final{Enter}');
+    expect(screen.getByRole('status')).toHaveTextContent(practice.dateSaved(16));
+  });
 });

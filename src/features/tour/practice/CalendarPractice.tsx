@@ -17,11 +17,13 @@ const DAYS = [14, 15, 16, 17, 18];
 const CHIP = 'truncate rounded-md px-3 py-2 text-base font-semibold';
 
 export function DatePractice() {
-  const [day, setDay] = useState(15);
+  // Sin día elegido, para que el paso se cumpla tocando uno
+  const [day, setDay] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [saved, setSaved] = useState<{ day: number; title: string } | null>(null);
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
+    if (day === null) return;
     setSaved({ day, title: title.trim() || text.examExample });
     setTitle('');
   };
@@ -38,8 +40,10 @@ export function DatePractice() {
               setDay(value);
             }}
             className={cn(
-              'press relative min-h-touch rounded-md border bg-surface text-base font-semibold tabular-nums',
-              day === value ? 'border-indicator text-heading' : 'border-line text-fg',
+              'press relative min-h-touch rounded-md border-2 text-base font-semibold tabular-nums',
+              day === value
+                ? 'border-indicator bg-primary-soft text-heading'
+                : 'border-line bg-surface text-fg',
             )}
           >
             {value}
@@ -52,23 +56,25 @@ export function DatePractice() {
           </button>
         ))}
       </div>
-      <form className="flex flex-wrap gap-2" onSubmit={save}>
-        <input
-          type="text"
-          aria-label={text.dateField}
-          placeholder={text.examExample}
-          maxLength={60}
-          autoComplete="off"
-          value={title}
-          className={cn(fieldControl, 'min-h-touch min-w-0 flex-1 basis-40')}
-          onChange={(event) => {
-            setTitle(event.target.value);
-          }}
-        />
-        <Button type="submit" variant="light">
-          {calendarDatesText.form.save}
-        </Button>
-      </form>
+      {day === null ? null : (
+        <form className="flex flex-wrap gap-2" onSubmit={save}>
+          <input
+            type="text"
+            aria-label={text.dateField}
+            placeholder={text.examExample}
+            maxLength={60}
+            autoComplete="off"
+            value={title}
+            className={cn(fieldControl, 'min-h-touch min-w-0 flex-1 basis-40')}
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
+          />
+          <Button type="submit" variant="light">
+            {calendarDatesText.form.save}
+          </Button>
+        </form>
+      )}
       {saved ? <p className={cn(CHIP, 'bg-surface')}>{saved.title}</p> : null}
     </PracticeArea>
   );
@@ -78,11 +84,17 @@ export function ColorPractice() {
   const [color, setColor] = useState<DateColor | null>(null);
   return (
     <PracticeArea status="">
-      <p className={cn(CHIP, SUBJECT_TONE_CLASSES[dateTone({ color, subjectTitle: null })].solid)}>
-        {text.examExample}
+      {/* Como una fecha del Calendario, con el fondo suave y la tinta de su tono */}
+      <p
+        className={cn(
+          CHIP,
+          SUBJECT_TONE_CLASSES[dateTone({ color, subjectTitle: text.exampleSubject })].chip,
+        )}
+      >
+        {text.colorExample}
       </p>
       <div className="rounded-md bg-surface px-2">
-        <ColorDots value={color} subjectTitle={null} onChange={setColor} />
+        <ColorDots value={color} subjectTitle={text.exampleSubject} onChange={setColor} />
       </div>
     </PracticeArea>
   );

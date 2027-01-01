@@ -40,22 +40,38 @@ export type TourDates = 'off' | 'basic' | 'rich';
 export interface TourContext {
   flag: (flag: FeatureFlag) => boolean;
   dates: TourDates;
+  /** A esta cuenta sí se le ofrecen créditos por invitar, y ya se sabe */
+  credits: boolean;
+  /** Hay puntero fino y con él teclado, como lo decide KeyHint */
+  keyboard: boolean;
 }
 
-export const tourContext = (dates: TourDates): TourContext => ({
+/** La misma consulta con la que KeyHint enseña los atajos */
+export const KEYBOARD_QUERY = '(hover: hover) and (pointer: fine)';
+
+export const tourContext = (
+  dates: TourDates,
+  account: Pick<TourContext, 'credits' | 'keyboard'>,
+): TourContext => ({
   flag: (flag) => isFeatureEnabled(flag),
   dates,
+  ...account,
 });
 
 export interface ChapterStep {
   /** La clave de sus textos en tourTexts.chapters */
   key: string;
-  /** La pantalla a la que navega. Sin ella el paso va al centro, donde esté el alumno */
-  screen?: TourScreenKey;
+  /**
+   * La pantalla a la que navega. Sin ella el paso va al centro, donde esté el alumno. Ayuda no lleva la marca del
+   * recorrido, así que ahí basta con que aparezca lo que señala
+   */
+  screen?: TourScreenKey | 'help';
   /** Lo que va después de la ruta de la pantalla, como ?guia */
   search?: string;
   /** Lo que señala en esa pantalla. Si no aparece, el paso va al centro */
   anchor?: string;
+  /** Lo que se señala si la pantalla ya cargó sin lo primero, como Mis cursos sin ningún curso */
+  fallback?: string;
   practice?: PracticeId;
   /** Con qué clave del recorrido sobre el menú se mide, para no cortar la serie */
   measure?: TourStepKey;
@@ -66,6 +82,9 @@ export interface ChapterStep {
 const byLabel = (label: string) => `[aria-label="${label}"]`;
 const byTour = (anchor: string) => `[data-tour="${anchor}"]`;
 const CALENDAR = 'section[aria-labelledby="calendario-centro"]';
+/** El menú de la cuenta, el de arriba en computadora y el de abajo en el teléfono */
+const ACCOUNT_MENU = `${byTour('nav-more-top')}, ${byTour('nav-more')}`;
+const givesCredits = ({ flag, credits }: TourContext) => flag('referralRewards') && credits;
 
 export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> = {
   basics: [
@@ -86,6 +105,7 @@ export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> 
       key: 'myCourses',
       screen: 'myCourses',
       anchor: byLabel(contentLaneText.myCourses.subjectsRegion),
+      fallback: byTour('nav-myCourses'),
       measure: 'myCourses',
     },
     { key: 'study', screen: 'myCourses', anchor: byTour('nav-review'), measure: 'study' },
@@ -102,8 +122,7 @@ export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> 
     { key: 'indent', practice: 'indent' },
     { key: 'marks', practice: 'marks' },
     { key: 'minute', practice: 'minute' },
-    { key: 'shortcuts', practice: 'shortcuts' },
-    { key: 'practicar' },
+    { key: 'shortcuts', practice: 'shortcuts', when: ({ keyboard }) => keyboard },
     {
       key: 'guide',
       screen: 'outlines',
@@ -149,7 +168,7 @@ export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> 
     {
       key: 'account',
       screen: 'progress',
-      anchor: `${byTour('nav-more-top')}, ${byTour('nav-more')}`,
+      anchor: ACCOUNT_MENU,
       measure: 'account',
     },
     {
@@ -159,10 +178,17 @@ export const CHAPTER_STEPS: Readonly<Record<ChapterId, readonly ChapterStep[]>> 
     },
     {
       key: 'inviteRewards',
-      when: ({ flag }) => flag('inviteArea') && flag('referralRewards'),
+      screen: 'settings',
+      anchor: ACCOUNT_MENU,
+      when: (context) => context.flag('inviteArea') && givesCredits(context),
     },
-    { key: 'invite', when: ({ flag }) => flag('inviteArea') && !flag('referralRewards') },
-    { key: 'again' },
+    {
+      key: 'invite',
+      screen: 'settings',
+      anchor: ACCOUNT_MENU,
+      when: (context) => context.flag('inviteArea') && !givesCredits(context),
+    },
+    { key: 'again', screen: 'help', anchor: '[data-tour-request]' },
   ],
 };
 
@@ -176,6 +202,7 @@ const isPregradoScreen = (screen: TourScreenKey): screen is PregradoScreenKey =>
 export function chapterPath(step: ChapterStep): string | null {
   const { screen, search = '' } = step;
   if (!screen) return null;
+  if (screen === 'help') return `${shellNavText.paths.help}${search}`;
   const path = isPregradoScreen(screen)
     ? pregradoPathOf(screen)
     : SCREENS[screen satisfies ScreenKey].path;
@@ -187,8 +214,8 @@ export function chapterPath(step: ChapterStep): string | null {
 export interface ChapterProgress {
   /** Los capítulos terminados */
   seen: ChapterId[];
-  /** Dónde retomar, con el paso desde 0 */
-  at?: { chapter: ChapterId; step: number };
+  /** Dónde retomar, con el paso desde 0 y su clave. Los avances de antes solo traen el número */
+  at?: { chapter: ChapterId; step: number; key?: string };
 }
 
 const MAX_REMEMBERED = 50;
@@ -205,10 +232,23 @@ const recordOf = (value: unknown): Record<string, unknown> =>
 export function readProgress(userId: string): ChapterProgress {
   const saved = recordOf(recordOf(readTourState().chapters)[userId]);
   const seen = Array.isArray(saved.seen) ? saved.seen.filter(isChapter) : [];
-  const { chapter, step } = recordOf(saved.at);
+  const { chapter, step, key } = recordOf(saved.at);
   return isChapter(chapter) && typeof step === 'number' && Number.isInteger(step) && step >= 0
-    ? { seen, at: { chapter, step } }
+    ? { seen, at: { chapter, step, ...(typeof key === 'string' ? { key } : {}) } }
     : { seen };
+}
+
+/**
+ * En qué paso retomar con los pasos de hoy. Manda la clave, porque encender o apagar algo recorre los números. Sin clave,
+ * o si ese paso ya no está, vale el número. null si ninguno sirve
+ */
+export function resumeIndex(
+  at: NonNullable<ChapterProgress['at']>,
+  steps: readonly ChapterStep[],
+): number | null {
+  const byKey = steps.findIndex((step) => step.key === at.key);
+  if (byKey >= 0) return byKey;
+  return at.step < steps.length ? at.step : null;
 }
 
 function writeProgress(userId: string, progress: ChapterProgress): void {
@@ -218,8 +258,9 @@ function writeProgress(userId: string, progress: ChapterProgress): void {
   writeTourState({ ...state, chapters: Object.fromEntries(entries) });
 }
 
-export function saveResume(userId: string, chapter: ChapterId, step: number): void {
-  writeProgress(userId, { ...readProgress(userId), at: { chapter, step } });
+export function saveResume(userId: string, chapter: ChapterId, step: number, key?: string): void {
+  const at = { chapter, step, ...(key === undefined ? {} : { key }) };
+  writeProgress(userId, { ...readProgress(userId), at });
 }
 
 /** Terminó el capítulo. Queda visto y ya no hay que retomarlo */

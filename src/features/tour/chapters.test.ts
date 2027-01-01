@@ -10,11 +10,14 @@ import {
   markChapterSeen,
   nextChapter,
   readProgress,
+  resumeIndex,
   saveResume,
   type TourDates,
 } from './chapters';
 import { TOUR_STORAGE_KEY, markTourPending, readTourState } from './steps';
 import { markTourHandled } from './tourState';
+
+const ON = { flag: () => true, credits: true, keyboard: true };
 
 beforeEach(() => {
   localStorage.clear();
@@ -39,21 +42,39 @@ describe('capítulos', () => {
 
   it('el Calendario solo enseña lo que esté encendido', () => {
     const keys = (dates: TourDates) =>
-      chapterSteps('calendar', { flag: () => true, dates }).map((step) => step.key);
+      chapterSteps('calendar', { ...ON, dates }).map((step) => step.key);
     expect(keys('off')).toEqual(['month', 'views', 'export']);
     expect(keys('basic')).toEqual(['month', 'addBasic', 'views', 'export']);
     expect(keys('rich')).toEqual(['month', 'add', 'color', 'instructor', 'viewsWeek', 'export']);
   });
 
   it('invitar sale solo con su bandera y promete créditos solo si se dan', () => {
-    const keys = (...on: string[]) =>
-      chapterSteps('account', { flag: (flag) => on.includes(flag), dates: 'off' })
+    const keys = (on: string[], credits = true) =>
+      chapterSteps('account', { ...ON, credits, flag: (flag) => on.includes(flag), dates: 'off' })
         .map((step) => step.key)
         .filter((key) => key.startsWith('invite'));
-    expect(keys()).toEqual([]);
-    expect(keys('inviteArea')).toEqual(['invite']);
-    expect(keys('inviteArea', 'referralRewards')).toEqual(['inviteRewards']);
-    expect(keys('referralRewards')).toEqual([]);
+    expect(keys([])).toEqual([]);
+    expect(keys(['inviteArea'])).toEqual(['invite']);
+    expect(keys(['inviteArea', 'referralRewards'])).toEqual(['inviteRewards']);
+    // Promotor, créditos apagados en el servidor o todavía sin saberse
+    expect(keys(['inviteArea', 'referralRewards'], false)).toEqual(['invite']);
+    expect(keys(['referralRewards'])).toEqual([]);
+  });
+
+  it('los atajos solo se enseñan donde hay teclado', () => {
+    const has = (keyboard: boolean) =>
+      chapterSteps('tools', { ...ON, keyboard, dates: 'off' }).some(
+        (step) => step.key === 'shortcuts',
+      );
+    expect(has(true)).toBe(true);
+    expect(has(false)).toBe(false);
+  });
+
+  it('lee el número de los avances de antes y prefiere la clave', () => {
+    const steps = CHAPTER_STEPS.lesson;
+    expect(resumeIndex({ chapter: 'lesson', step: 2 }, steps)).toBe(2);
+    expect(resumeIndex({ chapter: 'lesson', step: 0, key: 'seen' }, steps)).toBe(3);
+    expect(resumeIndex({ chapter: 'lesson', step: 99, key: 'otro' }, steps)).toBeNull();
   });
 
   it('cada paso con pantalla sabe a qué ruta ir', () => {

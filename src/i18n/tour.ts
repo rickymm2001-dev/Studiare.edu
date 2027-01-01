@@ -82,6 +82,7 @@ export const tourTexts = {
     leave: 'Salir del recorrido',
     skipChapter: 'Saltar capítulo',
     seen: 'Visto',
+    halfway: 'A medias',
     stepsCount: (total: number) => `${String(total)} pasos`,
     at: (step: number) => `Vas en el paso ${String(step)}`,
     progress: (chapter: string, number: number, total: number) =>
@@ -200,13 +201,13 @@ export const tourTexts = {
       tools: {
         indent: {
           title: 'Ordena con sangría',
-          text: 'En la vista Esquema, Tab mete la línea un nivel y Shift Tab la saca. En Por minuto están en Más herramientas.',
+          text: 'En la vista Esquema, Tab mete la línea un nivel y con Mayús y Tab la sacas. En Por minuto están en Más herramientas.',
           phoneText:
             'Los botones de sangría meten la línea en la de arriba o la sacan. En Por minuto están en Más herramientas.',
         },
         marks: {
           title: 'Las marcas hacen tarjetas',
-          text: 'Con una marca al escribir, la línea se vuelve tarjeta. Prueba las tres.',
+          text: 'Con una marca al escribir, la línea se vuelve tarjeta. Prueba las tres. En la clase, Practicar las repasa sin salir.',
         },
         minute: {
           title: 'Cada nota, con su minuto',
@@ -215,11 +216,6 @@ export const tourTexts = {
         shortcuts: {
           title: 'Atajos sin soltar el teclado',
           text: 'Funcionan en la clase mientras escribes tus apuntes.',
-          phoneText: 'Toca Minuto para marcar por dónde vas sin dejar de escribir.',
-        },
-        practicar: {
-          title: 'Practica lo de la clase',
-          text: 'Cuando la clase ya tiene tarjetas, Practicar las abre en el mismo panel, sin salir de la clase.',
         },
         guide: {
           title: 'La guía completa vive aquí',
@@ -309,7 +305,7 @@ export const tourTexts = {
         },
         again: {
           title: 'Vuelve cuando quieras',
-          text: 'El recorrido vive en Ayuda y en Configuración, capítulo por capítulo.',
+          text: 'Ver el recorrido está aquí en Ayuda y también en Configuración, capítulo por capítulo.',
         },
       },
     },
@@ -352,6 +348,8 @@ export const tourTexts = {
       minuteSaved: 'Quedó el minuto 12 del ejemplo.',
       exampleMinute: 'min 12',
       examExample: 'Parcial de ejemplo',
+      exampleSubject: 'Bioquímica',
+      colorExample: 'Parcial de ejemplo de Bioquímica',
       daysLabel: 'Días de ejemplo',
       day: (day: number) => `Día ${String(day)} de ejemplo`,
       dateField: 'Título de la fecha',

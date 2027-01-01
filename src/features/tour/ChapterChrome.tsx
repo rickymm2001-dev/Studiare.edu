@@ -1,5 +1,5 @@
-// Lo que comparten los globos de un capítulo, el de los pasos sobre el menú y el de las herramientas. Salir arriba,
-// junto al contador, y la barra de tramos del avance
+// Las partes del globo de un capítulo. Salir arriba, junto al contador, la barra de tramos del avance y las medidas
+// de lo que se lee y del pie
 import { X } from 'lucide-react';
 import { tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';

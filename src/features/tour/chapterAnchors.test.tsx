@@ -8,14 +8,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import { isPregradoBuild } from '@/config/audience';
+import { writeStoredFlags } from '@/config/featureFlags';
+import type * as CloudClient from '@/data/cloud/client';
+import { loadCloud } from '@/data/cloud/client';
 import type { DataApi } from '@/data/context';
 import type { User } from '@/data/schemas/people';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { createOutline } from '@/data/usecases/outlines';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { CHAPTER_IDS, CHAPTER_STEPS, chapterPath, type ChapterId } from './chapters';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
+vi.mock('@/data/cloud/client', async (original) => {
+  const actual = await original<typeof CloudClient>();
+  return { ...actual, loadCloud: vi.fn(actual.loadCloud) };
+});
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 20_000 };
 
@@ -71,8 +79,54 @@ describe.runIf(isPregradoBuild())('las anclas de los capítulos', () => {
     await expectAnchors(anchorsOf('lesson', 'outlines'));
   });
 
-  // Los demás pasos, cada uno en la ruta a la que navega. Las carpetas y Repasar ya se miran arriba con sus datos. Mis
-  // cursos señala la lista de cursos, que solo existe con un curso; sin él el paso va al centro, así que no se mira
+  it('sin la lista de cursos, Mis cursos conserva la entrada del menú para señalar', async () => {
+    const step = CHAPTER_STEPS.basics.find(({ key }) => key === 'myCourses');
+    app = await renderApp(contentLaneText.paths.myCourses);
+    await expectAnchors([step?.fallback ?? '']);
+    expect(document.querySelector(step?.anchor ?? '')).toBeNull();
+  });
+
+  // En producción studentDates está encendida. Con las funciones nuevas en la base y sin ellas
+  it.each([
+    ['con las funciones nuevas', true, 'viewsWeek'],
+    ['sin las funciones nuevas', false, 'views'],
+  ])('el Calendario con fechas %s tiene sus anclas', async (_name, details, viewsKey) => {
+    const rpc = vi.fn((name: string) =>
+      Promise.resolve(
+        !details && name.includes('calendar_date')
+          ? { data: null, error: { code: 'PGRST202', message: 'no existe' }, status: 404 }
+          : { data: name.endsWith('consent') ? null : [], error: null },
+      ),
+    );
+    vi.mocked(loadCloud).mockResolvedValue({
+      rpc,
+      from: () => ({
+        select: () => ({
+          eq: () => Promise.resolve({ data: [], error: null }),
+          then: (done: (value: unknown) => unknown) => done({ data: [], error: null }),
+        }),
+      }),
+    } as never);
+    app = await renderApp(SCREENS.calendar.path, {
+      seed: () => {
+        writeStoredFlags({ studentDates: true });
+        return Promise.resolve();
+      },
+    });
+    await waitFor(() => {
+      expect(rpc).toHaveBeenCalledWith(details ? 'my_calendar_dates' : 'my_student_dates');
+    }, WAIT);
+    await expectAnchors(
+      CHAPTER_STEPS.calendar.flatMap((step) =>
+        step.anchor && (step.key === viewsKey || step.key === 'month' || step.key === 'export')
+          ? [step.anchor]
+          : [],
+      ),
+    );
+    vi.mocked(loadCloud).mockReset();
+  });
+
+  // Los demás pasos, cada uno en la ruta a la que navega. Las carpetas, Repasar y Mis cursos ya se miran arriba
   const covered = ['folders', 'myCourses'];
   const steps = CHAPTER_IDS.flatMap((id) => CHAPTER_STEPS[id]).filter(
     (step) => step.anchor && !covered.includes(step.key) && step.screen !== 'review',
