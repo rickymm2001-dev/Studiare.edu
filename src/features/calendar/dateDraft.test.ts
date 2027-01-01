@@ -37,13 +37,28 @@ describe('el borrador de una fecha', () => {
 
   it('abrir y guardar sin tocar nada manda lo mismo que ya estaba', () => {
     expect(draftInput(draftOf(EXAM), false)).toEqual(inputOf(EXAM));
-    expect(isDirty(draftOf(EXAM), EXAM)).toBe(false);
-    expect(isDirty({ ...draftOf(EXAM), note: '' }, EXAM)).toBe(true);
+    expect(isDirty(draftOf(EXAM), draftOf(EXAM))).toBe(false);
+    expect(isDirty({ ...draftOf(EXAM), note: '' }, draftOf(EXAM))).toBe(true);
   });
 
-  it('una nueva sin texto se cierra sin preguntar', () => {
-    expect(isDirty({ ...newDraft(ALL_DAY), kind: 'ordinary' }, null)).toBe(false);
-    expect(isDirty({ ...newDraft(ALL_DAY), title: 'Leer' }, null)).toBe(true);
+  it('una nueva que se abrió y no se tocó se cierra sin preguntar', () => {
+    const start = newDraft(ALL_DAY);
+    expect(isDirty(start, start)).toBe(false);
+    // Un espacio no es algo escrito, y quitar y poner «Todo el día» la deja como estaba
+    expect(isDirty({ ...start, title: ' ' }, start)).toBe(false);
+    expect(isDirty(withStart(start, '12:00'), start)).toBe(false);
+  });
+
+  it.each([
+    ['el título', { title: 'Leer' }],
+    ['el tipo', { kind: 'pending' }],
+    ['el día', { day: '2027-01-25' }],
+    ['la hora', { allDay: false }],
+    ['el color', { color: 'sky' }],
+    ['la casilla del instructor', { share: true }],
+  ] as const)('una nueva con %s cambiado avisa antes de perderse', (_what, patch) => {
+    const start = newDraft(ALL_DAY);
+    expect(isDirty({ ...start, ...patch }, start)).toBe(true);
   });
 
   it('al dejar de ser examen se quita la casilla del instructor, y al volver sigue quitada', () => {

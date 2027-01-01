@@ -3,28 +3,37 @@
 import { Check, Circle, Flag } from 'lucide-react';
 import { isExamKind, type CalendarDateKind } from '@/data/schemas/studentDates';
 import { cn } from '@/ui/cn';
+import { SUBJECT_TONE_CLASSES, type SubjectTone } from '@/ui/tones';
 
 export function KindMark({
   kind,
   done,
+  tone = null,
+  inline = false,
   className,
 }: {
   kind: CalendarDateKind;
   done: boolean;
+  /** La pinta con el color lleno de la fecha. Sin él va del color del texto */
+  tone?: SubjectTone | null;
+  /** Va dentro de un texto de varios renglones, al principio */
+  inline?: boolean;
   className?: string;
 }) {
-  const size = cn('size-3.5 shrink-0', className);
-  if (isExamKind(kind)) return <Flag aria-hidden className={size} />;
+  const tones = tone === null ? null : SUBJECT_TONE_CLASSES[tone];
+  const size = cn('size-3.5 shrink-0', inline && 'mr-1 inline-block align-[-0.15em]', className);
+  const mark = cn(size, tones?.stroke);
+  if (isExamKind(kind)) return <Flag aria-hidden strokeWidth={2.5} className={mark} />;
   if (kind === 'pending') {
     return done ? (
-      <Check aria-hidden strokeWidth={3} className={size} />
+      <Check aria-hidden strokeWidth={3} className={mark} />
     ) : (
-      <Circle aria-hidden strokeWidth={2.5} className={size} />
+      <Circle aria-hidden strokeWidth={2.5} className={mark} />
     );
   }
   return (
-    <span aria-hidden className={cn(size, 'grid place-items-center')}>
-      <span className="size-1.5 rounded-full bg-current" />
+    <span aria-hidden className={cn(size, 'place-items-center', inline ? 'inline-grid' : 'grid')}>
+      <span className={cn('size-1.5 rounded-full', tones?.solid ?? 'bg-current')} />
     </span>
   );
 }

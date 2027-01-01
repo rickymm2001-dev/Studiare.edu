@@ -46,6 +46,8 @@ export const calendarDatesText = {
     /** En el teléfono solo caben tres días */
     prevDays: 'Tres días antes',
     nextDays: 'Tres días después',
+    /** Repasos y nuevas juntos, en el renglón de todo el día */
+    cards: (n: number) => (n === 1 ? '1 tarjeta' : `${n.toLocaleString('es-MX')} tarjetas`),
   },
   add: 'Agregar fecha',
   /** Las opciones del alta rápida, que separa los exámenes de lo demás */
@@ -124,7 +126,7 @@ export const calendarDatesText = {
     ],
     /** Con el foco en una fecha. Estos no se apagan, porque no son de una sola letra */
     onDate: [
-      ['Alt y flechas', 'Mover una fecha de día, de semana o de hora'],
+      ['Alt y flechas', 'En el mes y en la semana, mover una fecha de día o de hora'],
       ['Supr', 'Borrar la fecha'],
       ['Esc', 'Cancelar lo que arrastras'],
     ],
@@ -133,7 +135,7 @@ export const calendarDatesText = {
     pending: 'Un pendiente tuyo. Tachado si ya lo hiciste',
     drag: 'Arrastra una fecha para cambiarla de día o de hora. En la semana, arrastra su orilla de abajo para alargarla.',
     menu: 'Con clic derecho, o si dejas el dedo sobre una fecha, le cambias el color, la editas o la borras.',
-    /** En la semana */
+    day: 'En el mes, haz clic en el hueco de un día para agregar algo ahí. Un clic en su número te enseña ese día. Si usas el dedo, toca el día y luego el botón de agregar.',
     slot: 'En la semana, toca una hora vacía para agregar algo ahí.',
   },
 } as const;

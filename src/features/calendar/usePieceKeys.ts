@@ -8,6 +8,9 @@ import type { PieceActions } from './pieces';
 /** Para aria-keyshortcuts */
 export const PIECE_KEYS = 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Delete';
 
+export const isDelete = (event: KeyboardEvent): boolean =>
+  event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.metaKey;
+
 export function usePieceKeys({
   root,
   marks,
@@ -70,7 +73,7 @@ export function usePieceKeys({
       if (id === undefined || !actions) return false;
       const mark = marks.find((item) => item.id === id);
       if (!mark || !actions.editable) return true;
-      if (event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (isDelete(event)) {
         event.preventDefault();
         removePiece(mark);
         return true;

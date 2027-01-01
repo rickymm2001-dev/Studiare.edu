@@ -6,19 +6,22 @@ import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { Button } from '@/ui/components/button';
 import { SideDrawer } from '@/ui/components/side-drawer';
 import { DateForm, type DateFormProps } from './DateQuickAdd';
-import { usePanelFocus } from './panelAnchor';
 
 const formText = studentDatesText.calendar.form;
 
 export function DateDrawer({
   isNew,
   onClose,
+  onCloseAutoFocus,
   busy,
   canSave,
   ...form
-}: DateFormProps & { isNew: boolean; onClose: () => void }) {
+}: DateFormProps & {
+  isNew: boolean;
+  onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
   const id = useId();
-  const focus = usePanelFocus();
   return (
     <SideDrawer
       open
@@ -26,7 +29,7 @@ export function DateDrawer({
       title={isNew ? formText.newTitle : formText.editTitle}
       icon={CalendarDays}
       closeLabel={calendarDatesText.detail.close}
-      onCloseAutoFocus={focus.onCloseAutoFocus}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>

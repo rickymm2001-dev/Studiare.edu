@@ -47,7 +47,11 @@ const actions = {
   remove: vi.fn(),
 } satisfies PieceActions;
 
-const show = (dates: CalendarDate[], patch: Partial<PieceActions> = {}) => {
+const show = (
+  dates: CalendarDate[],
+  patch: Partial<PieceActions> = {},
+  counts: { scheduled: number; done: number } = { scheduled: 0, done: 0 },
+) => {
   const marks = marksByDay(dateMarks(dates));
   render(
     <WeekView
@@ -57,8 +61,7 @@ const show = (dates: CalendarDate[], patch: Partial<PieceActions> = {}) => {
       timeZone={ZONE}
       dayOf={(day) => ({
         marks: marks.get(day) ?? [],
-        scheduled: 0,
-        done: 0,
+        ...counts,
         studied: [],
         notes: [],
       })}
@@ -213,6 +216,72 @@ describe('WeekView', () => {
     expect(exam().style.width).toBe(other.style.width);
     expect(exam().style.left).not.toBe(other.style.left);
     expect(other).toHaveAccessibleName(new RegExp(longDay(WEDNESDAY)));
+  });
+});
+
+describe('WeekView, lo que mide', () => {
+  /** jsdom no mide. La rejilla de 6 a 23 mide aquí 680 */
+  const opensAt = (dates: CalendarDate[]) => {
+    const tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(680);
+    const scroller = show(dates).querySelector('[data-scroller]');
+    tall.mockRestore();
+    if (!scroller) throw new Error('No hay rejilla');
+    return scroller;
+  };
+
+  it('la rejilla tiene tope también en el teléfono, y abre media hora antes de lo primero que trae', () => {
+    const empty = opensAt([]);
+    // Sin tope en todos los anchos no habría nada que recorrer y abriría a las 6
+    expect(empty).toHaveClass('max-h-[56dvh]', 'overflow-y-auto');
+    expect(empty.scrollTop).toBeCloseTo((8 - 0.5 - FIRST_HOUR) * HOUR);
+    cleanup();
+    expect(opensAt([date({ startsAt: '11:00', endsAt: null })]).scrollTop).toBeCloseTo(
+      (11 - 0.5 - FIRST_HOUR) * HOUR,
+    );
+  });
+
+  it('con el dedo una fecha corta mide una hora y no tapa la que sigue', () => {
+    const dates = [
+      date({ startsAt: '09:00', endsAt: '09:30' }),
+      date({
+        id: '22222222-2222-4222-8222-222222222222',
+        title: 'Seminario',
+        startsAt: '09:30',
+        endsAt: '10:00',
+      }),
+    ];
+    const styles = () =>
+      [exam(), screen.getByRole('button', { name: /^Seminario/ })].map(({ style }) => style);
+    show(dates);
+    let [first, second] = styles();
+    // Con ratón van una debajo de la otra
+    expect(first?.left).toBe(second?.left);
+    expect(first?.height).toBe('1.5rem');
+    cleanup();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    show(dates);
+    [first, second] = styles();
+    expect(first?.height).toBe('2.75rem');
+    expect(first?.left).not.toBe(second?.left);
+  });
+
+  it('las tarjetas del día se dicen con palabras, o con el número si no caben', () => {
+    const cell = (week: HTMLElement) =>
+      week.querySelector<HTMLElement>(`[data-drop="${WEDNESDAY}"][data-drop-at="allDay"]`);
+    const words = (counts: { scheduled: number; done: number }) => {
+      const box = cell(show([], {}, counts));
+      if (!box) throw new Error('No hay celda');
+      expect(box).toHaveClass('@container');
+      const said = [...box.querySelectorAll('span > span')].map((node) => node.textContent);
+      cleanup();
+      return said;
+    };
+    expect(words({ scheduled: 24, done: 3 })).toEqual(['24', '24 tarjetas']);
+    expect(words({ scheduled: 0, done: 3 })).toEqual(['3', '3 hechas']);
   });
 });
 

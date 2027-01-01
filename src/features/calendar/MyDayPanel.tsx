@@ -22,6 +22,7 @@ import {
 } from './dayFormat';
 import { MarkLine } from './MarkLine';
 import type { PieceActions } from './pieces';
+import { removeFromRow, ROW_KEYS } from './rowKeys';
 
 const text = studentCalendarText;
 
@@ -164,13 +165,7 @@ export function MyDayPanel({
                   // Una fecha de otro mes dice el mes, porque con el día de la semana parece de este
                   otherMonth={mark.day.slice(0, 7) !== today.slice(0, 7)}
                   line={text.next.left(days)}
-                  onOpen={
-                    actions
-                      ? (element) => {
-                          actions.open(mark, element);
-                        }
-                      : null
-                  }
+                  actions={actions}
                 />
               ))}
             </ul>
@@ -210,13 +205,13 @@ function NextRow({
   mark,
   otherMonth,
   line,
-  onOpen,
+  actions,
 }: {
   mark: DateMark;
   otherMonth: boolean;
   line: string;
   /** null si la fecha solo se ve */
-  onOpen: ((element: Element) => void) | null;
+  actions: PieceActions | null;
 }) {
   const { day, title, note, time, tone } = mark;
   const content = (
@@ -237,12 +232,17 @@ function NextRow({
   );
   return (
     <li className="flex items-center gap-3">
-      {onOpen ? (
+      {actions ? (
         <button
           type="button"
+          data-entry={mark.id}
           aria-haspopup="dialog"
+          aria-keyshortcuts={actions.editable ? ROW_KEYS : undefined}
           onClick={(event) => {
-            onOpen(event.currentTarget);
+            actions.open(mark, event.currentTarget);
+          }}
+          onKeyDown={(event) => {
+            removeFromRow(event, mark, actions);
           }}
           className="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 text-left -outline-offset-2 hover:bg-muted"
         >

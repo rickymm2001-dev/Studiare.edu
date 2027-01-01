@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Cada pieza del Calendario de pregrado por separado, con datos inventados
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StudentDate } from '@/data/catalog/studentDates';
+import { withDetails, type CalendarDate, type StudentDate } from '@/data/catalog/studentDates';
 import { marksByDay } from '@/engines/agenda';
 import { t } from '@/i18n/es-MX';
 import { studentCalendarText as text } from '@/i18n/lanes/studentCalendar';
@@ -14,6 +14,7 @@ import { MiniMonth } from './MiniMonth';
 import { MonthView, type MonthDay } from './MonthView';
 import { MyCalendars } from './MyCalendars';
 import { MyDayPanel, type MyDay } from './MyDayPanel';
+import type { PieceActions } from './pieces';
 
 afterEach(cleanup);
 
@@ -35,6 +36,16 @@ const DATES = [
 ];
 const MARKS = dateMarks(DATES);
 const EMPTY: MonthDay = { marks: [], scheduled: 0, done: 0, studied: [], notes: [] };
+const actions = {
+  editable: true,
+  open: vi.fn(),
+  add: vi.fn(),
+  move: vi.fn(),
+  paint: vi.fn(),
+  edit: vi.fn(),
+  toggleDone: vi.fn(),
+  remove: vi.fn(),
+} satisfies PieceActions;
 
 describe('fechas y calendarios', () => {
   it('la materia lleva su tono, lo personal va en grafito y solo un examen es examen', () => {
@@ -81,6 +92,40 @@ describe('MonthView', () => {
     expect(screen.getByRole('button', { current: 'date' })).toHaveAccessibleName(/11 de enero/);
     await userEvent.setup().click(cell);
     expect(onSelect).toHaveBeenCalledWith(EXAM);
+  });
+
+  it('en el calendario nuevo el título usa varios renglones, la hora de inicio se lee y el color va en la orilla y la seña', () => {
+    const timed = { ...withDetails(date('a')), startsAt: '09:00', endsAt: '11:00' };
+    const other: CalendarDate = { ...withDetails(date('b')), kind: 'pending' };
+    const month = (dates: CalendarDate[]) => (
+      <MonthView
+        month={{ year: 2027, month: 1 }}
+        today={TODAY}
+        selected={TODAY}
+        busiest={null}
+        dayOf={(day) => (day === EXAM ? { ...EMPTY, marks: dateMarks(dates) } : EMPTY)}
+        onSelect={vi.fn()}
+        actions={actions}
+      />
+    );
+    const piece = () =>
+      screen.getByRole('button', { name: /^Parcial de Bioquímica, 9 a 11 a. m./ });
+    const { rerender } = render(month([timed]));
+    // Sola en su día
+    expect(within(piece()).getByText('Parcial de Bioquímica').parentElement).toHaveClass(
+      'line-clamp-3',
+    );
+    expect(within(piece()).getByText('9 a. m.')).not.toHaveClass('hidden');
+    expect(piece()).toHaveClass('border-tone-3', 'font-bold');
+    expect(piece().querySelector('svg')).toHaveClass('stroke-tone-3');
+    rerender(month([timed, other]));
+    expect(within(piece()).getByText('Parcial de Bioquímica').parentElement).toHaveClass(
+      'line-clamp-2',
+    );
+    expect(screen.getByRole('button', { name: /^Pendiente de Bioquímica/ })).toHaveClass(
+      'border-tone-3',
+      'font-medium',
+    );
   });
 });
 
@@ -129,6 +174,28 @@ describe('AgendaView', () => {
     expect(screen.getByText('Temas <b>1</b> a 4')).toBeVisible();
     await userEvent.setup().click(screen.getByRole('button', { name: /3 de febrero/ }));
     expect(onSelect).toHaveBeenCalledWith('2027-02-03');
+  });
+  it('Supr borra la fecha y el foco pasa al renglón que sigue, o al de antes si era el último', async () => {
+    const user = userEvent.setup();
+    const marks = dateMarks([date('a'), date('b', { kind: 'ordinary' })]);
+    const days = [{ day: EXAM, marks, scheduled: 0, done: [] }];
+    const { rerender } = render(view({ days, actions }));
+    const row = (name: string) => screen.getByRole('button', { name });
+    expect(row('Parcial de Bioquímica')).toHaveAttribute('aria-keyshortcuts', 'Delete');
+    act(() => {
+      row('Parcial de Bioquímica').focus();
+    });
+    await user.keyboard('{Delete}');
+    expect(actions.remove).toHaveBeenLastCalledWith(marks[0]);
+    expect(row('Ordinario de Bioquímica')).toHaveFocus();
+    await user.keyboard('{Delete}');
+    expect(actions.remove).toHaveBeenLastCalledWith(marks[1]);
+    expect(row('Parcial de Bioquímica')).toHaveFocus();
+    // Sin poder guardar la tecla no hace nada
+    actions.remove.mockClear();
+    rerender(view({ days, actions: { ...actions, editable: false } }));
+    await user.keyboard('{Delete}');
+    expect(actions.remove).not.toHaveBeenCalled();
   });
   it('vacía dice si es por los filtros', () => {
     const { rerender } = render(view({ days: [] }));

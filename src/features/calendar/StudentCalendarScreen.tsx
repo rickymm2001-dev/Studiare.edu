@@ -52,7 +52,6 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
-import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Dialog } from '@/ui/components/dialog';
 import { Kbd } from '@/ui/components/key-hint';
@@ -259,13 +258,15 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     else setCursor(shiftMonth(cursor.year, cursor.month, delta));
   };
 
-  const addAt = (span: DateSpan, element: Element) => {
+  /** opener es a dónde regresa el foco al cerrar, si no es lo que se tocó */
+  const addAt = (span: DateSpan, element: Element, opener = element) => {
     reveal(span.day);
-    panels?.openNew(span, anchorAt(element));
+    panels?.openNew(span, anchorAt(element, opener));
   };
   /** Desde un botón o con el teclado. Un día que ya pasó no es lo que se quiere anotar, así que va en hoy */
-  const addOnDay = (element: Element) => {
-    addAt({ day: selected >= today ? selected : today, startsAt: null, endsAt: null }, element);
+  const addOnDay = (element: Element, opener = element) => {
+    const day = selected >= today ? selected : today;
+    addAt({ day, startsAt: null, endsAt: null }, element, opener);
   };
   const pieces: PieceActions | null = rich
     ? {
@@ -273,7 +274,9 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
         open: (mark, element) => {
           panels?.openDetail(mark.id, anchorAt(element));
         },
-        add: addAt,
+        add: (span, element) => {
+          addAt(span, element);
+        },
         move: (mark, span) => {
           const { date } = mark;
           const name = nameOf(date);
@@ -293,8 +296,8 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
         paint: ({ date }, color) => {
           dateActions.change(date, { color }, datesText.toast.painted(nameOf(date)));
         },
-        edit: ({ date }) => {
-          panels?.openEdit(date);
+        edit: ({ date }, element) => {
+          panels?.openEdit(date, { anchor: element && anchorAt(element) });
         },
         toggleDone: ({ date }) => {
           dateActions.setDone(date, date.doneAt === null);
@@ -313,7 +316,11 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     {
       c: shortcut(() => {
         const title = document.getElementById(CALENDAR_TITLE_ID);
-        if (editable && title) addOnDay(title);
+        // Se abre junto al título, y al cerrar el foco regresa a donde estaba
+        const active = document.activeElement;
+        if (editable && title) {
+          addOnDay(title, active === null || active === document.body ? title : active);
+        }
       }),
       m: shortcut(() => {
         setView('month');
@@ -461,8 +468,9 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
 
           <section aria-labelledby={CALENDAR_TITLE_ID} className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 @[40rem]:px-4">
-              {/* Con tres vistas, el título y los botones no siempre caben en un renglón. Lo que se parte es la barra, no el título */}
-              <div className="flex min-w-0 flex-1 basis-full items-center @[40rem]:basis-auto">
+              {/* En el teléfono van dos renglones, el título con sus botones y luego Hoy con las vistas. En 320 px cabe hasta
+                  septiembre. Si con la letra grande algo no cabe, baja de renglón. Lo que se parte es la barra, no las palabras */}
+              <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center @[40rem]:basis-auto @[40rem]:flex-nowrap">
                 {/* Al cambiar de mes el lector de pantalla dice el nuevo, porque el foco se queda en el botón */}
                 <h2
                   ref={centerTitle}
@@ -470,7 +478,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                   tabIndex={-1}
                   aria-live="polite"
                   aria-atomic="true"
-                  className="min-w-0 flex-1 text-xl font-extrabold tracking-tight text-heading outline-none first-letter:uppercase @[40rem]:text-3xl"
+                  className="min-w-min flex-1 basis-16 text-lg font-extrabold tracking-tight text-heading outline-none first-letter:uppercase @[20rem]:text-xl @[40rem]:basis-auto @[40rem]:text-3xl"
                 >
                   {isAgenda
                     ? text.agenda.range(shortDay(from), shortDay(addDays(from, AGENDA_DAYS - 1)))
@@ -478,47 +486,87 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                       ? datesText.week.range(shortDay(firstShown), shortDay(lastShown))
                       : monthAndYear(bounds.first)}
                 </h2>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={arrow}
-                  aria-label={arrows.prev}
-                  onClick={() => {
-                    move(-1);
-                  }}
-                >
-                  <ChevronLeft aria-hidden />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={arrow}
-                  aria-label={arrows.next}
-                  onClick={() => {
-                    move(1);
-                  }}
-                >
-                  <ChevronRight aria-hidden />
-                </Button>
-                {/* Con la columna izquierda a la vista, agregar está ahí con su nombre */}
-                {editable ? (
+                <div className="ml-auto flex shrink-0 items-center">
                   <Button
                     type="button"
-                    variant="tint"
+                    variant="ghost"
                     size="icon"
-                    className="ml-1 @[66rem]:hidden"
-                    aria-label={datesText.add}
-                    onClick={(event) => {
-                      addOnDay(event.currentTarget);
+                    className={arrow}
+                    aria-label={arrows.prev}
+                    onClick={() => {
+                      move(-1);
                     }}
                   >
-                    <Plus aria-hidden />
+                    <ChevronLeft aria-hidden />
                   </Button>
-                ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className={arrow}
+                    aria-label={arrows.next}
+                    onClick={() => {
+                      move(1);
+                    }}
+                  >
+                    <ChevronRight aria-hidden />
+                  </Button>
+                  {/* Con la columna izquierda a la vista, agregar está ahí con su nombre */}
+                  {editable ? (
+                    <Button
+                      type="button"
+                      variant="tint"
+                      size="icon"
+                      className="@[20rem]:ml-1 @[66rem]:hidden"
+                      aria-label={datesText.add}
+                      onClick={(event) => {
+                        addOnDay(event.currentTarget);
+                      }}
+                    >
+                      <Plus aria-hidden />
+                    </Button>
+                  ) : null}
+                  <Menu
+                    trigger={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={arrow}
+                        aria-label={text.more}
+                      >
+                        <Ellipsis aria-hidden />
+                      </Button>
+                    }
+                  >
+                    <MenuItem
+                      onSelect={() => {
+                        setDialog('calendars');
+                      }}
+                    >
+                      <ListFilter aria-hidden />
+                      {text.calendars.title}
+                    </MenuItem>
+                    <MenuItem
+                      onSelect={() => {
+                        setDialog('export');
+                      }}
+                    >
+                      <Download aria-hidden />
+                      {text.exportItem}
+                    </MenuItem>
+                    <MenuItem
+                      onSelect={() => {
+                        setDialog('help');
+                      }}
+                    >
+                      <CircleHelp aria-hidden />
+                      {text.helpItem}
+                    </MenuItem>
+                  </Menu>
+                </div>
               </div>
-              <div className="flex min-w-0 flex-1 basis-full items-center gap-2 @[40rem]:flex-none @[40rem]:basis-auto @[40rem]:gap-3">
+              <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 @[40rem]:flex-none @[40rem]:basis-auto @[40rem]:gap-3">
                 <Button
                   type="button"
                   variant="light"
@@ -528,7 +576,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                 >
                   {base.today}
                 </Button>
-                <div className="min-w-0 flex-1 @[40rem]:flex-none">
+                <div className="min-w-0 flex-1 basis-42 @[40rem]:flex-none @[40rem]:basis-auto">
                   <SegmentedControl
                     label={text.view.label}
                     options={hasWeek ? VIEWS_WITH_WEEK : VIEWS}
@@ -538,44 +586,6 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                     itemClassName="flex-1 px-1 @[40rem]:px-4"
                   />
                 </div>
-                <Menu
-                  trigger={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={cn('-ml-2', arrow)}
-                      aria-label={text.more}
-                    >
-                      <Ellipsis aria-hidden />
-                    </Button>
-                  }
-                >
-                  <MenuItem
-                    onSelect={() => {
-                      setDialog('calendars');
-                    }}
-                  >
-                    <ListFilter aria-hidden />
-                    {text.calendars.title}
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => {
-                      setDialog('export');
-                    }}
-                  >
-                    <Download aria-hidden />
-                    {text.exportItem}
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => {
-                      setDialog('help');
-                    }}
-                  >
-                    <CircleHelp aria-hidden />
-                    {text.helpItem}
-                  </MenuItem>
-                </Menu>
               </div>
             </div>
 
@@ -773,6 +783,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
           <p>{landingLaneText.calendar.legend}</p>
           {rich ? (
             <ul className="flex list-disc flex-col gap-1.5 pl-5">
+              <li>{datesText.help.day}</li>
               <li>{datesText.help.slot}</li>
               <li>{datesText.help.drag}</li>
               <li>{datesText.help.menu}</li>

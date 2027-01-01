@@ -11,6 +11,10 @@ export interface DraftPiece extends DateSpan {
   kind: CalendarDateKind;
 }
 
+/** Cuántos renglones usa el título de una fecha en el mes y en todo el día. Sola en su día tiene tres. Con otras, dos */
+export type PieceLines = 2 | 3;
+export const linesFor = (pieces: number): PieceLines => (pieces > 1 ? 2 : 3);
+
 export interface PieceActions {
   /** Ahora se puede guardar. Sin conexión las fechas se abren y no se mueven */
   editable: boolean;
@@ -20,7 +24,8 @@ export interface PieceActions {
   add: (span: DateSpan, element: Element) => void;
   move: (mark: DateMark, span: DateSpan) => void;
   paint: (mark: DateMark, color: DateColor | null) => void;
-  edit: (mark: DateMark) => void;
+  /** element es lo que tenía el menú abierto, para que al cerrar la edición el foco regrese ahí */
+  edit: (mark: DateMark, element: Element | null) => void;
   toggleDone: (mark: DateMark) => void;
   remove: (mark: DateMark) => void;
 }

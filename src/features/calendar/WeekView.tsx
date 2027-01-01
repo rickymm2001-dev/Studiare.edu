@@ -11,6 +11,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react';
 import {
   blockOf,
@@ -22,16 +23,17 @@ import {
   type DateSpan,
   type Lane,
 } from '@/engines/agenda';
+import { t } from '@/i18n/es-MX';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
-import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
 import { DatePiece, DraftChip } from './DatePiece';
 import { longDay, shortWeekday } from './dayFormat';
 import { KindMark } from './KindMark';
 import type { MonthDay } from './MonthView';
-import type { DraftPiece, PieceActions } from './pieces';
+import { linesFor, type DraftPiece, type PieceActions } from './pieces';
 import { PieceMenu } from './PieceMenu';
 import { dropAt, useCalendarDrag } from './useCalendarDrag';
 import { PIECE_KEYS, usePieceKeys } from './usePieceKeys';
@@ -40,8 +42,11 @@ import { wallClock } from './wallClock';
 const text = calendarDatesText.week;
 /** El alto de una hora, en rem para que crezca con la letra */
 const HOUR_REM = 2.75;
-/** Más bajo que esto no se lee ni se toca */
+/** Más bajo que esto no se lee */
 const MIN_REM = 1.5;
+/** Con el dedo ninguna fecha mide menos de una hora, que son los 44 px que hacen falta para tocarla */
+const TOUCH_QUERY = '(pointer: coarse)';
+const TOUCH_MINUTES = 60;
 /** Si la semana no trae nada con hora, la rejilla abre aquí */
 const OPENS_AT = 8;
 const columns = (days: number): CSSProperties => ({
@@ -206,7 +211,8 @@ export function WeekView({
         role="group"
         aria-label={text.hours}
         tabIndex={0}
-        className="overflow-y-auto -outline-offset-2 [scrollbar-gutter:stable] [scrollbar-width:thin] sm:max-h-136"
+        // También en el teléfono tiene tope, para que los días no se vayan de la vista y la semana abra donde empieza lo suyo
+        className="max-h-[56dvh] overflow-y-auto -outline-offset-2 [scrollbar-gutter:stable] [scrollbar-width:thin] sm:max-h-136"
       >
         <div
           className="relative grid"
@@ -261,6 +267,7 @@ function AllDayCell({
   className: string;
 }) {
   const { scheduled, done } = info;
+  const lines = linesFor(marks.length + (draft ? 1 : 0));
   return (
     // El hueco se toca para agregar ahí. Con el teclado eso es la tecla C o el botón de agregar, así que no lleva foco
     <div
@@ -272,25 +279,40 @@ function AllDayCell({
       }}
       className={cn(
         className,
-        'flex min-h-9 flex-col gap-1 px-1 pt-1 pb-2',
+        '@container flex min-h-9 flex-col gap-1 px-1 pt-1 pb-2',
         isTarget && 'bg-primary-soft',
       )}
     >
       {marks.map(({ mark }) => (
-        <DatePiece key={mark.id} mark={mark} actions={actions} dragging={dragging === mark.id} />
+        <DatePiece
+          key={mark.id}
+          mark={mark}
+          actions={actions}
+          lines={lines}
+          dragging={dragging === mark.id}
+        />
       ))}
-      {draft ? <DraftChip draft={draft} /> : null}
-      {scheduled > 0 || done > 0 ? (
-        <span
-          title={scheduled > 0 ? studentCalendarText.cardsScheduled(scheduled) : undefined}
-          aria-hidden
-          className="flex items-center gap-1 px-1 text-sm text-fg-muted tabular-nums"
-        >
-          {scheduled > 0 ? <Layers className="size-3.5" /> : <Check className="size-3.5" />}
-          {(scheduled > 0 ? scheduled : done).toLocaleString('es-MX')}
-        </span>
+      {draft ? <DraftChip draft={draft} lines={lines} /> : null}
+      {scheduled > 0 ? (
+        <DayCount icon={<Layers />} count={scheduled} words={text.cards(scheduled)} />
+      ) : done > 0 ? (
+        <DayCount icon={<Check />} count={done} words={t.calendar.done(done)} />
       ) : null}
     </div>
+  );
+}
+
+/** Las tarjetas de un día. Con palabras si caben y, en una columna muy angosta, el número. El botón del día las dice completas */
+function DayCount({ icon, count, words }: { icon: ReactNode; count: number; words: string }) {
+  return (
+    <span
+      aria-hidden
+      className="flex items-start gap-1 text-sm text-fg-muted tabular-nums [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
+    >
+      {icon}
+      <span className="@[5rem]:hidden">{count.toLocaleString('es-MX')}</span>
+      <span className="hidden @[5rem]:inline">{words}</span>
+    </span>
   );
 }
 
@@ -340,10 +362,14 @@ function DayColumn({
   now: number | null;
   className: string;
 }) {
+  const least = useMediaQuery(TOUCH_QUERY) ? TOUCH_MINUTES : 0;
+  // Los carriles salen de lo que mide cada una, para que al hacerla más alta no tape la que sigue
   const lanes = laneBlocks(
     marks.flatMap(({ mark, span }) => {
       const block = blockOf(span);
-      return block ? [{ item: { mark, span }, ...block }] : [];
+      if (!block) return [];
+      const { start, end } = block;
+      return [{ item: { mark, span }, start, end: Math.max(end, start + least) }];
     }),
   );
   const top = (minutes: number) => `${String((minutes / 60 - hours.from) * HOUR_REM)}rem`;
@@ -352,7 +378,7 @@ function DayColumn({
     if (!block) return {};
     return {
       top: top(block.start),
-      height: `${String(Math.max(((block.end - block.start) / 60) * HOUR_REM, MIN_REM))}rem`,
+      height: `${String(Math.max((Math.max(block.end - block.start, least) / 60) * HOUR_REM, MIN_REM))}rem`,
     };
   };
   return (
@@ -464,13 +490,18 @@ function HourPiece({
           tones.chip,
           tones.border,
           exam ? 'font-bold' : 'font-semibold',
-          done && 'bg-muted font-normal text-fg-muted line-through',
+          done && 'border-line bg-muted font-normal text-fg-muted line-through',
           actions.editable && 'pointer-fine:cursor-grab',
           dragging && 'z-20 shadow-raised pointer-fine:cursor-grabbing',
         )}
       >
         <span className="flex max-w-full min-w-0 items-start gap-1">
-          <KindMark kind={date.kind} done={done} className="mt-1 size-3" />
+          <KindMark
+            kind={date.kind}
+            done={done}
+            tone={done ? null : tone}
+            className="mt-1 size-3"
+          />
           <span className={cn('min-w-0 break-words', short ? 'truncate' : 'line-clamp-3')}>
             {title}
           </span>

@@ -245,6 +245,13 @@ const goToDay = async (user: ReturnType<typeof userEvent.setup>) => {
   }
 };
 const newDialog = () => screen.findByRole('dialog', { name: old.form.newTitle });
+const PARTIAL = /^Parcial de Bioquímica/;
+/** El renglón de una fecha en Mi día */
+const rowOf = (name: RegExp) =>
+  within(screen.getByRole('region', { name: own.day.title })).getByRole('button', { name });
+/** El número de un día del mes, que con ratón es lo que lo elige */
+const numberOf = (day: string) =>
+  need(dayButton(day).querySelector<HTMLElement>('[data-number]') ?? undefined);
 
 describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
   it('agrega un examen desde el alta rápida, lo pinta y ofrece deshacer', async () => {
@@ -411,6 +418,164 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     await waitFor(() => {
       expect(server.rows[0]?.is_private).toBe(true);
     });
+  });
+
+  describe.each(['wide', 'narrow'] as const)('al cerrar el foco regresa, ventana %s', (size) => {
+    /** La pantalla con una fecha y su día elegido, así que también está en Mi día */
+    const withDate = async () => {
+      stubViewport(size);
+      server.rows = [row()];
+      const user = await ready();
+      await goToDay(user);
+      await user.click(numberOf(DAY));
+      return user;
+    };
+    const editDialog = async () =>
+      within(await screen.findByRole('dialog', { name: old.form.editTitle }));
+    const closed = (focused: HTMLElement) =>
+      waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(focused).toHaveFocus();
+      });
+
+    it('a la fecha que tenía el menú, después de Editar y Cancelar', async () => {
+      const user = await withDate();
+      for (const date of [need(pieceOf(PARTIAL)), rowOf(PARTIAL)]) {
+        fireEvent.contextMenu(date);
+        await user.click(await screen.findByRole('menuitem', { name: text.detail.edit }));
+        await user.click((await editDialog()).getByRole('button', { name: old.form.cancel }));
+        await closed(date);
+      }
+    });
+
+    it('a la fecha que abrió el detalle, después de Editar y Cancelar', async () => {
+      const user = await withDate();
+      const date = rowOf(PARTIAL);
+      await user.click(date);
+      const detail = within(await screen.findByRole('dialog', { name: text.detail.label }));
+      await user.click(detail.getByRole('button', { name: old.editFor('Parcial de Bioquímica') }));
+      await user.click((await editDialog()).getByRole('button', { name: old.form.cancel }));
+      await closed(date);
+    });
+
+    it('al renglón de Mi día y al botón de agregar, con Escape y con Cerrar', async () => {
+      const user = await withDate();
+      for (const close of [
+        () => user.keyboard('{Escape}'),
+        () => user.click(screen.getByRole('button', { name: text.detail.close })),
+      ]) {
+        const date = rowOf(PARTIAL);
+        await user.click(date);
+        await screen.findByRole('dialog', { name: text.detail.label });
+        await close();
+        await closed(date);
+        const add = firstAdd();
+        await user.click(add);
+        await newDialog();
+        await close();
+        await closed(add);
+      }
+    });
+
+    it('a la fecha en su lugar nuevo si al guardar cambió de día', async () => {
+      const user = await withDate();
+      await user.click(need(pieceOf(PARTIAL)));
+      const detail = within(await screen.findByRole('dialog', { name: text.detail.label }));
+      await user.click(detail.getByRole('button', { name: old.editFor('Parcial de Bioquímica') }));
+      const drawer = await editDialog();
+      fireEvent.change(drawer.getByLabelText(old.form.day), {
+        target: { value: addDays(DAY, 1) },
+      });
+      await user.click(drawer.getByRole('button', { name: old.form.save }));
+      await waitFor(() => {
+        const moved = need(pieceOf(PARTIAL));
+        expect(moved.closest('td')?.dataset.drop).toBe(addDays(DAY, 1));
+        expect(moved).toHaveFocus();
+      });
+    });
+  });
+
+  it('Supr en un renglón de Mi día también la borra, y sin otro renglón el foco pasa al título', async () => {
+    server.rows = [row()];
+    const user = await ready();
+    await goToDay(user);
+    await user.click(numberOf(DAY));
+    act(() => {
+      rowOf(PARTIAL).focus();
+    });
+    await user.keyboard('{Delete}');
+    await waitFor(() => {
+      expect(pieceOf(PARTIAL)).toBeUndefined();
+    });
+    expect(document.getElementById(CALENDAR_TITLE_ID)).toHaveFocus();
+  });
+
+  it('con la tecla C el foco regresa a donde estaba, no al título', async () => {
+    const user = await ready();
+    act(() => {
+      dayButton(TODAY).focus();
+    });
+    await user.keyboard('c');
+    await newDialog();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(dayButton(TODAY)).toHaveFocus();
+    });
+  });
+
+  it('con ratón, un clic en el hueco de un día agrega ahí, y en su número o con Enter lo elige', async () => {
+    const user = await ready();
+    await goToDay(user);
+    await user.click(dayButton(DAY));
+    const form = within(await newDialog());
+    expect(form.getByLabelText(old.form.day)).toHaveValue(DAY);
+    await user.click(form.getByRole('button', { name: text.detail.close }));
+    await waitFor(() => {
+      expect(dayButton(DAY)).toHaveFocus();
+    });
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(numberOf(addDays(DAY, 1)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(dayButton(addDays(DAY, 1))).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('en el teléfono tocar un día solo lo elige', async () => {
+    stubViewport('narrow');
+    const user = await ready();
+    await goToDay(user);
+    await user.click(dayButton(DAY));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(dayButton(DAY)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('el tipo de examen se elige en fichas, y cambiarlo ya cuenta como algo sin guardar', async () => {
+    const user = await ready();
+    await user.click(firstAdd());
+    let form = within(await newDialog());
+    expect(form.getByRole('radio', { name: studentDatesText.kinds.partial })).toBeChecked();
+    await user.click(form.getByRole('radio', { name: studentDatesText.kinds.extraordinary }));
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: text.toast.recover }));
+    form = within(await newDialog());
+    expect(form.getByRole('radio', { name: studentDatesText.kinds.extraordinary })).toBeChecked();
+    await form.findByRole('option', { name: 'Bioquímica' });
+    await user.selectOptions(form.getByRole('combobox', { name: old.form.subject }), SUBJECT);
+    await user.click(form.getByRole('button', { name: old.form.save }));
+    await waitFor(() => {
+      expect(lastSave()).toMatchObject({ p_kind: 'extraordinary', p_subject: SUBJECT });
+    });
+  });
+
+  it('las flechas, agregar y Más opciones van juntos, aparte de Hoy y las vistas', async () => {
+    await ready();
+    const group = screen.getByRole('button', { name: own.more }).parentElement;
+    if (!group) throw new Error('No hay grupo');
+    for (const name of [t.calendar.prev, t.calendar.next, text.add]) {
+      expect(within(group).getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(within(group).queryByRole('button', { name: t.calendar.today })).toBeNull();
+    expect(within(group).queryByRole('button', { name: text.week.view })).toBeNull();
   });
 
   it('cerrar con algo escrito no lo pierde', async () => {

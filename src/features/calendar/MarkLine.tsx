@@ -1,5 +1,5 @@
-// Una fecha en un renglón, para la agenda y Mi día. En el calendario nuevo se abre al tocarla, y un pendiente se palomea ahí
-// mismo. Con la base de antes es solo texto
+// Una fecha en un renglón, para la agenda y Mi día. En el calendario nuevo se abre al tocarla, se borra con Supr y un pendiente
+// se palomea ahí mismo. Con la base de antes es solo texto
 import { Check } from 'lucide-react';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
@@ -8,6 +8,7 @@ import type { DateMark } from './dateMarks';
 import { KindMark } from './KindMark';
 import type { PieceActions } from './pieces';
 import { PieceMenu } from './PieceMenu';
+import { removeFromRow, ROW_KEYS } from './rowKeys';
 
 export function MarkLine({ mark, actions }: { mark: DateMark; actions: PieceActions | null }) {
   const { date, title, time, note, done = false, tone } = mark;
@@ -58,9 +59,14 @@ export function MarkLine({ mark, actions }: { mark: DateMark; actions: PieceActi
         <PieceMenu mark={mark} actions={actions}>
           <button
             type="button"
+            data-entry={mark.id}
             aria-haspopup="dialog"
+            aria-keyshortcuts={actions.editable ? ROW_KEYS : undefined}
             onClick={(event) => {
               actions.open(mark, event.currentTarget);
+            }}
+            onKeyDown={(event) => {
+              removeFromRow(event, mark, actions);
             }}
             className="-my-1 flex min-h-8 min-w-0 flex-1 flex-col rounded-md px-1.5 py-1 text-left -outline-offset-2 hover:bg-muted pointer-coarse:min-h-touch pointer-coarse:justify-center"
           >

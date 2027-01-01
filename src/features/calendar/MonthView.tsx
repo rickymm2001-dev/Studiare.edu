@@ -1,7 +1,9 @@
 // El mes del Calendario de pregrado. Siete columnas del mismo ancho y sin ancho mínimo, así la semana completa se ve en
 // cualquier pantalla. Con lugar, cada día trae sus tarjetas y sus fechas escritas. En una columna angosta trae el número y
 // debajo marcas de color, y lo escrito está en Mi día. El nombre accesible de cada día dice siempre todo completo. En el
-// calendario nuevo, con actions, cada fecha es un botón aparte que se abre, se arrastra a otro día y tiene su menú
+// calendario nuevo, con actions, cada fecha es un botón aparte que se abre, se arrastra a otro día y tiene su menú. Ahí, con
+// ratón y lugar, un clic en el hueco de un día agrega algo y un clic en su número lo elige. Con el dedo o el teclado siempre
+// se elige, y se agrega desde su botón
 import { Check, Flag, Layers } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { monthWeeks, moveCalendarDay } from '@/engines/agenda';
@@ -9,11 +11,12 @@ import type { YearMonth } from '@/engines/studyCalendar';
 import { t } from '@/i18n/es-MX';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
 import { DatePiece, DraftChip } from './DatePiece';
 import { longDay, monthAndYear } from './dayFormat';
-import type { DraftPiece, PieceActions } from './pieces';
+import { linesFor, type DraftPiece, type PieceActions } from './pieces';
 import { useCalendarDrag } from './useCalendarDrag';
 import { usePieceKeys } from './usePieceKeys';
 
@@ -21,6 +24,8 @@ const text = t.calendar;
 /** Cuántas píldoras caben en un día. Con más, la última dice cuántas faltan */
 const MAX_PILLS = 3;
 const MAX_DOTS = 3;
+/** Un clic en el hueco de un día agrega ahí. El mes mide como mínimo lo que hace falta para que se vean sus fechas */
+const ADDS_QUERY = '(min-width: 40rem) and (pointer: fine)';
 
 /** Lo que un día enseña, ya con los filtros puestos */
 export interface MonthDay {
@@ -69,6 +74,7 @@ export function MonthView({
   /** La fecha nueva que se está escribiendo */
   draft?: DraftPiece | null;
 }) {
+  const clickAdds = useMediaQuery(ADDS_QUERY);
   const table = useRef<HTMLTableElement>(null);
   // El día que recibe el foco cuando el teclado cambia de día, y quizá de mes
   const pendingFocus = useRef<string | null>(null);
@@ -166,7 +172,7 @@ export function MonthView({
                     tabbable={day === tabbable}
                     onSelect={onSelect}
                     onAdd={
-                      actions?.editable
+                      actions?.editable && clickAdds
                         ? (element) => {
                             actions.add({ day, startsAt: null, endsAt: null }, element);
                           }
@@ -212,7 +218,7 @@ function DayButton({
   isInMonth: boolean;
   tabbable: boolean;
   onSelect: (day: string) => void;
-  /** Con doble clic se agrega ahí. null si no se puede */
+  /** Agrega ahí con un clic en el hueco. null si un clic solo elige el día */
   onAdd: ((element: Element) => void) | null;
   /** Las fechas van fuera del botón, porque cada una es el suyo */
   separate: boolean;
@@ -228,16 +234,11 @@ function DayButton({
       aria-pressed={isSelected}
       aria-current={isToday ? 'date' : undefined}
       aria-label={text.cellLabel(longDay(day), info.notes)}
-      onClick={() => {
-        onSelect(day);
+      onClick={(event) => {
+        // detail es 0 cuando el clic viene del teclado
+        if (onAdd && event.detail > 0 && !isNumber(event.target)) onAdd(event.currentTarget);
+        else onSelect(day);
       }}
-      onDoubleClick={
-        onAdd
-          ? (event) => {
-              onAdd(event.currentTarget);
-            }
-          : undefined
-      }
       // El área que se toca cubre la celda entera, también cuando otro día de la semana la hace más alta
       className={cn(
         "flex min-h-12 w-full flex-col items-center gap-0.5 rounded-sm pt-1 text-left -outline-offset-2 after:absolute after:inset-0 after:content-[''] hover:bg-muted @[36rem]:items-stretch @[36rem]:gap-1 @[36rem]:rounded-none @[36rem]:p-1.5",
@@ -266,9 +267,12 @@ function DayButton({
           ) : null}
         </span>
         <span
+          data-number
           className={cn(
             'grid size-7 shrink-0 place-items-center rounded-full text-base tabular-nums @[36rem]:size-6',
             isInMonth ? 'text-fg' : 'text-fg-muted',
+            // Encima del área que cubre la celda, para que el clic sea suyo
+            onAdd && 'relative z-1 hover:bg-primary-soft hover:text-heading',
             isToday && 'bg-primary-soft font-extrabold text-heading',
             isSelected &&
               'font-bold shadow-[inset_0_0_0_2px_var(--color-indicator)] @[36rem]:shadow-none',
@@ -327,6 +331,9 @@ function DayButton({
   );
 }
 
+const isNumber = (target: EventTarget): boolean =>
+  target instanceof Element && target.closest('[data-number]') !== null;
+
 const MorePills = ({ count }: { count: number }) => (
   <span className="px-1.5 text-sm font-semibold text-fg-muted">
     {studentCalendarText.moreMarks(count)}
@@ -347,25 +354,31 @@ function DayPieces({
   dragging: string | null;
 }) {
   const { shown, left } = pillsOf(info, draft ? MAX_PILLS - 1 : MAX_PILLS);
+  const lines = linesFor(shown.length + (draft ? 1 : 0));
   return (
-    <div className="pointer-events-none relative hidden min-h-13 flex-col gap-1 px-1.5 pb-1.5 @[36rem]:flex @[42rem]:min-h-19">
+    <div className="pointer-events-none relative hidden min-h-13 flex-col gap-1 px-1 pb-1.5 @[36rem]:flex @[42rem]:min-h-19">
       {shown.map(({ key, label, mark }) =>
         mark ? (
           <span key={key} className="pointer-events-auto flex min-w-0">
-            <DatePiece mark={mark} actions={actions} dragging={dragging === mark.id} />
+            <DatePiece
+              mark={mark}
+              actions={actions}
+              lines={lines}
+              dragging={dragging === mark.id}
+            />
           </span>
         ) : (
           <span
             key={key}
             aria-hidden
-            className="flex min-w-0 items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-sm font-medium text-fg-muted"
+            className="flex min-w-0 items-center gap-1 rounded-sm bg-muted px-1 py-0.5 text-sm font-medium text-fg-muted"
           >
             <Check className="size-3 shrink-0" />
             <span className="truncate">{label}</span>
           </span>
         ),
       )}
-      {draft ? <DraftChip draft={draft} /> : null}
+      {draft ? <DraftChip draft={draft} lines={lines} /> : null}
       {left > 0 ? (
         <span aria-hidden className="flex">
           <MorePills count={left} />

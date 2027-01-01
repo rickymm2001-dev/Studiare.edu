@@ -110,10 +110,6 @@ export function withStart(draft: DateDraft, startsAt: string): DateDraft {
   return { ...draft, startsAt, endsAt: clockOf(minutesOf(startsAt) + length) };
 }
 
-/** Si cerrarlo ahora perdería algo que escribió */
-export function isDirty(draft: DateDraft, before: CalendarDate | null): boolean {
-  if (before === null) {
-    return draft.title.trim() !== '' || draft.note.trim() !== '' || draft.subjectId !== null;
-  }
-  return JSON.stringify(draft) !== JSON.stringify(draftOf(before));
-}
+/** Si cerrarlo ahora perdería algo. Se compara con el borrador que se abrió, así también cuentan el tipo, el día o el color */
+export const isDirty = (draft: DateDraft, start: DateDraft): boolean =>
+  JSON.stringify(draftInput(draft, false)) !== JSON.stringify(draftInput(start, false));

@@ -2,7 +2,7 @@
 // palomea y la borra. Todo eso también está en su detalle, así que nadie necesita encontrar este menú
 import { Check, Pencil, Trash2 } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement, type ReactNode } from 'react';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
@@ -38,9 +38,11 @@ export function PieceMenu({
     ...COLOR_OPTIONS.map(({ color, label, swatch }) => ({ value: color, label, swatch })),
   ];
   const chosen = date.color ?? AUTO;
+  // Con asChild es el botón de la fecha
+  const trigger = useRef<HTMLSpanElement>(null);
   return (
     <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild disabled={!actions.editable}>
+      <ContextMenu.Trigger ref={trigger} asChild disabled={!actions.editable}>
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
@@ -60,7 +62,8 @@ export function PieceMenu({
               const next = COLOR_OPTIONS.find(({ color }) => color === value)?.color ?? null;
               if (next !== date.color) actions.paint(mark, next);
             }}
-            className="flex px-1.5 pt-1"
+            // Con el dedo van en dos renglones, para que los siete quepan en el teléfono más angosto
+            className="flex px-1.5 pt-1 pointer-coarse:grid pointer-coarse:w-fit pointer-coarse:grid-cols-4"
           >
             {colors.map(({ value, label, swatch }) => (
               <ContextMenu.RadioItem
@@ -68,7 +71,7 @@ export function PieceMenu({
                 value={value}
                 aria-label={label}
                 title={label}
-                className="group grid size-8 cursor-pointer place-items-center rounded-full outline-none pointer-coarse:size-10"
+                className="group grid size-8 cursor-pointer place-items-center rounded-full outline-none pointer-coarse:size-touch"
               >
                 <span
                   className={cn(
@@ -97,7 +100,7 @@ export function PieceMenu({
           ) : null}
           <Item
             onSelect={() => {
-              actions.edit(mark);
+              actions.edit(mark, trigger.current);
             }}
           >
             <Pencil aria-hidden />
@@ -125,7 +128,7 @@ function Item({
 }: {
   danger?: boolean;
   onSelect: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <ContextMenu.Item

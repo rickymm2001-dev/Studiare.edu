@@ -138,7 +138,7 @@ describe('DatePanels', () => {
       }),
     );
     act(() => {
-      handle.current?.openEdit(exam, true);
+      handle.current?.openEdit(exam, { share: true });
     });
     const form = within(await screen.findByRole('dialog', { name: old.form.editTitle }));
     const notice = within(form.getByRole('region', { name: old.notice.title }));

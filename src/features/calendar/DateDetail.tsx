@@ -32,6 +32,7 @@ export function DateDetail({
   date,
   today,
   editable,
+  close,
   onEdit,
   onRemove,
   onColor,
@@ -41,6 +42,8 @@ export function DateDetail({
   date: CalendarDate;
   today: string;
   editable: boolean;
+  /** El botón de cerrar, si quien lo enseña no trae el suyo */
+  close: ReactNode;
   onEdit: () => void;
   onRemove: () => void;
   onColor: (color: DateColor | null) => void;
@@ -85,6 +88,7 @@ export function DateDetail({
         >
           <Trash2 aria-hidden />
         </Button>
+        {close}
       </div>
       <h3
         className={cn(

@@ -1,7 +1,15 @@
 // Lo que se abre encima del calendario nuevo. El alta rápida, el cajón de edición y el detalle, y debajo del calendario lo que
 // el alumno aceptó que vea su instructor, con el botón para retirarlo. Se baja aparte, cuando ya se sabe que la base guarda
 // título, horas, color y pendientes. Cerrar con algo escrito no lo tira, un aviso deja recuperarlo
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import {
   calendarConsentNeeded,
   calendarDateProblem,
@@ -23,7 +31,7 @@ import { dateTone, nameOf } from './dateMarks';
 import { NoticeNeeded } from './DateNotice';
 import { DateQuickAdd, type DateFormProps } from './DateQuickAdd';
 import { FloatingPanel } from './FloatingPanel';
-import type { PanelAnchor } from './panelAnchor';
+import { returnFocus, type PanelAnchor } from './panelAnchor';
 import type { DraftPiece } from './pieces';
 import type { DateActions } from './useDateActions';
 import { useDateSubjects } from './useDateSubjects';
@@ -37,13 +45,19 @@ export interface DatePanelsHandle {
   /** Abre el alta rápida con ese día y esa hora, junto a lo que se tocó */
   openNew: (span: DateSpan, anchor: PanelAnchor) => void;
   openDetail: (id: string, anchor: PanelAnchor) => void;
-  /** Con share en true abre la edición con la casilla del instructor ya marcada, para pedir lo que falta aceptar */
-  openEdit: (date: CalendarDate, share?: boolean) => void;
+  openEdit: (date: CalendarDate, options?: EditOptions) => void;
+}
+interface EditOptions {
+  /** Lo que se tocó, para que al cerrar el foco regrese ahí. Sin él regresa a la fecha */
+  anchor?: PanelAnchor | null;
+  /** Abre con la casilla del instructor ya marcada, para pedir lo que falta aceptar */
+  share?: boolean;
 }
 
+/** start es el borrador como se abrió, para saber si cambió algo */
 type Panel =
-  | { kind: 'quick'; draft: DateDraft; anchor: PanelAnchor }
-  | { kind: 'drawer'; draft: DateDraft }
+  | { kind: 'quick'; draft: DateDraft; start: DateDraft; anchor: PanelAnchor }
+  | { kind: 'drawer'; draft: DateDraft; start: DateDraft; anchor: PanelAnchor | null }
   | { kind: 'detail'; id: string; anchor: PanelAnchor }
   | null;
 
@@ -95,6 +109,11 @@ export function DatePanels({
 }) {
   const { entries, consentedAt, noticeAccepted, acceptNotice, online } = state;
   const [panel, setPanel] = useState<Panel>(null);
+  /** Lo que está abierto ahora, para quien termina de cerrarse cuando ya se abrió otra cosa */
+  const showing = useRef<Panel>(null);
+  useLayoutEffect(() => {
+    showing.current = panel;
+  }, [panel]);
   const [attempt, setAttempt] = useState(FRESH);
   const [busy, setBusy] = useState(false);
   const recovery = useRef<number | null>(null);
@@ -113,9 +132,9 @@ export function DatePanels({
     setPanel(next);
   }, []);
   const openEdit = useCallback(
-    (date: CalendarDate, share = false) => {
-      const next = draftOf(date);
-      show({ kind: 'drawer', draft: share ? { ...next, share: true } : next });
+    (date: CalendarDate, { anchor = null, share = false }: EditOptions = {}) => {
+      const start = draftOf(date);
+      show({ kind: 'drawer', draft: share ? { ...start, share } : start, start, anchor });
     },
     [show],
   );
@@ -124,7 +143,8 @@ export function DatePanels({
     () => ({
       openNew: (span, anchor) => {
         if (unsaved.current || held.current) return;
-        show({ kind: 'quick', draft: newDraft(span), anchor });
+        const start = newDraft(span);
+        show({ kind: 'quick', draft: start, start, anchor });
       },
       openDetail: (id, anchor) => {
         if (unsaved.current || held.current) return;
@@ -141,7 +161,8 @@ export function DatePanels({
     [],
   );
 
-  const draft = panel === null || panel.kind === 'detail' ? null : panel.draft;
+  const form = panel === null || panel.kind === 'detail' ? null : panel;
+  const draft = form?.draft ?? null;
   const entryOf = (id: string | null) => entries.find((entry) => entry.id === id) ?? null;
   const before = draft === null ? null : entryOf(draft.id);
   const subjectId = draft?.subjectId ?? null;
@@ -163,15 +184,14 @@ export function DatePanels({
     onDraft({ ...draftSpan(draft), title: nameOf(shape), tone: dateTone(shape), kind });
   }, [onDraft, draft, subjectTitle]);
 
-  const dirty = draft !== null && isDirty(draft, before);
+  const dirty = form !== null && isDirty(form.draft, form.start);
   useEffect(() => {
     unsaved.current = dirty;
   }, [dirty]);
 
   const close = (byPress = false) => {
     if (busy) return;
-    if (panel && panel.kind !== 'detail' && dirty) {
-      const kept = panel;
+    if (form !== null && dirty) {
       if (byPress) {
         held.current = true;
         const release = () => {
@@ -187,12 +207,19 @@ export function DatePanels({
         action: {
           label: text.toast.recover,
           onSelect: () => {
-            show({ kind: 'drawer', draft: kept.draft });
+            show({ ...form, kind: 'drawer' });
           },
         },
       });
     }
     setPanel(null);
+  };
+  /** Para cuando un panel ya se fue. Si abrió otro, como el detalle al cajón, el foco es del nuevo */
+  const giveFocusBack = (closed: NonNullable<Panel>) => (event: Event) => {
+    event.preventDefault();
+    if (showing.current !== null) return;
+    const id = closed.kind === 'detail' ? closed.id : closed.draft.id;
+    returnFocus(closed.anchor, id, closed.kind === 'detail' ? null : closed.draft.day);
   };
 
   const editor = ((): DateFormProps | null => {
@@ -271,22 +298,20 @@ export function DatePanels({
   return (
     <>
       {panel?.kind === 'quick' && editor ? (
-        <FloatingPanel
-          open
-          onClose={close}
-          label={studentDatesText.calendar.form.newTitle}
-          wide={wide}
-          anchor={panel.anchor}
-          follow="[data-draft]"
-          place={ghost}
-        >
-          <DateQuickAdd
-            {...editor}
-            onMore={() => {
-              setPanel({ kind: 'drawer', draft: panel.draft });
-            }}
-          />
-        </FloatingPanel>
+        <DateQuickAdd
+          {...editor}
+          panel={{
+            onClose: close,
+            onCloseAutoFocus: giveFocusBack(panel),
+            wide,
+            anchor: panel.anchor,
+            follow: '[data-draft]',
+            place: ghost,
+          }}
+          onMore={() => {
+            setPanel({ ...panel, kind: 'drawer' });
+          }}
+        />
       ) : null}
       {panel?.kind === 'drawer' && editor ? (
         <DateDrawer
@@ -295,53 +320,57 @@ export function DatePanels({
           onClose={() => {
             close();
           }}
+          onCloseAutoFocus={giveFocusBack(panel)}
         />
       ) : null}
       {panel?.kind === 'detail' && detail ? (
         <FloatingPanel
-          open
           onClose={close}
+          onCloseAutoFocus={giveFocusBack(panel)}
           label={text.detail.label}
           wide={wide}
           anchor={panel.anchor}
           place={detail}
         >
-          <DateDetail
-            date={detail}
-            today={today}
-            editable={canSave}
-            onEdit={() => {
-              openEdit(detail);
-            }}
-            onRemove={() => {
-              setPanel(null);
-              actions.remove(detail);
-            }}
-            onColor={(color) => {
-              actions.change(detail, { color }, text.toast.painted(nameOf(detail)));
-            }}
-            onDone={(done) => {
-              actions.setDone(detail, done);
-            }}
-            onShare={(share) => {
-              const needs = calendarConsentNeeded(
-                { kind: detail.kind, subjectId: detail.subjectId, share },
-                detail,
-                { notice: noticeAccepted, name: consentedAt !== null },
-              );
-              // Falta aceptar algo, y eso se lee y se acepta en el formulario
-              if (needs.notice || needs.name) {
-                openEdit(detail, true);
-                return;
-              }
-              const name = nameOf(detail);
-              actions.change(
-                detail,
-                { isPrivate: !share },
-                share ? text.toast.shared(name) : text.toast.unshared(name),
-              );
-            }}
-          />
+          {(closeButton) => (
+            <DateDetail
+              date={detail}
+              today={today}
+              editable={canSave}
+              close={closeButton}
+              onEdit={() => {
+                openEdit(detail, { anchor: panel.anchor });
+              }}
+              onRemove={() => {
+                setPanel(null);
+                actions.remove(detail);
+              }}
+              onColor={(color) => {
+                actions.change(detail, { color }, text.toast.painted(nameOf(detail)));
+              }}
+              onDone={(done) => {
+                actions.setDone(detail, done);
+              }}
+              onShare={(share) => {
+                const needs = calendarConsentNeeded(
+                  { kind: detail.kind, subjectId: detail.subjectId, share },
+                  detail,
+                  { notice: noticeAccepted, name: consentedAt !== null },
+                );
+                // Falta aceptar algo, y eso se lee y se acepta en el formulario
+                if (needs.notice || needs.name) {
+                  openEdit(detail, { anchor: panel.anchor, share: true });
+                  return;
+                }
+                const name = nameOf(detail);
+                actions.change(
+                  detail,
+                  { isPrivate: !share },
+                  share ? text.toast.shared(name) : text.toast.unshared(name),
+                );
+              }}
+            />
+          )}
         </FloatingPanel>
       ) : null}
 
