@@ -26,7 +26,7 @@ import {
 
 const copy = studentDatesText.instructor;
 /** Desde aquí caben dos columnas sin apretar los nombres. Antes, cada examen se despliega en su lugar */
-const SPLIT_QUERY = '(min-width: 85rem)';
+const SPLIT_QUERY = '(min-width: 80rem)';
 
 export function StudentDatesScreen({ api = instructorApi }: { api?: InstructorApi }) {
   const [subjectId, setSubjectId] = useState('');

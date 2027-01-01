@@ -10,9 +10,11 @@ import { STUDENT_DATES_KEY } from '@/data/catalog/studentDatesLocal';
 import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { boardsText } from '@/i18n/lanes/boards';
+import { chosenDateLabel } from '@/i18n/lanes/panels/instructorPeople';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { isPhone } from '../support/navigation';
 import { chooseSection } from './support/panelMenu';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
@@ -176,11 +178,21 @@ test('el parcial que anota el alumno llega a su instructor con su nombre complet
   await expect(upcoming.getByText(title)).toBeVisible();
   await expect(upcoming.getByText(panel.students(2))).toBeVisible();
   await expect(upcoming.getByText(FULL_NAME)).toBeHidden();
-  await upcoming.getByText(title).click();
-  await expect(upcoming.getByText(FULL_NAME)).toBeVisible();
-  await expect(upcoming.getByText(NO_NAME.alias)).toBeVisible();
-  await expect(upcoming.getByText(STUDENT.alias)).toHaveCount(0);
-  await expect(upcoming.getByText('Temas <b>1</b> a 4')).toBeVisible();
+  if (isPhone(page)) await upcoming.getByText(title).click();
+  else {
+    // Desde 1280 van dos columnas. El más cercano ya viene elegido y sus nombres salen a un lado, no en la lista
+    await expect(upcoming.getByRole('button', { name: title })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+  const names = isPhone(page)
+    ? upcoming
+    : page.getByRole('region', { name: chosenDateLabel(title) });
+  await expect(names.getByText(FULL_NAME)).toBeVisible();
+  await expect(names.getByText(NO_NAME.alias)).toBeVisible();
+  await expect(names.getByText(STUDENT.alias)).toHaveCount(0);
+  await expect(names.getByText('Temas <b>1</b> a 4')).toBeVisible();
 
   // Solo esos dos. Ni la privada, ni la de otra materia, ni la de quien no tiene acceso, ni el correo
   for (const hidden of [
