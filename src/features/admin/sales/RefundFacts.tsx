@@ -1,6 +1,7 @@
 // Los datos de una solicitud de devolución. Con la regla puesta, los días y lo visto van con una barra contra el plazo y el
 // límite que están hoy en Configuración. Los dos se miden al momento en que se pidió, como los juzgó el servidor al
-// recibirla. Así una que se pidió a tiempo no sale vencida por revisarse después. Aquí no se decide si procede
+// recibirla. Así una que se pidió a tiempo no sale vencida por revisarse después. Si después de pedirla siguió viendo clases,
+// también va lo que lleva hoy. Aquí no se decide si procede
 import type { ReactNode } from 'react';
 import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { commerceLaneText } from '@/i18n/lanes/commerce';
@@ -79,6 +80,7 @@ export function RefundFacts({ row, rule }: { row: RefundQueueRow; rule: RefundRu
   const { timeZone } = rule;
   const days = daysToRequest(row, timeZone);
   const watched = row.watchedPercentAtRequest;
+  const today = row.currentWatchedPercent;
   const method = paidWith(row);
   return (
     <ul className="m-0 grid list-none grid-cols-2 gap-x-5 gap-y-4 rounded-lg bg-muted p-4 xl:grid-cols-4">
@@ -107,6 +109,18 @@ export function RefundFacts({ row, rule }: { row: RefundQueueRow; rule: RefundRu
               rule.maxWatchedPercent,
             )}
           />
+        )}
+        {today === null || (watched !== null && today <= watched) ? null : (
+          <span
+            className={cn(
+              'text-sm',
+              rule.maxWatchedPercent !== null && today >= rule.maxWatchedPercent
+                ? 'font-semibold text-warning'
+                : 'text-fg-muted',
+            )}
+          >
+            {facts.watchedToday(today)}
+          </span>
         )}
       </Cell>
       <Cell title={text.files(row.filesDownloaded)} />

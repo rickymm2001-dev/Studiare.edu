@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useId, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
@@ -31,6 +32,7 @@ import { catalogPath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
 import { t } from '@/i18n/es-MX';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -461,6 +463,8 @@ function ClassesState({
   className?: string;
 }) {
   const id = useId();
+  // Quien da cursos casi nunca compró uno. Lo suyo está en su panel, así que eso va primero y el catálogo después
+  const teaches = usePreferences((state) => state.role === 'instructor');
   const copy = text.classes;
   if (status === 'loading') {
     return (
@@ -505,11 +509,18 @@ function ClassesState({
             body: copy.doneBody,
             cta: { label: copy.doneCta, to: catalogPath },
           }
-        : {
-            title: copy.emptyTitle,
-            body: copy.emptyBody,
-            cta: { label: copy.emptyCta, to: catalogPath },
-          };
+        : teaches
+          ? {
+              title: copy.teacherTitle,
+              body: copy.teacherBody,
+              cta: { label: copy.teacherCta, to: panelsNav.paths.instructor },
+            }
+          : {
+              title: copy.emptyTitle,
+              body: copy.emptyBody,
+              cta: { label: copy.emptyCta, to: catalogPath },
+            };
+  const toPanel = shown.cta?.to === panelsNav.paths.instructor;
   return (
     <Card aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-4', className)}>
       <div className="flex flex-col gap-1.5">
@@ -528,6 +539,7 @@ function ClassesState({
           </Button>
           {/* Con todo visto no sale Tus cursos, así que por aquí se vuelve a sus clases */}
           {done ? <SideLink to={myCoursesPath} label={text.courses.seeAll} /> : null}
+          {toPanel ? <SideLink to={catalogPath} label={copy.emptyCta} /> : null}
         </div>
       ) : (
         <Button className="self-start" onClick={retry}>

@@ -3,7 +3,7 @@
 // son un borrador para revisión del abogado mientras Ricardo no diga que los aprobó. Donde falta un
 // dato del responsable el alumno lee un texto neutro y nunca una marca de pendiente (fillLegal).
 import { ChevronDown, FileText, TriangleAlert } from 'lucide-react';
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { BRAND } from '@/config/brand';
@@ -21,7 +21,7 @@ import { Card } from '@/ui/components/card';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
 import { scrollToElement } from '@/ui/scroll';
-import { legalLines } from './fillLegal';
+import { anchorOf, legalLines } from './fillLegal';
 import { BackToTop, SectionNav } from './SectionNav';
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -125,6 +125,10 @@ function SectionBody({ section, identity }: { section: LegalSection; identity: L
  */
 function LegalSheet({ docKey }: { docKey: ShownDoc }) {
   const doc: LegalDoc = legalDocs[docKey];
+  const sections = useMemo(
+    () => doc.sections.map((section) => ({ ...section, id: anchorOf(section.id) })),
+    [doc],
+  );
   const identity = readLegalIdentity();
   const wide = useMediaQuery(DESKTOP_QUERY);
   const { hash } = useLocation();
@@ -168,7 +172,7 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
       <ScreenHeader title={TITLES[docKey]} />
       <nav
         aria-label={legalText.links.legal}
-        className="max-lg:sticky max-lg:top-[calc(3.5rem+1px)] max-lg:z-10 max-lg:-mx-4 max-lg:bg-canvas max-lg:px-4 max-lg:py-2 print:hidden"
+        className="max-lg:sticky max-lg:top-app-bar max-lg:z-10 max-lg:-mx-4 max-lg:bg-canvas max-lg:px-4 max-lg:py-2 print:hidden"
       >
         {/* El mismo estilo de las pestañas de Configuración, la activa en pastel con borde cielo */}
         <div
@@ -200,11 +204,11 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
       </nav>
       {wide ? (
         <div className="grid grid-cols-[13rem_minmax(0,1fr)] gap-6 xl:grid-cols-[16.5rem_minmax(0,1fr)] print:block">
-          <SectionNav sections={doc.sections} />
+          <SectionNav sections={sections} />
           <Card className="px-10 py-8">
             <div className="mx-auto flex max-w-[70ch] flex-col gap-3 text-xl leading-[1.65] text-fg-muted">
               {intro}
-              {doc.sections.map((section) => (
+              {sections.map((section) => (
                 <section
                   key={section.id}
                   id={section.id}
@@ -225,7 +229,7 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
         <div className="mx-auto flex w-full max-w-reading flex-col gap-3 text-xl leading-relaxed text-fg-muted">
           {intro}
           <div className="mt-2 border-b border-line">
-            {doc.sections.map((section, index) => (
+            {sections.map((section, index) => (
               <details
                 key={section.id}
                 id={section.id}

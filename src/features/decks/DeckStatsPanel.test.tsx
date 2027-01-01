@@ -54,6 +54,12 @@ describe('DeckStatsPanel', () => {
     expect(screen.getByText(t.deckStats.summary(0, 0))).toBeTruthy();
   });
 
+  it('donde la cifra de hoy ya se lee arriba no la repite en el pliegue', () => {
+    render(<DeckStatsPanel withSummary={false} states={[null]} timeZone="America/Merida" />);
+    expect(screen.getByText(t.deckStats.title)).toBeTruthy();
+    expect(screen.queryByText(t.deckStats.summary(0, 1))).toBeNull();
+  });
+
   it('sin tarjetas repasadas calibra las sanguijuelas y no dice última vez', async () => {
     render(<DeckStatsPanel states={[null, null]} timeZone="America/Merida" />);
     await userEvent.click(screen.getByText(t.deckStats.title));

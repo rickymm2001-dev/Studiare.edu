@@ -46,8 +46,26 @@ export const reviewStudyText = {
     topic: 'Todas las del mazo, aunque no toquen',
   },
 
+  /** Con lo de hoy hecho, las que regresan hoy mismo. next es en cuánto, como 10 min */
+  returning: {
+    waitingTitle: (n: number) =>
+      n === 1 ? 'Hoy te regresa 1 tarjeta' : `Hoy te regresan ${cards(n)}`,
+    waitingBody: (n: number, next: string) =>
+      `${n === 1 ? 'Regresa' : 'La primera regresa'} en ${next}. Mientras, puedes estudiar un mazo completo.`,
+    readyTitle: (n: number) => (n === 1 ? 'Ya regresó 1 tarjeta' : `Ya regresaron ${cards(n)}`),
+    readyBody: 'Repásalas hoy para que se te queden.',
+    readyBodyOne: 'Repásala hoy para que se te quede.',
+    laterBody: (n: number, next: string) =>
+      n === 1
+        ? `La otra regresa en ${next}.`
+        : `Las otras ${count(n)} regresan después, la primera en ${next}.`,
+    start: (n: number) => `Repasar ${cards(n)}`,
+  },
+
   /** Las barras del plan de hoy miden contra el tope diario, no contra lo que falta */
   planHint: 'Lo que llevas hoy, contra tu tope diario.',
+  /** Lo mismo en pregrado. Un 0 de 220 se leía como lo que faltaba por hacer */
+  planLimitHint: 'El segundo número es tu límite del día, no lo que te falta.',
 
   streak: (days: number) => plural(days, 'día seguido de estudio', 'días seguidos de estudio'),
 

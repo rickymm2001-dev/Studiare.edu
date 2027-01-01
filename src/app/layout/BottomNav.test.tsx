@@ -396,6 +396,23 @@ describe('hoja de Cuenta de pregrado', () => {
     expect(useTourRequest.getState().trigger).toBe('settings');
   });
 
+  it('el título y la X se quedan arriba y solo se desplaza la lista', async () => {
+    renderAccount('admin');
+    const sheet = await openAccount();
+    const scroller = sheet.querySelector('.overflow-y-auto');
+    expect(sheet).not.toHaveClass('overflow-y-auto');
+    expect(scroller).not.toContainElement(
+      within(sheet).getByRole('button', { name: t.nav.closeMore }),
+    );
+    expect(scroller).not.toContainElement(
+      within(sheet).getByRole('heading', { name: shellNavText.account.title }),
+    );
+    expect(scroller).toContainElement(
+      within(sheet).getByRole('button', { name: t.accounts.access.signOut }),
+    );
+    for (const link of within(sheet).getAllByRole('link')) expect(scroller).toContainElement(link);
+  });
+
   it('a quien administra no le sale, porque no tiene recorrido', async () => {
     renderAccount('admin');
     const sheet = await openAccount();

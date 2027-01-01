@@ -11,14 +11,8 @@ import { makeUser } from '@/data/testing/fixtures';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { InviteNudge } from './InviteNudge';
-import {
-  canShowNudge,
-  DISMISS_MS,
-  dismissNudge,
-  LINE_EVERY_MS,
-  markLineShown,
-  NUDGE_STORAGE_KEY,
-} from './nudgeStore';
+import { canShowNudge, DISMISS_MS, dismissNudge, LINE_EVERY_MS, markLineShown } from './nudgeStore';
+import { NUDGE_STORAGE_KEY } from './nudgeKey';
 import { resetReferralSummary, type ReferralSummary } from './useReferralSummary';
 
 const text = referralsLaneText.nudge;

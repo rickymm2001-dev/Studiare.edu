@@ -1,22 +1,14 @@
 // En el teléfono ninguna de estas pantallas es más ancha que la ventana. Un texto solo para el lector de pantalla, puesto
 // fuera de la parte que se recorre de lado, ensanchaba la página y corría el aviso del recorrido
-import type { Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { tourTexts } from '@/i18n/tour';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
+import { expectNoOverflow } from './support/checks';
 import { addExampleSubject, IDS } from './support/courseWorld';
 import { expect, signIn, STUDENT, test } from './support/fixtures';
 
 const WIDTHS = [390, 320] as const;
-
-async function expectNoOverflow(page: Page, where: string) {
-  const widths = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(widths.scroll, where).toBeLessThanOrEqual(widths.client);
-}
 
 test.beforeEach(async ({ page, cloud, courses }, testInfo) => {
   test.skip(testInfo.project.name !== 'pregrado-mobile', 'Solo con el proyecto de teléfono');

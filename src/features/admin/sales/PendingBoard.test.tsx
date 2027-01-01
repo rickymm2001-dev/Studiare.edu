@@ -40,6 +40,11 @@ const desk = panelsLaneText.courseAdmin.salesDesk;
 const incidentText = panelsLaneText.courseAdmin.moneyIncidents;
 const dismissConfirm = panelsLaneText.courseAdmin.confirms.dismissCharge;
 const rejectConfirm = panelsLaneText.courseAdmin.confirms.rejectRefund;
+const approveConfirm = panelsLaneText.courseAdmin.confirms.approveRefund;
+/** Aprueba la solicitud que ya está a la vista, con su confirmación */
+const confirmApproval = () => {
+  fireEvent.click(screen.getByRole('button', { name: approveConfirm.confirm }));
+};
 
 describe('Por resolver', () => {
   it('solo pinta los grupos que tienen algo, con cuántos son', async () => {
@@ -81,11 +86,13 @@ describe('Por resolver', () => {
     });
     const first = show(failing, onChanged);
     fireEvent.click(await screen.findByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
     expect(await screen.findByRole('alert')).toHaveTextContent(text.failures.not_pending);
     expect(onChanged).not.toHaveBeenCalled();
     first.unmount();
     show(api([request()]), onChanged);
     fireEvent.click(await screen.findByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
     expect(await screen.findByText(text.approveDone)).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
@@ -94,6 +101,11 @@ describe('Por resolver', () => {
     show(api([request({ chargedMxn: 0 })]));
     expect(await screen.findByText(text.paidWithCredits)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    // Aquí el acceso se quita de una vez, y la confirmación lo dice
+    expect(screen.getByRole('alertdialog', { name: approveConfirm.title })).toHaveTextContent(
+      approveConfirm.creditsBody('Ana', 'Mediastino'),
+    );
+    confirmApproval();
     expect(await screen.findByText(text.approveCreditsDone)).toBeInTheDocument();
     expect(screen.queryByText(text.approveDone)).not.toBeInTheDocument();
   });
@@ -117,15 +129,34 @@ describe('Por resolver', () => {
     expect(await screen.findByText(text.method('Mercado Pago'))).toBeInTheDocument();
   });
 
+  it('aprobar pide confirmarlo con el alumno, la compra, el monto y qué pasa con su acceso', async () => {
+    const fake = api([request()]);
+    show(fake);
+    fireEvent.click(await screen.findByRole('button', { name: /^Aprobar/ }));
+    const dialog = screen.getByRole('alertdialog', { name: approveConfirm.title });
+    for (const fact of ['Ana', 'Mediastino', '$120.00', 'Conserva su acceso hasta que'])
+      expect(dialog).toHaveTextContent(fact);
+    expect(fake.resolve).not.toHaveBeenCalled();
+    // Cancelar no aprueba nada
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: panelsLaneText.courseAdmin.cancel }),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fake.resolve).not.toHaveBeenCalled();
+  });
+
   it('aprueba una solicitud normal sin pedir nota', async () => {
     const fake = api([request()]);
     show(fake);
     fireEvent.click(await screen.findByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
     await waitFor(() => {
       expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', '');
     });
-    // Dice qué pasó y qué sigue, no solo «Listo»
+    // Dice qué pasó y qué sigue, no solo «Listo», con el nombre que llevan la pestaña y el filtro
     expect(await screen.findByText(text.approveDone)).toBeInTheDocument();
+    expect(text.approveDone).toContain(desk.tabs.toSolve);
+    expect(text.approveDone).toContain(desk.refunds.filters.owed);
   });
 
   it('los botones de cada solicitud dicen de quién y de qué curso son', async () => {
@@ -178,8 +209,12 @@ describe('Por resolver', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
     expect(fake.resolve).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(text.noteRequired);
+    // El foco llega a la nota que falta, y el error se va en cuanto se escribe
+    expect(screen.getByLabelText(text.noteLabel)).toHaveFocus();
     fireEvent.change(screen.getByLabelText(text.noteLabel), { target: { value: 'Revisado' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
     await waitFor(() => {
       expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', 'Revisado');
     });
@@ -441,11 +476,15 @@ describe('Por resolver', () => {
     expect(await screen.findByText(text.nothingPending)).toBeInTheDocument();
   });
 
-  it('rechazar una normal sin nota dice que hace falta, y no abre la confirmación', async () => {
+  it('rechazar una normal sin nota dice que hace falta y lleva el foco a la nota, sin abrir la confirmación', async () => {
     const fake = api([request()]);
     show(fake);
-    fireEvent.click(await screen.findByRole('button', { name: /^Rechazar/ }));
+    const reject = await screen.findByRole('button', { name: /^Rechazar/ });
+    reject.focus();
+    fireEvent.click(reject);
     expect(screen.getByRole('alert')).toHaveTextContent(desk.rejectNeedsNote);
+    expect(screen.getByLabelText(text.noteLabel)).toHaveFocus();
+    expect(screen.getByLabelText(text.noteLabel)).toHaveAccessibleDescription(desk.rejectNeedsNote);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(fake.resolve).not.toHaveBeenCalled();
   });
@@ -456,6 +495,34 @@ describe('Por resolver', () => {
     });
     expect(await screen.findByText(desk.facts.daysLimit(15))).toBeInTheDocument();
     expect(screen.getByText(desk.facts.watchedLimit(30))).toBeInTheDocument();
+  });
+
+  it('con el plazo vencido, avisa si además hoy ya vio de más y pide la nota antes de aprobar', async () => {
+    const rule = { ...NO_RULE, windowDays: 15, maxWatchedPercent: 30 };
+    const past = { currentEligible: false, currentReason: 'outside_window' } as const;
+    const fake = api([request({ ...past, currentWatchedPercent: 80 })]);
+    show(fake, undefined, { rule });
+    expect(await screen.findByText(text.badgeNoLongerEligible)).toBeInTheDocument();
+    expect(screen.getByText(desk.facts.watchedToday(80))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(text.noteRequired);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(text.noteLabel), { target: { value: 'Lo revisé' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
+    await waitFor(() => {
+      expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', 'Lo revisé');
+    });
+  });
+
+  it('pedida a tiempo y con el plazo vencido hoy, no lleva la marca si no vio de más', async () => {
+    const rule = { ...NO_RULE, windowDays: 15, maxWatchedPercent: 30 };
+    const past = { currentEligible: false, currentReason: 'outside_window' } as const;
+    show(api([request({ ...past, currentWatchedPercent: 12 })]), undefined, { rule });
+    expect(await screen.findByText(desk.facts.watchedToday(12))).toBeInTheDocument();
+    expect(screen.queryByText(text.badgeNoLongerEligible)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('mientras lee otra vez después de resolver no deja oprimir nada más', async () => {
@@ -477,6 +544,7 @@ describe('Por resolver', () => {
         name: text.approveFor('Mediastino', text.student('Ana')),
       }),
     );
+    confirmApproval();
     expect(await screen.findByText(text.approveDone)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: text.approveFor('Tórax', text.student('Ana')) }),

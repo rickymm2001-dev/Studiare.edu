@@ -9,7 +9,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { Deck } from '@/data/schemas/decks';
 import { isEditableDeck } from '@/data/schemas/decks';
 import { t } from '@/i18n/es-MX';
@@ -49,12 +49,17 @@ export function HubDrawer({
   session,
   hub,
   onClose,
+  onDeckCreated,
 }: {
   drawer: HubDrawerKind;
   session: ReadySession;
   hub: StudyHub;
   onClose: () => void;
+  /** Cierra el cajón y abre el mazo nuevo */
+  onDeckCreated: (deck: Deck) => void;
 }) {
+  // Al crear un mazo el foco pasa a su hoja, que se abre a la vez. Si regresara al botón, se lo quitaría
+  const created = useRef(false);
   const own = hub.decks.filter((deck) => isEditableDeck(deck, session.user.id));
   const { title, body, hint } = contentOf();
   return (
@@ -65,6 +70,10 @@ export function HubDrawer({
       hint={hint ?? null}
       icon={ICONS[drawer.kind]}
       closeLabel={text.close}
+      onCloseAutoFocus={(event, giveBack) => {
+        if (created.current) event.preventDefault();
+        else giveBack();
+      }}
     >
       <CardNestingContext.Provider value={{ title, visit: 1 }}>{body}</CardNestingContext.Provider>
     </SideDrawer>
@@ -77,7 +86,15 @@ export function HubDrawer({
           title: text.addDeck,
           hint: text.addDeckHint,
           body: (
-            <AddDeckForm session={session} decks={own} onCancel={onClose} onCreated={onClose} />
+            <AddDeckForm
+              session={session}
+              decks={own}
+              onCancel={onClose}
+              onCreated={(deck) => {
+                created.current = true;
+                onDeckCreated(deck);
+              }}
+            />
           ),
         };
       case 'organize':

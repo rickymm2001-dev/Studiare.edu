@@ -538,7 +538,7 @@ export function OutlineEditor({
           role="toolbar"
           aria-label={text.toolbar}
           // Debajo del encabezado fijo, que mide 3 rem y su borde en el teléfono y 4 rem en computadora
-          className="sticky top-[calc(3.5rem+1px)] z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
+          className="sticky top-app-bar z-10 -mx-1 flex gap-0.5 overflow-x-auto bg-surface px-1 py-1 sm:gap-1 lg:top-topbar lg:flex-wrap lg:overflow-visible"
           {...(stickyTop !== undefined ? { style: { top: stickyTop } } : {})}
         >
           {outside ? (cardSlot ? createPortal(cardButton, cardSlot) : null) : cardButton}

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
+import { isPregradoBuild } from '@/config/audience';
 import { createEvent } from '@/data/events/createEvent';
 import { UserSettingsSchema } from '@/data/schemas/people';
 import { seedOverdueCards } from '@/data/testing/seedCards';
@@ -88,23 +89,27 @@ const withLimits = (reviewsPerDay: number, newCardsPerDay: number) =>
   UserSettingsSchema.parse({ reviewsPerDay, newCardsPerDay });
 
 describe('plan de hoy en Repasar', () => {
-  it('en pregrado muestra las cifras de tarjetas, sin preguntas y sin mandar a poner minutos', async () => {
-    app = await renderApp(SCREENS.review.path, {
-      user: { dailyMinutes: null },
-      // Sin mazos Repasar muestra su estado vacío, y el plan va con la pantalla de empezar
-      seed: async (api, user) => {
-        await seedOverdueCards(api, user, { overdue: 2, unseen: 2 });
-      },
-    });
-    const card = await planCard();
-    const { questions, ...cardRows } = t.widgets.plan.rows;
-    for (const name of Object.values(cardRows)) {
-      expect(within(card).getByText(name)).toBeInTheDocument();
-    }
-    expect(within(card).queryByText(questions)).toBeNull();
-    expect(within(card).queryByRole('link')).toBeNull();
-    expect(within(card).queryByText(OVER)).toBeNull();
-  });
+  // El plan del ENARM lleva preguntas, y su prueba está en tests/enarm-en-pausa
+  it.runIf(isPregradoBuild())(
+    'en pregrado muestra las cifras de tarjetas, sin preguntas y sin mandar a poner minutos',
+    async () => {
+      app = await renderApp(SCREENS.review.path, {
+        user: { dailyMinutes: null },
+        // Sin mazos Repasar muestra su estado vacío, y el plan va con la pantalla de empezar
+        seed: async (api, user) => {
+          await seedOverdueCards(api, user, { overdue: 2, unseen: 2 });
+        },
+      });
+      const card = await planCard();
+      const { questions, ...cardRows } = t.widgets.plan.rows;
+      for (const name of Object.values(cardRows)) {
+        expect(within(card).getByText(name)).toBeInTheDocument();
+      }
+      expect(within(card).queryByText(questions)).toBeNull();
+      expect(within(card).queryByRole('link')).toBeNull();
+      expect(within(card).queryByText(OVER)).toBeNull();
+    },
+  );
 
   it('con minutos pero sin su ritmo real calibra con cuánto falta y no avisa con tiempos de referencia', async () => {
     app = await renderApp(SCREENS.review.path, {

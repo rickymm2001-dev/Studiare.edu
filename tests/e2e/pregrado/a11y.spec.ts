@@ -1,33 +1,16 @@
 // Pregrado, accesibilidad. Axe sin violaciones serias ni críticas en las pantallas principales, públicas, de la alumna y
 // del admin, y el recorrido de compra completo solo con el teclado
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
 import { t } from '@/i18n/es-MX';
 import { assessmentText as flow } from '@/i18n/lanes/assessment';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { openSummary } from './support/attempt';
+import { expectNoSeriousViolations } from './support/checks';
 import { installContentServer } from './support/contentServer';
 import { IDS } from './support/courseWorld';
 import { ADMIN, expect, INSTRUCTOR, setFlags, signIn, STUDENT, test } from './support/fixtures';
 
 const purchase = t.lanes.commerce.purchase;
 const result = t.lanes.commerce.result;
-
-async function expectNoSeriousViolations(page: Page, what: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
-    .analyze();
-  const serious = results.violations.filter(
-    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-  );
-  expect(
-    serious.map(
-      (violation) =>
-        `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
-    ),
-    `violaciones serias o críticas de axe en ${what}`,
-  ).toEqual([]);
-}
 
 test.describe('axe en pantallas públicas', () => {
   for (const [path, name] of [

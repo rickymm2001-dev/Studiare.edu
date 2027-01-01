@@ -479,8 +479,12 @@ describe('el panel del staff', () => {
     fireEvent.change(screen.getByLabelText(text.staff.liveDay), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText(text.staff.liveTime), { target: { value: '20:00' } });
     expect(screen.getByText(text.staff.unsaved)).toBeVisible();
+    // Con algo sin guardar la fila se queda fija abajo, y al guardar vuelve a su lugar
+    const row = screen.getByRole('button', { name: text.staff.save }).parentElement;
+    expect(row).toHaveClass('sticky', 'lg:bottom-0');
     fireEvent.click(screen.getByRole('button', { name: text.staff.save }));
     expect(await screen.findByText(text.staff.saved)).toBeVisible();
+    expect(row).not.toHaveClass('sticky');
     expect(saveStaff).toHaveBeenLastCalledWith(
       BIO.subject,
       expect.objectContaining({
@@ -831,6 +835,21 @@ const group: StaffStudyGroup = {
 };
 
 describe('el panel del staff, día y hora juntos y lo escrito sin guardar', () => {
+  it('junto al día y la hora dice que se repite y que el cambio vale para todas las semanas', async () => {
+    render(
+      <SupportStaffScreen
+        loadSubjects={() => Promise.resolve([{ id: BIO.subject, title: 'Biología de prueba' }])}
+        api={fakeApi({
+          loadStaff: () => Promise.resolve({ ok: true, settings }),
+          loadGroups: () => Promise.resolve({ ok: true, groups: [] }),
+        })}
+      />,
+    );
+    const day = await screen.findByLabelText(text.staff.liveDay);
+    for (const field of [day, screen.getByLabelText(text.staff.liveTime)])
+      expect(field).toHaveAccessibleDescription(/todas las semanas.*vale para todas/);
+  });
+
   it('un día sin hora, o una hora sin día, no se guarda y dice Elige día y hora juntos', async () => {
     const saveStaff = vi.fn<CourseSupportApi['saveStaff']>().mockResolvedValue({ ok: true });
     render(

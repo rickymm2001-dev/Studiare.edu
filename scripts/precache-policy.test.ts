@@ -32,7 +32,6 @@ describe('qué código de origen se aparta de la precarga', () => {
     '/repo/src/features/blog/BlogAdminScreen.tsx',
     '/repo/src/features/blog/BlogListScreen.tsx',
     '/repo/src/features/landing/EnarmLandingScreen.tsx',
-    '/repo/src/features/review/hub/StudyHubScreen.tsx',
     '/repo/src/features/invite/InviteScreen.tsx',
     '/repo/src/features/physician/QuestionBankScreen.tsx',
     '/repo/src/features/simulator/SimulatorSetupScreen.tsx',
@@ -47,6 +46,8 @@ describe('qué código de origen se aparta de la precarga', () => {
     '/repo/src/features/home/HomeScreen.tsx',
     '/repo/src/features/progress/ProgressScreen.tsx',
     '/repo/src/features/review/ReviewScreen.tsx',
+    // Se prende desde el servidor y sin volver a construir, así que va siempre
+    '/repo/src/features/review/hub/StudyHubScreen.tsx',
     '/repo/src/features/decks/DecksScreen.tsx',
     '/repo/src/features/explore/CardSearchScreen.tsx',
     '/repo/src/features/outlines/OutlinesScreen.tsx',

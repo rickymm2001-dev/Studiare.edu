@@ -123,6 +123,9 @@ export const instructorsLaneText = {
     },
     save: 'Guardar perfil',
     saving: 'Guardando',
+    // Junto a Guardar perfil, que va fijo abajo mientras falte guardar algo
+    unsaved: 'Tienes cambios sin guardar.',
+    unsavedPhoto: 'La foto que elegiste también se guarda.',
     savedReview: 'Listo. Guardamos tu perfil. Los cambios esperan revisión.',
     savedPublished: 'Listo. Guardamos tu perfil.',
     previewLabel: 'Así se verá tu dirección',
@@ -143,6 +146,10 @@ export const instructorsLaneText = {
     photoSaved: 'Listo. Subimos tu foto.',
     photoRemoved: 'Quitamos tu foto.',
     photoOpenError: 'No pudimos abrir esa imagen. Prueba con otra.',
+    photoRestPending: 'Lo demás que cambiaste sigue sin guardar.',
+    photoNotReady:
+      'La foto todavía no está lista. Espera a verla en el círculo, o cancélala para guardar lo demás.',
+    photoFailedRestSaved: 'Tus datos quedaron guardados, pero la foto no.',
     failures: {
       invalid_slug:
         'La dirección debe tener de 3 a 60 letras minúsculas, números o guiones, sin espacios ni guiones al inicio o al final.',

@@ -216,8 +216,11 @@ export function HeatmapWidget({
                 ))}
               </div>
             </div>
-            {months.map((month) => {
+            {months.map((month, monthIndex) => {
               const weeks = month.weeks.length;
+              // En los primeros días del mes la última columna es más angosta que su nombre. El nombre se
+              // recarga a la derecha y crece hacia el mes anterior, si no el calendario se desborda
+              const narrowEnd = weeks === 1 && monthIndex > 0 && monthIndex === months.length - 1;
               // Cada mes crece en proporción a sus semanas, así todas las celdas miden lo mismo
               const grow: CSSProperties | undefined = fluid
                 ? ({
@@ -231,7 +234,12 @@ export function HeatmapWidget({
                   className={cn('flex flex-col gap-1', fluid && MONTH_MIN)}
                   style={grow}
                 >
-                  <span className="h-3 text-xs leading-3 font-semibold tracking-wide text-fg-muted">
+                  <span
+                    className={cn(
+                      'h-3 text-xs leading-3 font-semibold tracking-wide text-fg-muted',
+                      narrowEnd && 'self-end',
+                    )}
+                  >
                     {month.label}
                   </span>
                   {fluid ? (

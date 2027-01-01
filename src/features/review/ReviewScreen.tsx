@@ -29,6 +29,7 @@ import { ReviewEmpty } from './ReviewEmpty';
 import { useReviewPresetFromRoute, useStartRequest } from './reviewPreset';
 import { ReviewSetup } from './ReviewSetup';
 import { ReviewSkeleton } from './ReviewSkeleton';
+import { returningSession, returningToday } from './returningToday';
 import { schedulerConfig } from './schedulerConfig';
 import { wholeDecks, type ReviewSelection } from './selection';
 import { sessionRouteState } from './session/sessionRoute';
@@ -348,6 +349,25 @@ function ReviewReady({
         countFor={(candidate) => queueFor(candidate).length}
         countersFor={(candidate) =>
           remainingCounters(queueFor(candidate), (cardId) => cardStates.get(cardId) ?? null)
+        }
+        returning={
+          isPregradoBuild()
+            ? {
+                cardsFor: (candidate) =>
+                  returningToday({
+                    cards: cards.filter((card) => inSelection(card, candidate)),
+                    states: cardStates,
+                    timeZone: session.user.timeZone,
+                    now: new Date(),
+                  }),
+                // La cola del día ya no las trae, así que la sesión abre justo con ellas
+                onStart: (chosen, queue) => {
+                  void navigate(shellNavText.paths.reviewSession, {
+                    state: returningSession(chosen, queue),
+                  });
+                },
+              }
+            : undefined
         }
         times={times}
         leechCount={

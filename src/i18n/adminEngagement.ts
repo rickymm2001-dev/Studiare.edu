@@ -25,7 +25,8 @@ export const adminEngagementText = {
     on: 'Prendido',
     off: 'Apagado',
     paused: 'En pausa',
-    byKind: 'Pausar un tipo de correo',
+    // En el ENARM cada tipo trae un botón de pausa. Aquí, un interruptor prendido, y Pausar arriba se leía al revés
+    byKind: pregrado ? 'Qué correos se mandan' : 'Pausar un tipo de correo',
     byKindHint: 'Apaga el que no quieras mandar.',
     byKindOff: 'Ninguno sale mientras los correos estén apagados.',
     byKindSummary: (sent: number, failed: number, days: number) =>

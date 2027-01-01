@@ -1,8 +1,8 @@
 // La cola Por aprobar de Cursos. Una tabla con lo que espera en todos los cursos y, a un lado, el detalle de lo elegido con
 // su precio y sus botones. En el teléfono el detalle sale en un cajón. Aprobar sigue la misma regla que en la hoja del
-// curso, una clase sin precio que no es de muestra se queda pendiente y se dice cuál
+// curso, una clase sin precio que no es de muestra se queda pendiente y se dice cuál. Como publica, antes se confirma
 import { ClipboardCheck, ExternalLink, Search } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { ApprovalApi } from '@/data/admin/approval/types';
 import { formatMxn } from '@/data/admin/courses/money';
@@ -15,6 +15,7 @@ import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
+import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextField } from '@/ui/components/field';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { segmentedScroll } from '@/ui/components/segmented-classes';
@@ -102,7 +103,11 @@ export function ApprovalQueue({
   const [busy, setBusy] = useState(false);
   /** Por qué no se aprobó lo que se pidió desde su detalle. Sale ahí mismo, porque el cajón tapa el aviso de la página */
   const [failed, setFailed] = useState<{ key: string; text: string } | null>(null);
+  /** Lo que se va a aprobar si se confirma, y desde dónde se pidió */
+  const [asked, setAsked] = useState<{ item: ContentItem; from: 'row' | 'detail' } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  /** Lo recién aprobado, hasta que se va de la lista */
+  const leaving = useRef<string | null>(null);
   const filter = withDeletions ? place.filter : 'all';
   const shown = filterQueue(items, filter, query);
   // En computadora siempre hay un detalle a la vista. En el teléfono solo al tocar un renglón
@@ -120,12 +125,21 @@ export function ApprovalQueue({
     setPlace((before) => ({ ...before, item: null }));
   };
 
-  const approve = async (item: ContentItem, from: 'row' | 'detail') => {
+  // Al cerrar la confirmación el foco regresa al botón de su renglón, y ese renglón se va cuando llega la lista nueva. Sin
+  // esto quien usa teclado volvería al inicio de la página
+  useEffect(() => {
+    if (leaving.current === null || items.some((item) => item.key === leaving.current)) return;
+    leaving.current = null;
+    box.current?.focus();
+  }, [items]);
+
+  const approve = async ({ item, from }: { item: ContentItem; from: 'row' | 'detail' }) => {
     setBusy(true);
     setFailed(null);
     onNote(null);
     const result = await approval.approve(item.kind, item.row.targetId);
     setBusy(false);
+    setAsked(null);
     if (!result.ok) {
       const message = failureText(failureOf(result));
       if (from === 'detail') setFailed({ key: item.key, text: message });
@@ -133,10 +147,9 @@ export function ApprovalQueue({
       return;
     }
     onNote(approvalNote(item.title, result.value));
+    leaving.current = item.key;
     unselect();
     onApproved();
-    // El renglón se va con su botón. Sin esto quien usa teclado volvería al inicio de la página
-    box.current?.focus();
   };
 
   const columns: DataColumn<QueueItem>[] = [
@@ -197,7 +210,9 @@ export function ApprovalQueue({
             className="max-sm:min-h-touch"
             disabled={busy}
             aria-label={copy.approveFor(item.title)}
-            onClick={() => void approve(item, 'row')}
+            onClick={() => {
+              setAsked({ item, from: 'row' });
+            }}
           >
             {text.prices.approve}
           </Button>
@@ -231,7 +246,10 @@ export function ApprovalQueue({
         from={`?${withQueuePlace(params, { ...place, item: current.key }).toString()}`}
         busy={busy}
         error={failed?.key === current.key ? failed.text : null}
-        onApprove={() => void approve(current, 'detail')}
+        onApprove={() => {
+          setFailed(null);
+          setAsked({ item: current, from: 'detail' });
+        }}
         onPrice={() => {
           onPrice(current);
         }}
@@ -248,6 +266,7 @@ export function ApprovalQueue({
       className="grid min-w-0 items-start gap-4 outline-none min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]"
     >
       <div className="flex min-w-0 flex-col gap-3">
+        {counts.content > 0 ? <p className="m-0 text-sm text-fg-muted">{copy.note}</p> : null}
         <DataTable
           caption={copy.caption}
           rows={shown}
@@ -297,7 +316,6 @@ export function ApprovalQueue({
             </>
           }
         />
-        <p className="m-0 text-sm text-fg-muted">{copy.note}</p>
       </div>
       {wide && current ? (
         <section
@@ -321,7 +339,55 @@ export function ApprovalQueue({
           {detail}
         </SideDrawer>
       )}
+      <ConfirmDialog
+        open={asked !== null}
+        title={asked ? copy.confirm.title(asked.item.title) : ''}
+        body={asked ? copy.confirm.body[asked.item.kind] : ''}
+        confirmLabel={copy.confirm.yes}
+        cancelLabel={copy.confirm.cancel}
+        busy={busy}
+        onConfirm={() => {
+          if (asked) void approve(asked);
+        }}
+        onCancel={() => {
+          setAsked(null);
+        }}
+      >
+        {asked ? <Facts pairs={placeAndPrice(asked.item)} /> : null}
+      </ConfirmDialog>
     </div>
+  );
+}
+
+type Pair = [label: string, value: string];
+
+/** De qué curso y unidad es, y cuánto cuesta. Es lo que se revisa antes de publicarlo */
+function placeAndPrice(item: ContentItem): Pair[] {
+  const { facts } = copy;
+  const { row } = item;
+  const price =
+    row.kind === 'lesson' && row.free
+      ? copy.states.sample
+      : row.currentMxn === null
+        ? copy.states.noPrice
+        : formatMxn(row.currentMxn);
+  return [
+    ...(item.kind === 'subject' ? [] : [[facts.course, item.course] satisfies Pair]),
+    ...(item.unit === null ? [] : [[facts.unit, item.unit] satisfies Pair]),
+    [facts.price, price],
+  ];
+}
+
+function Facts({ pairs }: { pairs: readonly Pair[] }) {
+  return (
+    <dl className="m-0 flex flex-col divide-y divide-line text-sm">
+      {pairs.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-3 py-1.5">
+          <dt className="text-fg-muted">{label}</dt>
+          <dd className="m-0 min-w-0 text-right font-semibold wrap-anywhere text-fg">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -346,32 +412,15 @@ function ContentDetail({
   const { facts } = copy;
   const { row } = item;
   const months = row.product?.accessMonths ?? null;
-  const price =
-    row.kind === 'lesson' && row.free
-      ? copy.states.sample
-      : row.currentMxn === null
-        ? copy.states.noPrice
-        : formatMxn(row.currentMxn);
-  const pairs: [string, string][] = [
-    ...(item.kind === 'subject' ? [] : [[facts.course, item.course] as [string, string]]),
-    ...(item.unit === null ? [] : [[facts.unit, item.unit] as [string, string]]),
+  const pairs: Pair[] = [
     [facts.instructor, item.instructor ?? copy.noInstructor],
-    [facts.price, price],
+    ...placeAndPrice(item),
     [facts.months, months === null ? copy.noMonths : String(months)],
-    ...(item.inside > 0
-      ? [[facts.pending, copy.pendingInside(item.inside)] as [string, string]]
-      : []),
+    ...(item.inside > 0 ? [[facts.pending, copy.pendingInside(item.inside)] satisfies Pair] : []),
   ];
   return (
     <>
-      <dl className="m-0 flex flex-col divide-y divide-line text-sm">
-        {pairs.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-3 py-1.5">
-            <dt className="text-fg-muted">{label}</dt>
-            <dd className="m-0 min-w-0 text-right font-semibold wrap-anywhere text-fg">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Facts pairs={pairs} />
       {error ? (
         <p role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
           {error}

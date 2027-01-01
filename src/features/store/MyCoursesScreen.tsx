@@ -11,6 +11,7 @@ import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useCloud } from '@/app/cloudState';
+import { usePreferences } from '@/app/preferences';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import {
   hasHostedInstructions,
@@ -29,6 +30,7 @@ import type { Course } from '@/features/catalog/model';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { myCoursesText } from '@/i18n/lanes/myCourses';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { t } from '@/i18n/es-MX';
 import { cn } from '@/ui/cn';
@@ -329,6 +331,8 @@ export function MyCoursesScreen({
   const email = useCloud(({ state: cloud }) =>
     cloud.status === 'linked' ? cloud.identity.email : null,
   );
+  // Quien da cursos casi nunca compró uno. Lo suyo está en su panel, así que eso va primero y la tienda después
+  const teaches = usePreferences((prefs) => prefs.role === 'instructor');
   const current = now();
   // El avance del servidor, completado con lo que guardó este dispositivo
   const serverSubjects =
@@ -392,12 +396,34 @@ export function MyCoursesScreen({
         ) : subjects.length === 0 ? (
           <>
             <EmptyState
-              title={endedRows.length > 0 ? text.endedTitle : text.emptyTitle}
-              description={endedRows.length > 0 ? text.endedBody : text.emptyBody}
+              title={
+                endedRows.length > 0
+                  ? text.endedTitle
+                  : teaches
+                    ? myCoursesText.teacher.title
+                    : text.emptyTitle
+              }
+              description={
+                endedRows.length > 0
+                  ? text.endedBody
+                  : teaches
+                    ? myCoursesText.teacher.body
+                    : text.emptyBody
+              }
               action={
-                <Button asChild variant={endedRows.length > 0 ? 'secondary' : 'primary'}>
-                  <Link to={storePath}>{text.goToStore}</Link>
-                </Button>
+                <span className="flex flex-wrap justify-center gap-2">
+                  {teaches ? (
+                    <Button asChild>
+                      <Link to={panelsNav.paths.instructor}>{myCoursesText.teacher.toPanel}</Link>
+                    </Button>
+                  ) : null}
+                  <Button
+                    asChild
+                    variant={teaches || endedRows.length > 0 ? 'secondary' : 'primary'}
+                  >
+                    <Link to={storePath}>{text.goToStore}</Link>
+                  </Button>
+                </span>
               }
             />
             <p className="m-0 text-sm text-fg-muted">

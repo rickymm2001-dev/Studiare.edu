@@ -17,6 +17,7 @@ import type { ReadySession } from '../../shared/RequireSession';
 import { timeSamplesOf } from '../dailyLoadData';
 import { buildQueue } from '../queue';
 import { useReviewCards, type ReviewSource } from '../reviewContent';
+import { returningSession, returningToday } from '../returningToday';
 import { schedulerConfig } from '../schedulerConfig';
 import { wholeDecks, type ReviewMode } from '../selection';
 import { sessionRouteState } from '../session/sessionRoute';
@@ -75,6 +76,12 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
       studyDays: snapshot.streak.current,
     };
   }, [cards, events, config, states, user, settings]);
+
+  /** Con lo de hoy hecho, las que regresan hoy mismo */
+  const returning = useMemo(
+    () => returningToday({ cards, states, timeZone: user.timeZone, now: new Date() }),
+    [cards, states, user.timeZone],
+  );
 
   // La sesión elige por mazo de primer nivel. Si su regla ya acepta un mazo de adentro, cada mazo se repasa solo. Se le
   // pregunta a la misma regla de la sesión, para no ofrecer aquí un repaso que allá saldría vacío
@@ -147,6 +154,17 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
   const start = (mode: ReviewMode, units?: readonly string[]) => {
     void navigate(shellNavText.paths.reviewSession, { state: sessionOf(mode, units) });
   };
+  /** Con esas tarjetas y no con la cola del día, que ya no las trae */
+  const startWith = (queue: readonly string[]) => {
+    const selection = wholeDecks(
+      'today',
+      cards.map((card) => unitOf(card.deckId)),
+      topicOfCard,
+    );
+    void navigate(shellNavText.paths.reviewSession, {
+      state: returningSession(selection, queue),
+    });
+  };
 
   return {
     events,
@@ -158,6 +176,7 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     states,
     suspended,
     today,
+    returning,
     tree,
     topics,
     leeches,
@@ -166,6 +185,7 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     hasScheduled: cards.some((card) => counterKindOf(states.get(card.id) ?? null) !== 'new'),
     sessionOf,
     start,
+    startWith,
   };
 }
 

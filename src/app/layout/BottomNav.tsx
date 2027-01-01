@@ -35,16 +35,26 @@ function itemClass(active: boolean, light: boolean) {
     light
       ? 'text-topbar-fg hover:bg-muted'
       : cn('text-slate-muted hover:text-slate-fg', active && 'text-slate-fg'),
+    light && 'short:gap-0',
     light && active && 'font-bold',
   );
 }
 
-function ItemIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) {
+function ItemIcon({
+  icon: Icon,
+  active,
+  light,
+}: {
+  icon: LucideIcon;
+  active: boolean;
+  light: boolean;
+}) {
   return (
     <span
       aria-hidden
       className={cn(
         'flex h-7 w-11 items-center justify-center rounded-full transition-colors [&_svg]:size-5',
+        light && 'short:h-5 short:[&_svg]:size-4',
         active && 'bg-indicator text-white',
       )}
     >
@@ -63,7 +73,7 @@ function DockLink({ item, pathname, light }: { item: NavItem; pathname: string; 
       data-tour={navAnchorOfPath(item.path)}
       className={itemClass(active, light)}
     >
-      <ItemIcon icon={item.icon} active={active} />
+      <ItemIcon icon={item.icon} active={active} light={light} />
       <span className="truncate">{item.label}</span>
     </Link>
   );
@@ -82,7 +92,8 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   return (
     <nav
       id={NAV_ID}
-      data-phone-dock
+      // El valor le dice a sideNav.css que este se puede apretar cuando hay muy poca altura
+      data-phone-dock={account ? 'light' : ''}
       data-tour={account ? NAV_MENU_ANCHOR : undefined}
       aria-label={t.nav.label}
       // El cristal toma como superficie la misma que la barra de arriba, pizarra en el ENARM y clara en pregrado
@@ -94,7 +105,7 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
       )}
     >
       <ul
-        className="grid px-1.5 pt-1"
+        className={cn('grid px-1.5 pt-1', account && 'short:pt-0')}
         style={{ gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))` }}
       >
         {items.map((item) => (
@@ -128,7 +139,11 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
               triggerClassName={cn(itemClass(moreActive, account), 'w-full')}
               trigger={
                 <>
-                  <ItemIcon icon={account ? CircleUserRound : Ellipsis} active={moreActive} />
+                  <ItemIcon
+                    icon={account ? CircleUserRound : Ellipsis}
+                    active={moreActive}
+                    light={account}
+                  />
                   <span className="truncate">{lastLabel}</span>
                 </>
               }

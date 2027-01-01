@@ -17,6 +17,7 @@ import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { reviewPresetState, startReviewState } from './reviewPreset';
+import { pastTapGuard } from './testing/pastTapGuard';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -98,6 +99,7 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
 
     // La respuesta sale en su lugar y los cuatro botones llevan nombre, tecla e intervalo
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     expect(screen.getByRole('group', { name: t.review.answer })).toBeVisible();
     expect(rating('again')).toHaveAccessibleName(/^Otra vez en \d/);
     expect(rating('good')).toHaveAccessibleName(/^Bien en \d/);
@@ -109,6 +111,7 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
 
     // Otra vez regresa la tarjeta al final. En pregrado no pregunta la causa y sigue con la siguiente
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(rating('again'));
     expect(await screen.findByText(t.review.progress(3, 4))).toBeVisible();
     expect(screen.getByText(/^La anterior, Otra vez, vuelve en \d/)).toBeVisible();
@@ -142,6 +145,7 @@ describe('la sesión de repaso con el diseño de la portada (D-150)', () => {
     });
     await start(typing, 1);
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(rating('good'));
     const current = app;
     await waitFor(async () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // La cola Por aprobar. Qué entra, en qué orden y con qué estado, los filtros, aprobar desde el renglón y desde el detalle, lo
 // que se queda esperando su precio y las solicitudes de eliminar. Los montos y nombres de aquí son valores de prueba
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalApi } from '@/data/admin/approval/types';
@@ -92,18 +93,35 @@ function show(
     onDeletionDone: vi.fn(),
     onPrice: vi.fn(),
   };
-  render(
-    <MemoryRouter initialEntries={[at]}>
+  // Al aprobar, la lista se vuelve a leer y llega sin lo aprobado
+  function Queue() {
+    const [left, setLeft] = useState(
+      withDeletions ? items : items.filter((item) => item.type === 'content'),
+    );
+    return (
       <ApprovalQueue
-        items={withDeletions ? items : items.filter((item) => item.type === 'content')}
+        items={left}
         approval={{ approve: spies.approve } as unknown as ApprovalApi}
         deletion={{ reject: spies.reject } as unknown as CourseDeletionApi}
         withDeletions={withDeletions}
         onNote={spies.onNote}
-        onApproved={spies.onApproved}
+        onApproved={() => {
+          spies.onApproved();
+          const [kind, id] = spies.approve.mock.lastCall ?? [];
+          setTimeout(() => {
+            setLeft((before) =>
+              before.filter((item) => item.key !== `${String(kind)}:${String(id)}`),
+            );
+          }, 50);
+        }}
         onDeletionDone={spies.onDeletionDone}
         onPrice={spies.onPrice}
       />
+    );
+  }
+  render(
+    <MemoryRouter initialEntries={[at]}>
+      <Queue />
       <Where />
     </MemoryRouter>,
   );
@@ -121,6 +139,11 @@ function Where() {
   );
 }
 const button = (name: string) => screen.getByRole('button', { name });
+/** La confirmación que sale antes de publicar */
+const confirmation = () => within(screen.getByRole('alertdialog'));
+type User = ReturnType<typeof userEvent.setup>;
+const confirmIt = (user: User) =>
+  user.click(confirmation().getByRole('button', { name: copy.confirm.yes }));
 
 describe('buildQueue', () => {
   it('solo entra lo que espera, con su lugar, su instructor y lo que le falta', () => {
@@ -148,14 +171,42 @@ describe('buildQueue', () => {
 });
 
 describe('ApprovalQueue', () => {
+  it('antes de publicar confirma con la unidad, el curso y el precio, y Cancelar no hace nada', async () => {
+    const { user, approve } = show();
+    // Lo que pasa al aprobar se lee antes que la lista
+    const queue = screen.getByRole('region', { name: copy.caption });
+    const table = within(queue).getByRole('table');
+    expect(
+      within(queue).getByText(copy.note).compareDocumentPosition(table) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.click(button(copy.approveFor('Hombro')));
+    expect(approve).not.toHaveBeenCalled();
+    const asked = screen.getByRole('alertdialog', { name: copy.confirm.title('Hombro') });
+    expect(asked).toHaveAccessibleDescription(copy.confirm.body.lesson);
+    for (const fact of ['Anatomía', 'Miembro superior', '$1.50'])
+      expect(within(asked).getByText(fact)).toBeVisible();
+    await user.click(within(asked).getByRole('button', { name: copy.confirm.cancel }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(approve).not.toHaveBeenCalled();
+    expect(button(copy.approveFor('Hombro'))).toHaveFocus();
+  });
+
   it('aprueba desde el renglón, y una sin precio lleva a ponérselo', async () => {
     const { user, approve, onNote, onApproved, onPrice } = show();
     await user.click(button(copy.approveFor('Hombro')));
+    await confirmIt(user);
     expect(approve).toHaveBeenCalledWith('lesson', 'l1');
     expect(onApproved).toHaveBeenCalledTimes(1);
     expect(onNote).toHaveBeenLastCalledWith({ kind: 'ok', text: prices.approved('Hombro', 1) });
-    // El renglón se va a quitar, así que el foco se queda en la cola
-    expect(screen.getByRole('region', { name: copy.caption })).toHaveFocus();
+    // El renglón se quita con su botón, así que el foco se queda en la cola
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: copy.approveFor('Hombro') })).toBeNull();
+    });
+    // React mueve el foco un instante después de quitar el renglón
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: copy.caption })).toHaveFocus();
+    });
     await user.click(button(copy.goToPriceFor('Codo')));
     expect(onPrice).toHaveBeenCalledWith(expect.objectContaining({ key: 'lesson:l2' }));
   });
@@ -168,6 +219,8 @@ describe('ApprovalQueue', () => {
     const detail = within(screen.getByRole('region', { name: 'Miembro superior' }));
     expect(detail.getByText(copy.pendingInside(3))).toBeInTheDocument();
     await user.click(detail.getByRole('button', { name: prices.approve }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(copy.confirm.body.block);
+    await confirmIt(user);
     expect(approve).toHaveBeenCalledWith('block', 'b1');
     const [note] = onNote.mock.lastCall as [{ kind: string; text: string }];
     expect(note.kind).toBe('error');
@@ -179,6 +232,8 @@ describe('ApprovalQueue', () => {
       Promise.resolve(fail('invalid', 'Sube un video o un archivo')),
     );
     await user.click(button(copy.approveFor('Hombro')));
+    await confirmIt(user);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(onNote).toHaveBeenLastCalledWith({ kind: 'error', text: 'Sube un video o un archivo' });
     expect(onApproved).not.toHaveBeenCalled();
   });
@@ -217,11 +272,13 @@ describe('ApprovalQueue', () => {
     await user.click(button('Hombro Clase de Anatomía'));
     const drawer = within(screen.getByRole('dialog', { name: 'Hombro' }));
     await user.click(drawer.getByRole('button', { name: prices.approve }));
+    await confirmIt(user);
     expect(await drawer.findByRole('alert')).toHaveTextContent('Sube un video o un archivo');
     // El aviso de la página queda detrás del velo
     expect(onNote).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
     expect(onApproved).not.toHaveBeenCalled();
     await user.click(drawer.getByRole('button', { name: prices.approve }));
+    await confirmIt(user);
     expect(onApproved).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
   });

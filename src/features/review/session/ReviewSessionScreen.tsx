@@ -51,6 +51,7 @@ import {
   type SessionProgress,
 } from './sessionRoute';
 import { CONFIDENCE_ORDER, useReviewSession, type ReviewSessionInput } from './useReviewSession';
+import { useTapGuard } from './useTapGuard';
 
 const text = reviewStudyText.session;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -279,6 +280,8 @@ const ActiveSession = memo(function ActiveSession({
   };
 
   const onCard = step === 'front' || step === 'back' || step === 'confidence';
+  // Lo seguro que estabas sale donde estaba Mostrar respuesta, igual que las calificaciones
+  const tooSoon = useTapGuard(step);
   const keys: Record<string, () => void> = { ...review.keys };
   if (onCard) {
     if (canEdit) {
@@ -495,8 +498,8 @@ const ActiveSession = memo(function ActiveSession({
                               key={value}
                               variant="light"
                               aria-keyshortcuts={String(index + 1)}
-                              onClick={() => {
-                                review.chooseConfidence(value);
+                              onClick={(event) => {
+                                if (!tooSoon(event)) review.chooseConfidence(value);
                               }}
                             >
                               {t.review.confidence[value]}

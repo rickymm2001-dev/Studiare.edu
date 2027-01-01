@@ -148,11 +148,11 @@ const DESKTOP_COLUMNS =
 const DESKTOP_STICKY = '-1rem';
 /** Debajo de la barra de arriba y del video. El alto del video lo mide el espacio en la variable de CSS, y mientras no
  * se mide vale lo de un video 16 a 9 a todo el ancho */
-const MOBILE_STICKY = 'calc(3.5rem + 1px + var(--lesson-video-height, 56.25vw))';
+const MOBILE_STICKY = 'calc(var(--spacing-app-bar) + var(--lesson-video-height, 56.25vw))';
 /** Lo mismo junto al menú lateral, donde no hay barra fija arriba y el video se pega a la orilla de la ventana */
 const SIDE_NAV_STICKY = 'var(--lesson-video-height, 56.25vw)';
 /** Las mismas dos cuando el video no va fijo. Solo queda la barra de arriba, si la hay */
-const MOBILE_STICKY_FREE = 'calc(3.5rem + 1px)';
+const MOBILE_STICKY_FREE = 'var(--spacing-app-bar)';
 const SIDE_NAV_STICKY_FREE = '0px';
 
 /** Mide el alto de lo que va fijo arriba en el teléfono y lo deja en una variable de CSS de la raíz, sin pasar por React */
@@ -585,8 +585,10 @@ export function LessonWorkspace({
             // En computadora el reproductor y sus avisos van dentro de un borde, sin franja de color (pedido de Ricardo
             // del 17 de diciembre de 2026)
             className={cn(
-              // Sin lugar para las barras y unos renglones, por el teclado o por poca altura, se va con la página
-              pinned ? 'sticky top-[calc(3.5rem+1px)] z-20 lg:top-0' : 'relative',
+              // Sin lugar para las barras y unos renglones, por el teclado o por poca altura, se va con la página. Suelto
+              // lleva su propia capa, para que el botón de pantalla completa del reproductor pase por debajo de la barra
+              // de arriba y no le tape sus botones
+              pinned ? 'sticky top-app-bar z-20 lg:top-0' : 'relative z-0',
               '-mx-5 scroll-mt-16 bg-canvas px-5 py-2 lesson-wide:relative lesson-wide:top-auto lesson-wide:z-auto lesson-wide:col-start-1 lesson-wide:row-start-1 lesson-wide:mx-0 lesson-wide:min-w-0 lesson-wide:rounded-2xl lesson-wide:border lesson-wide:border-line lesson-wide:bg-surface lesson-wide:p-3',
             )}
           >

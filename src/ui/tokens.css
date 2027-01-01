@@ -635,6 +635,9 @@
   --spacing-touch: 2.75rem;
   --spacing-nav: 4.25rem;
   --spacing-rail: 5.5rem;
+  /* La barra fija de arriba en el teléfono, con su borde. Lo que se queda fijo debajo de ella cuelga de esta medida.
+     Con muy poca altura esa barra se va con la página y la medida pasa a cero (sideNav.css) */
+  --spacing-app-bar: calc(3.5rem + 1px);
   /* Barra superior pizarra en computadora, con el logo, el buscador, el menú y el alumno (D-150) */
   --spacing-topbar: 4rem;
   --spacing-topbar-logo: 4rem;

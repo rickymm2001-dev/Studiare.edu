@@ -265,6 +265,19 @@ export const adminCoursesText = {
     noMatch: 'Nada coincide con lo que buscas.',
     note: 'Aprobar una clase publica también su unidad y su curso si no lo estaban. Una clase sin precio que no es de muestra sigue pendiente.',
     approveFor: (name: string) => `Aprobar ${name}`,
+    /** Antes de publicar. Lo mismo que hace admin_approve_course_node */
+    confirm: {
+      title: (name: string) => `¿Aprobar ${name}?`,
+      body: {
+        lesson: 'Se publica al aprobarla, junto con su unidad y su curso si no lo estaban.',
+        block:
+          'Se publica al aprobarla, con sus clases por aprobar y su curso si no lo estaba. Las que no tienen precio ni son de muestra siguen pendientes.',
+        subject:
+          'Se publica al aprobarlo, con sus unidades y clases por aprobar. Las que no tienen precio ni son de muestra siguen pendientes.',
+      },
+      yes: 'Sí, aprobar',
+      cancel: 'Cancelar',
+    },
     review: 'Revisar',
     reviewFor: (name: string) => `Revisar la solicitud de ${name}`,
     openContent: 'Ver contenido',

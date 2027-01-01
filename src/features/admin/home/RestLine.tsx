@@ -1,6 +1,6 @@
 // El renglón del final de Inicio. Si los videos, la página y los próximos cursos van bien, se dice en corto. Lo que falla
-// se nota y lleva a donde se resuelve
-import { Check, TriangleAlert } from 'lucide-react';
+// se nota y lleva a donde se resuelve. Al final va el aviso para todos, que de otro modo solo se encuentra en Por revisar
+import { Check, Megaphone, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatDateTime } from '../format';
 import type { PanelStatus } from '@/features/shared/panels/panelStatus';
@@ -8,6 +8,7 @@ import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
+import { NOTICE_PATH } from '../adminPlaces';
 import type { ErrorCounts, VideoCounts } from './homeData';
 import { hasFailed, type Reading } from './homeReading';
 import { ReadingFailed } from './HomeBlock';
@@ -57,7 +58,6 @@ export function RestLine({
       : []),
   ];
   const broken = [videos, errors].filter((reading) => hasFailed(reading.result));
-  if (facts.length === 0 && broken.length === 0) return null;
   return (
     <section aria-label={text.title} className="flex flex-wrap items-center gap-x-6 gap-y-1">
       {facts.map(({ label, to, tone }) => {
@@ -89,6 +89,13 @@ export function RestLine({
           }}
         />
       ) : null}
+      <Link
+        to={NOTICE_PATH}
+        className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-primary-ink hover:underline pointer-coarse:min-h-touch"
+      >
+        <Megaphone aria-hidden className="size-4 shrink-0" />
+        {text.notice}
+      </Link>
     </section>
   );
 }

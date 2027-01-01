@@ -129,7 +129,8 @@ export const commerceLaneText = {
     },
     slipNewTab: 'se abre en otra pestaña',
     // Sin enlace guardado, como en una compra con carrito. No se promete mostrar aquí lo que no se tiene
-    noSlip: 'Busca la ficha o los datos para pagar en tu correo.',
+    noSlip:
+      'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo.',
     // Lo que falta mientras se espera una ficha o una transferencia. El primer paso cambia con la forma de pago
     steps: {
       label: 'Lo que sigue',
@@ -336,7 +337,7 @@ export const commerceLaneText = {
       rejectFor: (title: string, student: string) =>
         `Rechazar la solicitud de ${student} por ${title}`,
       approveDone:
-        'Solicitud aprobada. Falta devolver el dinero, sigue en Aprobadas o en Transferencias pendientes.',
+        'Solicitud aprobada. Falta devolver el dinero. La tienes aquí en Por resolver, y en Devoluciones con el filtro Falta el dinero.',
       /** Una compra cubierta completa con créditos. No hay dinero que devolver y todo queda hecho al aprobar */
       approveCreditsDone:
         'Solicitud aprobada. Los créditos regresaron al saldo del alumno y ya se quitó su acceso. No hay dinero que devolver.',

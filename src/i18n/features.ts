@@ -2005,8 +2005,11 @@ export const featureText = {
   // Estadísticas de un mazo que se sigue (V4-B3)
   deckStats: {
     title: 'Estadísticas del mazo',
+    // En pregrado lo que toca hoy incluye las nuevas, y esta cifra no. Por eso dice por repasar, como abajo
     summary: (due: number, total: number) =>
-      `${due.toLocaleString('es-MX')} ${due === 1 ? 'toca' : 'tocan'} hoy de ${total.toLocaleString('es-MX')}`,
+      isPregradoBuild()
+        ? `${due.toLocaleString('es-MX')} por repasar hoy de ${total.toLocaleString('es-MX')}`
+        : `${due.toLocaleString('es-MX')} ${due === 1 ? 'toca' : 'tocan'} hoy de ${total.toLocaleString('es-MX')}`,
     fresh: 'Nuevas',
     learning: 'Aprendiendo',
     review: 'En repaso',

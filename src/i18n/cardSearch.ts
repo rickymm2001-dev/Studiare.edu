@@ -122,7 +122,10 @@ export const cardSearchText = {
     resultsLabel: 'Tarjetas encontradas',
     noResults: 'Ninguna tarjeta cumple esta búsqueda.',
     showMore: (n: number) => `Mostrar ${n.toLocaleString('es-MX')} más`,
-    selectAll: (n: number) => `Seleccionar las ${n.toLocaleString('es-MX')} que coinciden`,
+    selectAll: (n: number) =>
+      n === 1
+        ? 'Seleccionar la que coincide'
+        : `Seleccionar las ${n.toLocaleString('es-MX')} que coinciden`,
     clearSelection: 'Quitar selección',
     selected: (n: number) => plural(n, 'seleccionada', 'seleccionadas'),
     selectRow: (front: string) => `Seleccionar ${front}`,

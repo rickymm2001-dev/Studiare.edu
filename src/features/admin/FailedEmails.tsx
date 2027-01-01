@@ -2,7 +2,7 @@
 // la fecha, los intentos, a quién iba (sin su dirección) y el último error. Volver a intentar lo regresa a la cola, pide
 // confirmar porque es un correo que sale de verdad, y deja su renglón en la bitácora desde el servidor.
 // Mientras el servidor no tenga la lista (migración 20270122000002) aquí no se pinta nada
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   loadFailedEmails,
   requeueFailedEmail,
@@ -34,11 +34,13 @@ const FIRST = 4;
 
 /** Plegada en el ENARM. En Configuración de pregrado va abierta, junto al interruptor, porque es lo que hay que atender */
 function Frame({
+  ref,
   plain,
   title,
   summary,
   children,
 }: {
+  ref: Ref<HTMLElement>;
   plain: boolean;
   title: string;
   summary: string;
@@ -52,7 +54,7 @@ function Frame({
     );
   }
   return (
-    <section aria-label={title} className="flex flex-col gap-3">
+    <section ref={ref} tabIndex={-1} aria-label={title} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="m-0 text-lg font-bold text-heading">{title}</h3>
         <span className="text-sm text-fg-muted">{summary}</span>
@@ -65,10 +67,15 @@ function Frame({
 export function FailedEmails({
   onChanged,
   plain = false,
+  arrival = null,
 }: {
   onChanged: () => void;
   plain?: boolean;
+  /** La llave de la visita que viene a ver esta lista, cuando lo de arriba ya llegó. Cada una lleva hasta aquí una sola vez */
+  arrival?: string | null;
 }) {
+  const list = useRef<HTMLElement>(null);
+  const arrived = useRef<string | null>(null);
   // Lo último que se leyó se queda a la vista mientras se vuelve a leer, para que la nota del reintento no se pierda
   const [result, setResult] = useState<FailedEmailsResult | null>(null);
   const [tick, setTick] = useState(0);
@@ -94,6 +101,14 @@ export function FailedEmails({
   const reload = () => {
     setTick((value) => value + 1);
   };
+
+  useEffect(() => {
+    const here = list.current;
+    if (arrival === null || arrived.current === arrival || result === null || !here) return;
+    arrived.current = arrival;
+    if ('scrollIntoView' in here) here.scrollIntoView({ block: 'start' });
+    here.focus({ preventScroll: true });
+  }, [arrival, result]);
 
   const retry = async (row: FailedEmail) => {
     setBusy(true);
@@ -121,7 +136,7 @@ export function FailedEmails({
   if (!result.ok) {
     if (result.reason !== 'failed') return null;
     return (
-      <Frame plain={plain} title={text.title} summary={text.loadFailedSummary}>
+      <Frame ref={list} plain={plain} title={text.title} summary={text.loadFailedSummary}>
         <p role="alert" className="m-0 text-sm text-danger">
           {text.loadFailed}
         </p>
@@ -137,7 +152,7 @@ export function FailedEmails({
   const shown = all ? rows : rows.slice(0, FIRST);
 
   return (
-    <Frame plain={plain} title={text.title} summary={text.summary(total)}>
+    <Frame ref={list} plain={plain} title={text.title} summary={text.summary(total)}>
       {plain ? null : <p className="m-0 text-sm text-fg-muted">{text.caption}</p>}
       <p role="status" aria-live="polite" className="m-0 text-sm text-fg-muted empty:hidden">
         {note ?? ''}

@@ -144,6 +144,8 @@ export function studentsOf(
 export interface HomeSales {
   /** El mes que corre, AAAA-MM */
   month: string;
+  /** El mes va en sus primeros días, cuando sus cifras todavía no dicen nada */
+  justStarted: boolean;
   orders: number;
   grossMxn: number;
   /** pending es que falta la tasa de IVA. missing es que el servidor todavía no tiene la cuenta */
@@ -163,8 +165,12 @@ export function salesMonths(now: Date): { current: string; previous: string } {
 const ofMonth = <T extends { month: string }>(rows: readonly T[], month: string) =>
   rows.find((row) => row.month.slice(0, 7) === month);
 
+/** Hasta qué día del mes manda el que acaba de cerrar */
+const FIRST_DAYS = 7;
+
 async function readSales(api: InstructorApi, now: Date): Promise<HomeResult<HomeSales>> {
   const { current, previous } = salesMonths(now);
+  const justStarted = Number(platformToday(now).slice(8, 10)) <= FIRST_DAYS;
   const earned = await api.earningsByMonth(2);
   if (earned.ok) {
     const month = ofMonth(earned.value, current);
@@ -173,6 +179,7 @@ async function readSales(api: InstructorApi, now: Date): Promise<HomeResult<Home
       ok: true,
       value: {
         month: current,
+        justStarted,
         orders: month?.orders ?? 0,
         grossMxn: month?.grossMxn ?? 0,
         // Las cifras son las del servidor. Aquí no se calcula nada de dinero
@@ -197,6 +204,7 @@ async function readSales(api: InstructorApi, now: Date): Promise<HomeResult<Home
     ok: true,
     value: {
       month: current,
+      justStarted,
       orders: month?.orders ?? 0,
       grossMxn: month?.totalMxn ?? 0,
       share: 'missing',

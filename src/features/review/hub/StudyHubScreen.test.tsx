@@ -2,8 +2,10 @@
 // Repasar y Mazos en una sola pantalla, con la bandera studyHub prendida. Se prueba en la app completa, con los datos de
 // este dispositivo
 import 'fake-indexeddb/auto';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloud } from '@/app/cloudState';
 import { usePlanCheck } from '@/app/planCheck';
@@ -17,12 +19,16 @@ import { createEvent } from '@/data/events/createEvent';
 import { fakeRpc } from '@/data/testing/bankCloud';
 import { subscribe } from '@/data/testing/fixtures';
 import { ensureCourseDecks, saveLessonCard, type LessonContext } from '@/data/usecases/lessonStudy';
-import { seedManualCards, seedOverdueCards } from '@/data/testing/seedCards';
+import { seedManualCards, seedOverdueCards, seedReturningCards } from '@/data/testing/seedCards';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { studyHubText as text } from '@/i18n/lanes/studyHub';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 import { reviewPresetState, startReviewState } from '../reviewPreset';
+import { StudyTabs } from '../StudyTabs';
 import { DESKTOP_QUERY } from '@/ui/hooks/use-media-query';
+import { HubTabs } from './HubToolbar';
 
 vi.setConfig({ testTimeout: 60_000 });
 const WAIT = { timeout: 30_000 };
@@ -123,13 +129,23 @@ const decksList = async () =>
   within(await screen.findByRole('region', { name: text.decks.title }, WAIT));
 const rowButton = (name: string) => new RegExp(`^${name}`);
 
+/** Con todo sembrado, pasa a otra pantalla y desde ahí pide repasar, como lo hacen Inicio y la clase */
+async function askFromElsewhere(router: RenderedApp['router'], state: unknown) {
+  await decksList();
+  await act(() => router.navigate('/ayuda'));
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: text.decks.title })).toBeNull();
+  }, WAIT);
+  await act(() => router.navigate('/repasar', { state }));
+}
+
 describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => {
   it('junta lo de hoy y los mazos, sin las pestañas de antes, y empieza la sesión', async () => {
     asDesktop();
     const user = userEvent.setup();
     const { router } = await open(twoDecks);
     const today = within(await screen.findByRole('region', { name: text.today.title(2) }, WAIT));
-    expect(today.getByText(/^Hoy llevas 0 de/)).toBeVisible();
+    expect(today.getByText(/^Hoy todavía no repasas\. Tu límite del día es de /)).toBeVisible();
     const tabs = within(screen.getByRole('navigation', { name: text.tabsLabel }));
     expect(tabs.getByRole('link', { name: t.studyTabs.review })).toHaveAttribute(
       'aria-current',
@@ -161,7 +177,7 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     const user = userEvent.setup();
     await open(twoDecks);
     const list = await decksList();
-    const add = list.getByRole('button', { name: text.decks.addDeckLabel });
+    const add = await list.findByRole('button', { name: text.decks.addDeckLabel }, WAIT);
     await user.click(add);
     const drawer = within(await screen.findByRole('dialog', { name: text.drawers.addDeck }, WAIT));
     await waitFor(() => {
@@ -175,31 +191,20 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
 
   it('el botón de Inicio empieza la sesión sin pasar por aquí, y Atrás no la vuelve a abrir', async () => {
     asDesktop();
-    const { router } = await open(twoDecks, '/mazos');
-    await decksList();
-    await act(() =>
-      router.navigate('/repasar', {
-        state: reviewPresetState({ mode: 'today', unitId: null, start: true }),
-      }),
-    );
+    const { router } = await open(twoDecks);
+    await askFromElsewhere(router, reviewPresetState({ mode: 'today', unitId: null, start: true }));
     await screen.findByText(t.review.progress(1, 2), undefined, WAIT);
     expect(router.state.location.pathname).toBe('/repasar/sesion');
     await act(() => router.navigate(-1));
-    await decksList();
-    expect(router.state.location.pathname).not.toBe('/repasar/sesion');
+    expect(router.state.location.pathname).toBe('/ayuda');
   });
 
   it('sin tarjetas para hoy la petición de empezar se queda en Repasar', async () => {
     asDesktop();
     const { router } = await open(async (api, student) => {
       await createManualDeck(api, student, { name: 'Embriología' });
-    }, '/mazos');
-    await decksList();
-    await act(() =>
-      router.navigate('/repasar', {
-        state: reviewPresetState({ mode: 'today', unitId: null, start: true }),
-      }),
-    );
+    });
+    await askFromElsewhere(router, reviewPresetState({ mode: 'today', unitId: null, start: true }));
     await decksList();
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     expect(router.state.location.pathname).toBe('/repasar');
@@ -237,7 +242,7 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
   it('pedir un mazo completo lo abre aunque hoy no le toque ninguna, y pedir las de hoy se queda en su hoja', async () => {
     asDesktop();
     let deckId = '';
-    app = await renderApp('/mazos', {
+    app = await renderApp('/repasar', {
       user: { settings: UserSettingsSchema.parse({ newCardsPerDay: 0 }) },
       seed: async (api, student) => {
         await subscribe(api, student);
@@ -245,14 +250,11 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
       },
     });
     const { router } = app;
-    await decksList();
-    await act(() => router.navigate('/repasar', { state: startReviewState(deckId) }));
+    await askFromElsewhere(router, startReviewState(deckId));
     await decksList();
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     expect(router.state.location.pathname).toBe('/repasar');
-    await act(() => router.navigate('/mazos'));
-    await decksList();
-    await act(() => router.navigate('/repasar', { state: startReviewState(deckId, 'topic') }));
+    await askFromElsewhere(router, startReviewState(deckId, 'topic'));
     expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
   });
 
@@ -434,7 +436,7 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     const user = userEvent.setup();
     await open(twoDecks);
     const list = await decksList();
-    await user.click(list.getByRole('button', { name: text.decks.addDeckLabel }));
+    await user.click(await list.findByRole('button', { name: text.decks.addDeckLabel }, WAIT));
     const drawer = within(await screen.findByRole('dialog', { name: text.drawers.addDeck }, WAIT));
     // Abre ya en el nombre, para escribirlo de inmediato
     await waitFor(() => {
@@ -445,6 +447,12 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     await user.type(drawer.getByLabelText(t.decks.nameLabel), 'Anatomía');
     await user.click(drawer.getByRole('button', { name: text.drawers.createDeck }));
     expect(await list.findByRole('button', { name: rowButton('Anatomía') }, WAIT)).toBeVisible();
+    // Se abre de una vez, con lo que sigue por hacer, y el foco pasa a su hoja
+    const sheet = await screen.findByRole('region', { name: text.deck.label('Anatomía') }, WAIT);
+    expect(within(sheet).getByRole('button', { name: text.deck.addCard })).toBeVisible();
+    await waitFor(() => {
+      expect(sheet).toHaveFocus();
+    });
 
     await user.click(list.getByRole('button', { name: text.decks.more('Histología') }));
     await user.click(await screen.findByRole('menuitem', { name: text.deck.remove }));
@@ -454,6 +462,25 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     await waitFor(() => {
       expect(list.queryByRole('button', { name: rowButton('Histología') })).toBeNull();
     }, WAIT);
+  });
+
+  it('en el teléfono un mazo creado dentro de otro sube como hoja, y al cerrarla el foco va a su renglón', async () => {
+    const user = userEvent.setup();
+    await open(twoDecks);
+    const list = await decksList();
+    await user.click(await list.findByRole('button', { name: text.decks.addDeckLabel }, WAIT));
+    const drawer = within(await screen.findByRole('dialog', { name: text.drawers.addDeck }, WAIT));
+    await user.type(drawer.getByLabelText(t.decks.nameLabel), 'Tejidos');
+    await user.selectOptions(drawer.getByLabelText(t.decks.parentLabel), 'Histología');
+    await user.click(drawer.getByRole('button', { name: text.drawers.createDeck }));
+    const sheet = within(
+      await screen.findByRole('dialog', { name: text.deck.label('Tejidos') }, WAIT),
+    );
+    expect(sheet.getByRole('button', { name: text.deck.addCard })).toBeVisible();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(list.getByRole('button', { name: rowButton('Tejidos') })).toHaveFocus();
+    });
   });
 
   it('en el teléfono el botón de empezar es uno solo y el mazo sube como hoja', async () => {
@@ -483,6 +510,73 @@ describe.runIf(isPregradoBuild())('Repasar y Mazos en una sola pantalla', () => 
     );
     await user.click(await screen.findByRole('menuitem', { name: text.today.overdue }, WAIT));
     expect(await screen.findByRole('dialog', { name: t.overdue.title }, WAIT)).toBeVisible();
+  });
+
+  it('con lo de hoy hecho dice cuántas regresan hoy y en cuánto, sin mandar a mañana', async () => {
+    asDesktop();
+    await open(async (api, student) => {
+      await seedReturningCards(api, student, { count: 2, inMinutes: 10 });
+    });
+    const today = within(
+      await screen.findByRole('region', { name: reviewStudyText.returning.waitingTitle(2) }, WAIT),
+    );
+    expect(today.getByText(/La primera regresa en (9|10) min/)).toBeVisible();
+    expect(today.queryByText(/mañana/)).toBeNull();
+    // Todavía no se cumple su tiempo, así que no ofrece repasarlas
+    expect(today.queryByRole('button', { name: reviewStudyText.returning.start(2) })).toBeNull();
+    // Lo que lleva y su tope van en frases aparte, para que el tope no se lea como lo que falta
+    expect(
+      today.getByText(/^Hoy llevas 2 tarjetas, 2 nuevas\. Tu límite del día es de /),
+    ).toBeVisible();
+  });
+
+  it('al cumplirse su tiempo se pueden repasar, aunque la cola del día ya no las traiga', async () => {
+    asDesktop();
+    const user = userEvent.setup();
+    const { router } = await open(async (api, student) => {
+      await seedReturningCards(api, student, { count: 2, inMinutes: -1 });
+    });
+    const today = within(
+      await screen.findByRole('region', { name: reviewStudyText.returning.readyTitle(2) }, WAIT),
+    );
+    await user.click(today.getByRole('button', { name: reviewStudyText.returning.start(2) }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(shellNavText.paths.reviewSession);
+    }, WAIT);
+    expect(await screen.findByText(t.review.progress(1, 2), undefined, WAIT)).toBeVisible();
+  });
+
+  it('en Apuntes y en el simulador salen las mismas pestañas que en Repasar', () => {
+    writeStoredFlags({ studyHub: true, courseArea: true, partialExam: true });
+    const tabsOf = (tabs: ReactElement) => {
+      const view = render(<MemoryRouter initialEntries={['/apuntes']}>{tabs}</MemoryRouter>);
+      const nav = within(view.container).getByRole('navigation');
+      const found = within(nav)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]);
+      view.unmount();
+      return found;
+    };
+    const here = tabsOf(<HubTabs />);
+    expect(here.map(([label]) => label)).not.toContain(t.studyTabs.decks);
+    expect(tabsOf(<StudyTabs />)).toEqual(here);
+  });
+
+  it('las direcciones de Mazos y de Buscar tarjetas llegan aquí, con la búsqueda abierta la segunda', async () => {
+    asDesktop();
+    await open(twoDecks, '/mazos');
+    await decksList();
+    expect(app?.router.state.location.pathname).toBe('/repasar');
+    cleanup();
+    await resetApp(app?.api);
+    writeStoredFlags({ studyHub: true });
+
+    await open(twoDecks, '/mazos/explorar?q=vejiga');
+    const found = await screen.findByRole('list', { name: text.search.list }, WAIT);
+    expect(await within(found).findAllByRole('listitem')).toHaveLength(1);
+    // Con una sola, en singular
+    expect(screen.getByRole('button', { name: 'Seleccionar la que coincide' })).toBeVisible();
+    expect(app?.router.state.location.pathname).toBe('/repasar');
   });
 
   it('sin tarjetas dice de dónde salen, y con todas suspendidas lleva a verlas', async () => {

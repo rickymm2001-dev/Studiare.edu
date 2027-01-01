@@ -3,7 +3,7 @@
 // alguien sale su vista rápida y desde ahí su ficha completa, en lugar de la tabla y sin cambiar la dirección. Las reglas de quién puede mover
 // a quién las aplica el servidor. El correo buscado viaja en el cuerpo de la consulta y nunca en la dirección
 import { LockKeyhole, UserPlus, UsersRound } from 'lucide-react';
-import { useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useCloud } from '@/app/cloudState';
 import { courseAdminApi, type CourseAdminApi } from '@/data/admin/courses/api';
@@ -58,6 +58,9 @@ interface Query {
   page: number;
   size: number;
 }
+
+/** Lo que se espera a que se deje de escribir para buscar. Enter y la lupa no esperan */
+const TYPING_MS = 350;
 
 const EVERYONE: Query = { words: '', filter: 'all', page: 0, size: FIRST_SIZE };
 
@@ -142,6 +145,19 @@ export function PeoplePanel({
     setNote(null);
     setQuery(next);
   };
+
+  // Busca mientras se escribe. Si llega tarde la respuesta de algo que ya no está escrito, usePeopleLoad la descarta
+  useEffect(() => {
+    const words = draft.trim();
+    if (words === query.words) return;
+    const timer = setTimeout(() => {
+      setNote(null);
+      setQuery({ ...query, words, page: 0 });
+    }, TYPING_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [draft, query]);
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();

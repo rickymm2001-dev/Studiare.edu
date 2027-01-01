@@ -14,6 +14,7 @@ import { instructorPath } from '@/features/instructors/paths';
 import type { HomeResult } from '@/features/shared/panels/HomeCard';
 import type { MyProfileLoaded } from '@/features/instructors/loaders';
 import type { LoadPublicReviews } from '@/features/store/loaders';
+import { boardsText } from '@/i18n/lanes/boards';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
@@ -91,11 +92,13 @@ const show = (
     profile = { profile: PROFILE, requests: { bio: false, photo: false } },
     loadProfile = () => Promise.resolve({ ok: true, ...profile }),
     activity,
+    now = NOW,
   }: {
     loadReviews?: LoadPublicReviews;
     profile?: HomeProfile;
     loadProfile?: () => Promise<MyProfileLoaded>;
     activity?: () => Promise<HomeResult<WeeklyActivity>>;
+    now?: Date;
   } = {},
 ) =>
   render(
@@ -107,7 +110,7 @@ const show = (
             loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
             loadReviews,
             loadProfile,
-            now: () => NOW,
+            now: () => now,
           }),
           activity,
         }}
@@ -399,6 +402,57 @@ describe('InstructorHomeSection', () => {
     expect(figures().getAllByText(formatMxn(0))).toHaveLength(2);
   });
 
+  it('los primeros días del mes manda el que cerró, y el que corre va abajo', async () => {
+    const last = { ...month, month: '2027-01-01', orders: 9, grossMxn: 232, balanceMxn: 180 };
+    const early = new Date('2027-02-02T18:00:00Z');
+    const withMonths = (...months: (typeof month)[]) =>
+      fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok(months))) });
+    show(withMonths(last), catalog(null), { now: early });
+    expect(await figures().findByText(formatMxn(180))).toBeVisible();
+    expect(figures().getByText(text.figures.orders('enero'))).toBeVisible();
+    expect(figures().getByText(text.figures.balance('enero'))).toBeVisible();
+    expect(figures().getByText(text.figures.running('febrero', '0'))).toBeVisible();
+    expect(figures().getAllByText(text.figures.running('febrero', formatMxn(0)))).toHaveLength(2);
+    // Ninguna cifra grande queda en cero
+    expect(figures().queryByText(formatMxn(0))).toBeNull();
+    cleanup();
+    // Sin tasa de IVA en el mes que cerró, lo que le toca sigue pendiente y no se inventa
+    show(withMonths({ ...last, ivaPct: null } as unknown as typeof month), catalog(null), {
+      now: early,
+    });
+    expect(await figures().findByText(text.figures.pendingValue)).toBeVisible();
+    cleanup();
+    // Si el mes que cerró no tuvo compras, se queda el que corre
+    show(withMonths({ ...last, orders: 0, grossMxn: 0, balanceMxn: 0 }), catalog(null), {
+      now: early,
+    });
+    expect(await figures().findByText(text.figures.orders('febrero'))).toBeVisible();
+  });
+
+  it('cada cifra lleva a su apartado, y un renglón lleva a cambiar la sesión en vivo', async () => {
+    writeStoredFlags({ courseReviews: true, studentDates: true, courseSupport: true });
+    show(fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok([month]))) }));
+    const href = (name: string) => figures().getByRole('link', { name }).getAttribute('href');
+    await figures().findByText(formatMxn(90));
+    expect(href(text.figures.students)).toBe('/instructor/alumnos');
+    for (const name of [
+      text.figures.orders('febrero'),
+      text.figures.gross,
+      text.figures.balance('febrero'),
+    ])
+      expect(href(name)).toBe('/instructor/ventas');
+    const live = new RegExp(boardsText.instructor.tabs.support);
+    expect(screen.getByRole('link', { name: live })).toHaveAttribute(
+      'href',
+      '/instructor/perfil?tab=seguimiento',
+    );
+    cleanup();
+    // Sin la función prendida esa pestaña no existe, y el renglón tampoco
+    writeStoredFlags({ courseReviews: true, studentDates: true, courseSupport: false });
+    show();
+    expect(screen.queryByRole('link', { name: live })).toBeNull();
+  });
+
   it('sin la tasa de IVA o sin la función, lo que le toca se queda sin cifra', async () => {
     show(
       fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok([{ ...month, ivaPct: null }]))) }),
@@ -529,6 +583,11 @@ describe('InstructorHomeSection', () => {
     });
     const list = await screen.findByRole('list', { name: text.reviews.title });
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Nueva');
+    // Dice que aquí no se contestan y por dónde avisar de una
+    expect(card(text.reviews.title).getByText(new RegExp(text.reviews.noReply))).toBeVisible();
+    expect(
+      card(text.reviews.title).getByRole('link', { name: text.reviews.report }),
+    ).toHaveAttribute('href', '/ayuda#contacto');
     cleanup();
     writeStoredFlags({ courseReviews: false, studentDates: false, instructorProfiles: false });
     show();

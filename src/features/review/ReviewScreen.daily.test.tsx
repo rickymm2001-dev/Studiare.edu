@@ -16,6 +16,7 @@ import { newId } from '@/data/testing/fixtures';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { t } from '@/i18n/es-MX';
 import { reviewStudyText } from '@/i18n/reviewStudy';
+import { pastTapGuard } from './testing/pastTapGuard';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -103,7 +104,8 @@ async function startSession(typing: ReturnType<typeof userEvent.setup>) {
   );
 }
 
-describe('tipo de la tarjeta en la sesión', () => {
+// La sesión del ENARM sí lleva las tres cifras, y su prueba está en tests/enarm-en-pausa
+describe.runIf(isPregradoBuild())('tipo de la tarjeta en la sesión', () => {
   it('la tarjeta dice si es nueva o de repaso, y las tres cifras no salen durante la sesión', async () => {
     const typing = userEvent.setup();
     app = await renderApp(SCREENS.review.path, { seed: seedLeech({ editable: true, lapses: 0 }) });
@@ -166,6 +168,7 @@ describe('flujo de sanguijuelas', () => {
   async function failLeech(typing: ReturnType<typeof userEvent.setup>) {
     await startSession(typing);
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
@@ -201,6 +204,7 @@ describe('flujo de sanguijuelas', () => {
     await startSession(typing);
     expect(await screen.findByText(t.review.leech.badge)).toBeVisible();
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
@@ -252,12 +256,20 @@ describe('flujo de sanguijuelas', () => {
     app = await renderApp(SCREENS.review.path, { seed: seedLeech({ editable: true }) });
     await failLeech(typing);
     await typing.click(await screen.findByRole('button', { name: t.review.leech.edit }));
-    const editor = await screen.findByRole('form', { name: reviewStudyText.session.editing });
+    // En pregrado se edita en el lugar de la tarjeta. En el ENARM se abre una ventana encima
+    const pregrado = isPregradoBuild();
+    const editor = pregrado
+      ? await screen.findByRole('form', { name: reviewStudyText.session.editing })
+      : await screen.findByRole('dialog');
     // El editor ya trae la tarjeta cargada para editar
     expect(
       await within(editor).findByDisplayValue('¿Cuál es el tratamiento de primera línea?'),
     ).toBeVisible();
-    await typing.click(within(editor).getByRole('button', { name: t.decks.editor.cancel }));
+    const { cancel, close } = t.decks.editor;
+    await typing.click(within(editor).getByRole('button', { name: pregrado ? cancel : close }));
+    await waitFor(() => {
+      expect(editor).not.toBeInTheDocument();
+    });
     expect(await screen.findByRole('button', { name: t.review.show })).toBeVisible();
   });
 });

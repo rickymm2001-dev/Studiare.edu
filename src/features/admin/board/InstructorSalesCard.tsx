@@ -7,12 +7,16 @@ import { adminBoardText } from '@/i18n/lanes/adminBoard';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { DataTable, type DataColumn } from '@/ui/components/data-table';
+import { WIDE_TABLE_QUERY } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { FailureNotice } from '../CourseAdminShared';
 import { useCourseAdminLoad } from '../courseAdminState';
 import { percentText } from './salesView';
 
 const text = adminBoardText.byInstructor;
+
+/** Las seis columnas piden 35 rem con ventas chicas. Lo demás es para que también quepan las de seis cifras */
+const MIN_REM = 40;
 
 const nameOf = (row: InstructorSales) =>
   row.instructorId === null ? text.noInstructor : (row.name ?? text.noName);
@@ -95,6 +99,10 @@ export function InstructorSalesCard({
         rows={rows}
         rowKey={(row) => row.instructorId ?? 'ninguno'}
         columns={COLUMNS}
+        // Seis columnas. Más angosto que esto y con la letra grande, Balance quedaba fuera de la vista
+        from={WIDE_TABLE_QUERY}
+        // Con el menú abierto y la letra más grande la ventana alcanza y este lugar no
+        minRem={MIN_REM}
         toolbar={
           <>
             <h2 id="tablero-instructores" className="m-0 text-xl font-bold text-fg">

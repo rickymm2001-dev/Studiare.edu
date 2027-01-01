@@ -3,9 +3,10 @@
 // renglón. En el teléfono, donde no hay encabezados, el orden se elige en Ordenar por, con las mismas columnas. El orden y
 // la apertura los decide quien la usa, aquí no se guarda nada
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { useId, type MouseEvent, type ReactNode } from 'react';
+import { useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { uiTableText } from '@/i18n/lanes/uiTable';
 import { cn } from '@/ui/cn';
+import { useContainerFits } from '@/ui/hooks/use-container-fits';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
 import { Button } from './button';
 import { fieldControl } from './field';
@@ -34,6 +35,7 @@ export function DataTable<T>({
   footer,
   empty,
   from = TABLE_QUERY,
+  minRem,
   className,
 }: {
   /** Qué hay en la tabla, para el lector de pantalla */
@@ -55,9 +57,13 @@ export function DataTable<T>({
   empty: ReactNode;
   /** El ancho desde el que se pinta como tabla. Con muchas columnas, WIDE_TABLE_QUERY, para que no se recorra de lado */
   from?: string;
+  /** Los rem que pide la tabla para caber. Si su lugar mide menos va en tarjetas, aunque la ventana sea ancha */
+  minRem?: number;
   className?: string;
 }) {
-  const wide = useMediaQuery(from);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const fits = useContainerFits(boxRef, minRem);
+  const wide = useMediaQuery(from) && fits;
   const shown: readonly DataColumn<T>[] = onOpen
     ? columns.map((column) =>
         column.title
@@ -96,6 +102,7 @@ export function DataTable<T>({
 
   return (
     <div
+      ref={boxRef}
       className={cn(
         'min-w-0',
         wide && 'overflow-hidden rounded-lg border border-line bg-surface',

@@ -152,7 +152,8 @@ function TourCard() {
         {text.tour.title}
       </CardTitle>
       <p className="m-0 text-base leading-relaxed">{text.tour.body}</p>
-      <Button variant="light" onClick={requestTour}>
+      {/* La marca le dice al recorrido a dónde regresar el foco cuando vuelve a esta pantalla */}
+      <Button variant="light" onClick={requestTour} data-tour-request="">
         <Compass aria-hidden />
         {text.tour.button}
       </Button>

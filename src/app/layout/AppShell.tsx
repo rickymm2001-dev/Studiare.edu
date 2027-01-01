@@ -225,10 +225,12 @@ export function AppShell() {
           propia barra con la marca (D-149), así que aquí no va otra */}
       {landing || entry || side ? null : (
         <header
+          // Con esta marca, sideNav.css sabe que aquí la barra se suelta cuando hay muy poca altura
+          data-phone-bar={light || undefined}
           className={cn(
             'glass sticky top-0 z-20',
             light
-              ? 'border-b border-line text-topbar-fg'
+              ? 'border-b border-line text-topbar-fg short:relative'
               : '[--enarm-surface:var(--enarm-slate)] text-slate-fg',
           )}
         >

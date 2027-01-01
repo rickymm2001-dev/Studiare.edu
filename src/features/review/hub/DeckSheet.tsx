@@ -124,6 +124,7 @@ export function DeckSheet({
 
       {node.total > 0 ? (
         <DeckStatsPanel
+          withSummary={false}
           states={figures.states}
           suspendedStates={figures.suspendedStates}
           timeZone={timeZone}
@@ -136,7 +137,8 @@ export function DeckSheet({
       <div className="flex items-center justify-between gap-2">
         {canStudy && node.editable ? (
           <Button
-            variant="secondary"
+            // En un mazo vacío, como el que se acaba de crear, es lo único que toca hacer
+            variant={node.total === 0 ? 'primary' : 'secondary'}
             onClick={() => {
               actions.edit(deck);
             }}

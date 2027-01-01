@@ -52,6 +52,7 @@ export const adminBoardText = {
         `${more ? `${count(n)} o más` : count(n)} ${n === 1 && !more ? 'error' : 'errores'} de la página en 7 días`,
       waitlist: (status: string) =>
         `Próximos cursos, ${status.charAt(0).toLocaleLowerCase('es-MX')}${status.slice(1)}`,
+      notice: 'Publicar un aviso para todos',
     },
   },
   sales: {

@@ -13,6 +13,15 @@ export const instructorPeopleText = {
     loadingLabel: 'Cargando los alumnos',
     searchLabel: 'Buscar por alias',
     searchPlaceholder: 'Alias',
+    // El orden de la lista en el teléfono. En la tabla se ordena desde los encabezados
+    sortLabel: 'Ordenar',
+    sorts: {
+      none: 'Por alias',
+      lessDone: 'Menos avance primero',
+      moreDone: 'Más avance primero',
+      endsFirst: 'Terminan antes',
+      endsLast: 'Terminan después',
+    },
     /** Cuánto le queda a un acceso que está por terminar */
     daysLeft: (days: number) =>
       days === 0 ? 'Termina hoy' : days === 1 ? 'Queda 1 día' : `Quedan ${String(days)} días`,

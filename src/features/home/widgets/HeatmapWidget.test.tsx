@@ -162,6 +162,26 @@ describe('detalle de un día', () => {
     expect(link.closest('[aria-hidden]')).toBeNull();
   });
 
+  it('al empezar un mes su nombre se recarga a la derecha, para que el calendario no se desborde', () => {
+    const at = (today: string) =>
+      render(
+        <HeatmapWidget
+          snapshot={{ ...snapshot, today, activity: {} }}
+          settings={{ range: 90, metric: 'cards' }}
+          since="2026-07-01"
+          fluid
+        />,
+      );
+    // El viernes 1 de enero el mes lleva una sola columna, más angosta que la palabra
+    const first = at('2027-01-01');
+    expect(screen.getByText('ene')).toHaveClass('self-end');
+    expect(screen.getByText('dic')).not.toHaveClass('self-end');
+    first.unmount();
+    // Desde el lunes 4 ya son dos columnas y el nombre vuelve a su lugar
+    at('2027-01-04');
+    expect(screen.getByText('ene')).not.toHaveClass('self-end');
+  });
+
   it('sin enlace el resumen queda como estaba', () => {
     render(
       <HeatmapWidget

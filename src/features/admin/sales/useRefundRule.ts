@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { adminSettingsApi } from '@/data/admin/settings/api';
 import type { AdminSettingsApi } from '@/data/admin/settings/types';
+import type { RefundQueueRow } from '@/data/admin/courseRefundsAdmin';
 import { currentValues } from '../settings/rulesForm';
 
 const KEY = 'course_refunds';
@@ -22,6 +23,25 @@ export const NO_RULE: RefundRule = {
   maxWatchedPercent: null,
   timeZone: USUAL_ZONE,
 };
+
+/**
+ * Hoy ya vio de más. El servidor revisa el plazo antes que lo visto y contesta solo el primer motivo, así que con el plazo
+ * vencido lo visto se compara aquí. Aprobar así pide una nota, y el servidor la rechaza sin ella
+ */
+export function watchedTooMuchToday(
+  row: Pick<RefundQueueRow, 'currentEligible' | 'currentReason' | 'currentWatchedPercent'>,
+  { maxWatchedPercent }: RefundRule,
+): boolean {
+  if (row.currentEligible !== false) return false;
+  if (row.currentReason === 'too_much_watched') return true;
+  return (
+    row.currentReason === 'outside_window' &&
+    row.currentWatchedPercent !== null &&
+    maxWatchedPercent !== null &&
+    row.currentWatchedPercent >= maxWatchedPercent
+  );
+}
+
 export type ReadSettings = AdminSettingsApi['readSettings'];
 const readFromBase: ReadSettings = (keys) => adminSettingsApi.readSettings(keys);
 

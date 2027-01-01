@@ -296,7 +296,10 @@ function PanelMenu({
   );
 }
 
-/** El menú del teléfono. El botón se queda a la vista al bajar */
+/**
+ * El menú del teléfono. El botón se queda a la vista al bajar, salvo en una ventana de poca altura, como un teléfono
+ * acostado, donde se iría con la mitad de lo que se lee
+ */
 function MenuDrawer({
   menu,
   title,
@@ -309,7 +312,7 @@ function MenuDrawer({
   const chose = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
-    <div className="sticky bg-surface top-14 z-10 flex items-center gap-3 border-b border-line px-5 py-2">
+    <div className="top-14 z-10 flex items-center gap-3 border-b border-line bg-surface px-5 py-2 [@media(min-height:30rem)]:sticky">
       <Button
         ref={button}
         variant="secondary"

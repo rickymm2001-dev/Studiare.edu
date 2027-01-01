@@ -27,6 +27,7 @@ export const adminSalesText = {
         days === 1 ? 'Pasó el plazo de 1 día' : `Pasó el plazo de ${String(days)} días`,
       watchedLimit: (percent: number) => `Debe ser menos de ${String(percent)} %`,
       watchedOver: (percent: number) => `Llegó al límite de ${String(percent)} %`,
+      watchedToday: (percent: number) => `Hoy lleva visto ${String(Math.round(percent))} %`,
       paidOn: (day: string) => `El ${day}`,
     },
     chargeData: 'Datos para buscar el cobro',
@@ -401,6 +402,16 @@ export const adminSalesText = {
       confirm: 'Sí, descartar',
     },
     // Rechazar una devolución. Aprobar y rechazar comparten la nota, así que se muestra la que se va a mandar
+    // Aprobar una devolución. Con dinero todavía falta devolverlo, y hasta entonces el alumno conserva su acceso. Con
+    // créditos todo queda hecho al aprobar
+    approveRefund: {
+      title: '¿Aprobar esta devolución?',
+      body: (student: string, title: string, amount: string) =>
+        `${student}, por ${title}. Se le van a devolver ${amount}, y ese paso lo haces tú después. Conserva su acceso hasta que se le devuelva el dinero. Una aprobada ya no se puede rechazar.`,
+      creditsBody: (student: string, title: string) =>
+        `${student}, por ${title}. Pagó con créditos, así que en este momento se quita su acceso y los créditos regresan a su saldo. No se puede deshacer.`,
+      confirm: 'Sí, aprobar',
+    },
     rejectRefund: {
       title: '¿Rechazar esta solicitud?',
       body: (student: string, title: string, note: string) =>

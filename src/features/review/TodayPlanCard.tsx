@@ -109,7 +109,9 @@ export function TodayPlanCard({
           </p>
         ) : null}
       </div>
-      <p className="-mt-3 text-sm text-fg-muted">{reviewStudyText.planHint}</p>
+      <p className="-mt-3 text-sm text-fg-muted">
+        {pregrado ? reviewStudyText.planLimitHint : reviewStudyText.planHint}
+      </p>
       <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {rows.map((row) => {
           const name = t.widgets.plan.rows[row.key];

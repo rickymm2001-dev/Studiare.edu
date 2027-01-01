@@ -14,6 +14,7 @@ import { UserSettingsSchema, type User } from '@/data/schemas/people';
 import { t } from '@/i18n/es-MX';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { DEFAULT_APPEARANCE } from '@/ui/appearance';
+import { pastTapGuard } from './testing/pastTapGuard';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -217,6 +218,7 @@ describe('pantalla de Repasar', () => {
     expect(screen.queryByText('Amoxicilina')).toBeNull();
     expect(screen.queryByRole('button', { name: t.review.confidence.sure })).toBeNull();
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     expect(screen.getByText('Amoxicilina')).toBeVisible();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
@@ -245,6 +247,7 @@ describe('pantalla de Repasar', () => {
       await screen.findByRole('button', { name: t.reviewSetup.start(1) }, { timeout: 10_000 }),
     );
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
@@ -266,6 +269,7 @@ describe('pantalla de Repasar', () => {
     });
     // La segunda vez se recuerda y la sesión termina, sin hablar de XP
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
     );
@@ -283,8 +287,11 @@ describe('pantalla de Repasar', () => {
     await typing.click(
       await screen.findByRole('button', { name: t.reviewSetup.start(1) }, { timeout: 10_000 }),
     );
-    await typing.click(await screen.findByRole('button', { name: t.review.confidence.sure }));
+    const sure = await screen.findByRole('button', { name: t.review.confidence.sure });
+    await pastTapGuard();
+    await typing.click(sure);
     await typing.click(screen.getByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
     );
@@ -368,6 +375,7 @@ describe('pantalla de Repasar', () => {
       expect(await screen.findByText(asked)).toBeVisible();
       expect(screen.queryByText(shown)).toBeNull();
       await typing.click(screen.getByRole('button', { name: t.review.show }));
+      await pastTapGuard();
       expect(screen.getByText(shown)).toBeVisible();
       // La pregunta sigue a la vista junto a la respuesta
       expect(screen.getByText(asked)).toBeVisible();
@@ -429,6 +437,7 @@ describe('pantalla de Repasar', () => {
       await screen.findByRole('button', { name: t.reviewSetup.start(1) }, { timeout: 10_000 }),
     );
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) }),
     );

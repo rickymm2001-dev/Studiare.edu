@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 // Los componentes compartidos del rediseño de interiores que no flotan
-import { createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Atom, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
@@ -222,6 +230,57 @@ describe('DataTable', () => {
     stubViewport('wide');
     render(<DataTable {...base} onSort={vi.fn()} />);
     expect(query()).toBeNull();
+  });
+
+  it('con minRem manda el ancho de su lugar y no el de la ventana, y sigue a la letra', () => {
+    stubViewport('wide');
+    let width = 644;
+    let resized = (): void => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(onChange: () => void) {
+          resized = onChange;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, width, 400),
+    );
+    const root = document.documentElement;
+    root.style.fontSize = '20px';
+    try {
+      // 644 px con la letra más grande son 32 rem
+      const { unmount } = render(<DataTable {...base} minRem={40} />);
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.getByRole('list', { name: 'Personas' })).toBeVisible();
+      width = 800;
+      act(() => {
+        resized();
+      });
+      expect(screen.getByRole('table', { name: 'Personas' })).toBeVisible();
+      // Escondida mide cero y se queda como estaba
+      width = 0;
+      act(() => {
+        resized();
+      });
+      expect(screen.getByRole('table', { name: 'Personas' })).toBeVisible();
+      unmount();
+      // La misma caja con la letra de siempre sí alcanza
+      root.style.fontSize = '16px';
+      width = 644;
+      render(<DataTable {...base} minRem={40} />);
+      expect(screen.getByRole('table', { name: 'Personas' })).toBeVisible();
+      cleanup();
+      // Sin pedirlo no se mide nada
+      width = 300;
+      render(<DataTable {...base} />);
+      expect(screen.getByRole('table', { name: 'Personas' })).toBeVisible();
+    } finally {
+      root.style.fontSize = '';
+    }
   });
 
   it('en el teléfono van tarjetas, y sin renglones lo dice', () => {

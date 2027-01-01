@@ -49,6 +49,20 @@ describe('marco con barra pizarra, buscador y menú en línea (D-150)', () => {
     );
   });
 
+  it('con poca altura la barra de arriba se suelta y la de abajo se aprieta, solo en pregrado', async () => {
+    app = await renderApp(SCREENS.home.path);
+    await screen.findByRole('searchbox', { name: t.nav.search });
+    const bar = document.querySelector('header.glass');
+    const dock = document.querySelector('[data-phone-dock]');
+    expect(bar).toHaveClass('sticky');
+    // Con estas marcas sideNav.css cambia las medidas de lo que va fijo debajo de una y encima de la otra
+    expect(bar?.hasAttribute('data-phone-bar')).toBe(isPregradoBuild());
+    expect(bar?.classList.contains('short:relative')).toBe(isPregradoBuild());
+    expect(dock?.getAttribute('data-phone-dock')).toBe(isPregradoBuild() ? 'light' : '');
+    const icon = dock?.querySelector('li [aria-hidden]');
+    expect(icon?.classList.contains('short:h-5')).toBe(isPregradoBuild());
+  });
+
   it('el título va en el contenido, en marino, y en el ENARM con su explicación a la vista', async () => {
     app = await renderApp(SCREENS.progress.path);
     const title = await screen.findByRole('heading', { level: 1, name: t.progress.title });

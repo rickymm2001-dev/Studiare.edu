@@ -8,6 +8,7 @@ export function HubSheet({
   desktop,
   label,
   focusOnOpen = false,
+  returnTo,
   onClose,
   children,
 }: {
@@ -15,6 +16,8 @@ export function HubSheet({
   label: string;
   /** En computadora, pasar el foco a la hoja al abrirla. En el teléfono siempre pasa */
   focusOnOpen?: boolean;
+  /** En el teléfono, a dónde va el foco al cerrarla si lo que la abrió ya no está, como el cajón de crear un mazo */
+  returnTo?: () => HTMLElement | null;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -54,6 +57,7 @@ export function HubSheet({
           onOpenAutoFocus={returnFocus.onOpenAutoFocus}
           onCloseAutoFocus={(event) => {
             returnFocus.onCloseAutoFocus(event);
+            if (document.activeElement === document.body) returnTo?.()?.focus();
           }}
           className="animate-rise fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-y-auto overscroll-contain rounded-t-xl border-t border-line bg-surface px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-raised outline-none"
         >

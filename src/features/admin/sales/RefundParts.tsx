@@ -6,6 +6,7 @@ import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { Badge } from '@/ui/components/badge';
 import { text as adminText } from '../courseAdminState';
 import { pick, refundAmount, titleOf } from './refundsApi';
+import { NO_RULE, watchedTooMuchToday, type RefundRule } from './useRefundRule';
 
 const text = commerceLaneText.refunds.admin;
 const desk = adminText.salesDesk;
@@ -42,12 +43,13 @@ export function DoneNotice({ done }: { done: { text: string; at: number } | null
   );
 }
 
-export function RefundBadges({ row }: { row: RefundQueueRow }) {
-  // Que hoy se haya pasado el plazo no cuenta, porque el servidor juzga los días a la fecha en que se pidió
+export function RefundBadges({ row, rule = NO_RULE }: { row: RefundQueueRow; rule?: RefundRule }) {
+  // Que hoy se haya pasado el plazo no cuenta, porque el servidor juzga los días a la fecha en que se pidió. Lo visto sí
+  // se juzga a hoy, y el motivo del plazo lo tapa
   const late =
     row.status === 'requested' &&
     row.currentEligible === false &&
-    row.currentReason !== 'outside_window';
+    (row.currentReason !== 'outside_window' || watchedTooMuchToday(row, rule));
   if (!row.isException && !row.manualReview && !row.stale && !late) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -101,7 +103,16 @@ export function DeskHeader({
   );
 }
 
-export function RefundHeader({ row, large = false }: { row: RefundQueueRow; large?: boolean }) {
+export function RefundHeader({
+  row,
+  rule,
+  large = false,
+}: {
+  row: RefundQueueRow;
+  /** Solo la necesita lo que espera una decisión */
+  rule?: RefundRule;
+  large?: boolean;
+}) {
   return (
     <>
       <DeskHeader
@@ -111,7 +122,7 @@ export function RefundHeader({ row, large = false }: { row: RefundQueueRow; larg
         amount={refundAmount(row)}
         large={large}
       />
-      <RefundBadges row={row} />
+      <RefundBadges row={row} rule={rule} />
     </>
   );
 }

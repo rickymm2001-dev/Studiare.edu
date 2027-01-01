@@ -587,6 +587,27 @@ describe('Mis alumnos', () => {
     expect(screen.getByRole('button', { name: text.students.exportButton })).toBeDisabled();
   });
 
+  it('en el teléfono se ordena con un selector, y lo elegido vale también para el CSV', async () => {
+    const user = userEvent.setup();
+    render(
+      <StudentsScreen
+        api={withStudents([student('Ana', S1, 3), student('Beto', S1, 0), student('Caro', S1, 5)])}
+      />,
+    );
+    const order = await screen.findByLabelText(text.students.sortLabel);
+    expect(names()).toEqual(['Ana', 'Beto', 'Caro']);
+    await user.selectOptions(order, text.students.sorts.lessDone);
+    expect(names()).toEqual(['Beto', 'Ana', 'Caro']);
+    vi.mocked(downloadTextFile).mockClear();
+    await user.click(screen.getByRole('button', { name: text.students.exportButton }));
+    expect(vi.mocked(downloadTextFile).mock.calls[0]?.[1]).toMatch(/Beto[\s\S]*Ana[\s\S]*Caro/);
+    vi.mocked(downloadTextFile).mockClear();
+    await user.selectOptions(order, text.students.sorts.moreDone);
+    expect(names()).toEqual(['Caro', 'Ana', 'Beto']);
+    await user.selectOptions(order, text.students.sorts.none);
+    expect(names()).toEqual(['Ana', 'Beto', 'Caro']);
+  });
+
   it('descarga en CSV lo que se ve, con alias y sin correos', async () => {
     const user = userEvent.setup();
     render(

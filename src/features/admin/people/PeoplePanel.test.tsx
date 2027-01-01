@@ -181,6 +181,63 @@ describe('PeoplePanel. La tabla', () => {
     );
   });
 
+  it('busca mientras se escribe, una sola vez al parar, y borrar regresa a todas', async () => {
+    const w = fakeWorld({ total: 40 });
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    const before = tableReads(w);
+    const field = screen.getByLabelText(text.search.label);
+    await user.type(field, ' ana');
+    // Nada por cada letra
+    expect(tableReads(w)).toBe(before);
+    await waitFor(() => {
+      expect(tableReads(w)).toBe(before + 1);
+    });
+    expect(w.directory.list).toHaveBeenLastCalledWith({
+      query: 'ana',
+      filter: 'all',
+      page: 0,
+      pageSize: 10,
+    });
+    // Un espacio al final no es otra búsqueda
+    await user.type(field, ' ');
+    await user.clear(field);
+    await waitFor(() => {
+      expect(w.directory.list).toHaveBeenLastCalledWith(expect.objectContaining({ query: '' }));
+    });
+    expect(tableReads(w)).toBe(before + 2);
+  });
+
+  it('la respuesta de algo que ya no está escrito no tapa a la nueva', async () => {
+    const w = fakeWorld();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    const late: (() => void)[] = [];
+    const only = (fullName: string) => ok({ rows: [person({ fullName })], total: 1 });
+    w.directory.list.mockImplementation(({ query }) =>
+      query === 'an'
+        ? new Promise((resolve) => {
+            late.push(() => {
+              resolve(only('Respuesta vieja'));
+            });
+          })
+        : Promise.resolve(only('Respuesta nueva')),
+    );
+    const field = screen.getByLabelText(text.search.label);
+    await user.type(field, 'an');
+    await waitFor(() => {
+      expect(late).toHaveLength(1);
+    });
+    await user.type(field, 'a');
+    await nameButton('Respuesta nueva');
+    late[0]?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText('Respuesta vieja')).toBeNull();
+    expect(screen.getByText('Respuesta nueva')).toBeVisible();
+  });
+
   it('filtra las cuentas suspendidas', async () => {
     const w = fakeWorld();
     const user = userEvent.setup();

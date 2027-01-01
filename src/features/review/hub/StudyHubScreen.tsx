@@ -150,11 +150,11 @@ function Hub({
   const closeSheet = () => {
     setSelectedId(null);
   };
+  const rowOf = (id: string) =>
+    listRef.current?.querySelector<HTMLElement>(`[data-deck-open="${id}"]`) ?? null;
   /** Cerrarla con la X o con Escape regresa el foco a su renglón. En el teléfono lo regresa la hoja */
   const dismissSheet = () => {
-    if (desktop && selectedId !== null) {
-      listRef.current?.querySelector<HTMLElement>(`[data-deck-open="${selectedId}"]`)?.focus();
-    }
+    if (desktop && selectedId !== null) rowOf(selectedId)?.focus();
     closeSheet();
   };
   const selectDeck = (id: string, withFocus: boolean) => {
@@ -165,6 +165,19 @@ function Hub({
     });
     setFocusSheet(withFocus);
     setSelectedId(id);
+  };
+  /** El mazo nuevo se abre de una vez, con Agregar tarjeta a la vista. Su hoja sale en cuanto llega a la lista */
+  const openNewDeck = (deck: Deck) => {
+    setDrawer(null);
+    search.close();
+    selectDeck(deck.id, true);
+    const { parentId } = deck;
+    if (!parentId) return;
+    setToggled((current) => {
+      const next = new Map(current);
+      for (const above of [...ancestorIds(hub.tree, parentId), parentId]) next.set(above, true);
+      return next;
+    });
   };
   const closeSearch = () => {
     search.close();
@@ -277,6 +290,7 @@ function Hub({
         desktop={desktop}
         label={text.deck.label(selected.name)}
         focusOnOpen={focusSheet}
+        returnTo={() => rowOf(selected.id)}
         onClose={dismissSheet}
       >
         <DeckSheet
@@ -394,6 +408,7 @@ function Hub({
             onClose={() => {
               setDrawer(null);
             }}
+            onDeckCreated={openNewDeck}
           />
         ) : null}
         {settings.focus !== null ? (

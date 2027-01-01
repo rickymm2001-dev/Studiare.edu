@@ -352,12 +352,28 @@ describe('Mis cursos', () => {
     expect(await screen.findByRole('region', { name: 'Materia de prueba' })).toBeVisible();
   });
 
+  it('a quien da cursos y no ha comprado ninguno le ofrece primero su panel', async () => {
+    usePreferences.setState({ role: 'instructor' });
+    renderMine({
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
+    });
+    expect(await screen.findByText(myCoursesText.teacher.title)).toBeVisible();
+    const panel = screen.getByRole('link', { name: myCoursesText.teacher.toPanel });
+    const store = screen.getByRole('link', { name: text.goToStore });
+    expect(panel).toHaveAttribute('href', '/instructor');
+    expect(store).toHaveAttribute('href', '/cursos');
+    // La tienda queda de segunda
+    expect(panel.compareDocumentPosition(store)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText(text.emptyTitle)).toBeNull();
+  });
+
   it('sin cursos invita a la tienda', async () => {
     renderMine({
       loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
     });
     expect(await screen.findByText(text.emptyTitle)).toBeVisible();
     expect(screen.getByRole('link', { name: text.goToStore })).toHaveAttribute('href', '/cursos');
+    expect(screen.queryByRole('link', { name: myCoursesText.teacher.toPanel })).toBeNull();
     // Quien ya pagó y no ve lo suyo tiene a dónde ir
     const empty = screen.getAllByRole('link', { name: text.missingPurchases });
     expect(empty).toHaveLength(2);

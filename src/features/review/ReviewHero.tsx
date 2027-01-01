@@ -11,10 +11,12 @@ import { Card } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
 import { CARD_KINDS } from './cardKinds';
 import { CardPile } from './CardPile';
+import { returningWords, useReturning, type ReturningCard } from './returningToday';
 import type { ReviewMode } from './selection';
 import { StackedBar } from './StackedBar';
 
 const text = reviewStudyText.hero;
+const NO_RETURNING: readonly ReturningCard[] = [];
 
 export function ReviewHero({
   mode,
@@ -22,7 +24,9 @@ export function ReviewHero({
   counters,
   times,
   hasDecks,
+  returning = NO_RETURNING,
   onStart,
+  onReturning,
   onMode,
 }: {
   mode: ReviewMode;
@@ -31,11 +35,17 @@ export function ReviewHero({
   times: Pick<TimeEstimate, 'secondsPerReview' | 'secondsPerNew' | 'measured'>;
   /** false cuando desmarcó todos sus mazos */
   hasDecks: boolean;
+  /** Las que regresan hoy mismo. Solo en pregrado */
+  returning?: readonly ReturningCard[] | undefined;
   onStart: () => void;
+  /** Repasar las que ya regresaron */
+  onReturning?: ((cardIds: readonly string[]) => void) | undefined;
   onMode: (mode: ReviewMode) => void;
 }) {
+  const back = useReturning(returning);
   if (total === 0) {
     const clear = hasDecks && mode === 'today';
+    const words = clear ? returningWords(back) : null;
     return (
       <Card aria-labelledby="resumen-repaso" className="flex flex-col gap-3 rounded-xl p-5 sm:p-8">
         <h2
@@ -43,21 +53,32 @@ export function ReviewHero({
           className="flex items-center gap-2.5 text-4xl leading-tight font-bold text-fg"
         >
           {clear ? <CheckCircle2 aria-hidden className="size-7 shrink-0 text-success" /> : null}
-          {!hasDecks ? text.noDecksTitle : clear ? text.clearTitle : text.emptyTitle}
+          {words?.title ??
+            (!hasDecks ? text.noDecksTitle : clear ? text.clearTitle : text.emptyTitle)}
         </h2>
         <p className="max-w-prose text-fg-muted">
-          {!hasDecks ? text.noDecksBody : clear ? text.clearBody : text.emptyBody}
+          {words?.body ?? (!hasDecks ? text.noDecksBody : clear ? text.clearBody : text.emptyBody)}
         </p>
         {hasDecks ? (
-          <Button
-            variant="secondary"
-            className="self-start"
-            onClick={() => {
-              onMode(clear ? 'topic' : 'today');
-            }}
-          >
-            {clear ? text.studyMore : text.backToToday}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {words && back.ready.length > 0 && onReturning ? (
+              <Button
+                onClick={() => {
+                  onReturning(back.ready);
+                }}
+              >
+                {reviewStudyText.returning.start(back.ready.length)}
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onMode(clear ? 'topic' : 'today');
+              }}
+            >
+              {clear ? text.studyMore : text.backToToday}
+            </Button>
+          </div>
         ) : null}
       </Card>
     );

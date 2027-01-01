@@ -280,10 +280,25 @@ describe('avisos breves', () => {
     expect(useToasts.getState().toasts).toHaveLength(0);
   });
 
+  const action = { label: 'Deshacer', onSelect: () => undefined };
+
+  it('uno que solo informa toma el lugar del anterior, y los que traen Deshacer se quedan', () => {
+    vi.useFakeTimers();
+    const texts = () => useToasts.getState().toasts.map((toast) => toast.text);
+    showToast({ text: 'Creaste Anatomía' });
+    showToast({ text: 'Tarjeta suspendida', action });
+    showToast({ text: 'Creaste Histología' });
+    vi.advanceTimersByTime(TOAST_EXIT_MS);
+    expect(texts()).toEqual(['Tarjeta suspendida', 'Creaste Histología']);
+    showToast({ text: 'Apunte borrado', action });
+    vi.advanceTimersByTime(TOAST_EXIT_MS);
+    expect(texts()).toEqual(['Tarjeta suspendida', 'Creaste Histología', 'Apunte borrado']);
+  });
+
   it('guarda hasta tres y se puede quitar uno por su id', () => {
     vi.useFakeTimers();
     const texts = () => useToasts.getState().toasts.map((toast) => toast.text);
-    const ids = ['uno', 'dos', 'tres', 'cuatro'].map((text) => showToast({ text }));
+    const ids = ['uno', 'dos', 'tres', 'cuatro'].map((text) => showToast({ text, action }));
     vi.advanceTimersByTime(TOAST_EXIT_MS);
     expect(texts()).toEqual(['dos', 'tres', 'cuatro']);
     dismissToast(ids[2] ?? -1);
@@ -293,10 +308,10 @@ describe('avisos breves', () => {
 
   it('el que se cierra sigue en la lista mientras se desvanece, y uno nuevo no saca a otro por él', () => {
     vi.useFakeTimers();
-    const [first = -1] = ['uno', 'dos', 'tres'].map((text) => showToast({ text }));
+    const [first = -1] = ['uno', 'dos', 'tres'].map((text) => showToast({ text, action }));
     dismissToast(first);
     expect(useToasts.getState().toasts[0]).toMatchObject({ text: 'uno', closing: true });
-    showToast({ text: 'cuatro' });
+    showToast({ text: 'cuatro', action });
     vi.advanceTimersByTime(TOAST_EXIT_MS);
     expect(useToasts.getState().toasts.map((toast) => toast.text)).toEqual([
       'dos',

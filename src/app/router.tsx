@@ -6,11 +6,11 @@ import { AppShell } from './layout/AppShell';
 import { InitialLoadingScreen, NotFoundScreen, RouteErrorScreen } from './layout/RouteFallbacks';
 import { NOT_FOUND_ROUTE_ID } from './layout/notFoundRoute';
 import { isEnarmBuild } from '@/config/audience';
-import { isFeatureEnabled } from '@/config/featureFlags';
 import { laneRoutes } from './routes';
 import { adminSectionRoutes } from './routes/panels';
 import { isScreenAvailable } from './screenAudience';
 import { LEGACY_REDIRECTS, SCREEN_KEYS, SCREENS, screenPath, type ScreenKey } from './screens';
+import { chooseStudyHub, studyHubChosen } from './studyHubChoice';
 
 /**
  * Pantallas que ya tienen componente propio. Cada una vive en su propio archivo, que el navegador
@@ -25,7 +25,7 @@ const BUILT_SCREENS: Partial<Record<ScreenKey, () => Promise<ComponentType>>> = 
   // Con la bandera studyHub, Repasar y Mazos van en una sola pantalla. Se elige aquí y no al pintar, para que baje un solo
   // archivo y la pantalla cambie ya lista. Si la bandera llega del servidor con la app abierta, vale desde la siguiente carga
   review: () =>
-    isFeatureEnabled('studyHub')
+    chooseStudyHub()
       ? import('@/features/review/hub/StudyHubScreen').then((module) => module.StudyHubScreen)
       : import('@/features/review/ReviewScreen').then((module) => module.ReviewScreen),
   question: () =>
@@ -102,6 +102,18 @@ const BUILT_SCREENS: Partial<Record<ScreenKey, () => Promise<ComponentType>>> = 
     import('@/features/role/RoleSelectorScreen').then((module) => module.RoleSelectorScreen),
 };
 
+/**
+ * Con la pantalla unida, Mazos y Buscar tarjetas ya están en Repasar. Sus direcciones llevan ahí con lo que traían, y
+ * Buscar tarjetas llega con la búsqueda abierta (?buscar, hubSearch.ts). Reemplaza la entrada del historial, como las
+ * rutas viejas de abajo
+ */
+const INTO_HUB: Partial<Record<ScreenKey, (params: URLSearchParams) => void>> = {
+  decks: () => undefined,
+  explore: (params) => {
+    params.set('buscar', '1');
+  },
+};
+
 function routeFor(key: ScreenKey): RouteObject {
   const load = BUILT_SCREENS[key];
   if (!load) {
@@ -115,9 +127,20 @@ function routeFor(key: ScreenKey): RouteObject {
       },
     };
   }
+  const intoHub = INTO_HUB[key];
   return {
     path: SCREENS[key].path,
-    lazy: async () => ({ Component: await load() }),
+    lazy: async () =>
+      intoHub && studyHubChosen()
+        ? {
+            loader: ({ request }: { request: Request }) => {
+              const params = new URL(request.url).searchParams;
+              intoHub(params);
+              const search = params.toString();
+              return replace(`${screenPath('review')}${search === '' ? '' : `?${search}`}`);
+            },
+          }
+        : { Component: await load() },
   };
 }
 

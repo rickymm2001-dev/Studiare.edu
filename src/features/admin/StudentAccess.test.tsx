@@ -299,7 +299,7 @@ describe('StudentAccess', () => {
       endsAt: `${String(year)}-06-16T05:59:59.000Z`,
       note: 'cortesía',
     });
-    expect(await screen.findByText(copy.given)).toBeInTheDocument();
+    expect(await screen.findByText(copy.given('Ana', copy.theTools))).toBeInTheDocument();
     // El cajón se cierra, y al abrirlo otra vez está listo para el siguiente, con la fecha de siempre
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await openForm(user);
@@ -314,7 +314,7 @@ describe('StudentAccess', () => {
     await user.selectOptions(await screen.findByLabelText(copy.scopeLabel), 'tools');
     expect(screen.getByRole('checkbox', { name: copy.notifyLabel })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
-    expect(await screen.findByText(copy.given)).toBeInTheDocument();
+    expect(await screen.findByText(copy.given('Ana', copy.theTools))).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(api.notifyAccess).not.toHaveBeenCalled();
   });
@@ -339,7 +339,9 @@ describe('StudentAccess', () => {
     // Al confirmar da el acceso y avisa de ese mismo acceso
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
     await user.click(screen.getByRole('button', { name: copy.notifyConfirm }));
-    expect(await screen.findByText(copy.givenNotified)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${copy.given('Ana', copy.theTools)} ${copy.notified}`),
+    ).toBeInTheDocument();
     expect(api.giveAccess).toHaveBeenCalledTimes(1);
     expect(api.notifyAccess).toHaveBeenCalledTimes(1);
     expect(api.notifyAccess).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001');
@@ -360,7 +362,11 @@ describe('StudentAccess', () => {
     await user.click(screen.getByRole('checkbox', { name: copy.notifyLabel }));
     await user.click(screen.getByRole('button', { name: copy.giveButton }));
     await user.click(screen.getByRole('button', { name: copy.notifyConfirm }));
-    expect(await screen.findByText(copy.givenNotNotified.delivery_off)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        `${copy.given('Ana', copy.theTools)} ${copy.notNotified.delivery_off}`,
+      ),
+    ).toBeInTheDocument();
     expect(api.giveAccess).toHaveBeenCalledTimes(1);
   });
 
@@ -417,6 +423,8 @@ describe('StudentAccess', () => {
         expect.objectContaining({ scope: 'subject', targetId: S1 }),
       );
     });
+    // El aviso dice a quién y a qué
+    expect(await screen.findByText(copy.given('Ana', 'Anatomía'))).toBeInTheDocument();
     // Otra vez, ahora hasta una clase
     await openForm(user);
     await user.selectOptions(await screen.findByLabelText(copy.subjectLabel), S1);
@@ -439,6 +447,9 @@ describe('StudentAccess', () => {
         endsAt: endOfDayIso(usualEnd()),
       }),
     );
+    expect(
+      await screen.findByText(copy.given('Ana', copy.partOf('Mediastino', 'Anatomía'))),
+    ).toBeInTheDocument();
   });
 
   it('sin elegir el curso no se da', async () => {

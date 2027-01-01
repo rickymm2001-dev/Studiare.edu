@@ -40,9 +40,6 @@ export const OFF_FIRST_VISIT_SOURCES: readonly RegExp[] = [
   /\/EnarmLandingScreen\./,
   // El blog es para quien llega con red, y está apagado con su bandera
   /\/src\/features\/blog\//,
-  // Repasar y Mazos en una sola pantalla, apagada con la bandera studyHub. Al prenderla hay que quitar este renglón, para
-  // que Repasar abra sin conexión desde la primera visita
-  /\/src\/features\/review\/hub\/StudyHubScreen\./,
   // El banco de preguntas de demostración, de unos 600 KB, que solo se baja cuando una pantalla lo pide
   /\/src\/demo\/content\/bank\./,
 ];
@@ -64,7 +61,9 @@ export const OFF_FIRST_VISIT_FONTS =
  * y 3.98 MB). El tope de peso no cambió.
  * El 31 de diciembre de 2026 subió a 550 archivos y 4.8 MB con el rediseño de interiores. Las pantallas propias de la sesión
  * de repaso, la tarjeta nueva, Configuración, el Calendario y el intento por páginas son del alumno. Antes de subirlo
- * salieron de la precarga el blog, la portada del ENARM y Repasar y Mazos en una sola pantalla, que están apagados
+ * salieron de la precarga el blog y la portada del ENARM, que están apagados.
+ * El 1 de enero de 2027 volvió a entrar Repasar y Mazos en una sola pantalla (bandera studyHub), porque se prende sin volver a
+ * construir y Repasar tiene que abrir sin conexión ese mismo día. Son 4 archivos y 70 KB, y quedó en 538 y 4.66 MB
  */
 export const PRECACHE_BUDGET = { files: 550, rawBytes: 4_800_000 } as const;
 

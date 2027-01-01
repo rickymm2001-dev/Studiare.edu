@@ -38,8 +38,8 @@ export function SideDrawer({
   size?: 'normal' | 'wide';
   /** El fondo del contenido, de orilla a orilla. menu es el azul del menú de los paneles */
   tone?: 'surface' | 'menu';
-  /** Para mandar el foco a otra parte al cerrar */
-  onCloseAutoFocus?: (event: Event) => void;
+  /** Para mandar el foco a otra parte al cerrar. giveBack lo regresa a donde estaba, como siempre */
+  onCloseAutoFocus?: (event: Event, giveBack: () => void) => void;
   children: ReactNode;
 }) {
   const returnFocus = useReturnFocus();
@@ -56,8 +56,11 @@ export function SideDrawer({
           {...(hint ? {} : { 'aria-describedby': undefined })}
           onOpenAutoFocus={returnFocus.onOpenAutoFocus}
           onCloseAutoFocus={(event) => {
-            if (onCloseAutoFocus) onCloseAutoFocus(event);
-            else returnFocus.onCloseAutoFocus(event);
+            const giveBack = () => {
+              returnFocus.onCloseAutoFocus(event);
+            };
+            if (onCloseAutoFocus) onCloseAutoFocus(event, giveBack);
+            else giveBack();
           }}
           className={cn(
             'fixed inset-y-0 z-50 flex flex-col border-line bg-surface shadow-raised outline-none',
