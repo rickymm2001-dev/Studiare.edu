@@ -1698,3 +1698,10 @@ Preguntas para Ricardo que no frenan
   - Siguen abriendo Repasar, porque no dicen qué tarjetas van, Repasar al terminar de subir un archivo y las fallas del simulador de parcial, que pueden caer en varios mazos y sigue apagado. Los del ENARM no cambian
   - La práctica del recorrido dice Vista al marcar la clase, igual que la clase. Se quitó Clase siguiente, que ya nadie usaba
   - Pendiente menor. Al regresar con Atrás a la clase, el panel abre en Apuntes y no en Tarjetas, como ya pasaba
+- Puerta completa de la unión E3, sobre cb150b30 (2027-01-01, rama p-rediseno-paneles). Sin publicar y sin migraciones. No hubo que corregir código ni pruebas
+  - Pasan typecheck, typecheck de funciones y el lint de todo el repositorio. En vitest pasan 13128 pruebas de 1054 archivos, con 5 omitidas y la falla conocida de Windows (`scripts/pages-workflow.test.ts`). Build sin secretos y JavaScript inicial de 294.2 KB de 300
+  - La suite de pregrado completa, en teléfono y computadora, pasa con 470 y ningún reintento. Las 22 omitidas son de un solo tamaño y corren en el otro
+  - Del ENARM pasan 136 en daily-load, privacy, navigation, settings-page, review, decks, smoke, theme-dark, progress, progress-week y cloud/access-password. El resto lo corre GitHub al subir la rama
+  - access-password había fallado en GitHub en 8bfd1333 porque el enlace Entrar de Crear cuenta tenía poco contraste. Era de la app y no de la prueba. El rediseño de Entrar cambió esos colores y la misma prueba ya pasa en los dos tamaños
+  - Contra pregrado/integracion no cambian SQL, funciones del servidor, `csp.ts` ni el texto de los avisos legales. Las tres banderas nuevas (`studyHub`, `reviewEventsV2` y `examBiasTags`) nacen apagadas y ninguna de las que ya había cambia de valor
+  - Pendiente menor. En access-password, el tercer equipo toma el último código en cuanto hay uno, que puede ser el del segundo si el correo nuevo tarda. Aquí no falló. Si falla en GitHub, hay que esperar a que el código cambie
