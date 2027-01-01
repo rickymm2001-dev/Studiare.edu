@@ -1669,6 +1669,8 @@ export async function installCourseServer(
     my_checkouts: student((caller) => myCheckouts(caller)),
     // El servidor simulado cobra sin billetera. Mis compras dice entonces la forma de pago de la compra
     my_purchase_wallets: student(() => []),
+    // Ningún alumno de estas pruebas es promotor. Sin esta respuesta el menú dice solo Invitar y no ofrece créditos
+    my_commissions: student(() => ({ promoter: false })),
     my_credits: student(() =>
       creditsMxn === null
         ? { enabled: false }

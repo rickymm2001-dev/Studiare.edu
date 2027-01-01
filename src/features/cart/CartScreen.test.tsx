@@ -733,6 +733,20 @@ describe('Apple Pay y Google Pay (bandera courseWallets)', () => {
     expect(within(group).getByRole('radio', { name: 'Google Pay' })).not.toBeChecked();
   });
 
+  it('Ir a pagar va en su lugar, debajo de las formas de pago, sin quedarse fijo encima de ellas', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 40)])),
+      mercadoPago: () => true,
+      wallets: () => true,
+    });
+    await findLines();
+    const pay = screen.getByRole('button', { name: copy.pay.submit });
+    const last = screen.getByRole('radio', { name: 'Google Pay' });
+    expect(last.compareDocumentPosition(pay)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(pay.closest('.sticky, .fixed')).toBeNull();
+  });
+
   it.each(['Apple Pay', 'Google Pay'])(
     'con la página de Stripe, %s manda card y sale a ella sin montar botones',
     async (name) => {
@@ -1179,6 +1193,24 @@ describe('cuánto se ahorra', () => {
     expect(within(summary).getAllByText(price(400)).length).toBeGreaterThan(0);
     expect(screen.queryByText(save.total(price(600)))).toBeNull();
     expect(note()).toBeNull();
+  });
+
+  it('el plazo del acceso sale del producto, y sin el catálogo no se dice ninguno', async () => {
+    fill(A);
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 450)])),
+      loadCatalog: unitAt(450, 500),
+    });
+    const includes = await screen.findByRole('region', { name: copy.screen.includesTitle });
+    expect(await within(includes).findByText('Acceso por 6 meses')).toBeVisible();
+    cleanup();
+    mount({
+      quote: () => Promise.resolve(accepted([line(A, 450)])),
+      loadCatalog: () => Promise.resolve({ ok: false, reason: 'failed' }),
+    });
+    const bare = await screen.findByRole('region', { name: copy.screen.includesTitle });
+    expect(bare).toHaveTextContent('Sistema integrado de apuntes');
+    expect(bare).not.toHaveTextContent(/mes/);
   });
 
   it('sin ahorro no sale nada', async () => {

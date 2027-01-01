@@ -72,8 +72,8 @@ export function CheckList({ label, items }: { label: string; items: readonly str
   );
 }
 
-/** Lo que trae cualquier compra, junto al panel de compra */
-export function PurchaseIncludes() {
+/** Lo que trae cualquier compra, junto al panel de compra, con el plazo de lo que se vende ahí */
+export function PurchaseIncludes({ accessMonths }: { accessMonths: number | null }) {
   return (
     <section
       aria-labelledby="con-tu-compra"
@@ -82,7 +82,7 @@ export function PurchaseIncludes() {
       <h2 id="con-tu-compra" className="m-0 text-base font-bold text-fg">
         {store.includesTitle}
       </h2>
-      <CheckList label={store.includesTitle} items={store.includes} />
+      <CheckList label={store.includesTitle} items={store.includes(accessMonths)} />
     </section>
   );
 }

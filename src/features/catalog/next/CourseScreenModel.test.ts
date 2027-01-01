@@ -8,6 +8,7 @@ import {
   lessonState,
   parseCourseTab,
   productsCoveredBy,
+  sharedAccessMonths,
   summarizeCart,
   unitState,
   type RowContext,
@@ -71,6 +72,18 @@ describe('indexProducts', () => {
       ],
     });
     expect(upper.has(CHEM.courseProduct)).toBe(true);
+  });
+});
+
+describe('sharedAccessMonths', () => {
+  it('da el plazo de los productos solo cuando todos dan el mismo y todos se conocen', () => {
+    expect(sharedAccessMonths([index.get(BIO.courseProduct), index.get(CHEM.courseProduct)])).toBe(
+      12,
+    );
+    expect(sharedAccessMonths([{ accessMonths: 12 }, { accessMonths: 6 }])).toBeNull();
+    expect(sharedAccessMonths([{ accessMonths: 12 }, undefined])).toBeNull();
+    expect(sharedAccessMonths([undefined])).toBeNull();
+    expect(sharedAccessMonths([])).toBeNull();
   });
 });
 

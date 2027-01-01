@@ -1,15 +1,17 @@
 // Lo que encontró la auditoría con alumnos simulados y que solo se puede medir en un navegador. Escribir apuntes con el
 // teclado abierto, los botones de la clase en un renglón, el orden de Inicio en el teléfono, el paso del botón Repasar a la
-// primera tarjeta y el enlace a las fallas de un cuestionario
+// primera tarjeta, el enlace a las fallas de un cuestionario, y lo que se queda fijo en la tienda, el carrito y el recorrido
 import type { Page } from '@playwright/test';
 import { SCREENS } from '@/app/screens';
 import { addDays, studyDayOf } from '@/engines/studyDay';
 import { t } from '@/i18n/es-MX';
 import { assessmentText } from '@/i18n/lanes/assessment';
+import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
 import { lessonLaneText } from '@/i18n/lanes/lesson';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
+import { tourTexts } from '@/i18n/tour';
 import { FAKE_SUPABASE_URL } from '../support/fakeSupabaseConfig';
 import { submitAttempt } from './support/attempt';
 import { installContentServer } from './support/contentServer';
@@ -345,4 +347,123 @@ test('el resultado del cuestionario lleva en el teléfono a la primera falla', a
   await expect(focused).toContainText(quiz.questionNumber(2));
   await expect(focused).toBeInViewport();
   await shot(page, 'resultado-falla');
+});
+
+test.describe('lo que se queda fijo en el teléfono', () => {
+  const XL = () => {
+    document.documentElement.dataset.size = 'xl';
+  };
+  const rect = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return { top, bottom };
+    });
+
+  test.beforeEach(async ({ page, cloud, courses }, testInfo) => {
+    test.skip(testInfo.project.name !== 'pregrado-mobile', 'Solo con el proyecto de teléfono');
+    await setFlags(page, cloud, {
+      courseCart: true,
+      courseStripeHosted: true,
+      courseMercadoPago: true,
+      courseWallets: true,
+    });
+    await signIn(page, cloud, courses, STUDENT);
+  });
+
+  async function addUnit(page: Page) {
+    await page.goto('/cursos/materia-uno?unidad=bloque-a');
+    await page
+      .getByRole('button', {
+        name: courseDetailLaneText.units.addUnitLabel('Bloque de prueba A'),
+      })
+      .click();
+    await expect(page.getByText(courseDetailLaneText.units.inCart).first()).toBeVisible();
+  }
+
+  test('en el carrito las tres formas de pago y el botón se ven juntos, y con letra muy grande el botón va debajo', async ({
+    page,
+  }) => {
+    await addUnit(page);
+    await page.goto('/carrito');
+    const pay = page.getByRole('button', { name: t.lanes.cart.pay.submit });
+    await expect(pay).toBeEnabled();
+    const radios = page.getByRole('radio');
+    await expect(radios).toHaveCount(3);
+    await shot(page, 'carrito-390');
+    const places = async () => {
+      const boxes = await Promise.all((await radios.all()).map((radio) => radio.boundingBox()));
+      const button = await pay.boundingBox();
+      return {
+        methodsEnd: Math.max(...boxes.map((box) => (box?.y ?? 0) + (box?.height ?? 0))),
+        payTop: button?.y ?? 0,
+        payEnd: (button?.y ?? 0) + (button?.height ?? 0),
+      };
+    };
+    const first = await places();
+    expect(first.methodsEnd).toBeLessThanOrEqual(first.payTop);
+    expect(first.payEnd).toBeLessThanOrEqual((await rect(page, '#menu-principal')).top);
+    // Con letra muy grande ya no caben. El botón va debajo de ellas y nunca encima
+    await page.evaluate(XL);
+    const large = await places();
+    expect(large.methodsEnd).toBeGreaterThan(first.methodsEnd);
+    expect(large.methodsEnd).toBeLessThanOrEqual(large.payTop);
+  });
+
+  test('acostado y con letra muy grande la barra del total no tapa la ficha, y el pago queda en su caja', async ({
+    page,
+  }) => {
+    await addUnit(page);
+    const bar = page.locator('[data-course-cart-bar]');
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width: 640, height: 400 });
+    await page.evaluate(XL);
+    await shot(page, 'ficha-640x400-xl');
+    await expect(bar).toBeHidden();
+    const free =
+      (await rect(page, '#menu-principal')).top - (await rect(page, 'header >> nth=0')).bottom;
+    expect(free).toBeGreaterThan(220);
+    await expect(
+      page.locator('[data-course-cart]').getByRole('link', { name: courseDetailLaneText.cart.pay }),
+    ).toBeVisible();
+  });
+
+  test('en el recorrido los botones se ven sin bajar, acostado y con letra muy grande', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 400 });
+    await page.goto('/ayuda');
+    const opener = page.getByRole('button', { name: tourTexts.settings.button });
+    await opener.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.evaluate(XL);
+    const inside = async (name: string) => {
+      const box = await dialog.getByRole('button', { name, exact: true }).boundingBox();
+      const frame = await dialog.boundingBox();
+      expect(box?.y ?? -1, name).toBeGreaterThanOrEqual(frame?.y ?? 0);
+      expect((box?.y ?? 0) + (box?.height ?? 0), name).toBeLessThanOrEqual(
+        (frame?.y ?? 0) + (frame?.height ?? 0),
+      );
+      expect((box?.y ?? 0) + (box?.height ?? 0), name).toBeLessThanOrEqual(400);
+    };
+    await shot(page, 'recorrido-lista-640x400-xl');
+    await inside(tourTexts.chapters.start);
+    // Salir devuelve el foco al botón que lo abrió, que sigue en pantalla
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await opener.click();
+    for (const chapter of ['lesson', 'basics'] as const) {
+      await dialog
+        .getByRole('button', { name: new RegExp(tourTexts.chapters.names[chapter].name) })
+        .click();
+      await expect(dialog.getByRole('button', { name: tourTexts.next, exact: true })).toBeVisible();
+      await shot(page, `recorrido-${chapter}-640x400-xl`);
+      await inside(tourTexts.next);
+      await inside(tourTexts.chapters.skipChapter);
+      if (chapter === 'basics') break;
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+      await opener.click();
+    }
+  });
 });

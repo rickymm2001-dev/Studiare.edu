@@ -114,11 +114,13 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
               footer={
                 account ? (
                   <>
-                    {/* Cierra la hoja antes de empezar el recorrido */}
+                    {/* Los dos cierran la hoja antes de empezar. Si no, al salir se queda abierta y sin nombre */}
                     <Dialog.Close asChild>
                       <AccountTourButton />
                     </Dialog.Close>
-                    <AccountSignOutButton />
+                    <Dialog.Close asChild>
+                      <AccountSignOutButton />
+                    </Dialog.Close>
                   </>
                 ) : undefined
               }

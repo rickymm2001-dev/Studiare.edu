@@ -1,9 +1,10 @@
 // Invitar (E1). Lo primero que se lee es que invitar da créditos para más cursos, junto al enlace personal con sus botones
 // de copiar y compartir. A un lado el saldo, y debajo cómo se ganan y cuántas personas se registraron, solo el número, sin
-// nombres ni correos. La promesa de los créditos sale con la regla que manda el servidor (my_credits) y solo si aplica. Si
-// esa lectura falla sale sin cifras y lo dice. Con los créditos apagados, o para un promotor vigente, que gana comisión y no
-// créditos, el enlace va sin promesa, igual que en el menú (useInviteWithoutCredits.ts). El enlace y el número salen de
-// my_referral_link, que lo crea la primera vez. Solo existe en pregrado
+// nombres ni correos. La promesa de los créditos sale con la regla que manda el servidor (my_credits) y solo si aplica.
+// Mientras esa regla no llega, o si no se pudo leer, el enlace sale solo, con sus botones y sin promesa, y se puede
+// reintentar. Con los créditos apagados, o para un promotor vigente, que gana comisión y no créditos, tampoco hay promesa,
+// igual que en el menú (useInviteWithoutCredits.ts). El enlace y el número salen de my_referral_link, que lo crea la primera
+// vez. Solo existe en pregrado
 import { Check, Copy, Share2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
@@ -16,7 +17,6 @@ import {
 } from '@/data/attribution/myCommissions';
 import { fetchMyCredits, MY_CREDITS_PAGE, type MyCredits } from '@/data/attribution/myCredits';
 import { inviteLinkHere, loadMyReferralLinkClaiming } from '@/data/attribution/pendingInvite';
-import { isFeatureEnabled } from '@/config/featureFlags';
 import { getCloud } from '@/data/cloud/client';
 import { browserLinkShareDeps, type LinkShareDeps } from '@/features/party/referralLink';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
@@ -32,36 +32,21 @@ const text = referralsLaneText.invite;
 const earn = referralsLaneText.nudge;
 
 type Loaded =
-  | { status: 'loading' }
-  | { status: 'failed' }
-  | {
-      status: 'ready';
-      link: MyReferralLink;
-      /** null si no se pudieron leer. Su tarjeta lo dice y deja reintentar */
-      credits: MyCredits | null;
-      commissions: MyCommissions | null;
-    };
+  { status: 'loading' } | { status: 'failed' } | { status: 'ready'; link: MyReferralLink };
+
+/** Lo que va junto al enlace y no lo detiene. undefined mientras contesta y null si no se pudo leer */
+interface Rest {
+  credits?: MyCredits | null;
+  commissions?: MyCommissions | null;
+}
 
 type Enabled = Extract<MyCredits, { enabled: true }>;
 
 /** Lo que gana quien invita, o null si no hay nada que prometer. Sin saber si es promotor tampoco se promete */
-function earningRules(
-  credits: MyCredits | null,
-  commissions: MyCommissions | null,
-): Enabled['rules'] | null {
+function earningRules({ credits, commissions }: Rest): Enabled['rules'] | null {
   if (!credits?.enabled || credits.rules.percent <= 0) return null;
-  if (commissions === null || (commissions.promoter && commissions.active)) return null;
+  if (!commissions || (commissions.promoter && commissions.active)) return null;
   return credits.rules;
-}
-
-/** No se pudo leer la regla, pero el menú ya ofreció créditos. La promesa sale sin cifras */
-function promisedWithoutRules(
-  credits: MyCredits | null,
-  commissions: MyCommissions | null,
-): boolean {
-  if (credits !== null || commissions === null || !isFeatureEnabled('referralRewards'))
-    return false;
-  return !(commissions.promoter && commissions.active);
 }
 
 export interface InviteScreenProps {
@@ -96,37 +81,42 @@ export function InviteScreen({
 }: InviteScreenProps) {
   const linked = useCloud((store) => store.state.status === 'linked');
   const [state, setState] = useState<Loaded>({ status: 'loading' });
+  const [rest, setRest] = useState<Rest>({});
   const [tick, setTick] = useState(0);
+  const [restTick, setRestTick] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     if (!linked) return;
     let stopped = false;
-    // Las tres lecturas van juntas y la pantalla se pinta una sola vez, para que el título no cambie a media lectura
-    void Promise.all([
-      load(),
-      loadCredits(MY_CREDITS_PAGE),
-      loadCommissions(MY_COMMISSIONS_PAGE),
-    ]).then(([link, credits, commissions]) => {
-      if (stopped) return;
-      setState(link ? { status: 'ready', link, credits, commissions } : { status: 'failed' });
+    void load().then((link) => {
+      if (!stopped) setState(link ? { status: 'ready', link } : { status: 'failed' });
     });
     return () => {
       stopped = true;
     };
-  }, [linked, load, loadCredits, loadCommissions, tick]);
+  }, [linked, load, tick]);
+
+  // Aparte del enlace, que sale en cuanto llega. Estas dos llegan juntas, porque una sola no alcanza para prometer
+  useEffect(() => {
+    if (!linked) return;
+    let stopped = false;
+    void Promise.all([loadCredits(MY_CREDITS_PAGE), loadCommissions(MY_COMMISSIONS_PAGE)]).then(
+      ([credits, commissions]) => {
+        if (stopped) return;
+        setRetrying(false);
+        setRest({ credits, commissions });
+      },
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [linked, loadCredits, loadCommissions, tick, restTick]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
     setTick((value) => value + 1);
-  }, []);
-
-  // Lo que una tarjeta leyó al reintentar puede traer la regla que faltaba arriba
-  const onCredits = useCallback((credits: MyCredits) => {
-    setState((now) => (now.status === 'ready' ? { ...now, credits } : now));
-  }, []);
-  const onCommissions = useCallback((commissions: MyCommissions) => {
-    setState((now) => (now.status === 'ready' ? { ...now, commissions } : now));
   }, []);
 
   const deps = shareDeps ?? browserLinkShareDeps();
@@ -159,12 +149,10 @@ export function InviteScreen({
   } else {
     const url = inviteLinkHere(state.link.token);
     const count = state.link.registered;
-    const { credits, commissions } = state;
-    const rules = earningRules(credits, commissions);
-    const unread = promisedWithoutRules(credits, commissions);
+    const { credits, commissions } = rest;
+    const rules = earningRules(rest);
     // Un promotor no gana créditos, pero si los tuvo antes conserva su saldo a la vista
-    const showCredits =
-      credits === null || (credits.enabled && (rules !== null || credits.total > 0));
+    const showCredits = credits?.enabled === true && (rules !== null || credits.total > 0);
     body = (
       // La columna del teléfono también va con tope. Sin él, el enlace en un solo renglón la ensancha y todo se corta
       <div
@@ -180,10 +168,10 @@ export function InviteScreen({
               id="invitar-enlace"
               className="text-4xl text-balance text-heading sm:text-5xl"
             >
-              {rules || unread ? earn.title : text.linkLabel}
+              {rules ? earn.title : text.linkLabel}
             </CardTitle>
             <p className="m-0 max-w-[60ch] text-lg leading-relaxed">
-              {rules ? earn.body(rules.percent) : unread ? text.creditsUnread : text.description}
+              {rules ? earn.body(rules.percent) : text.description}
             </p>
           </div>
           {/* Compartir va junto al enlace y baja a su renglón cuando no caben los dos */}
@@ -220,10 +208,26 @@ export function InviteScreen({
           <p role="status" className="m-0 text-base font-semibold empty:-mt-4">
             {message}
           </p>
+          {/* No dice qué faltó, para no anunciar créditos ni comisiones a quien tal vez no los gana */}
+          {credits === null || commissions === null ? (
+            <div className="flex flex-wrap items-center gap-x-3 text-base text-fg-muted">
+              <p role="status" className="m-0">
+                {retrying ? text.restLoading : text.restFailed}
+              </p>
+              <Button
+                variant="link"
+                className="px-0"
+                onClick={() => {
+                  setRetrying(true);
+                  setRestTick((value) => value + 1);
+                }}
+              >
+                {text.retry}
+              </Button>
+            </div>
+          ) : null}
         </Card>
-        {showCredits ? (
-          <MyCreditsCard load={loadCredits} first={credits} onLoaded={onCredits} />
-        ) : null}
+        {showCredits ? <MyCreditsCard load={loadCredits} first={credits} /> : null}
         {rules ? (
           <HowCreditsWork percent={rules.percent} availableAfterDays={rules.availableAfterDays} />
         ) : null}
@@ -248,12 +252,13 @@ export function InviteScreen({
           </div>
           <p className="mt-3 mb-0 text-base leading-relaxed text-fg-muted">{text.privacy}</p>
         </Card>
-        <MyCommissionsCard
-          load={loadCommissions}
-          first={commissions}
-          onLoaded={onCommissions}
-          className="xl:col-span-full"
-        />
+        {commissions ? (
+          <MyCommissionsCard
+            load={loadCommissions}
+            first={commissions}
+            className="xl:col-span-full"
+          />
+        ) : null}
       </div>
     );
   }

@@ -221,7 +221,9 @@ function CourseDetailBody({
               {text.partOf(subject.title)} {hasSample ? text.sampleNotice : null}
             </p>
           </section>
-          {owned || block.offer ? <PurchaseIncludes /> : null}
+          {owned || block.offer ? (
+            <PurchaseIncludes accessMonths={block.offer?.accessMonths ?? null} />
+          ) : null}
         </>
       ),
     },

@@ -15,8 +15,10 @@ import { Dialog } from 'radix-ui';
 import { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { examPaths } from '@/i18n/lanes/examPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
+import { supportLaneText } from '@/i18n/lanes/support';
 import { cn } from '@/ui/cn';
 import { useReturnFocus } from '@/ui/hooks/use-return-focus';
 import type { RoleNav } from '../navigation';
@@ -28,6 +30,8 @@ interface Entry {
   path: string;
   label: string;
   icon: LucideIcon;
+  /** Otras palabras con las que también se encuentra. No se muestran */
+  also?: string;
   group?: keyof typeof text.groups;
 }
 
@@ -57,7 +61,14 @@ function entriesOf(nav: RoleNav): Entry[] {
   ];
   const menu = [...nav.main, ...nav.pinned, ...nav.groups.flatMap((group) => group.items)];
   const all: Entry[] = [
-    ...menu.map((entry): Entry => ({ ...entry, group: 'menu' })),
+    ...menu.map((entry): Entry => ({
+      ...entry,
+      group: 'menu',
+      // El grupo de estudio y la sesión en vivo viven dentro de Mis cursos. Se muestra ese nombre, que no los promete
+      ...(entry.path === contentLaneText.paths.myCourses && isFeatureEnabled('courseSupport')
+        ? { also: supportLaneText.mine.searchWords }
+        : {}),
+    })),
     ...extra.map((entry): Entry => ({ ...entry, group: 'shortcuts' })),
   ];
   return all.filter(
@@ -77,8 +88,8 @@ export function SearchPalette({ nav, onClose }: { nav: RoleNav; onClose: () => v
   const typed = query.trim();
   const words = plain(query).split(/\s+/).filter(Boolean);
   const options: Entry[] = entriesOf(nav).filter((entry) => {
-    const label = plain(entry.label);
-    return words.every((word) => label.includes(word));
+    const where = plain(`${entry.label} ${entry.also ?? ''}`);
+    return words.every((word) => where.includes(word));
   });
   if (typed) {
     options.push({

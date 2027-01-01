@@ -32,7 +32,11 @@ import { useSignedOut } from '@/features/catalog/useSignedOut';
 import { usePageRestored } from '@/features/shared/usePageRestored';
 import type { AccessEntry } from '@/data/catalog/myCourses';
 import type { CourseSupportApi } from '@/data/catalog/courseSupport';
-import { indexProducts, type ProductIndex } from '@/features/catalog/next/CourseScreenModel';
+import {
+  indexProducts,
+  sharedAccessMonths,
+  type ProductIndex,
+} from '@/features/catalog/next/CourseScreenModel';
 import {
   defaultLoadAccess,
   defaultLoadCatalog,
@@ -48,7 +52,6 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { contentLaneText } from '@/i18n/lanes/content';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { shellNavText } from '@/i18n/lanes/shellNav';
-import { ActionDock } from '@/ui/components/action-dock';
 import { Button } from '@/ui/components/button';
 import { ErrorState, LoadingState } from '@/ui/states/states';
 import { AcceptedPayments } from './AcceptedPayments';
@@ -107,15 +110,25 @@ export interface CartScreenProps {
 /** La tarjeta de quien no ha entrado y la que aparta el lugar mientras se calcula el total */
 const summaryCard = 'flex flex-col gap-4 rounded-lg border border-line bg-surface p-5';
 
-/** Los iconos de contentLaneText.store.includes, en su orden */
-const BENEFIT_ICONS: readonly LucideIcon[] = [Smartphone, CalendarDays, NotebookPen, Repeat];
-
-/** Lo que trae cualquier compra y, si aplica, el seguimiento de lo que lleva */
-function CartBenefits({ perks }: { perks: readonly string[] }) {
+/** Lo que trae cualquier compra, con el plazo si se conoce, y el seguimiento de lo que lleva si aplica */
+function CartBenefits({
+  accessMonths,
+  perks,
+}: {
+  accessMonths: number | null;
+  perks: readonly string[];
+}) {
+  // Los iconos de contentLaneText.store.includes, en su orden. Sin plazo no va el del calendario
+  const icons: readonly LucideIcon[] = [
+    Smartphone,
+    ...(accessMonths === null ? [] : [CalendarDays]),
+    NotebookPen,
+    Repeat,
+  ];
   const benefits = [
-    ...contentLaneText.store.includes.map((label, index) => ({
+    ...contentLaneText.store.includes(accessMonths).map((label, index) => ({
       label,
-      icon: BENEFIT_ICONS[index] ?? ListChecks,
+      icon: icons[index] ?? ListChecks,
     })),
     ...perks.map((label) => ({ label, icon: MessageCircle })),
   ];
@@ -261,6 +274,8 @@ function CartBody({
     () => (flagged ? ids.filter((id) => !flagged.some((item) => item.productId === id)) : ids),
     [ids, flagged],
   );
+  // El plazo de lo que lleva sale del catálogo. Si algo da otro plazo, o el catálogo no cargó, no se dice ninguno
+  const accessMonths = sharedAccessMonths(chargedIds.map((id) => products.get(id.toLowerCase())));
   const notes = useCartSupport({
     ids: chargedIds,
     index: products,
@@ -514,16 +529,16 @@ function CartBody({
           larga no abra un hueco entre las dos tarjetas de la izquierda. Las dos columnas salen cuando alcanza el espacio de
           la pantalla y no el de la ventana, porque con el menú abierto la lista quedaría más angosta que la cuenta */}
       <div className="@container">
-        <StoreBackLink className="mb-2" />
-        <div className="flex flex-col gap-4 @[52rem]:grid @[52rem]:grid-cols-[minmax(0,1fr)_22.5rem] @[52rem]:grid-rows-[auto_1fr] @[52rem]:items-start @[60rem]:grid-cols-[minmax(0,1fr)_25rem]">
+        <StoreBackLink className="mb-2 max-sm:-mt-5 max-sm:mb-0" />
+        <div className="flex flex-col gap-4 max-sm:gap-3 @[52rem]:grid @[52rem]:grid-cols-[minmax(0,1fr)_22.5rem] @[52rem]:grid-rows-[auto_1fr] @[52rem]:items-start @[60rem]:grid-cols-[minmax(0,1fr)_25rem]">
           <section
             aria-label={text.screen.linesLabel}
-            className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5"
+            className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5 max-sm:gap-2 max-sm:py-4"
           >
             <div className="flex flex-col gap-1">
               <h2 className="m-0 text-lg font-bold text-heading">{text.screen.introTitle}</h2>
               <p className="m-0 max-w-[70ch] text-sm text-pretty text-fg-muted">
-                {text.screen.intro}
+                {text.screen.intro} <span className="max-sm:hidden">{text.screen.introAccess}</span>
               </p>
             </div>
             {view === null && !guest ? <LoadingState label={text.screen.loading} /> : null}
@@ -590,8 +605,12 @@ function CartBody({
               <>
                 {/* Una sola tarjeta con el cupón, el total y la forma de pago. Lo que lleva ya está en la lista, no se repite.
                   El nombre ya lo dice la vista */}
-                <CartPanel headingId="carrito-resumen" titleHidden className="rounded-lg px-5 py-5">
-                  <div className="flex flex-col gap-4">
+                <CartPanel
+                  headingId="carrito-resumen"
+                  titleHidden
+                  className="rounded-lg px-5 py-5 max-sm:pt-4"
+                >
+                  <div className="flex flex-col gap-4 max-sm:gap-3">
                     <CouponBox
                       appliedCode={couponCode}
                       problem={ready.couponProblem}
@@ -754,10 +773,11 @@ function CartBody({
                       </p>
                     )}
                   </div>
-                  {/* En el teléfono el botón se queda a la mano mientras se ve la cuenta. El total ya está escrito arriba y aquí
-                    no se repite. Con las dos columnas la barra deja de estar fija */}
+                  {/* Va en su lugar, debajo de las formas de pago. Fijo abajo tapaba Apple Pay y Google Pay, y acostado no
+                    dejaba ver la cuenta. En el teléfono los espacios de arriba van cortos para que con un producto todo quepa
+                    sin bajar */}
                   {byButtons && !free ? null : (
-                    <ActionDock className="mt-4 border-t-0 @[52rem]:static @[52rem]:mx-0 @[52rem]:p-0">
+                    <div data-cart-pay="" className="mt-4 max-sm:mt-3">
                       <Button
                         type="button"
                         size="lg"
@@ -773,7 +793,7 @@ function CartBody({
                             ? text.pay.submitting
                             : text.pay.submit}
                       </Button>
-                    </ActionDock>
+                    </div>
                   )}
                   <div className="mt-4 flex flex-col gap-4">
                     {quoted === null && blocking === null ? (
@@ -799,7 +819,7 @@ function CartBody({
 
           {guest || ready ? (
             <div className="flex min-w-0 flex-col gap-4">
-              <CartBenefits perks={perks} />
+              <CartBenefits accessMonths={accessMonths} perks={perks} />
               <InviteLine />
             </div>
           ) : null}

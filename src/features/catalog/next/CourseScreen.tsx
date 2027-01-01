@@ -54,6 +54,7 @@ import { courseColumns, coursePanel } from './courseLayout';
 import {
   indexProducts,
   parseCourseTab,
+  sharedAccessMonths,
   type CatalogProduct,
   type CourseScreenTab,
   type ProductIndex,
@@ -361,6 +362,10 @@ export function CourseScreen({
           index={index}
           notes={supportNotes}
           quizzes={quizzes !== null && quizzes > 0}
+          courseMonths={
+            subject.offer?.accessMonths ??
+            sharedAccessMonths([...index.values()].filter((item) => item.subject.id === subject.id))
+          }
         />
         {/* Quién da el curso, siempre a la vista en computadora. En su pestaña ya sale completo */}
         {instructorEnabled && desktop && active !== 'instructor' ? (

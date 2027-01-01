@@ -56,7 +56,7 @@ export function CartLineItem({
   // Con un cupón o con créditos el renglón cobra menos que su precio de lista
   const discounted = quoted !== null && quoted.chargedMxn < quoted.listMxn;
   return (
-    <li data-cart-line={line.productId} className="flex flex-col gap-2 py-4">
+    <li data-cart-line={line.productId} className="flex flex-col gap-2 py-4 max-sm:py-3">
       <div className="flex items-center gap-3">
         <SubjectTile
           tone={about ? subjectTone(about.slug) : NEUTRAL_TONE}
@@ -293,7 +293,7 @@ export function SummaryBlock({ quote, changed }: { quote: CartQuote; changed: bo
           </div>
         ) : null}
         {/* El total es lo que más pesa del resumen, con los impuestos bajo su nombre */}
-        <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-4 max-sm:mt-0 max-sm:pt-3">
           <dt className="flex flex-col">
             <span id={id} className="font-bold text-fg">
               {copy.total}

@@ -14,7 +14,12 @@ export const landingLaneText = {
       'Aprende mejor en menos tiempo.\nDomina las ciencias básicas con un método diseñado para que comprendas a fondo y el conocimiento se quede contigo.',
     catalogCta: 'Ver cursos y precios',
     cta: 'Crear cuenta gratis',
-    facts: ['Pago único por curso', 'En tu teléfono y en tu computadora', 'Acceso por 12 meses'],
+    // Cuánto dura el acceso lo dice la tarjeta de cada curso (catalog.cardAccess), con el dato de la base
+    facts: [
+      'Pago único por curso',
+      'En tu teléfono y en tu computadora',
+      'Tu acceso se activa solo',
+    ],
     factsLabel: 'Lo básico de tu compra',
     nav: {
       label: 'Secciones de la portada',
@@ -276,7 +281,7 @@ export const landingLaneText = {
     faq: [
       [
         '¿Cuánto tiempo tengo acceso?',
-        'Doce meses desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
+        'Cada curso dice cuánto dura antes de que pagues, y se cuenta desde el día de tu compra. Ves las clases las veces que quieras durante ese tiempo.',
       ],
       [
         '¿Cómo pago?',

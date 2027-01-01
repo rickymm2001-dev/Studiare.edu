@@ -1,7 +1,14 @@
 // Marco de la app. Salto al contenido, encabezado, aviso sin conexión, contenido y navegación.
 import { FlaskConical, Info, Search, WifiOff } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useMatches,
+  useNavigate,
+  useNavigationType,
+} from 'react-router';
 import logoDarkUrl from '@/assets/brand/studiare-logo-dark.png';
 import logoUrl from '@/assets/brand/studiare-logo.png';
 import { isFeatureEnabled } from '@/config/featureFlags';
@@ -19,7 +26,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { useBankNotice } from '@/features/shared/bankNotice';
 import { useQuestionSourceKind } from '@/features/shared/questionSourceKind';
 import { TourLauncher } from '@/features/tour/TourLauncher';
-import { focusExitOf, HOME_BY_ROLE, isCatalogPath, navForRole } from '../navigation';
+import { focusExitOf, HOME_BY_ROLE, isCatalogPath, isLessonPath, navForRole } from '../navigation';
 import { isPublicScreenPath, screenPath } from '../screens';
 import { useSession } from '../session';
 import { usePreferences } from '../preferences';
@@ -144,8 +151,12 @@ export function AppShell() {
   // Quien ya tiene su perfil abierto no pasa por la barra del visitante mientras se lee su sesión
   const sessionUserId = usePreferences((state) => state.sessionUserId);
   const opening = session.status === 'loading' && sessionUserId !== null;
+  // La clase de muestra también, mientras no haya sesión. Ahí siguen a la vista Entrar y Crear cuenta
   const guestCatalog =
-    light && (isCatalogPath(pathname) || notFound) && session.status !== 'ready' && !opening;
+    light &&
+    (isCatalogPath(pathname) || isLessonPath(pathname) || notFound) &&
+    session.status !== 'ready' &&
+    !opening;
   // En pregrado y en computadora, con sesión, no hay barra de arriba de lado a lado. Van el menú lateral, el mismo para
   // cada rol, y junto a él la barra del título de la vista (ViewBar).
   // El teléfono, las pantallas de entrada, la portada y quien no ha entrado siguen con su barra, y el ENARM con la suya
@@ -512,7 +523,7 @@ export function AppShell() {
         </Suspense>
       ) : null}
       <SyncVersionNotice />
-      <SignOutLauncher />
+      <SignOutLauncher signedOut={pregradoBuild && session.status === 'signed-out'} />
       {/* El recorrido guiado (B15). Solo esto va en el JavaScript inicial, el recorrido se baja al empezar */}
       <TourLauncher userId={session.status === 'ready' ? session.user.id : null} />
     </div>
@@ -523,12 +534,14 @@ export function AppShell() {
 const HEADING_WAIT_MS = 3_000;
 
 /**
- * Al cambiar de pantalla mueve el foco al título, para teclado y lector de pantalla (4.8). En pregrado lo sigue un momento,
+ * Al cambiar de pantalla sube la página y mueve el foco al título, para teclado y lector de pantalla (4.8). Con Atrás y
+ * Adelante la posición es la que devuelve el navegador, y con un ancla la que pide el enlace. En pregrado lo sigue un momento,
  * porque la pantalla que lee sus datos pinta su título después o lo cambia por otro al terminar, y ahí el foco se perdía.
  * Deja de hacerlo en cuanto la persona lleva el foco a otra parte
  */
 function useFocusHeadingOnNavigation() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const back = (useNavigationType() as string) === 'POP';
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
@@ -536,7 +549,8 @@ function useFocusHeadingOnNavigation() {
       return;
     }
     const findHeading = () => document.querySelector<HTMLElement>('#contenido h1');
-    findHeading()?.focus({ preventScroll: false });
+    if (!back && !hash) document.documentElement.scrollTop = 0;
+    findHeading()?.focus({ preventScroll: !hash });
     const content = document.getElementById('contenido');
     if (!pregradoBuild || !content) return;
     let expected = document.activeElement;
@@ -560,5 +574,7 @@ function useFocusHeadingOnNavigation() {
       window.clearTimeout(timer);
       observer.disconnect();
     };
+    // Solo al cambiar de pantalla. Un cambio de parámetros o de ancla en la misma no mueve nada
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- back y hash se leen del cambio de pathname
   }, [pathname]);
 }

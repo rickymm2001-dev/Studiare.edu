@@ -18,6 +18,7 @@ import { contentLaneText } from '@/i18n/lanes/content';
 import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { CourseScreen, type CourseScreenProps } from './CourseScreen';
+import { useToasts } from '@/ui/components/toastStore';
 import { stubViewport } from '@/ui/hooks/stubViewport';
 import { BIO, CHEM, COURSES, KIT_PRICES, UNKNOWN_PRODUCT } from './CourseScreenTestKit';
 
@@ -485,7 +486,8 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(status).not.toHaveFocus();
   });
 
-  it('agregar la unidad saca del carrito sus clases, lo anuncia y las marca como incluidas', async () => {
+  it('agregar la unidad saca del carrito sus clases, lo dice a la vista y las marca como incluidas', async () => {
+    useToasts.setState({ toasts: [] });
     addToCart(BIO.lesson2Product);
     addToCart(BIO.lesson3Product);
     addToCart(BIO.lesson5Product);
@@ -494,11 +496,10 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     openUnits('La célula');
     fireEvent.click(addUnit('La célula'));
     expect(readCart()).toEqual([BIO.lesson5Product, BIO.unitAProduct]);
-    expect(
-      screen
-        .getAllByRole('status')
-        .some((node) => node.textContent === text.units.addedReplacing('La célula', 2)),
-    ).toBe(true);
+    // El aviso sale a la vista, no solo para el lector de pantalla
+    expect(useToasts.getState().toasts.map((toast) => toast.text)).toEqual([
+      text.units.addedReplacing('La célula', 2),
+    ]);
     expect(unit('unidad-a').querySelector('[data-in-cart]')).toHaveTextContent(text.units.inCart);
     expect(lessonRow(BIO.lesson2)).toHaveTextContent(text.units.inUnit);
     expect(lessonRow(BIO.lesson3)).toHaveTextContent(text.units.inUnit);
@@ -539,6 +540,20 @@ describe('Ficha nueva de un curso, unidades y clases', () => {
     expect(unit('unidad-c')).toHaveTextContent(text.units.onlyWithCourse);
     openUnits('El tejido');
     expect(unit('unidad-c')).toHaveTextContent(text.units.unitEmpty);
+  });
+
+  it('sin sesión, la clase de muestra avisa que se ve con la cuenta gratis', async () => {
+    useCloud.setState({ state: { status: 'signed-out' } });
+    open();
+    await ready();
+    openUnits('La célula');
+    expect(lessonRow(BIO.lesson1)).toHaveTextContent(text.units.sampleNeedsAccount);
+    // Solo la de muestra
+    expect(lessonRow(BIO.lesson2)).not.toHaveTextContent(text.units.sampleNeedsAccount);
+    act(() => {
+      useCloud.setState({ state: { status: 'off' } });
+    });
+    expect(lessonRow(BIO.lesson1)).not.toHaveTextContent(text.units.sampleNeedsAccount);
   });
 
   it('con el curso ya comprado no ofrece agregar nada, y cada clase lleva a abrirla', async () => {
@@ -726,6 +741,30 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
     );
   });
 
+  it('el plazo del acceso es el del producto, y con plazos distintos en el carrito no se dice ninguno', async () => {
+    const months = (subject: (typeof COURSES.subjects)[number], accessMonths: number) => ({
+      ...subject,
+      offer: subject.offer && { ...subject.offer, accessMonths },
+    });
+    const benefits = () =>
+      within(within(cartBox()).getByRole('list', { name: text.cart.benefitsLabel }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    const subjects = COURSES.subjects.map((subject, place) => months(subject, place === 0 ? 6 : 9));
+    open({ loadCatalog: () => Promise.resolve({ ok: true, catalog: { subjects } }) });
+    await ready();
+    // Con el carrito vacío, el del curso de la ficha
+    expect(benefits()).toContain('Acceso por 6 meses');
+    act(() => {
+      addToCart(CHEM.courseProduct);
+    });
+    expect(benefits()).toContain('Acceso por 9 meses');
+    act(() => {
+      addToCart(BIO.courseProduct);
+    });
+    expect(benefits().join(' ')).not.toMatch(/mes/);
+  });
+
   it('trae los beneficios y la nota de devolución con el enlace a la política', async () => {
     open();
     await ready();
@@ -735,7 +774,7 @@ describe('Ficha nueva de un curso, la caja Tu carrito', () => {
       within(benefits)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual([...t.lanes.content.store.includes]);
+    ).toEqual([...t.lanes.content.store.includes(12)]);
     // Sin cuestionarios conocidos no se prometen
     expect(benefits).not.toHaveTextContent(t.lanes.content.store.includesQuizzes);
     expect(within(box).getByText(cartText.pay.refundNote, { exact: false })).toBeVisible();

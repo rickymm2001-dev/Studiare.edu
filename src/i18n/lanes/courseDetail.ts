@@ -66,6 +66,8 @@ export const courseDetailLaneText = {
     openLessonLabel: (lesson: string) => `Abrir clase ${lesson}`,
     sample: 'Ver clase de muestra',
     sampleLabel: (lesson: string) => `Ver clase de muestra ${lesson}`,
+    /** Bajo el nombre de la clase de muestra, a quien no ha entrado. El video solo sale con una cuenta */
+    sampleNeedsAccount: 'Se ve con tu cuenta gratis',
     ownedCourse: 'Ya lo tienes',
     ownedUnit: 'Ya la tienes',
     inCourse: 'Incluida en el curso',
@@ -73,11 +75,11 @@ export const courseDetailLaneText = {
     onlyWithUnit: 'Solo con la unidad',
     onlyWithCourse: 'Solo con el curso',
     unavailable: 'No disponible',
-    /** Lo que se anuncia cuando agregar el curso o una unidad saca del carrito lo que ya queda incluido */
+    /** El aviso breve de cuando agregar el curso o una unidad saca del carrito lo que ya queda incluido */
     addedReplacing: (title: string, removed: number) =>
       removed === 1
-        ? `Agregaste ${title} a tu carrito. Quitamos 1 producto que ya incluye.`
-        : `Agregaste ${title} a tu carrito. Quitamos ${String(removed)} productos que ya incluye.`,
+        ? `Agregaste ${title}. Ya incluye 1 producto de tu carrito, así que lo quitamos para que no lo pagues dos veces.`
+        : `Agregaste ${title}. Ya incluye ${String(removed)} productos de tu carrito, así que los quitamos para que no los pagues dos veces.`,
   },
   cart: {
     title: 'Tu carrito',

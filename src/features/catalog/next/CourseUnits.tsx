@@ -20,6 +20,8 @@ import { courseCatalogLaneText } from '@/i18n/lanes/courseCatalog';
 import { courseDetailLaneText } from '@/i18n/lanes/courseDetail';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { showToast } from '@/ui/components/toastStore';
+import { useSignedOut } from '../useSignedOut';
 import { addWithCovered } from './courseCartActions';
 import {
   lessonState,
@@ -241,6 +243,7 @@ export function CourseUnits({
   openUnit = false,
 }: CourseUnitsProps) {
   const cart = useCartIds();
+  const signedOut = useSignedOut();
   const context: RowContext = { access, now, cart };
   // Todas las unidades nacen cerradas, salvo la que pidió abierta el enlace. Aquí están esa y las que la persona abrió
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => {
@@ -275,11 +278,9 @@ export function CourseUnits({
       return false;
     }
     setFailure(null);
-    setAnnounce(
-      outcome.removed > 0
-        ? text.addedReplacing(title, outcome.removed)
-        : cartLaneText.add.added(title),
-    );
+    // Si salió del carrito algo que ya viene incluido, se dice a la vista y no solo al lector de pantalla
+    if (outcome.removed > 0) showToast({ text: text.addedReplacing(title, outcome.removed) });
+    setAnnounce(outcome.removed > 0 ? '' : cartLaneText.add.added(title));
     return true;
   };
   const failureOf = (state: RowState): string | undefined =>
@@ -325,6 +326,9 @@ export function CourseUnits({
                   </span>
                 </>
               )}
+              {state.kind === 'sample' && signedOut ? (
+                <span className={cn(metaText, 'block')}>{text.sampleNeedsAccount}</span>
+              ) : null}
             </span>
           </span>
           {lesson.description ? (

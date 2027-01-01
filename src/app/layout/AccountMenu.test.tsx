@@ -85,7 +85,8 @@ describe('menú de Cuenta desde la barra', () => {
     expect(items).toEqual([
       t.navItems.progress,
       t.navItems.calendar,
-      shellNavText.account.inviteRewards,
+      // Sin saber si gana créditos no se ofrecen
+      shellNavText.side.invite,
       t.navItems.settings,
       shellNavText.nav.help,
     ]);
@@ -187,7 +188,7 @@ describe('Cuenta en el teléfono', () => {
     for (const label of [
       t.navItems.progress,
       t.navItems.calendar,
-      shellNavText.account.inviteRewards,
+      shellNavText.side.invite,
       t.navItems.settings,
       shellNavText.nav.help,
       shellNavText.account.tour,

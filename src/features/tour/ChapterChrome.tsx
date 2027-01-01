@@ -5,6 +5,12 @@ import { tourTexts } from '@/i18n/tour';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 
+/** Lo que se lee. Es lo único que se desplaza cuando no cabe */
+export const TOUR_BODY = 'flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pb-1 sm:px-5 sm:pt-5';
+
+/** Los botones, siempre a la vista al pie */
+export const TOUR_FOOTER = 'flex shrink-0 flex-col gap-3 px-4 pt-2 pb-4 sm:px-5 sm:pb-5';
+
 export function LeaveButton({ onLeave }: { onLeave: () => void }) {
   return (
     <Button

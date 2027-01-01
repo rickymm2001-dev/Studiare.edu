@@ -8,10 +8,12 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENS } from '@/app/screens';
+import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { DataProvider } from '@/data/DataProvider';
 import type { Role } from '@/data/schemas/common';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { navForRole } from '../navigation';
@@ -100,6 +102,20 @@ describe('SearchPalette', () => {
     await person.keyboard('/');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it.runIf(isPregradoBuild()).each(['grupo', 'grupo de estudio', 'en vivo', 'EN VIVO'])(
+    'lo que vive dentro de Mis cursos lleva ahí con su nombre, %s',
+    async (words) => {
+      const person = userEvent.setup();
+      const router = show();
+      await person.keyboard('/');
+      await person.type(await field(), words);
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent(contentLaneText.nav.myCourses);
+      expect(screen.getAllByRole('option')).toHaveLength(2);
+      await person.keyboard('{Enter}');
+      expect(where(router)).toBe(contentLaneText.paths.myCourses);
+    },
+  );
 
   it('Escape lo cierra y el foco vuelve al botón', async () => {
     const person = userEvent.setup();

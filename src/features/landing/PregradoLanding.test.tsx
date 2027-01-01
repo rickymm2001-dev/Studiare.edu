@@ -249,6 +249,9 @@ describe('portada pública de pregrado, barra y héroe', () => {
     const hero = document.getElementById('inicio') as HTMLElement;
     expect(text.facts).toHaveLength(3);
     for (const fact of text.facts) expect(within(hero).getByText(fact)).toBeVisible();
+    // Cuánto dura el acceso lo dice cada curso con el dato de la base, aquí no va ninguna cifra
+    expect(text.facts.join(' ')).not.toMatch(/\d|mes/);
+    expect(text.faq[0][1]).not.toMatch(/\d|doce/i);
     expect(hero.querySelector('.lm-hero__eyebrow')).toBeNull();
   });
 

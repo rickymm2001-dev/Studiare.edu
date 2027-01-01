@@ -144,10 +144,11 @@ export function CourseCatalogScreen({
   return (
     <div
       data-course-catalog
-      // El hueco que libra la barra fija del carrito va aquí, después de la franja del pie, para que no la tape
+      // El hueco que libra la barra fija del carrito va aquí, después de la franja del pie, para que no la tape. Con poca
+      // altura esa barra no sale
       className={cn(
         'flex min-w-0 flex-col',
-        catalog !== null && cartIds.length > 0 && 'max-lg:pb-20',
+        catalog !== null && cartIds.length > 0 && 'max-lg:pb-20 [@media(max-height:500px)]:pb-0',
       )}
     >
       <ScreenHeader

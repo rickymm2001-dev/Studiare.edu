@@ -1,7 +1,7 @@
 // La columna del instructor en Mis cursos, con el seguimiento de cada curso que lo tiene prendido y que el alumno compró.
 // Son tarjetas aparte. Tu instructor, a un mensaje, con el WhatsApp y el mensaje ya escrito. La sesión semanal en vivo en
-// pastel claro (LiveSessionCard). Y el grupo de estudio, que se pliega, para armarlo, invitar por WhatsApp, entrar con
-// código o salir. El número y los enlaces solo los da la base a quien le tocan. Se carga sola para no frenar la lista de
+// pastel claro (LiveSessionCard). Y el grupo de estudio, que se pliega y sin grupo dice que ahí se arma, para crearlo,
+// invitar por WhatsApp, entrar con código o salir. El número y los enlaces solo los da la base a quien le tocan. Se carga sola para no frenar la lista de
 // cursos si falla
 import { Copy, MessageCircle } from 'lucide-react';
 import { Fragment, useCallback, useId, useState, type SyntheticEvent } from 'react';
@@ -98,7 +98,7 @@ export function MySupportSection({
           <Fragment key={subject.subjectId}>
             <LiveSessionCard support={subject} now={now()} as="h3" />
             <Disclosure
-              title={text.group.title}
+              title={subject.group ? text.group.title : text.group.titleNone}
               // Con varios cursos cada grupo dice de cuál es
               summary={subjects.length > 1 ? subject.subjectTitle : undefined}
               defaultOpen={wide || touched === subject.subjectId}

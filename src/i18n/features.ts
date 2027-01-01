@@ -303,7 +303,9 @@ export const featureText = {
       metric: 'Métrica',
       metrics: { cards: 'Tarjetas', questions: 'Preguntas', focusMinutes: 'Minutos de estudio' },
       summary: (active: number, total: number, sum: number, metric: string) =>
-        `${active} de ${total} ${total === 1 ? 'día' : 'días'} con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
+        active === 0 && isPregradoBuild()
+          ? 'Todavía no hay actividad.'
+          : `${active} de ${total} ${total === 1 ? 'día' : 'días'} con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
       cell: (day: string, value: number, metric: string) => `${day}, ${value} ${metric}`,
       /** El detalle de un día que se toca (V4-B3) */
       detail: (day: string, cards: number, questions: number, minutes: number) =>
@@ -2259,7 +2261,7 @@ export const featureText = {
         'Tu cuenta llegó al límite de lo que se guarda en la nube. Tus cambios siguen en este navegador. Borra mazos o apuntes que ya no uses, o escribe a soporte, para seguir sincronizando.',
       clockSkew: (minutes: number) =>
         `La hora de este dispositivo difiere ${String(minutes)} minutos de la de la nube. Activa la fecha y hora automáticas para poder sincronizar.`,
-      lastWas: (when: string) => `La última sincronización buena fue ${when}.`,
+      lastWas: (when: string) => `La última sincronización buena fue ${when.replace(/\.$/, '')}.`,
       syncNow: 'Sincronizar ahora',
     },
   },

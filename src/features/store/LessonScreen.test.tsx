@@ -594,6 +594,7 @@ describe('Página de clase, estados', () => {
       loadAccess: () => Promise.reject(new Error('sin red')),
     });
     expect(await screen.findByRole('alert')).toHaveTextContent(contentLaneText.lesson.errorTitle);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clase');
     expect(screen.getByRole('button', { name: t.states.error.retry })).toBeVisible();
     expect(screen.queryByRole('link', { name: contentLaneText.lesson.seeCourse })).toBeNull();
   });
@@ -609,6 +610,7 @@ describe('Página de clase, estados', () => {
   it('muestra el cargando', async () => {
     renderLesson(IDS.lesson2);
     expect(await screen.findByRole('status')).toHaveTextContent(contentLaneText.lesson.loading);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clase');
   });
 });
 
