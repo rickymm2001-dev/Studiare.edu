@@ -204,8 +204,18 @@ test.describe('cambiar el video de una clase publicada', () => {
       buffer: Buffer.alloc(heavy, 1),
     });
     await expect(page.getByText(editor.videoTooLarge(sizeLabel(heavy), size))).toBeVisible();
-    await expect(page.getByRole('button', { name: editor.videoUpload })).toBeDisabled();
+    // Un archivo rechazado no queda elegido, y sin archivo no hay botón de subir
+    const send = page.getByRole('button', { name: editor.videoUpload });
+    await expect(send).toHaveCount(0);
     expect(bunny.signed()).toBe(0);
+    // Uno bueno sí lo enseña, y el aviso se va
+    await chooser.setInputFiles({
+      name: 'clase.mp4',
+      mimeType: 'video/mp4',
+      buffer: Buffer.alloc(64, 1),
+    });
+    await expect(send).toBeEnabled();
+    await expect(page.getByText(editor.videoTooLarge(sizeLabel(heavy), size))).toHaveCount(0);
   });
 
   test('con el servidor de antes no se puede subir, y la clase sigue con su video', async ({
