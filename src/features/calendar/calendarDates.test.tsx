@@ -21,6 +21,7 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { stubViewport } from '@/ui/hooks/stubViewport';
+import { CALENDAR_TITLE_ID } from './calendarIds';
 import { CALENDAR_PREFS_KEY_PREFIX } from './calendarPrefs';
 import { longDay } from './dayFormat';
 
@@ -444,6 +445,54 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     });
   });
 
+  it('deshacer un borrado que ya no se puede compartir la regresa solo para el alumno, y lo dice', async () => {
+    server.consentedAt = '2026-12-01T12:00:00.000Z';
+    server.rows = [row({ is_private: false, note: 'Temas 1 a 4' })];
+    const user = await ready();
+    await goToDay(user);
+    act(() => {
+      need(pieceOf(/^Parcial de Bioquímica/)).focus();
+    });
+    await user.keyboard('{Delete}');
+    await waitFor(() => {
+      expect(server.rows).toHaveLength(0);
+    });
+    server.reject = 'consent_required';
+    await user.click(await screen.findByRole('button', { name: text.toast.undo }));
+    expect(
+      await screen.findByText(text.toast.restoredPrivate('Parcial de Bioquímica')),
+    ).toBeVisible();
+    expect(server.rows[0]).toMatchObject({ is_private: true, note: 'Temas 1 a 4', day: DAY });
+  });
+
+  it('si la base no acepta el movimiento, la fecha regresa con el foco y se dice por qué', async () => {
+    server.rows = [row()];
+    const user = await ready();
+    await goToDay(user);
+    act(() => {
+      need(pieceOf(/^Parcial de Bioquímica/)).focus();
+    });
+    server.reject = 'duplicate';
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(await screen.findByText(old.problems.duplicate)).toBeVisible();
+    const back = need(pieceOf(/^Parcial de Bioquímica/));
+    expect(back.closest('td')?.dataset.drop).toBe(DAY);
+    expect(back).toHaveFocus();
+  });
+
+  it('borrar desde el detalle deja el foco en el título del calendario', async () => {
+    server.rows = [row()];
+    const user = await ready();
+    await goToDay(user);
+    await user.click(need(pieceOf(/^Parcial de Bioquímica/)));
+    const detail = within(await screen.findByRole('dialog', { name: text.detail.label }));
+    await user.click(detail.getByRole('button', { name: old.removeFor('Parcial de Bioquímica') }));
+    await waitFor(() => {
+      expect(server.rows).toHaveLength(0);
+      expect(document.getElementById(CALENDAR_TITLE_ID)).toHaveFocus();
+    });
+  });
+
   it('Supr borra, el foco queda en el día y Z la regresa', async () => {
     server.rows = [row({ title: 'Parcial grande' })];
     const user = await ready();
@@ -627,6 +676,28 @@ describe.runIf(isPregradoBuild())('El calendario nuevo', () => {
     // Una tecla suelta no hace nada
     await user.keyboard('{Escape}');
     expect(saves()).toHaveLength(0);
+  });
+
+  it('una semana guardada abre en el mes si la base no trae lo nuevo', async () => {
+    server.details = false;
+    app = await renderApp(SCREENS.calendar.path, {
+      user: { timeZone: ZONE },
+      seed: (_api, user) => {
+        writeStoredFlags({ studentDates: true });
+        localStorage.setItem(
+          `${CALENDAR_PREFS_KEY_PREFIX}${user.id}`,
+          JSON.stringify({ view: 'week', hidden: [], onlyExams: false }),
+        );
+        return Promise.resolve();
+      },
+    });
+    await screen.findByRole('region', { name: old.title }, WAIT);
+    expect(month()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: text.week.view })).toBeNull();
+    expect(screen.getByRole('button', { name: own.view.month })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('sin conexión enseña lo último conocido y no deja moverlo ni agregar', async () => {

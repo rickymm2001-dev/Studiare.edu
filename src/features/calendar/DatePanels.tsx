@@ -177,11 +177,10 @@ export function DatePanels({
         const release = () => {
           held.current = false;
         };
-        window.addEventListener('pointerdown', release, { capture: true, once: true });
-        window.addEventListener('click', () => setTimeout(release, 0), {
-          capture: true,
-          once: true,
-        });
+        const once = { capture: true, once: true };
+        window.addEventListener('pointerdown', release, once);
+        window.addEventListener('keydown', release, once);
+        window.addEventListener('click', () => setTimeout(release, 0), once);
       }
       recovery.current = showToast({
         text: text.toast.draft,
@@ -347,10 +346,7 @@ export function DatePanels({
       ) : null}
 
       {consentedAt === null ? null : (
-        <section
-          aria-label={text.consentLabel}
-          className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4"
-        >
+        <section aria-label={text.consentLabel} className="flex flex-col gap-3 px-1">
           {/* Con el permiso dado y sin el aviso vigente, el instructor ve el alias. Se dice y se puede aceptar aquí */}
           {!noticeAccepted && canSave ? (
             <NoticeNeeded

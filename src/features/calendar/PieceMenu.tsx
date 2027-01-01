@@ -7,6 +7,7 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
 import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import { COLOR_OPTIONS, dateTone, type DateMark } from './dateMarks';
+import { rescueFocus } from './panelAnchor';
 import type { PieceActions } from './pieces';
 
 const text = calendarDatesText.detail;
@@ -46,6 +47,10 @@ export function PieceMenu({
         <ContextMenu.Content
           collisionPadding={8}
           aria-label={mark.title}
+          // Al borrarla ya no está el botón que abrió el menú
+          onCloseAutoFocus={() => {
+            setTimeout(rescueFocus, 0);
+          }}
           className="animate-menu z-50 min-w-50 rounded-[1rem] border border-line bg-surface p-1.5 text-fg shadow-raised outline-none"
         >
           <ContextMenu.RadioGroup

@@ -2,7 +2,7 @@
 // vista y la nota. La casilla del instructor es una sola y sale solo en un examen. La primera vez pide la aceptación, con la
 // misma frase que guarda el servidor. Nunca viene marcada
 import { CalendarDays, GraduationCap, Palette } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { CalendarDate, StudentDateProblem } from '@/data/catalog/studentDates';
 import { EXAM_KINDS, isExamKind, STUDENT_DATE_LIMITS } from '@/data/schemas/studentDates';
 import { addDays } from '@/engines/studyDay';
@@ -81,6 +81,7 @@ export function DateFields({
   today,
   compact,
 }: DateFieldsProps) {
+  const sharing = useRef<HTMLDivElement>(null);
   const exam = isExamKind(draft.kind);
   const group = groupOf(draft.kind);
   const errorFor = (...problems: StudentDateProblem[]) =>
@@ -255,7 +256,7 @@ export function DateFields({
       )}
 
       {exam ? (
-        <div className="flex flex-col gap-3 rounded-md bg-muted p-3">
+        <div ref={sharing} className="flex flex-col gap-3 rounded-md bg-muted p-3">
           <CheckboxField
             label={text.share}
             hint={!draft.share ? text.shareOff : seesName ? text.shareOn : text.shareAlias}
@@ -283,7 +284,13 @@ export function DateFields({
         <p className="text-sm text-fg-muted">{text.onlyYou}</p>
       )}
       {exam && needs.notice ? (
-        <NoticeNeeded onAccept={onAcceptNotice} onDone={() => undefined} />
+        <NoticeNeeded
+          onAccept={onAcceptNotice}
+          onDone={() => {
+            // El bloque se va con su botón, y el foco pasa a la casilla que lo pidió
+            sharing.current?.querySelector('input')?.focus();
+          }}
+        />
       ) : null}
       {consentError ? (
         <p role="alert" className="text-sm text-danger">

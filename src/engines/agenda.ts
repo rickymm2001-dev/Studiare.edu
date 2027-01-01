@@ -247,7 +247,9 @@ export interface DropTarget {
 
 /** A dónde queda una fecha al soltarla. Conserva lo que dura y nunca pasa de la medianoche */
 export function dropSpan(span: DateSpan, target: DropTarget): DateSpan {
-  if (target.at === 'keep') return { ...span, day: target.day };
+  if (target.at === 'keep') {
+    return { day: target.day, startsAt: span.startsAt, endsAt: span.endsAt };
+  }
   if (target.at === 'allDay') return { day: target.day, startsAt: null, endsAt: null };
   const block = blockOf(span);
   const length = block ? block.end - block.start : DEFAULT_MINUTES;
@@ -263,8 +265,9 @@ export function dropSpan(span: DateSpan, target: DropTarget): DateSpan {
 /** Cambia la hora de término. Como mínimo dura SNAP_MINUTES */
 export function resizeSpan(span: DateSpan, end: number): DateSpan {
   const block = blockOf(span);
+  const { day, startsAt } = span;
   if (block === null) return span;
-  return { ...span, endsAt: clockOf(Math.max(end, block.start + SNAP_MINUTES)) };
+  return { day, startsAt, endsAt: clockOf(Math.max(end, block.start + SNAP_MINUTES)) };
 }
 
 /** El tramo que se dibuja arrastrando en un día vacío, en cualquier dirección. Un clic da una hora */
@@ -283,12 +286,14 @@ export function drawnSpan(day: string, from: number, to: number): DateSpan {
  * mes y de media hora en la semana con horas. null si la tecla no mueve nada
  */
 export function nudgeSpan(span: DateSpan, key: string, byHour: boolean): DateSpan | null {
-  if (key === 'ArrowLeft') return { ...span, day: addDays(span.day, -1) };
-  if (key === 'ArrowRight') return { ...span, day: addDays(span.day, 1) };
+  const { startsAt, endsAt } = span;
+  const by = (days: number): DateSpan => ({ day: addDays(span.day, days), startsAt, endsAt });
+  if (key === 'ArrowLeft') return by(-1);
+  if (key === 'ArrowRight') return by(1);
   if (key !== 'ArrowUp' && key !== 'ArrowDown') return null;
   const sign = key === 'ArrowUp' ? -1 : 1;
   const block = blockOf(span);
-  if (!byHour || block === null) return { ...span, day: addDays(span.day, sign * 7) };
+  if (!byHour || block === null) return by(sign * 7);
   const next = dropSpan(span, { day: span.day, at: block.start + sign * SNAP_MINUTES });
   return next.startsAt === span.startsAt ? null : next;
 }

@@ -25,17 +25,42 @@ export function usePieceKeys({
   /** Borra y deja el foco en su día */
   removePiece: (mark: DateMark) => void;
 } {
-  const wanted = useRef<string | null>(null);
-  // Corre en cada pintada, porque la fecha aparece en su lugar nuevo cuando la pantalla vuelve con los datos cambiados
+  /** La fecha que se movió con el teclado, o el día donde se borró una. Deja de seguirse en cuanto el foco va a otra cosa */
+  const followed = useRef<{ piece: string | null; day: string } | null>(null);
   useEffect(() => {
-    if (wanted.current === null) return;
-    const target = root.current?.querySelector<HTMLElement>(wanted.current);
-    if (!target) return;
-    wanted.current = null;
-    target.focus();
+    const forget = () => {
+      followed.current = null;
+    };
+    window.addEventListener('pointerdown', forget, { capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', forget, { capture: true });
+    };
+  }, []);
+  // Corre en cada pintada. Al cambiar de día el botón es otro, y si la base no acepta el cambio regresa al de antes
+  useEffect(() => {
+    const target = followed.current;
+    const box = root.current;
+    if (target === null || box === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && box.contains(active)) {
+      const own = (active as HTMLElement).dataset;
+      if (own.piece !== target.piece && own.day !== target.day) followed.current = null;
+      return;
+    }
+    if (active !== null && active !== document.body && active.closest('[role="menu"]') === null) {
+      followed.current = null;
+      return;
+    }
+    const day = box.querySelector<HTMLElement>(`[data-day="${target.day}"]`);
+    // Si ya no cabe entre las del día, el foco va al día
+    const piece =
+      target.piece === null
+        ? null
+        : box.querySelector<HTMLElement>(`[data-piece="${target.piece}"]`);
+    (piece ?? day)?.focus();
   });
   const removePiece = (mark: DateMark) => {
-    wanted.current = `[data-day="${mark.day}"]`;
+    followed.current = { piece: null, day: mark.day };
     actions?.remove(mark);
   };
   return {
@@ -55,7 +80,7 @@ export function usePieceKeys({
       if (span === null) return true;
       // Alt y flecha izquierda es Atrás en el navegador
       event.preventDefault();
-      wanted.current = `[data-piece="${id}"]`;
+      followed.current = { piece: id, day: span.day };
       actions.move(mark, span);
       return true;
     },

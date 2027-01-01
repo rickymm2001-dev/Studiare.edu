@@ -20,6 +20,14 @@ export const seenRect = (element: Element | null): DOMRect | null => {
   return rect !== null && rect.width > 0 ? rect : null;
 };
 
+/** Si lo que tenía el foco se fue de la pantalla, lo lleva al título del centro */
+export const rescueFocus = () => {
+  const active = document.activeElement;
+  if (active === null || active === document.body) {
+    document.getElementById(CALENDAR_TITLE_ID)?.focus();
+  }
+};
+
 /** El foco regresa a donde estaba. Si lo que lo tenía ya no está, va al título del centro */
 export function usePanelFocus() {
   const returnFocus = useReturnFocus();
@@ -27,10 +35,7 @@ export function usePanelFocus() {
     onOpenAutoFocus: returnFocus.onOpenAutoFocus,
     onCloseAutoFocus: (event: Event) => {
       returnFocus.onCloseAutoFocus(event);
-      const active = document.activeElement;
-      if (active === null || active === document.body) {
-        document.getElementById(CALENDAR_TITLE_ID)?.focus();
-      }
+      rescueFocus();
     },
   };
 }

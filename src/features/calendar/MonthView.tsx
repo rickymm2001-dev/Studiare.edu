@@ -150,6 +150,8 @@ export function MonthView({
                     'relative p-0 align-top @[36rem]:border-t @[36rem]:border-l @[36rem]:border-line @[36rem]:first:border-l-0',
                     !inMonth(day) && '@[36rem]:bg-canvas',
                     day === selected && '@[36rem]:shadow-[inset_0_0_0_2px_var(--color-indicator)]',
+                    // El botón del día no cubre sus fechas, así que aquí responde el cuadro
+                    pieceActions && drag === null && '@[36rem]:hover:bg-muted/60',
                     // A donde caería lo que se arrastra
                     drag?.span.day === day && 'bg-primary-soft @[36rem]:bg-primary-soft',
                   )}
@@ -240,7 +242,7 @@ function DayButton({
       className={cn(
         "flex min-h-12 w-full flex-col items-center gap-0.5 rounded-sm pt-1 text-left -outline-offset-2 after:absolute after:inset-0 after:content-[''] hover:bg-muted @[36rem]:items-stretch @[36rem]:gap-1 @[36rem]:rounded-none @[36rem]:p-1.5",
         separate
-          ? '@[36rem]:min-h-9 @[36rem]:pb-1 @[36rem]:hover:bg-transparent @[36rem]:hover:after:bg-muted/50'
+          ? '@[36rem]:min-h-9 @[36rem]:pb-1 @[36rem]:hover:bg-transparent'
           : '@[36rem]:min-h-22 @[42rem]:min-h-28',
       )}
     >

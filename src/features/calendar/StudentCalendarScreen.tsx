@@ -37,6 +37,7 @@ import {
   agendaDays,
   DONE_CALENDAR,
   marksByDay,
+  monthWeeks,
   REVIEWS_CALENDAR,
   showsCalendar,
   upcomingMarks,
@@ -214,8 +215,9 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
     panels?.openEdit(date);
   });
 
-  // La semana que quedó guardada abre en el mes si la base no la tiene
-  const view: CalendarView = prefs.view === 'week' && !rich && !unknown ? 'month' : prefs.view;
+  // La semana que quedó guardada espera a saber si la base la tiene, y si no abre en el mes
+  const hasWeek = rich || (unknown && prefs.view === 'week');
+  const view: CalendarView = prefs.view === 'week' && !hasWeek ? 'month' : prefs.view;
   const isAgenda = view === 'agenda';
   const weekDays = wide
     ? weekOf(from)
@@ -241,6 +243,11 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
       view === 'week' ? [firstShown, lastShown] : [from, addDays(from, AGENDA_DAYS - 1)];
     if (day < first || day > last) setFrom(day);
   };
+  /** Elige un día y solo mueve el centro si ahí no se ve. Así lo que se arrastra no cambia la página debajo de la mano */
+  const reveal = (day: string) => {
+    if (view === 'month' && monthWeeks(cursor).some((week) => week.includes(day))) setSelected(day);
+    else goTo(day);
+  };
   const goToday = () => {
     setSelected(today);
     setCursor(yearMonthOf(today));
@@ -253,7 +260,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   };
 
   const addAt = (span: DateSpan, element: Element) => {
-    goTo(span.day);
+    reveal(span.day);
     panels?.openNew(span, anchorAt(element));
   };
   /** Desde un botón o con el teclado. Un día que ya pasó no es lo que se quiere anotar, así que va en hoy */
@@ -274,7 +281,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             span.day === date.day && span.startsAt === date.startsAt && span.startsAt !== null;
           const time =
             span.startsAt === null ? null : datesText.timeRange(span.startsAt, span.endsAt);
-          goTo(span.day);
+          reveal(span.day);
           dateActions.change(
             date,
             { day: span.day, startsAt: span.startsAt, endsAt: span.endsAt },
@@ -454,7 +461,8 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
 
           <section aria-labelledby={CALENDAR_TITLE_ID} className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 @[40rem]:px-4">
-              <div className="flex min-w-0 flex-1 basis-full items-center @[40rem]:basis-0">
+              {/* Con tres vistas, el título y los botones no siempre caben en un renglón. Lo que se parte es la barra, no el título */}
+              <div className="flex min-w-0 flex-1 basis-full items-center @[40rem]:basis-auto">
                 {/* Al cambiar de mes el lector de pantalla dice el nuevo, porque el foco se queda en el botón */}
                 <h2
                   ref={centerTitle}
@@ -510,63 +518,65 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                   </Button>
                 ) : null}
               </div>
-              <Button
-                type="button"
-                variant="light"
-                size="sm"
-                className="min-h-touch px-3.5 @[40rem]:min-h-10"
-                onClick={goToday}
-              >
-                {base.today}
-              </Button>
-              <div className="min-w-0 flex-1 @[40rem]:flex-none">
-                <SegmentedControl
-                  label={text.view.label}
-                  options={rich || unknown ? VIEWS_WITH_WEEK : VIEWS}
-                  value={view}
-                  onChange={setView}
-                  className="flex flex-nowrap"
-                  itemClassName="flex-1 px-1.5 @[40rem]:px-4"
-                />
-              </div>
-              <Menu
-                trigger={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn('-ml-2', arrow)}
-                    aria-label={text.more}
+              <div className="flex min-w-0 flex-1 basis-full items-center gap-2 @[40rem]:flex-none @[40rem]:basis-auto @[40rem]:gap-3">
+                <Button
+                  type="button"
+                  variant="light"
+                  size="sm"
+                  className="min-h-touch px-3.5 @[40rem]:min-h-10"
+                  onClick={goToday}
+                >
+                  {base.today}
+                </Button>
+                <div className="min-w-0 flex-1 @[40rem]:flex-none">
+                  <SegmentedControl
+                    label={text.view.label}
+                    options={hasWeek ? VIEWS_WITH_WEEK : VIEWS}
+                    value={view}
+                    onChange={setView}
+                    className="flex flex-nowrap"
+                    itemClassName="flex-1 px-1 @[40rem]:px-4"
+                  />
+                </div>
+                <Menu
+                  trigger={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className={cn('-ml-2', arrow)}
+                      aria-label={text.more}
+                    >
+                      <Ellipsis aria-hidden />
+                    </Button>
+                  }
+                >
+                  <MenuItem
+                    onSelect={() => {
+                      setDialog('calendars');
+                    }}
                   >
-                    <Ellipsis aria-hidden />
-                  </Button>
-                }
-              >
-                <MenuItem
-                  onSelect={() => {
-                    setDialog('calendars');
-                  }}
-                >
-                  <ListFilter aria-hidden />
-                  {text.calendars.title}
-                </MenuItem>
-                <MenuItem
-                  onSelect={() => {
-                    setDialog('export');
-                  }}
-                >
-                  <Download aria-hidden />
-                  {text.exportItem}
-                </MenuItem>
-                <MenuItem
-                  onSelect={() => {
-                    setDialog('help');
-                  }}
-                >
-                  <CircleHelp aria-hidden />
-                  {text.helpItem}
-                </MenuItem>
-              </Menu>
+                    <ListFilter aria-hidden />
+                    {text.calendars.title}
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => {
+                      setDialog('export');
+                    }}
+                  >
+                    <Download aria-hidden />
+                    {text.exportItem}
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => {
+                      setDialog('help');
+                    }}
+                  >
+                    <CircleHelp aria-hidden />
+                    {text.helpItem}
+                  </MenuItem>
+                </Menu>
+              </div>
             </div>
 
             {rich && (!studentDates.online || studentDates.failure !== null) ? (
