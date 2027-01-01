@@ -27,6 +27,13 @@ export interface CourseProgress {
 export const missesVideo = (lesson: TreeLesson): boolean =>
   lesson.status !== 'hidden' && lesson.hasVideo === false && lesson.videoPending === false;
 
+/**
+ * No tiene ningún video listo ni archivos. assetCount solo cuenta lo que ya está listo, así que una con su primer video en
+ * camino también entra
+ */
+export const lacksMaterial = (lesson: Pick<TreeLesson, 'assetCount'>): boolean =>
+  lesson.assetCount === 0;
+
 const NONE: ReadonlySet<string> = new Set();
 
 /** Por qué una clase sigue por terminar, o null si ya no falta nada. uploading son las que están subiendo su video */

@@ -1,6 +1,6 @@
 // El nombre y la descripción del curso, y a un lado cómo los lee el alumno antes de comprar mientras se escriben. El precio no
 // está aquí, lo pone el administrador
-import { useState, type SyntheticEvent } from 'react';
+import { useRef, useState, type SyntheticEvent } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { SubjectTree } from '@/data/instructor/instructorApi';
 import { subjectLook } from '@/features/catalog/next/subjectLook';
@@ -37,9 +37,13 @@ export function CourseDataTab({
   const [description, setDescription] = useState(tree.description);
   const changed = title.trim() !== tree.title || description.trim() !== tree.description;
   useUnsavedChanges(!leaving && changed);
+  // Sin nada que guardar el botón se queda en la página con aria-disabled, en vez de apagarse. Apagado perdería el foco justo al
+  // guardar, y quien usa teclado volvería al inicio
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const idle = course.busy || !changed || title.trim() === '';
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (!changed || title.trim() === '') return;
+    if (idle) return;
     void course.act(() => api.updateSubject(tree.id, title.trim(), description.trim()), text.saved);
   };
   // El alumno solo ve lo publicado, así que es lo único que se cuenta
@@ -84,12 +88,19 @@ export function CourseDataTab({
               onClick={() => {
                 setTitle(tree.title);
                 setDescription(tree.description);
+                // Este botón se va al no quedar cambios
+                saveButton.current?.focus({ preventScroll: true });
               }}
             >
               {copy.data.discard}
             </Button>
           ) : null}
-          <Button type="submit" disabled={course.busy || !changed || title.trim() === ''}>
+          <Button
+            ref={saveButton}
+            type="submit"
+            aria-disabled={idle || undefined}
+            className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
+          >
             {copy.data.save}
           </Button>
         </div>

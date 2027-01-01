@@ -10,6 +10,7 @@ import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/components/dialog';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
+import { keepFocus } from './course/courseActions';
 import { QuestionForm, type SaveQuestion } from './QuestionForm';
 import { failureOf, failureText, moved, text } from './instructorState';
 import type { ScreenSaid } from './lesson/ScreenNote';
@@ -58,6 +59,9 @@ export function QuizEditor({
   const openAt = questions.findIndex((one) => one.id === open.id);
   const doomed = questions.findIndex((one) => one.id === deleting);
   const ids = questions.map((one) => one.id);
+  const form = useRef<HTMLDivElement>(null);
+  /** Lo primero que se escribe de la pregunta abierta */
+  const promptField = () => form.current?.querySelector('textarea') ?? null;
 
   const act = async (run: () => Promise<InstructorResult<unknown>>, okText: string) => {
     setBusy(true);
@@ -82,17 +86,20 @@ export function QuizEditor({
     }
     setDeleting(null);
     onSaid({ kind: 'ok', text: copy.questionDeleted });
+    // Su menú se fue con ella. El foco pasa a la pregunta que queda abierta
+    keepFocus(null, promptField);
     // Si era la abierta, sigue la que toma su lugar, o una nueva si ya no queda ninguna
     if (deleting === open.id) onOpen(ids[doomed + 1] ?? ids[doomed - 1] ?? null, true);
     reload();
   };
 
   // Donde la lista va arriba, la pregunta elegida puede quedar fuera de la vista
-  const form = useRef<HTMLDivElement>(null);
   const shownKey = useRef(open.key);
   useEffect(() => {
     if (shownKey.current === open.key) return;
     shownKey.current = open.key;
+    // El botón que la abrió puede irse, como Guardar y agregar otra o Descartar
+    keepFocus(null, () => form.current?.querySelector('textarea') ?? null);
     const box = form.current;
     if (!box || !('scrollIntoView' in box)) return;
     const { top } = box.getBoundingClientRect();
@@ -247,10 +254,13 @@ export function QuizEditor({
                     }
               }
               onSave={async (input, another) => {
+                // El botón se apaga mientras se guarda y pierde el foco. Al terminar regresa a él, o pasa a la pregunta nueva
+                const before = document.activeElement;
                 const result = await api.saveQuestion(quiz.id, {
                   ...input,
                   ...(open.id === null ? {} : { id: open.id }),
                 });
+                keepFocus(before, promptField);
                 if (!result.ok) return failureText(failureOf(result));
                 onSaid({ kind: 'ok', text: copy.questionSaved });
                 if (another) onOpen(null, true);

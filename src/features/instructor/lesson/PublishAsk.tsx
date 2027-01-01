@@ -8,6 +8,7 @@ export function PublishAsk({
   open,
   body,
   keeps,
+  warning,
   saveLabel,
   skipLabel,
   onSave,
@@ -19,6 +20,8 @@ export function PublishAsk({
   body: string;
   /** Qué pasa con eso si no se guarda */
   keeps: string;
+  /** Algo más que conviene saber antes de seguir, para no preguntar dos veces */
+  warning?: string | undefined;
   saveLabel: string;
   skipLabel: string;
   onSave: () => void;
@@ -49,6 +52,9 @@ export function PublishAsk({
       }
     >
       <p className="m-0 text-sm text-fg-muted">{keeps}</p>
+      {warning === undefined ? null : (
+        <p className="m-0 rounded-md bg-warning-soft p-3 text-sm text-fg">{warning}</p>
+      )}
     </Dialog>
   );
 }

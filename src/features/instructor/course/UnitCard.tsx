@@ -17,7 +17,7 @@ import { LESSON_TITLE_MAX } from '../lessonLimits';
 import { text } from '../instructorState';
 import { useUnsavedChanges } from '../useUnsavedChanges';
 import type { ContentAsk } from './ContentDialogs';
-import { focusOf, type CourseActions, type Mode } from './courseActions';
+import { focusOf, keepFocus, type CourseActions, type Mode } from './courseActions';
 import { unitCounts } from './courseProgress';
 import { LessonRow, PICK_BOX } from './LessonRow';
 import { ReorderList, type OrderControls } from './ReorderList';
@@ -77,6 +77,8 @@ export function UnitCard({
       onAsk({ what, kind: 'block', id });
     });
   };
+  // Enviar o publicar la unidad no se lleva sus clases en borrador, y el menú lo dice
+  const drafts = block.lessons.filter((lesson) => lesson.status === 'draft').length;
   const onSaleEmpty = courseOnSale && status === 'published' && counts.published === 0;
 
   return (
@@ -172,7 +174,16 @@ export function UnitCard({
                   void course.setStatus('block', id, 'published');
                 }}
               >
-                {needsApproval && status === 'draft' ? text.submit : text.publish}
+                <span className="flex flex-col">
+                  {needsApproval && status === 'draft'
+                    ? text.sendOne.block.send
+                    : text.sendOne.block.publish}{' '}
+                  {drafts > 0 ? (
+                    <span className="text-sm font-normal text-fg-muted">
+                      {text.sendOne.blockLeaves(drafts)}
+                    </span>
+                  ) : null}
+                </span>
               </MenuItem>
             )}
             {unitCount > 1 ? (
@@ -418,15 +429,19 @@ function AddLesson({
   // Se abre sola también en una unidad que se queda vacía, por ejemplo al mover sus clases a otra
   const open = pressed || startOpen;
   const opener = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const name = title.trim();
     if (name === '' || busy) return;
     void onAdd(name).then((good) => {
-      if (!good) return;
-      setTitle('');
-      // La unidad ya no está vacía y sigue abierto
-      setPressed(true);
+      if (good) {
+        setTitle('');
+        // La unidad ya no está vacía y sigue abierto
+        setPressed(true);
+      }
+      // El botón se apaga al quedar vacío el nombre. El foco pasa al nombre de la siguiente
+      keepFocus(field.current);
     });
   };
   if (!open)
@@ -451,6 +466,7 @@ function AddLesson({
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <form onSubmit={submit} className="flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-2">
         <TextField
+          ref={field}
           className="min-w-0 flex-1 basis-56"
           label={copy.newLessonLabel(unitTitle)}
           labelHidden

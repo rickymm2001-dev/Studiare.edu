@@ -390,6 +390,17 @@ describe('el video de la clase', () => {
   });
   const status = (...parts: unknown[]) => ({ ok: true, parts, checked: true });
   const swapCopy = text.lesson.videoSwap;
+  /** Lo que se dice del primer video mientras la clase no tiene ninguno listo */
+  const firstCopy = text.lesson.firstVideo;
+  /** Sin ninguno listo no hay a qué regresar ni un segundo que agregar */
+  const noSecondVideo = () => {
+    expect(screen.queryByText(text.lesson.videoEmpty)).toBeNull();
+    expect(screen.queryByRole('button', { name: swapCopy.cancel(1) })).toBeNull();
+    expect(screen.queryByText(text.lesson.partNew(2))).toBeNull();
+    expect(screen.queryByLabelText(text.lesson.partLabel)).toBeNull();
+    expect(screen.queryByLabelText(chooser(addOther))).toBeNull();
+    expect(screen.queryByLabelText(chooser(swapThis))).toBeNull();
+  };
 
   it('cancelar a media subida deja la clase como estaba y suelta lo pendiente en el servidor', async () => {
     const api = withLesson({
@@ -508,8 +519,9 @@ describe('el video de la clase', () => {
     // Y hasta cuándo se puede, con la hora que puso el servidor
     const until = resumeUntil('2100-01-01T00:00:00.000Z');
     expect(
-      await screen.findByText(`${swapCopy.waitingKept(1, 40, 'clase.mp4')} ${until}`),
+      await screen.findByText(`${firstCopy.waitingKept(40, 'clase.mp4')} ${until}`),
     ).toBeVisible();
+    noSecondVideo();
     pick(new File(['otro'], 'otro.mp4', { type: 'video/mp4', lastModified: 9 }));
     expect(await screen.findByText(swapCopy.keptOther('clase.mp4'))).toBeVisible();
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
@@ -518,9 +530,9 @@ describe('el video de la clase', () => {
     await user.click(screen.getByRole('button', { name: text.lesson.videoContinue }));
     // Si el servidor dice que ya no se puede, lo dice claro y el archivo sigue elegido
     expect(await screen.findByText(text.lesson.videoFailed.cannot_resume)).toBeVisible();
-    // Dejar el video como está olvida la subida guardada
+    // Descartarla olvida la subida guardada. Como no había video completo no hace falta preguntar
     keep();
-    await user.click(screen.getByRole('button', { name: swapCopy.cancel(1) }));
+    await user.click(screen.getByRole('button', { name: firstCopy.drop }));
     await waitFor(() => {
       expect(localStorage).toHaveLength(0);
     });
@@ -647,11 +659,25 @@ describe('el video de la clase', () => {
   });
 
   it('sin duración medida no se ofrece ponerlo, solo revisar otra vez o dejarlo', async () => {
-    open(withLesson({ lessonVideoStatus: () => Promise.resolve(status(swap('review'))) }));
+    const review = () => Promise.resolve(status(swap('review')));
+    open(
+      withLesson({
+        getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [VIDEO] })),
+        lessonVideoStatus: review,
+      }),
+    );
     expect(await screen.findByText(swapCopy.reviewUnknown(1))).toBeVisible();
     expect(screen.queryByRole('button', { name: swapCopy.confirm(1) })).toBeNull();
     expect(screen.getByRole('button', { name: swapCopy.cancel(1) })).toBeVisible();
     expect(screen.getByRole('button', { name: swapCopy.check })).toBeVisible();
+    cleanup();
+    // Si es el primero no hay un video al que dejar como está. Se quita o se revisa otra vez
+    open(withLesson({ lessonVideoStatus: review }));
+    expect(await screen.findByText(firstCopy.reviewUnknown)).toBeVisible();
+    expect(screen.queryByRole('button', { name: firstCopy.confirm })).toBeNull();
+    expect(screen.getByRole('button', { name: firstCopy.remove })).toBeVisible();
+    expect(screen.getByRole('button', { name: swapCopy.check })).toBeVisible();
+    noSecondVideo();
   });
 
   it('después de regresar una vez sigue el camino a YouTube, y con otra subida encima también', async () => {
@@ -700,15 +726,26 @@ describe('el video de la clase', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: swapCopy.confirm(1) }));
+    await user.click(await screen.findByRole('button', { name: firstCopy.confirm }));
     expect(await screen.findByText(swapCopy.actionFailed.conflict)).toBeVisible();
-    expect(screen.getByText(swapCopy.processing(1, null))).toBeVisible();
-    await user.click(screen.getByRole('button', { name: swapCopy.cancel(1) }));
-    expect(api.lessonVideoStatus).toHaveBeenLastCalledWith({
-      lessonId: L1,
-      action: 'cancel',
-      part: 1,
-      job: 'J2',
+    expect(screen.getByText(firstCopy.processing(null))).toBeVisible();
+    // Quitar un primer video completo deja la clase sin ninguno, así que pregunta antes
+    await user.click(screen.getByRole('button', { name: firstCopy.remove }));
+    const ask = within(await screen.findByRole('alertdialog'));
+    expect(ask.getByText(firstCopy.removeBody)).toBeVisible();
+    const cancelled = expect.objectContaining({ action: 'cancel' }) as unknown;
+    expect(api.lessonVideoStatus).not.toHaveBeenCalledWith(cancelled);
+    await user.click(ask.getByRole('button', { name: text.cancel }));
+    expect(api.lessonVideoStatus).not.toHaveBeenCalledWith(cancelled);
+    await user.click(screen.getByRole('button', { name: firstCopy.remove }));
+    await user.click(await screen.findByRole('button', { name: firstCopy.removeConfirm }));
+    await waitFor(() => {
+      expect(api.lessonVideoStatus).toHaveBeenLastCalledWith({
+        lessonId: L1,
+        action: 'cancel',
+        part: 1,
+        job: 'J2',
+      });
     });
   });
 
@@ -730,16 +767,72 @@ describe('el video de la clase', () => {
     expect(rereads()).toBe(0);
   });
 
-  it('un primer video en camino ya ocupa su número, para no encimarle el segundo', async () => {
-    const api = withLesson({
-      lessonVideoStatus: () => Promise.resolve(status(swap('processing'))),
-    });
-    open(api);
-    await screen.findByText(swapCopy.processing(1, null));
-    expect(options(screen.getByLabelText(text.lesson.partLabel))).toEqual([
-      text.lesson.partNew(2),
-      text.lesson.partReplace(1),
-    ]);
+  it('con el primer video procesándose no dice que está vacía ni ofrece dejarlo como está o un segundo', async () => {
+    open(
+      withLesson({
+        lessonVideoStatus: () => Promise.resolve(status(swap('processing', { progress: 40 }))),
+      }),
+    );
+    expect(await screen.findByText(firstCopy.processing(40))).toBeVisible();
+    noSecondVideo();
+    // Tampoco pide el original otra vez, para no encimarle otro
+    expect(screen.queryByLabelText(chooser(text.lesson.videoChoose))).toBeNull();
+  });
+
+  it('mientras el primer video sube tampoco dice que la clase está vacía', async () => {
+    let finish: (() => void) | undefined;
+    let sent = false;
+    const user = userEvent.setup();
+    open(
+      withLesson({
+        uploadLessonVideo: () =>
+          new Promise((resolve) => {
+            finish = () => {
+              sent = true;
+              resolve({ ok: true });
+            };
+          }),
+        lessonVideoStatus: () => Promise.resolve(sent ? status(swap('processing')) : status()),
+      }),
+    );
+    await screen.findByText(text.lesson.videoEmpty);
+    choose();
+    await user.click(await screen.findByRole('button', { name: text.lesson.videoUpload }));
+    await screen.findByRole('button', { name: text.lesson.videoCancel });
+    noSecondVideo();
+    act(() => finish?.());
+    expect(await screen.findByText(firstCopy.processing(null))).toBeVisible();
+    noSecondVideo();
+  });
+
+  it.each([
+    ['published', true],
+    ['hidden', true],
+    ['draft', false],
+  ])(
+    'en una clase con video y estado %s, decir que el video se puede cambiar es %s',
+    async (lessonStatus, said) => {
+      open(
+        withLesson({
+          getSubject: () => Promise.resolve(ok(courseWith(lessonStatus))),
+          getLesson: () =>
+            Promise.resolve(ok({ ...LESSON, status: lessonStatus, assets: [VIDEO] })),
+        }),
+      );
+      await screen.findByLabelText(chooser(swapThis));
+      expect(screen.queryAllByText(text.lesson.videoFix)).toHaveLength(said ? 1 : 0);
+    },
+  );
+
+  it('una clase publicada sin video no habla de cambiarlo', async () => {
+    open(
+      withLesson({
+        getSubject: () => Promise.resolve(ok(courseWith('published'))),
+        getLesson: () => Promise.resolve(ok({ ...LESSON, status: 'published' })),
+      }),
+    );
+    await screen.findByText(text.lesson.videoEmpty);
+    expect(screen.queryByText(text.lesson.videoFix)).toBeNull();
   });
 
   // En la base de antes, empezar una subida le quita a la clase el video que tiene. Sin la función nueva, o si no se pudo
@@ -794,18 +887,30 @@ describe('el video de la clase', () => {
 
   it('si ya había contestado bien, una revisión que falla lo dice y no quita la subida', async () => {
     let up = true;
-    const api = withLesson({
-      lessonVideoStatus: () =>
-        Promise.resolve(up ? status(swap('processing')) : { ok: false, reason: 'failed' }),
-    });
+    const answers = () =>
+      Promise.resolve(up ? status(swap('processing')) : { ok: false, reason: 'failed' });
     const user = userEvent.setup();
-    open(api);
+    open(
+      withLesson({
+        getLesson: () => Promise.resolve(ok({ ...LESSON, assets: [VIDEO] })),
+        lessonVideoStatus: answers,
+      }),
+    );
     await screen.findByText(swapCopy.processing(1, null));
     up = false;
     await user.click(screen.getByRole('button', { name: swapCopy.check }));
     expect(await screen.findByText(swapCopy.checkFailed)).toBeVisible();
     choose();
     expect(screen.getByRole('button', { name: text.lesson.videoUpload })).toBeEnabled();
+    cleanup();
+    // Con el primero en camino lo dice sin hablar de un video de antes, y lo que se sabía sigue ahí
+    up = true;
+    open(withLesson({ lessonVideoStatus: answers }));
+    await screen.findByText(firstCopy.processing(null));
+    up = false;
+    await user.click(screen.getByRole('button', { name: swapCopy.check }));
+    expect(await screen.findByText(firstCopy.checkFailed)).toBeVisible();
+    expect(screen.getByText(firstCopy.processing(null))).toBeVisible();
   });
 
   it('el primero se sube sin preguntar qué número de video es', async () => {

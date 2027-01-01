@@ -148,6 +148,8 @@ const menu = async (user: ReturnType<typeof userEvent.setup>, title: string) => 
   await user.click(screen.getByRole('button', { name: text.subject.lessonMenuFor(title) }));
   return screen.findByRole('menu');
 };
+/** El botón de arriba, que dice que se envía la clase y cuál */
+const sendLesson = (title: string) => text.sendOne.named(text.sendOne.lesson.send, title);
 /** Una pestaña por su nombre. En el teléfono un pedazo del nombre no se pinta, y va en su propia etiqueta */
 const tab = (name: string) => {
   const found = screen.getAllByRole('tab').find((one) => one.textContent.startsWith(name));
@@ -398,6 +400,29 @@ describe('la pantalla de una clase', () => {
     expect(await screen.findByText(text.saved)).toBeVisible();
   });
 
+  it('al guardar, el foco regresa al campo donde se estaba escribiendo', async () => {
+    const user = userEvent.setup();
+    let title = 'Corazón';
+    open(`${text.lessonScreenPath(S1, L1)}?vista=datos`, {
+      getLesson: (id: string) => Promise.resolve(ok(detail(id, { title }))),
+      updateLesson: (_: string, next: string) => {
+        title = next;
+        return Promise.resolve(ok(true));
+      },
+    });
+    const field = await screen.findByLabelText(text.lesson.titleLabel);
+    await user.type(field, ' sano');
+    // La barra se va al guardar, así que su botón no puede quedarse con el foco
+    await user.click(screen.getByRole('button', { name: t.settings.saveChanges }));
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: t.settings.saveChanges })).toBeNull();
+    });
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+  });
+
   it('un dato que no vale regresa a su pestaña, con su aviso en el campo', async () => {
     const user = userEvent.setup();
     const { api } = open(`${text.lessonScreenPath(S1, L1)}?vista=datos`);
@@ -430,15 +455,36 @@ describe('la pantalla de una clase', () => {
     });
     await heading('Corazón');
     await screen.findByText(text.lesson.videoEmpty);
-    expect(screen.queryByRole('button', { name: text.submitFor('Corazón') })).toBeNull();
+    expect(screen.queryByRole('button', { name: sendLesson('Corazón') })).toBeNull();
     assets = [VIDEO];
     await user.click(await inIndex('Pulmón'));
     await heading('Pulmón');
     await user.click(await inIndex('Corazón'));
-    await user.click(await screen.findByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(await screen.findByRole('button', { name: sendLesson('Corazón') }));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
     });
+  });
+
+  it('sin video listo ni archivos avisa antes de enviarla, sin impedirlo', async () => {
+    const user = userEvent.setup();
+    const { api } = open(undefined, {
+      setStatus: () => Promise.resolve(ok('pending')),
+    });
+    await heading('Corazón');
+    await screen.findByText(text.lesson.videoEmpty);
+    await user.click(
+      within(await menu(user, 'Corazón')).getByRole('menuitem', {
+        name: text.sendOne.lesson.send,
+      }),
+    );
+    const ask = within(await screen.findByRole('alertdialog'));
+    const said = text.bareLesson;
+    expect(ask.getByText(`${said.missing('Corazón')} ${said.rule(true)}`)).toBeVisible();
+    expect(api.setStatus).not.toHaveBeenCalled();
+    await user.click(ask.getByRole('button', { name: said.confirm(true) }));
+    expect(await screen.findByText(text.statusSaid.lesson.pending)).toBeVisible();
+    expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
   });
 
   it('enviarla vuelve a leer la clase sin borrar lo que se estaba escribiendo, y si esa lectura falla tampoco', async () => {
@@ -452,13 +498,13 @@ describe('la pantalla de una clase', () => {
     expect(field).toHaveAttribute('maxlength', String(LESSON_TITLE_MAX));
     await user.type(field, ' sano');
     const sendSaved = async () => {
-      await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+      await user.click(screen.getByRole('button', { name: sendLesson('Corazón') }));
       await user.click(
         await screen.findByRole('button', { name: text.lessonScreen.publishAsk.skip(true) }),
       );
     };
     await sendSaved();
-    expect(await screen.findByText(text.published)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.published)).toBeVisible();
     expect(field).toHaveValue('Corazón sano');
     online = false;
     await sendSaved();
@@ -493,7 +539,7 @@ describe('la pantalla de una clase', () => {
         return Promise.resolve(ok('pending'));
       },
     });
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(screen.getByRole('button', { name: sendLesson('Corazón') }));
     const question = await screen.findByRole('dialog', { name: text.unsaved.title });
     expect(question).toHaveAccessibleDescription(sendAsk.body);
     expect(within(question).getByText(sendAsk.keeps(true))).toBeVisible();
@@ -502,9 +548,9 @@ describe('la pantalla de una clase', () => {
     await user.click(within(question).getByText(text.cancel));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(order).toEqual([]);
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(screen.getByRole('button', { name: sendLesson('Corazón') }));
     await user.click(await screen.findByRole('button', { name: sendAsk.save(true) }));
-    expect(await screen.findByText(text.submitted)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.pending)).toBeVisible();
     expect(order).toEqual(['guardar', 'enviar']);
     expect(api.updateLesson).toHaveBeenCalledWith(L1, 'Corazón sano', '', null);
   });
@@ -513,10 +559,23 @@ describe('la pantalla de una clase', () => {
     const { user, api } = await renaming({
       updateLesson: () => Promise.resolve(fail('network')),
     });
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await user.click(screen.getByRole('button', { name: sendLesson('Corazón') }));
     await user.click(await screen.findByRole('button', { name: sendAsk.save(true) }));
     expect(await screen.findByText(text.failed.network)).toBeVisible();
     expect(api.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('la pregunta por lo que no se guardó también avisa que no lleva video listo ni archivos', async () => {
+    const user = userEvent.setup();
+    open(`${text.lessonScreenPath(S1, L1)}?vista=datos`);
+    await user.type(await screen.findByLabelText(text.lesson.titleLabel), ' sano');
+    await user.click(
+      within(await menu(user, 'Corazón')).getByRole('menuitem', {
+        name: text.sendOne.lesson.send,
+      }),
+    );
+    const question = within(await screen.findByRole('dialog', { name: text.unsaved.title }));
+    expect(question.getByText(new RegExp(text.bareLesson.rule(true)))).toBeVisible();
   });
 
   it('mientras guarda lo dice, y un segundo toque no lo manda dos veces', async () => {

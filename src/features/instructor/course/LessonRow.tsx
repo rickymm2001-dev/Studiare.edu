@@ -8,13 +8,12 @@ import { readKeptUpload } from '@/data/video/uploadMemory';
 import { afterMenu } from '@/features/admin/prices/afterMenu';
 import { MoreButton } from '@/features/admin/prices/MoreButton';
 import { cn } from '@/ui/cn';
-import { Button } from '@/ui/components/button';
 import { CheckboxInput } from '@/ui/components/field';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { StatusBadge } from '../InstructorShared';
 import { text } from '../instructorState';
 import type { CourseActions } from './courseActions';
-import { minutesOf, missesVideo } from './courseProgress';
+import { lacksMaterial, minutesOf, missesVideo } from './courseProgress';
 import { MissingVideo } from './MissingVideo';
 import type { OrderControls } from './ReorderList';
 
@@ -25,7 +24,7 @@ export const PICK_BOX =
   'relative z-1 -my-1 grid size-9 shrink-0 cursor-pointer place-items-center max-sm:-ml-2 max-sm:size-touch pointer-coarse:size-touch';
 
 /** Lo que se pregunta o se abre en un diálogo de la página, para no montar uno por renglón */
-export type LessonAsk = 'hide' | 'move' | 'delete' | 'archive';
+export type LessonAsk = 'send' | 'hide' | 'move' | 'delete' | 'archive';
 
 export function LessonRow({
   subjectId,
@@ -60,16 +59,18 @@ export function LessonRow({
   const missing = without && !uploading;
   const minutes = minutesOf(lesson);
   const idle = picking === null && !order.active;
-  // Una vacía no se puede enviar, el servidor la regresa. Lo que le toca es abrirla y subir su video
-  const quick =
-    idle && status === 'draft' && !(without && lesson.assetCount + lesson.quizCount === 0);
   const waits = needsApproval && status === 'pending';
   const note = uploading ? copy.videoUploading : lessonNoteOf(lesson);
   // Sin los campos nuevos no se sabe qué es cada archivo, así que se cuenta con palabras
   const plain = note !== null || lesson.fileCount === undefined;
 
+  // Sin un video listo ni archivos se avisa antes, y de todos modos se puede
   const publish = () => {
-    void course.setStatus('lesson', id, 'published');
+    if (lacksMaterial(lesson))
+      afterMenu(() => {
+        onAsk('send');
+      });
+    else void course.setStatus('lesson', id, 'published');
   };
 
   const name = (
@@ -87,7 +88,7 @@ export function LessonRow({
   return (
     <div
       className={cn(
-        'group/row relative flex min-h-11 items-center gap-2 rounded-md border px-2 py-1 transition-colors duration-(--enarm-t-fast) max-sm:min-h-15 max-sm:pl-3',
+        'relative flex min-h-11 items-center gap-2 rounded-md border px-2 py-1 transition-colors duration-(--enarm-t-fast) max-sm:min-h-15 max-sm:pl-3',
         found || picking?.picked
           ? 'border-indicator bg-primary-soft'
           : 'border-line bg-surface hover:border-line-strong hover:bg-muted',
@@ -159,37 +160,15 @@ export function LessonRow({
               {copy.minutes(minutes)}
             </span>
           )}
-          {/* En un borrador, enviarlo toma el lugar de su insignia al pasar el puntero o llegar con el teclado. En el teléfono
-                está en el menú */}
-          <span className="grid items-center sm:justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
-            <span
-              className={cn(
-                'flex flex-wrap items-center gap-1.5 transition-opacity duration-(--enarm-t-fast) sm:justify-end',
-                quick &&
-                  'sm:group-hover/row:opacity-0 sm:pointer-fine:group-focus-within/row:opacity-0',
-              )}
-            >
-              {status === 'published' ? (
-                <span className="sr-only">{text.statuses.published}</span>
-              ) : status === 'draft' && missing ? (
-                <span className="sr-only">{text.statuses.draft}</span>
-              ) : (
-                <StatusBadge status={status} />
-              )}
-              {missing ? <MissingVideo /> : null}
-            </span>
-            {quick ? (
-              <Button
-                variant="tint"
-                size="sm"
-                disabled={busy}
-                aria-label={needsApproval ? text.submitFor(title) : text.publishFor(title)}
-                onClick={publish}
-                className="relative z-1 min-h-8 px-3 opacity-0 transition-opacity duration-(--enarm-t-fast) group-hover/row:opacity-100 group-focus-within/row:opacity-100 disabled:opacity-0 max-sm:hidden pointer-coarse:hidden"
-              >
-                {needsApproval ? text.submit : text.publish}
-              </Button>
-            ) : null}
+          <span className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+            {status === 'published' ? (
+              <span className="sr-only">{text.statuses.published}</span>
+            ) : status === 'draft' && missing ? (
+              <span className="sr-only">{text.statuses.draft}</span>
+            ) : (
+              <StatusBadge status={status} />
+            )}
+            {missing ? <MissingVideo /> : null}
           </span>
         </div>
       </div>
@@ -224,7 +203,9 @@ export function LessonRow({
             </MenuItem>
           ) : (
             <MenuItem onSelect={publish}>
-              {needsApproval && status === 'draft' ? text.submit : text.publish}
+              {needsApproval && status === 'draft'
+                ? text.sendOne.lesson.send
+                : text.sendOne.lesson.publish}
             </MenuItem>
           )}
           {movable ? (

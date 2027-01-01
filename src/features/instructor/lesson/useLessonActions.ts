@@ -7,7 +7,8 @@ import {
   type InstructorResult,
   type SubjectTree,
 } from '@/data/instructor/instructorApi';
-import type { Act, Attempt, CourseActions } from '../course/courseActions';
+import { keepFocus, type Act, type Attempt, type CourseActions } from '../course/courseActions';
+import { statusSaid } from '../course/statusSaid';
 import { failureOf, failureText, text, type Failure } from '../instructorState';
 import type { ScreenSaid } from './ScreenNote';
 
@@ -35,10 +36,15 @@ export function useLessonActions({
     okText: string | ((value: T) => string),
     explain: (failure: Failure) => string,
   ): Promise<string | null> => {
+    const before = document.activeElement;
     setBusy(true);
     const result = await run();
     setBusy(false);
-    if (!result.ok) return explain(failureOf(result));
+    if (!result.ok) {
+      // El botón se apagó mientras se guardaba. Como no cambió nada, el foco regresa a él
+      keepFocus(before);
+      return explain(failureOf(result));
+    }
     onSaid({ kind: 'ok', text: typeof okText === 'string' ? okText : okText(result.value) });
     reload();
     return null;
@@ -61,13 +67,12 @@ export function useLessonActions({
     setStatus: (kind, id, status) =>
       act(
         () => api.setStatus(kind, id, status),
-        (now) =>
-          now === 'pending' ? text.submitted : now === 'hidden' ? text.hidden : text.published,
+        (now) => statusSaid(kind, now),
       ),
     withdraw: (kind, id) => {
       void attemptWith(
         () => api.withdrawFromApproval(kind, id),
-        text.withdrawn,
+        text.statusSaid[kind].withdrawn,
         orUpdate(text.withdrawUpdateNeeded),
       ).then(saying);
     },

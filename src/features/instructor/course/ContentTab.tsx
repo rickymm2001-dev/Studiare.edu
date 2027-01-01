@@ -13,7 +13,14 @@ import type { MoveUnit } from '../MovePanel';
 import { movedTo, text } from '../instructorState';
 import { useUnsavedChanges } from '../useUnsavedChanges';
 import { ContentDialogs, type ContentAsk } from './ContentDialogs';
-import { afterDialog, focusOf, lessonButton, type CourseActions, type Mode } from './courseActions';
+import {
+  afterDialog,
+  focusOf,
+  keepFocus,
+  lessonButton,
+  type CourseActions,
+  type Mode,
+} from './courseActions';
 import { courseProgress, unitsToOpen } from './courseProgress';
 import { CourseSummaryAside } from './CourseSummaryAside';
 import { MoveManyBar, MoveManyNotes } from './MoveManyBar';
@@ -334,16 +341,20 @@ function AddUnit({
   const [description, setDescription] = useState('');
   // Una descripción a medio escribir es lo que duele perder. El nombre solo no pregunta al salir
   useUnsavedChanges(description.trim() !== '');
+  const field = useRef<HTMLInputElement>(null);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     if (title.trim() === '') return;
     void course
       .act(() => api.createBlock(subjectId, title.trim(), description.trim()), copy.blockAdded)
       .then((good) => {
-        if (!good) return;
-        setTitle('');
-        setDescription('');
-        onAdded();
+        if (good) {
+          setTitle('');
+          setDescription('');
+          onAdded();
+        }
+        // El botón se apaga al quedar vacío el nombre. El foco pasa al nombre de la siguiente
+        keepFocus(field.current);
       });
   };
   return (
@@ -353,6 +364,7 @@ function AddUnit({
       className="animate-rise flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:px-5"
     >
       <TextField
+        ref={field}
         label={copy.newBlockTitle}
         value={title}
         maxLength={UNIT_TITLE_MAX}

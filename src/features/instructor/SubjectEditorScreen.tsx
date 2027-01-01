@@ -35,8 +35,10 @@ import { Tabs } from '@/ui/components/tabs';
 import { ADD_UNIT_ID, ContentTab } from './course/ContentTab';
 import {
   afterDialog,
+  focusLost,
   focusOf,
   freeToMove,
+  keepFocus,
   type Act,
   type Attempt,
   type CourseActions,
@@ -44,6 +46,7 @@ import {
 } from './course/courseActions';
 import { CourseDataTab } from './course/CourseDataTab';
 import { CourseDeletionNotice, CourseMenu } from './course/CourseMenu';
+import { lacksMaterial } from './course/courseProgress';
 import { useCourseExtras } from './course/useCourseExtras';
 import { lessonInHash } from './course/lessonReturn';
 import { courseOriginFor, courseOriginSearch } from './courseOrigin';
@@ -51,6 +54,7 @@ import { ActionNote, Loaded, StatusBadge } from './InstructorShared';
 import type { MoveUnit } from './MovePanel';
 import { QuizSection } from './QuizSection';
 import { submitDrafts, type DraftStep } from './submitDrafts';
+import { statusSaid } from './course/statusSaid';
 import {
   failureOf,
   failureText,
@@ -143,28 +147,47 @@ export function SubjectEditorScreen({
   );
 }
 
+/** Algo que sigue en borrador, con su nombre para el botón de arriba */
+interface Draft extends DraftStep {
+  title: string;
+  /** Una clase sin un video listo ni archivos. Se avisa antes de enviarla */
+  bare?: boolean;
+}
+
 /**
  * Lo que sigue en borrador, en el orden en que se puede enviar. Primero las clases de una unidad, luego la unidad, y al
  * final el curso, porque la base pide que una unidad tenga una clase enviada y un curso una unidad enviada. Lo pendiente,
  * lo publicado y lo escondido no entra
  */
-function draftsOf(tree: SubjectTree): DraftStep[] {
-  const steps: DraftStep[] = [];
+function draftsOf(tree: SubjectTree): Draft[] {
+  const steps: Draft[] = [];
   for (const block of tree.blocks) {
     for (const lesson of block.lessons) {
       if (lesson.status === 'draft')
         steps.push({
           kind: 'lesson',
           id: lesson.id,
+          title: lesson.title,
           what: text.submitAll.lesson(lesson.title),
           unitId: block.id,
+          bare: lacksMaterial(lesson),
         });
     }
     if (block.status === 'draft')
-      steps.push({ kind: 'block', id: block.id, what: text.submitAll.unit(block.title) });
+      steps.push({
+        kind: 'block',
+        id: block.id,
+        title: block.title,
+        what: text.submitAll.unit(block.title),
+      });
   }
   if (tree.status === 'draft')
-    steps.push({ kind: 'subject', id: tree.id, what: text.submitAll.course(tree.title) });
+    steps.push({
+      kind: 'subject',
+      id: tree.id,
+      title: tree.title,
+      what: text.submitAll.course(tree.title),
+    });
   return steps;
 }
 
@@ -232,10 +255,7 @@ function SubjectBody({
     const next = refocus.current;
     refocus.current = null;
     if (!next) return;
-    afterDialog(() => {
-      const now = document.activeElement;
-      if (!now || now === document.body || !now.isConnected) next()?.focus({ preventScroll: true });
-    });
+    keepFocus(null, next);
   }, [tree]);
 
   const attemptWith = async <T,>(
@@ -243,10 +263,15 @@ function SubjectBody({
     okText: string | ((value: T) => string),
     explain: (failure: Failure) => string,
   ): Promise<string | null> => {
+    const before = document.activeElement;
     setBusy(true);
     const result = await run();
     setBusy(false);
-    if (!result.ok) return explain(failureOf(result));
+    if (!result.ok) {
+      // Un botón apagado mientras se guardaba pierde el foco. Como no cambió nada, regresa a él para intentarlo otra vez
+      keepFocus(before);
+      return explain(failureOf(result));
+    }
     setNote({ kind: 'ok', text: typeof okText === 'string' ? okText : okText(result.value) });
     reload();
     return null;
@@ -266,8 +291,7 @@ function SubjectBody({
         if (result.ok) refocus.current = () => focusOf(kind, id);
         return result;
       },
-      (now) =>
-        now === 'pending' ? text.submitted : now === 'hidden' ? text.hidden : text.published,
+      (now) => statusSaid(kind, now),
     );
 
   /**
@@ -283,13 +307,16 @@ function SubjectBody({
         setNote({ kind: 'error', text: text.withdrawUpdateNeeded });
         return;
       }
-      const done = kind === 'lesson' ? text.withdrawn : text.withdrawnWithin;
-      if (report(setNote, result, done)) reload();
+      if (report(setNote, result, text.statusSaid[kind].withdrawn)) reload();
     })();
   };
 
   // Enviar de una vez todo lo que sigue en borrador. Solo el instructor, porque el administrador publica directo
   const drafts = needsApproval ? draftsOf(tree) : [];
+  const sendsAll = drafts.length > 1;
+  // Con un solo borrador el botón de arriba dice cuál es. Si es una unidad o una clase, su nombre no está a la vista y se pregunta
+  const only = drafts.length === 1 ? drafts[0] : undefined;
+  const bare = drafts.filter((step) => step.bare).map((step) => step.title);
   const [askingAll, setAskingAll] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
   const submitAll = async () => {
@@ -434,14 +461,23 @@ function SubjectBody({
     const was = wasMode.current;
     wasMode.current = mode;
     if (was === '' || mode !== '') return;
-    const now = document.activeElement;
-    if (now && now !== document.body && now.isConnected) return;
+    if (!focusLost()) return;
     (document.getElementById('curso-organizar') ?? focusOf('subject', ''))?.focus({
       preventScroll: true,
     });
   }, [mode]);
 
-  const sendsCourse = tree.status === 'draft' || (!needsApproval && tree.status === 'pending');
+  // Lo que no es enviar todo. El administrador publica el curso, y el instructor envía lo único que le queda
+  const publishes = !needsApproval && (tree.status === 'draft' || tree.status === 'pending');
+  const words = publishes
+    ? { full: text.sendOne.subject.publish, short: text.sendOne.subject.publish, title: tree.title }
+    : only
+      ? {
+          full: text.sendOne[only.kind].send,
+          short: text.sendOne[only.kind].short,
+          title: only.title,
+        }
+      : null;
   const headerActions = (
     <>
       {tree.status === 'published' && !removed && extras.slug !== null ? (
@@ -452,8 +488,8 @@ function SubjectBody({
           </Link>
         </Button>
       ) : null}
-      {/* Con un solo borrador basta su propio botón. Esto es para no ir uno por uno */}
-      {drafts.length > 1 ? (
+      {/* Un solo botón lleno, que dice qué se manda. Lo demás va en los menús */}
+      {sendsAll ? (
         <Button
           disabled={busy}
           onClick={() => {
@@ -462,13 +498,17 @@ function SubjectBody({
         >
           {sendingAll ? text.submitAll.working : text.submitAll.button}
         </Button>
-      ) : sendsCourse && !removed ? (
+      ) : words && !removed ? (
         <Button
           disabled={busy}
-          aria-label={needsApproval ? text.submitFor(tree.title) : text.publishFor(tree.title)}
-          onClick={() => void setStatus('subject', tree.id, 'published')}
+          aria-label={text.sendOne.named(words.full, words.title)}
+          onClick={() => {
+            if (only && only.kind !== 'subject') setAskingAll(true);
+            else void setStatus('subject', tree.id, 'published');
+          }}
         >
-          {needsApproval ? text.submitNoun(copy.noun) : `${text.publish} ${copy.noun}`}
+          <span className="sm:hidden">{words.short}</span>
+          <span className="max-sm:hidden">{words.full}</span>
         </Button>
       ) : null}
       <CourseMenu
@@ -476,6 +516,7 @@ function SubjectBody({
         course={course}
         deletion={deletion}
         deletions={mine}
+        sendsAll={sendsAll}
         onDeleting={setLeaving}
         onSaid={(said) => {
           setNote({ kind: 'ok', text: said });
@@ -573,20 +614,35 @@ function SubjectBody({
     <div className="flex flex-col gap-4">
       {actionsSlot ? createPortal(headerActions, actionsSlot) : null}
       <ConfirmDialog
-        open={askingAll && drafts.length > 1}
-        title={text.submitAll.title}
-        body={text.submitAll.body(
-          drafts.filter((step) => step.kind === 'lesson').length,
-          drafts.filter((step) => step.kind === 'block').length,
-          drafts.some((step) => step.kind === 'subject'),
-        )}
-        confirmLabel={text.submitAll.confirm}
+        open={askingAll && drafts.length > 0}
+        title={only ? text.sendOne[only.kind].send : text.submitAll.title}
+        body={
+          only
+            ? text.sendOne.onlyOne(only.what)
+            : text.submitAll.body(
+                drafts.filter((step) => step.kind === 'lesson').length,
+                drafts.filter((step) => step.kind === 'block').length,
+                drafts.some((step) => step.kind === 'subject'),
+              )
+        }
+        confirmLabel={only ? text.sendOne[only.kind].short : text.submitAll.confirm}
         cancelLabel={text.cancel}
         onCancel={() => {
           setAskingAll(false);
         }}
-        onConfirm={() => void submitAll()}
-      />
+        onConfirm={() => {
+          if (only) {
+            setAskingAll(false);
+            void setStatus(only.kind, only.id, 'published');
+          } else void submitAll();
+        }}
+      >
+        {bare.length > 0 ? (
+          <p className="m-0 rounded-md bg-warning-soft p-3 text-sm text-fg">
+            {text.submitAll.bare(bare)}
+          </p>
+        ) : null}
+      </ConfirmDialog>
       {/* Pegado arriba, porque lo que se publica o se mueve puede estar muy abajo. Al mover varias ese lugar es de su barra, que
           ya dice lo que pasa, y el aviso se queda donde va. En un teléfono acostado las barras de arriba se van al bajar */}
       <div

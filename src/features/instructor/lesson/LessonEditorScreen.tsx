@@ -26,8 +26,10 @@ import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { SaveBar } from '@/ui/components/save-bar';
 import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
+import { BareLessonAsk } from '../course/BareLessonAsk';
 import { ContentDialogs, type ContentAsk } from '../course/ContentDialogs';
-import { afterDialog } from '../course/courseActions';
+import { afterDialog, focusLost, keepFocus } from '../course/courseActions';
+import { bareLessonSaid } from '../course/statusSaid';
 import { Loaded, StatusBadge } from '../InstructorShared';
 import { movedTo, text, useInstructorLoad } from '../instructorState';
 import { QuizSection } from '../QuizSection';
@@ -59,6 +61,12 @@ const viewOf = (search: string): View => {
   if (asked === 'datos' || asked === 'cuestionarios') return asked;
   return asked === 'transcripcion' && isFeatureEnabled('lessonTranscript') ? asked : 'video';
 };
+
+/** El nombre de la clase, arriba. Recibe el foco cuando ya no queda a dónde regresarlo */
+const lessonName = (): HTMLElement | null => document.querySelector<HTMLElement>('h1');
+
+const touchScreen = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
 /** La pestaña abierta, en la dirección. Cambiarla no es salir, así que no pregunta por lo que está sin guardar */
 function useView(): [View, (next: View) => void] {
@@ -236,6 +244,7 @@ function LessonWorkspace(props: WorkspaceProps) {
             {...props}
             lesson={value}
             quizCount={listed?.quizCount}
+            videoPending={listed?.videoPending ?? false}
             actionsSlot={actionsSlot}
             reload={() => {
               lesson.reload();
@@ -255,6 +264,7 @@ function LessonParts({
   uploading,
   lesson,
   quizCount,
+  videoPending,
   actionsSlot,
   reload,
   loadPlayback,
@@ -263,6 +273,8 @@ function LessonParts({
   lesson: LessonDetail;
   /** Sin el curso no se sabe */
   quizCount: number | undefined;
+  /** Su primer video ya subió y se está procesando */
+  videoPending: boolean;
   actionsSlot: HTMLElement | null;
   reload: () => void;
 }) {
@@ -274,7 +286,8 @@ function LessonParts({
   const [view, setView] = useView();
   const [note, setNote] = useState<ScreenSaid | null>(null);
   const [asking, setAsking] = useState<ContentAsk | null>(null);
-  const [sendAsk, setSendAsk] = useState(false);
+  // Lo que se pregunta antes de enviarla. unsaved es que hay algo escrito sin guardar, y bare que no lleva nada listo
+  const [sendAsk, setSendAsk] = useState<'unsaved' | 'bare' | null>(null);
   const [gone, setGone] = useState(false);
   const draft = useLessonData(api, lesson);
   const { id, status, title } = lesson;
@@ -302,11 +315,19 @@ function LessonParts({
     if (shownStatus.current === status) return;
     shownStatus.current = status;
     afterDialog(() => {
-      const now = document.activeElement;
-      if (now && now !== document.body && now.isConnected) return;
-      document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      if (focusLost()) lessonName()?.focus({ preventScroll: true });
     });
   }, [status]);
+
+  // Guardar y Descartar se van con su barra. El foco regresa al campo que se estaba escribiendo. En una pantalla táctil va al
+  // nombre de la clase, porque el campo volvería a sacar el teclado encima de lo que se acaba de guardar
+  const lastSpot = useRef<HTMLElement | null>(null);
+  const wasDirty = useRef(draft.dirty);
+  useEffect(() => {
+    const before = wasDirty.current;
+    wasDirty.current = draft.dirty;
+    if (before && !draft.dirty) keepFocus(touchScreen() ? null : lastSpot.current, lessonName);
+  }, [draft.dirty]);
 
   // Cambiar el nombre abre Datos con el nombre listo para escribir
   const titleField = useRef<HTMLInputElement | null>(null);
@@ -344,20 +365,24 @@ function LessonParts({
   // Una vacía no se puede enviar, el servidor la regresa. Lo que le toca es subir su video
   const filled = lesson.assets.length > 0 || (quizCount ?? 0) > 0;
   const sends = (status === 'draft' && filled) || (status === 'pending' && !needsApproval);
-  const sendText = needsApproval ? text.submit : text.publish;
   // Una escondida ya se aprobó antes, así que vuelve a publicarse sin esperar al administrador
   const asksApproval = needsApproval && status !== 'hidden';
+  const sendText = asksApproval ? text.sendOne.lesson.send : text.sendOne.lesson.publish;
+  // Sin un video listo ni archivos se avisa antes, y de todos modos se puede
+  const bare = lesson.assets.length === 0;
+  const onWay = sendingVideo || videoPending;
   const sendSaved = () => {
-    setSendAsk(false);
+    setSendAsk(null);
     void actions.setStatus('lesson', id, 'published');
   };
   // Se publica lo que está guardado. Con algo escrito sin guardar primero se pregunta
   const send = () => {
-    if (draft.dirty) setSendAsk(true);
+    if (draft.dirty) setSendAsk('unsaved');
+    else if (bare) setSendAsk('bare');
     else sendSaved();
   };
   const saveAndSend = async () => {
-    setSendAsk(false);
+    setSendAsk(null);
     if (await save()) sendSaved();
   };
   // Un solo botón lleno. Si lo que sigue es elegir o subir el video, o guardar lo escrito, el lleno es ese
@@ -378,10 +403,14 @@ function LessonParts({
         <Button
           variant={elsewhere ? 'secondary' : 'primary'}
           disabled={actions.busy}
-          aria-label={needsApproval ? text.submitFor(title) : text.publishFor(title)}
+          aria-label={text.sendOne.named(sendText, title)}
           onClick={send}
         >
-          {sendText}
+          {/* En el teléfono va corto, igual que el de arriba del curso */}
+          <span className="sm:hidden">
+            {asksApproval ? text.sendOne.lesson.short : text.sendOne.lesson.publish}
+          </span>
+          <span className="max-sm:hidden">{sendText}</span>
         </Button>
       ) : null}
       <Menu
@@ -417,12 +446,12 @@ function LessonParts({
         ) : status === 'hidden' || (status === 'draft' && !filled) ? (
           <MenuItem
             onSelect={() => {
-              if (draft.dirty) afterMenu(send);
+              if (draft.dirty || bare) afterMenu(send);
               else send();
             }}
           >
             <Send aria-hidden />
-            {status === 'draft' ? sendText : text.publish}
+            {sendText}
           </MenuItem>
         ) : status === 'published' && tree ? (
           <MenuItem
@@ -504,18 +533,35 @@ function LessonParts({
         />
       ) : null}
       <PublishAsk
-        open={sendAsk}
+        open={sendAsk === 'unsaved'}
         body={copy.publishAsk.body}
         keeps={copy.publishAsk.keeps(asksApproval)}
+        warning={bare ? bareLessonSaid(title, asksApproval, onWay) : undefined}
         saveLabel={copy.publishAsk.save(asksApproval)}
         skipLabel={copy.publishAsk.skip(asksApproval)}
         onSave={() => void saveAndSend()}
         onSkip={sendSaved}
         onCancel={() => {
-          setSendAsk(false);
+          setSendAsk(null);
         }}
       />
-      <div id="clase-pestanas" className="min-w-0">
+      <BareLessonAsk
+        open={sendAsk === 'bare'}
+        title={title}
+        sends={asksApproval}
+        onWay={onWay}
+        onCancel={() => {
+          setSendAsk(null);
+        }}
+        onConfirm={sendSaved}
+      />
+      <div
+        id="clase-pestanas"
+        className="min-w-0"
+        onFocusCapture={(event) => {
+          lastSpot.current = event.target;
+        }}
+      >
         <Tabs<View>
           label={copy.tabsLabel}
           value={view}

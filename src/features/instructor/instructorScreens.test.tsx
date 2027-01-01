@@ -584,6 +584,11 @@ describe('SubjectEditorScreen', () => {
     });
   });
 
+  const sendOne = text.sendOne;
+  /** El botón de arriba, que dice qué se envía y cómo se llama */
+  const sendTop = (kind: 'subject' | 'block' | 'lesson', title: string) =>
+    sendOne.named(sendOne[kind].send, title);
+
   /** El curso con el estado de Corazón que se pida */
   const treeWith = (status: string) => ({
     ...TREE,
@@ -601,17 +606,16 @@ describe('SubjectEditorScreen', () => {
     const api = withTree({ getSubject, setStatus: () => Promise.resolve(ok('pending')) });
     const user = userEvent.setup();
     open(api);
-    const button = await screen.findByRole('button', { name: text.submitFor('Corazón') });
-    expect(button).toHaveTextContent(text.submit);
-    await user.click(button);
+    // La opción dice que es la clase. En el renglón no hay otro botón que envíe
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
     expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
-    expect(await screen.findByText(text.submitted)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.pending)).toBeVisible();
     const list = screen.getByRole('list', { name: text.subject.lessonsLabel('Tórax') });
     expect(await within(list).findByText(text.statuses.pending)).toBeVisible();
-    // Ya no hay nada que enviar, y el foco pasa al renglón de la clase
-    expect(screen.queryByRole('button', { name: text.submitFor('Corazón') })).toBeNull();
-    expect(screen.queryByRole('button', { name: text.publishFor('Corazón') })).toBeNull();
-    expect(await lessonRow('Corazón')).toHaveFocus();
+    // El foco se queda en el menú desde donde se envió
+    expect(screen.getByRole('button', { name: lessonMenu('Corazón') })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: lessonMenu('Corazón') }));
+    expect(screen.queryByRole('menuitem', { name: sendOne.lesson.send })).toBeNull();
   });
 
   it('lo enviado a aprobación se puede retirar y vuelve a borrador', async () => {
@@ -626,11 +630,10 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(api.withdrawFromApproval).toHaveBeenCalledWith('lesson', L1);
     });
-    expect(await screen.findByText(text.withdrawn)).toBeVisible();
-    // Otra vez borrador, con su botón de enviar
-    expect(await screen.findByRole('button', { name: text.submitFor('Corazón') })).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.withdrawn)).toBeVisible();
+    // Otra vez borrador, y se puede enviar
     await user.click(screen.getByRole('button', { name: lessonMenu('Corazón') }));
-    expect(screen.getByRole('menuitem', { name: text.submit })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: sendOne.lesson.send })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: text.withdraw })).toBeNull();
     expect(api.setStatus).not.toHaveBeenCalled();
   });
@@ -651,11 +654,12 @@ describe('SubjectEditorScreen', () => {
       expect(api.withdrawFromApproval).toHaveBeenCalledWith('block', B1);
     });
     // El servidor regresa también lo que la unidad tenía dentro en espera, y el aviso lo dice
-    expect(await screen.findByText(text.withdrawnWithin)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.block.withdrawn)).toBeVisible();
     await chooseFrom(user, courseMenu, text.withdrawNoun(text.subject.noun));
     await waitFor(() => {
       expect(api.withdrawFromApproval).toHaveBeenCalledWith('subject', S1);
     });
+    expect(await screen.findByText(text.statusSaid.subject.withdrawn)).toBeVisible();
   });
 
   it('si el servidor todavía no deja retirar, lo dice claro y no cambia nada', async () => {
@@ -690,7 +694,7 @@ describe('SubjectEditorScreen', () => {
     const user = userEvent.setup();
     open(withTree({ getSubject: () => Promise.resolve(ok(treeWith('pending'))) }));
     await user.click(await screen.findByRole('button', { name: lessonMenu('Corazón') }));
-    expect(screen.getByRole('menuitem', { name: text.publish })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: sendOne.lesson.publish })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: text.withdraw })).toBeNull();
   });
 
@@ -809,22 +813,60 @@ describe('SubjectEditorScreen', () => {
       expect(text.submitAll.body(2, 1, true)).not.toMatch(/se detiene/);
     });
 
-    it('con un solo borrador no sale, porque ya está su propio botón', async () => {
-      // El curso de siempre trae en borrador el curso, Tórax y Corazón. Con todo publicado menos Corazón no hay botón
+    it('con un solo borrador el botón de arriba dice cuál es, y pregunta antes con su nombre', async () => {
+      // El curso de siempre trae en borrador el curso, Tórax y Corazón. Aquí solo queda Corazón
       const one = {
         ...TREE,
         status: 'published',
         blocks: TREE.blocks.map((block) => ({ ...block, status: 'published' })),
       };
-      open(withTree({ getSubject: () => Promise.resolve(ok(one)) }));
-      await screen.findByRole('button', { name: text.submitFor('Corazón') });
+      const api = withTree({
+        getSubject: () => Promise.resolve(ok(one)),
+        setStatus: () => Promise.resolve(ok('pending')),
+      });
+      const user = userEvent.setup();
+      open(api);
+      await user.click(await screen.findByRole('button', { name: sendTop('lesson', 'Corazón') }));
       expect(screen.queryByRole('button', { name: text.submitAll.button })).toBeNull();
+      const ask = within(screen.getByRole('alertdialog'));
+      expect(ask.getByText(sendOne.onlyOne(text.submitAll.lesson('Corazón')))).toBeVisible();
+      expect(api.setStatus).not.toHaveBeenCalled();
+      await user.click(ask.getByRole('button', { name: sendOne.lesson.short }));
+      expect(await screen.findByText(text.statusSaid.lesson.pending)).toBeVisible();
+      expect(api.setStatus).toHaveBeenCalledExactlyOnceWith('lesson', L1, 'published');
+    });
+
+    it('avisa cuáles clases van sin un video listo ni archivos, y deja enviar', async () => {
+      const bare = {
+        ...DRAFTS,
+        blocks: DRAFTS.blocks.map((block) => ({
+          ...block,
+          lessons: block.lessons.map((one) =>
+            'id' in one && one.id === L3 ? { ...one, assetCount: 0 } : one,
+          ),
+        })),
+      };
+      const api = withTree({
+        getSubject: () => Promise.resolve(ok(bare)),
+        setStatus: () => Promise.resolve(ok('pending')),
+      });
+      const user = userEvent.setup();
+      open(api);
+      await user.click(await all());
+      // Corazón sí lleva algo y no se nombra. Pulmón ya está pendiente y no se envía
+      expect(screen.getByText(text.submitAll.bare(['Hígado']))).toBeVisible();
+      await user.click(screen.getByRole('button', { name: text.submitAll.confirm }));
+      await waitFor(() => {
+        expect(api.setStatus).toHaveBeenCalledWith('lesson', L3, 'published');
+      });
     });
 
     it('el administrador no lo ve', async () => {
       usePreferences.setState({ role: 'admin' });
       open(withTree({ getSubject: () => Promise.resolve(ok(DRAFTS)) }));
-      await screen.findByRole('button', { name: text.publishFor('Corazón') });
+      await screen.findByRole('button', {
+        name: sendOne.named(sendOne.subject.publish, 'Anatomía'),
+      });
       expect(screen.queryByRole('button', { name: text.submitAll.button })).toBeNull();
     });
   });
@@ -845,8 +887,13 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    const button = await screen.findByRole('button', { name: text.submitFor('Anatomía') });
-    expect(button).toHaveTextContent(text.submitNoun(text.subject.noun));
+    const button = await screen.findByRole('button', { name: sendTop('subject', 'Anatomía') });
+    expect(button).toHaveTextContent(sendOne.subject.send);
+    // Su menú no lo repite
+    await user.click(screen.getByRole('button', { name: courseMenu }));
+    const items = within(await screen.findByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([`${text.delete} ${text.subject.noun}`]);
+    await user.keyboard('{Escape}');
     await user.click(button);
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('subject', S1, 'published');
@@ -858,8 +905,19 @@ describe('SubjectEditorScreen', () => {
     const user = userEvent.setup();
     open(api);
     expect(await screen.findByRole('button', { name: text.submitAll.button })).toBeVisible();
-    expect(screen.queryByRole('button', { name: text.submitFor('Anatomía') })).toBeNull();
-    await chooseFrom(user, courseMenu, text.submitNoun(text.subject.noun));
+    // Un solo botón envía. Lo demás va en los menús, y cada opción dice qué es y qué no incluye
+    expect(screen.getAllByRole('button', { name: /^(Enviar|Publicar)/ })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: unitMenu('Tórax') }));
+    expect(
+      await screen.findByRole('menuitem', { name: new RegExp(`^${sendOne.block.send}`) }),
+    ).toHaveTextContent(sendOne.blockLeaves(1));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: courseMenu }));
+    expect(
+      await screen.findByRole('menuitem', { name: new RegExp(`^${sendOne.subjectOnly}`) }),
+    ).toHaveTextContent(sendOne.subjectLeaves);
+    await user.keyboard('{Escape}');
+    await chooseFrom(user, courseMenu, new RegExp(`^${sendOne.subjectOnly}`));
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('subject', S1, 'published');
     });
@@ -869,13 +927,70 @@ describe('SubjectEditorScreen', () => {
     const api = withTree({ getSubject: () => Promise.resolve(ok(treeWith('hidden'))) });
     const user = userEvent.setup();
     open(api);
-    await chooseFrom(user, lessonMenu('Corazón'), text.publish);
-    expect(screen.queryByRole('button', { name: text.submitFor('Corazón') })).toBeNull();
-    expect(await screen.findByText(text.published)).toBeVisible();
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.publish);
+    expect(await screen.findByText(text.statusSaid.lesson.published)).toBeVisible();
     await chooseFrom(user, lessonMenu('Pulmón'), text.hide);
     // Esconder una clase publicada pregunta antes
     await user.click(screen.getByRole('button', { name: text.hideConfirm }));
-    expect(await screen.findByText(text.hidden)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.hidden)).toBeVisible();
+  });
+
+  it('esconder una clase con video recuerda que también se puede cambiar', async () => {
+    const withVideo = {
+      ...TREE,
+      blocks: TREE.blocks.map((block) => ({
+        ...block,
+        lessons: block.lessons.map((one) =>
+          one.id === L2 ? { ...one, assetCount: 1, hasVideo: true, videoPending: false } : one,
+        ),
+      })),
+    };
+    const user = userEvent.setup();
+    open(withTree({ getSubject: () => Promise.resolve(ok(withVideo)) }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.hide);
+    expect(screen.getByText(text.hideLessonInstead)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: text.cancel }));
+    cleanup();
+    // Sin video no hay nada que cambiar
+    open(withTree());
+    await chooseFrom(user, lessonMenu('Pulmón'), text.hide);
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    expect(screen.queryByText(text.hideLessonInstead)).toBeNull();
+  });
+
+  it('una clase sin video listo ni archivos avisa antes de enviarse, y de todos modos se puede', async () => {
+    const bare = (extra: Record<string, unknown>) => ({
+      ...TREE,
+      blocks: TREE.blocks.map((block) => ({
+        ...block,
+        lessons: block.lessons.map((one) =>
+          one.id === L1 ? { ...one, assetCount: 0, hasVideo: false, ...extra } : one,
+        ),
+      })),
+    });
+    const said = text.bareLesson;
+    const api = withTree({
+      getSubject: () => Promise.resolve(ok(bare({ videoPending: false }))),
+      setStatus: () => Promise.resolve(fail('invalid', 'needs_content')),
+    });
+    const user = userEvent.setup();
+    open(api);
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getByText(said.title(true))).toBeVisible();
+    expect(ask.getByText(`${said.missing('Corazón')} ${said.rule(true)}`)).toBeVisible();
+    expect(api.setStatus).not.toHaveBeenCalled();
+    await user.click(ask.getByRole('button', { name: said.confirm(true) }));
+    await waitFor(() => {
+      expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
+    });
+    // Si el servidor no la recibe, lo dice como siempre
+    expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
+    cleanup();
+    // Con su video procesándose dice eso, y no que le falta
+    open(withTree({ getSubject: () => Promise.resolve(ok(bare({ videoPending: true }))) }));
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
+    expect(screen.getByText(`${said.onWay('Corazón')} ${said.rule(true)}`)).toBeVisible();
   });
 
   it('el admin publica directo, también lo que espera aprobación', async () => {
@@ -883,13 +998,15 @@ describe('SubjectEditorScreen', () => {
     const api = withTree({ getSubject: () => Promise.resolve(ok(treeWith('pending'))) });
     const user = userEvent.setup();
     open(api);
-    const button = await screen.findByRole('button', { name: text.publishFor('Anatomía') });
-    expect(button).toHaveTextContent(`${text.publish} ${text.subject.noun}`);
-    await chooseFrom(user, lessonMenu('Corazón'), text.publish);
+    const button = await screen.findByRole('button', {
+      name: sendOne.named(sendOne.subject.publish, 'Anatomía'),
+    });
+    expect(button).toHaveTextContent(sendOne.subject.publish);
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.publish);
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L1, 'published');
     });
-    expect(await screen.findByText(text.published)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.lesson.published)).toBeVisible();
   });
 
   it('una clase que espera aprobación se puede borrar, y la pregunta lo dice', async () => {
@@ -911,7 +1028,7 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await screen.findByRole('button', { name: text.submitFor('Corazón') }));
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
     expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
   });
 
@@ -1173,7 +1290,8 @@ describe('SubjectEditorScreen', () => {
     await user.click(button);
     const field = screen.getByLabelText(text.subject.newBlockTitle);
     expect(field).toHaveFocus();
-    // El de arriba se quita mientras el formulario está abierto, así que queda uno solo con ese nombre
+    // El de arriba se quita mientras el formulario está abierto, así que nunca hay dos a la vez
+    expect(screen.getAllByRole('button', { name: text.subject.newBlockButton })).toHaveLength(1);
     await user.type(field, 'Pelvis');
     await user.click(screen.getByRole('button', { name: text.subject.newBlockButton }));
     await waitFor(() => {
@@ -1181,6 +1299,10 @@ describe('SubjectEditorScreen', () => {
     });
     expect(await screen.findByText(text.subject.blockAdded)).toBeVisible();
     expect(field).toHaveValue('');
+    // Se guardó con el botón, y el foco regresa al campo para la siguiente
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
   });
 
   it('cancelar la unidad nueva regresa el foco al botón que la abrió', async () => {
@@ -1231,7 +1353,7 @@ describe('SubjectEditorScreen', () => {
     const user = userEvent.setup();
     open(withTree({ setStatus: () => Promise.resolve(fail('network')) }));
     const row = await lessonRow('Corazón');
-    await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+    await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
     expect(await screen.findByRole('alert')).toHaveTextContent(text.failed.network);
     row.focus();
     await user.click(screen.getByRole('button', { name: text.subject.closeNote }));
@@ -1244,7 +1366,7 @@ describe('SubjectEditorScreen', () => {
     open(withTree({ setStatus: () => Promise.resolve(fail('network')) }));
     await lessonRow('Corazón');
     for (const item of [text.subject.sort, text.moveMany.button]) {
-      await user.click(screen.getByRole('button', { name: text.submitFor('Corazón') }));
+      await chooseFrom(user, lessonMenu('Corazón'), sendOne.lesson.send);
       expect(await screen.findByRole('alert')).toBeVisible();
       await chooseFrom(user, text.subject.organize, item);
       expect(screen.queryByRole('alert')).toBeNull();
@@ -1280,6 +1402,7 @@ describe('SubjectEditorScreen', () => {
     await waitFor(() => {
       expect(field).toHaveValue('');
     });
+    expect(field).toHaveFocus();
   });
 
   it('una unidad nueva se puede crear con su descripción', async () => {
@@ -1385,14 +1508,20 @@ describe('SubjectEditorScreen', () => {
     await user.click(await tab(/^Datos/));
     const field = screen.getByLabelText(text.subject.titleLabel);
     const save = screen.getByRole('button', { name: text.subject.data.save });
-    // Sin cambios no hay nada que guardar
-    expect(save).toBeDisabled();
+    // Sin cambios no hay nada que guardar. Se queda en la página para no perder el foco, y tocarlo no hace nada
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    await user.click(save);
+    expect(api.updateSubject).not.toHaveBeenCalled();
     await user.clear(field);
     await user.type(field, 'Anatomía humana');
+    expect(save).not.toHaveAttribute('aria-disabled');
     await user.click(save);
     await waitFor(() => {
       expect(api.updateSubject).toHaveBeenCalledWith(S1, 'Anatomía humana', 'Todo el cuerpo');
     });
+    // Con lo guardado avisa y el foco sigue en el botón
+    expect(await screen.findByText(text.saved)).toBeVisible();
+    expect(save).toHaveFocus();
   });
 
   it('mientras se escribe se ve cómo lo lee el alumno, y Descartar lo deja como estaba', async () => {
@@ -1406,6 +1535,8 @@ describe('SubjectEditorScreen', () => {
     await user.type(field, ' humana');
     expect(preview.getByText('Anatomía humana')).toBeVisible();
     await user.click(screen.getByRole('button', { name: text.subject.data.discard }));
+    // Descartar se va con los cambios, y el foco pasa a Guardar
+    expect(screen.getByRole('button', { name: text.subject.data.save })).toHaveFocus();
     expect(field).toHaveValue('Anatomía');
     expect(api.updateSubject).not.toHaveBeenCalled();
   });
@@ -1508,7 +1639,7 @@ describe('SubjectEditorScreen', () => {
       });
     });
 
-    it('una vacía no ofrece enviarla desde el renglón, porque el servidor la regresa', async () => {
+    it('una vacía no trae un botón de enviar en su renglón, solo su menú', async () => {
       const tree = withVideo({
         hasVideo: false,
         videoPending: false,
@@ -1516,8 +1647,9 @@ describe('SubjectEditorScreen', () => {
         assetCount: 0,
       });
       open(withTree({ getSubject: () => Promise.resolve(ok(tree)) }));
-      await lessonRow('Corazón');
-      expect(screen.queryByRole('button', { name: text.submitFor('Corazón') })).toBeNull();
+      const [corazon] = await rows();
+      expect(corazon?.queryByRole('button', { name: /^(Enviar|Publicar)/ })).toBeNull();
+      expect(corazon?.getByRole('button', { name: lessonMenu('Corazón') })).toBeVisible();
     });
 
     it('un video que ya subió y todavía no está listo no cuenta como que falta', async () => {

@@ -3,7 +3,12 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 
-export async function chooseFrom(user: UserEvent, menu: string, item: string): Promise<void> {
+export async function chooseFrom(
+  user: UserEvent,
+  menu: string,
+  /** Una opción con dos renglones se busca por cómo empieza */
+  item: string | RegExp,
+): Promise<void> {
   await user.click(await screen.findByRole('button', { name: menu }));
   await user.click(await screen.findByRole('menuitem', { name: item }));
   await waitFor(() => {

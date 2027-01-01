@@ -33,12 +33,18 @@ export function CourseMenu({
   course,
   deletion,
   deletions,
+  sendsAll,
   onDeleting,
   onSaid,
   onDeletionChanged,
 }: {
   tree: SubjectTree;
   course: CourseActions;
+  /**
+   * El botón de arriba envía todo lo que sigue en borrador. Solo entonces enviar nada más el curso va aquí. Si no, ese botón ya es
+   * el del curso y no se repite
+   */
+  sendsAll: boolean;
   deletion: CourseDeletionApi;
   /** null si aquí no se puede pedir que se elimine */
   deletions: MyDeletions | null;
@@ -123,19 +129,26 @@ export function CourseMenu({
             <Undo2 aria-hidden />
             {text.withdrawNoun(copy.noun)}
           </MenuItem>
-        ) : (
+        ) : sendsAll ? (
           <MenuItem
             onSelect={() => {
               void course.setStatus('subject', id, 'published');
             }}
           >
-            {needsApproval ? <Send aria-hidden /> : <Eye aria-hidden />}
-            {needsApproval ? text.submitNoun(copy.noun) : `${text.publish} ${copy.noun}`}
+            <Send aria-hidden />
+            <span className="flex flex-col">
+              {text.sendOne.subjectOnly}{' '}
+              <span className="text-sm font-normal text-fg-muted">
+                {text.sendOne.subjectLeaves}
+              </span>
+            </span>
           </MenuItem>
-        )}
+        ) : null}
         {unpublished ? (
           <>
-            {removed ? null : <MenuSeparator />}
+            {!removed && (sendsAll || (status === 'pending' && needsApproval)) ? (
+              <MenuSeparator />
+            ) : null}
             <MenuItem
               danger
               onSelect={() => {

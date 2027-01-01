@@ -20,12 +20,14 @@ import { SelectField } from '@/ui/components/field';
 import { FileChooser } from '@/ui/components/file-chooser';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { LoadingState } from '@/ui/states/states';
+import { focusLost } from '../course/courseActions';
 import { ActionNote } from '../InstructorShared';
 import { text, useActionNote } from '../instructorState';
-import { useVideoSwap } from '../useVideoSwap';
+import { useVideoSwap, type SwapAction } from '../useVideoSwap';
 import { readVideoDuration } from '../videoFileDuration';
 import { useVideoUploadUnavailable } from '../videoUploadAvailability';
 import { VideoSwapClosed, VideoSwapList } from '../VideoSwapList';
+import { FirstVideoStatus } from './FirstVideoStatus';
 import { LessonSection } from './LessonSection';
 import { durationNoteAfterUpload, saidOf, type VideoTools } from './lessonVideo';
 import {
@@ -43,6 +45,10 @@ const copy = text.lesson;
 const LessonPlayer = lazy(() =>
   import('@/features/video/LessonPlayer').then((module) => ({ default: module.LessonPlayer })),
 );
+
+/** El lugar para elegir el video o, si no está, lo que dice en qué va. Ahí pasa el foco cuando se va lo que lo tenía */
+const videoSpot = (labelId: string): HTMLElement | null =>
+  document.getElementById(`${labelId}-video`) ?? document.getElementById(`${labelId}-camino`);
 
 /** La vista del instructor no manda avance. El servidor tampoco lo contaría, aquí ni siquiera sale el aviso */
 const noProgress = () => Promise.resolve(false);
@@ -74,6 +80,8 @@ export function VideoPanel({
   const videos = lesson.assets.filter((a) => a.kind === 'video');
   // Cuántas veces cambió el video que se ve, para que el reproductor vuelva a pedirlo
   const [swaps, setSwaps] = useState(0);
+  // La clase como estaba cuando el servidor puso el video. Hasta que se vuelve a leer todavía no lo trae
+  const [landed, setLanded] = useState<LessonDetail | null>(null);
   // Los videos nuevos que van en camino. La clase sigue mostrando los de antes hasta que el servidor hace el cambio
   const swap = useVideoSwap({
     api,
@@ -82,6 +90,7 @@ export function VideoPanel({
     onBunny: videos.filter((v) => v.source === 'bunny').map((v) => v.part),
     onSwapped: () => {
       setSwaps((count) => count + 1);
+      setLanded(lesson);
       reload();
     },
   });
@@ -92,7 +101,8 @@ export function VideoPanel({
   // Lo que ya llegó completo, por si el servidor no contesta en qué va
   const arrived = useArrivedParts(lesson.id);
   // Un video en camino ya ocupa su número, aunque la clase todavía no lo muestre
-  const waitingParts = swap.parts.filter((p) => p.state !== 'live').map((p) => p.part);
+  const landing = videos.length === 0 && landed === lesson;
+  const waitingParts = swap.parts.filter((p) => p.state !== 'live' || landing).map((p) => p.part);
   const parts = [...new Set([...videos.map((v) => v.part), ...waitingParts, ...arrived])].sort(
     (a, b) => a - b,
   );
@@ -120,11 +130,21 @@ export function VideoPanel({
   const taken = [...waitingParts, ...arrived];
   const pending =
     unfinished[0] ?? videos.find((v) => v.source === 'youtube' && !taken.includes(v.part))?.part;
+  // Todavía no hay ningún video que se vea, solo los que van en camino. Entonces no hay nada que dejar, cambiar ni acompañar con
+  // otro. Lo único que se puede hacer es volver a subir el que no llegó. Con uno anterior al cual regresar sí hay de dos
+  const onlyComing =
+    videos.length === 0 &&
+    parts.length > 0 &&
+    !swap.parts.some((p) => p.state === 'reverted' || p.canRestore || p.canYoutube);
   const suggested = pending === undefined ? '' : String(pending);
+  const choices = onlyComing ? unfinished : parts;
   const replaces =
-    choice !== null && (choice === '' || parts.some((part) => String(part) === choice))
+    choice !== null &&
+    ((choice === '' && !onlyComing) || choices.some((part) => String(part) === choice))
       ? choice
       : suggested;
+  // Con el primero completo en camino no hay nada que subir
+  const canChoose = !onlyComing || unfinished.length > 0;
   // Al volver a la clase sigue elegido el archivo de la subida que se cortó, para intentarlo otra vez
   const [chosen, setFile] = useState<File | null>(() =>
     upload?.outcome?.kind === 'failed' ? upload.file : null,
@@ -238,11 +258,8 @@ export function VideoPanel({
   useEffect(() => {
     if (wasUploading.current === uploading) return;
     wasUploading.current = uploading;
-    const now = document.activeElement;
-    if (now && now !== document.body && now.isConnected) return;
-    (cancelButton.current ?? document.getElementById(`${labelId}-video`))?.focus({
-      preventScroll: true,
-    });
+    if (!focusLost()) return;
+    (cancelButton.current ?? videoSpot(labelId))?.focus({ preventScroll: true });
   }, [uploading, labelId]);
 
   // La subida cortada de la parte elegida, si este navegador la recuerda y sigue abierta en el servidor
@@ -276,23 +293,34 @@ export function VideoPanel({
   useEffect(() => {
     if (hadFile.current === hasFile) return;
     hadFile.current = hasFile;
-    const now = document.activeElement;
-    if (now && now !== document.body && now.isConnected) return;
-    document.getElementById(`${labelId}-video`)?.focus({ preventScroll: true });
+    if (!focusLost()) return;
+    videoSpot(labelId)?.focus({ preventScroll: true });
   }, [hasFile, labelId]);
   // Sin ningún video, elegirlo es lo principal de la clase
   const first = parts.length === 0;
-  const step = !closed && !busy && (first || file !== null);
+  const step = !closed && !busy && canChoose && (first || onlyComing || file !== null);
   useEffect(() => {
     onStep?.(step);
   }, [onStep, step]);
+  const runSwap = (action?: SwapAction) => {
+    if (action?.action === 'cancel') forgetUpload(lesson.id, action.part);
+    return run(action);
+  };
+  // Lo que ya tienen los alumnos no se borra ni se esconde porque el video salió mal. Se cambia, y eso se dice donde se hace
+  const fixable =
+    (lesson.status === 'published' || lesson.status === 'hidden') &&
+    videos.length > 0 &&
+    !closed &&
+    !busy &&
+    file === null &&
+    received.length === 0;
 
   return (
     <LessonSection title={copy.videoTitle} id={sectionId} className={className}>
       <ActionNote note={said} />
       {videos.length === 0 ? (
-        // La zona para elegirlo ya lo dice
-        first && !closed && !busy && file === null ? null : (
+        // Con uno subiendo o en camino no está vacía. Y la zona para elegirlo ya lo dice
+        busy || onlyComing || (first && !closed && file === null) ? null : (
           <p className="m-0 text-sm text-fg-muted">{copy.videoEmpty}</p>
         )
       ) : (
@@ -389,28 +417,37 @@ export function VideoPanel({
           <p className="m-0 text-sm text-fg-muted">{copy.videoViewHint}</p>
         </div>
       ) : null}
-      {swap.ready === 'yes' ? (
+      {swap.ready !== 'yes' ? null : onlyComing ? (
+        <FirstVideoStatus
+          id={`${labelId}-camino`}
+          lessonId={lesson.id}
+          parts={parts.filter((part) => part !== uploading)}
+          swaps={swap.parts}
+          arrived={arrived}
+          failure={swap.failure}
+          run={runSwap}
+          next={() => videoSpot(labelId)}
+        />
+      ) : (
         <VideoSwapList
           lessonId={lesson.id}
           parts={swap.parts}
           arrived={arrived}
           failure={swap.failure}
           uploading={uploading}
-          run={(action) => {
-            if (action?.action === 'cancel') forgetUpload(lesson.id, action.part);
-            return run(action);
-          }}
+          run={runSwap}
         />
-      ) : null}
+      )}
+      {fixable ? <p className="m-0 max-w-[60ch] text-sm text-fg-muted">{copy.videoFix}</p> : null}
       {unavailable ? (
         <p role="status" className="m-0 rounded-lg bg-muted p-3 text-sm">
           {copy.videoUnavailable}
         </p>
       ) : swap.ready === 'no' && !busy ? (
         <VideoSwapClosed missing={swap.failure === 'unavailable'} run={() => run()} />
-      ) : (
+      ) : !busy && !canChoose ? null : (
         <>
-          {parts.length > 0 && !busy && plain === null ? (
+          {parts.length > 0 && !busy && plain === null && (!onlyComing || unfinished.length > 1) ? (
             <SelectField
               className="max-w-xl"
               label={copy.partLabel}
@@ -419,8 +456,8 @@ export function VideoPanel({
                 ? { hint: copy.partReplaceHint }
                 : {})}
               options={[
-                { value: '', label: copy.partNew(nextPart) },
-                ...parts.map((part) => ({
+                ...(onlyComing ? [] : [{ value: '', label: copy.partNew(nextPart) }]),
+                ...choices.map((part) => ({
                   value: String(part),
                   label: unfinished.includes(part)
                     ? copy.partRetry(part)
@@ -528,7 +565,11 @@ export function VideoPanel({
                 emptyText={copy.videoNone}
                 {...(file === null
                   ? {
-                      dropText: first ? copy.videoEmpty : copy.videoDrop,
+                      dropText: first
+                        ? copy.videoEmpty
+                        : onlyComing
+                          ? copy.videoDropAgain
+                          : copy.videoDrop,
                       zoneHint: (
                         <div className="flex max-w-[52ch] flex-col gap-1 text-sm text-fg-muted">
                           {first ? <p className="m-0">{copy.videoDropFirst}</p> : null}

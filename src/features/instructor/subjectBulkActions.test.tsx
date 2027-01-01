@@ -517,7 +517,9 @@ describe('Subir varias clases', () => {
     await user.click(region.getByRole('link', { name: bulk.backToCourse }));
     const row = await lessonRow('SNA');
     expect(row).toHaveTextContent(text.subject.videoPending);
-    expect(screen.getByRole('button', { name: text.submitFor('SNA') })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: text.subject.lessonMenuFor('SNA') }));
+    expect(await screen.findByRole('menuitem', { name: text.sendOne.lesson.send })).toBeEnabled();
+    await user.keyboard('{Escape}');
     // Reordenar la unidad manda la lista completa, con la clase nueva, que es la única que acepta la base
     await chooseFrom(user, text.subject.organize, text.subject.sort);
     await user.click(screen.getByRole('button', { name: text.moveDown('Membrana') }));
@@ -863,11 +865,9 @@ describe('Subir varias clases', () => {
     expect(within(item).queryByText(text.subject.missingVideo)).toBeNull();
     expect(aside.getByText(why.uploading)).toBeVisible();
     expect(aside.getByText(text.subject.progress.missing).parentElement).toHaveTextContent(/1$/);
-    // Todavía no hay nada que revisar, así que no se ofrece enviarla desde el renglón
+    // En el renglón no hay otro botón que su menú
     expect(
-      within(item.firstElementChild as HTMLElement).queryByRole('button', {
-        name: text.submitFor('Membrana'),
-      }),
+      within(item.firstElementChild as HTMLElement).queryByRole('button', { name: /^Enviar/ }),
     ).toBeNull();
 
     // Al llegar completo, y hasta que el curso se vuelve a leer, tampoco dice que le falta

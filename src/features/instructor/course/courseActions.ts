@@ -69,6 +69,31 @@ export function focusOf(kind: Kind, id: string): HTMLElement | null {
   return found && !found.closest('[hidden]') ? found : document.querySelector<HTMLElement>('h1');
 }
 
+/** El foco se quedó en nada, porque lo que lo tenía se fue o se apagó. Un botón apagado ya no recibe el teclado */
+export function focusLost(): boolean {
+  const now = document.activeElement;
+  return !now || now === document.body || !now.isConnected || now.matches(':disabled');
+}
+
+/** Todavía se le puede dar el foco */
+const canFocus = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement &&
+  element !== document.body &&
+  element.isConnected &&
+  !element.matches(':disabled') &&
+  !element.closest('[hidden]');
+
+/**
+ * Después de guardar, el foco se queda donde estaba. Si se perdió regresa a before, y si eso ya no se puede tocar, a otherwise.
+ * No mueve la página, porque el aviso va pegado arriba y se ve desde cualquier parte
+ */
+export function keepFocus(before: Element | null, otherwise?: () => HTMLElement | null): void {
+  afterDialog(() => {
+    if (!focusLost()) return;
+    (canFocus(before) ? before : otherwise?.())?.focus({ preventScroll: true });
+  });
+}
+
 /**
  * Corre algo cuando ya no queda ningún diálogo en la página. Al cerrarse, un diálogo regresa el foco a donde estaba, y lo
  * que se ponga antes se pierde

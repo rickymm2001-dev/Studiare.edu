@@ -3,6 +3,86 @@
 import { listOf } from './listOf';
 
 export const instructorCoursesText = {
+  // El aviso de lo que se acaba de enviar, publicar, esconder o retirar. Dice si fue el curso, una unidad o una clase, y
+  // concuerda con eso. El de un cuestionario va con los suyos, en instructorLessonQuiz.ts
+  statusSaid: {
+    subject: {
+      pending:
+        'El curso quedó pendiente de aprobación. Se publica cuando el administrador lo apruebe.',
+      published: 'Quedó publicado el curso.',
+      hidden: 'Quedó escondido el curso. Quien ya lo compró lo sigue viendo.',
+      withdrawn:
+        'El curso quedó otra vez como borrador, junto con lo que tenía dentro en espera de aprobación. Lo puedes cambiar y volver a enviarlo cuando quieras.',
+    },
+    block: {
+      pending:
+        'La unidad quedó pendiente de aprobación. Se publica cuando el administrador la apruebe.',
+      published: 'Quedó publicada la unidad.',
+      hidden: 'Quedó escondida la unidad. Quien ya la compró la sigue viendo.',
+      withdrawn:
+        'La unidad quedó otra vez como borrador, junto con lo que tenía dentro en espera de aprobación. La puedes cambiar y volver a enviarla cuando quieras.',
+    },
+    lesson: {
+      pending:
+        'La clase quedó pendiente de aprobación. Se publica cuando el administrador la apruebe.',
+      published: 'Quedó publicada la clase.',
+      hidden: 'Quedó escondida la clase. Quien ya la compró la sigue viendo.',
+      withdrawn:
+        'La clase quedó otra vez como borrador. La puedes cambiar y volver a enviarla cuando quieras.',
+    },
+  },
+  // Enviar o publicar una sola cosa. Cada botón dice si es el curso, una unidad o una clase
+  sendOne: {
+    // short es para el teléfono y para confirmar, donde el título ya dice lo demás
+    subject: {
+      send: 'Enviar el curso a aprobación',
+      short: 'Enviar el curso',
+      publish: 'Publicar el curso',
+    },
+    block: {
+      send: 'Enviar la unidad a aprobación',
+      short: 'Enviar la unidad',
+      publish: 'Publicar la unidad',
+    },
+    lesson: {
+      send: 'Enviar la clase a aprobación',
+      short: 'Enviar la clase',
+      publish: 'Publicar la clase',
+    },
+    /** Desde arriba del curso, cuando una unidad o una clase es lo único que queda en borrador */
+    onlyOne: (what: string) =>
+      `Se va a enviar al administrador ${what}, lo único que sigue en borrador en este curso.`,
+    /** En el menú del curso, cuando el botón de arriba envía todo */
+    subjectOnly: 'Enviar solo el curso a aprobación',
+    /** El nombre del botón para el lector de pantalla. Empieza con lo que se ve */
+    named: (action: string, title: string) => `${action}, ${title}`,
+    // Lo que no va incluido, debajo de la opción del menú
+    subjectLeaves: 'No incluye las unidades ni las clases que siguen en borrador.',
+    blockLeaves: (drafts: number) =>
+      drafts === 1
+        ? 'No incluye su clase en borrador.'
+        : `No incluye sus ${String(drafts)} clases en borrador.`,
+  },
+  // Antes de enviar o publicar una clase sin video listo ni archivos. Avisa y deja seguir. El servidor solo la recibe así
+  // cuando tiene un cuestionario publicado con preguntas
+  bareLesson: {
+    title: (sends: boolean) =>
+      sends
+        ? 'Enviar esta clase sin video ni archivos'
+        : 'Publicar esta clase sin video ni archivos',
+    missing: (title: string) => `${title} todavía no tiene un video listo ni archivos.`,
+    /** Su video se está subiendo o procesando */
+    onWay: (title: string) =>
+      `El video de ${title} todavía no está listo, y la clase no tiene archivos. Si lo esperas, se pone solo al terminar.`,
+    rule: (sends: boolean) =>
+      sends
+        ? 'Con un cuestionario publicado se envía así. Sin él no se puede enviar y se queda en borrador.'
+        : 'Con un cuestionario publicado se publica así. Sin él no se puede publicar y se queda como está.',
+    confirm: (sends: boolean) => (sends ? 'Enviar de todos modos' : 'Publicar de todos modos'),
+  },
+  /** En la pregunta de esconder una clase que tiene video */
+  hideLessonInstead:
+    'Si lo que salió mal es el video, no hace falta esconderla. Lo cambias en Video y archivos de la clase, y los alumnos que ya la tienen ven el nuevo.',
   // Enviar de una vez todo lo que sigue en borrador de un curso
   submitAll: {
     button: 'Enviar todo a aprobación',
@@ -19,6 +99,13 @@ export const instructorCoursesText = {
           : (parts[0] ?? '');
       return `Se va a enviar al administrador todo lo que sigue en borrador, que es ${list}. Lo que ya está pendiente, publicado o escondido no se toca. Si algo no se puede enviar, se salta junto con lo que depende de él, lo demás sí se envía y al final te digo qué faltó y por qué.`;
     },
+    // Las que van sin video listo ni archivos. Con más de tres se dice cuántas y no cuáles
+    bare: (titles: readonly string[]) =>
+      titles.length === 1
+        ? `La clase ${titles[0] ?? ''} todavía no tiene un video listo ni archivos. Solo se envía si tiene un cuestionario publicado.`
+        : `${
+            titles.length <= 3 ? `Las clases ${listOf(titles)}` : `${String(titles.length)} clases`
+          } todavía no tienen un video listo ni archivos. Solo se envían las que tienen un cuestionario publicado.`,
     confirm: 'Sí, enviar todo',
     working: 'Enviando',
     done: (sent: number) =>
@@ -552,10 +639,13 @@ export const instructorCoursesText = {
     newLessonButton: 'Agregar clase',
     newLessonFor: (title: string) => `Agregar clase en ${title}`,
     lessonAdded: 'La clase quedó agregada. Ábrela para subir su video.',
-    /** Lo que lleva la clase, para el lector de pantalla y para cuando el servidor no dice qué es cada archivo */
+    /**
+     * Lo que lleva la clase, para el lector de pantalla y para cuando el servidor no dice qué es cada archivo. Solo cuenta lo
+     * que ya está listo, así que una con su video en camino también sale en ceros y no se dice que esté vacía
+     */
     lessonMeta: (assets: number, quizzes: number) =>
       assets + quizzes === 0
-        ? 'Vacía, ábrela para subir su video'
+        ? 'Sin video listo ni archivos, ábrela para ver qué le falta'
         : `${assets} ${assets === 1 ? 'archivo o video' : 'archivos o videos'}, ${quizzes} ${quizzes === 1 ? 'cuestionario' : 'cuestionarios'}`,
     quizzesTitle: 'Cuestionarios de todo el curso',
     quizzesHint: 'Para un examen final o de práctica.',

@@ -157,7 +157,7 @@ describe('la página de un curso', () => {
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('subject', S1, 'hidden');
     });
-    expect(await screen.findByText(text.hidden)).toBeVisible();
+    expect(await screen.findByText(text.statusSaid.subject.hidden)).toBeVisible();
     expect(screen.queryByText(text.hideConfirmTitle)).toBeNull();
   });
 
@@ -178,7 +178,9 @@ describe('la página de un curso', () => {
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('lesson', L2, 'hidden');
     });
-    expect(await screen.findByText(text.hidden)).toBeVisible();
+    // Una clase concuerda en femenino
+    expect(await screen.findByText(text.statusSaid.lesson.hidden)).toBeVisible();
+    expect(text.statusSaid.lesson.hidden).toMatch(/^Quedó escondida la clase/);
   });
 
   it('esconder una unidad publicada también pregunta antes', async () => {
@@ -194,6 +196,7 @@ describe('la página de un curso', () => {
     await waitFor(() => {
       expect(api.setStatus).toHaveBeenCalledWith('block', B1, 'hidden');
     });
+    expect(await screen.findByText(text.statusSaid.block.hidden)).toBeVisible();
   });
 
   it('lleva una clase de la primera a la última posición de un solo paso', async () => {

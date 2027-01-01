@@ -181,6 +181,11 @@ export const instructorLessonQuizText = {
     videoAddOther: 'Agregar otro video',
     videoDropFirst: 'Arrastra el archivo aquí o elígelo de tu equipo.',
     videoDrop: 'Arrastra aquí otro video',
+    /** El primero se cortó o no se pudo procesar, y se vuelve a subir */
+    videoDropAgain: 'Arrastra aquí el video',
+    // Qué hacer con un video que salió mal en una clase que los alumnos ya tienen
+    videoFix:
+      'Si el video salió mal, cámbialo aquí. Los alumnos que ya tienen la clase ven el nuevo en cuanto esté listo, sin perder su acceso.',
     videoLength: (seconds: number) => {
       const h = Math.floor(seconds / 3600);
       const m = Math.floor((seconds % 3600) / 60);
@@ -230,6 +235,33 @@ export const instructorLessonQuizText = {
         `Se canceló la subida del Video ${part}. La clase sigue como estaba.`,
       failed: (part: number) =>
         `La subida del Video ${part} se cortó. La clase sigue como estaba. Revisa tu internet y vuelve a intentarlo. Si es el mismo archivo, sigue donde iba.`,
+    },
+    // El primer video de una clase mientras no está listo. Todavía no hay otro, así que no se habla de cambiar ni de dejar nada
+    firstVideo: {
+      listLabel: 'Video en camino',
+      processing: (percent: number | null) =>
+        `El video ya subió y se está procesando${
+          percent === null ? '' : `, va en ${String(Math.round(percent))} por ciento`
+        }. Al terminar se pone solo en la clase.`,
+      waiting:
+        'El video no ha terminado de subir. Si ya no se está subiendo, elige el archivo y súbelo otra vez.',
+      waitingKept: (percent: number, file: string) =>
+        `La subida del video se quedó en ${String(percent)} por ciento. Elige otra vez el archivo ${file} y sigue donde iba.`,
+      review: (measured: string) =>
+        `El video ya está listo y dura ${measured}. Revisa que sea el correcto y ponlo en la clase.`,
+      reviewUnknown:
+        'El video ya subió, pero todavía no se sabe cuánto dura y sin eso no se puede poner. Revisa en unos minutos, o quítalo y súbelo otra vez.',
+      failed: 'El video no se pudo procesar. Súbelo otra vez o prueba con otro archivo.',
+      /** Solo si hay más de uno en camino */
+      numbered: (part: number, said: string) => `Video ${String(part)}. ${said}`,
+      actionFor: (action: string, part: number) => `${action}, Video ${String(part)}`,
+      confirm: 'Ponerlo en la clase',
+      remove: 'Quitar este video',
+      drop: 'Descartar esta subida',
+      checkFailed: 'No se pudo revisar en qué va el video. Inténtalo en un momento.',
+      removeBody:
+        'El archivo que subiste se descarta y la clase se queda sin video. Para tenerlo otra vez hay que subirlo desde el principio.',
+      removeConfirm: 'Sí, quitar video',
     },
     videoSwap: {
       listLabel: 'Videos nuevos en camino',

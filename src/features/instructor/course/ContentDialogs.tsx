@@ -1,5 +1,5 @@
-// Lo que se pregunta antes de esconder, borrar o mover una unidad o una clase. Uno solo para toda la página, que abre el menú
-// de cada renglón. Lo que no salió se dice adentro cuando la pregunta sigue abierta
+// Lo que se pregunta antes de esconder, borrar o mover una unidad o una clase, y antes de enviar una clase que no lleva nada listo.
+// Uno solo para toda la página, que abre el menú de cada renglón. Lo que no salió se dice adentro cuando la pregunta sigue abierta
 import { useState } from 'react';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { SubjectTree, TreeBlock, TreeLesson } from '@/data/instructor/instructorApi';
@@ -7,7 +7,9 @@ import { ConfirmDialog, Dialog } from '@/ui/components/dialog';
 import { LessonRemoveDialog } from '../LessonRemove';
 import { MovePanel, type MoveConfirm, type MoveUnit } from '../MovePanel';
 import { text } from '../instructorState';
+import { BareLessonAsk } from './BareLessonAsk';
 import { freeToMove, type CourseActions } from './courseActions';
+import { lacksMaterial } from './courseProgress';
 import { moveConfirmOf } from './moveConfirm';
 import { UnitQuizzesDrawer } from './UnitQuizzesDrawer';
 
@@ -15,7 +17,7 @@ const copy = text.move;
 
 export type ContentAsk =
   | { what: 'hide' | 'delete' | 'move' | 'quizzes'; kind: 'block'; id: string }
-  | { what: 'hide' | 'delete' | 'move' | 'archive'; kind: 'lesson'; id: string };
+  | { what: 'send' | 'hide' | 'delete' | 'move' | 'archive'; kind: 'lesson'; id: string };
 
 export function ContentDialogs({
   api,
@@ -79,6 +81,23 @@ export function ContentDialogs({
           if (!asking) return;
           close();
           void course.setStatus(asking.kind, asking.id, 'hidden');
+        }}
+      >
+        {/* Quien la esconde porque el video salió mal no sabe que lo puede cambiar sin quitársela a nadie */}
+        {lesson && lesson.hasVideo !== false && !lacksMaterial(lesson) ? (
+          <p className="m-0 text-sm text-fg-muted">{text.hideLessonInstead}</p>
+        ) : null}
+      </ConfirmDialog>
+      <BareLessonAsk
+        open={what === 'send' && lesson !== undefined}
+        title={lesson?.title ?? ''}
+        sends={course.needsApproval && lesson?.status === 'draft'}
+        onWay={lesson !== undefined && (lesson.videoPending === true || busyLessons.has(lesson.id))}
+        onCancel={close}
+        onConfirm={() => {
+          if (!asking) return;
+          close();
+          void course.setStatus(asking.kind, asking.id, 'published');
         }}
       />
       <ConfirmDialog

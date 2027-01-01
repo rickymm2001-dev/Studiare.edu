@@ -160,6 +160,10 @@ describe('las preguntas de un cuestionario', () => {
     await waitFor(() => {
       expect(inList('Nueva')).toHaveAttribute('aria-current', 'true');
     });
+    // El botón se apaga mientras guarda. Al terminar el foco regresa a él, no al principio de la página
+    await waitFor(() => {
+      expect(saveQuestion()).toHaveFocus();
+    });
     // Es el mismo campo, no uno vuelto a montar. Lo que se siga escribiendo no se pierde
     expect(prompt()).toBe(field);
     await me.type(field, ' y corregida');
@@ -186,6 +190,10 @@ describe('las preguntas de un cuestionario', () => {
       expect(prompt()).toHaveValue('');
     });
     expect(api.saveQuestion).toHaveBeenCalledTimes(1);
+    // Listo para escribir la siguiente
+    await waitFor(() => {
+      expect(prompt()).toHaveFocus();
+    });
   });
 
   it('corrigiendo una que ya existe también se puede guardar y agregar otra, y sin cambios no se ofrece', async () => {
@@ -253,6 +261,10 @@ describe('las preguntas de un cuestionario', () => {
     // Era la abierta. Sigue la que toma su lugar
     await waitFor(() => {
       expect(prompt()).toHaveValue(P2.prompt);
+    });
+    // Su menú se fue con ella, así que el foco pasa a la que queda
+    await waitFor(() => {
+      expect(prompt()).toHaveFocus();
     });
   });
 
