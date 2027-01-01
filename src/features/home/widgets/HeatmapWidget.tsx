@@ -53,6 +53,7 @@ export function HeatmapWidget({
   studyDays = NO_STUDY_DAYS,
   summaryAtEnd = false,
   fluid = false,
+  capped = false,
   detailLink,
   header,
 }: {
@@ -69,6 +70,8 @@ export function HeatmapWidget({
   summaryAtEnd?: boolean;
   /** Las celdas crecen hasta llenar el ancho, como en Inicio (D-117) */
   fluid?: boolean;
+  /** Con fluid, las celdas dejan de crecer cerca de los 16 px y el resumen va a un lado, como en Cómo vas */
+  capped?: boolean;
   /**
    * El título de la tarjeta. Con él, la escala de Menos a Más sube a su misma fila, como en el diseño
    * de Inicio (D-150), y abajo solo queda el resumen
@@ -184,89 +187,99 @@ export function HeatmapWidget({
         </div>
       ) : null}
       {summaryAtEnd ? null : summary}
-      <div ref={scroller} className="overflow-x-auto" aria-hidden>
-        <div className={cn('flex gap-2', fluid && 'w-full')}>
-          {/* Inicial de cada día. Se estira a la altura de los meses y reparte siete filas iguales,
+      <div
+        className={cn('flex min-w-0 flex-col gap-2', capped && 'lg:flex-row lg:items-end lg:gap-8')}
+      >
+        <div
+          ref={scroller}
+          className={cn('min-w-0 overflow-x-auto', capped && 'w-full max-w-[38rem] shrink-0')}
+          aria-hidden
+        >
+          <div className={cn('flex gap-2', fluid && 'w-full')}>
+            {/* Inicial de cada día. Se estira a la altura de los meses y reparte siete filas iguales,
               así cada letra queda frente a su fila aunque las celdas cambien de tamaño. Las letras no
               cuentan para la altura, porque con celdas chicas la estiraban y se corrían. Se queda
               pegada a la izquierda cuando el calendario se desplaza en el teléfono */}
-          <div className="sticky left-0 z-10 flex shrink-0 flex-col gap-1 bg-surface pr-0.5">
-            <span className="h-3" />
-            <div
-              className="grid grow gap-[3px]"
-              style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))' }}
-            >
-              {t.widgets.heatmap.weekdays.map((letter, index) => (
-                <span
-                  key={index}
-                  className="flex h-0 items-center justify-end self-center text-xs leading-none font-semibold text-fg-muted"
-                >
-                  <span>{letter}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-          {months.map((month) => {
-            const weeks = month.weeks.length;
-            // Cada mes crece en proporción a sus semanas, así todas las celdas miden lo mismo
-            const grow: CSSProperties | undefined = fluid
-              ? ({
-                  flex: `${String(weeks)} 1 ${String((weeks - 1) * CELL_GAP)}px`,
-                  '--weeks': weeks,
-                } as CSSProperties)
-              : undefined;
-            return (
+            <div className="sticky left-0 z-10 flex shrink-0 flex-col gap-1 bg-surface pr-0.5">
+              <span className="h-3" />
               <div
-                key={month.key}
-                className={cn('flex flex-col gap-1', fluid && MONTH_MIN)}
-                style={grow}
+                className="grid grow gap-[3px]"
+                style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))' }}
               >
-                <span className="h-3 text-xs leading-3 font-semibold tracking-wide text-fg-muted">
-                  {month.label}
-                </span>
-                {fluid ? (
-                  <div
-                    className="grid grid-flow-col gap-[3px]"
-                    style={{
-                      gridTemplateColumns: `repeat(${String(weeks)}, minmax(0, 1fr))`,
-                      gridTemplateRows: 'repeat(7, auto)',
-                    }}
+                {t.widgets.heatmap.weekdays.map((letter, index) => (
+                  <span
+                    key={index}
+                    className="flex h-0 items-center justify-end self-center text-xs leading-none font-semibold text-fg-muted"
                   >
-                    {month.weeks.flatMap((week, weekIndex) =>
-                      week.map((day, dayIndex) =>
-                        square(day, `${String(weekIndex)}-${String(dayIndex)}`),
-                      ),
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex gap-[3px]">
-                    {month.weeks.map((week, weekIndex) => (
-                      <div key={weekIndex} className="flex flex-col gap-[3px]">
-                        {week.map((day, dayIndex) => square(day, String(dayIndex)))}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                    <span>{letter}</span>
+                  </span>
+                ))}
               </div>
-            );
-          })}
+            </div>
+            {months.map((month) => {
+              const weeks = month.weeks.length;
+              // Cada mes crece en proporción a sus semanas, así todas las celdas miden lo mismo
+              const grow: CSSProperties | undefined = fluid
+                ? ({
+                    flex: `${String(weeks)} 1 ${String((weeks - 1) * CELL_GAP)}px`,
+                    '--weeks': weeks,
+                  } as CSSProperties)
+                : undefined;
+              return (
+                <div
+                  key={month.key}
+                  className={cn('flex flex-col gap-1', fluid && MONTH_MIN)}
+                  style={grow}
+                >
+                  <span className="h-3 text-xs leading-3 font-semibold tracking-wide text-fg-muted">
+                    {month.label}
+                  </span>
+                  {fluid ? (
+                    <div
+                      className="grid grid-flow-col gap-[3px]"
+                      style={{
+                        gridTemplateColumns: `repeat(${String(weeks)}, minmax(0, 1fr))`,
+                        gridTemplateRows: 'repeat(7, auto)',
+                      }}
+                    >
+                      {month.weeks.flatMap((week, weekIndex) =>
+                        week.map((day, dayIndex) =>
+                          square(day, `${String(weekIndex)}-${String(dayIndex)}`),
+                        ),
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex gap-[3px]">
+                      {month.weeks.map((week, weekIndex) => (
+                        <div key={weekIndex} className="flex flex-col gap-[3px]">
+                          {week.map((day, dayIndex) => square(day, String(dayIndex)))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
-      {selected ? (
-        <p role="status" className="text-sm font-medium">
-          {t.widgets.heatmap.detail(
-            longDayLabel(selected),
-            snapshot.activity[selected]?.cards ?? 0,
-            snapshot.activity[selected]?.questions ?? 0,
-            snapshot.activity[selected]?.focusMinutes ?? 0,
-          )}
-          {studyDays[selected]?.lesson ? ` ${t.widgets.heatmap.lesson}` : null}
-          {studyDays[selected]?.quiz ? ` ${t.widgets.heatmap.quiz}` : null}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {summaryAtEnd ? summary : <span />}
-        {header ? null : scale}
+        <div className="flex min-w-0 flex-col gap-2">
+          {selected ? (
+            <p role="status" className="text-sm font-medium">
+              {t.widgets.heatmap.detail(
+                longDayLabel(selected),
+                snapshot.activity[selected]?.cards ?? 0,
+                snapshot.activity[selected]?.questions ?? 0,
+                snapshot.activity[selected]?.focusMinutes ?? 0,
+              )}
+              {studyDays[selected]?.lesson ? ` ${t.widgets.heatmap.lesson}` : null}
+              {studyDays[selected]?.quiz ? ` ${t.widgets.heatmap.quiz}` : null}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {summaryAtEnd ? summary : <span />}
+            {header ? null : scale}
+          </div>
+        </div>
       </div>
     </div>
   );

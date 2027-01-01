@@ -46,7 +46,7 @@ export const tourTexts = {
   pregradoSteps: {
     welcome: {
       title: 'Empecemos por el menú',
-      text: 'Son cinco paradas cortas para saber dónde está cada cosa. Puedes saltar este capítulo y seguir con el que quieras.',
+      text: 'Aquí está cada parte de Studiare. Puedes saltar este capítulo y seguir con el que quieras.',
     },
     home: {
       title: 'Inicio',

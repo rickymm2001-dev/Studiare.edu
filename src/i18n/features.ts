@@ -303,7 +303,7 @@ export const featureText = {
       metric: 'Métrica',
       metrics: { cards: 'Tarjetas', questions: 'Preguntas', focusMinutes: 'Minutos de estudio' },
       summary: (active: number, total: number, sum: number, metric: string) =>
-        `${active} de ${total} días con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
+        `${active} de ${total} ${total === 1 ? 'día' : 'días'} con actividad. ${sum.toLocaleString('es-MX')} ${metric} en total.`,
       cell: (day: string, value: number, metric: string) => `${day}, ${value} ${metric}`,
       /** El detalle de un día que se toca (V4-B3) */
       detail: (day: string, cards: number, questions: number, minutes: number) =>

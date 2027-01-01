@@ -1,8 +1,17 @@
-// El día en un cuadro, con su nombre corto arriba. Adorna la fecha, que siempre va escrita a un lado
+// El día en un cuadro, con su nombre corto arriba, o con el mes donde se juntan fechas de varios meses. Adorna la fecha, que siempre va escrita a un lado
 import { cn } from '@/ui/cn';
-import { shortWeekday } from './dayFormat';
+import { shortMonth, shortWeekday } from './dayFormat';
 
-export function DayTile({ day, className }: { day: string; className?: string }) {
+export function DayTile({
+  day,
+  top = 'weekday',
+  className,
+}: {
+  day: string;
+  /** Qué va arriba del número */
+  top?: 'weekday' | 'month';
+  className?: string;
+}) {
   return (
     <span
       aria-hidden
@@ -11,7 +20,9 @@ export function DayTile({ day, className }: { day: string; className?: string })
         className,
       )}
     >
-      <span className="text-xs leading-tight font-semibold">{shortWeekday(day)}</span>
+      <span className="text-xs leading-tight font-semibold">
+        {top === 'month' ? shortMonth(day) : shortWeekday(day)}
+      </span>
       <span className="text-xl leading-tight font-extrabold tabular-nums">
         {Number(day.slice(8))}
       </span>

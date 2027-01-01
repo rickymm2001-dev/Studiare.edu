@@ -107,7 +107,8 @@ export function CourseCatalogTree({
   return (
     <ul
       className={cn(
-        'm-0 flex list-none gap-2 p-0 max-xl:-mx-5 max-xl:overflow-x-auto max-xl:px-5 max-xl:py-1 xl:flex-col',
+        // relative, para que la nota oculta de cada curso se recorte con la fila y no ensanche la página en el teléfono
+        'relative m-0 flex list-none gap-2 p-0 max-xl:-mx-5 max-xl:overflow-x-auto max-xl:px-5 max-xl:py-1 xl:flex-col',
         className,
       )}
     >

@@ -184,22 +184,23 @@ export function StudentBoard({
         )}
         <ReviewCard review={review} counts={counts} className="lg:col-span-5" />
       </div>
-      {classes.length > 0 || hasEvent ? (
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:items-stretch">
-          {classes.length > 0 ? (
-            <CoursesCard
-              classes={classes}
-              className={cn('max-lg:order-last', hasEvent ? 'lg:col-span-7' : 'lg:col-span-12')}
-            />
-          ) : null}
-          <NextEventCard
-            live={live}
-            date={nextOwn}
-            now={current}
-            className={classes.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}
+      {/* Siempre está, para que la invitación no se vuelva a montar cuando llegan los cursos. Sin nada adentro no ocupa lugar */}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:items-stretch [&:not(:has(>*:not(:empty)))]:hidden">
+        {classes.length > 0 ? (
+          <CoursesCard
+            classes={classes}
+            className={cn('max-lg:order-last', hasEvent ? 'lg:col-span-7' : 'lg:col-span-12')}
           />
-        </div>
-      ) : null}
+        ) : null}
+        <NextEventCard
+          live={live}
+          date={nextOwn}
+          now={current}
+          className={classes.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}
+        />
+        {/* En el teléfono queda entre el siguiente evento y Tus cursos, y no al fondo de la pantalla */}
+        <div className="min-w-0 empty:hidden lg:col-span-12">{invite}</div>
+      </div>
       <UpcomingTimeline
         timeline={timeline}
         state={
@@ -211,8 +212,8 @@ export function StudentBoard({
         }
         canAddDates={ownDates !== null}
         onRetryDates={ownDates?.failed ? ownDates.retry : null}
+        inCard={live === null && nextOwn ? nextOwn.id : null}
       />
-      {invite}
     </div>
   );
 }
@@ -252,16 +253,16 @@ function DayRow({
       </div>
       <ul
         aria-label={copy.stats}
-        className="m-0 grid list-none grid-cols-3 gap-2 p-0 lg:flex lg:gap-3"
+        className="m-0 grid list-none grid-cols-3 gap-2 p-0 lg:w-[30rem] lg:shrink-0"
       >
         {stats.map(({ key, icon: Icon, value, label }) => (
           <li key={key} className="min-w-0">
             <Link
               to={screenPath('progress')}
-              className="press flex min-h-touch items-center gap-2.5 rounded-md px-1 py-1 hover:bg-muted lg:px-2"
+              className="press flex min-h-touch items-start gap-2.5 rounded-md px-1 py-1 hover:bg-muted lg:px-2"
             >
-              <Icon aria-hidden className="hidden size-5 shrink-0 text-primary-ink lg:block" />
-              <span className="flex min-w-0 flex-col lg:max-w-32">
+              <Icon aria-hidden className="mt-2 hidden size-5 shrink-0 text-primary-ink lg:block" />
+              <span className="flex min-w-0 flex-col">
                 <span className="min-w-0 text-3xl leading-tight font-extrabold break-words text-fg tabular-nums">
                   {value.toLocaleString('es-MX')}
                 </span>{' '}
@@ -310,7 +311,7 @@ function SideLink({
 const CLASS_GRID =
   'grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 gap-y-3 sm:gap-x-5';
 const CLASS_ACTIONS = 'flex min-w-0 flex-col gap-3 max-sm:col-span-2';
-const TILE_WIDTH = 'sm:w-44 lg:w-24 xl:w-56';
+const TILE_WIDTH = 'sm:w-44 lg:w-24 xl:w-36';
 
 function ContinueCard({
   entry,
@@ -325,7 +326,8 @@ function ContinueCard({
   const id = useId();
   const titleId = useId();
   const copy = text.classes;
-  const percent = lesson.watchedPercent === null ? null : Math.round(lesson.watchedPercent);
+  // Abrirla sin ver nada deja 0. Para el alumno es lo mismo que no haberla empezado
+  const percent = Math.round(lesson.watchedPercent ?? 0) || null;
   const minutes = lesson.durationSeconds ? Math.max(1, Math.round(lesson.durationSeconds / 60)) : 0;
   return (
     <Card aria-labelledby={id} className={cn('min-w-0', className)}>
@@ -346,7 +348,7 @@ function ContinueCard({
         </span>
         <div className="flex min-w-0 flex-col gap-1 max-sm:self-center">
           <h2 id={id} className="m-0 text-lg font-bold text-fg">
-            {copy.title}
+            {percent === null ? copy.freshTitle : copy.title}
           </h2>
           <h3
             id={titleId}
@@ -375,7 +377,7 @@ function ContinueCard({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Button asChild>
               <Link to={lessonPath(lesson.id)}>
-                {copy.cta}
+                {percent === null ? copy.freshCta : copy.cta}
                 <span className="sr-only"> {lesson.title}</span>
               </Link>
             </Button>
@@ -543,38 +545,55 @@ function ReviewCard({
       <h2 id={id} className="m-0 text-lg font-bold text-fg">
         {text.study.title}
       </h2>
-      {due > 0 ? (
-        <>
-          <p className="m-0 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-6xl font-extrabold tracking-tight text-fg tabular-nums">
-              {due.toLocaleString('es-MX')}
-            </span>{' '}
-            <span className="text-base text-fg-muted">{copy.due(due)}</span>
+      {/* Antes de lg es un renglón, la cifra a la izquierda y Repasar a la derecha. La mezcla y el tiempo salen en Repasar */}
+      <div
+        className={cn(
+          'flex gap-x-4 gap-y-3',
+          due > 0
+            ? 'items-center justify-between lg:flex-col lg:items-stretch lg:justify-start'
+            : 'flex-col items-stretch',
+        )}
+      >
+        {due > 0 ? (
+          <>
+            <p className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="text-4xl font-extrabold tracking-tight text-fg tabular-nums lg:text-6xl">
+                {due.toLocaleString('es-MX')}
+              </span>{' '}
+              <span className="text-base text-fg-muted">{copy.due(due)}</span>
+            </p>
+            {mix ? (
+              <div className="max-lg:hidden">
+                <Mix mix={mix} />
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className="m-0 max-w-reading text-base text-fg-muted">
+            {counts.cards === 0 ? copy.noCards : copy.none}
           </p>
-          {mix ? <Mix mix={mix} /> : null}
-        </>
-      ) : (
-        <p className="m-0 max-w-reading text-base text-fg-muted">
-          {counts.cards === 0 ? copy.noCards : copy.none}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Button asChild variant="tint">
-          <Link to={screenPath('review')}>
-            <Layers aria-hidden />
-            {due > 0 ? copy.startCount(due) : copy.start}
-          </Link>
-        </Button>
-        {due > 0 && time ? (
-          <span className="text-sm text-fg-muted">
-            {copy.time(
-              reviewStudyText.hero.minutes(time.minutes),
-              time.measured ? reviewStudyText.hero.measured : reviewStudyText.hero.reference,
-            )}
-          </span>
-        ) : null}
+        )}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <Button asChild variant="tint">
+            <Link to={screenPath('review')}>
+              <Layers aria-hidden />
+              <span>
+                {copy.start}{' '}
+                {due > 0 ? <span className="max-lg:sr-only">{copy.count(due)}</span> : null}
+              </span>
+            </Link>
+          </Button>
+          {due > 0 && time ? (
+            <span className="text-sm text-fg-muted max-lg:hidden">
+              {copy.time(
+                reviewStudyText.hero.minutes(time.minutes),
+                time.measured ? reviewStudyText.hero.measured : reviewStudyText.hero.reference,
+              )}
+            </span>
+          ) : null}
+        </div>
       </div>
-      <div className="mt-auto">
+      <div className="mt-auto max-lg:-my-1.5">
         <SideLink
           to={screenPath('decks')}
           label={text.study.decks.cta}
@@ -621,6 +640,8 @@ function CoursesCard({
 }) {
   const id = useId();
   const copy = text.courses;
+  // Con un solo curso sobra ancho, y su siguiente clase va como botón al extremo
+  const only = classes.length === 1;
   return (
     <Card aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-3', className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -629,7 +650,7 @@ function CoursesCard({
         </h2>
         <Link
           to={myCoursesPath}
-          className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:min-h-9"
+          className="-my-2.5 inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:-my-1.5 lg:min-h-9"
         >
           {copy.seeAll}
           <ChevronRight aria-hidden className="size-4" />
@@ -639,9 +660,12 @@ function CoursesCard({
         {classes.map(({ subject, lesson }) => {
           const percent = courseProgress(subject);
           return (
-            <li key={subject.id} className="flex min-w-0 items-center gap-3">
+            <li
+              key={subject.id}
+              className={cn('flex min-w-0 items-center gap-3', only && 'flex-wrap gap-x-4')}
+            >
               <ProgressRing percent={percent} label={copy.ring(subject.title, percent)} size={60} />
-              <div className="flex min-w-0 flex-col">
+              <div className={cn('flex min-w-0 flex-col', only && 'flex-[1_1_10rem]')}>
                 <span className="flex items-center gap-1.5 text-base font-semibold text-fg">
                   <span
                     aria-hidden
@@ -655,13 +679,25 @@ function CoursesCard({
                 <span aria-hidden className="text-xs text-fg-muted">
                   {copy.scope}
                 </span>
-                <Link
-                  to={lessonPath(lesson.id)}
-                  className="inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink hover:underline lg:min-h-8"
-                >
-                  {copy.next(lesson.title)}
-                </Link>
+                {only ? null : (
+                  <Link
+                    to={lessonPath(lesson.id)}
+                    className="inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink hover:underline lg:min-h-8"
+                  >
+                    {copy.next(lesson.title)}
+                  </Link>
+                )}
               </div>
+              {only ? (
+                <Button
+                  asChild
+                  variant="light"
+                  size="sm"
+                  className="h-auto min-h-touch max-w-full whitespace-normal max-sm:w-full lg:min-h-9"
+                >
+                  <Link to={lessonPath(lesson.id)}>{copy.next(lesson.title)}</Link>
+                </Button>
+              ) : null}
             </li>
           );
         })}

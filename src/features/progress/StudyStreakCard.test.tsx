@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // La racha de pregrado en Progreso. Dice qué cuenta y cuál de las tres cosas ya se hizo hoy
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DayReasons, StreakState } from '@/engines/streak';
@@ -23,11 +24,13 @@ const streak = (patch: Partial<StreakState> = {}): StreakState => ({
 const NOTHING: DayReasons = { goal: false, cards: false, lesson: false, quiz: false };
 
 describe('StudyStreakCard', () => {
-  it('dice la racha, la mejor racha y qué cuenta para ella', () => {
+  it('dice la racha, la mejor racha y, al abrir Cómo se cuenta, qué cuenta para ella', async () => {
     render(<StudyStreakCard streak={streak({ current: 4, best: 12 })} today={NOTHING} />);
     const card = screen.getByRole('region', { name: 'Días seguidos de estudio' });
     expect(within(card).getByText('4 días')).toBeVisible();
     expect(within(card).getByText('Tu mejor marca es de 12 días seguidos.')).toBeVisible();
+    expect(within(card).getByText(text.rule)).not.toBeVisible();
+    await userEvent.click(within(card).getByText(progressStudentText.how));
     expect(within(card).getByText(text.rule)).toBeVisible();
     expect(text.rule).toContain('repasas al menos una tarjeta');
     expect(text.rule).toContain('una clase');

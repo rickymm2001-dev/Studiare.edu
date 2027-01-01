@@ -24,12 +24,30 @@ export const progressStudentText = {
     empty: 'Cuando tengas un curso, aquí verás cuánto llevas visto.',
     emptyCta: 'Ver cursos',
   },
+  /** Las dos pestañas del teléfono */
+  tabs: { label: 'Qué quieres ver', days: 'Días seguidos', load: 'Carga futura' },
+  totals: {
+    cards: 'Tarjetas repasadas en total',
+    minutes: 'Minutos de repaso y Pomodoro en total',
+  },
+  /** El renglón que abre la explicación de una tarjeta */
+  how: 'Cómo se cuenta',
   load: {
+    /** El promedio por día. Con menos de 10 lleva un decimal, para que 0.4 no se lea como 0 */
+    average: (n: number) =>
+      n > 0 && n < 1
+        ? 'Menos de 1'
+        : n.toLocaleString('es-MX', { maximumFractionDigits: n < 10 ? 1 : 0 }),
+    chart: (days: number, average: string, peak: string) =>
+      `Carga de los próximos ${days} días. Repasos por día en promedio, ${average.toLocaleLowerCase('es-MX')}. El día más cargado es ${peak}.`,
+    peakWith: (n: number) =>
+      `Día más cargado, con ${n === 1 ? '1 tarjeta' : `${n.toLocaleString('es-MX')} tarjetas`}`,
     value: (n: number) => (n === 1 ? '1 tarjeta' : `${n.toLocaleString('es-MX')} tarjetas`),
     empty: 'No hay repasos programados en estos días.',
   },
   activity: {
     title: 'Tu actividad de los últimos seis meses',
+    phoneTitle: 'Tu actividad de los últimos tres meses',
     loading: 'Cargando tu actividad',
   },
 } as const;

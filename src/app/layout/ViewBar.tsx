@@ -108,7 +108,7 @@ const TYPING =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]';
 
 /** Buscar, con la tecla diagonal desde cualquier pantalla. Buscar tarjetas usa esa tecla para su propio campo */
-function SearchLauncher({ nav }: { nav: RoleNav }) {
+export function SearchLauncher({ nav }: { nav: RoleNav }) {
   const text = shellNavText.search;
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
@@ -144,8 +144,8 @@ function SearchLauncher({ nav }: { nav: RoleNav }) {
         onClick={() => {
           setOpen(true);
         }}
-        // En una computadora angosta va solo el icono, para dejarle el lugar al título y a sus botones
-        className="flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm text-fg-muted hover:bg-muted hover:text-fg min-[75rem]:w-auto min-[75rem]:pr-1.5 min-[75rem]:pl-3 xl:w-44"
+        // En el teléfono y en una computadora angosta va solo el icono
+        className="flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm text-fg-muted hover:bg-muted hover:text-fg max-lg:size-touch max-lg:border-0 max-lg:bg-transparent max-lg:text-topbar-fg min-[75rem]:w-auto min-[75rem]:pr-1.5 min-[75rem]:pl-3 xl:w-44"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className="hidden flex-1 text-left min-[75rem]:block">{text.open}</span>

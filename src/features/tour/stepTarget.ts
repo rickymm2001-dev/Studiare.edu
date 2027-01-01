@@ -3,7 +3,12 @@
 // paso se muestra al centro y no se rompe nada. Estas funciones solo miran el documento. Quien espera y
 // vuelve a mirar es Tour.tsx.
 import type { Role } from '@/data/schemas/common';
-import { TOUR_NAV_ATTRIBUTE, TOUR_SCREEN_ATTRIBUTE, type TourStepKey } from './steps';
+import {
+  TOUR_NAV_ATTRIBUTE,
+  TOUR_SCREEN_ATTRIBUTE,
+  type TourAudience,
+  type TourStepKey,
+} from './steps';
 import { anchorOf, screenOf, type NavLayout } from './tourMachine';
 
 /** Lo más que espera el ancla de un paso, en milisegundos (4.2) */
@@ -35,8 +40,9 @@ export function probeStep(
   layout: NavLayout,
   role: Role,
   root: ParentNode = document,
+  audience?: TourAudience,
 ): StepProbe {
-  const anchor = anchorOf(step, layout, role);
+  const anchor = anchorOf(step, layout, role, audience);
   const screenReady = root.querySelector(`[${TOUR_SCREEN_ATTRIBUTE}="${screenOf(step)}"]`) !== null;
   if (anchor === null) return { anchor: 'none', element: null, screenReady };
   // La misma ancla vive en el menú en línea de computadora y en el dock del teléfono (D-150). Cuenta

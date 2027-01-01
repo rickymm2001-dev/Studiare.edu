@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '@/i18n/es-MX';
 import { FutureLoadCard } from './FutureLoadCard';
 import type { FutureLoad } from './futureLoad';
-import { loadSummary } from './loadFormat';
+import { loadSummary, studentLoadSummary } from './loadFormat';
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -49,10 +49,18 @@ const show = (chart?: 'bars' | 'lines') =>
 describe('FutureLoadCard', () => {
   it('en líneas trae una por repasos y otra por nuevas, con su tabla por día', () => {
     show('lines');
-    const table = screen.getByRole('table', { name: loadSummary(load).chartLabel });
+    const table = screen.getByRole('table', { name: studentLoadSummary(load).chartLabel });
     expect(within(table).getByRole('columnheader', { name: text.reviews })).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: text.fresh })).toBeInTheDocument();
     expect(within(table).getAllByRole('row')).toHaveLength(load.days.length + 1);
+  });
+
+  it('un promedio menor a uno no se lee como cero, ni a la vista ni en el lector de pantalla', () => {
+    expect(studentLoadSummary({ ...load, averageReviews: 0.4 }).average).toBe('Menos de 1');
+    expect(studentLoadSummary({ ...load, averageReviews: 0.4 }).chartLabel).toContain('menos de 1');
+    expect(studentLoadSummary({ ...load, averageReviews: 0 }).average).toBe('0');
+    expect(studentLoadSummary({ ...load, averageReviews: 2.34 }).average).toBe('2.3');
+    expect(studentLoadSummary({ ...load, averageReviews: 23.4 }).average).toBe('23');
   });
 
   it('si nadie pide líneas conserva las barras', () => {

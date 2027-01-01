@@ -131,13 +131,33 @@ describe('Inicio del alumno, tablero', () => {
     const first = data.subjects[0]?.blocks[0]?.lessons[0];
     if (first) first.watchedPercent = null;
     board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
-    await screen.findByRole('link', { name: /Continuar clase/ });
+    await screen.findByRole('link', { name: /Empezar clase/ });
     expect(screen.getByText(text.classes.notStarted)).toBeVisible();
+  });
+
+  it('con cero visto dice lo mismo que sin empezar, y no que sigas donde te quedaste', async () => {
+    const data = myCourses();
+    const first = data.subjects[0]?.blocks[0]?.lessons[0];
+    if (first) first.watchedPercent = 0;
+    board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
+    await screen.findByRole('link', { name: /Empezar clase/ });
+    expect(region(text.classes.freshTitle)).toBeVisible();
+    expect(screen.getByText(text.classes.notStarted)).toBeVisible();
+  });
+
+  it('la invitación va antes de Lo que sigue', async () => {
+    board({ invite: <p>Invitación</p> });
+    const invite = await screen.findByText('Invitación');
+    await screen.findByRole('link', { name: /(Empezar|Continuar) clase/ });
+    // Es el mismo nodo, así que no se vuelve a montar cuando llegan los cursos
+    expect(screen.getByText('Invitación')).toBe(invite);
+    const dates = region(text.dates.title);
+    expect(invite.compareDocumentPosition(dates)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('vuelve a la última clase abierta si no está terminada', async () => {
     board({ lastLessonId: IDS.lesson2 });
-    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    const link = await screen.findByRole('link', { name: /Empezar clase/ });
     expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
   });
 
@@ -146,8 +166,8 @@ describe('Inicio del alumno, tablero', () => {
     usePreferences.setState({ sessionUserId: viewer });
     recordLocalWatch(viewer, IDS.lesson1, 1, 590, 600);
     board();
-    // La primera ya está vista aquí, así que Continuar va a la segunda
-    const link = await screen.findByRole('link', { name: /Continuar clase/ });
+    // La primera ya está vista aquí, así que sigue la segunda, que todavía no empieza
+    const link = await screen.findByRole('link', { name: /Empezar clase/ });
     expect(link).toHaveAttribute('href', `/clase/${IDS.lesson2}`);
   });
 
@@ -244,10 +264,10 @@ describe('Inicio del alumno, tablero', () => {
     expect(rows[1]).toHaveTextContent('Tu día más cargado de repasos19 de enero de 2027');
     expect(rows[1]).toHaveTextContent('8 tarjetas programadas');
     expect(rows[2]).toHaveTextContent(
-      'Parcial de Bioquímica20 de enero de 2027Faltan 5 díasTemas 1 a 4',
+      'ene20Parcial de Bioquímica20 de enero de 2027Miércoles, faltan 5 díasTemas 1 a 4',
     );
     expect(rows[3]).toHaveTextContent(
-      'Vence tu acceso a Materia de prueba25 de junio de 2027Faltan 161 días',
+      'Vence tu acceso a Materia de prueba25 de junio de 2027Viernes, faltan 161 días',
     );
     // El vencimiento lejano lleva a su curso en el teléfono. En computadora la lista no se ve y no toma el foco
     const course = within(list).getByRole('link', {
@@ -304,11 +324,11 @@ describe('Inicio del alumno, tablero', () => {
     if (lesson) lesson.watchedPercent = null;
     board({ loadCourseLessons: () => Promise.resolve({ ok: true, courses: data }) });
     const card = await screen.findByRole('article', { name: 'Clase uno' });
-    expect(card.firstElementChild).toHaveClass('sm:w-44', 'lg:w-24', 'xl:w-56');
+    expect(card.firstElementChild).toHaveClass('sm:w-44', 'lg:w-24', 'xl:w-36');
     const actions = card.querySelector<HTMLElement>('[data-class-actions]');
     if (!actions) throw new Error('sin acciones');
     expect(actions).toHaveClass('max-sm:col-span-2');
-    expect(within(actions).getByRole('link', { name: /Continuar clase/ })).toBeVisible();
+    expect(within(actions).getByRole('link', { name: /Empezar clase/ })).toBeVisible();
     const bar = within(actions).getByRole('progressbar');
     expect(bar).toHaveClass('min-w-24');
     expect(bar.parentElement).toHaveClass('flex-wrap');
@@ -330,7 +350,8 @@ describe('Inicio del alumno, tablero', () => {
   it('sin sesión en vivo, el siguiente evento es la próxima fecha del alumno', async () => {
     board({ ownDates: { dates: [ownDate], loading: false, failed: false, retry: vi.fn() } });
     const event = within(await screen.findByRole('region', { name: 'Parcial de Bioquímica' }));
-    expect(event.getByText('Faltan 5 días')).toBeVisible();
+    expect(event.getByText('Miércoles, faltan 5 días')).toBeVisible();
+    expect(event.getByText('ene')).toBeVisible();
     expect(event.getByText('Temas 1 a 4')).toBeVisible();
     expect(event.getByText(text.event.label)).toBeVisible();
     // El renglón del día no repite el examen que ya va en la tarjeta

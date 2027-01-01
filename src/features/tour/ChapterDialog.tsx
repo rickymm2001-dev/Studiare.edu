@@ -16,6 +16,7 @@ export function ChapterDialog({
   viewKey,
   eyebrow,
   title,
+  largeTitle = false,
   description,
   target,
   phone,
@@ -30,6 +31,8 @@ export function ChapterDialog({
   viewKey: string;
   eyebrow?: string;
   title: string;
+  /** El título va más grande que lo de adentro, como en la lista de capítulos */
+  largeTitle?: boolean;
   description?: string;
   target: HTMLElement | null;
   phone: boolean;
@@ -126,7 +129,9 @@ export function ChapterDialog({
                   <span className="eyebrow">{eyebrow}</span>{' '}
                 </>
               ) : null}
-              <span className="text-lg font-bold">{title}</span>
+              <span className={cn('font-bold', largeTitle ? 'text-2xl text-heading' : 'text-lg')}>
+                {title}
+              </span>
             </Dialog.Title>
             {step ? <LeaveButton onLeave={onLeave} /> : null}
           </div>

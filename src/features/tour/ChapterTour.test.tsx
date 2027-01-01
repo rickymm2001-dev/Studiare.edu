@@ -17,10 +17,10 @@ const text = tourTexts.chapters;
 const onDone = vi.fn();
 const navigate = vi.fn();
 
-function renderTour() {
+function renderTour(trigger: 'auto' | 'settings' = 'settings') {
   return render(
     <ChapterTour
-      trigger="settings"
+      trigger={trigger}
       userId={USER}
       onDone={onDone}
       pathname="/"
@@ -45,7 +45,7 @@ afterEach(cleanup);
 describe('lista de capítulos', () => {
   it('abre con los tres capítulos y saltarla deja al alumno como visto sin moverlo', async () => {
     markTourPending(USER);
-    renderTour();
+    renderTour('auto');
     expect(screen.getByRole('dialog', { name: text.title })).toBeInTheDocument();
     expect(
       within(screen.getByRole('list', { name: text.listLabel })).getAllByRole('button'),
@@ -54,6 +54,13 @@ describe('lista de capítulos', () => {
     expect(onDone).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
     expect(readTourState().handled).toEqual([USER]);
+  });
+
+  it('abierta desde Ayuda o Cuenta se cierra, no se salta', async () => {
+    renderTour();
+    expect(screen.queryByRole('button', { name: text.skipAll })).toBeNull();
+    await press(text.close);
+    expect(onDone).toHaveBeenCalledOnce();
   });
 
   it('con todo visto no dice que sigas donde te quedaste ni ofrece empezar', () => {

@@ -7,7 +7,7 @@
 import { CircleUserRound, Ellipsis, type LucideIcon } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { Link, useLocation } from 'react-router';
-import { navAnchorOfPath } from '@/features/tour/anchors';
+import { NAV_MENU_ANCHOR, navAnchorOfPath } from '@/features/tour/anchors';
 import type { User } from '@/data/schemas/people';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
@@ -82,6 +82,7 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   return (
     <nav
       id={NAV_ID}
+      data-tour={account ? NAV_MENU_ANCHOR : undefined}
       aria-label={t.nav.label}
       // El cristal toma como superficie la misma que la barra de arriba, pizarra en el ENARM y clara en pregrado
       className={cn(

@@ -10,6 +10,9 @@ export const NAV_MORE_ANCHOR = 'nav-more';
 /** El valor de data-tour en el botón Más de la barra superior de computadora (D-150) */
 export const NAV_TOP_MORE_ANCHOR = 'nav-more-top';
 
+/** El valor de data-tour en el menú entero de pregrado, el lateral de computadora y la barra de abajo */
+export const NAV_MENU_ANCHOR = 'nav-menu';
+
 const KEY_BY_PATH: ReadonlyMap<string, ScreenKey> = new Map(
   SCREEN_KEYS.map((key) => [SCREENS[key].path, key]),
 );

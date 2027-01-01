@@ -9,8 +9,6 @@
 // su umbral hasta tener datos suficientes y nada se inventa. Inglés médico tiene su tarjeta aparte (B13).
 import { BookOpenCheck, ChevronDown, Clock, Hourglass, ListChecks, Target } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { screenPath } from '@/app/screens';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { DEFAULT_THRESHOLDS } from '@/config/thresholds';
@@ -49,10 +47,6 @@ import { RequireSession, type ReadySession } from '../shared/RequireSession';
 import { useBiasVocabulary } from '../shared/useBiasVocabulary';
 import { useUserEvents } from '../shared/useUserEvents';
 import { isPregradoBuild } from '@/config/audience';
-import { landingLaneText } from '@/i18n/lanes/landing';
-import { progressStudentText } from '@/i18n/lanes/progressStudent';
-import { SkeletonRows } from '@/ui/components/skeleton';
-import { CourseRings } from './CourseRings';
 import { CognitiveCard } from './CognitiveCard';
 import { DifficultyCard } from './DifficultyCard';
 import { EnglishProgressCard } from './EnglishProgressCard';
@@ -69,7 +63,7 @@ import { OfficialScoreCard } from './OfficialScoreCard';
 import { BranchAccuracyCard, BranchProfileCard, PulseCard, WeekdayCard } from './OverviewCards';
 import { SessionsCard } from './SessionsCard';
 import { useStudyDays } from './studyMarks';
-import { StudyStreakCard } from './StudyStreakCard';
+import { StudentProgress } from './StudentProgress';
 import { SummaryCards } from './SummaryCards';
 import { useAnalysis } from './useAnalysis';
 import { useEnglishCases } from './useEnglishCases';
@@ -81,11 +75,6 @@ const SESSIONS_SHOWN = 6;
 
 // La comparación con otros alumnos se baja cuando la pantalla llega a su tarjeta (B14, 5.4)
 const ComparisonSection = lazy(() => import('./ComparisonSection'));
-
-// El mapa de actividad de pregrado, que antes estaba en Inicio
-const HeatmapWidget = lazy(() =>
-  import('../home/widgets/HeatmapWidget').then((module) => ({ default: module.HeatmapWidget })),
-);
 
 export function ProgressScreen() {
   return (
@@ -130,9 +119,8 @@ function Progress({ session }: { session: ReadySession }) {
       kicker={t.progress.kicker}
       title={t.progress.title}
       documentTitle={t.screens.progress.title}
-      description={
-        isPregradoBuild() ? landingLaneText.progress.description : t.progress.description
-      }
+      // En pregrado cada tarjeta ya se explica sola
+      description={isPregradoBuild() ? undefined : t.progress.description}
     />
   );
   if (
@@ -225,67 +213,19 @@ function Progress({ session }: { session: ReadySession }) {
     return (
       <>
         {header}
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <StudyStreakCard
-              streak={snapshot.streak}
-              day={snapshot.today}
-              today={dayReasons(
-                snapshot.activity[snapshot.today],
-                studyDays[snapshot.today],
-                snapshot.goal,
-              )}
-            />
-            <CourseRings />
-          </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            <StatPanel label={t.progress.statsLabel}>
-              <StatCell
-                phoneIcon={false}
-                icon={<BookOpenCheck />}
-                label={t.progress.statShort.cards}
-                srLabel={t.progress.statRest.cards}
-                value={totals.cards.toLocaleString('es-MX')}
-              />
-              <StatCell
-                phoneIcon={false}
-                icon={<Clock />}
-                label={t.progress.statShort.minutes}
-                srLabel={t.progress.statRest.minutes}
-                value={totals.minutes.toLocaleString('es-MX')}
-              />
-            </StatPanel>
-            {/* La gráfica entera es este renglón. Para quitarla basta con borrarlo */}
-            <FutureLoadSection session={session} events={events} content={content} chart="lines" />
-          </div>
-        </div>
-        <Card aria-labelledby="progreso-actividad">
-          <Suspense
-            fallback={<SkeletonRows label={progressStudentText.activity.loading} rows={4} />}
-          >
-            <HeatmapWidget
-              snapshot={snapshot}
-              since={studyDayOf(new Date(user.createdAt), user.timeZone)}
-              studyDays={studyDays}
-              settings={{ range: 180, metric: 'cards' }}
-              summaryAtEnd
-              fluid
-              header={
-                <CardTitle id="progreso-actividad" className="m-0">
-                  {progressStudentText.activity.title}
-                </CardTitle>
-              }
-              detailLink={
-                <Link
-                  to={screenPath('calendar')}
-                  className="font-medium text-primary-ink underline underline-offset-2"
-                >
-                  {t.calendar.heatmapLink}
-                </Link>
-              }
-            />
-          </Suspense>
-        </Card>
+        <StudentProgress
+          session={session}
+          events={events}
+          content={content}
+          snapshot={snapshot}
+          today={dayReasons(
+            snapshot.activity[snapshot.today],
+            studyDays[snapshot.today],
+            snapshot.goal,
+          )}
+          studyDays={studyDays}
+          totals={totals}
+        />
       </>
     );
   }

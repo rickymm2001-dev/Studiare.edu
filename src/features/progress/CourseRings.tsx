@@ -43,7 +43,7 @@ export function CourseRings({
         {subjects.length > 0 ? (
           <Link
             to={myCoursesPath}
-            className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:min-h-9"
+            className="-my-2.5 inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:-my-1.5 lg:min-h-9"
           >
             {text.seeAll}
             <ChevronRight aria-hidden className="size-4" />

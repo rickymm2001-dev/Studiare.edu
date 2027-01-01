@@ -167,7 +167,7 @@ test.describe('Inicio del alumno', () => {
     // El vencimiento va en Lo que sigue, y al abrirlo dice cuánto falta
     const dates = page.getByRole('region', { name: home.dates.title });
     await dates.getByText(/Vence tu acceso a /).click();
-    await expect(dates.getByText(/Faltan \d+ días/)).toBeVisible();
+    await expect(dates.getByText(/[Ff]altan \d+ días/)).toBeVisible();
     // Una tarjeta por curso
     const classes = page.getByRole('region', { name: home.classes.title });
     await expect(classes.getByRole('article')).toHaveCount(1);

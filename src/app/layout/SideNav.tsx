@@ -9,7 +9,7 @@ import { Link, useLocation } from 'react-router';
 import markUrl from '@/assets/brand/studiare-isotipo-dark.png?no-inline';
 import lettersUrl from '@/assets/brand/studiare-letras-dark.png?no-inline';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { navAnchorOfPath } from '@/features/tour/anchors';
+import { NAV_MENU_ANCHOR, navAnchorOfPath } from '@/features/tour/anchors';
 import { t } from '@/i18n/core';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { isNavItemActive, type RoleNav } from '../navigation';
@@ -63,6 +63,7 @@ export function SideNav({
   return (
     <header
       data-side-nav
+      data-tour={NAV_MENU_ANCHOR}
       data-collapsed={collapsed || undefined}
       data-entering={entering || undefined}
       className="sticky top-0 z-30 flex h-dvh shrink-0 flex-col self-start bg-menu text-menu-fg print:hidden"

@@ -7,9 +7,11 @@ import type { DayReasons, StreakState } from '@/engines/streak';
 import { addDays } from '@/engines/studyDay';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { progressStudentText } from '@/i18n/lanes/progressStudent';
+import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
 import { Card, CardTitle } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
+import { Fold } from './Fold';
 
 const text = landingLaneText.progress.streak;
 
@@ -47,13 +49,21 @@ export function StudyStreakCard({
           <p className="text-3xl leading-none font-extrabold tracking-tight text-fg tabular-nums">
             {text.days(streak.current)}
           </p>
+          <p className="mt-1 text-sm text-fg-muted">{text.best(streak.best)}</p>
         </div>
-        <p className="text-sm text-fg-muted sm:ml-auto">{text.best(streak.best)}</p>
       </div>
       {day ? <LastDays streak={streak} day={day} /> : null}
-      <p className="text-sm text-fg">{text.rule}</p>
       <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-bold text-fg">{text.todayTitle}</h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="text-sm font-bold text-fg">{text.todayTitle}</h3>
+          <div role="status" className="text-sm text-fg-muted">
+            {streak.todayMet ? (
+              <Badge variant="success">{text.todayDone}</Badge>
+            ) : (
+              text.todayPending
+            )}
+          </div>
+        </div>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0 sm:flex-row sm:flex-wrap sm:gap-x-6">
           {ITEMS.map((item) => {
             const done = today[item];
@@ -73,16 +83,16 @@ export function StudyStreakCard({
             );
           })}
         </ul>
-        <p className="text-sm font-semibold text-fg" role="status">
-          {streak.todayMet ? text.todayDone : text.todayPending}
-        </p>
       </div>
       {day ? (
         <Button asChild variant="tint" className="self-start">
           <Link to={screenPath('review')}>{progressStudentText.week.review}</Link>
         </Button>
       ) : null}
-      <p className="text-xs text-fg-muted">{text.deviceNote}</p>
+      <Fold title={progressStudentText.how}>
+        <p className="m-0">{text.rule}</p>
+        <p className="m-0">{text.deviceNote}</p>
+      </Fold>
     </Card>
   );
 }

@@ -19,6 +19,7 @@ import {
   dayAndMonth,
   dayAndShortMonth,
   longDay,
+  longWeekday,
   weekdayAndNumber,
   weekdayLetter,
 } from './dayFormat';
@@ -40,6 +41,7 @@ export function UpcomingTimeline({
   state,
   canAddDates,
   onRetryDates = null,
+  inCard = null,
   className,
 }: {
   timeline: Timeline;
@@ -48,6 +50,8 @@ export function UpcomingTimeline({
   canAddDates: boolean;
   /** No se pudieron leer sus fechas. Con esto las vuelve a pedir */
   onRetryDates?: (() => void) | null;
+  /** La que ya va en la tarjeta del siguiente evento. En el teléfono queda justo arriba, así que aquí no se repite */
+  inCard?: string | null;
   className?: string;
 }) {
   const id = useId();
@@ -69,7 +73,7 @@ export function UpcomingTimeline({
         ) : null}
         <Link
           to={screenPath('calendar')}
-          className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:min-h-9"
+          className="-my-2.5 inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary-ink hover:underline lg:-my-1.5 lg:min-h-9"
         >
           {text.seeAll}
           <ChevronRight aria-hidden className="size-4" />
@@ -84,7 +88,11 @@ export function UpcomingTimeline({
               className="m-0 flex list-none flex-col gap-3 p-0 lg:sr-only"
             >
               {listed.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} />
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  repeated={entry.id === inCard && listed.length > 1}
+                />
               ))}
             </ul>
           ) : null}
@@ -127,7 +135,7 @@ export function UpcomingTimeline({
   );
 }
 
-function EntryRow({ entry }: { entry: TimelineEntry }) {
+function EntryRow({ entry, repeated }: { entry: TimelineEntry; repeated: boolean }) {
   const shown =
     entry.kind === 'session'
       ? {
@@ -153,12 +161,14 @@ function EntryRow({ entry }: { entry: TimelineEntry }) {
             tone: entry.date.tone,
           };
   return (
-    <li className="flex items-center gap-3">
-      <DayTile day={entry.day} className={SUBJECT_TONE_CLASSES[shown.tone].tile} />
+    <li className={cn('flex items-center gap-3', repeated && 'max-lg:hidden')}>
+      <DayTile day={entry.day} top="month" className={SUBJECT_TONE_CLASSES[shown.tone].tile} />
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold text-fg">{shown.title}</span>
         <span className="sr-only">{longDay(entry.day)}</span>
-        <span className="text-sm break-words text-fg-muted">{shown.line}</span>
+        <span className="text-sm break-words text-fg-muted">
+          {text.withWeekday(longWeekday(entry.day), shown.line)}
+        </span>
         {shown.note ? (
           <span className="text-sm break-words text-fg-muted">{shown.note}</span>
         ) : null}

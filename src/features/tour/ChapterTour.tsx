@@ -7,6 +7,7 @@ import { screenPath } from '@/app/screens';
 import { track } from '@/data/analytics/catalog';
 import { tourTexts } from '@/i18n/tour';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { ChapterDialog } from './ChapterDialog';
 import {
@@ -380,6 +381,7 @@ export function ChapterTour({
   const started = resume !== null || progress.seen.length > 0;
   const halfway = resume !== null && resume.step > 0;
   const allSeen = CHAPTER_IDS.every((id) => progress.seen.includes(id));
+  const finished = allSeen && resume === null;
   // Salir sin haber empezado nada es saltar el recorrido
   const leaveList = () => {
     if (!started) track('tour_skipped', { step: 'welcome' });
@@ -390,6 +392,7 @@ export function ChapterTour({
       {...dialog}
       viewKey="list"
       title={halfway ? text.resumeTitle : text.title}
+      largeTitle
       description={text.intro}
       target={null}
       onLeave={leaveList}
@@ -397,6 +400,7 @@ export function ChapterTour({
       <ul aria-label={text.listLabel} className="m-0 flex list-none flex-col gap-2 p-0">
         {CHAPTER_IDS.map((id, position) => {
           const seen = progress.seen.includes(id);
+          const next = id === first && !finished;
           return (
             <li key={id}>
               <button
@@ -404,11 +408,19 @@ export function ChapterTour({
                 onClick={() => {
                   open(id);
                 }}
-                className="press flex min-h-14 w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left hover:border-line-strong hover:bg-muted"
+                className={cn(
+                  'press flex min-h-14 w-full items-center gap-3 rounded-md border px-3 py-2 text-left',
+                  next
+                    ? 'border-indicator bg-primary-soft hover:bg-primary-soft-hover'
+                    : 'border-line bg-surface hover:border-line-strong hover:bg-muted',
+                )}
               >
                 <span
                   aria-hidden
-                  className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-bold text-heading"
+                  className={cn(
+                    'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold text-heading',
+                    next ? 'bg-surface' : 'bg-primary-soft',
+                  )}
                 >
                   {seen ? <Check className="size-4" /> : position + 1}
                 </span>
@@ -432,7 +444,7 @@ export function ChapterTour({
         })}
       </ul>
       {/* Con todo visto y nada a medias no hay por dónde empezar. Cada capítulo se abre desde la lista */}
-      {allSeen && resume === null ? null : (
+      {finished ? null : (
         <Button
           onClick={() => {
             open(first);
@@ -442,7 +454,8 @@ export function ChapterTour({
         </Button>
       )}
       <Button variant="ghost" onClick={leaveList}>
-        {started ? text.close : text.skipAll}
+        {/* Quien lo abrió desde Ayuda o Cuenta solo lo cierra. Saltarlo es de quien lo recibe al registrarse */}
+        {started || trigger === 'settings' ? text.close : text.skipAll}
       </Button>
     </ChapterDialog>
   );

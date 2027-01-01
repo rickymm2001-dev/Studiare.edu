@@ -276,25 +276,27 @@ export function TwoAxisLines({
           ? `${detail.fullLabel}. ${left.value(detail.left)}. ${right.value(detail.right)}`
           : ''}
       </p>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <td />
-            <th scope="col">{left.name}</th>
-            <th scope="col">{right.name}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point, index) => (
-            <tr key={index}>
-              <th scope="row">{point.fullLabel}</th>
-              <td>{left.value(point.left)}</td>
-              <td>{right.value(point.right)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">{left.name}</th>
+              <th scope="col">{right.name}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((point, index) => (
+              <tr key={index}>
+                <th scope="row">{point.fullLabel}</th>
+                <td>{left.value(point.left)}</td>
+                <td>{right.value(point.right)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

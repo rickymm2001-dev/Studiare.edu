@@ -14,30 +14,10 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/ca
 import { Disclosure } from '@/ui/components/disclosure';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { StatCell, StatPanel } from '@/ui/components/stat-panel';
-import { SeriesLines } from '@/ui/charts/series-lines';
+import { SeriesLegend, SeriesLines } from '@/ui/charts/series-lines';
+import { Fold } from './Fold';
 import { LOAD_HORIZONS, type FutureLoad, type LoadHorizon } from './futureLoad';
-import { formatDay, loadSummary } from './loadFormat';
-
-/** Lo mismo en dos líneas, para Cómo vas de pregrado. Trae su leyenda, su detalle por día y su tabla */
-function LoadLines({ load }: { load: FutureLoad }) {
-  const text = t.progress.futureLoad;
-  return (
-    <SeriesLines
-      points={load.days.map((day) => ({
-        label: formatDay(day.day),
-        fullLabel: formatDay(day.day),
-        values: [day.reviews, day.newCards],
-      }))}
-      names={[text.reviews, text.fresh]}
-      caption={loadSummary(load).chartLabel}
-      value={progressStudentText.load.value}
-      tick={(count) => count.toLocaleString('es-MX')}
-      whole
-      empty={progressStudentText.load.empty}
-      className="h-64"
-    />
-  );
-}
+import { formatDay, loadSummary, studentLoadSummary } from './loadFormat';
 
 /** Barras de repasos y de tarjetas nuevas de cada día, con su resumen para el lector de pantalla */
 export function LoadBars({ load, className }: { load: FutureLoad; className?: string }) {
@@ -121,6 +101,10 @@ export function FutureLoadCard({
     );
   }
 
+  if (chart === 'lines') {
+    return <LoadLinesCard load={load} horizon={horizon} onHorizon={onHorizon} />;
+  }
+
   const { peakText, average } = loadSummary(load);
 
   return (
@@ -134,18 +118,13 @@ export function FutureLoadCard({
           onChange={onHorizon}
         />
 
-        {chart === 'lines' ? <LoadLines load={load} /> : <LoadBarsFigure load={load} />}
+        <LoadBarsFigure load={load} />
         {/* Las cuatro cifras en un solo panel, sin cajas dentro de la tarjeta (H06 de la revisión
-            de B2). Las barras van desde lg en media columna, así que ahí vuelven a ir dos por dos. Las líneas
-            ocupan la columna ancha y solo lo hacen entre lg y xl, donde cada cifra tendría unos 90 px */}
+            de B2). Las barras van desde lg en media columna, así que ahí vuelven a ir dos por dos */}
         <StatPanel
           label={text.horizon(load.horizon)}
           quad
-          className={
-            chart === 'lines'
-              ? 'lg:max-xl:grid-flow-row lg:max-xl:grid-cols-2 lg:max-xl:[&>*:nth-child(3)]:border-l-0 lg:max-xl:[&>*:nth-child(n+3)]:border-t'
-              : 'lg:grid-flow-row lg:grid-cols-2 lg:[&>*:nth-child(3)]:border-l-0 lg:[&>*:nth-child(n+3)]:border-t'
-          }
+          className="lg:grid-flow-row lg:grid-cols-2 lg:[&>*:nth-child(3)]:border-l-0 lg:[&>*:nth-child(n+3)]:border-t"
         >
           <StatCell icon={<Gauge />} label={text.average} value={average.toLocaleString('es-MX')} />
           <StatCell icon={<TrendingUp />} label={text.peak} value={peakText} />
@@ -162,38 +141,126 @@ export function FutureLoadCard({
         </StatPanel>
 
         <Disclosure title={text.weeks}>
-          <table className="w-full text-sm">
-            <caption className="sr-only">{text.weeks}</caption>
-            <thead>
-              <tr className="text-left text-fg-muted">
-                <th scope="col" className="py-1 pr-2 font-medium">
-                  {text.horizonLabel}
-                </th>
-                <th scope="col" className="py-1 pr-2 text-right font-medium">
-                  {text.reviews}
-                </th>
-                <th scope="col" className="py-1 text-right font-medium">
-                  {text.fresh}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {load.weeks.map((week) => (
-                <tr key={week.start} className="border-t border-line">
-                  <th scope="row" className="py-1 pr-2 text-left font-normal">
-                    {text.week(formatDay(week.start))}
-                  </th>
-                  <td className="py-1 pr-2 text-right tabular-nums">
-                    {week.reviews.toLocaleString('es-MX')}
-                  </td>
-                  <td className="py-1 text-right tabular-nums">
-                    {week.newCards.toLocaleString('es-MX')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <WeeksTable load={load} />
         </Disclosure>
+      </div>
+    </Card>
+  );
+}
+
+/** La tabla por semana, para quien no ve la gráfica */
+function WeeksTable({ load }: { load: FutureLoad }) {
+  const text = t.progress.futureLoad;
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">{text.weeks}</caption>
+      <thead>
+        <tr className="text-left text-fg-muted">
+          <th scope="col" className="py-1 pr-2 font-medium">
+            {text.horizonLabel}
+          </th>
+          <th scope="col" className="py-1 pr-2 text-right font-medium">
+            {text.reviews}
+          </th>
+          <th scope="col" className="py-1 text-right font-medium">
+            {text.fresh}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {load.weeks.map((week) => (
+          <tr key={week.start} className="border-t border-line">
+            <th scope="row" className="py-1 pr-2 text-left font-normal">
+              {text.week(formatDay(week.start))}
+            </th>
+            <td className="py-1 pr-2 text-right tabular-nums">
+              {week.reviews.toLocaleString('es-MX')}
+            </td>
+            <td className="py-1 text-right tabular-nums">
+              {week.newCards.toLocaleString('es-MX')}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * La de pregrado, en líneas. El título, la leyenda y el plazo van en un renglón, las cifras sin caja, y la explicación y la
+ * tabla por semana se abren al pedirlas
+ */
+function LoadLinesCard({
+  load,
+  horizon,
+  onHorizon,
+}: {
+  load: FutureLoad;
+  horizon: LoadHorizon;
+  onHorizon: (horizon: LoadHorizon) => void;
+}) {
+  const text = t.progress.futureLoad;
+  const copy = progressStudentText.load;
+  const names = [text.reviews, text.fresh];
+  const { average, chartLabel } = studentLoadSummary(load);
+  const { peak } = load;
+  const figures = [
+    { label: text.average, value: average },
+    {
+      label: peak ? copy.peakWith(peak.reviews + peak.newCards) : text.peak,
+      value: peak ? formatDay(peak.day) : '—',
+    },
+    { label: text.total, value: load.totalReviews.toLocaleString('es-MX') },
+    { label: text.newCards, value: load.totalNew.toLocaleString('es-MX') },
+  ];
+  return (
+    <Card aria-labelledby="carga-futura" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <CardTitle id="carga-futura" className="m-0">
+          {text.title}
+        </CardTitle>
+        <SeriesLegend names={names} />
+        <div className="sm:ml-auto">
+          <SegmentedControl
+            label={text.horizonLabel}
+            options={LOAD_HORIZONS.map((days) => ({ value: days, label: text.horizon(days) }))}
+            value={horizon}
+            onChange={onHorizon}
+          />
+        </div>
+      </div>
+      <SeriesLines
+        points={load.days.map((day) => ({
+          label: formatDay(day.day),
+          fullLabel: formatDay(day.day),
+          values: [day.reviews, day.newCards],
+        }))}
+        names={names}
+        caption={chartLabel}
+        value={copy.value}
+        tick={(count) => count.toLocaleString('es-MX')}
+        whole
+        legend={false}
+        empty={copy.empty}
+        className="h-64"
+      />
+      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
+        {figures.map(({ label, value }) => (
+          <div key={label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5">
+            <dt className="text-xs text-fg-muted">{label}</dt>
+            <dd className="m-0 text-2xl leading-tight font-extrabold text-fg tabular-nums">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap gap-x-6">
+        <Fold title={progressStudentText.how}>
+          <p className="m-0">{text.hint}</p>
+        </Fold>
+        <Fold title={text.weeks}>
+          <WeeksTable load={load} />
+        </Fold>
       </div>
     </Card>
   );

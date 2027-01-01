@@ -353,8 +353,6 @@ export const landingLaneText = {
   },
   /** Progreso del alumno en pregrado */
   progress: {
-    description:
-      'Tus días seguidos de estudio, cuántas tarjetas repasas, cuánto estudias y la carga de repaso que viene.',
     /**
      * Los días seguidos de estudio de pregrado. Un día cuenta con cualquiera de tres cosas. A la vista no se le dice
      * racha, palabra que en pregrado sigue reservada a lo del ENARM (tests/e2e/pregrado/sinEnarm.spec.ts)
@@ -370,8 +368,8 @@ export const landingLaneText = {
       deviceNote:
         'Las clases que viste en otro dispositivo se suman al abrir esta pantalla. Los cuestionarios cuentan en el dispositivo donde los envías.',
       todayTitle: 'Hoy',
-      todayDone: 'Hoy ya cuenta.',
-      todayPending: 'Hoy todavía no cuenta. Te falta una de las tres cosas.',
+      todayDone: 'Hoy ya cuenta',
+      todayPending: 'Todavía no cuenta. Te falta una de las tres cosas.',
       items: {
         cards: 'Repasar tarjetas',
         lesson: 'Ver una clase',

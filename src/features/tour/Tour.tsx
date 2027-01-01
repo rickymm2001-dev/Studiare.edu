@@ -187,7 +187,7 @@ export function Tour({
     let cancelled = false;
     const attempt = () => {
       if (cancelled) return;
-      const probe = probeStep(step, layout, role);
+      const probe = probeStep(step, layout, role, document, audience);
       if (stepIsReady(probe, Date.now() - startedAt)) {
         const element = targetOf(probe);
         element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -201,7 +201,7 @@ export function Tour({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [step, index, layout, role]);
+  }, [step, index, layout, role, audience]);
 
   if (!running || shown === null) return null;
   return (

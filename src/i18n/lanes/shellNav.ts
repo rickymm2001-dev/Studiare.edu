@@ -78,6 +78,8 @@ export const shellNavText = {
     key: '/',
     close: 'Cerrar el buscador',
     cards: (query: string) => `Buscar «${query}» en tus tarjetas`,
+    /** Los títulos de la lista. Las secciones del menú y lo que está dentro de ellas */
+    groups: { menu: 'Secciones', shortcuts: 'Atajos' },
     cart: 'Tu carrito',
     decks: 'Tus mazos',
     cardSearch: 'Buscar tarjetas',

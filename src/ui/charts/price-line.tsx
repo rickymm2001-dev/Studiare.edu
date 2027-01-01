@@ -239,17 +239,19 @@ export function PriceLine({
         {detail ? `${detail.fullLabel}. ${value(detail.value)}` : ''}
       </p>
       {points.length > 0 ? (
-        <table className="sr-only">
-          <caption>{caption}</caption>
-          <tbody>
-            {points.map((point, index) => (
-              <tr key={index}>
-                <th scope="row">{point.fullLabel}</th>
-                <td>{value(point.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="sr-only">
+          <table>
+            <caption>{caption}</caption>
+            <tbody>
+              {points.map((point, index) => (
+                <tr key={index}>
+                  <th scope="row">{point.fullLabel}</th>
+                  <td>{value(point.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </section>
   );

@@ -22,4 +22,6 @@ export const dayAndShortMonth = (day: string): string =>
   format(day, { day: 'numeric', month: 'short' }).replace('.', '');
 export const shortWeekday = (day: string): string =>
   format(day, { weekday: 'short' }).replace('.', '');
+export const longWeekday = (day: string): string => format(day, { weekday: 'long' });
+export const shortMonth = (day: string): string => format(day, { month: 'short' }).replace('.', '');
 export const weekdayLetter = (day: string): string => format(day, { weekday: 'narrow' });

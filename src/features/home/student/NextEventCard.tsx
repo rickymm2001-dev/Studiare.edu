@@ -10,6 +10,7 @@ import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import type { HomeDate } from './boardModel';
+import { longWeekday } from './dayFormat';
 import { DayTile } from './DayTile';
 
 const text = homeStudentLaneText;
@@ -31,13 +32,19 @@ export function NextEventCard({
   return (
     <Card tone="soft" aria-labelledby={id} className={className}>
       <div className="flex items-start gap-4">
-        <DayTile day={date.day} className="size-14 rounded-lg bg-surface text-heading" />
+        <DayTile
+          day={date.day}
+          top="month"
+          className="size-14 rounded-lg bg-surface text-heading"
+        />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="m-0 text-sm font-semibold text-fg-muted">{text.event.label}</p>
           <h2 id={id} className="m-0 text-xl font-bold text-heading">
             {date.title}
           </h2>
-          <p className="m-0 text-base font-semibold">{text.dates.days(date.days)}</p>
+          <p className="m-0 text-base font-semibold">
+            {text.dates.withWeekday(longWeekday(date.day), text.dates.days(date.days))}
+          </p>
           {date.note ? <p className="m-0 text-sm break-words text-fg-muted">{date.note}</p> : null}
         </div>
       </div>

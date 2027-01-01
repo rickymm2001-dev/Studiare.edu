@@ -51,7 +51,7 @@ import { HeaderStats } from './HeaderStats';
 import { SideNav } from './SideNav';
 import { SideNavSlotContext } from './sideNavSlot';
 import { TopNav } from './TopNav';
-import { FocusBack, ViewBar } from './ViewBar';
+import { FocusBack, SearchLauncher, ViewBar } from './ViewBar';
 import { ViewBarSlotContext } from './viewBarSlot';
 
 // El aviso de una sesión con menos preguntas se carga solo cuando hay aviso (B11, 5.4). Si su archivo
@@ -97,6 +97,9 @@ const ENTRY_PATHS: readonly string[] = [
 // En el teléfono la barra del visitante lleva Blog, Cursos, el carrito, Entrar y Crear cuenta. Para que quepan sin
 // encimarse, ahí el logotipo se recorta a su isotipo, que es el primer cuadro de la imagen
 const guestLogoMark = 'max-sm:w-[1.55rem] max-sm:object-cover max-sm:object-left';
+// Con sesión se recorta igual, pero solo mientras corre un Pomodoro, que es cuando no cabe junto al buscador y el carrito
+const timerLogoMark =
+  'max-sm:group-has-[[data-pomodoro-short]]/bar:w-[1.55rem] max-sm:group-has-[[data-pomodoro-short]]/bar:object-cover max-sm:group-has-[[data-pomodoro-short]]/bar:object-left';
 
 export function AppShell() {
   const theme = usePreferences((state) => state.theme);
@@ -221,7 +224,7 @@ export function AppShell() {
           <div
             className={cn(
               // A menos de 360 px (un zoom de 200%) la barra se aprieta para que quepan el botón de tema y el chip
-              'mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
+              'group/bar mx-auto flex min-h-14 w-full max-w-content items-center gap-3 px-5 py-1.5 max-[359px]:gap-2 max-[359px]:px-3 lg:gap-4 lg:px-8',
               !bare && 'lg:min-h-topbar',
             )}
           >
@@ -236,7 +239,10 @@ export function AppShell() {
                     alt={t.app.logoAlt}
                     width={148}
                     height={32}
-                    className={cn('h-6 w-auto sm:h-7 dark:hidden', guestCatalog && guestLogoMark)}
+                    className={cn(
+                      'h-6 w-auto sm:h-7 dark:hidden',
+                      guestCatalog ? guestLogoMark : timerLogoMark,
+                    )}
                   />
                   <img
                     src={logoDarkUrl}
@@ -245,7 +251,7 @@ export function AppShell() {
                     height={32}
                     className={cn(
                       'hidden h-6 w-auto sm:h-7 dark:block',
-                      guestCatalog && guestLogoMark,
+                      guestCatalog ? guestLogoMark : timerLogoMark,
                     )}
                   />
                 </>
@@ -310,6 +316,8 @@ export function AppShell() {
                       <PomodoroPill userId={session.user.id} light={light} />
                     </Suspense>
                   ) : null}
+                  {/* En computadora el buscador va en la barra del título o en el campo de al lado */}
+                  {light && !wide && signedIn ? <SearchLauncher nav={nav} /> : null}
                   <ThemeToggle tone={light ? 'light' : 'slate'} />
                   <HeaderStats
                     light={light}

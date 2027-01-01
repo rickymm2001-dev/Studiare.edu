@@ -28,6 +28,9 @@ export const homeStudentLaneText = {
   classes: {
     title: 'Sigue donde te quedaste',
     cta: 'Continuar clase',
+    /** La clase que toca y que todavía no abre */
+    freshTitle: 'Tu siguiente clase',
+    freshCta: 'Empezar clase',
     after: 'Después sigue',
     minutes: (n: number) => `${n.toLocaleString('es-MX')} min`,
     progress: (percent: number) => `Visto ${percent} %`,
@@ -61,7 +64,8 @@ export const homeStudentLaneText = {
       noCards: 'Crea tu primera tarjeta y aquí verás cuántas te tocan cada día.',
       due: (n: number) => (n === 1 ? 'tarjeta te toca hoy' : 'tarjetas te tocan hoy'),
       start: 'Repasar',
-      startCount: (n: number) => `Repasar ${plural(n, 'tarjeta', 'tarjetas')}`,
+      /** Sigue a Repasar en el botón. En el teléfono solo lo oye el lector de pantalla */
+      count: (n: number) => plural(n, 'tarjeta', 'tarjetas'),
       time: (minutes: string, basis: string) => `${minutes}, ${basis}`,
     },
     decks: {
@@ -119,6 +123,9 @@ export const homeStudentLaneText = {
     expiryBar: (day: string) => `Vence ${day}`,
     expiryOn: (day: string) => `el ${day}.`,
     days: (n: number) => (n === 0 ? 'Es hoy' : n === 1 ? 'Falta 1 día' : `Faltan ${n} días`),
+    /** El cuadro de la fecha lleva el mes, así que el día de la semana abre el renglón. Sábado, faltan 9 días */
+    withWeekday: (weekday: string, line: string) =>
+      `${weekday.charAt(0).toLocaleUpperCase('es-MX')}${weekday.slice(1)}, ${inline(line)}`,
     /** Dentro de la línea, después del día. Viernes 22, faltan 9 días */
     dayAndLeft: (day: string, n: number) =>
       `${day}, ${n === 0 ? 'es hoy' : n === 1 ? 'falta 1 día' : `faltan ${n} días`}`,
