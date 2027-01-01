@@ -22,6 +22,21 @@ import {
 } from './salesView';
 
 const text = adminBoardText.sales;
+
+/*
+ * PriceLine compara el último punto con el primero, que aquí repetía el total o contradecía la comparación contra el periodo
+ * anterior. Mientras no tenga una propiedad para eso, su cambio no se pinta, su encabezado sale solo al recorrer un punto
+ * (que es cuando agrega la fecha, el segundo span) y en reposo va el de esta tarjeta, con las mismas medidas para que la
+ * gráfica no brinque. AdminHomeSection.test.tsx avisa si cambia por dentro
+ */
+const REST_ONLY = 'group-has-[section>div:first-child>p>span+span]/sales:hidden';
+const POINT_ONLY = [
+  '[&>div:first-child]:hidden group-has-[section>div:first-child>p>span+span]/sales:[&>div:first-child]:flex',
+  '[&>div:first-child>p>span:first-child]:hidden [&>div:first-child>p:last-child]:min-h-5 max-[26rem]:[&>div:first-child>p:last-child]:min-h-10',
+];
+/** En el teléfono los ocho periodos van en dos renglones de cuatro, todos a la vista */
+const ALL_RANGES =
+  'max-sm:[&>fieldset]:grid max-sm:[&>fieldset]:grid-cols-4 max-sm:[&>fieldset]:rounded-2xl';
 /** Medio alumno no existe, así que esa marca va sin número */
 const wholeTick = (value: number) => (Number.isInteger(value) ? String(value) : '');
 
@@ -63,6 +78,7 @@ export function SalesChartCard({
   const rangeName = text.rangeNames[shown?.range ?? range];
   const people = view === 'students';
   const dots = series ? salesDots(series, view) : [];
+  const last = dots.at(-1);
   return (
     <section
       aria-labelledby="tablero-ventas"
@@ -72,13 +88,10 @@ export function SalesChartCard({
         className,
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h2 id="tablero-ventas" className="m-0 text-xl font-bold text-fg">
-            {text.title}
-          </h2>
-          {series ? <Comparison series={series} /> : null}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="tablero-ventas" className="m-0 text-xl font-bold text-fg">
+          {text.title}
+        </h2>
         <SegmentedControl
           label={text.views}
           value={view}
@@ -87,26 +100,47 @@ export function SalesChartCard({
             value,
             label: names[value],
           }))}
-          itemClassName="px-3 pointer-coarse:min-h-touch"
+          className="flex-nowrap"
+          itemClassName="px-2.5 whitespace-nowrap pointer-coarse:min-h-touch"
         />
       </div>
       {state.status === 'failed' ? (
         <FailureNotice failure={state.failure} onRetry={reload} />
       ) : null}
-      <PriceLine
-        className="flex-1"
-        title={text.heading(names[view], rangeName)}
-        points={dots}
-        range={range}
-        ranges={SALES_RANGES}
-        onRange={onRange}
-        value={people ? text.studentsValue : formatMxn}
-        tick={people ? wholeTick : moneyTick}
-        {...(view === 'running' ? { baseline: 0 } : {})}
-        caption={text.caption(names[view], rangeName)}
-        empty={series ? text.empty : state.status === 'loading' ? text.loading : ''}
-        busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
-      />
+      <div className="group/sales flex min-w-0 flex-1 flex-col">
+        <div className={cn('flex flex-col gap-0.5 pb-3', REST_ONLY)}>
+          <p className="m-0 text-base font-semibold text-fg-muted">{rangeName}</p>
+          {series && last ? (
+            <>
+              <p className="m-0 text-4xl font-extrabold tracking-tight text-fg tabular-nums">
+                {people ? text.studentsValue(last.value) : formatMxn(series.totalMxn)}
+              </p>
+              {/* Los alumnos de cada punto no se suman, porque uno puede comprar en varios. Va el último, con su fecha */}
+              <div className="min-h-5 text-sm max-[26rem]:min-h-10">
+                {people ? (
+                  <p className="m-0 text-fg-muted">{last.fullLabel}</p>
+                ) : (
+                  <Comparison series={series} />
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
+        <PriceLine
+          className={cn('flex-1', POINT_ONLY, ALL_RANGES)}
+          title={text.heading(names[view], rangeName)}
+          points={dots}
+          range={range}
+          ranges={SALES_RANGES}
+          onRange={onRange}
+          value={people ? text.studentsValue : formatMxn}
+          tick={people ? wholeTick : moneyTick}
+          {...(view === 'running' ? { baseline: 0 } : {})}
+          caption={text.caption(names[view], rangeName)}
+          empty={series ? text.empty : state.status === 'loading' ? text.loading : ''}
+          busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
+        />
+      </div>
       {series && dots.length > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
           {`${people ? text.buyers : text.income} ${dots.length === 1 ? text.single : text.point[bucket]}`}
@@ -121,14 +155,14 @@ function Comparison({ series }: { series: SalesSeries }) {
   const change = salesChange(series);
   if (change.kind === 'total') return null;
   if (change.kind === 'same' || change.kind === 'fromZero') {
-    return <p className="m-0 text-sm text-fg-muted">{text[change.kind]}</p>;
+    return <p className="m-0 text-fg-muted">{text[change.kind]}</p>;
   }
   const up = change.kind === 'up';
   const Icon = up ? ArrowUp : ArrowDown;
   return (
     <p
       className={cn(
-        'm-0 flex items-start gap-1 text-sm font-semibold',
+        'm-0 flex items-start gap-1 font-semibold',
         up ? 'text-success' : 'text-danger',
       )}
     >

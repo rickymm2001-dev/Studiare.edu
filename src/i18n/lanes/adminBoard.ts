@@ -78,12 +78,12 @@ export const adminBoardText = {
       month: 'Por mes',
       year: 'Por año',
     },
-    /** Arriba de la cifra. Sigue a la vista, por ejemplo Acumulado, último mes */
+    /** Arriba del valor de un punto. Sigue a la vista, por ejemplo Acumulado, último mes */
     heading: (view: string, range: string) =>
       `${view}, ${range.charAt(0).toLocaleLowerCase('es-MX')}${range.slice(1)}`,
     /** Contra el periodo anterior del mismo largo */
-    more: (pct: string, amount: string) => `${pct} más que el periodo anterior, ${amount} MXN`,
-    less: (pct: string, amount: string) => `${pct} menos que el periodo anterior, ${amount} MXN`,
+    more: (pct: string, amount: string) => `${pct} más que el periodo anterior (${amount})`,
+    less: (pct: string, amount: string) => `${pct} menos que el periodo anterior (${amount})`,
     /** Sin ventas antes no hay con qué sacar un porcentaje */
     fromZero: 'El periodo anterior no tuvo ventas',
     same: 'Igual que el periodo anterior',

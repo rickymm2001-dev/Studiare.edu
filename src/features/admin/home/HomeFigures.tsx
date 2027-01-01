@@ -32,20 +32,24 @@ function Tile({
   value,
   note,
   to,
-  className,
+  waiting = false,
 }: {
   label: string;
   /** null mientras llega y undefined si no se pudo saber */
   value: string | null | undefined;
   note?: string | undefined;
   to: string;
-  className: string;
+  /** Hay algo que espera a alguien. Es lo único que lleva color */
+  waiting?: boolean;
 }) {
   return (
     <li className="flex min-w-0">
       <Link
         to={to}
-        className={cn('group flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg p-4', className)}
+        className={cn(
+          'group flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border p-4',
+          waiting ? 'border-transparent bg-warning-soft' : 'border-line bg-surface',
+        )}
       >
         <span className="text-sm text-fg group-hover:underline">{label}</span>{' '}
         <span
@@ -90,12 +94,11 @@ export function FigureTiles({
   const broken = [students, pending].filter((reading) => hasFailed(reading.result));
   return (
     <section aria-label={text.figures.title} className="flex flex-col gap-2">
-      <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0">
+      <ul className="m-0 grid list-none auto-rows-fr grid-cols-2 gap-3 p-0">
         <Tile
           label={text.figures.active}
           value={attention === null ? null : attention.activeStudents?.toLocaleString('es-MX')}
           to={paths.adminPeople}
-          className="bg-primary-soft"
         />
         <Tile
           label={text.figures.newAccounts}
@@ -104,13 +107,11 @@ export function FigureTiles({
           )}
           note={migratedNote(students.result)}
           to={paths.adminPeople}
-          className="bg-panel"
         />
         <Tile
           label={text.figures.paid}
           value={shownOf(top.result, (value) => text.figures.atLeast(value.orders, value.capped))}
           to={paths.adminSales}
-          className="bg-success-soft"
         />
         <Tile
           label={text.figures.pending}
@@ -121,7 +122,7 @@ export function FigureTiles({
               : undefined
           }
           to={paths.adminSales}
-          className="bg-warning-soft"
+          waiting={due !== null && due.total > 0}
         />
       </ul>
       {broken.length > 0 ? (
@@ -178,20 +179,10 @@ const SERIES = [
 ] as const;
 const OTHERS = { stroke: 'stroke-line-strong', dot: 'bg-line-strong' };
 
-export function TopSellersCard({
-  top,
-  className,
-}: {
-  top: Reading<TopSellers>;
-  className?: string;
-}) {
+export function TopSellersCard({ top }: { top: Reading<TopSellers> }) {
   const value = top.result?.ok === true ? top.result.value : null;
   return (
-    <HomeBlock
-      title={text.top.title}
-      period={text.top.period}
-      {...(className ? { className } : {})}
-    >
+    <HomeBlock title={text.top.title} period={text.top.period}>
       {value === null ? (
         <Waiting reading={top} title={text.top.title} />
       ) : value.orders === 0 ? (
@@ -219,7 +210,9 @@ function TopDonut({ top }: { top: TopSellers }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+        {/* En dos columnas angostas la lista ya dice lo mismo y la dona alargaría la página */}
         <Donut
+          className="@2xl:@max-4xl:hidden"
           size={156}
           label={text.top.title}
           segments={rows.map((row) => ({ value: row.orders, strokeClass: row.stroke }))}

@@ -191,6 +191,11 @@ describe('cuentas de Inicio', () => {
   });
 });
 
+/** Los apartados que Por atender espera, ya leídos y sin nada pendiente */
+const CLEAR: Record<string, PanelStatus | null> = {
+  cursos: { status: boardsText.admin.status.allPriced },
+  comisiones: { status: boardsText.admin.status.nothingToPay },
+};
 const ok =
   <T,>(value: T) =>
   () =>
@@ -213,11 +218,12 @@ const sales = {
 interface Extra {
   attention?: Partial<Attention>;
   lines?: Record<string, PanelStatus | null>;
+  recount?: () => void;
 }
 const show = (
   readers: Partial<AdminHomeReaders> = {},
   api = sales,
-  { attention = {}, lines = {} }: Extra = {},
+  { attention = {}, lines = CLEAR, recount = vi.fn() }: Extra = {},
 ) =>
   render(
     <MemoryRouter>
@@ -226,7 +232,7 @@ const show = (
           attention: { ...NO_ATTENTION, ...attention },
           lines,
           version: 0,
-          recount: vi.fn(),
+          recount,
           sections: [],
           sales: api,
           readers: { ...EMPTY, ...readers },
@@ -246,6 +252,7 @@ describe('AdminHomeSection', () => {
     await waitFor(() => {
       expect(tile(home.figures.pending)).toHaveTextContent('0');
     });
+    expect(tile(home.figures.pending)).not.toHaveClass('bg-warning-soft');
     for (const [label, to] of [
       [home.figures.active, paths.adminPeople],
       [home.figures.newAccounts, paths.adminPeople],
@@ -276,13 +283,19 @@ describe('AdminHomeSection', () => {
         errors: ok({ times: 4, kinds: 1, more: false, lastSeen: null }),
       },
       sales,
-      { attention: { activeStudents: 1234 }, lines: { proximos: { status: '3 personas' } } },
+      {
+        attention: { activeStudents: 1234 },
+        lines: { ...CLEAR, proximos: { status: '3 personas' } },
+      },
     );
     const income = card(home.income.title);
     expect(await income.findByText(formatMxn(7))).toBeVisible();
     expect(income.getByText(formatMxn(32))).toBeVisible();
     expect(tile(home.figures.active)).toHaveTextContent('1,234');
     expect(tile(home.figures.pending)).toHaveTextContent(home.figures.dueAmount(formatMxn(10)));
+    // Solo lo que espera a alguien lleva color
+    expect(tile(home.figures.pending)).toHaveClass('bg-warning-soft');
+    expect(tile(home.figures.active)).not.toHaveClass('bg-warning-soft');
     const rest = card(home.rest.title);
     expect(rest.getByText(text.videos.failed(1))).toBeVisible();
     expect(rest.getByText(home.rest.videosWorking(2))).toBeVisible();
@@ -396,11 +409,39 @@ describe('Por atender', () => {
   it('una zona sin nada no sale, y no deber comisiones no espera a nadie', async () => {
     show({}, sales, {
       attention: { invoices: 1 },
-      lines: { comisiones: { status: board.status.nothingToPay } },
+      lines: CLEAR,
     });
     await card(text.attention.title).findByRole('link', { name: board.invoices(1) });
     expect(links()).toHaveLength(1);
     expect(card(text.attention.title).getAllByRole('heading', { level: 3 })).toHaveLength(1);
+  });
+
+  it.each([
+    ['cursos', 'los precios'],
+    ['comisiones', 'las comisiones'],
+  ])('con %s en camino sigue contando, y si falla dice que falta revisar', async (id) => {
+    const recount = vi.fn();
+    const user = userEvent.setup();
+    const coming = Object.fromEntries(Object.entries(CLEAR).filter(([key]) => key !== id));
+    show({}, sales, { attention: { invoices: 1 }, lines: coming });
+    // Lo que ya llegó se ve, sin afirmar que es todo
+    expect(
+      await card(text.attention.title).findByRole('link', { name: board.invoices(1) }),
+    ).toBeVisible();
+    expect(card(text.attention.title).getByText(board.counting)).toBeVisible();
+    cleanup();
+    show({}, sales, { lines: coming });
+    await waitFor(() => {
+      expect(tile(home.figures.pending)).toHaveTextContent('0');
+    });
+    expect(card(text.attention.title).getByText(board.counting)).toBeVisible();
+    expect(card(text.attention.title).queryByText(board.nothing)).toBeNull();
+    cleanup();
+    show({}, sales, { lines: { ...CLEAR, [id]: null }, recount });
+    expect(await card(text.attention.title).findByText(board.incomplete)).toBeVisible();
+    expect(card(text.attention.title).queryByText(board.nothing)).toBeNull();
+    await user.click(card(text.attention.title).getByRole('button', { name: board.checkAgain }));
+    expect(recount).toHaveBeenCalledTimes(1);
   });
 
   it('los avisos van por su nombre, los iguales juntos y los demás en cuenta', async () => {
@@ -464,6 +505,51 @@ describe('Ventas', () => {
         await chart().findByText(copy.heading(copy.running, copy.rangeNames[range])),
       ).toBeVisible();
     }
+  });
+});
+
+describe('La cifra de Ventas', () => {
+  const copy = adminBoardText.sales;
+  const chart = () => screen.getByRole('region', { name: copy.title });
+  /** El encabezado de PriceLine, que la tarjeta esconde en reposo con sus selectores */
+  const pointHead = () => chart().querySelector('section section > div:first-child');
+  const active = () => chart().querySelector('section section>div:first-child>p>span+span');
+  const api = {
+    ...sales,
+    series: () => Promise.resolve({ ok: true, value: { ...series(4), previousMxn: 2 } }),
+  } as unknown as SalesInsightsApi;
+  const rest = () => within(chart().querySelector('[class*="/sales"] > div') as HTMLElement);
+
+  it('en reposo da el total con una sola comparación, también por día', async () => {
+    const user = userEvent.setup();
+    show({}, api);
+    await within(chart()).findByRole('img');
+    const change = copy.more('100%', '+2');
+    for (const view of [copy.running, copy.per.day]) {
+      await user.click(within(chart()).getByRole('button', { name: view }));
+      expect(rest().getByText(formatMxn(4))).toBeVisible();
+      expect(within(chart()).getAllByText(change)).toHaveLength(1);
+    }
+    // Los alumnos no se suman ni se comparan con dinero. Va el último punto con su fecha
+    await user.click(within(chart()).getByRole('button', { name: copy.students }));
+    expect(rest().getByText(copy.studentsValue(1))).toBeVisible();
+    expect(rest().getByText('10 de febrero de 2027')).toBeVisible();
+    expect(within(chart()).queryByText(change)).toBeNull();
+  });
+
+  it('PriceLine sigue armada como la tarjeta espera para cambiar de encabezado al recorrer un punto', async () => {
+    const user = userEvent.setup();
+    show({}, api);
+    const image = await within(chart()).findByRole('img');
+    // En reposo el primer span del renglón es el cambio, que no se pinta, y no hay fecha
+    expect(pointHead()?.querySelectorAll(':scope > p:last-child > span')).toHaveLength(1);
+    expect(active()).toBeNull();
+    image.focus();
+    await user.keyboard('{ArrowLeft}');
+    await waitFor(() => {
+      expect(active()).toHaveTextContent(/de febrero de 2027/);
+    });
+    expect(chart().querySelectorAll('section section > fieldset')).toHaveLength(1);
   });
 });
 

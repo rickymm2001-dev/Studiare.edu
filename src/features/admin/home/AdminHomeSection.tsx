@@ -40,19 +40,19 @@ export function AdminHomeSection() {
         lines={lines}
         onRetry={recount}
       />
-      <div className="grid gap-4 @2xl:grid-cols-2 @4xl:grid-rows-[auto_1fr]">
-        {/* El alto sigue al ancho de su mitad, para que quede cuadrada. Con menos ancho, lo más vendido baja a su renglón */}
+      <div className="grid gap-4 @2xl:grid-cols-2 @2xl:grid-rows-[auto_1fr]">
+        {/* El alto sigue al ancho de su mitad, para que quede cuadrada */}
         <SalesChartCard
           range={range}
           onRange={setRange}
           load={(wanted) => safe(sales.series(wanted))}
-          className="min-h-112 @4xl:row-span-2 @4xl:min-h-[clamp(28rem,49cqw,38rem)]"
+          className="min-h-112 @2xl:row-span-2 @4xl:min-h-[clamp(28rem,49cqw,38rem)]"
         />
         <div className="flex min-w-0 flex-col gap-4">
           <FigureTiles attention={attention} students={students} top={top} pending={pending} />
           <IncomeStrip glance={glance} />
         </div>
-        <TopSellersCard top={top} className="@2xl:col-span-2 @4xl:col-span-1" />
+        <TopSellersCard top={top} />
       </div>
       <InstructorSalesCard
         range={range}

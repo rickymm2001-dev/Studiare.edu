@@ -10,6 +10,7 @@ import { boardsText } from '@/i18n/lanes/boards';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import type { Attention } from '../attention';
 import { HomeBlock } from './HomeBlock';
@@ -136,15 +137,28 @@ export function AttentionBoard({
   lines: Lines;
   onRetry: () => void;
 }) {
-  const ready = attention !== null && deletions !== null;
-  const incomplete = attention?.incomplete === true || hasFailed(deletions);
-  const zones = ready ? zonesOf(attention, deletions.ok ? deletions.value : 0, lines) : [];
+  // Los precios que faltan y las comisiones por pagar llegan aparte. Sin dato siguen en camino y null es que no se pudo
+  const apart = [lines[adminPanels.courses], lines[adminPanels.commissions]];
+  const ready =
+    attention !== null && deletions !== null && apart.every((line) => line !== undefined);
+  const incomplete = attention?.incomplete === true || hasFailed(deletions) || apart.includes(null);
+  // Lo que ya llegó se ve sin esperar a lo demás
+  const zones = attention
+    ? zonesOf(attention, deletions?.ok === true ? deletions.value : 0, lines)
+    : [];
   return (
     <HomeBlock title={panelHomeText.admin.attention.title}>
       <div role="status" className="flex flex-col gap-3 text-base text-fg-muted">
-        {!ready ? <p className="m-0">{board.counting}</p> : null}
         {zones.length > 0 ? (
-          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+          <div
+            className={cn(
+              'grid gap-x-6 gap-y-4',
+              // Las cuatro van de dos en dos mientras no quepan en un renglón, para que ninguna quede sola abajo
+              zones.length === 4
+                ? 'sm:grid-cols-2 @4xl:grid-cols-4'
+                : 'sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]',
+            )}
+          >
             {zones.map((zone) => (
               <div key={zone.title} className="min-w-0">
                 <h3 className="m-0 flex items-center gap-2 border-b border-line pb-2 text-base font-semibold text-fg">
@@ -183,6 +197,7 @@ export function AttentionBoard({
             ))}
           </div>
         ) : null}
+        {!ready ? <p className="m-0">{board.counting}</p> : null}
         {ready && zones.length === 0 && !incomplete ? <p className="m-0">{board.nothing}</p> : null}
         {ready && incomplete ? (
           <div className="flex flex-wrap items-center gap-3">
