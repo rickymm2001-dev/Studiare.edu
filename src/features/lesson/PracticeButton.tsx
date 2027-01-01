@@ -1,5 +1,6 @@
 // Practicar N, el botón que abre las tarjetas de la clase dentro de su panel. N son las que de verdad van a salir, sin las
-// suspendidas ni las borradas. Se cuenta aquí y no en los apuntes, así una tarjeta nueva solo vuelve a pintar este botón
+// suspendidas ni las borradas. Se cuenta aquí y no en los apuntes, así una tarjeta nueva solo vuelve a pintar este botón.
+// Sin tarjetas no sale. Apagado no podía explicar por qué, y era lo primero que veía quien apenas empieza
 import { Layers } from 'lucide-react';
 import { useDataApi } from '@/data/context';
 import { useLiveData } from '@/data/hooks';
@@ -40,22 +41,20 @@ export function PracticeButton({
     ).length;
   }, [repos, userId, context]);
   const count = loaded ?? 0;
-  // Mientras se cuentan no se dice que no hay
-  const label =
-    loaded === undefined ? text.open : count > 0 ? text.openLabel(count) : text.openNone;
+  if (count === 0) return null;
+  const label = text.openLabel(count);
   return (
     <Button
       type="button"
       variant="light"
       size="sm"
-      disabled={count === 0}
       aria-label={label}
       title={label}
       className={cn('gap-1.5 px-3 tabular-nums [&_svg]:size-4', className)}
       onClick={onOpen}
     >
       <Layers aria-hidden />
-      {count > 0 ? text.openCount(count) : text.open}
+      {text.openCount(count)}
     </Button>
   );
 }

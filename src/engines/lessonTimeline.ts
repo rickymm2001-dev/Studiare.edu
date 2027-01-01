@@ -19,7 +19,7 @@
  */
 import { compareMoments, type LessonMoment, type MomentMap } from './lessonMoments';
 import { markSpan, parseLine, type OutlineNode } from './outline';
-import { convertLine, type LineCardKind } from './outlineLine';
+import { convertLine, unwrapHoles, type LineCardKind } from './outlineLine';
 
 /** Una línea que cuelga de una nota, con qué tan adentro va. La primera es 1 */
 export interface TimelineLine {
@@ -216,6 +216,21 @@ export function cardGap(text: string, hasLines: boolean): CardGap {
   return (backward ? left : right) ? 'answer' : 'complete';
 }
 
+/**
+ * Lo escrito sin la marca a la que le faltó un lado, para que una nota no se quede mostrando los signos. Solo para
+ * textos donde cardGap dice answer o question
+ */
+export function withoutHalfMark(text: string): string {
+  const span = markSpan(text);
+  const plain =
+    span.type === 'none'
+      ? text
+      : span.type === 'cloze'
+        ? unwrapHoles(text)
+        : `${text.slice(0, span.start)} ${text.slice(span.end)}`;
+  return plain.replace(/\s+/g, ' ').trim();
+}
+
 export interface NoteConversion {
   nodes: OutlineNode[];
   /** El texto nuevo de la nota y dónde va el cursor si hay que completarlo */
@@ -275,6 +290,20 @@ export function newlyWrittenLine(
     found = node.id;
   }
   return sizeAfter > sizeBefore ? found : null;
+}
+
+/** Los ids de las líneas que tienen algo escrito */
+export function writtenLineIds(nodes: readonly OutlineNode[]): string[] {
+  return [...walk(nodes)].filter(({ node }) => !isBlank(node.text)).map(({ node }) => node.id);
+}
+
+/** Los ids de las líneas que no estaban y ahora sí, nuevas o que regresan al deshacer un borrado */
+export function arrivedLineIds(
+  before: readonly OutlineNode[],
+  after: readonly OutlineNode[],
+): string[] {
+  const known = new Set([...walk(before)].map(({ node }) => node.id));
+  return [...walk(after)].filter(({ node }) => !known.has(node.id)).map(({ node }) => node.id);
 }
 
 /** En qué minutos difieren dos mapas. null es que esa línea se queda sin minuto. Sirve para deshacer */

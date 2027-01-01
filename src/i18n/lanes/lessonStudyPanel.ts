@@ -41,6 +41,10 @@ export const lessonStudyPanelText = {
     card: 'Tarjeta',
     doubt: 'Duda',
     minute: 'Minuto',
+    /** Lo que sale al pasar el puntero. Qué hace y su atajo */
+    cardTitle: 'Vuelve tarjeta lo que escribes, Ctrl Enter',
+    doubtTitle: 'Guarda la duda, Alt Enter',
+    minuteTitle: 'Guarda el minuto, Ctrl Mayús Enter',
     more: 'Más herramientas',
     indent: 'Meter un nivel',
     outdent: 'Sacar un nivel',
@@ -83,13 +87,11 @@ export const lessonStudyPanelText = {
   },
 
   practice: {
-    open: 'Practicar',
     openCount: (n: number) => `Practicar ${count(n)}`,
     openLabel: (n: number) =>
       n === 1
         ? 'Practicar 1 tarjeta de esta clase'
         : `Practicar ${count(n)} tarjetas de esta clase`,
-    openNone: 'Practicar, todavía no hay tarjetas de esta clase',
     title: 'Practicar las tarjetas de esta clase',
     close: 'Dejar de practicar',
     loading: 'Preparando tus tarjetas',

@@ -6,6 +6,7 @@ import {
   activeEntryId,
   appendNote,
   appendUnder,
+  arrivedLineIds,
   cardGap,
   convertNote,
   editLine,
@@ -17,6 +18,8 @@ import {
   newlyWrittenLine,
   putNoteBack,
   removeNote,
+  withoutHalfMark,
+  writtenLineIds,
 } from './lessonTimeline';
 import type { OutlineNode } from './outline';
 
@@ -137,6 +140,16 @@ describe('cardGap', () => {
   });
 });
 
+describe('withoutHalfMark', () => {
+  it('quita la marca a la que le faltó un lado y deja lo escrito', () => {
+    expect(withoutHalfMark('La nefrona >>')).toBe('La nefrona');
+    expect(withoutHalfMark('La nefrona ::')).toBe('La nefrona');
+    expect(withoutHalfMark('>> gasta un ATP')).toBe('gasta un ATP');
+    expect(withoutHalfMark('La unidad es la {{}} del riñón')).toBe('La unidad es la del riñón');
+    expect(withoutHalfMark('>>>')).toBe('');
+  });
+});
+
 describe('convertNote', () => {
   let count = 0;
   const makeId = () => `nueva-${++count}`;
@@ -191,6 +204,20 @@ describe('newlyWrittenLine', () => {
     expect(
       newlyWrittenLine([line('a', 'Uno y dos')], [line('a', 'Uno y'), line('b', 'dos')]),
     ).toBeNull();
+  });
+});
+
+describe('writtenLineIds y arrivedLineIds', () => {
+  const nodes = [line('a', 'Uno', [line('b', 'Dentro')]), line('c', ' ')];
+
+  it('dicen qué líneas tienen texto, en cualquier nivel', () => {
+    expect(writtenLineIds(nodes)).toEqual(['a', 'b']);
+  });
+
+  it('dicen cuáles no estaban antes, también las que cuelgan de otra', () => {
+    expect(arrivedLineIds([line('c', '')], nodes)).toEqual(['a', 'b']);
+    expect(arrivedLineIds([line('a', 'Uno')], nodes)).toEqual(['b', 'c']);
+    expect(arrivedLineIds(nodes, [line('a', 'Cambió')])).toEqual([]);
   });
 });
 

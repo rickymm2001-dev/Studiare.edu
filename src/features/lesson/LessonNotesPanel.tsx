@@ -397,8 +397,8 @@ function NotesBody({
       title={text.sendDoubts}
       className={cn(
         'relative inline-flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-success bg-surface text-success transition-colors hover:bg-success-soft',
-        // Por minuto va junto a los botones chicos del campo
-        timeline && rail ? 'size-9' : 'size-11',
+        // Por minuto va junto a los botones chicos del campo, salvo que se use con el dedo
+        timeline && rail ? 'size-9 pointer-coarse:size-touch' : 'size-touch',
       )}
       onClick={() => {
         const sent = sendDoubts({
@@ -442,7 +442,7 @@ function NotesBody({
           onChange={showView}
           className="flex-nowrap"
           itemClassName={cn(
-            'whitespace-nowrap @max-[23rem]:px-2.5',
+            'whitespace-nowrap @max-[23rem]:px-2.5 pointer-coarse:min-h-touch',
             rail ? 'min-h-8 px-3' : 'px-3.5',
           )}
         />
@@ -468,7 +468,10 @@ function NotesBody({
           <PracticeButton
             userId={userId}
             context={context}
-            className={cn('ml-auto @max-[25rem]:[&_svg]:hidden', rail ? null : 'min-h-touch')}
+            className={cn(
+              'ml-auto @max-[25rem]:[&_svg]:hidden',
+              rail ? 'pointer-coarse:min-h-touch' : 'min-h-touch',
+            )}
             onOpen={() => {
               // Primero se guarda lo escrito, para que la última tarjeta también salga
               void flushThen(() => {

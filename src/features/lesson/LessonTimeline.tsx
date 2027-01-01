@@ -11,6 +11,7 @@ import {
   activeEntryId,
   appendNote,
   appendUnder,
+  cardGap,
   convertNote,
   editLine,
   findLine,
@@ -20,6 +21,7 @@ import {
   momentsWithoutBranch,
   putNoteBack,
   removeNote,
+  withoutHalfMark,
   type NotesAt,
   type TimelineEntry,
 } from '@/engines/lessonTimeline';
@@ -210,9 +212,18 @@ export function LessonTimeline({
   const finishEditing = (entry: TimelineEntry, value: string | null, refocus: boolean) => {
     setEditing(null);
     if (refocus) focusNoteMenu(root.current, entry.id);
-    const clean = value?.trim() ?? '';
     const current = read();
-    if (clean === '' || findLine(current.nodes, entry.id)?.text === clean) return;
+    const before = findLine(current.nodes, entry.id)?.text;
+    if (value === null || before === undefined) return;
+    let clean = value.trim();
+    const gap = cardGap(clean, false);
+    if (gap === 'answer' || gap === 'question') {
+      // Se eligió un tipo de tarjeta y no se escribió lo que faltaba. La nota se queda como estaba
+      if (value === editing?.text) return;
+      // Lo demás que se escribió sí se guarda, sin una marca que no da tarjeta
+      if (cardGap(before, false) === 'none') clean = withoutHalfMark(clean);
+    }
+    if (clean === '' || before === clean) return;
     apply({ nodes: editLine(current.nodes, entry.id, clean), moments: current.moments });
   };
 

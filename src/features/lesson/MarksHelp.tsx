@@ -72,7 +72,7 @@ export function MarksHelp({
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        className="inline-flex min-h-11 items-center gap-1.5 self-start text-left text-sm font-medium text-primary-ink underline underline-offset-4 lg:min-h-8"
+        className="inline-flex min-h-11 items-center gap-1.5 self-start text-left text-sm font-medium text-primary-ink underline underline-offset-4 lg:min-h-8 pointer-coarse:min-h-touch"
         onClick={() => {
           setOpen(!open);
         }}

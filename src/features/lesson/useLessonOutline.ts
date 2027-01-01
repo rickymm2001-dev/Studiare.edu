@@ -10,7 +10,14 @@ import type { Outline } from '@/data/schemas/outlines';
 import { knownNotes, saveLessonNotes } from '@/data/usecases/lessonNotes';
 import { setMoment } from '@/data/usecases/lessonStudy';
 import { withMoment, type LessonMoment, type MomentMap } from '@/engines/lessonMoments';
-import { findLine, momentChanges, newlyWrittenLine, type NotesAt } from '@/engines/lessonTimeline';
+import {
+  arrivedLineIds,
+  findLine,
+  momentChanges,
+  newlyWrittenLine,
+  writtenLineIds,
+  type NotesAt,
+} from '@/engines/lessonTimeline';
 import type { OutlineNode } from '@/engines/outline';
 import { useOutlineAutosave } from '../outlines/useOutlineAutosave';
 
@@ -24,6 +31,8 @@ export function useLessonOutline(outline: Outline, userId: string) {
   const [moments, setMoments] = useState<MomentMap | undefined>(outline.moments);
   // Minutos que faltan por escribir, por línea. null es que la línea se queda sin minuto
   const stamps = useRef(new Map<string, LessonMoment | null>());
+  // Las líneas que ya se vieron escritas en el esquema. Una que se borra y regresa al deshacer no se acaba de escribir
+  const seen = useRef(new Set<string>());
   // Lo que se sabe del apunte guardado. Con él se nota si cambió por otro lado
   const known = useRef(knownNotes(outline));
   const [merged, setMerged] = useState(false);
@@ -87,12 +96,24 @@ export function useLessonOutline(outline: Outline, userId: string) {
     setMoments(next);
   }, []);
 
-  /** Lo que cambió en el editor del esquema. Una línea que se empieza a escribir se queda con el minuto de ahora */
+  /**
+   * Lo que cambió en el editor del esquema. Una línea que se empieza a escribir se queda con el minuto de ahora, y una que
+   * regresa al deshacer, con el que tenía. Si no tenía, regresa sin minuto
+   */
   const change = useCallback(
     (next: readonly OutlineNode[], now: LessonMoment | null) => {
-      const fresh = now ? newlyWrittenLine(latest.current.nodes, next) : null;
+      const before = latest.current.nodes;
+      for (const id of writtenLineIds(before)) seen.current.add(id);
+      // Borrarla le quitó el minuto a lo guardado, aunque aquí se siga sabiendo. Por eso se vuelve a escribir
+      for (const id of arrivedLineIds(before, next)) {
+        const at = latest.current.moments?.[id];
+        if (at) stamps.current.set(id, at);
+      }
+      const fresh = now ? newlyWrittenLine(before, next) : null;
       latest.current = { ...latest.current, nodes: next };
-      if (now && fresh && !latest.current.moments?.[fresh]) stamp(fresh, now);
+      if (now && fresh && !seen.current.has(fresh) && !latest.current.moments?.[fresh]) {
+        stamp(fresh, now);
+      }
       schedule({ nodes: [...next], title: outline.title });
     },
     [schedule, stamp, outline.title],

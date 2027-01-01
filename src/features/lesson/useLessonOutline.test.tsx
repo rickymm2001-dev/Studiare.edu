@@ -75,6 +75,64 @@ describe('useLessonOutline', () => {
     expect(hook.result.current.status).toBe('saved');
   });
 
+  it('en el esquema un renglón que se borra, se guarda y regresa al deshacer recupera su minuto también en lo guardado', async () => {
+    const { stored, hook } = await open();
+    const flush = () =>
+      act(async () => {
+        await hook.result.current.flush();
+      });
+    const detail = line('Filtra el plasma');
+    const first = { ...line('La nefrona'), children: [detail] };
+    const second = line('El asa');
+    act(() => {
+      hook.result.current.change([{ ...first, children: [] }], { part: 1, seconds: 40 });
+      hook.result.current.change([first], { part: 1, seconds: 55 });
+      hook.result.current.change([first, second], { part: 1, seconds: 90 });
+    });
+    await flush();
+    act(() => {
+      hook.result.current.change([second], { part: 1, seconds: 200 });
+    });
+    await flush();
+    expect((await stored()).moments).toEqual({ [second.id]: { part: 1, seconds: 90 } });
+    act(() => {
+      hook.result.current.change([first, second], { part: 1, seconds: 210 });
+    });
+    await flush();
+    const saved = await stored();
+    expect(saved.moments).toEqual({
+      [first.id]: { part: 1, seconds: 40 },
+      [detail.id]: { part: 1, seconds: 55 },
+      [second.id]: { part: 1, seconds: 90 },
+    });
+    expect(hook.result.current.moments).toEqual(saved.moments);
+    expect(hook.result.current.status).toBe('saved');
+  });
+
+  it('en el esquema un renglón que no tenía minuto regresa sin minuto, borrado o vaciado', async () => {
+    const old = line('Nota vieja');
+    const other = line('Otra');
+    const { stored, hook } = await open([old, other]);
+    const flush = () =>
+      act(async () => {
+        await hook.result.current.flush();
+      });
+    for (const without of [[other], [{ ...old, text: '' }, other]]) {
+      act(() => {
+        hook.result.current.change(without, { part: 1, seconds: 200 });
+      });
+      await flush();
+      act(() => {
+        hook.result.current.change([old, other], { part: 1, seconds: 210 });
+      });
+      await flush();
+      const saved = await stored();
+      expect(saved.nodes.map((node) => node.text)).toEqual(['Nota vieja', 'Otra']);
+      expect(saved.moments ?? {}).toEqual({});
+      expect(hook.result.current.moments ?? {}).toEqual({});
+    }
+  });
+
   it('sin minuto del video se guarda igual, sin inventar uno', async () => {
     const { stored, hook } = await open();
     act(() => {

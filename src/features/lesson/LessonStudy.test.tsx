@@ -243,8 +243,9 @@ describe('Apuntes por minuto', () => {
     const user = userEvent.setup();
     const { api, ids } = await openLesson();
     const field = await composer();
-    expect(await screen.findByRole('button', { name: copy.practice.openNone })).toBeDisabled();
     await user.type(field, 'Unidad funcional del riñón');
+    // Sin tarjetas no hay nada que practicar, así que el botón todavía no sale
+    expect(screen.queryByRole('button', { name: /^Practicar/ })).toBeNull();
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(field).toHaveValue('Unidad funcional del riñón >> ');
     expect(screen.getByText(copy.composer.writeAnswer)).toBeVisible();
@@ -257,6 +258,20 @@ describe('Apuntes por minuto', () => {
     ).toBeEnabled();
     const cards = await api.repos.notes.listAllByDeck(ids.lessonDeckId);
     expect(cards).toHaveLength(1);
+  });
+
+  it('Tarjeta, Duda y Minuto dicen qué hacen y con qué atajo', async () => {
+    await openLesson();
+    await composer();
+    for (const [name, title, keys] of [
+      [copy.composer.card, copy.composer.cardTitle, 'Control+Enter'],
+      [copy.composer.doubt, copy.composer.doubtTitle, 'Alt+Enter'],
+      [copy.composer.minute, copy.composer.minuteTitle, 'Control+Shift+Enter'],
+    ] as const) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveAttribute('title', title);
+      expect(button).toHaveAttribute('aria-keyshortcuts', keys);
+    }
   });
 
   it('Duda la deja en Mis dudas y en los apuntes, las dos con su minuto', async () => {
@@ -314,6 +329,42 @@ describe('Apuntes por minuto', () => {
       expect(outline?.nodes.map((node) => node.text)).toEqual(['La nefrona']);
       // El minuto es de la línea, no de lo que dice
       expect(Object.values(outline?.moments ?? {})).toEqual([{ part: 1, seconds: 20 }]);
+    });
+  });
+
+  it('elegir un tipo de tarjeta y salir sin escribir lo que falta no deja los signos en la nota', async () => {
+    const user = userEvent.setup();
+    const { api, ids } = await openLesson({ text: 'La nefrona', at: 20 });
+    const outside = await composer();
+    const texts = async () =>
+      (await api.repos.outlines.get(ids.outlineId))?.nodes.map((node) => node.text);
+    const toCard = async () => {
+      await user.click(screen.getByRole('button', { name: /^Opciones de la nota/ }));
+      await user.click(
+        await screen.findByRole('menuitemcheckbox', {
+          name: t.outlines.editor.lineCard.kinds.forward,
+        }),
+      );
+      const field = await screen.findByRole('textbox', { name: copy.timeline.editLabel });
+      await waitFor(() => {
+        expect(field).toHaveFocus();
+      });
+      expect(field).toHaveValue('La nefrona >> ');
+      return field;
+    };
+    await toCard();
+    await user.click(outside);
+    expect(await screen.findByText('La nefrona')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: copy.timeline.editLabel })).toBeNull();
+    expect(await texts()).toEqual(['La nefrona']);
+    // Si además se cambió la pregunta, ese cambio sí se queda
+    const field = await toCard();
+    await user.clear(field);
+    await user.type(field, 'La nefrona filtra >> ');
+    await user.click(outside);
+    expect(await screen.findByText('La nefrona filtra')).toBeVisible();
+    await waitFor(async () => {
+      expect(await texts()).toEqual(['La nefrona filtra']);
     });
   });
 

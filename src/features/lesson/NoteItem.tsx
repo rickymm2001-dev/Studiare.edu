@@ -1,7 +1,7 @@
 // Una nota de los apuntes por minuto. Arriba su minuto, qué tarjeta da y si es una duda, con el menú de tres puntos a la
 // derecha. Abajo el texto como se lee y lo que cuelga de ella. Tocarla lleva el video a su minuto, y con el teclado eso lo
 // hace el botón del minuto. Las marcas solo se ven al editarla, que es un campo en el mismo lugar
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Layers } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { LessonMoment } from '@/engines/lessonMoments';
 import type { TimelineEntry } from '@/engines/lessonTimeline';
@@ -64,8 +64,11 @@ function NoteEdit({
       aria-label={text.editLabel}
       enterKeyHint="done"
       className={cn(
-        'block w-full resize-none rounded-md border border-line-strong bg-surface px-2 py-1 leading-snug text-fg focus:border-indicator',
-        rail ? 'text-sm' : 'text-base',
+        'block w-full resize-none rounded-md border border-line-strong bg-surface px-2 py-1 text-fg focus:border-indicator',
+        rail
+          ? 'text-lg leading-snug pointer-coarse:text-[max(1rem,16px)]'
+          : // Con menos de 16 px Safari en iPhone acerca la página al tocar el campo, también con la letra chica de la app
+            'text-[max(1rem,16px)] leading-snug',
       )}
       onChange={(event) => {
         setValue(event.target.value.replace(/\s*\n\s*/g, ' '));
@@ -132,7 +135,7 @@ export function NoteItem({
         'flex flex-col gap-1 rounded-[0.875rem] border px-3 py-2.5 transition-colors duration-150',
         // Lo que recibe el foco no queda tapado por el campo de abajo ni por el renglón de las vistas
         rail
-          ? '[&_:is(button,textarea)]:scroll-mt-14 [&_:is(button,textarea)]:scroll-mb-20'
+          ? '[&_:is(button,textarea)]:scroll-mt-14 [&_:is(button,textarea)]:scroll-mb-36'
           : '[&_:is(button,textarea)]:scroll-mb-56',
         active
           ? 'border-indicator bg-primary-soft'
@@ -165,7 +168,11 @@ export function NoteItem({
           <span className="shrink-0 text-xs text-fg-muted">{text.noMoment}</span>
         )}
         {badge ? (
-          <span className="min-w-0 truncate text-xs font-semibold text-primary-ink">{badge}</span>
+          // En gris, para que lo que se toca siga siendo el minuto
+          <span className="inline-flex min-w-0 items-center gap-1 text-xs text-fg-muted">
+            <Layers aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{badge}</span>
+          </span>
         ) : null}
         {doubt ? <Badge variant="warning">{text.doubt}</Badge> : null}
         <Menu
@@ -234,12 +241,7 @@ export function NoteItem({
           }}
         />
       ) : entry.text.trim() === '' ? null : (
-        <p
-          className={cn(
-            'leading-snug font-medium wrap-anywhere text-fg',
-            rail ? 'text-sm' : 'text-base',
-          )}
-        >
+        <p className="text-lg leading-snug font-medium wrap-anywhere text-fg">
           <NoteText value={entry.text} />
         </p>
       )}
@@ -248,7 +250,7 @@ export function NoteItem({
           {entry.lines.map((line) => (
             <li
               key={line.id}
-              className="text-sm leading-snug wrap-anywhere text-fg-muted"
+              className="text-base leading-snug wrap-anywhere text-fg-muted"
               style={{ paddingInlineStart: `${String(0.75 + (line.depth - 1) * 0.875)}rem` }}
             >
               <NoteText value={line.text} />

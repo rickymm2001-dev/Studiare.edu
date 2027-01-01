@@ -149,7 +149,7 @@ function PracticeHead({
         aria-label={text.close}
         title={text.close}
         aria-keyshortcuts="Escape"
-        className="-ml-2 text-fg-muted hover:text-fg lesson-wide:size-9"
+        className="-ml-2 text-fg-muted hover:text-fg lesson-wide:size-9 lesson-wide:pointer-coarse:size-touch"
         onClick={onClose}
       >
         <X aria-hidden />
@@ -264,7 +264,8 @@ function PracticeCard({
   return (
     <div
       className={cn(
-        'flex min-h-56 flex-1 flex-col rounded-[0.875rem] bg-muted px-4 py-3',
+        // Blanca y con borde, para que no se confunda con una nota
+        'flex min-h-56 flex-1 flex-col rounded-lg border border-line bg-surface px-4 py-3',
         revealed ? 'animate-card-turn' : 'animate-card-next',
         onReveal ? 'cursor-pointer' : null,
       )}

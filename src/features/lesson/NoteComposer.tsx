@@ -66,7 +66,7 @@ export interface NoteComposerHandle {
 }
 
 /** El minuto de la nota, o el del video mientras no se empieza a escribir. Solo se ve, el lector lo oye en la ayuda */
-function MinuteChip({ at }: { at: LessonMoment | null }) {
+function MinuteChip({ at, rail }: { at: LessonMoment | null; rail: boolean }) {
   const clock = useLessonMinute((now) => {
     const shown = at ?? now;
     return shown === null ? null : momentClock(normalizeMoment(shown));
@@ -75,7 +75,11 @@ function MinuteChip({ at }: { at: LessonMoment | null }) {
   return (
     <span
       aria-hidden
-      className="mb-1 inline-flex h-6 shrink-0 items-center rounded-full bg-primary-soft px-2 text-xs font-semibold text-heading tabular-nums"
+      // A la altura del primer renglón, que con el dedo es más alto
+      className={cn(
+        'inline-flex h-6 shrink-0 items-center rounded-full bg-primary-soft px-2 text-xs font-semibold text-heading tabular-nums',
+        rail ? 'mb-1.5 pointer-coarse:mb-2.5' : 'mb-2.5',
+      )}
     >
       {clock}
     </span>
@@ -99,7 +103,7 @@ export function NoteComposer({
   memory: NoteDraftMemory;
   /** Si una nota sigue en el apunte. Pudo borrarse en el esquema mientras el campo no estaba */
   stillThere: (id: string) => boolean;
-  /** El panel de computadora. En el teléfono todo mide 44 px */
+  /** El panel de computadora, que también sale en una tableta acostada. En el teléfono y con el dedo todo mide 44 px */
   rail: boolean;
   /** Los atajos de tarjeta, duda y minuto */
   shortcuts: boolean;
@@ -317,8 +321,11 @@ export function NoteComposer({
     form,
   );
 
-  const tool = cn('gap-1.5 px-3 [&_svg]:size-4', rail ? null : 'min-h-touch');
-  const round = rail ? 'size-9 px-0' : 'size-touch px-0';
+  const tool = cn(
+    'gap-1.5 px-3 [&_svg]:size-4',
+    rail ? 'pointer-coarse:min-h-touch' : 'min-h-touch',
+  );
+  const round = rail ? 'size-9 px-0 pointer-coarse:size-touch' : 'size-touch px-0';
   const shownHint = hint?.text ?? (draft.under ? text.under(draft.under.label) : '');
 
   return (
@@ -334,7 +341,7 @@ export function NoteComposer({
         {clock.available ? text.hint : text.hintNoClock}
       </p>
       <div className="flex items-end gap-2 rounded-[1.125rem] border border-line-strong bg-surface py-1.5 pr-1.5 pl-2.5 focus-within:border-indicator has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus">
-        <MinuteChip at={draft.at} />
+        <MinuteChip at={draft.at} rail={rail} />
         <textarea
           ref={field}
           rows={1}
@@ -345,9 +352,12 @@ export function NoteComposer({
           aria-describedby={hintId}
           enterKeyHint="done"
           className={cn(
-            'min-h-8 min-w-0 flex-1 resize-none bg-transparent leading-5 text-fg outline-none placeholder:text-fg-muted',
-            // Con menos de 16 px el teléfono acerca la página al tocar el campo
-            rail ? 'py-1.5 text-sm' : 'py-1.5 text-base',
+            'min-w-0 flex-1 resize-none bg-transparent text-fg outline-none placeholder:text-fg-muted',
+            rail
+              ? 'min-h-9 py-2 text-lg leading-5 pointer-coarse:min-h-touch pointer-coarse:py-2.5 pointer-coarse:text-[max(1rem,16px)] pointer-coarse:leading-6'
+              : // Con menos de 16 px Safari en iPhone acerca la página al tocar el campo, y en esta app text-base mide 13. El
+                // tope de abajo cubre a quien eligió la letra chica
+                'min-h-touch py-2.5 text-[max(1rem,16px)] leading-6',
           )}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -374,7 +384,7 @@ export function NoteComposer({
         {draft.under ? (
           <button
             type="button"
-            className="min-h-touch shrink-0 px-1 font-semibold text-primary-ink underline underline-offset-4 lg:min-h-8"
+            className="min-h-touch shrink-0 px-1 font-semibold text-primary-ink underline underline-offset-4 lg:min-h-8 pointer-coarse:min-h-touch"
             onClick={() => {
               outdent();
               focus();
@@ -387,15 +397,39 @@ export function NoteComposer({
       {/* Con poco ancho los tres botones se quedan solo con su palabra, para caber en un renglón */}
       <div className="@container">
         <div className="flex flex-wrap items-center gap-1.5 @max-[27rem]:[&>button_svg]:hidden">
-          <Button type="button" variant="light" size="sm" className={tool} onClick={makeCard}>
+          <Button
+            type="button"
+            variant="light"
+            size="sm"
+            title={text.cardTitle}
+            aria-keyshortcuts="Control+Enter"
+            className={tool}
+            onClick={makeCard}
+          >
             <Layers aria-hidden />
             {text.card}
           </Button>
-          <Button type="button" variant="light" size="sm" className={tool} onClick={saveDoubt}>
+          <Button
+            type="button"
+            variant="light"
+            size="sm"
+            title={text.doubtTitle}
+            aria-keyshortcuts="Alt+Enter"
+            className={tool}
+            onClick={saveDoubt}
+          >
             <Bookmark aria-hidden />
             {text.doubt}
           </Button>
-          <Button type="button" variant="light" size="sm" className={tool} onClick={markMinute}>
+          <Button
+            type="button"
+            variant="light"
+            size="sm"
+            title={text.minuteTitle}
+            aria-keyshortcuts="Control+Shift+Enter"
+            className={tool}
+            onClick={markMinute}
+          >
             <Clock aria-hidden />
             {text.minute}
           </Button>
@@ -413,7 +447,11 @@ export function NoteComposer({
                   size="sm"
                   className={cn(
                     round,
-                    whatsapp ? (rail ? '@max-[21.5rem]:hidden' : '@max-[24rem]:hidden') : null,
+                    whatsapp
+                      ? rail
+                        ? '@max-[21.5rem]:hidden pointer-coarse:@max-[24rem]:hidden'
+                        : '@max-[24rem]:hidden'
+                      : null,
                   )}
                   title={help.open}
                 >
@@ -527,7 +565,7 @@ function MarksAndShortcuts() {
         to={guideHref()}
         target="_blank"
         rel="noopener"
-        className="inline-flex min-h-touch items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-4 lg:min-h-8"
+        className="inline-flex min-h-touch items-center self-start text-sm font-semibold text-primary-ink underline underline-offset-4 lg:min-h-8 pointer-coarse:min-h-touch"
       >
         {help.guide}
         <span className="sr-only">, {help.newTab}</span>
