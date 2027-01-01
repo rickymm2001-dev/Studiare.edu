@@ -124,7 +124,8 @@ export async function enterWithLink(
  * Por eso se espera a que la copia del navegador sea la que tiene el servidor, y no cualquiera, porque una
  * copia vieja ya está desde antes. Con esa copia guardada cualquier recarga abre con ella, como quien vuelve
  * a abrir la app, y también toman las banderas que se leen al arrancar. Si el aviso ya salió, Recargar
- * ahora hace esa recarga. Si todavía no sale, se recarga la página
+ * ahora hace esa recarga. Si todavía no sale, se recarga la página. Cuando nadie ha tocado nada la app se
+ * recarga sola (src/app/autoUpdate.ts), y si esa recarga se cruza con esta, se pide otra vez
  */
 export async function reloadWithServerFlags(page: Page, cloud: FakeSupabaseServer): Promise<void> {
   const reload = page.getByRole('button', { name: t.configUpdate.reload });
@@ -139,7 +140,7 @@ export async function reloadWithServerFlags(page: Page, cloud: FakeSupabaseServe
       );
   await expect.poll(copied, { timeout: 20_000 }).toBe(true);
   if (await reload.isVisible()) await Promise.all([page.waitForEvent('load'), reload.click()]);
-  else await page.reload();
+  else await page.reload().catch(() => page.reload());
   await expect(reload).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
 }

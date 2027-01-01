@@ -1,15 +1,22 @@
 // Aviso de que el servidor trae una configuración nueva (Fase G, G3). Los motores leen los umbrales y
-// los pesos al abrir la app, así que para aplicarlos hay que recargar. No obliga, porque el alumno
-// puede estar a la mitad de una sesión, y se descarta con Después.
+// los pesos al abrir la app, así que para aplicarlos hay que recargar. Eso pasa solo cuando no interrumpe, con las mismas
+// condiciones que la versión nueva (src/app/autoUpdate.ts). El aviso sale solo si en ese momento no se pudo. No obliga,
+// porque el alumno puede estar a la mitad de una sesión, y se descarta con Después.
 import { RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { t } from '@/i18n/core';
 import { Button } from '@/ui/components/button';
 import { useConfigUpdate } from '../configUpdate';
+import { requestUpdate, useUpdateNotice } from '../updateNotice';
 
 export function ConfigUpdateNotice({ className = '' }: { className?: string }) {
   const pending = useConfigUpdate((store) => store.pending);
   const set = useConfigUpdate((store) => store.set);
-  if (!pending) return null;
+  const shown = useUpdateNotice((store) => store.config);
+  useEffect(() => {
+    if (pending) requestUpdate('config');
+  }, [pending]);
+  if (!pending || !shown) return null;
   return (
     <div
       role="status"

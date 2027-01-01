@@ -1,9 +1,12 @@
 // PWA opcional (4.11). Manifest válido, service worker activo, instalable en localhost
-// y apertura sin conexión después de la primera carga (14.4).
+// y apertura sin conexión después de la primera carga (14.4). Al final, cómo llega una versión nueva
+// (src/app/autoUpdate.ts), con una segunda publicación simulada.
+import type { BrowserContext, Page } from '@playwright/test';
 import { BRAND } from '@/config/brand';
 import { SCREENS } from '@/app/screens';
 import { t } from '@/i18n/es-MX';
 import { expect, test } from './support/fixtures';
+import { startReleaseServer, type ReleaseServer } from './support/releaseServer';
 
 interface ManifestIcon {
   src: string;
@@ -111,4 +114,112 @@ test('con el service worker controlando la página, robots.txt se abre como arch
   expect(response?.headers()['content-type']).toContain('text/plain');
   expect(await response?.text()).toMatch(/^User-agent: \*/);
   await expect(page.locator('#root')).toHaveCount(0);
+});
+
+test.describe('cuando se publica una versión nueva', () => {
+  let server: ReleaseServer;
+  test.beforeEach(async ({ baseURL }) => {
+    test.setTimeout(90_000);
+    server = await startReleaseServer(baseURL ?? '');
+  });
+  test.afterEach(async () => {
+    await server.close();
+  });
+
+  /** Cuántas veces carga la página de aquí en adelante */
+  function countLoads(page: Page): { total: number } {
+    const loads = { total: 0 };
+    page.on('load', () => {
+      loads.total += 1;
+    });
+    return loads;
+  }
+
+  const release = (page: Page) => page.locator('meta[name="publicacion"]');
+  const notice = (page: Page) => page.getByText(t.pwa.updateAvailable);
+  const isWaiting = (page: Page) =>
+    page.evaluate(
+      async () => ((await navigator.serviceWorker.getRegistration())?.waiting ?? null) !== null,
+    );
+
+  /** Abre la app y espera a que su service worker ya la sirva */
+  async function openApp(context: BrowserContext, path: string): Promise<Page> {
+    const page = await context.newPage();
+    await page.goto(`${server.origin}${path}`);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await expect
+      .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), {
+        timeout: 20_000,
+      })
+      .toBe(true);
+    await expect(page.locator('#root')).not.toBeEmpty();
+    return page;
+  }
+
+  /** Como cuando el navegador revisa por su cuenta si hay versión nueva */
+  async function lookForUpdate(page: Page): Promise<void> {
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())?.update();
+    });
+  }
+
+  test('quien ya usa la página ve el aviso, y al recargar entra a la nueva sin tocarlo y sin repetir', async ({
+    context,
+  }) => {
+    const page = await openApp(context, '/');
+    await page.mouse.click(2, 300);
+    const number = server.publish();
+    await lookForUpdate(page);
+    await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+    await expect(release(page)).toHaveCount(0);
+
+    const loads = countLoads(page);
+    await page.reload();
+    await expect(release(page)).toHaveAttribute('content', String(number), { timeout: 20_000 });
+    await expect(page.locator('#root')).not.toBeEmpty();
+    await expect(notice(page)).toHaveCount(0);
+    // La recarga de la persona y la que trae la versión nueva. Ninguna más
+    await page.waitForTimeout(3_000);
+    expect(loads.total).toBe(2);
+    expect(await isWaiting(page)).toBe(false);
+  });
+
+  test('quien la tiene abierta sin haber tocado nada pasa sola a la nueva', async ({ context }) => {
+    const page = await openApp(context, '/');
+    const loads = countLoads(page);
+    const number = server.publish();
+    await lookForUpdate(page);
+    await expect(release(page)).toHaveAttribute('content', String(number), { timeout: 20_000 });
+    await expect(notice(page)).toHaveCount(0);
+    await page.waitForTimeout(2_000);
+    expect(loads.total).toBe(1);
+  });
+
+  test('una pestaña con algo a medias no se recarga, ni por otra que se abre ni por otra que actualiza', async ({
+    context,
+  }) => {
+    const busy = await openApp(context, SCREENS.onboarding.path);
+    const busyLoads = countLoads(busy);
+    const number = server.publish();
+    await lookForUpdate(busy);
+    await expect(notice(busy)).toBeVisible({ timeout: 20_000 });
+
+    // La que se abre no activa la nueva, porque se la cambiaría también a la otra
+    const fresh = await openApp(context, '/');
+    await expect(notice(fresh)).toBeVisible({ timeout: 20_000 });
+    await expect(release(fresh)).toHaveCount(0);
+    expect(await isWaiting(fresh)).toBe(true);
+
+    // Si la persona toca Actualizar, entra ahí. La otra sigue donde estaba, con su aviso
+    await fresh.getByRole('button', { name: t.pwa.reload }).click();
+    await expect(release(fresh)).toHaveAttribute('content', String(number), { timeout: 20_000 });
+    await busy.waitForTimeout(1_000);
+    expect(busyLoads.total).toBe(0);
+    await expect(notice(busy)).toBeVisible();
+
+    await busy.getByRole('button', { name: t.pwa.reload }).click();
+    await expect(release(busy)).toHaveAttribute('content', String(number), { timeout: 20_000 });
+  });
 });

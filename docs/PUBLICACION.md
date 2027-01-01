@@ -174,6 +174,11 @@ Cosas que el flujo hace a propósito.
 - La rama, el nombre del proyecto y las direcciones nunca se escriben dentro de un comando. Pasan por variables de entorno, se citan y se validan antes.
 - Si el flujo ve un secreto o una variable mal puesta, lo dice por nombre y nunca imprime su valor.
 
+Cómo llega una versión nueva a quien ya usa la app.
+
+- Entra sola al abrir o recargar la página, y también con la página abierta si la persona no ha tocado nada o deja la pestaña oculta. Abierta mucho rato, la app busca versiones nuevas al volver a ella y cada media hora.
+- Nunca interrumpe una clase, un repaso, un cuestionario, un examen, un pago, una subida ni algo a medio escribir, tampoco en otra pestaña. Ahí sale el aviso con el botón Actualizar, y la versión nueva entra cuando eso termina.
+
 ## 6. Vistas previas
 
 Cada pull request del mismo repositorio publica una vista previa. Son públicas, sin datos y con `noindex`. No se agregan a las direcciones permitidas de Supabase.

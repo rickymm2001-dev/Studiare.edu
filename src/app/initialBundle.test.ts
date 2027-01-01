@@ -99,3 +99,17 @@ describe('la franja del aviso general no pesa en el JavaScript inicial', () => {
     expect(code).not.toMatch(/features\/shared\/siteNotice|i18n\/siteNotice|data\/siteNotice/);
   });
 });
+
+describe('las actualizaciones que se aplican solas casi no pesan en el JavaScript inicial', () => {
+  const read = (file: string) => withoutComments(readFileSync(join(SRC, file), 'utf8'));
+
+  it.each(['main.tsx', 'app/layout/PwaUpdatePrompt.tsx', 'app/layout/ConfigUpdateNotice.tsx'])(
+    '%s llega a ellas por updateNotice.ts, que las baja con un import dinámico',
+    (file) => {
+      expect(read(file)).not.toMatch(/autoUpdate|interruptions/);
+      expect(read(file)).toMatch(/updateNotice'/);
+      expect(read('app/updateNotice.ts')).toContain("import('./autoUpdate')");
+      expect(read('app/updateNotice.ts')).not.toMatch(/from\s+'\.\/(?:autoUpdate|interruptions)'/);
+    },
+  );
+});

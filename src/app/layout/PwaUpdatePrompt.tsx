@@ -1,5 +1,6 @@
 // Registra el service worker y avisa cuando hay versión nueva o cuando la app ya sirve sin conexión.
-// Con registerType prompt la versión nueva no se aplica sola, para no recargar a mitad de un repaso.
+// Con registerType prompt la versión nueva no se aplica sola al bajar, para no recargar a mitad de un repaso. Aquí se pide
+// aplicarla cuando no interrumpa (src/app/autoUpdate.ts), y el aviso sale solo si en ese momento no se pudo.
 // El aviso va arriba para no tapar la barra de acciones ni la de guardar de abajo (D-078). El de
 // sin conexión se quita solo a los pocos segundos y el de versión nueva espera a que el alumno decida.
 // El service worker se instala en la primera visita de cualquiera, así que el de sin conexión solo se muestra a quien
@@ -11,6 +12,8 @@ import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { t } from '@/i18n/core';
 import { Button } from '@/ui/components/button';
+import { applyLatestVersion } from '../applyLatestVersion';
+import { requestUpdate, useUpdateNotice, watchForUpdates } from '../updateNotice';
 import { NOTICE_STACK_ID } from './noticeStack';
 
 /** Cuánto dura el aviso de que la app ya abre sin conexión */
@@ -19,31 +22,43 @@ const OFFLINE_NOTICE_MS = 8000;
 export function PwaUpdatePrompt({
   offlineReadyNotice,
 }: {
-  /** Si el aviso de que la app ya abre sin conexión se puede mostrar. El de versión nueva sale siempre */
+  /** Si el aviso de que la app ya abre sin conexión se puede mostrar. El de versión nueva no depende de esto */
   offlineReadyNotice: boolean;
 }) {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     offlineReady: [offlineReady, setOfflineReady],
-    updateServiceWorker,
   } = useRegisterSW({
+    onRegisteredSW(_url: string, registration: ServiceWorkerRegistration | undefined) {
+      if (registration) watchForUpdates();
+    },
+    // Sin esto el plugin recarga todas las pestañas abiertas en cuanto una activa la versión nueva, aunque alguna vaya a
+    // media tarea. Cada pestaña decide por su cuenta en autoUpdate.ts
+    onNeedReload: () => undefined,
     onRegisterError(error: unknown) {
       console.warn('No se pudo registrar el service worker', error);
     },
   });
 
+  const updateShown = useUpdateNotice((store) => store.version);
+  const replaced = useUpdateNotice((store) => store.replaced);
+  useEffect(() => {
+    if (needRefresh) requestUpdate('version');
+  }, [needRefresh]);
+
   // Los pocos segundos cuentan solo mientras el aviso se ve. Escondido, espera a que la persona entre
   useEffect(() => {
-    if (!offlineReady || needRefresh || !offlineReadyNotice) return;
+    if (!offlineReady || updateShown || !offlineReadyNotice) return;
     const timer = window.setTimeout(() => {
       setOfflineReady(false);
     }, OFFLINE_NOTICE_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [offlineReady, needRefresh, offlineReadyNotice, setOfflineReady]);
+  }, [offlineReady, updateShown, offlineReadyNotice, setOfflineReady]);
 
   const close = () => {
+    useUpdateNotice.setState({ version: false });
     setNeedRefresh(false);
     setOfflineReady(false);
   };
@@ -59,13 +74,20 @@ export function PwaUpdatePrompt({
       aria-atomic="false"
       className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-40 mx-auto flex max-w-reading flex-col gap-2 lg:top-[calc(var(--spacing-topbar)+0.75rem)] lg:right-6 lg:left-auto lg:mx-0 lg:w-auto lg:max-w-md"
     >
-      {needRefresh || offlineShown ? (
+      {updateShown || offlineShown ? (
         <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-line bg-surface p-3 shadow-raised">
           <p className="flex-1 text-sm text-fg">
-            {needRefresh ? t.pwa.updateAvailable : t.pwa.offlineReady}
+            {updateShown ? t.pwa.updateAvailable : t.pwa.offlineReady}
           </p>
-          {needRefresh ? (
-            <Button size="sm" onClick={() => void updateServiceWorker(true)}>
+          {updateShown ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                // Si otra pestaña ya activó la versión nueva no queda ninguna esperando, y basta con recargar
+                if (replaced) window.location.reload();
+                else void applyLatestVersion();
+              }}
+            >
               <RefreshCw aria-hidden />
               {t.pwa.reload}
             </Button>
