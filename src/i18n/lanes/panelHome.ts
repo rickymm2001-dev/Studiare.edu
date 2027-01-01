@@ -83,11 +83,13 @@ export const panelHomeText = {
       page: 'Ver mi página',
       create: 'Crear otro curso',
       createFirst: 'Crear un curso',
+      courses: (n: number) => plural(n, 'curso', 'cursos'),
     },
     figures: {
       label: 'Tus cifras',
       thisMonth: 'este mes',
-      students: 'Alumnos con acceso',
+      // Cada renglón es el acceso a un curso. Un alumno con dos cursos cuenta dos veces, así que no son alumnos
+      students: 'Accesos vigentes',
       studentsMore: (n: number) => `${n.toLocaleString('es-MX')} o más`,
       ending: (n: number) =>
         `${plural(n, 'acceso termina', 'accesos terminan')} en los próximos 30 días`,
@@ -113,6 +115,7 @@ export const panelHomeText = {
       waiting: 'En manos del administrador',
       unread: (titles: string) => `No pudimos revisar las clases de ${titles}.`,
       pricesUnread: 'No pudimos revisar los precios.',
+      profileUnread: 'No pudimos revisar tu perfil, así que puede faltar algo aquí.',
       noMaterial: (n: number) => `${plural(n, 'clase', 'clases')} sin video ni archivos`,
       noLessons: 'Todavía no tiene clases',
       drafts: (n: number) => `${plural(n, 'clase', 'clases')} en borrador`,
@@ -151,6 +154,8 @@ export const panelHomeText = {
       link: 'Ver todos',
       linkLabel: 'Ver todos mis cursos',
       more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
+      clear: 'Sin pendientes',
+      unread: 'No pudimos revisar sus clases',
     },
     quizzes: {
       title: 'Donde peor les va',

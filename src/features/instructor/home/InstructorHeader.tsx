@@ -1,6 +1,6 @@
 // El encabezado de Resumen. La foto, el nombre con su palomita si ya lo revisaron, su línea y los dos botones. Sin perfil
 // público manda el nombre de la cuenta. Ver mi página solo sale cuando la página existe
-import { Eye, Plus } from 'lucide-react';
+import { BookOpen, Eye, Plus } from 'lucide-react';
 import { useContext } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '@/app/session';
@@ -23,10 +23,11 @@ const text = panelHomeText.instructor.header;
 
 export function InstructorHeader({
   state,
-  hasCourses,
+  courses,
 }: {
   state: ReadingState<HomeProfile>;
-  hasCourses: boolean;
+  /** Cuántos cursos tiene. null mientras no se sabe */
+  courses: number | null;
 }) {
   const profile = state.status === 'ready' ? state.value.profile : null;
   // Sin los datos de la cuenta alrededor no hay de dónde leer el nombre
@@ -55,6 +56,12 @@ export function InstructorHeader({
           <Identity name={text.noName} />
         )}
       </div>
+      {courses ? (
+        <span className="inline-flex items-center gap-1.5 text-fg-muted tabular-nums sm:mr-2">
+          <BookOpen aria-hidden strokeWidth={1.75} className="size-4.5" />
+          {text.courses(courses)}
+        </span>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {profile?.published ? (
           <Button asChild variant="secondary">
@@ -67,7 +74,7 @@ export function InstructorHeader({
         <Button asChild variant="secondary">
           <Link to={panelsNav.paths.instructorCourses} state={openCourseForm}>
             <Plus aria-hidden />
-            {hasCourses ? text.create : text.createFirst}
+            {courses === 0 ? text.createFirst : text.create}
           </Link>
         </Button>
       </div>

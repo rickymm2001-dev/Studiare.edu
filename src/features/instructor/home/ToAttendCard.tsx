@@ -13,6 +13,7 @@ import {
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { Muted } from '@/features/shared/panels/HomeCard';
+import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { Button } from '@/ui/components/button';
 import { fromInstructor } from '../courseOrigin';
@@ -21,6 +22,7 @@ import type { AttendItem, ToAttend } from './toAttend';
 import type { Reading } from './useReading';
 
 const text = panelHomeText.instructor.attend;
+const card = panelFrameText.card;
 
 const ICONS: Record<AttendItem['kind'], LucideIcon> = {
   material: FileVideo,
@@ -33,10 +35,13 @@ const ICONS: Record<AttendItem['kind'], LucideIcon> = {
 export function ToAttendCard({
   reading,
   pricesUnread = false,
+  onRetryProfile,
   className,
 }: {
   reading: Reading<ToAttend>;
   pricesUnread?: boolean;
+  /** Solo si el perfil no se pudo leer. Entonces no se sabe si le pidieron algo y no se dice que todo está en orden */
+  onRetryProfile?: (() => void) | undefined;
   className?: string;
 }) {
   const waitingId = useId();
@@ -64,11 +69,25 @@ export function ToAttendCard({
                 <Row key={item.key} item={item} first={index === 0} />
               ))}
             </ul>
-          ) : unread.length === 0 ? (
+          ) : unread.length === 0 && !onRetryProfile ? (
             <p className="m-0 flex items-center gap-2 text-fg-muted">
               <CircleCheck aria-hidden className="size-4.5 shrink-0 text-success" />
               {text.empty}
             </p>
+          ) : null}
+          {onRetryProfile ? (
+            <div role="alert" className="flex flex-col items-start gap-2">
+              <p className="m-0 text-sm text-danger">{text.profileUnread}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="max-lg:min-h-touch"
+                aria-label={card.retryFor(text.profile)}
+                onClick={onRetryProfile}
+              >
+                {card.retry}
+              </Button>
+            </div>
           ) : null}
           {waiting.length > 0 ? (
             <div className="flex flex-col gap-1 border-t border-line pt-3">

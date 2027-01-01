@@ -290,6 +290,40 @@ describe('CoursesListPanel, las tarjetas', () => {
     // Biología tampoco tiene clases, pero el botón es solo del primero
     expect(screen.getByText(copy.noLessons)).toBeVisible();
     expect(screen.queryByRole('link', { name: copy.addLessonsFor('Biología') })).toBeNull();
+    // Sin botón ni menú no queda un pie vacío
+    const [, draft] = await cards();
+    expect(draft?.querySelector('[data-actions]')).toBeNull();
+    expect(first?.querySelector('[data-actions]')).not.toBeNull();
+  });
+
+  it('al esconder un curso solo se vuelve a leer ese, sin pedir otra vez los accesos', async () => {
+    const user = userEvent.setup();
+    let status = 'published';
+    const api = open({
+      listSubjects: vi.fn(() =>
+        Promise.resolve(ok(COURSES.map((one) => (one.id === 'a' ? { ...one, status } : one)))),
+      ),
+      setStatus: vi.fn(() => {
+        status = 'hidden';
+        return Promise.resolve(ok('hidden'));
+      }),
+    });
+    await screen.findByRole('link', { name: copy.addMaterialFor('Anatomía') });
+    await screen.findByText(copy.countsWithAccess(copy.counts(1, 2), 1, false));
+    expect(api.getSubject).toHaveBeenCalledTimes(3);
+    await user.click(screen.getByRole('button', { name: copy.menuFor('Anatomía') }));
+    await user.click(await screen.findByRole('menuitem', { name: text.hide }));
+    await user.click(await screen.findByRole('button', { name: text.hideConfirm }));
+    await waitFor(() => {
+      expect(api.getSubject).toHaveBeenCalledTimes(4);
+    });
+    expect(api.getSubject).toHaveBeenLastCalledWith('a');
+    // Escondido ya no pide nada, y conserva su cuenta de accesos
+    await waitFor(() => {
+      expect(screen.queryByText(copy.noMaterial(1))).toBeNull();
+    });
+    expect(screen.getByText(copy.countsWithAccess(copy.counts(1, 2), 1, false))).toBeVisible();
+    expect(api.listAllStudents).toHaveBeenCalledTimes(1);
   });
 
   it('filtra por estado con su cuenta y busca sin acentos, y sin resultados ofrece ver todos', async () => {

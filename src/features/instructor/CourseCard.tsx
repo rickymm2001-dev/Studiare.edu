@@ -65,8 +65,16 @@ export function CourseCard({
   const counts = copy.counts(subject.blockCount, subject.lessonCount);
   const issues = detail && !removed ? courseIssues(detail) : [];
   const toFill = issues.find(({ kind }) => kind === 'lessons' || kind === 'material');
+  const requestable = canRequestDeletion ? mine : null;
+  // Un borrador o uno en espera no tiene menú, lo suyo se hace adentro. Sin menú ni botón el pie no sale
+  const withMenu =
+    !removed &&
+    (subject.status === 'published' ||
+      subject.status === 'hidden' ||
+      (requestable?.pending.some((one) => one.subjectId === subject.id) ?? false));
+  const action = fill ? toFill : undefined;
   return (
-    <li className="card-lift animate-rise relative flex min-w-0 flex-col rounded-lg border border-line bg-surface">
+    <li className="card-lift relative flex min-w-0 flex-col rounded-lg border border-line bg-surface">
       <span
         aria-hidden
         className={cn(
@@ -107,35 +115,35 @@ export function CourseCard({
             <span className="sr-only">{`${copy.loadingDetails}, ${subject.title}`}</span>
           </span>
         )}
-        <div className="mt-auto flex min-h-touch items-center justify-between gap-2">
-          {fill && toFill ? (
-            <Button asChild size="sm" className="relative max-lg:min-h-touch">
-              <Link
-                to={text.subjectPath(subject.id)}
-                state={fromInstructor}
-                aria-label={
-                  toFill.kind === 'lessons'
-                    ? copy.addLessonsFor(subject.title)
-                    : copy.addMaterialFor(subject.title)
-                }
-              >
-                {toFill.kind === 'lessons' ? copy.addLessons : copy.addMaterial}
-              </Link>
-            </Button>
-          ) : (
-            <span />
-          )}
-          {removed ? null : (
-            <CourseMenu
-              subject={subject}
-              api={api}
-              deletion={deletion}
-              mine={canRequestDeletion ? mine : null}
-              onChanged={onChanged}
-              onDeletionChanged={onDeletionChanged}
-            />
-          )}
-        </div>
+        {action || withMenu ? (
+          <div data-actions className="mt-auto flex min-h-touch items-center gap-2">
+            {action ? (
+              <Button asChild size="sm" className="relative max-lg:min-h-touch">
+                <Link
+                  to={text.subjectPath(subject.id)}
+                  state={fromInstructor}
+                  aria-label={
+                    action.kind === 'lessons'
+                      ? copy.addLessonsFor(subject.title)
+                      : copy.addMaterialFor(subject.title)
+                  }
+                >
+                  {action.kind === 'lessons' ? copy.addLessons : copy.addMaterial}
+                </Link>
+              </Button>
+            ) : null}
+            {withMenu ? (
+              <CourseMenu
+                subject={subject}
+                api={api}
+                deletion={deletion}
+                mine={requestable}
+                onChanged={onChanged}
+                onDeletionChanged={onDeletionChanged}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </li>
   );
@@ -230,10 +238,7 @@ function Issues({ detail, issues }: { detail: HomeCourse; issues: readonly Cours
   );
 }
 
-/**
- * Lo que se puede hacer con el curso sin abrirlo. Esconder y solicitar que se elimine preguntan antes, como en su página. Un
- * borrador o uno que espera aprobación no tiene nada aquí, lo suyo se hace adentro
- */
+/** Lo que se puede hacer con el curso sin abrirlo. Esconder y solicitar que se elimine preguntan antes, como en su página */
 function CourseMenu({
   subject,
   api,
@@ -257,7 +262,6 @@ function CourseMenu({
   const [error, setError] = useState<string | null>(null);
   const request = mine?.pending.find((one) => one.subjectId === subject.id);
   const { status, title } = subject;
-  if (status !== 'published' && status !== 'hidden' && !request) return null;
 
   const ask = (what: NonNullable<typeof asking>) => {
     setError(null);
@@ -312,7 +316,7 @@ function CourseMenu({
             variant="ghost"
             size="icon"
             aria-label={copy.menuFor(title)}
-            className="relative -mr-2"
+            className="relative -mr-2 ml-auto"
           >
             <Ellipsis aria-hidden />
           </Button>

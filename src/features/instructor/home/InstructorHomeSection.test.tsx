@@ -12,6 +12,7 @@ import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
 import { instructorPath } from '@/features/instructors/paths';
 import type { HomeResult } from '@/features/shared/panels/HomeCard';
+import type { MyProfileLoaded } from '@/features/instructors/loaders';
 import type { LoadPublicReviews } from '@/features/store/loaders';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
@@ -85,10 +86,12 @@ const show = (
   {
     loadReviews = () => Promise.resolve({ ok: true, reviews: null }),
     profile = { profile: PROFILE, requests: { bio: false, photo: false } },
+    loadProfile = () => Promise.resolve({ ok: true, ...profile }),
     activity,
   }: {
     loadReviews?: LoadPublicReviews;
     profile?: HomeProfile;
+    loadProfile?: () => Promise<MyProfileLoaded>;
     activity?: () => Promise<HomeResult<WeeklyActivity>>;
   } = {},
 ) =>
@@ -103,7 +106,7 @@ const show = (
               api,
               loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
               loadReviews,
-              loadProfile: () => Promise.resolve({ ok: true, ...profile }),
+              loadProfile,
               now: () => NOW,
             }),
             activity,
@@ -227,6 +230,105 @@ describe('InstructorHomeSection', () => {
     ).toBeVisible();
     expect(screen.queryByRole('img', { name: text.header.verified })).toBeNull();
     expect(screen.queryByRole('link', { name: text.header.page })).toBeNull();
+  });
+
+  it('si el perfil no se pudo leer lo dice, no afirma que todo está en orden y se puede reintentar', async () => {
+    writeStoredFlags({ instructorProfiles: true });
+    let down = true;
+    show(fakeApi(), catalog(null), {
+      loadProfile: () =>
+        down
+          ? Promise.reject(new Error('sin red'))
+          : Promise.resolve({
+              ok: true,
+              profile: PROFILE,
+              requests: { bio: true, photo: false },
+            }),
+    });
+    const attend = card(text.attend.title);
+    expect(await attend.findByRole('alert')).toHaveTextContent(text.attend.profileUnread);
+    expect(attend.queryByText(text.attend.empty)).toBeNull();
+    down = false;
+    await userEvent
+      .setup()
+      .click(
+        attend.getByRole('button', { name: panelFrameText.card.retryFor(text.attend.profile) }),
+      );
+    expect(await attend.findByText(instructorsLaneText.board.requestedBio)).toBeVisible();
+    expect(attend.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('link', { name: text.header.page })).toBeVisible();
+  });
+
+  it('un alumno con dos cursos cuenta dos accesos, y la cifra no dice que son alumnos', async () => {
+    const row = (subjectId: string) => ({
+      alias: 'Alumna de prueba',
+      subjectId,
+      subjectTitle: subjectId,
+      accessUntil: '2027-08-01T00:00:00Z',
+      lessonsDone: 0,
+      lessonsTotal: 1,
+    });
+    show(
+      fakeApi({
+        listAllStudents: vi.fn(() =>
+          Promise.resolve(ok({ rows: [row('a'), row('b')], truncated: false })),
+        ),
+      }),
+    );
+    expect(await figures().findByText('2')).toBeVisible();
+    expect(figures().getByText('Accesos vigentes')).toBeVisible();
+    expect(figures().queryByText(/alumnos/i)).toBeNull();
+  });
+
+  it('sin gráfica, las reseñas y los exámenes van con Mis cursos, y con ella en la otra columna', async () => {
+    const parent = (title: string) => screen.getByRole('region', { name: title }).parentElement;
+    show();
+    await card(text.courses.title).findByText(text.courses.empty);
+    expect(parent(text.reviews.title)).toBe(parent(text.courses.title));
+    expect(parent(text.dates.title)).toBe(parent(text.courses.title));
+    cleanup();
+    show(fakeApi(), catalog(null), {
+      activity: () =>
+        Promise.resolve({ ok: true, value: { minStudents: 5, calibrating: true, weeks: [] } }),
+    });
+    await screen.findByRole('region', { name: text.activity.title });
+    expect(parent(text.dates.title)).toBe(parent(text.reviews.title));
+    expect(parent(text.dates.title)).not.toBe(parent(text.courses.title));
+  });
+
+  it('cada examen lleva su día, y los cursos su cuenta y lo primero que les falta', async () => {
+    show(
+      fakeApi({
+        ...withCourses(subject('a', 'draft'), subject('b', 'draft')),
+        getSubject: vi.fn((id: string) =>
+          Promise.resolve(tree(id === 'a' ? [lesson('1', 'published', 1)] : [])),
+        ),
+        listStudentDates: vi.fn(() =>
+          Promise.resolve(
+            ok({
+              rows: [
+                {
+                  name: 'Alumna de prueba',
+                  day: '2027-02-15',
+                  kind: 'partial',
+                  subjectId: 'a',
+                  subjectTitle: 'Curso a',
+                  note: '',
+                },
+              ],
+              truncated: false,
+            }),
+          ),
+        ),
+      }),
+    );
+    const exams = within(await screen.findByRole('list', { name: text.dates.title }));
+    expect(exams.getByRole('listitem')).toHaveTextContent('15 de febrero, Parcial de Curso a');
+    expect(await screen.findByText(text.header.courses(2))).toBeVisible();
+    const rows = within(screen.getByRole('list', { name: text.courses.title }));
+    const [first, second] = rows.getAllByRole('listitem');
+    expect(first).toHaveTextContent(text.courses.clear);
+    expect(second).toHaveTextContent(text.attend.noLessons);
   });
 
   it('Por atender separa lo suyo de lo que espera al administrador, con un solo botón lleno', async () => {

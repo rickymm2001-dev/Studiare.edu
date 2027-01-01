@@ -1,11 +1,12 @@
 // Resumen del Panel del instructor. Su encabezado, sus cifras, lo que tiene por atender, la actividad por semana, sus cursos,
 // donde peor les va a sus alumnos, sus reseñas y los exámenes que se acercan. Cada lectura va por su lado y una que falla se
-// queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás
+// queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Sin gráfica, las reseñas y los
+// exámenes ocupan su lugar en la columna ancha, para que no quede un hueco
 import { Star } from 'lucide-react';
-import { lazy, Suspense, use } from 'react';
+import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import { Muted, Rows } from '@/features/shared/panels/HomeCard';
+import { Muted } from '@/features/shared/panels/HomeCard';
 import { sectionPath } from '@/features/shared/panels/panelSections';
 import { ShortcutsCard } from '@/features/shared/panels/ShortcutsCard';
 import { coursePath } from '@/features/store/paths';
@@ -16,12 +17,12 @@ import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { SubjectTile } from '@/ui/components/subject-tile';
 import { CalibratingNote } from '@/ui/states/states';
-import { courseLook, openCourseForm } from '../courseList';
+import { courseIssues, courseLook, openCourseForm } from '../courseList';
 import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
 import { Figures } from './Figures';
-import type { HomeCourse, HomeQuizzes, HomeReviews } from './homeData';
+import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews } from './homeData';
 import { InstructorHomeContext } from './homeContext';
 import { InstructorHeader } from './InstructorHeader';
 import { SummaryCard } from './SummaryCard';
@@ -56,6 +57,13 @@ export function InstructorHomeSection() {
   const profile = useReading(withProfile ? readers.profile : undefined, visit);
   const reviews = useReading(withReviews ? readers.reviews : undefined, visit);
   const dates = useReading(withDates ? readers.dates : undefined, visit);
+  const activity = useReading(readers.activity, visit);
+
+  // Mientras carga por primera vez no sale, para no aparecer y luego irse si falta la función. Al reintentar se queda
+  const [hasChart, setHasChart] = useState(false);
+  const charted =
+    activity.state.status === 'loading' ? hasChart : activity.state.status !== 'missing';
+  if (charted !== hasChart) setHasChart(charted);
 
   // Espera también al perfil, para que la lista no crezca después de leerla. Si el perfil falla, salen los cursos
   const attend: ReadingState<ToAttend> =
@@ -71,26 +79,57 @@ export function InstructorHomeSection() {
             ),
           };
 
+  // Sin gráfica van bajo Mis cursos. Si solo sale una, toma las dos columnas
+  const place = hasChart ? {} : { className: 'md:last:odd:col-span-2' };
+  const community = [
+    ...(withReviews
+      ? [
+          <SummaryCard key="reviews" title={text.reviews.title} reading={reviews} {...place}>
+            {(value) => <Reviews reviews={value} />}
+          </SummaryCard>,
+        ]
+      : []),
+    ...(withDates
+      ? [
+          <SummaryCard
+            key="dates"
+            title={text.dates.title}
+            note={text.dates.period}
+            link={{
+              to: studentsTab(studentTabs.dates),
+              label: text.dates.link,
+              fullLabel: text.dates.linkLabel,
+            }}
+            reading={dates}
+            {...place}
+          >
+            {(value) => <Dates dates={value} />}
+          </SummaryCard>,
+        ]
+      : []),
+  ];
+
   return (
     <>
       <InstructorHeader
         state={profile.state}
-        hasCourses={courses.state.status !== 'ready' || courses.state.value.courses.length > 0}
+        courses={courses.state.status === 'ready' ? courses.state.value.courses.length : null}
       />
       <Figures students={students} sales={sales} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
         <ToAttendCard
           reading={{ state: attend, retry: courses.retry }}
           pricesUnread={courses.state.status === 'ready' && courses.state.value.pricesUnread}
+          onRetryProfile={profile.state.status === 'failed' ? profile.retry : undefined}
           className="xl:col-start-2 xl:row-start-1"
         />
         <div className="flex min-w-0 flex-col gap-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
-          {readers.activity ? (
+          {hasChart ? (
             <Suspense fallback={null}>
-              <ActivityChart load={readers.activity} version={visit} />
+              <ActivityChart reading={activity} />
             </Suspense>
           ) : null}
-          <div className="grid items-start gap-5 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             <SummaryCard
               title={text.courses.title}
               link={{
@@ -113,47 +152,12 @@ export function InstructorHomeSection() {
             >
               {(value) => <Quizzes quizzes={value} />}
             </SummaryCard>
+            {hasChart ? null : community}
           </div>
         </div>
-        {withReviews || withDates ? (
+        {hasChart && community.length > 0 ? (
           <div className="grid items-start gap-5 md:grid-cols-2 xl:col-start-2 xl:row-start-2 xl:grid-cols-1">
-            {withReviews ? (
-              <SummaryCard title={text.reviews.title} reading={reviews}>
-                {(value) => <Reviews reviews={value} />}
-              </SummaryCard>
-            ) : null}
-            {withDates ? (
-              <SummaryCard
-                title={text.dates.title}
-                note={text.dates.period}
-                link={{
-                  to: studentsTab(studentTabs.dates),
-                  label: text.dates.link,
-                  fullLabel: text.dates.linkLabel,
-                }}
-                reading={dates}
-              >
-                {({ groups, today }) =>
-                  groups.length === 0 ? (
-                    <Muted>{text.dates.empty}</Muted>
-                  ) : (
-                    <Rows
-                      label={text.dates.title}
-                      rows={groups.map((group) => ({
-                        key: group.key,
-                        name: studentDatesText.dayAndTitle(
-                          studentDatesText.dayLabel(group.day, today),
-                          group.title,
-                        ),
-                        value: group.other
-                          ? studentDatesText.instructor.dates(group.students)
-                          : studentDatesText.instructor.students(group.students),
-                      }))}
-                    />
-                  )
-                }
-              </SummaryCard>
-            ) : null}
+            {community}
           </div>
         ) : null}
       </div>
@@ -166,6 +170,27 @@ export function InstructorHomeSection() {
       />
     </>
   );
+}
+
+/** Lo primero que le falta a un curso, con las mismas palabras de Por atender */
+function pendingOf(course: HomeCourse): string {
+  const issue = courseIssues(course)[0];
+  switch (issue?.kind) {
+    case undefined:
+      return course.status === 'pending' ? text.attend.waitingCourse : text.courses.clear;
+    case 'unread':
+      return text.courses.unread;
+    case 'lessons':
+      return text.attend.noLessons;
+    case 'material':
+      return text.attend.noMaterial(issue.count);
+    case 'drafts':
+      return text.attend.drafts(issue.count);
+    case 'waiting':
+      return text.attend.waitingLessons(issue.count);
+    case 'price':
+      return text.attend.noPrice;
+  }
 }
 
 function Courses({ courses }: { courses: readonly HomeCourse[] }) {
@@ -191,13 +216,16 @@ function Courses({ courses }: { courses: readonly HomeCourse[] }) {
             className="relative -mx-2 flex min-h-touch items-center gap-3 rounded-md px-2 py-1 hover:bg-muted"
           >
             <SubjectTile {...courseLook(course.slug)} size="sm" />
-            <Link
-              to={panelText.subjectPath(course.id)}
-              state={fromInstructor}
-              className="min-w-0 flex-1 font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
-            >
-              {course.title}
-            </Link>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <Link
+                to={panelText.subjectPath(course.id)}
+                state={fromInstructor}
+                className="font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
+              >
+                {course.title}
+              </Link>
+              {course.status === 'hidden' ? null : <Muted>{pendingOf(course)}</Muted>}
+            </span>
             <StatusBadge status={course.status} masculine />
           </li>
         ))}
@@ -279,5 +307,42 @@ function Reviews({ reviews: { latest, partial } }: { reviews: HomeReviews }) {
       ) : null}
       {partial ? <Muted>{text.reviews.partial}</Muted> : null}
     </>
+  );
+}
+
+const shortMonth = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
+
+function Dates({ dates: { groups, today } }: { dates: HomeDates }) {
+  if (groups.length === 0) return <Muted>{text.dates.empty}</Muted>;
+  return (
+    <ul aria-label={text.dates.title} className="m-0 flex list-none flex-col gap-2.5 p-0">
+      {groups.map((group) => (
+        <li key={group.key} className="flex items-center gap-3">
+          {/* La hoja de calendario, como en Fechas. El día completo se lee antes del título */}
+          <span
+            aria-hidden
+            className="grid size-11 shrink-0 place-content-center rounded-md bg-primary-soft text-center leading-none text-heading"
+          >
+            <span className="text-lg font-extrabold tabular-nums">
+              {Number(group.day.slice(8, 10))}
+            </span>
+            <span className="text-xs font-semibold">
+              {shortMonth.format(new Date(`${group.day}T12:00:00Z`))}
+            </span>
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="font-semibold break-words text-fg">
+              <span className="sr-only">{`${studentDatesText.dayLabel(group.day, today)}, `}</span>
+              {group.title}
+            </span>
+            <span className="text-sm text-fg-muted">
+              {group.other
+                ? studentDatesText.instructor.dates(group.students)
+                : studentDatesText.instructor.students(group.students)}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

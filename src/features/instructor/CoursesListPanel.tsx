@@ -1,7 +1,7 @@
 // Mis cursos (D1) en tarjetas, con sus filtros y su búsqueda. Cada tarjeta entera abre su curso. Crear uno pide solo el nombre
 // y lleva a su página, donde se llena. Un administrador ve aquí los que da él, y los que crea quedan a su nombre
 import { Plus } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePreferences } from '@/app/preferences';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
@@ -32,33 +32,62 @@ import { failureOf, failureText, text, useActionNote, useInstructorLoad } from '
 const copy = text.subjects;
 const NO_DETAILS: ReadonlyMap<string, HomeCourse> = new Map();
 
-/** Las clases y los accesos de cada curso, que llegan después de la lista. Volver a leer no quita lo que ya se veía */
-function useCourseDetails(
-  api: InstructorApi,
-  loadCatalog: LoadCatalog,
-  subjects: readonly SubjectSummary[] | null,
-) {
+interface Listed {
+  /** En qué visita al panel se leyó */
+  visit: number;
+  courses: readonly SubjectSummary[];
+}
+
+const sameCourse = (a: SubjectSummary, b: SubjectSummary | undefined): boolean =>
+  a.status === b?.status && a.blockCount === b.blockCount && a.lessonCount === b.lessonCount;
+
+/**
+ * Las clases y los accesos de cada curso, que llegan después de la lista. Volver a leer no quita lo que ya se veía. En la
+ * misma visita, como al esconder un curso, solo se leen los que cambiaron, porque los accesos y los demás siguen igual
+ */
+function useCourseDetails(api: InstructorApi, loadCatalog: LoadCatalog, listed: Listed | null) {
   const [details, setDetails] = useState(NO_DETAILS);
   const [students, setStudents] = useState<HomeStudents | null>(null);
+  // Lo que ya llegó bien en esta visita. Lo que falló o se interrumpió se vuelve a pedir
+  const read = useRef({ visit: -1, courses: new Map<string, SubjectSummary>(), students: false });
   useEffect(() => {
-    if (subjects === null || subjects.length === 0) return;
+    if (listed === null || listed.courses.length === 0) return;
+    if (read.current.visit !== listed.visit) {
+      read.current = { visit: listed.visit, courses: new Map(), students: false };
+    }
+    const done = read.current;
+    const changed = listed.courses.filter(
+      (course) => !sameCourse(course, done.courses.get(course.id)),
+    );
     let stopped = false;
-    void courseDetails(api, subjects, loadCatalog).then(({ courses }) => {
-      if (!stopped) setDetails(new Map(courses.map((course) => [course.id, course])));
-    });
-    // Si falla, la tarjeta sale sin los accesos
-    void api
-      .listAllStudents(null)
-      .then((list) => {
-        if (!stopped && list.ok) {
-          setStudents(studentsOf(list.value.rows, list.value.truncated, new Date()));
+    if (changed.length > 0) {
+      void courseDetails(api, changed, loadCatalog).then(({ courses }) => {
+        if (stopped) return;
+        setDetails(
+          (before) => new Map([...before, ...courses.map((one) => [one.id, one] as const)]),
+        );
+        const complete = new Set(courses.filter((one) => one.lessons !== null).map(({ id }) => id));
+        for (const course of changed) {
+          if (complete.has(course.id)) done.courses.set(course.id, course);
         }
-      })
-      .catch(() => undefined);
+      });
+    }
+    // Si falla, la tarjeta sale sin los accesos
+    if (!done.students) {
+      void api
+        .listAllStudents(null)
+        .then((list) => {
+          if (!stopped && list.ok) {
+            setStudents(studentsOf(list.value.rows, list.value.truncated, new Date()));
+            done.students = true;
+          }
+        })
+        .catch(() => undefined);
+    }
     return () => {
       stopped = true;
     };
-  }, [api, loadCatalog, subjects]);
+  }, [api, loadCatalog, listed]);
   return { details, students };
 }
 
@@ -77,11 +106,17 @@ export function CoursesListPanel({
 }) {
   const visit = useCardNesting()?.visit ?? 0;
   const role = usePreferences((state) => state.role);
-  const list = useInstructorLoad(() => api.listSubjects(), `subjects-${String(visit)}`);
+  const list = useInstructorLoad<Listed>(
+    async () => {
+      const result = await api.listSubjects();
+      return result.ok ? { ok: true, value: { visit, courses: result.value } } : result;
+    },
+    `subjects-${String(visit)}`,
+  );
   // Los avisos y las marcas de eliminar un curso. Si fallan, la lista sale igual sin ellos
   const deletions = useDeletions(deletionEnabled, () => deletion.mine(), `mine-${String(visit)}`);
-  const subjects = list.state.status === 'ready' ? list.state.value : null;
-  const { details, students } = useCourseDetails(api, loadCatalog, subjects);
+  const listed = list.state.status === 'ready' ? list.state.value : null;
+  const { details, students } = useCourseDetails(api, loadCatalog, listed);
   const { note, setNote } = useActionNote();
   const navigate = useNavigate();
   const location = useLocation();
@@ -111,7 +146,7 @@ export function CoursesListPanel({
   };
 
   // Con cursos ya hechos el formulario espera detrás de su botón. Sin ninguno es lo primero que hace falta
-  const hasCourses = subjects !== null && subjects.length > 0;
+  const hasCourses = listed !== null && listed.courses.length > 0;
   const form = (
     <form
       className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-4"
@@ -153,7 +188,7 @@ export function CoursesListPanel({
       <ActionNote note={note} />
       {creating && hasCourses ? form : null}
       <Loaded state={list.state} reload={list.reload} label={copy.loadingLabel}>
-        {(courses) =>
+        {({ courses }) =>
           courses.length === 0 ? (
             <p className="m-0 text-fg-muted">{copy.empty}</p>
           ) : (
@@ -242,7 +277,9 @@ function CourseGrid({
           label={copy.filterLabel}
           value={chosen}
           onChange={onFilter}
-          itemClassName="gap-2 max-lg:min-h-touch"
+          // En el teléfono van en un renglón que se recorre, como las pestañas
+          className="flex-nowrap overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          itemClassName="shrink-0 gap-2 whitespace-nowrap max-lg:min-h-touch"
           options={filters.map(({ id, count }) => ({
             value: id,
             label: (
@@ -292,7 +329,7 @@ function CourseGrid({
       ) : (
         <ul
           aria-label={copy.listLabel}
-          className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3"
+          className="animate-rise m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3"
         >
           {shown.map((course) => children(course, course.id === first))}
         </ul>
