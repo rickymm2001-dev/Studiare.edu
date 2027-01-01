@@ -221,7 +221,7 @@ function LessonWorkspace(props: WorkspaceProps) {
         title={ready?.title ?? listed?.title ?? copy.loadingTitle}
         badges={
           <>
-            <BackLink to={text.subjectPath(subjectId)}>
+            <BackLink to={text.subjectPath(subjectId)} lessonId={lessonId}>
               {tree ? copy.back(tree.title) : copy.backPlain}
             </BackLink>
             {status ? (

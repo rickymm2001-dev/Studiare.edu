@@ -139,10 +139,11 @@ test.describe('transcripción en el editor de clase', () => {
     transcripts.transcripts = [];
     await enableFlag(page, cloud);
     await signIn(page, cloud, courses, ADMIN, 'admin');
-    // La dirección que tenía antes la clase lleva a su renglón en la página del curso, ya abierto
+    // La transcripción es una pestaña de la pantalla de la clase
     await installContentServer(context, courses);
-    await page.goto(`/instructor/materias/${IDS.subjectOne}/clases/${IDS.lessonMain}`);
-    await expect(page).toHaveURL(new RegExp(`#clase-${IDS.lessonMain}$`));
+    await page.goto(
+      `/instructor/materias/${IDS.subjectOne}/clases/${IDS.lessonMain}?vista=transcripcion`,
+    );
     await expect(page.getByRole('heading', { name: editor.title, exact: true })).toBeVisible({
       timeout: 20_000,
     });

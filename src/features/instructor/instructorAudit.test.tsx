@@ -25,6 +25,7 @@ import { uiText } from '@/i18n/lanes/ui';
 import { downloadTextFile } from '../admin/downloadTextFile';
 import { BookingScreen } from './BookingScreen';
 import { chooseFrom } from './course/chooseFrom';
+import { resetVideoUploads, startVideoUpload } from './lesson/videoUploads';
 import { QuizResultsScreen } from './QuizResultsScreen';
 import { SalesScreen } from './SalesScreen';
 import { StudentsScreen } from './StudentsScreen';
@@ -44,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetVideoUploads();
   usePreferences.setState(DEFAULT_PREFERENCES);
 });
 
@@ -123,7 +125,7 @@ describe('la página de un curso', () => {
   /** El renglón que abre una clase. El resumen de al lado también la nombra, así que se busca entre las unidades */
   const lessonRow = async (title: string) =>
     within(await screen.findByRole('region', { name: text.subject.structureTitle })).findByRole(
-      'button',
+      'link',
       { name: new RegExp(`^${title}`) },
     );
   const movePanel = (title: string) =>
@@ -299,20 +301,23 @@ describe('la página de un curso', () => {
     expect(await lessonRow('Corazón')).toBeVisible();
   });
 
-  it('con cambios sin guardar en la clase no deja pasarla a otra unidad, para no perderlos', async () => {
-    const api = withTree();
+  it('con un video subiendo no deja pasarla a otra unidad, y al terminar sí', async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const api = withTree({
+      uploadLessonVideo: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const file = new File(['x'], 'clase.mp4', { type: 'video/mp4' });
+    void startVideoUpload({ api, lessonId: L1, part: 1, file, durationNote: null });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Corazón'));
-    const title = await screen.findByLabelText(text.lesson.titleLabel);
-    await user.type(title, ' y grandes vasos');
     const panel = await openMove(user, 'Corazón');
     expect(panel.queryByLabelText(text.move.unitLabel)).toBeNull();
     expect(panel.getByText(text.move.busyNote)).toBeVisible();
-    // Al dejar el nombre como estaba, vuelve la opción
     await user.click(panel.getByRole('button', { name: text.cancel }));
-    await user.clear(title);
-    await user.type(title, 'Corazón');
+    act(() => finish?.({ ok: false, reason: 'too_large', incomplete: false }));
     const again = await openMove(user, 'Corazón');
     expect(again.getByLabelText(text.move.unitLabel)).toBeVisible();
   });

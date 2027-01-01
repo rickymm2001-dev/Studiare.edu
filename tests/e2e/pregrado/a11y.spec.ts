@@ -159,7 +159,8 @@ test.describe('axe en los tableros', () => {
   for (const path of [
     panelsNav.paths.instructor,
     ...Object.values(panelsNav.instructorPanels).map((id) => `${panelsNav.paths.instructor}/${id}`),
-    `${panelsNav.paths.instructor}/materias/${IDS.subjectOne}#clase-${IDS.lessonMain}`,
+    `${panelsNav.paths.instructor}/materias/${IDS.subjectOne}`,
+    `${panelsNav.paths.instructor}/materias/${IDS.subjectOne}/clases/${IDS.lessonMain}`,
   ]) {
     test(`${path} no tiene violaciones serias`, async ({ page, context, cloud, courses }) => {
       await installContentServer(context, courses);

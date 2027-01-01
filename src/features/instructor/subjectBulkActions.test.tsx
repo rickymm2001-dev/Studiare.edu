@@ -24,6 +24,8 @@ import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { BulkLessonUpload } from './BulkLessonUpload';
 import { BulkUploadScreen } from './BulkUploadScreen';
 import { chooseFrom } from './course/chooseFrom';
+import { LessonEditorScreen } from './lesson/LessonEditorScreen';
+import { resetVideoUploads, startVideoUpload } from './lesson/videoUploads';
 import { LESSON_TITLE_MAX } from './lessonLimits';
 import { SubjectEditorScreen } from './SubjectEditorScreen';
 import { UnsavedChangesArea } from './unsavedChanges';
@@ -46,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetVideoUploads();
   usePreferences.setState(DEFAULT_PREFERENCES);
   sessionStorage.clear();
   localStorage.clear();
@@ -102,6 +105,7 @@ const openAt = (address: string, api: InstructorApi) =>
       <Routes>
         <Route path={PATH} element={<SubjectEditorScreen api={api} />} />
         <Route path={UPLOAD_PATH} element={<BulkUploadScreen api={api} />} />
+        <Route path={`${PATH}/clases/:lessonId`} element={<LessonEditorScreen api={api} />} />
         <Route path="*" element={<p>Otra página</p>} />
       </Routes>
     </MemoryRouter>,
@@ -110,7 +114,7 @@ const open = (api: InstructorApi) => openAt(text.subjectPath(S1), api);
 /** El renglón de una clase en la página del curso. El resumen de al lado también la nombra */
 const lessonRow = async (title: string) =>
   within(await screen.findByRole('region', { name: text.subject.structureTitle })).findByRole(
-    'button',
+    'link',
     { name: new RegExp(`^${title}`) },
   );
 const LIMITS = { maxBytes: 1024 ** 3, extensions: ['mp4', 'mov'] };
@@ -134,6 +138,12 @@ const withTree = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
       ),
     ...overrides,
   });
+
+/** Empieza a subir un video como lo hace la pantalla de la clase. La subida sigue viva en cualquier otra pantalla */
+const sendFromLesson = (api: InstructorApi, lessonId: string) => {
+  const file = video('1. Membrana.mp4');
+  void startVideoUpload({ api, lessonId, part: 1, file, durationNote: null });
+};
 
 /** Una subida de video que no termina hasta que la prueba la suelta. Cancelar la corta como la de verdad */
 function heldUpload() {
@@ -160,8 +170,8 @@ function heldUpload() {
   return {
     upload,
     reasons,
-    release: () => {
-      release?.({ ok: true });
+    release: (result: unknown = { ok: true }) => {
+      release?.(result);
     },
     progress: (sent: number, total: number) => {
       progress?.(sent, total);
@@ -372,9 +382,9 @@ describe('Subir varias clases', () => {
         `${bulk.states.uploadFailed(text.lesson.videoFailed.failed)} ${bulk.states.again}`,
       ),
     ).toBeVisible();
-    // Abrir la clase que quedó sin video lleva a la página del curso con su renglón abierto, para subirlo desde su editor
+    // Abrir la clase que quedó sin video lleva a su pantalla, para subirlo desde ahí
     await user.click(screen.getByRole('button', { name: bulk.openFor('Membrana plasmática') }));
-    expect(await lessonRow('Membrana')).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Membrana' })).toBeVisible();
     expect(screen.queryByRole('region', { name: bulk.title })).toBeNull();
   });
 
@@ -502,13 +512,11 @@ describe('Subir varias clases', () => {
     expect(fresh).not.toHaveTextContent(bulk.index.uploading);
     expect(fresh).not.toHaveTextContent(text.subject.missingVideo);
 
-    // De regreso en el curso la clase se abre y se puede enviar, porque ya no hay subida que cortar
+    // De regreso en el curso la clase se puede enviar
     const region = within(screen.getByRole('region', { name: bulk.title }));
     await user.click(region.getByRole('link', { name: bulk.backToCourse }));
     const row = await lessonRow('SNA');
     expect(row).toHaveTextContent(text.subject.videoPending);
-    await user.click(row);
-    expect(await screen.findByLabelText(text.lesson.titleLabel)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: text.submitFor('SNA') })).toBeEnabled();
     // Reordenar la unidad manda la lista completa, con la clase nueva, que es la única que acepta la base
     await chooseFrom(user, text.subject.organize, text.subject.sort);
@@ -772,7 +780,7 @@ describe('Subir varias clases', () => {
     expect(await lessonRow('Músculo')).toHaveTextContent(text.subject.lessonMeta(0, 0));
   });
 
-  it('una clase cuyo video sube desde su editor no dice que quedó a medias, aunque se vuelva a leer el curso', async () => {
+  it('una clase cuyo video sube desde su pantalla no dice que quedó a medias, aunque se vuelva a leer el curso', async () => {
     let finish: ((value: unknown) => void) | undefined;
     const api = withTree({
       uploadLessonVideo: (input: { lessonId: string; file: File }) =>
@@ -791,16 +799,9 @@ describe('Subir varias clases', () => {
         }),
     });
     const user = userEvent.setup();
+    sendFromLesson(api, L1);
     open(api);
-    await user.click(await lessonRow('Membrana'));
-    fireEvent.change(
-      await screen.findByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
-      { target: { files: [video('1. Membrana.mp4')] } },
-    );
-    await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
-    await waitFor(() => {
-      expect(api.uploadLessonVideo).toHaveBeenCalledTimes(1);
-    });
+    await lessonRow('Membrana');
     // El curso se vuelve a leer, por ejemplo al agregar una clase en otra unidad
     const reads = api.getSubject.mock.calls.length;
     await user.type(screen.getByLabelText(text.subject.newLessonLabel('Renal')), 'Riñón{Enter}');
@@ -819,7 +820,7 @@ describe('Subir varias clases', () => {
     });
   });
 
-  it('mientras el video sube desde su editor, ni el renglón ni el resumen dicen que le falta', async () => {
+  it('mientras el video sube desde su pantalla, ni el renglón ni el resumen dicen que le falta', async () => {
     const bare = (one: ReturnType<typeof lesson>, over = {}) => ({
       ...one,
       hasVideo: false,
@@ -846,7 +847,6 @@ describe('Subir varias clases', () => {
       getSubject: () => Promise.resolve(ok(now)),
       uploadLessonVideo: held.upload,
     });
-    const user = userEvent.setup();
     open(api);
     const why = text.subject.progress.why;
     const aside = within(
@@ -856,15 +856,9 @@ describe('Subir varias clases', () => {
     const item = (await lessonRow('Membrana')).closest('li') as HTMLElement;
     expect(within(item).getByText(text.subject.missingVideo)).toBeVisible();
 
-    await user.click(await lessonRow('Membrana'));
-    const upload = async () => {
-      fireEvent.change(
-        await screen.findByLabelText(`${text.lesson.videoFileLabel} ${text.lesson.videoChoose}`),
-        { target: { files: [video('1. Membrana.mp4')] } },
-      );
-      await user.click(screen.getByRole('button', { name: text.lesson.videoUpload }));
-    };
-    await upload();
+    act(() => {
+      sendFromLesson(api, L1);
+    });
     expect(await within(item).findByText(text.subject.videoUploading)).toBeVisible();
     expect(within(item).queryByText(text.subject.missingVideo)).toBeNull();
     expect(aside.getByText(why.uploading)).toBeVisible();
@@ -1076,9 +1070,12 @@ describe('Mover varias clases', () => {
         RENAL,
       ],
     };
-    open(withTree({ getSubject: () => Promise.resolve(ok(busyOnly)) }));
-    await user.click(await lessonRow('Membrana'));
-    await user.type(await screen.findByLabelText(text.lesson.titleLabel), ' plasmática');
+    const busy = withTree({
+      getSubject: () => Promise.resolve(ok(busyOnly)),
+      uploadLessonVideo: heldUpload().upload,
+    });
+    sendFromLesson(busy, L1);
+    open(busy);
     await startMoving(user);
     expect(bar().getByText(many.noneChoosable)).toHaveFocus();
     expect(bar().queryByText(many.count(0))).toBeNull();
@@ -1986,22 +1983,19 @@ describe('Mover varias clases, a medias', () => {
     expect(bar().getByRole('button', { name: many.finish })).toBeEnabled();
   });
 
-  it('una clase abierta con cambios sin guardar no se puede elegir, y al dejarla como estaba sí', async () => {
+  it('una clase con un video subiendo no se puede elegir, y al terminar sí', async () => {
     const user = userEvent.setup();
-    open(withTree());
-    await user.click(await lessonRow('Membrana'));
-    const title = await screen.findByLabelText(text.lesson.titleLabel);
-    await user.type(title, ' plasmática');
+    const held = heldUpload();
+    const api = withTree({ uploadLessonVideo: held.upload });
+    sendFromLesson(api, L1);
+    open(api);
     await startMoving(user);
     expect(pick('Membrana')).toBeDisabled();
     expect(notes().getByText(many.busyNote)).toBeVisible();
     expect(pick('Músculo')).toBeEnabled();
-    // Lo escrito no se pierde por entrar a mover. Al salir ahí sigue
-    await user.click(bar().getByRole('button', { name: many.finish }));
-    expect(screen.getByLabelText(text.lesson.titleLabel)).toHaveValue('Membrana plasmática');
-    await user.clear(title);
-    await user.type(title, 'Membrana');
-    await startMoving(user);
+    act(() => {
+      held.release({ ok: false, reason: 'too_large', incomplete: false });
+    });
     await waitFor(() => {
       expect(pick('Membrana')).toBeEnabled();
     });
@@ -2010,16 +2004,10 @@ describe('Mover varias clases, a medias', () => {
 });
 
 describe('el tope del nombre de una clase', () => {
-  it('es el mismo en la clase nueva, en su editor y en Subir varias clases', async () => {
-    const user = userEvent.setup();
+  it('es el mismo en la clase nueva y en Subir varias clases', async () => {
     open(withTree());
     // Renal no tiene clases, así que su nombre ya sale pedido
     expect(await screen.findByLabelText(text.subject.newLessonLabel('Renal'))).toHaveAttribute(
-      'maxlength',
-      String(LESSON_TITLE_MAX),
-    );
-    await user.click(await lessonRow('Membrana'));
-    expect(await screen.findByLabelText(text.lesson.titleLabel)).toHaveAttribute(
       'maxlength',
       String(LESSON_TITLE_MAX),
     );
@@ -2057,6 +2045,7 @@ describe('la pantalla de subir varias clases', () => {
       [
         { path: UPLOAD_PATH, element: <BulkUploadScreen api={api} /> },
         { path: PATH, element: <p>El curso</p> },
+        { path: `${PATH}/clases/:lessonId`, element: <p>La clase</p> },
       ],
       { initialEntries: [{ pathname: bulk.path(S1, B1), state }] },
     );
@@ -2072,7 +2061,7 @@ describe('la pantalla de subir varias clases', () => {
     choose([video('1. Nefrona.mp4')]);
     await user.click(screen.getByRole('button', { name: bulk.start(1) }));
     await user.click(await screen.findByRole('button', { name: bulk.openFor('Nefrona') }));
-    await screen.findByText('El curso');
+    await screen.findByText('La clase');
     expect(router.createHref(router.state.location)).toBe(text.lessonPath(S1, L1));
     expect(router.state.location.state).toEqual(state);
   });

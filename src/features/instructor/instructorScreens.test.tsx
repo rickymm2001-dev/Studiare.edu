@@ -97,11 +97,6 @@ function Here() {
 const here = () => screen.getByTestId('aqui').textContent;
 const cameFrom = () => screen.getByTestId('aqui').dataset.from;
 
-/** Abre un apartado plegado por su título, como lo hace quien usa la página */
-async function unfold(user: UserEvent, title: string, inside: HTMLElement = document.body) {
-  await user.click(await within(inside).findByText(title));
-}
-
 describe('CoursesListPanel', () => {
   const COURSE = {
     id: S1,
@@ -482,7 +477,7 @@ describe('SubjectEditorScreen', () => {
   /** El renglón que abre una clase. Su nombre junta el título con lo que trae adentro */
   const lessonRow = async (title: string) =>
     within(await screen.findByRole('region', { name: text.subject.structureTitle })).findByRole(
-      'button',
+      'link',
       { name: new RegExp(`^${title}`) },
     );
 
@@ -551,15 +546,13 @@ describe('SubjectEditorScreen', () => {
     },
   );
 
-  it('el admin que llegó desde Mis cursos abre una clase, borra el curso y regresa a Mis cursos', async () => {
+  it('el admin que llegó desde Mis cursos borra el curso y regresa a Mis cursos', async () => {
     usePreferences.setState({ role: 'admin' });
     const api = withTree();
     const user = userEvent.setup();
     open(api, fromInstructor);
-    // Abrir una clase cambia la dirección y no pierde de dónde se vino
-    await user.click(await lessonRow('Corazón'));
-    expect(here()).toBe(`${text.subjectPath(S1)}#clase-${L1}`);
-    expect(cameFrom()).toBe('instructor');
+    // El enlace de una clase lleva a su pantalla
+    expect(await lessonRow('Corazón')).toHaveAttribute('href', text.lessonScreenPath(S1, L1));
     expect(screen.getByRole('link', { name: text.subject.back })).toHaveAttribute(
       'href',
       panelsNav.paths.instructorCourses,
@@ -885,9 +878,7 @@ describe('SubjectEditorScreen', () => {
     const api = withTree({ getSubject: () => Promise.resolve(ok(treeWith('pending'))) });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Corazón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.deleteFor('Corazón') }));
+    await chooseFrom(user, lessonMenu('Corazón'), text.subject.lessonDelete);
     const ask = within(screen.getByRole('alertdialog'));
     expect(ask.getByText(text.deletePendingTitle)).toBeVisible();
     await user.click(ask.getByRole('button', { name: text.deleteConfirm }));
@@ -906,18 +897,14 @@ describe('SubjectEditorScreen', () => {
     expect(await screen.findByText(text.hints.needs_content as string)).toBeVisible();
   });
 
-  it('borra una clase en borrador desde adentro y solo después de confirmar', async () => {
+  it('borra una clase en borrador solo después de confirmar, y sus archivos salen del cubo', async () => {
     const api = withTree();
     const user = userEvent.setup();
     open(api);
-    // En el renglón no hay un botón de borrar. Está en su menú y con los datos de la clase
-    const row = await lessonRow('Corazón');
+    // En el renglón no hay un botón de borrar. Está en su menú
+    expect(await lessonRow('Corazón')).toBeVisible();
     expect(screen.queryByRole('button', { name: text.deleteFor('Corazón') })).toBeNull();
-    await user.click(row);
-    await unfold(user, text.lesson.dataTitle);
-    const remove = screen.getByRole('button', { name: text.deleteFor('Corazón') });
-    expect(remove).toHaveTextContent(`${text.delete} ${text.lesson.noun}`);
-    await user.click(remove);
+    await chooseFrom(user, lessonMenu('Corazón'), text.subject.lessonDelete);
     expect(api.deleteItem).not.toHaveBeenCalled();
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: text.deleteConfirm }),
@@ -926,20 +913,14 @@ describe('SubjectEditorScreen', () => {
       expect(api.deleteItem).toHaveBeenCalledWith('lesson', L1);
     });
     expect(await screen.findByText(text.deleted)).toBeVisible();
-    // Sus archivos salen del cubo y la dirección ya no apunta a una clase que no existe
     expect(api.sweepLessonFiles).toHaveBeenCalled();
-    await waitFor(() => {
-      expect(here()).toBe(text.subjectPath(S1));
-    });
   });
 
   it('si la base no deja borrar, lo dice en la confirmación', async () => {
     const api = withTree({ deleteItem: () => Promise.resolve(fail('invalid', 'has_access')) });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Corazón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.deleteFor('Corazón') }));
+    await chooseFrom(user, lessonMenu('Corazón'), text.subject.lessonDelete);
     const dialog = screen.getByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: text.deleteConfirm }));
     expect(await within(dialog).findByText(text.hints.has_access as string)).toBeVisible();
@@ -1001,18 +982,13 @@ describe('SubjectEditorScreen', () => {
     expect(api.deleteItem).not.toHaveBeenCalled();
   });
 
-  it('lo publicado ofrece esconder y, adentro, eliminar la clase en lugar de borrar', async () => {
+  it('lo publicado ofrece esconder y eliminar en lugar de borrar', async () => {
     const user = userEvent.setup();
     open(withTree());
     await user.click(await screen.findByRole('button', { name: lessonMenu('Pulmón') }));
     expect(screen.getByRole('menuitem', { name: text.hide })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: text.subject.lessonDelete })).toBeNull();
-    await user.keyboard('{Escape}');
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    expect(screen.getByLabelText(text.lesson.titleLabel)).toBeVisible();
-    expect(screen.queryByRole('button', { name: text.deleteFor('Pulmón') })).toBeNull();
-    expect(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: text.lesson.remove })).toBeVisible();
   });
 
   it('eliminar una clase publicada pregunta al servidor, dice qué se pierde y qué se conserva', async () => {
@@ -1021,9 +997,7 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.lesson.remove);
     const dialog = await screen.findByRole('alertdialog');
     expect(api.lessonDeleteCheck).toHaveBeenCalledWith(L2);
     expect(dialog).toHaveTextContent(text.lesson.removeStudents(2));
@@ -1040,9 +1014,7 @@ describe('SubjectEditorScreen', () => {
     // Sin alumnos con acceso vigente, que es como la ve un instructor. El aviso no depende del conteo
     const user = userEvent.setup();
     open(withTree());
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.lesson.remove);
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent(text.lesson.removeBody('Pulmón'));
     expect(dialog).toHaveTextContent(text.lesson.removeKeeps);
@@ -1062,9 +1034,7 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.lesson.remove);
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent(text.hints.has_students as string);
     expect(dialog).toHaveTextContent(text.lesson.removeStudentsNow(3));
@@ -1082,9 +1052,7 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.lesson.remove);
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: text.lesson.removeConfirm }));
     expect(await within(dialog).findByText(text.hints.has_open_order as string)).toBeVisible();
@@ -1096,11 +1064,10 @@ describe('SubjectEditorScreen', () => {
     });
     const user = userEvent.setup();
     open(api);
-    await user.click(await lessonRow('Pulmón'));
-    await unfold(user, text.lesson.dataTitle);
-    await user.click(screen.getByRole('button', { name: text.lesson.removeFor('Pulmón') }));
+    await chooseFrom(user, lessonMenu('Pulmón'), text.lesson.remove);
     expect(await screen.findByText(text.hints.server_update_needed as string)).toBeVisible();
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // La pregunta no deja eliminar mientras tanto
+    expect(screen.queryByRole('button', { name: text.lesson.removeConfirm })).toBeNull();
   });
 
   /** Empieza a ordenar desde Organizar */
@@ -1425,18 +1392,17 @@ describe('SubjectEditorScreen', () => {
     expect(api.updateSubject).not.toHaveBeenCalled();
   });
 
-  it('la pestaña va en la dirección, sin perder la clase abierta ni de dónde se vino', async () => {
+  it('la pestaña va en la dirección, sin perder de dónde se vino', async () => {
     const user = userEvent.setup();
     open(withTree(), fromInstructor);
-    await user.click(await lessonRow('Corazón'));
     await user.click(await tab(/^Datos/));
-    expect(here()).toBe(`${text.subjectPath(S1)}?vista=datos#clase-${L1}`);
+    expect(here()).toBe(`${text.subjectPath(S1)}?vista=datos`);
     expect(cameFrom()).toBe('instructor');
     // El contenido se esconde y no se desmonta, para no perder lo que se estaba escribiendo
     expect(screen.queryByRole('heading', { level: 3, name: 'Tórax' })).toBeNull();
     await user.click(await tab(/^Contenido/));
-    expect(here()).toBe(`${text.subjectPath(S1)}#clase-${L1}`);
-    expect(await lessonRow('Corazón')).toHaveAttribute('aria-expanded', 'true');
+    expect(here()).toBe(text.subjectPath(S1));
+    expect(await lessonRow('Corazón')).toBeVisible();
   });
 
   it('en Datos y en Cuestionarios no salen Organizar ni Agregar unidad', async () => {
@@ -1520,7 +1486,7 @@ describe('SubjectEditorScreen', () => {
       expect(aside.getByText(text.subject.progress.why.missing)).toBeVisible();
       await user.click(aside.getByRole('button', { name: /^Corazón/ }));
       await waitFor(() => {
-        expect(corazon?.getByRole('button', { name: /^Corazón/ })).toHaveFocus();
+        expect(corazon?.getByRole('link', { name: /^Corazón/ })).toHaveFocus();
       });
     });
 

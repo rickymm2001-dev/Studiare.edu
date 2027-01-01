@@ -22,7 +22,6 @@ import { unitCounts } from './courseProgress';
 import { LessonRow, PICK_BOX } from './LessonRow';
 import { ReorderList, type OrderControls } from './ReorderList';
 import type { Picking } from './useMoveMany';
-import type { OpenLesson } from './useOpenLesson';
 
 const copy = text.subject;
 
@@ -41,13 +40,10 @@ export function UnitCard({
   order,
   picking,
   open,
-  lessons,
   foundId,
-  busyLessons,
   uploading,
   onToggle,
   onAsk,
-  onBusyChange,
 }: {
   api: InstructorApi;
   subjectId: string;
@@ -61,15 +57,12 @@ export function UnitCard({
   order: OrderControls;
   picking: Picking;
   open: boolean;
-  lessons: OpenLesson;
   /** La clase a la que se acaba de llegar desde el resumen */
   foundId: string | null;
-  busyLessons: ReadonlySet<string>;
-  /** Las que están subiendo un video desde su editor */
+  /** Las que están subiendo un video */
   uploading: ReadonlySet<string>;
   onToggle: () => void;
   onAsk: (ask: ContentAsk) => void;
-  onBusyChange: (lessonId: string, busy: boolean) => void;
 }) {
   const navState: unknown = useLocation().state;
   const [editing, setEditing] = useState(false);
@@ -248,7 +241,7 @@ export function UnitCard({
           >
             {(lesson, controls) => (
               <LessonRow
-                api={api}
+                subjectId={subjectId}
                 lesson={lesson}
                 course={course}
                 order={{ ...controls, active: mode === 'order' }}
@@ -263,19 +256,12 @@ export function UnitCard({
                       }
                     : null
                 }
-                open={lessons.open === lesson.id}
-                visited={lessons.visited.includes(lesson.id)}
                 found={foundId === lesson.id}
-                editorBusy={busyLessons.has(lesson.id)}
                 uploading={uploading.has(lesson.id)}
                 movable={block.lessons.length > 1 || unitCount > 1}
-                onToggle={() => {
-                  lessons.toggle(lesson.id);
-                }}
                 onAsk={(what) => {
                   onAsk({ what, kind: 'lesson', id: lesson.id });
                 }}
-                onBusyChange={onBusyChange}
               />
             )}
           </ReorderList>

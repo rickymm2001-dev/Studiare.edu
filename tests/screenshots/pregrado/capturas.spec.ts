@@ -706,10 +706,8 @@ test.describe('capturas del panel del instructor', () => {
     await snap();
   });
 
-  capture(42, 'instructor-curso', 'Un curso, con una clase abierta', async ({ page }, snap) => {
-    await page.goto(
-      `${t.lanes.panels.instructor.subjectPath(IDS.subjectOne)}#clase-${IDS.lessonMain}`,
-    );
+  capture(42, 'instructor-clase', 'La pantalla de una clase', async ({ page }, snap) => {
+    await page.goto(t.lanes.panels.instructor.lessonScreenPath(IDS.subjectOne, IDS.lessonMain));
     await expect(
       page.getByRole('list', { name: t.lanes.panels.instructor.lesson.filesListLabel }),
     ).toBeVisible();

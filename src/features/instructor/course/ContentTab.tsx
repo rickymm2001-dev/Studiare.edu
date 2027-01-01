@@ -1,7 +1,8 @@
 // El contenido de un curso. Sus unidades en tarjetas que se pliegan, con sus clases, y a un lado cómo va. Aquí se ordena y se
-// mueven varias clases juntas, según lo que se eligió en Organizar. Al llegar por el enlace de una clase, o al tocarla en el
-// resumen, su unidad se abre y su renglón sube a la vista
-import { useCallback, useContext, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+// mueven varias clases juntas, según lo que se eligió en Organizar. Al volver de una clase, o al tocarla en el
+// resumen, su unidad se abre y su renglón sube a la vista. Al volver del cuestionario de una unidad se abren los de esa unidad
+import { useContext, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import type { InstructorApi } from '@/data/instructor/api';
 import type { SubjectTree } from '@/data/instructor/instructorApi';
@@ -12,15 +13,15 @@ import type { MoveUnit } from '../MovePanel';
 import { movedTo, text } from '../instructorState';
 import { useUnsavedChanges } from '../useUnsavedChanges';
 import { ContentDialogs, type ContentAsk } from './ContentDialogs';
-import { lessonButton, type CourseActions, type Mode } from './courseActions';
+import { afterDialog, focusOf, lessonButton, type CourseActions, type Mode } from './courseActions';
 import { courseProgress, unitsToOpen } from './courseProgress';
 import { CourseSummaryAside } from './CourseSummaryAside';
 import { MoveManyBar, MoveManyNotes } from './MoveManyBar';
+import { lessonInState, unitInSearch, withoutUnit } from './lessonReturn';
 import { ReorderList } from './ReorderList';
 import { UNIT_DESCRIPTION_MAX, UNIT_TITLE_MAX, UnitCard } from './UnitCard';
 import type { CourseExtras } from './useCourseExtras';
 import { useMoveMany } from './useMoveMany';
-import type { OpenLesson } from './useOpenLesson';
 import { useUploadingLessons } from './useUploadingLessons';
 
 const copy = text.subject;
@@ -36,7 +37,6 @@ export function ContentTab({
   tree,
   units,
   course,
-  lessons,
   mode,
   adding,
   students,
@@ -49,7 +49,6 @@ export function ContentTab({
   /** Las unidades del curso, para pasar una clase a otra */
   units: readonly MoveUnit[];
   course: CourseActions;
-  lessons: OpenLesson;
   mode: Mode;
   /** Se está escribiendo una unidad nueva */
   adding: boolean;
@@ -61,29 +60,34 @@ export function ContentTab({
   const inBar = useContext(ViewBarSlotContext) !== null;
   const unitOf = (lessonId: string | null) =>
     tree.blocks.find((block) => block.lessons.some((lesson) => lesson.id === lessonId))?.id;
-  const [arrival] = useState(lessons.open);
-  const folds = useFolds(tree, unitOf(arrival));
-  const [asking, setAsking] = useState<ContentAsk | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const navState: unknown = location.state;
+  // La unidad del cuestionario del que se viene. Una que ya no está no abre nada
+  const [unitArrival] = useState(
+    () => tree.blocks.find((block) => block.id === unitInSearch(location.search))?.id ?? null,
+  );
+  const [arrival] = useState(() => (unitArrival === null ? lessonInState(navState) : null));
+  const folds = useFolds(tree, unitArrival ?? unitOf(arrival));
+  const [asking, setAsking] = useState<ContentAsk | null>(
+    unitArrival === null ? null : { what: 'quizzes', kind: 'block', id: unitArrival },
+  );
+  // Solo cuenta al llegar. Se quita de la dirección para que recargar o volver a esta pestaña no los abra otra vez
+  useEffect(() => {
+    if (unitInSearch(location.search) === null) return;
+    void navigate(
+      { search: withoutUnit(location.search), hash: location.hash },
+      { replace: true, state: navState },
+    );
+  }, [location.search, location.hash, navState, navigate]);
 
-  // Las clases abiertas con algo sin guardar o un video subiendo
-  const [busyLessons, setBusyLessons] = useState<ReadonlySet<string>>(new Set());
-  const markBusy = useCallback((lessonId: string, lessonBusy: boolean) => {
-    setBusyLessons((before) => {
-      if (before.has(lessonId) === lessonBusy) return before;
-      const next = new Set(before);
-      if (lessonBusy) next.add(lessonId);
-      else next.delete(lessonId);
-      return next;
-    });
-  }, []);
-
-  const uploads = useUploadingLessons(api, tree);
+  const uploading = useUploadingLessons(tree, course.reload);
 
   const picking = useMoveMany({
     tree,
     units,
     needsApproval: course.needsApproval,
-    busyLessons,
+    busyLessons: uploading,
     moveLessons: course.moveLessons,
   });
   // Al empezar a mover se abren las unidades que tienen algo que elegir, y lo elegido la vez pasada se olvida
@@ -114,11 +118,11 @@ export function ContentTab({
     };
   }, [foundId]);
 
-  // Al llegar por el enlace de una clase, su renglón sube a la vista. Solo al llegar, no en cada clic
+  // Al volver de una clase, su renglón queda a la vista. Solo al llegar
   useEffect(() => {
     if (!arrival) return;
     const frame = requestAnimationFrame(() => {
-      showLesson(arrival, 'start');
+      showLesson(arrival, 'center');
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -190,7 +194,7 @@ export function ContentTab({
           >
             {(block, controls) => (
               <UnitCard
-                api={uploads.api}
+                api={api}
                 subjectId={tree.id}
                 courseOnSale={tree.status === 'published'}
                 block={block}
@@ -200,15 +204,12 @@ export function ContentTab({
                 order={controls}
                 picking={picking}
                 open={folds.isOpen(block.id)}
-                lessons={lessons}
                 foundId={foundId}
-                busyLessons={busyLessons}
-                uploading={uploads.uploading}
+                uploading={uploading}
                 onToggle={() => {
                   folds.toggle(block.id);
                 }}
                 onAsk={setAsking}
-                onBusyChange={markBusy}
               />
             )}
           </ReorderList>
@@ -237,7 +238,7 @@ export function ContentTab({
         ) : null}
       </section>
       <CourseSummaryAside
-        progress={courseProgress(tree, uploads.uploading)}
+        progress={courseProgress(tree, uploading)}
         needsApproval={course.needsApproval}
         students={students}
         studentsPath={studentsPath}
@@ -256,9 +257,15 @@ export function ContentTab({
         units={units}
         course={course}
         asking={asking}
-        busyLessons={busyLessons}
+        busyLessons={uploading}
         onPlace={onPlace}
         onClose={() => {
+          // Los que se abrieron solos al llegar no tienen un botón al cual regresar el foco
+          if (asking?.what === 'quizzes' && asking.id === unitArrival)
+            afterDialog(() => {
+              const now = document.activeElement;
+              if (!now || now === document.body) focusOf('block', asking.id)?.focus();
+            });
           setAsking(null);
         }}
       />

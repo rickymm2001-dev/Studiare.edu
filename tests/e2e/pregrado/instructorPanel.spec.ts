@@ -87,33 +87,42 @@ test.describe('panel del instructor', () => {
       .getByRole('textbox', { name: text.subject.newLessonLabel('Unidad de prueba') })
       .fill('Clase de prueba');
     await page.getByRole('button', { name: text.subject.newLessonButton }).click();
-    const lesson = page.getByRole('button', { name: /^Clase de prueba/ });
-    await expect(lesson).toHaveAttribute('aria-expanded', 'false');
-
-    await lesson.click();
-    await expect(lesson).toHaveAttribute('aria-expanded', 'true');
+    // La clase se abre en su pantalla, y su cuestionario en la suya
+    await page
+      .getByRole('region', { name: text.subject.structureTitle })
+      .getByRole('link', { name: /^Clase de prueba/ })
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clase de prueba' })).toBeVisible();
     await expect(page.getByText(text.lesson.videoEmpty)).toBeVisible();
-    const quizzes = page.getByRole('region', { name: text.lesson.quizzesTitle });
-    await quizzes
+    await page.getByRole('tab', { name: text.lessonScreen.tabs.quizzes }).click();
+    await page
       .getByRole('textbox', { name: text.quizzes.createTitle })
       .fill('Cuestionario nuevo de prueba');
-    await quizzes.getByRole('button', { name: text.quizzes.createButton }).click();
-    await expect(quizzes.getByText(text.quizzes.created)).toBeVisible();
+    await page.getByRole('button', { name: text.quizzes.createButton }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Cuestionario nuevo de prueba' }),
+    ).toBeVisible();
     expect(content.callsTo('instr_create_quiz')[0]?.args).toMatchObject({ p_scope: 'lesson' });
   });
 
   test('la clase se abre por su dirección, también por la que tenía antes', async ({ page }) => {
-    await page.goto(`${coursePath}/clases/${IDS.lessonMain}`);
-    await expect(page).toHaveURL(new RegExp(`${coursePath}#clase-${IDS.lessonMain}$`));
-    const lesson = page.getByRole('button', { name: /^Clase principal de prueba/ });
-    await expect(lesson).toHaveAttribute('aria-expanded', 'true');
-    await expect(lesson).toBeInViewport();
-    await expect(page.getByRole('list', { name: text.lesson.filesListLabel })).toBeVisible();
+    const lessonPath = `${coursePath}/clases/${IDS.lessonMain}`;
+    for (const address of [lessonPath, `${coursePath}#clase-${IDS.lessonMain}`]) {
+      await page.goto(address);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Clase principal de prueba' }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${lessonPath}$`));
+      await expect(page.getByRole('list', { name: text.lesson.filesListLabel })).toBeVisible();
+    }
   });
 
   test('esconde una clase desde su renglón', async ({ page, courses }) => {
     await page.goto(coursePath);
-    await page.getByRole('button', { name: text.hideFor('Clase principal de prueba') }).click();
+    await page
+      .getByRole('button', { name: text.subject.lessonMenuFor('Clase principal de prueba') })
+      .click();
+    await page.getByRole('menuitem', { name: text.hide, exact: true }).click();
     // Esconder una clase publicada pregunta antes, porque la saca de la vitrina
     await expect(page.getByText(text.hideLessonConfirmTitle)).toBeVisible();
     await page.getByRole('button', { name: text.hideConfirm, exact: true }).click();

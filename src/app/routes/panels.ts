@@ -38,7 +38,7 @@ const instructorRoutes: RouteObject = {
     ...Object.values(panelsNav.instructorPanels).map(section),
     // La página de un curso
     { path: 'materias/:subjectId', ...lazyScreen(course, 'SubjectEditorScreen') },
-    // Cada una con su archivo de entrada. Por ahora llevan a la página del curso, donde hoy se hace lo suyo
+    // Subir varias clases, una clase y un cuestionario, cada uno en su pantalla
     {
       path: 'materias/:subjectId/unidades/:blockId/subir',
       ...lazyScreen(bulk, 'BulkUploadScreen'),

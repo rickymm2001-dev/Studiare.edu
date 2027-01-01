@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Eye, Move, Plus, X } from 'lucide-react';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { ViewBarSlotContext } from '@/app/layout/viewBarSlot';
 import { usePreferences } from '@/app/preferences';
@@ -45,7 +45,7 @@ import {
 import { CourseDataTab } from './course/CourseDataTab';
 import { CourseDeletionNotice, CourseMenu } from './course/CourseMenu';
 import { useCourseExtras } from './course/useCourseExtras';
-import { useOpenLesson } from './course/useOpenLesson';
+import { lessonInHash } from './course/lessonReturn';
 import { courseOriginFor, courseOriginSearch } from './courseOrigin';
 import { ActionNote, Loaded, StatusBadge } from './InstructorShared';
 import type { MoveUnit } from './MovePanel';
@@ -89,7 +89,8 @@ export function SubjectEditorScreen({
   // y el instructor a sus cursos
   const role = usePreferences((state) => state.role);
   const admin = role === 'admin' || role === 'owner';
-  const navState: unknown = useLocation().state;
+  const location = useLocation();
+  const navState: unknown = location.state;
   const toAdmin = courseOriginFor(admin, navState) === 'admin';
   // Solo la cola Por aprobar manda su lugar
   const queue = toAdmin ? courseOriginSearch(navState) : '';
@@ -100,6 +101,10 @@ export function SubjectEditorScreen({
   const ready = tree.state.status === 'ready' ? tree.state.value : null;
   // Lo que se hace con el curso entero va junto a su nombre. Lo pone SubjectBody, que es quien lo sabe hacer
   const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
+  // Las direcciones de cuando la clase se abría aquí mismo llevan a su pantalla
+  const lessonId = lessonInHash(location.hash);
+  if (lessonId !== null)
+    return <Navigate to={text.lessonScreenPath(subjectId, lessonId)} state={navState} replace />;
   return (
     <>
       <ScreenHeader
@@ -219,7 +224,6 @@ function SubjectBody({
   const [busy, setBusy] = useState(false);
   // Al borrar el curso se sale de la página, y ahí ya no hay nada que perder
   const [leaving, setLeaving] = useState(false);
-  const lessons = useOpenLesson();
 
   // Lo que tenía el foco puede irse cuando el curso se vuelve a leer, como el renglón de una clase que pasó a otra unidad. Aquí
   // queda a dónde pasa, para que quien usa teclado no vuelva al inicio de la página
@@ -324,7 +328,6 @@ function SubjectBody({
       return null;
     }
     setNote({ kind: 'ok', text: text.deleted });
-    if (lessons.open === id) lessons.toggle(id);
     // Lo borrado se lleva el foco, así que pasa al título de su unidad o al del contenido
     const unit = kind === 'lesson' && tree.blocks.find((b) => b.lessons.some((l) => l.id === id));
     afterDialog(() => {
@@ -643,7 +646,6 @@ function SubjectBody({
                   tree={tree}
                   units={units}
                   course={course}
-                  lessons={lessons}
                   mode={mode}
                   adding={adding}
                   students={extras.students}

@@ -58,7 +58,7 @@ export const freeToMove = (lesson: Pick<TreeLesson, 'status'>, needsApproval: bo
 
 /** El renglón de una clase, para llevarle el foco */
 export const lessonButton = (lessonId: string): HTMLElement | null =>
-  document.querySelector<HTMLElement>(`button[aria-controls="clase-${CSS.escape(lessonId)}"]`);
+  document.querySelector<HTMLElement>(`[data-lesson="${CSS.escape(lessonId)}"] a[href]`);
 
 /** Lo que conserva el foco cuando se va lo que lo tenía. Con el contenido escondido, el título de la pantalla */
 export function focusOf(kind: Kind, id: string): HTMLElement | null {

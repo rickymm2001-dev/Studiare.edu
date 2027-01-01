@@ -64,7 +64,7 @@ export const panelsLaneText = {
     ...instructorPeopleText,
     subjectPath: (id: string) => `/instructor/materias/${id}`,
     lessonPath: (subjectId: string, lessonId: string) =>
-      `/instructor/materias/${subjectId}#clase-${lessonId}`,
+      `/instructor/materias/${subjectId}/clases/${lessonId}`,
     retry: 'Intentar de nuevo',
     edit: 'Editar',
     cancel: 'Cancelar',

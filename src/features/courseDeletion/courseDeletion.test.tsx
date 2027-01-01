@@ -61,6 +61,12 @@ const dialog = () => within(screen.getByRole('alertdialog'));
 const prices = panelsLaneText.courseAdmin.prices;
 const queue = panelsLaneText.courseAdmin.approvals;
 type User = ReturnType<typeof userEvent.setup>;
+/** Solicitar eliminación está en el menú de tres puntos del curso */
+const askDeletion = async (user: User) => {
+  await user.click(await screen.findByRole('button', { name: LIST.menuFor('Anatomía') }));
+  await user.click(await screen.findByRole('menuitem', { name: instructor.button }));
+  await screen.findByRole('alertdialog');
+};
 const tabs = boardsText.admin.tabs;
 /** La pestaña Por aprobar, donde se resuelven las solicitudes */
 const openQueue = async (user: User) => {
@@ -298,9 +304,11 @@ describe('el instructor', () => {
   it('solicita con motivo, ve que está en espera y cancela', async () => {
     const w = world();
     const user = showCourse(w.asOwner);
-    await user.click(await screen.findByRole('button', { name: instructor.button }));
+    await askDeletion(user);
     const send = button(instructor.confirm);
-    expect(send).toBeDisabled();
+    // Sin motivo no se manda, y dice qué falta
+    await user.click(send);
+    expect(await dialog().findByRole('alert')).toHaveTextContent(hints.reason_required ?? '');
     await user.type(screen.getByRole('textbox', { name: reasonLabel }), 'Se junta con otro');
     await user.click(send);
     expect(await screen.findByText(instructor.sent)).toBeInTheDocument();
@@ -309,7 +317,8 @@ describe('el instructor', () => {
     expect(w.courses[0]?.status).toBe('published');
     await user.click(button(instructor.withdraw));
     expect(await screen.findByText(instructor.withdrawn)).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: instructor.button })).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: LIST.menuFor('Anatomía') }));
+    expect(await screen.findByRole('menuitem', { name: instructor.button })).toBeVisible();
   });
 
   it('un rechazo del servidor se dice en la confirmación', async () => {
@@ -318,7 +327,7 @@ describe('el instructor', () => {
       ...w.asOwner,
       request: () => Promise.resolve({ ok: false, reason: 'invalid', hint: 'already_requested' }),
     });
-    await user.click(await screen.findByRole('button', { name: instructor.button }));
+    await askDeletion(user);
     await user.type(screen.getByRole('textbox', { name: reasonLabel }), 'Motivo');
     await user.click(button(instructor.confirm));
     expect(await dialog().findByRole('alert')).toHaveTextContent(hints.already_requested ?? '');
