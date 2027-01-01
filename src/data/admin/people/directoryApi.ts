@@ -11,7 +11,6 @@ import type { PeopleResult } from './peopleApi';
 import type {
   DirectoryApi,
   DirectoryCounts,
-  DirectoryFilter,
   DirectoryPage,
   DirectoryRow,
   PersonDevice,
@@ -80,6 +79,7 @@ function readStatePage(data: unknown): DirectoryPage | undefined {
   const parsed = z.array(StateRowSchema).safeParse(data ?? []);
   if (!parsed.success) return undefined;
   return {
+    detailed: true,
     total: parsed.data[0]?.total ?? 0,
     rows: parsed.data.map((row) => ({
       ...personOf(row),
@@ -94,6 +94,8 @@ function readStatePage(data: unknown): DirectoryPage | undefined {
   };
 }
 
+type DirectoryQuery = Parameters<DirectoryApi['list']>[0];
+
 interface PageArgs {
   p_query: string | null;
   p_limit: number;
@@ -106,17 +108,20 @@ interface PageArgs {
  */
 async function listPeople(
   cloud: SupabaseClient,
-  filter: DirectoryFilter,
+  { filter, state, subjectId }: Pick<DirectoryQuery, 'filter' | 'state' | 'subjectId'>,
   args: PageArgs,
 ): Promise<PeopleResult<DirectoryPage>> {
   const reply = await cloud.rpc('admin_list_people_state', {
     ...args,
     p_role: filter === 'suspended' ? 'all' : filter,
-    p_state: filter === 'suspended' ? 'suspended' : 'all',
-    p_subject: null,
+    p_state: filter === 'suspended' ? 'suspended' : (state ?? 'all'),
+    p_subject: subjectId ?? null,
   });
-  if (isMissingFunction(reply.error))
+  if (isMissingFunction(reply.error)) {
+    // La de siempre no filtra por estado ni por curso. Mejor decirlo que dar una lista que no es la que se pidió
+    if (state !== undefined || subjectId !== undefined) return { ok: false, reason: 'invalid' };
     return callPeople(cloud, 'admin_list_people', { ...args, p_filter: filter }, readPage);
+  }
   if (reply.error) return peopleFailureOf(reply.error);
   const page = readStatePage(reply.data);
   return page ? { ok: true, value: page } : { ok: false, reason: 'unknown' };
@@ -147,11 +152,11 @@ function readDevices(data: unknown): PersonDevice[] | undefined {
 /** Arma el objeto con una función que da el cliente de la nube. null es que la nube no está configurada */
 export function createDirectoryApi(getCloud: () => Promise<SupabaseClient | null>): DirectoryApi {
   return {
-    list: ({ query, filter, page, pageSize }) =>
+    list: ({ query, page, pageSize, ...filters }) =>
       withPeopleCloud(getCloud, (cloud) => {
         const limit = Math.min(Math.max(Math.trunc(pageSize), 1), DIRECTORY_PAGE_MAX);
         const text = query.trim();
-        return listPeople(cloud, filter, {
+        return listPeople(cloud, filters, {
           p_query: text === '' ? null : text,
           p_limit: limit,
           p_offset: Math.max(Math.trunc(page), 0) * limit,

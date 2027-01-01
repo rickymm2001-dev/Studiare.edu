@@ -85,6 +85,7 @@ describe('tabla de personas', () => {
     expect(result).toEqual({
       ok: true,
       value: {
+        detailed: true,
         total: 31,
         rows: [
           {
@@ -109,6 +110,25 @@ describe('tabla de personas', () => {
       'admin_list_people_state',
       expect.objectContaining({ p_role: 'all', p_state: 'suspended' }),
     );
+  });
+
+  it('el estado y el curso son dos filtros más, y se juntan con el rol', async () => {
+    const { api, rpc } = baseWith({ admin_list_people_state: [] });
+    const input = { query: '', page: 0, pageSize: 10 };
+    await api.list({ ...input, filter: 'student', state: 'no_password', subjectId: USER });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'admin_list_people_state',
+      expect.objectContaining({ p_role: 'student', p_state: 'no_password', p_subject: USER }),
+    );
+  });
+
+  it('sin esa función no da una lista sin filtrar como si fuera la que se pidió', async () => {
+    const { api, rpc } = baseWith({ admin_list_people: [row] });
+    const input = { query: '', filter: 'all', page: 0, pageSize: 10 } as const;
+    const refused = { ok: false, reason: 'invalid' };
+    expect(await api.list({ ...input, state: 'no_password' })).toEqual(refused);
+    expect(await api.list({ ...input, subjectId: USER })).toEqual(refused);
+    expect(rpc).not.toHaveBeenCalledWith('admin_list_people', expect.anything());
   });
 
   it.each(['PGRST202', '42883'])(
@@ -144,7 +164,7 @@ describe('tabla de personas', () => {
     const { api, rpc } = apiWith({ data: [] });
     expect(await api.list({ query: ' ', filter: 'all', page: -1, pageSize: 900 })).toEqual({
       ok: true,
-      value: { rows: [], total: 0 },
+      value: { rows: [], total: 0, detailed: true },
     });
     expect(rpc).toHaveBeenCalledWith(
       'admin_list_people_state',

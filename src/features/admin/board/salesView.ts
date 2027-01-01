@@ -41,15 +41,15 @@ export function bucketLabel(bucket: SalesBucket, iso: string): string {
 const DAY_MS = 86_400_000;
 
 /**
- * Bajo el eje de una serie completa. Las horas de varios días llevan su día, como vie 14:00, y los días o las semanas de
- * más de un año van como dic 26, porque solos se repiten
+ * Bajo el eje de una serie completa. Las horas de varios días llevan su día, como vie 14:00. Los días y las semanas que
+ * cubren un año van como dic 26, porque si no el eje de 1A empezaría y terminaría con la misma fecha, como 4 ene y 4 ene
  */
 function axisLabel({ bucket, points }: SalesSeries): (iso: string) => string {
   const span = Date.parse(points.at(-1)?.start ?? '') - Date.parse(points[0]?.start ?? '');
   if (bucket === 'hour' && span >= DAY_MS) {
     return (iso) => bare(formats.dayHour.format(new Date(iso))).replace(',', '');
   }
-  const long = (bucket === 'day' || bucket === 'week') && span > 366 * DAY_MS;
+  const long = (bucket === 'day' || bucket === 'week') && span >= 365 * DAY_MS;
   return (iso) => bucketLabel(long ? 'month' : bucket, iso);
 }
 

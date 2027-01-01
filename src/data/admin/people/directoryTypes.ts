@@ -47,6 +47,8 @@ export interface DirectoryRow {
 export interface DirectoryPage {
   rows: DirectoryRow[];
   total: number;
+  /** La base tiene admin_list_people_state, así que también sabe filtrar por estado y por materia. Falta si no la tiene */
+  detailed?: true;
 }
 
 export interface DirectoryCounts {
@@ -70,6 +72,10 @@ export interface DirectoryApi {
     /** Se busca en el alias, el nombre completo y el correo, sin acentos ni mayúsculas. Vacío son todas */
     query: string;
     filter: DirectoryFilter;
+    /** Solo las cuentas en ese estado. Con suspended en filter no hace falta */
+    state?: PersonState;
+    /** Solo quien puede ver o imparte ese curso. El admin y el dueño salen siempre, porque ven todos */
+    subjectId?: string;
     /** Desde 0, como en peopleApi.search */
     page: number;
     /** Hasta 100 */

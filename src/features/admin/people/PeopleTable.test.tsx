@@ -42,6 +42,15 @@ const show = (rows: DirectoryRow[], suspended = false) =>
       empty={null}
     />,
   );
+/** Una ventana de tantos rem */
+const stubWidth = (rem: number) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: Number(/min-width: ([\d.]+)rem/.exec(query)?.[1] ?? 0) <= rem,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+};
 const headers = () => screen.getAllByRole('columnheader').map((cell) => cell.textContent);
 const rowOf = (name = NAME) => within(screen.getByText(name).closest('tr') as HTMLElement);
 
@@ -78,7 +87,8 @@ describe('PeopleTable. Con el estado en la base', () => {
         detail: detail({ allCourses: true }),
       }),
     ]);
-    expect(headers()).toEqual([...Object.values(copy.columns), more.column]);
+    const { name, university, role, since } = copy.columns;
+    expect(headers()).toEqual([name, university, role, more.courses, since, more.column]);
     expect(rowOf().getByText(more.state.active)).toBeInTheDocument();
     expect(rowOf().getByText('Uno')).toBeInTheDocument();
     expect(rowOf().getByText('Dos')).toBeInTheDocument();
@@ -95,8 +105,8 @@ describe('PeopleTable. Con el estado en la base', () => {
     expect(rowOf().getByText(more.more(13))).toBeInTheDocument();
   });
 
-  it('de un instructor dice lo que imparte, y aparte lo que puede ver si compró algo', () => {
-    const teaches = { teaches: [course('Propio')], teachesTotal: 4 };
+  it('de un instructor dice en una línea lo que imparte, sin lo que puede ver', () => {
+    const teaches = { teaches: [course('Propio'), course('Otro')], teachesTotal: 4 };
     show([
       person({ role: 'instructor', courses: 0, detail: detail({ ...teaches, sees: [] }) }),
       person({
@@ -110,10 +120,10 @@ describe('PeopleTable. Con el estado en la base', () => {
     expect(rowOf().getByText(more.teaches)).toBeInTheDocument();
     expect(rowOf().getByText('Propio')).toBeInTheDocument();
     expect(rowOf().getByText(more.more(3))).toBeInTheDocument();
+    expect(rowOf().queryByText('Otro')).toBeNull();
     expect(rowOf().queryByText(copy.noCourses)).toBeNull();
-    expect(rowOf().queryByText(more.sees)).toBeNull();
-    expect(rowOf('También Alumna').getByText(more.sees)).toBeInTheDocument();
-    expect(rowOf('También Alumna').getByText('Comprado')).toBeInTheDocument();
+    expect(rowOf('También Alumna').getByText('Propio')).toBeInTheDocument();
+    expect(rowOf('También Alumna').queryByText('Comprado')).toBeNull();
   });
 
   it('una suspendida lo dice una sola vez, también en su lista', () => {
@@ -122,12 +132,7 @@ describe('PeopleTable. Con el estado en la base', () => {
   });
 
   it('a 80rem la universidad cede su lugar, y vuelve en una ventana más ancha', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: Number(/min-width: ([\d.]+)rem/.exec(query)?.[1] ?? 0) <= 80,
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
+    stubWidth(80);
     show([person()]);
     expect(headers()).toContain(copy.columns.university);
     cleanup();
@@ -139,7 +144,33 @@ describe('PeopleTable. Con el estado en la base', () => {
     expect(headers()).toContain(copy.columns.university);
   });
 
-  it('en el teléfono el estado solo sale si no es el normal, y los cursos en un renglón', () => {
+  it('en una tableta el estado va antes de los cursos, y Miembro desde le cede su lugar', () => {
+    stubWidth(64);
+    const { name, role, courses, since } = copy.columns;
+    show([
+      person({ detail: detail() }),
+      person({
+        userId: 'b',
+        fullName: 'Da Clases',
+        role: 'instructor',
+        detail: detail({ teaches: [course('Propio')], teachesTotal: 4 }),
+      }),
+    ]);
+    expect(headers()).toEqual([name, role, more.column, more.courses]);
+    // Un solo curso por su nombre, y de quien da clases, el número
+    expect(rowOf().getByText('Uno')).toBeInTheDocument();
+    expect(rowOf().queryByText('Dos')).toBeNull();
+    expect(rowOf().getByText(more.more(2))).toBeInTheDocument();
+    expect(
+      rowOf('Da Clases').getByText(`${more.teaches} ${copy.coursesShort('4')}`),
+    ).toBeInTheDocument();
+    cleanup();
+    // Sin el estado en la base la tabla es la de siempre
+    show([person()]);
+    expect(headers()).toEqual([name, role, courses, since]);
+  });
+
+  it('en el teléfono el estado solo sale si no es el normal, y el primer curso por su nombre', () => {
     stubViewport('narrow');
     show([
       person({ detail: detail() }),
@@ -154,7 +185,18 @@ describe('PeopleTable. Con el estado en la base', () => {
     ]);
     expect(screen.queryByText(more.state.active)).toBeNull();
     expect(screen.getByText(more.state.no_password)).toBeInTheDocument();
-    expect(screen.getAllByText(copy.coursesShort('3'))).toHaveLength(2);
-    expect(screen.getByText(`${more.teaches} ${copy.coursesShort('2')}`)).toBeInTheDocument();
+    expect(screen.getAllByText('Uno')).toHaveLength(2);
+    expect(screen.queryByText('Dos')).toBeNull();
+    expect(screen.getAllByText(more.more(2))).toHaveLength(2);
+    expect(screen.getByText(more.teaches)).toBeInTheDocument();
+    expect(screen.getByText('Propio')).toBeInTheDocument();
+    cleanup();
+    // Sin un encabezado arriba, se dice de qué no hay y de qué son todos
+    show([
+      person({ courses: 0, detail: detail({ sees: [] }) }),
+      person({ userId: 'b', fullName: 'Alguien del Equipo', role: 'admin', detail: detail() }),
+    ]);
+    expect(screen.getByText(copy.noCoursesShort)).toBeInTheDocument();
+    expect(screen.getByText(copy.allCoursesShort)).toBeInTheDocument();
   });
 });

@@ -17,9 +17,10 @@ export const panelDataText = {
       no_password: 'Sin contraseña',
       suspended: 'Suspendida',
     },
+    /** El encabezado de una columna que de un alumno dice los que puede ver y de un instructor los que da */
+    courses: 'Cursos',
     /** Antes de los cursos que da, para no confundirlos con los que puede ver */
     teaches: 'Imparte',
-    sees: 'Puede ver',
     more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
   },
 } as const;
