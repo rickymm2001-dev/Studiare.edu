@@ -90,13 +90,15 @@
     outline-offset: 2px;
   }
 
+  /* Las transiciones van en cero y no en un instante. Lo que no declara cuáles lleva todas, y con 0.01ms el globo del
+     recorrido se veía un cuadro media altura arriba de su sitio al pasar del centro a la hoja */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition-duration: 0s !important;
       scroll-behavior: auto !important;
     }
   }
@@ -107,7 +109,7 @@
   html[data-motion='off'] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

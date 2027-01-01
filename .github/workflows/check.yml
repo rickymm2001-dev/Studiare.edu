@@ -20,8 +20,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     # El lint con tipos del repo entero pasó de 4 GB de memoria con B15 (se cortó con heap out of memory) y todo
-    # el trabajo ya rozaba los 15 minutos con B14. El script lint sube el límite de memoria y aquí se da más tiempo
-    timeout-minutes: 30
+    # el trabajo ya rozaba los 15 minutos con B14. El script lint sube el límite de memoria y aquí se da más tiempo.
+    # Con el rediseño las pruebas solas tardan 27 minutos y el build 2 más, así que 30 cortaba corridas sanas
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
