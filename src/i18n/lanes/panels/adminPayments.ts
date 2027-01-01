@@ -85,7 +85,6 @@ export const adminPaymentsText = {
     paid: 'El pago quedó registrado.',
     paidOn: (date: string) => `Pagado el ${date}`,
     carried: 'Saldo negativo, se arrastra',
-    nothingOwed: (name: string) => `${name} no tiene saldo por pagar.`,
     colPayment: 'Pago',
     unpaid: 'Sin pagar',
     movedOn: 'Pasó al corte siguiente',

@@ -71,6 +71,22 @@ describe('RoyaltyDrawer', () => {
     expect(api.royalty).toHaveBeenCalledTimes(2);
   });
 
+  it('si la lectura de después de guardar falla, se ve y se edita lo que aceptó el servidor', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    api.royalty.mockResolvedValueOnce(ok(SHARES)).mockResolvedValue(fail('network'));
+    render(<RoyaltyDrawer api={api} onSaved={vi.fn()} />);
+    await changeFirst(user, '8');
+    await user.click(screen.getByRole('button', { name: text.confirm }));
+    expect(await screen.findByText(fields.total(12))).toBeVisible();
+    await waitFor(() => {
+      expect(api.royalty).toHaveBeenCalledTimes(2);
+    });
+    await user.click(await row());
+    expect(pct(1)).toHaveValue('8');
+    expect(screen.getByRole('button', { name: text.save })).toBeDisabled();
+  });
+
   it('con algo mal escrito dice qué y no pide confirmar', async () => {
     const user = userEvent.setup();
     const api = fakeApi();

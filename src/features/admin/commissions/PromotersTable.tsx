@@ -1,7 +1,7 @@
 // Los promotores, lo que llevan ganado y lo que se les debe. Al abrir un renglón salen sus dos comisiones y sus alumnos. Las
-// comisiones se cambian ahí con un clic y solo cuentan para compras nuevas. El pago se registra por todo el saldo, con la referencia de la transferencia que el admin
+// comisiones se cambian desde ahí, en un cajón, y solo cuentan para compras nuevas. El pago se registra por todo el saldo, con la referencia de la transferencia que el admin
 // ya hizo en su banco. Los porcentajes y los montos viven en la base, aquí solo se muestran
-import { Banknote } from 'lucide-react';
+import { Banknote, Percent } from 'lucide-react';
 import { useState } from 'react';
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import type { PromoterBalance } from '@/data/admin/commissions/commissionsApi';
@@ -15,7 +15,6 @@ import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { ResultTable } from '@/ui/components/result-table';
 import { SideDrawer } from '@/ui/components/side-drawer';
-import { ConfirmPanel } from '../CourseAdminShared';
 import { failureOf, failureText, text } from '../courseAdminState';
 import { failureText as peopleFailureText } from '../people/failureText';
 import { RowToggle } from '../payments/RowToggle';
@@ -30,7 +29,7 @@ const pct = referralsLaneText.admin.pct;
 
 type Level = 'direct' | 'second';
 
-const money = { align: 'right', className: 'whitespace-nowrap tabular-nums' } as const;
+const money = { align: 'right', className: 'align-middle whitespace-nowrap tabular-nums' } as const;
 
 export function PromotersTable({
   rows,
@@ -40,7 +39,6 @@ export function PromotersTable({
   saveRates,
   onOpenCut,
   onDone,
-  onProblem,
 }: {
   rows: readonly PromoterBalance[];
   /** Cuántos alumnos trajo cada uno. Sin el dato la columna queda vacía */
@@ -50,17 +48,35 @@ export function PromotersTable({
   saveRates: PeopleApi['savePromoter'];
   onOpenCut: (row: PromoterBalance) => void;
   onDone: (message: string) => void;
-  onProblem: (message: string) => void;
 }) {
   const details = useOpenRows();
   const [paying, setPaying] = useState<PromoterBalance | null>(null);
-  const [editing, setEditing] = useState<{ promoterId: string; level: Level } | null>(null);
+  const [editing, setEditing] = useState<{ row: PromoterBalance; level: Level } | null>(null);
 
-  const startPay = (row: PromoterBalance) => {
+  /** El botón del pago solo sale si se puede pagar. Si no, dice por qué */
+  const payment = (row: PromoterBalance) => {
+    if (row.balanceMxn <= 0) {
+      return (
+        <Badge variant="neutral">{row.balanceMxn < 0 ? copy.carried : copy.nothingToPay}</Badge>
+      );
+    }
     // El servidor no deja que un admin registre su propio pago
-    if (row.promoterId === callerId) onProblem(copy.ownPayment);
-    else if (row.balanceMxn <= 0) onProblem(copy.nothingOwed(nameOf(row)));
-    else setPaying(row);
+    if (row.promoterId === callerId) {
+      return <span className="max-w-40 text-xs text-fg-muted">{copy.ownPayment}</span>;
+    }
+    return (
+      <Button
+        variant="tint"
+        size="sm"
+        className="min-h-touch sm:min-h-9"
+        aria-label={copy.payFor(nameOf(row))}
+        onClick={() => {
+          setPaying(row);
+        }}
+      >
+        {copy.payButton}
+      </Button>
+    );
   };
 
   const rate = (row: PromoterBalance, level: Level) => {
@@ -73,7 +89,7 @@ export function PromotersTable({
         title={copy.changeRateHint}
         className="font-normal text-fg underline decoration-dotted underline-offset-4 hover:text-primary-ink"
         onClick={() => {
-          setEditing({ promoterId: row.promoterId, level });
+          setEditing({ row, level });
         }}
       >
         {value}
@@ -103,21 +119,6 @@ export function PromotersTable({
             </div>
           ))}
         </dl>
-        {editing?.promoterId === row.promoterId ? (
-          <RatesPanel
-            key={editing.level}
-            row={row}
-            level={editing.level}
-            saveRates={saveRates}
-            onDone={(message) => {
-              setEditing(null);
-              onDone(message);
-            }}
-            onCancel={() => {
-              setEditing(null);
-            }}
-          />
-        ) : null}
       </div>
     );
   };
@@ -134,6 +135,7 @@ export function PromotersTable({
             id: 'promoter',
             header: copy.colPromoter,
             title: true,
+            className: 'align-middle',
             cell: (row) => (
               <>
                 <RowToggle
@@ -156,6 +158,7 @@ export function PromotersTable({
           {
             id: 'status',
             header: copy.colStatus,
+            className: 'align-middle',
             cell: (row) => (
               <Badge variant={row.active ? 'success' : 'neutral'}>
                 {row.active ? copy.active : copy.inactive}
@@ -189,6 +192,7 @@ export function PromotersTable({
             id: 'actions',
             header: copy.colActions,
             actions: true,
+            className: 'align-middle',
             cell: (row) => (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <RowAction
@@ -199,21 +203,26 @@ export function PromotersTable({
                 >
                   {copy.open}
                 </RowAction>
-                <Button
-                  variant="tint"
-                  size="sm"
-                  aria-label={copy.payFor(nameOf(row))}
-                  onClick={() => {
-                    startPay(row);
-                  }}
-                >
-                  {copy.payButton}
-                </Button>
+                {payment(row)}
               </div>
             ),
           },
         ]}
       />
+      {editing === null ? null : (
+        <RatesDrawer
+          row={editing.row}
+          level={editing.level}
+          saveRates={saveRates}
+          onDone={(message) => {
+            setEditing(null);
+            onDone(message);
+          }}
+          onCancel={() => {
+            setEditing(null);
+          }}
+        />
+      )}
       {paying === null ? null : (
         <PayDrawer
           row={paying}
@@ -304,7 +313,7 @@ function PayDrawer({
   );
 }
 
-function RatesPanel({
+function RatesDrawer({
   row,
   level,
   saveRates,
@@ -352,21 +361,37 @@ function RatesPanel({
   // La que se tocó va primero, así es la primera que se edita
   const ordered = level === 'direct' ? fields : [fields[1], fields[0]];
   return (
-    <ConfirmPanel
-      tone="primary"
+    <SideDrawer
+      open
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
       title={copy.ratesTitle(nameOf(row))}
-      body={copy.ratesBody}
-      confirmLabel={copy.ratesSave}
-      busy={busy}
-      error={error}
-      onConfirm={() => void save()}
-      onCancel={onCancel}
+      icon={Percent}
+      closeLabel={text.payments.close}
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <p role="alert" className="m-0 text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              {text.cancel}
+            </Button>
+            <Button disabled={busy} aria-busy={busy} onClick={() => void save()}>
+              {copy.ratesSave}
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm text-fg-muted">{copy.ratesBody}</p>
         {ordered.map((field) => (
           <TextField
             key={field.id}
-            className="w-56"
             label={field.label}
             hint={copy.ratesUnit}
             error={errors[field.id]}
@@ -379,6 +404,6 @@ function RatesPanel({
           />
         ))}
       </div>
-    </ConfirmPanel>
+    </SideDrawer>
   );
 }

@@ -10,7 +10,7 @@ import {
   type RoyaltyReportApi,
   type RoyaltySteps,
 } from '@/data/admin/royalty/royaltyReport';
-import type { PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
+import type { PayoutLedger, PayoutLedgerApi } from '@/data/admin/royalty/payoutLedger';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { downloadTextFile } from '../downloadTextFile';
 import { monthLabel } from '../commissionMonths';
@@ -156,10 +156,11 @@ describe('RoyaltyReportCard', () => {
     expect(total).toHaveTextContent('$2,000.00');
     expect(total).toHaveTextContent('$595.86');
     expect(screen.getByText(text.applied(16, null))).toBeVisible();
-    expect(screen.getByText(text.how(16))).toBeVisible();
-    expect(screen.getByText(text.withholdingNote)).toBeVisible();
-    expect(screen.getByText(text.unassignedMoney('$862.07'))).toBeVisible();
-    expect(screen.getByText(text.unassignedCourses(['Curso B', 'Curso C']))).toBeVisible();
+    expect(screen.getByText(text.nobody('$862.07', ['Curso B', 'Curso C']))).toBeVisible();
+    // Las retenciones se explican en el cajón de las tasas
+    expect(screen.queryByText(tax.withholdingNote)).toBeNull();
+    await openTaxes(user);
+    expect(screen.getByText(tax.withholdingNote)).toBeVisible();
   });
 
   it('cambia de mes y baja el archivo del que se ve', async () => {
@@ -292,6 +293,108 @@ describe('RoyaltyReportCard', () => {
     });
     expect(screen.getByRole('alertdialog')).toBeVisible();
     expect(api.report).toHaveBeenCalledTimes(1);
+  });
+
+  it('la falla de un intento no sale al volver a pedir la confirmación', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    api.saveTaxes.mockResolvedValue({ ok: false, reason: 'network' });
+    render(<RoyaltyReportCard api={api} />);
+    await cards();
+    await openTaxes(user);
+    await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    await user.click(screen.getByRole('button', { name: tax.confirm }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cierra el mes, anota un pago y anula otro, y cada vez vuelve a leer el saldo', async () => {
+    const user = userEvent.setup();
+    const [month = ''] = recentMonths(1);
+    const [, before = ''] = recentMonths(2);
+    const name = 'Instructora de prueba';
+    const value: PayoutLedger = {
+      currentMonth: '2099-01-01',
+      closedThrough: before,
+      nextMonth: month,
+      closes: [
+        {
+          month: before,
+          closedAt: '2027-01-01T15:00:00Z',
+          closedBy: null,
+          owedMxn: 500,
+          adjustmentsMxn: 0,
+        },
+      ],
+      rows: [{ instructorId: 'i1', name, owedMxn: 500, paidMxn: 100, pendingMxn: 400 }],
+      unassignedMxn: 0,
+      payouts: [
+        {
+          id: 7,
+          instructorId: 'i1',
+          name,
+          month: before,
+          amountMxn: 100,
+          paidOn: '2027-01-02',
+          reference: 'SPEI 0001',
+          receiptPath: null,
+          note: null,
+          correctsId: null,
+          voided: false,
+          createdAt: '2027-01-02T18:00:00Z',
+          createdBy: null,
+        },
+      ],
+    };
+    const ledgerApi = {
+      balance: vi.fn<PayoutLedgerApi['balance']>(() => Promise.resolve({ ok: true, value })),
+      closeMonth: vi.fn<PayoutLedgerApi['closeMonth']>((closed) =>
+        Promise.resolve({ ok: true, value: closed }),
+      ),
+      recordPayout: vi.fn<PayoutLedgerApi['recordPayout']>(() =>
+        Promise.resolve({ ok: true, value: 8 }),
+      ),
+      voidPayout: vi.fn<PayoutLedgerApi['voidPayout']>(() =>
+        Promise.resolve({ ok: true, value: 9 }),
+      ),
+    };
+    const reads = (times: number) =>
+      waitFor(() => {
+        expect(ledgerApi.balance).toHaveBeenCalledTimes(times);
+      });
+    render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
+
+    await user.click(await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }));
+    await user.click(screen.getByRole('button', { name: ledger.closeConfirm }));
+    expect(ledgerApi.closeMonth).toHaveBeenCalledWith(month);
+    expect(await screen.findByText(ledger.closed(monthLabel(month)))).toBeVisible();
+    await reads(2);
+
+    await user.click(screen.getByRole('button', { name: ledger.payFor(name) }));
+    await user.type(screen.getByLabelText(ledger.reference), 'SPEI 0002');
+    await user.click(screen.getByRole('button', { name: ledger.payConfirm }));
+    expect(ledgerApi.recordPayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructorId: 'i1',
+        month: before,
+        amountMxn: 400,
+        reference: 'SPEI 0002',
+      }),
+    );
+    expect(await screen.findByText(ledger.paid)).toBeVisible();
+    await reads(3);
+
+    await user.click(screen.getByRole('button', { name: ledger.payoutsTitle }));
+    await user.click(screen.getByRole('button', { name: ledger.voidFor(name, '$100.00') }));
+    await user.type(screen.getByLabelText(ledger.reason), 'Monto equivocado');
+    await user.click(screen.getByRole('button', { name: ledger.voidConfirm }));
+    expect(ledgerApi.voidPayout).toHaveBeenCalledWith(7, 'Monto equivocado');
+    expect(await screen.findByText(ledger.voidDone)).toBeVisible();
+    await reads(4);
   });
 
   it('trae el saldo de los instructores, con el mes que se ve para cerrarlo', async () => {

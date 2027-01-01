@@ -38,8 +38,7 @@ export function PayoutsDrawer({
       <AccessRow
         icon={ScrollText}
         title={text.payoutsTitle}
-        hint={text.payoutsHint}
-        value={text.payoutsCount(payouts.length)}
+        note={text.payoutsCount(payouts.length)}
         onOpen={() => {
           setNote(null);
           setOpen(true);
@@ -54,6 +53,7 @@ export function PayoutsDrawer({
           else setOpen(false);
         }}
         title={text.payoutsTitle}
+        hint={text.payoutsHint}
         icon={ScrollText}
         closeLabel={adminText.payments.close}
       >

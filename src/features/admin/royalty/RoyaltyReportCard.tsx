@@ -50,6 +50,8 @@ export function RoyaltyReportCard({
   const { state, reload } = useCourseAdminLoad(() => api.report(month), month);
   const ledger = useCourseAdminLoad(() => ledgerApi.balance(), 'ledger');
   const { note, setNote } = useActionNote();
+  // Lo que se guarda en los cajones de abajo se dice junto a ellos, que es a donde regresa el foco
+  const drawers = useActionNote();
   const [taxesOpen, setTaxesOpen] = useState(false);
   // Al cambiar de mes, lo que se ve es del mes anterior hasta que llega el nuevo. No se enseña con el nombre equivocado
   const report = state.status === 'ready' && state.value.month === month ? state.value : null;
@@ -88,6 +90,7 @@ export function RoyaltyReportCard({
                 options={months.map((value) => ({ value, label: monthLabel(value) }))}
                 onChange={(event) => {
                   setNote(null);
+                  drawers.setNote(null);
                   setMonth(event.target.value);
                 }}
               />
@@ -143,41 +146,48 @@ export function RoyaltyReportCard({
         )}
       </PaymentsSection>
 
-      <AccessList label={adminText.payments.instructorsMore}>
-        {failure ? null : (
-          <TaxesDrawer
-            history={report?.history ?? null}
-            open={taxesOpen}
-            setOpen={setTaxesOpen}
-            save={(taxes, from) => api.saveTaxes(taxes, from)}
+      <div className="flex flex-col gap-3">
+        <ActionNote note={drawers.note} />
+        <AccessList label={adminText.payments.instructorsMore}>
+          {failure ? null : (
+            <TaxesDrawer
+              history={report?.history ?? null}
+              open={taxesOpen}
+              setOpen={setTaxesOpen}
+              save={(taxes, from) => api.saveTaxes(taxes, from)}
+              onSaved={(message) => {
+                drawers.setNote({ kind: 'ok', text: message });
+                // Con Cargando a la vista, para que nadie lea los montos de la tasa anterior
+                reload();
+              }}
+            />
+          )}
+          <RoyaltyDrawer
+            {...(royaltyApi ? { api: royaltyApi } : {})}
             onSaved={(message) => {
-              setNote({ kind: 'ok', text: message });
-              // Con Cargando a la vista, para que nadie lea los montos de la tasa anterior
-              reload();
+              drawers.setNote({ kind: 'ok', text: message });
+              if (!unavailable) reload();
             }}
           />
-        )}
-        <RoyaltyDrawer
-          {...(royaltyApi ? { api: royaltyApi } : {})}
-          onSaved={(message) => {
-            setNote({ kind: 'ok', text: message });
-            if (!unavailable) reload();
-          }}
-        />
-        {book === null || unavailable ? null : (
-          <PayoutsDrawer
-            payouts={book.payouts}
-            voidPayout={(id, reason) => ledgerApi.voidPayout(id, reason)}
-            onVoided={ledger.refresh}
-          />
-        )}
-      </AccessList>
+          {book === null || unavailable ? null : (
+            <PayoutsDrawer
+              payouts={book.payouts}
+              voidPayout={(id, reason) => ledgerApi.voidPayout(id, reason)}
+              onVoided={ledger.refresh}
+            />
+          )}
+        </AccessList>
+      </div>
     </div>
   );
 }
 
 function Report({ report, onSetRate }: { report: RoyaltyReport; onSetRate: () => void }) {
   const { rows, total, taxes, unassigned } = report;
+  const nobody = text.nobody(
+    rows.some((row) => row.instructorId === null) ? formatMxn(total.unassignedMxn) : null,
+    unassigned,
+  );
   // Sin tasa la cuenta saldría más alta de lo que es, así que no se enseña
   if (!taxes.configured) {
     return (
@@ -185,7 +195,7 @@ function Report({ report, onSetRate }: { report: RoyaltyReport; onSetRate: () =>
         <p role="alert" className="m-0 rounded-lg bg-danger-soft p-3 text-sm text-danger">
           {text.notConfigured}
         </p>
-        <Button size="sm" onClick={onSetRate}>
+        <Button size="sm" className="min-h-touch sm:min-h-9" onClick={onSetRate}>
           {text.setRate}
         </Button>
       </div>
@@ -198,16 +208,11 @@ function Report({ report, onSetRate }: { report: RoyaltyReport; onSetRate: () =>
       ) : (
         <ReportTable report={report} />
       )}
-      <div className="flex max-w-prose flex-col gap-1 text-sm text-fg-muted">
-        <p className="m-0 font-semibold text-fg">
+      <div className="flex flex-col gap-1 text-sm text-fg-muted">
+        <p className="m-0">
           {text.applied(taxes.ivaPct, taxes.since === null ? null : monthLabel(taxes.since))}
         </p>
-        <p className="m-0">{text.how(taxes.ivaPct)}</p>
-        <p className="m-0">{text.withholdingNote}</p>
-        {rows.some((row) => row.instructorId === null) ? (
-          <p className="m-0">{text.unassignedMoney(formatMxn(total.unassignedMxn))}</p>
-        ) : null}
-        {unassigned.length > 0 ? <p className="m-0">{text.unassignedCourses(unassigned)}</p> : null}
+        {nobody === '' ? null : <p className="m-0">{nobody}</p>}
       </div>
     </>
   );

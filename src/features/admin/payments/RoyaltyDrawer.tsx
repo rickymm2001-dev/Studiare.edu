@@ -50,7 +50,15 @@ export function RoyaltyDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const saved = state.status === 'ready' ? toRows(state.value) : null;
+  // Lo que el servidor acaba de aceptar. Vale hasta que llega una lectura nueva, para que si esa lectura falla no se vea ni
+  // se edite la regalía de antes
+  const [accepted, setAccepted] = useState<{
+    shares: RoyaltyShare[];
+    over: readonly RoyaltyShare[];
+  } | null>(null);
+  const read = state.status === 'ready' ? state.value : null;
+  const current = read !== null && accepted?.over === read ? accepted.shares : read;
+  const saved = current === null ? null : toRows(current);
   const changed = saved !== null && draft !== null && royaltyChanged(saved, draft);
 
   const close = () => {
@@ -63,9 +71,9 @@ export function RoyaltyDrawer({
 
   const ask = () => {
     if (draft === null) return;
-    const read = readRoyalty(draft);
-    if (read.ok) setConfirming(read.shares);
-    else setError(read.error);
+    const typed = readRoyalty(draft);
+    if (typed.ok) setConfirming(typed.shares);
+    else setError(typed.error);
   };
 
   const save = async () => {
@@ -79,6 +87,7 @@ export function RoyaltyDrawer({
       setError(failureText(failureOf(result)));
       return;
     }
+    if (read !== null) setAccepted({ shares: confirming, over: read });
     setConfirming(null);
     setDraft(null);
     setOpen(false);
@@ -93,8 +102,9 @@ export function RoyaltyDrawer({
       <AccessRow
         icon={Percent}
         title={text.title}
-        hint={text.short}
-        value={saved ? totalOf(saved) : state.status === 'failed' ? text.unread : null}
+        note={
+          (saved ? totalOf(saved) : state.status === 'failed' ? text.unread : null) ?? text.short
+        }
         onOpen={() => {
           setOpen(true);
         }}

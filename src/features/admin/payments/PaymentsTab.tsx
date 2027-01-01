@@ -3,6 +3,7 @@
 // que ya se abrió se queda puesto y escondido, para no perder lo que se estaba escribiendo
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { panelsNav, TAB_PARAM } from '@/i18n/lanes/panelsNav';
 import { SegmentedControl } from '@/ui/components/segmented';
 import { CommissionsAdminScreen } from '../CommissionsAdminScreen';
 import { text as adminText } from '../courseAdminState';
@@ -17,19 +18,15 @@ type Side = 'instructores' | typeof PROMOTERS;
 
 export function PaymentsTab() {
   const [params, setParams] = useSearchParams();
-  const asked = params.get(SIDE_PARAM) === PROMOTERS;
-  const [side, setSide] = useState<Side>(asked ? PROMOTERS : 'instructores');
+  const asked: Side = params.get(SIDE_PARAM) === PROMOTERS ? PROMOTERS : 'instructores';
+  const [shown, setShown] = useState<Side>(asked);
+  // El lado lo dice la dirección. Con otra pestaña a la vista la dirección ya no es de aquí, así que se queda en el que estaba
+  const side = params.get(TAB_PARAM) === panelsNav.adminTabs.sales.payments ? asked : shown;
+  if (side !== shown) setShown(side);
   const [visited, setVisited] = useState<readonly Side[]>([side]);
-  // Un enlace que llega con la pestaña ya abierta también cambia de lado
-  const [wasAsked, setWasAsked] = useState(asked);
-  if (asked !== wasAsked) {
-    setWasAsked(asked);
-    if (asked) setSide(PROMOTERS);
-  }
   if (!visited.includes(side)) setVisited([...visited, side]);
 
   const choose = (next: Side) => {
-    setSide(next);
     setParams(
       (now) => {
         const after = new URLSearchParams(now);

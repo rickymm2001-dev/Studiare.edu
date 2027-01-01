@@ -39,6 +39,7 @@ export function ReportTable({ report }: { report: RoyaltyReport }) {
       id: 'instructor',
       header: text.instructor,
       title: true,
+      className: 'align-middle',
       cell: (line) => (
         <>
           <RowToggle
@@ -61,7 +62,7 @@ export function ReportTable({ report }: { report: RoyaltyReport }) {
       id: step.id,
       header: step.name,
       align: 'right' as const,
-      className: 'whitespace-nowrap tabular-nums',
+      className: 'align-middle whitespace-nowrap tabular-nums',
       cell: (line: ReportLine) => (
         <span className={cn((isTotal(line) || step.id === 'balanceMxn') && 'font-bold')}>
           {formatMxn(line.steps[step.id])}

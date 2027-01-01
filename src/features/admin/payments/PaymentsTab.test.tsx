@@ -3,7 +3,7 @@
 // servidor no tiene el reporte ni el libro. Sin nube
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import { Link, MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsLaneText } from '@/i18n/lanes/panels';
@@ -46,6 +46,8 @@ const mount = (search = '?tab=pagos') =>
     <MemoryRouter initialEntries={[`/admin/ventas${search}`]}>
       <PaymentsTab />
       <Where />
+      <Link to="/admin/ventas?tab=pagos">Pagos desde el buscador</Link>
+      <Link to="/admin/ventas?tab=compras">Otra pestaña</Link>
     </MemoryRouter>,
   );
 
@@ -84,6 +86,20 @@ describe('PaymentsTab', () => {
     await user.click(screen.getByRole('button', { name: text.instructors }));
     expect(screen.getByText('?tab=pagos')).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.report.title)).toBeVisible();
+  });
+
+  it('un enlace sin lado regresa a los instructores, y otra pestaña no cambia el que se veía', async () => {
+    const user = userEvent.setup();
+    mount('?tab=pagos&de=promotores');
+    const promoters = screen.getByRole('button', { name: text.promoters });
+    await user.click(screen.getByRole('link', { name: 'Otra pestaña' }));
+    expect(promoters).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('link', { name: 'Pagos desde el buscador' }));
+    expect(screen.getByRole('button', { name: text.instructors })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await screen.findByText(royaltyTaxesText.report.title)).toBeVisible();
   });
 
   it('un enlace puede abrir directo el lado de los promotores', async () => {

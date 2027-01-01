@@ -48,8 +48,11 @@ export function TaxesDrawer({
       <AccessRow
         icon={ReceiptText}
         title={taxText.title}
-        hint={taxText.short}
-        value={now ? taxText.rates(now.ivaPct, now.isrWithholdingPct, now.ivaWithholdingPct) : null}
+        note={
+          now
+            ? taxText.ratesNow(now.ivaPct, now.isrWithholdingPct, now.ivaWithholdingPct)
+            : taxText.short
+        }
         onOpen={() => {
           setOpen(true);
         }}
@@ -147,7 +150,10 @@ function TaxesForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-sm text-fg-muted">{taxText.hint}</p>
+      <div className="flex flex-col gap-2 text-sm text-fg-muted">
+        <p className="m-0">{`${taxText.hint} ${taxText.cashOnly}`}</p>
+        <p className="m-0">{taxText.withholdingNote}</p>
+      </div>
       <div className="grid items-start gap-3 sm:grid-cols-2">
         <SelectField
           label={taxText.from}
@@ -195,6 +201,8 @@ function TaxesForm({
           className="self-start"
           disabled={typed === null || (saved !== null && sameTaxes(typed, saved))}
           onClick={() => {
+            // Con Escape se sale de la confirmación sin pasar por Cancelar, y la falla anterior seguiría aquí
+            setError(null);
             setConfirming(true);
           }}
         >

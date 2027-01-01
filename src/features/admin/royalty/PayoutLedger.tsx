@@ -88,7 +88,8 @@ export function CloseMonth({
         {text.close(label)}
       </Button>
       {status.kind === 'open' ? null : (
-        <p className="m-0 basis-full text-sm text-fg-muted">{whyNot(status)}</p>
+        // Sin ancho propio, para que la razón baje a su línea y no empuje los botones
+        <p className="m-0 w-0 min-w-full text-sm text-fg-muted">{whyNot(status)}</p>
       )}
       <ConfirmDialog
         open={confirming}
@@ -134,9 +135,9 @@ export function LedgerBalances({
       hint={
         ledger === null
           ? null
-          : `${text.closedThrough(
+          : text.closedThrough(
               ledger.closedThrough === null ? null : monthLabel(ledger.closedThrough),
-            )} ${text.hint}`
+            )
       }
     >
       {state.status === 'loading' ? <LoadingState /> : null}
@@ -164,6 +165,7 @@ export function LedgerBalances({
                   id: 'instructor',
                   header: text.colInstructor,
                   title: true,
+                  className: 'align-middle',
                   cell: (row) => (
                     <span className="flex min-w-0 items-center gap-3">
                       <Avatar name={ledgerName(row.name)} className="shrink-0" />
@@ -175,31 +177,33 @@ export function LedgerBalances({
                   id: 'owed',
                   header: text.colOwed,
                   align: 'right',
-                  className: 'whitespace-nowrap tabular-nums',
+                  className: 'align-middle whitespace-nowrap tabular-nums',
                   cell: (row) => formatMxn(row.owedMxn),
                 },
                 {
                   id: 'paid',
                   header: text.colPaid,
-                  className: 'whitespace-nowrap tabular-nums',
+                  className: 'align-middle whitespace-nowrap tabular-nums',
                   cell: (row) => <Paid row={row} />,
                 },
                 {
                   id: 'pending',
                   header: text.colPending,
                   align: 'right',
-                  className: 'whitespace-nowrap tabular-nums',
+                  className: 'align-middle whitespace-nowrap tabular-nums',
                   cell: (row) => <span className="font-bold">{formatMxn(row.pendingMxn)}</span>,
                 },
                 {
                   id: 'actions',
                   header: text.colActions,
                   actions: true,
+                  className: 'align-middle',
                   cell: (row) =>
                     row.pendingMxn > 0 ? (
                       <Button
                         variant="tint"
                         size="sm"
+                        className="min-h-touch sm:min-h-9"
                         aria-label={text.payFor(ledgerName(row.name))}
                         onClick={() => {
                           setNote(null);

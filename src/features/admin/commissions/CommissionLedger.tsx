@@ -7,7 +7,6 @@ import { COMMISSIONS_PAGE_SIZE } from '@/data/admin/commissions/commissionsApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { adminSettingsText } from '@/i18n/lanes/adminSettings';
 import { Badge } from '@/ui/components/badge';
-import { ResultTable } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { showDate } from '../courseAdminDates';
 import { FailureNotice, Pager } from '../CourseAdminShared';
@@ -31,42 +30,30 @@ export function CommissionLedger({ api }: { api: Pick<CommissionsApi, 'listLedge
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-sm text-fg-muted">{copy.intro}</p>
-      <ResultTable
-        caption={copy.title}
-        rows={rows}
-        rowKey={(row) => String(row.id)}
-        columns={[
-          {
-            id: 'date',
-            header: copy.colDate,
-            className: 'whitespace-nowrap',
-            cell: (row) => showDate(row.createdAt),
-          },
-          { id: 'promoter', header: copy.colPromoter, title: true, cell: (row) => nameOf(row) },
-          {
-            id: 'kind',
-            header: copy.colKind,
-            cell: (row) => <Badge variant={KIND_VARIANT[row.kind]}>{copy.kinds[row.kind]}</Badge>,
-          },
-          {
-            id: 'detail',
-            header: copy.colDetail,
-            cell: (row) =>
-              ledgerDetail(row).map((line) => (
-                <span key={line} className="block break-words">
+      <ul
+        aria-label={copy.title}
+        className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0 text-sm"
+      >
+        {rows.map((row) => (
+          <li key={row.id} className="flex items-start justify-between gap-4 py-2.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 font-semibold break-words text-fg">{nameOf(row)}</span>
+                <Badge variant={KIND_VARIANT[row.kind]}>{copy.kinds[row.kind]}</Badge>
+              </div>
+              <span className="text-fg-muted">{showDate(row.createdAt)}</span>
+              {ledgerDetail(row).map((line) => (
+                <span key={line} className="break-words text-fg-muted">
                   {line}
                 </span>
-              )),
-          },
-          {
-            id: 'amount',
-            header: copy.colAmount,
-            align: 'right',
-            className: 'whitespace-nowrap font-semibold',
-            cell: (row) => formatMxn(row.amountMxn),
-          },
-        ]}
-      />
+              ))}
+            </div>
+            <span className="shrink-0 font-semibold text-fg tabular-nums">
+              {formatMxn(row.amountMxn)}
+            </span>
+          </li>
+        ))}
+      </ul>
       <Pager page={page} total={total} pageSize={COMMISSIONS_PAGE_SIZE} onPage={setPage} />
     </div>
   );

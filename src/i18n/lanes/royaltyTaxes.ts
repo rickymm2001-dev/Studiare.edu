@@ -26,8 +26,7 @@ export const royaltyTaxesText = {
   steps,
   report: {
     title: 'Regalías del mes',
-    description:
-      'De lo cobrado a lo que le toca a cada instructor. Abre un renglón para ver la cuenta paso por paso.',
+    description: 'Abre un renglón para ver la cuenta paso por paso.',
     month: 'Mes del reporte',
     instructor: 'Instructor',
     courses: 'Cursos',
@@ -38,12 +37,11 @@ export const royaltyTaxesText = {
     empty: 'No hay ventas de cursos en este mes.',
     unavailable:
       'El reporte llega con la próxima actualización del servidor. En cuanto esté, aparece aquí solo.',
+    /** El IVA del mes que se ve, desde cuándo vale y qué se hace con él, en una línea */
     applied: (iva: number, month: string | null) =>
-      `IVA que se aplica en este mes, ${pct(iva)}, vigente ${since(month)}.`,
-    how: (iva: number) =>
       iva === 0
-        ? 'La tasa de IVA está en 0, así que no se separa nada y la regalía se calcula sobre todo lo cobrado.'
-        : `Lo cobrado ya trae ${pct(iva)} de IVA y se separa antes de calcular la regalía. Solo cuenta el dinero que entró, sin créditos ni descuentos.`,
+        ? `La tasa de IVA está en 0 ${since(month)}, así que la regalía se calcula sobre todo lo cobrado.`
+        : `Lo cobrado ya trae ${pct(iva)} de IVA, vigente ${since(month)}, y se separa antes de calcular la regalía.`,
     notConfigured:
       'Pendiente de configurar. No hay ninguna tasa de IVA guardada, así que el reporte no se calcula ni se descarga. Guárdala en Tasas del reporte y aparece.',
     setRate: 'Guardar la tasa de IVA',
@@ -51,12 +49,16 @@ export const royaltyTaxesText = {
     monthClosed: 'Mes cerrado',
     /** Lo que se lee de la barra que reparte la base sin IVA */
     split: (name: string) => `Cómo se reparte la base sin IVA de ${name}`,
-    withholdingNote:
-      'Las retenciones de ISR y de IVA las define el contador. Aquí solo informan y no cambian lo que le toca al instructor.',
-    unassignedMoney: (amount: string) =>
-      `Hay ${amount} de cursos sin instructor asignado. No generan regalía, no le tocan a nadie todavía y no están en el total de instructores.`,
-    unassignedCourses: (titles: readonly string[]) =>
-      `Hoy no tienen instructor asignado ${list.format(titles)}.`,
+    /** Lo vendido sin instructor en el mes, null si no hubo, y los cursos que hoy no tienen uno */
+    nobody: (amount: string | null, titles: readonly string[]) =>
+      [
+        amount === null
+          ? null
+          : `Hay ${amount} de cursos sin instructor asignado, que no generan regalía ni entran en el total de instructores.`,
+        titles.length === 0 ? null : `Hoy no tienen instructor ${list.format(titles)}.`,
+      ]
+        .filter((part) => part !== null)
+        .join(' '),
     csv: 'Descargar CSV',
     csvDone: 'El archivo del mes quedó en tus descargas.',
     csvFile: (month: string) => `regalias-${month.slice(0, 7)}.csv`,
@@ -69,8 +71,11 @@ export const royaltyTaxesText = {
   },
   taxes: {
     title: 'Tasas del reporte',
-    short: 'El IVA y las retenciones, desde qué mes valen y quién las cambió',
+    short: 'El IVA y las retenciones',
     hint: 'Cada una va de 0 a 50, con hasta cuatro decimales, y vale desde el día 1 del mes que elijas. Cada venta usa la tasa del mes en que se cobró. Los meses que ya pasaron no cambian. Con el IVA en 0 la regalía se calcula sobre todo lo cobrado.',
+    cashOnly: 'Solo cuenta el dinero que entró, sin créditos ni descuentos.',
+    withholdingNote:
+      'Las retenciones de ISR y de IVA las define el contador. Aquí solo informan y no cambian lo que le toca al instructor.',
     from: 'Valen desde',
     iva: 'IVA que ya trae el precio, en %',
     isrWithholding: 'Retención de ISR, en %',
@@ -88,11 +93,15 @@ export const royaltyTaxesText = {
     since: (month: string | null) => (month === null ? 'Desde el inicio' : `Desde ${month}`),
     rates: (iva: number, isr: number, withheld: number) =>
       `IVA ${pct(iva)}, retención de ISR ${pct(isr)}, retención de IVA ${pct(withheld)}`,
+    /** Las de hoy en corto, para el renglón que abre el cajón */
+    ratesNow: (iva: number, isr: number, withheld: number) =>
+      isr === 0 && withheld === 0
+        ? `IVA ${pct(iva)}, sin retenciones`
+        : `IVA ${pct(iva)}, retenciones de ISR ${pct(isr)} y de IVA ${pct(withheld)}`,
     savedBy: (who: string | null, date: string) =>
       who === null ? `Guardado el ${date}` : `Lo guardó ${who} el ${date}`,
   },
   ledger: {
-    hint: 'La transferencia se hace en tu banco y aquí se anota.',
     unavailable:
       'Los pagos a instructores llegan con la próxima actualización del servidor. En cuanto esté, aparecen aquí solos.',
     closedThrough: (month: string | null) =>
@@ -144,7 +153,7 @@ export const royaltyTaxesText = {
     payoutsTitle: 'Pagos anotados',
     payoutsHint: 'Cada transferencia con su referencia. Aquí se anula la que esté mal',
     payoutsCount: (n: number) =>
-      `${n.toLocaleString('es-MX')} ${n === 1 ? 'renglón' : 'renglones'}`,
+      `${n.toLocaleString('es-MX')} ${n === 1 ? 'movimiento' : 'movimientos'}`,
     payoutsEmpty: 'Todavía no hay pagos anotados.',
     colPaidOn: 'Fecha',
     colMonth: 'Mes que paga',
@@ -170,7 +179,7 @@ export const royaltyTaxesText = {
   /** La regalía de la plataforma en su cajón de Pagos. Los campos usan los textos de adminBoard.ts */
   platform: {
     title: 'Regalía de la plataforma',
-    short: 'Cuánto se retiene de las ventas de cada instructor y entre quiénes se reparte',
+    short: 'Lo que se retiene de cada venta',
     hint: 'Se calcula sobre lo vendido ya sin IVA, sin devoluciones ni comisiones de promotores.',
     unread: 'No se pudo leer',
     save: 'Guardar regalía',

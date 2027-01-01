@@ -245,7 +245,9 @@ describe('CommissionsAdminScreen', () => {
         name: copy.changeRate.second('Ana Promotora', attribution.pct(10)),
       }),
     );
-    const second = screen.getByLabelText(copy.colSecond);
+    // Se editan en su cajón, no dentro del renglón
+    const drawer = screen.getByRole('dialog', { name: copy.ratesTitle('Ana Promotora') });
+    const second = within(drawer).getByLabelText(copy.colSecond);
     expect(second).toHaveValue('10');
     await user.clear(second);
     await user.type(second, '25');
@@ -263,6 +265,7 @@ describe('CommissionsAdminScreen', () => {
       });
     });
     expect(await screen.findByText(copy.ratesSaved('Ana Promotora'))).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.listBalances).toHaveBeenCalledTimes(2);
   });
 
@@ -335,7 +338,7 @@ describe('CommissionsAdminScreen', () => {
     expect(screen.getByLabelText(copy.referenceLabel)).toHaveValue('SPEI');
   });
 
-  it('el admin no registra su propio pago, y sin saldo lo dice', async () => {
+  it('el pago solo se ofrece si se puede registrar, y si no dice por qué', async () => {
     useCloud.setState({
       state: {
         status: 'linked',
@@ -345,14 +348,20 @@ describe('CommissionsAdminScreen', () => {
     const api = fakeApi({
       listBalances: () =>
         Promise.resolve(
-          ok([balance(), balance({ promoterId: P2, alias: 'Beto', balanceMxn: -50 })]),
+          ok([
+            balance(),
+            balance({ promoterId: P2, alias: 'Beto', balanceMxn: -50 }),
+            balance({ promoterId: CUT, alias: 'Caro', balanceMxn: 0 }),
+          ]),
         ),
     });
     const user = userEvent.setup();
     mount(api);
     const table = await promoters();
-    await user.click(table.getByRole('button', { name: copy.payFor('Ana Promotora') }));
-    expect(await screen.findByText(copy.ownPayment)).toBeVisible();
+    expect(table.getByText(copy.ownPayment)).toBeVisible();
+    expect(table.getByText(copy.carried)).toBeVisible();
+    expect(table.getByText(copy.nothingToPay)).toBeVisible();
+    expect(table.queryByText(copy.payButton)).toBeNull();
     // Tampoco cambia sus propias comisiones
     await openRow(user);
     expect(table.getByText(copy.colDirect)).toBeVisible();
@@ -361,9 +370,6 @@ describe('CommissionsAdminScreen', () => {
         name: copy.changeRate.direct('Ana Promotora', attribution.pct(20)),
       }),
     ).not.toBeInTheDocument();
-    await user.click(table.getByRole('button', { name: copy.payFor('Beto') }));
-    expect(await screen.findByText(copy.nothingOwed('Beto'))).toBeVisible();
-    expect(screen.queryByLabelText(copy.referenceLabel)).not.toBeInTheDocument();
     useCloud.setState({ state: { status: 'disconnected' } } as never);
   });
 
@@ -504,7 +510,7 @@ describe('CommissionsAdminScreen', () => {
     const title = await screen.findByRole('button', { name: ledger.title });
     expect(api.listLedger).not.toHaveBeenCalled();
     await user.click(title);
-    const table = within(await screen.findByRole('table', { name: ledger.title }));
+    const table = within(await screen.findByRole('list', { name: ledger.title }));
     expect(api.listLedger).toHaveBeenCalledWith(0);
     expect(table.getByText(ledger.reference('SPEI-LIBRO'))).toBeVisible();
     expect(table.getByText(formatMxn(-40))).toBeVisible();

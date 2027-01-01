@@ -38,7 +38,7 @@ const copy = text.commissions;
 const attribution = referralsLaneText.admin;
 const ledger = adminSettingsText.ledger;
 const heading = boardsText.admin.panels.commissions;
-const money = { align: 'right', className: 'whitespace-nowrap tabular-nums' } as const;
+const money = { align: 'right', className: 'align-middle whitespace-nowrap tabular-nums' } as const;
 
 const STATUS_VARIANT = {
   draft: 'warning',
@@ -119,9 +119,6 @@ export function CommissionsAdminScreen({
               cuts.refresh();
               recount();
             }}
-            onProblem={(message) => {
-              setNote({ kind: 'error', text: message });
-            }}
           />
         ) : null}
         {rows.length > 0 ? (
@@ -147,11 +144,13 @@ export function CommissionsAdminScreen({
                 id: 'month',
                 header: copy.colMonth,
                 title: true,
+                className: 'align-middle',
                 cell: (cut) => monthLabel(cut.month),
               },
               {
                 id: 'status',
                 header: copy.colStatus,
+                className: 'align-middle',
                 cell: (cut) => (
                   <Badge variant={STATUS_VARIANT[cut.status]}>{copy.cutStatuses[cut.status]}</Badge>
                 ),
@@ -159,7 +158,7 @@ export function CommissionsAdminScreen({
               {
                 id: 'promoters',
                 header: copy.colPromoters,
-                align: 'right',
+                ...money,
                 cell: (cut) => cut.promoters,
               },
               {
@@ -178,10 +177,12 @@ export function CommissionsAdminScreen({
                 id: 'actions',
                 header: copy.colActions,
                 actions: true,
+                className: 'align-middle',
                 cell: (cut) => (
                   <Button
                     variant="tint"
                     size="sm"
+                    className="min-h-touch sm:min-h-9"
                     aria-label={copy.openFor(monthLabel(cut.month))}
                     onClick={() => {
                       setNote(null);
@@ -229,9 +230,7 @@ export function CommissionsAdminScreen({
           icon={CircleSlash}
           title={copy.skippedTitle}
           hint={copy.skippedHint}
-          value={
-            skipped.state.status === 'ready' ? copy.purchases(skipped.state.value.total) : null
-          }
+          note={skipped.state.status === 'ready' ? copy.purchases(skipped.state.value.total) : null}
         >
           {skipped.state.status === 'loading' ? <LoadingState /> : null}
           {skipped.state.status === 'failed' ? (
@@ -276,13 +275,14 @@ function AccessDrawer({
   icon,
   title,
   hint,
-  value,
+  note,
   children,
 }: {
   icon: LucideIcon;
   title: string;
   hint: string;
-  value?: string | null;
+  /** Cómo va. Sin el dato, el renglón lleva la pista */
+  note?: string | null;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -291,8 +291,7 @@ function AccessDrawer({
       <AccessRow
         icon={icon}
         title={title}
-        hint={hint}
-        value={value ?? null}
+        note={note ?? hint}
         onOpen={() => {
           setOpen(true);
         }}
