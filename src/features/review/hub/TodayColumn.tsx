@@ -79,9 +79,11 @@ export function TodayColumn({
       </Notice>
     );
   }
-  if (hub.allPaused) {
+  // Mañana tampoco va a llegar nada, así que no se le dice que vuelva
+  if (hub.held) {
+    const { title, body } = studyHubText.states.held[hub.held];
     return (
-      <Notice title={studyHubText.states.allPausedTitle} body={studyHubText.states.allPausedBody}>
+      <Notice title={title} body={body}>
         <StudyDeckMenu hub={hub} />
         {compact ? null : <Done hub={hub} />}
       </Notice>
@@ -100,9 +102,9 @@ export function TodayColumn({
           onOverdue={onOverdue}
         />
       )}
-      {hub.leeches > 0 && !compact ? (
+      {hub.leeches.count > 0 && !compact ? (
         <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
-          {text.hard(hub.leeches)}
+          {text.hard(hub.leeches.count, hub.leeches.paused > 0)}
           <Button
             variant="link"
             size="sm"

@@ -10,8 +10,10 @@ import {
   findNode,
   flatNodes,
   LOOSE_GROUP_ID,
+  rowKey,
   splitByState,
   stateIn,
+  unfolded,
   type OwnCounts,
 } from './hubModel';
 
@@ -251,5 +253,19 @@ describe('los mazos repartidos por estado', () => {
     expect(stateIn(course, stateOf(mixed), 'paused')).toEqual({ state: 'paused', decks: 1, of: 2 });
     // Ya no hay ninguna sin prioridad, así que no se queda con ese
     expect(stateIn(course, stateOf(mixed), 'low').state).toBe('active');
+  });
+
+  it('cada renglón se abre aparte en su grupo, y sin saber el grupo se abre en todos', () => {
+    const before = new Map([[rowKey('curso', 'paused'), false]]);
+    const inPaused = unfolded(before, ['curso'], 'paused');
+    expect(inPaused.get(rowKey('curso', 'paused'))).toBe(true);
+    expect(inPaused.has(rowKey('curso', 'active'))).toBe(false);
+    expect(before.get(rowKey('curso', 'paused'))).toBe(false);
+    const anywhere = unfolded(before, ['curso']);
+    expect(
+      [null, 'active', 'paused'].map((state) =>
+        anywhere.get(rowKey('curso', state as DeckState | null)),
+      ),
+    ).toEqual([true, true, true]);
   });
 });

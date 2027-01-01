@@ -40,13 +40,16 @@ export function LastRating({ last }: { last: Last | null }) {
 export function LastRatingWithUndo({
   last,
   onUndo,
+  byKey = true,
 }: {
   last: Last | null;
   /** Sin él no hay nada que deshacer, como cuando la tarjeta anterior se suspendió */
   onUndo: (() => void) | undefined;
+  /** Z hace lo mismo que el botón. Recién suspendida una tarjeta no, porque entonces la regresa a ella */
+  byKey?: boolean;
 }) {
   return (
-    <div className="flex min-h-touch items-center justify-center gap-1 text-fg-muted sm:order-last lg:min-h-9">
+    <div className="flex min-h-touch items-center justify-center gap-1 text-fg-muted sm:order-last pointer-fine:min-h-9">
       {last ? (
         <p aria-hidden className="flex min-w-0 items-center gap-2 text-base leading-tight">
           <LastText last={last} />
@@ -57,18 +60,20 @@ export function LastRatingWithUndo({
           variant="ghost"
           size="sm"
           aria-label={text.undoRating}
-          aria-keyshortcuts="Z Control+Z Meta+Z"
-          className="min-h-touch shrink-0 gap-1.5 px-3 text-primary-ink hover:bg-primary-soft lg:min-h-9 [&_svg]:size-4"
+          aria-keyshortcuts={byKey ? 'Z Control+Z Meta+Z' : undefined}
+          className="min-h-touch shrink-0 gap-1.5 px-3 text-primary-ink hover:bg-primary-soft pointer-fine:min-h-9 [&_svg]:size-4"
           onClick={onUndo}
         >
           <Undo2 aria-hidden />
           {text.undo}
-          <kbd
-            aria-hidden
-            className="hidden rounded border border-current/45 px-1.5 py-px font-sans text-xs font-semibold [@media(hover:hover)_and_(pointer:fine)]:inline"
-          >
-            Z
-          </kbd>
+          {byKey ? (
+            <kbd
+              aria-hidden
+              className="hidden rounded border border-current/45 px-1.5 py-px font-sans text-xs font-semibold [@media(hover:hover)_and_(pointer:fine)]:inline"
+            >
+              Z
+            </kbd>
+          ) : null}
         </Button>
       ) : null}
     </div>

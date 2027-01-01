@@ -34,7 +34,16 @@ import type { DeckActions } from './DeckMenuItems';
 import { DeckSheet } from './DeckSheet';
 import { downloadCsv } from './downloadCsv';
 import type { HubDrawerKind } from './drawers/HubDrawer';
-import { ancestorIds, decksToMove, findNode, type HubNode } from './hubModel';
+import {
+  ancestorIds,
+  decksToMove,
+  findNode,
+  flatNodes,
+  rowKey,
+  stateIn,
+  unfolded,
+  type HubNode,
+} from './hubModel';
 import { HubSheet } from './HubSheet';
 import { HubMenu, HubSearchBox, HubTabs } from './HubToolbar';
 import { SearchResults, type SearchControls } from './SearchResults';
@@ -135,14 +144,16 @@ function Hub({
       ? hub.sessionOf(request.mode, node.units)
       : null;
   });
-  const [selectedId, setSelectedId] = useState<string | null>(asked);
-  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(asked === null ? [] : ancestorIds(hub.tree, asked).map((id) => [id, true])),
+  /** El mazo abierto y el grupo desde donde se abrió. Un curso con clases en varios estados sale en cada uno */
+  const [opened, setOpened] = useState<{ id: string; from: DeckState | null } | null>(
+    asked === null ? null : { id: asked, from: null },
+  );
+  const selectedId = opened?.id ?? null;
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() =>
+    unfolded(new Map(), asked === null ? [] : ancestorIds(hub.tree, asked)),
   );
   const [focusSheet, setFocusSheet] = useState(false);
   const [filter, setFilter] = useState<StateFilter>('all');
-  /** El grupo desde donde se abrió la hoja. Un curso con clases en varios estados sale en cada uno */
-  const [openedFrom, setOpenedFrom] = useState<DeckState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<HubDrawerKind | null>(null);
   const [removing, setRemoving] = useState<HubNode | null>(null);
@@ -153,10 +164,15 @@ function Hub({
     () => (selectedId === null ? null : findNode(hub.tree, selectedId)),
     [hub.tree, selectedId],
   );
+  /** El grupo del renglón elegido. Si ya no tiene nada en el grupo desde donde se abrió, el que tenga ahora */
+  const selectedState =
+    hub.groups && selected && opened
+      ? stateIn(selected, (deckId) => hub.deckStates.get(deckId) ?? 'active', opened.from).state
+      : null;
   const closeSheet = () => {
-    setSelectedId(null);
+    setOpened(null);
   };
-  const rowOf = (id: string, state: DeckState | null = openedFrom) => {
+  const rowOf = (id: string, state: DeckState | null = selectedState) => {
     const row = `[data-deck-open="${id}"]`;
     const find = (selector: string) => listRef.current?.querySelector<HTMLElement>(selector);
     return (state ? find(`[data-deck-state="${state}"] ${row}`) : null) ?? find(row) ?? null;
@@ -167,14 +183,9 @@ function Hub({
     closeSheet();
   };
   const selectDeck = (id: string, withFocus: boolean, from: DeckState | null = null) => {
-    setOpenedFrom(from);
-    setToggled((current) => {
-      const next = new Map(current);
-      for (const above of ancestorIds(hub.tree, id)) next.set(above, true);
-      return next;
-    });
+    setToggled((current) => unfolded(current, ancestorIds(hub.tree, id), from));
     setFocusSheet(withFocus);
-    setSelectedId(id);
+    setOpened({ id, from });
   };
   /** El mazo nuevo se abre de una vez, con Agregar tarjeta a la vista. Su hoja sale en cuanto llega a la lista */
   const openNewDeck = (deck: Deck) => {
@@ -184,11 +195,7 @@ function Hub({
     selectDeck(deck.id, true);
     const { parentId } = deck;
     if (!parentId) return;
-    setToggled((current) => {
-      const next = new Map(current);
-      for (const above of [...ancestorIds(hub.tree, parentId), parentId]) next.set(above, true);
-      return next;
-    });
+    setToggled((current) => unfolded(current, [...ancestorIds(hub.tree, parentId), parentId]));
   };
   const closeSearch = () => {
     search.close();
@@ -244,25 +251,40 @@ function Hub({
   const changeState = async (node: HubNode, from: DeckState, to: DeckState) => {
     const names = text.states.names;
     const ids = decksToMove(hub.decks, node, from, hub.deckStates);
-    const save = async (state: DeckState, done: () => void) => {
+    const save = async (was: DeckState, state: DeckState, done: () => void) => {
       const byKeyboard = document.activeElement?.matches(':focus-visible') ?? false;
       movedRow.current = { id: node.id, state, byKeyboard };
+      // En su grupo nuevo queda a la vista y tan abierto como estaba
+      setToggled((current) => {
+        const next = unfolded(current, ancestorIds(hub.tree, node.id), state);
+        for (const { id } of flatNodes([node])) {
+          const open = current.get(rowKey(id, was));
+          const row = rowKey(id, state);
+          if (open !== undefined && !current.has(row)) next.set(row, open);
+        }
+        return next;
+      });
       try {
         await changeDeckState(api, session.user, ids, state);
-        setOpenedFrom(state);
+        // La hoja sigue al renglón que se movió. Si está abierta desde otro grupo del mismo curso, ahí se queda
+        setOpened((current) =>
+          current?.id === node.id && (current.from ?? was) === was
+            ? { id: node.id, from: state }
+            : current,
+        );
         done();
       } catch {
         movedRow.current = null;
         showToast({ text: text.states.failed });
       }
     };
-    await save(to, () => {
+    await save(from, to, () => {
       showToast({
         text: text.states.moved(node.name, names[to]),
         action: {
           label: text.states.undo,
           onSelect: () => {
-            void save(from, () => {
+            void save(to, from, () => {
               showToast({ text: text.states.undone(node.name, names[from]) });
             });
           },
@@ -278,7 +300,7 @@ function Hub({
   const actions: DeckActions = {
     open: (node, withFocus, from) => {
       // El mismo curso en otro grupo no se cierra, pasa a ese grupo
-      if (node.id === selectedId && (from ?? null) === openedFrom) closeSheet();
+      if (node.id === selectedId && (from ?? null) === selectedState) closeSheet();
       else selectDeck(node.id, withFocus, from);
     },
     review: (node) => {
@@ -355,7 +377,7 @@ function Hub({
           hub={hub}
           node={selected}
           deck={selected.deck}
-          from={openedFrom}
+          from={selectedState}
           timeZone={session.user.timeZone}
           canStudy={canStudy}
           actions={actions}
@@ -439,10 +461,11 @@ function Hub({
               onFilter={setFilter}
               listRef={listRef}
               toggled={toggled}
-              onToggle={(id, expanded) => {
-                setToggled((current) => new Map(current).set(id, expanded));
+              onToggle={(row, expanded) => {
+                setToggled((current) => new Map(current).set(row, expanded));
               }}
               selectedId={selectedId}
+              selectedState={selectedState}
               canStudy={canStudy}
               actions={actions}
               onAddCard={() => {

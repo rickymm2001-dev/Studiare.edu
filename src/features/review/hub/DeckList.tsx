@@ -14,7 +14,7 @@ import { SegmentedControl } from '@/ui/components/segmented';
 import type { DeckActions } from './DeckMenuItems';
 import { DeckRow } from './DeckRow';
 import { DeckStateIcon } from './DeckStateMenu';
-import type { HubNode, StateGroup } from './hubModel';
+import { rowKey, type HubNode, type StateGroup } from './hubModel';
 
 const text = studyHubText.decks;
 const states = studyHubText.states;
@@ -36,6 +36,7 @@ export function DeckList({
   toggled,
   onToggle,
   selectedId,
+  selectedState,
   canStudy,
   actions,
   onAddCard,
@@ -47,10 +48,12 @@ export function DeckList({
   filter: StateFilter;
   onFilter: (filter: StateFilter) => void;
   listRef: Ref<HTMLDivElement>;
-  /** Los que ya no están como empiezan, abiertos o cerrados */
+  /** Los que ya no están como empiezan, abiertos o cerrados, por renglón (rowKey) */
   toggled: ReadonlyMap<string, boolean>;
-  onToggle: (id: string, expanded: boolean) => void;
+  onToggle: (row: string, expanded: boolean) => void;
   selectedId: string | null;
+  /** En qué grupo está el renglón elegido. null si la lista no va por grupos */
+  selectedState: DeckState | null;
   canStudy: boolean;
   actions: DeckActions;
   onAddCard: () => void;
@@ -60,19 +63,20 @@ export function DeckList({
 
   const renderNodes = (nodes: readonly HubNode[], depth: number, state?: DeckState) =>
     nodes.map((node) => {
-      const expanded = toggled.get(node.id) ?? depth === 0;
+      const row = rowKey(node.id, state);
+      const expanded = toggled.get(row) ?? depth === 0;
       return (
         <li key={node.id}>
           <DeckRow
             node={node}
             child={depth > 0}
             expanded={expanded}
-            selected={node.id === selectedId}
+            selected={node.id === selectedId && (state ?? null) === selectedState}
             canStudy={canStudy}
             state={state}
             actions={actions}
             onToggle={() => {
-              onToggle(node.id, !expanded);
+              onToggle(row, !expanded);
             }}
           />
           {expanded && node.children.length > 0 ? (

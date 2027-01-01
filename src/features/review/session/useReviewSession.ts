@@ -15,6 +15,7 @@ import type { Card as CardEntity, Deck, Note } from '@/data/schemas/decks';
 import type { AppEvent } from '@/data/schemas/events';
 import { isFromOutline } from '@/data/usecases/manualDecks';
 import { setSuspended } from '@/data/usecases/organize';
+import { recordV2Event } from '@/data/usecases/recordEvent';
 import { remainingCounters } from '@/engines/counters';
 import { scheduleReview, type FsrsRating, type SchedulerConfig } from '@/engines/fsrs';
 import { leechHit } from '@/engines/leech';
@@ -408,7 +409,8 @@ export function useReviewSession({
     if (!undoAllowed || !lastReview || ratingBusy.current) return true;
     ratingBusy.current = true;
     try {
-      const undone = await api.recordEvent(
+      const undone = await recordV2Event(
+        api,
         createEvent(
           'card_review_undone',
           { cardId: lastReview.cardId, undoes: lastReview.eventId },

@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { PlanKey } from '@/config/billing';
 import { PAGE_SIZE, eventToWire } from '@/engines/sync';
 import { createEvent } from '../events/createEvent';
+import { createDexieRepositories } from '../repos/dexie/createRepositories';
 import type { Card, Deck, Note } from '../schemas/decks';
 import { EVENT_SCHEMA_VERSION } from '../schemas/events';
 import type { Outline } from '../schemas/outlines';
 import { UserSettingsSchema } from '../schemas/people';
-import { makeUser, newId, testApi } from '../testing/fixtures';
+import { freshDb, makeUser, newId, testApi } from '../testing/fixtures';
+import { recordEvent } from '../usecases/recordEvent';
 import { runSync, type SyncResult } from './runSync';
 import {
   createMemoryServer,
@@ -39,8 +41,18 @@ afterEach(async () => {
   await Promise.all(disposers.splice(0).map((dispose) => dispose()));
 });
 
-function device(server: MemoryServer): Device {
-  const api = testApi('real');
+/** Con el recordEvent de la app, que es el que guarda lo que baja. El de testApi solo agrega a la bitácora */
+function realApi(): Device['api'] {
+  const db = freshDb('real');
+  const repos = createDexieRepositories(db);
+  return {
+    repos,
+    recordEvent: (event) => recordEvent(db, repos.events, event),
+    dispose: () => db.delete(),
+  };
+}
+
+function device(server: MemoryServer, api: Device['api'] = testApi('real')): Device {
   disposers.push(() => api.dispose());
   const userId = newId();
   const clock = { seconds: 100 };
@@ -1088,19 +1100,53 @@ describe('versiones mezcladas de la app (D-146)', () => {
     expect((await localIds(b)).has(after.id)).toBe(true);
   });
 
+  /** Un deshacer y un mazo en pausa que otro dispositivo ya subió */
+  const undoneAndPaused = (server: MemoryServer, d: Device, seconds: number) => {
+    const ctx = { userId: d.userId, tz: 'America/Merida', clock: { now: () => at(seconds) } };
+    const made = [
+      createEvent('card_review_undone', { cardId: newId(), undoes: newId() }, ctx),
+      createEvent('deck_state_changed', { deckIds: [newId()], state: 'paused' }, ctx),
+    ];
+    for (const event of made) {
+      server.seq += 1;
+      server.events.set(event.id, { event: eventToWire(event), seq: server.seq });
+    }
+    return made;
+  };
+
+  it('con reviewEventsV2 apagada lo que otro dispositivo deshizo o pausó también baja, y lo propio sube', async () => {
+    const server = createMemoryServer();
+    const a = device(server);
+    const made = await fill(a);
+    ok(await a.sync());
+    const fresh = undoneAndPaused(server, a, 200);
+    const after = laterEvent(server, a, 201);
+
+    // Este no tiene la bandera, como cuando se apaga después de haberla usado o si todavía no le llega
+    const b = device(server, realApi());
+    b.clock.seconds = 300;
+    const own = xpEvent(b, 299);
+    const ownDeck = deckOf(b);
+    await b.api.repos.events.append(own);
+    await b.api.repos.decks.put(ownDeck);
+    const result = ok(await b.sync());
+    expect(result).toMatchObject({ rejected: 0, eventsPulled: 5, eventsPushed: 1 });
+    expect(result.blockedByNewerVersion).toBeUndefined();
+    expect(await localIds(b)).toEqual(
+      new Set([...made.events, ...fresh, after, own].map((event) => event.id)),
+    );
+    expect((await b.api.repos.syncState.get(b.userId))?.eventsCursor).toBeGreaterThanOrEqual(
+      server.events.get(after.id)?.seq ?? Infinity,
+    );
+    expect(server.events.has(own.id)).toBe(true);
+    expect(server.records.has(`deck:${ownDeck.id}`)).toBe(true);
+  });
+
   it('una página que no se ha actualizado pausa antes de un deshacer y de un estado de mazo, y al actualizar los lee', async () => {
     const server = createMemoryServer();
     const a = device(server);
     const before = laterEvent(server, a, 200);
-    const ctx = { userId: a.userId, tz: 'America/Merida', clock: { now: () => at(201) } };
-    const fresh = [
-      createEvent('card_review_undone', { cardId: newId(), undoes: newId() }, ctx),
-      createEvent('deck_state_changed', { deckIds: [newId()], state: 'paused' }, ctx),
-    ];
-    for (const event of fresh) {
-      server.seq += 1;
-      server.events.set(event.id, { event: eventToWire(event), seq: server.seq });
-    }
+    const fresh = undoneAndPaused(server, a, 201);
     const after = laterEvent(server, a, 202);
 
     const b = device(server);

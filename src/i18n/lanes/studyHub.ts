@@ -59,8 +59,12 @@ export const studyHubText = {
         ? `Tu límite del día es de ${cards(target)}.`
         : `Tu límite del día es de ${cards(target)}, ${plural(fresh, 'de ellas nueva', 'de ellas nuevas')}.`,
     streak: (n: number) => plural(n, 'día seguido', 'días seguidos'),
-    hard: (n: number) =>
-      n === 1 ? '1 tarjeta se te olvida seguido' : `${count(n)} tarjetas se te olvidan seguido`,
+    /** Verlas enseña también las de mazos en pausa, así que se dice cuando aquí no se contaron */
+    hard: (n: number, pausedApart: boolean) => {
+      const said =
+        n === 1 ? '1 tarjeta se te olvida seguido' : `${count(n)} tarjetas se te olvidan seguido`;
+      return pausedApart ? `${said}, sin contar las de mazos en pausa` : said;
+    },
     hardOpen: 'Verlas',
     clearTitle: 'Por hoy no te toca ninguna tarjeta',
     clearBody: 'Vuelve mañana, o estudia un mazo completo. Eso no gasta tus tarjetas de otro día.',
@@ -144,8 +148,22 @@ export const studyHubText = {
       n === 1
         ? `Así está 1 de sus ${count(of)} mazos.`
         : `Así están ${count(n)} de sus ${count(of)} mazos.`,
-    allPausedTitle: 'Todos tus mazos están en pausa',
-    allPausedBody: 'No te llega ninguna tarjeta hasta que actives alguno en tu lista de mazos.',
+    whole: 'La cifra de hoy y Repasar son de todos sus mazos, no solo de los que están así.',
+    /** Hay tarjetas y ninguna puede llegar por el estado de sus mazos */
+    held: {
+      paused: {
+        title: 'Todos tus mazos están en pausa',
+        body: 'No te llega ninguna tarjeta hasta que actives alguno en tu lista de mazos.',
+      },
+      maintenance: {
+        title: 'Tus mazos están en mantenimiento',
+        body: 'Ahí solo llegan repasos y lo que tienes son tarjetas nuevas. Te van a llegar cuando actives alguno en tu lista de mazos.',
+      },
+      mixed: {
+        title: 'Tus mazos están en mantenimiento o en pausa',
+        body: 'En mantenimiento solo llegan repasos y en pausa no llega nada. Activa alguno en tu lista de mazos para que te lleguen tarjetas.',
+      },
+    },
   },
 
   deck: {

@@ -23,7 +23,7 @@ import { Button } from '@/ui/components/button';
 import { Kbd, KeyHint } from '@/ui/components/key-hint';
 import { ProgressBar } from '@/ui/components/progress-bar';
 import { Skeleton } from '@/ui/components/skeleton';
-import { showToast } from '@/ui/components/toastStore';
+import { dismissToast, showToast, useToasts } from '@/ui/components/toastStore';
 import { PomodoroNotice } from '../../pomodoro/Pomodoro';
 import { ControversySignal } from '../../shared/ControversySignal';
 import { RequireSession, type ReadySession } from '../../shared/RequireSession';
@@ -268,6 +268,15 @@ const ActiveSession = memo(function ActiveSession({
   const edit = (advance: boolean) => {
     if (editableDeck && note) setEditing({ deck: editableDeck, noteId: note.id, advance });
   };
+  // Lo último que se suspendió, con su aviso y la calificación que había entonces
+  const [suspension, setSuspension] = useState<{
+    toast: number;
+    resume: () => void;
+    after: typeof review.lastRating;
+  } | null>(null);
+  const suspensionShown = useToasts(({ toasts }) =>
+    toasts.some((toast) => toast.id === suspension?.toast && !toast.closing),
+  );
   const suspend = async () => {
     if (!card) return;
     const cardId = card.id;
@@ -276,18 +285,17 @@ const ActiveSession = memo(function ActiveSession({
       showToast({ text: text.actionFailed });
       return;
     }
-    showToast({
+    const resume = () => {
+      setSuspended(api, actor, [cardId], false).then(
+        () => showToast({ text: text.undone }),
+        () => showToast({ text: text.actionFailed }),
+      );
+    };
+    const toast = showToast({
       text: text.suspended,
-      action: {
-        label: text.undo,
-        onSelect: () => {
-          setSuspended(api, actor, [cardId], false).then(
-            () => showToast({ text: text.undone }),
-            () => showToast({ text: text.actionFailed }),
-          );
-        },
-      },
+      action: { label: text.undo, onSelect: resume },
     });
+    setSuspension({ toast, resume, after: review.lastRating });
   };
 
   const undoRating = async () => {
@@ -296,6 +304,15 @@ const ActiveSession = memo(function ActiveSession({
 
   const onCard = step === 'front' || step === 'back' || step === 'confidence';
   const canUndo = onCard && review.canUndo;
+  // Z deshace lo último que se hizo. Si fue suspender, regresa esa tarjeta mientras su aviso sigue a la vista, y la
+  // calificación de antes se deshace con su botón
+  const resumable =
+    review.undoAllowed &&
+    onCard &&
+    suspensionShown &&
+    (review.lastRating === null || review.lastRating === suspension?.after)
+      ? suspension
+      : null;
   // Lo seguro que estabas sale donde estaba Mostrar respuesta, igual que las calificaciones
   const tooSoon = useTapGuard(step);
   const keys: Record<string, () => void> = { ...review.keys };
@@ -312,7 +329,12 @@ const ActiveSession = memo(function ActiveSession({
       onLeave(review.reviewed, review.remaining);
     };
   }
-  if (canUndo) {
+  if (resumable) {
+    keys.z = () => {
+      dismissToast(resumable.toast);
+      resumable.resume();
+    };
+  } else if (canUndo) {
     keys.z = () => {
       void undoRating();
     };
@@ -326,9 +348,12 @@ const ActiveSession = memo(function ActiveSession({
     ]),
   );
   useShortcuts(guarded, review.keysActive);
-  useUndoShortcut(() => {
-    guarded.z?.();
-  }, review.keysActive && canUndo);
+  useUndoShortcut(
+    () => {
+      guarded.z?.();
+    },
+    review.keysActive && (canUndo || resumable !== null),
+  );
 
   const extras = (
     <>
@@ -521,6 +546,7 @@ const ActiveSession = memo(function ActiveSession({
                             }
                           : undefined
                       }
+                      byKey={resumable === null}
                     />
                   ) : (
                     <LastRating last={review.lastRating} />

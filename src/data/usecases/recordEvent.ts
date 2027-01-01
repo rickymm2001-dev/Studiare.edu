@@ -5,30 +5,35 @@ import type { DataApi } from '../context';
 import type { EnarmDb } from '../db/database';
 import { applyDerivations, derivationTables } from '../derive/derivations';
 import type { EventRepo } from '../repos/types';
-import { needsNewerApp, type AppEvent } from '../schemas/events';
+import type { AppEvent, EventOf } from '../schemas/events';
 
-/**
- * Los eventos de la versión 2 (deshacer un repaso y el estado de un mazo) pausan la bajada de las páginas
- * que no se han actualizado. Con reviewEventsV2 apagada no se guardan, aunque una pantalla los pida. Los que
- * llegan de la nube no pasan por aquí y siempre se leen
- */
-function assertCanWrite(event: AppEvent): void {
-  if (needsNewerApp(event.type) && !isFeatureEnabled('reviewEventsV2')) {
-    throw new Error(`El evento ${event.type} no se guarda con reviewEventsV2 apagada`);
-  }
-}
-
+/** Guarda sin mirar banderas, porque por aquí entra también lo que baja de la nube (runSync.ts) */
 export async function recordEvent(
   db: EnarmDb,
   events: EventRepo,
   event: AppEvent,
 ): Promise<AppEvent> {
-  assertCanWrite(event);
   return db.transaction('rw', [db.events, ...derivationTables(db)], async () => {
     const stored = await events.append(event);
     await applyDerivations(db, stored);
     return stored;
   });
+}
+
+/**
+ * Guarda lo que el alumno hace en esta página con un evento de la versión 2, que es deshacer un repaso o cambiar
+ * el estado de un mazo. Esos eventos pausan la bajada de las páginas que no se han actualizado, así que con
+ * reviewEventsV2 apagada no se guardan, aunque una pantalla los pida. La regla es solo para lo que se escribe aquí.
+ * Rechazar uno que ya está en la nube dejaría al dispositivo sin sincronizar
+ */
+export async function recordV2Event(
+  api: Pick<DataApi, 'recordEvent'>,
+  event: EventOf<'card_review_undone' | 'deck_state_changed'>,
+): Promise<AppEvent> {
+  if (!isFeatureEnabled('reviewEventsV2')) {
+    throw new Error(`El evento ${event.type} no se guarda con reviewEventsV2 apagada`);
+  }
+  return api.recordEvent(event);
 }
 
 /**

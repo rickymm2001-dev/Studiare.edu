@@ -333,7 +333,10 @@ export const EventPayloadSchemas = {
 export type EventType = keyof typeof EventPayloadSchemas;
 export const EVENT_TYPES = Object.keys(EventPayloadSchemas) as EventType[];
 
-/** Los tipos que nacieron después de la versión 1. Una app anterior pausa su bajada al encontrarlos */
+/**
+ * Los tipos que nacieron después de la versión 1. Una app anterior pausa su bajada al encontrarlos, así que se
+ * escriben con recordV2Event, que espera a reviewEventsV2
+ */
 const EVENT_TYPE_VERSION: Partial<Record<EventType, number>> = {
   card_review_undone: 2,
   deck_state_changed: 2,
@@ -345,11 +348,6 @@ const EVENT_TYPE_VERSION: Partial<Record<EventType, number>> = {
  */
 export function eventVersionOf(type: EventType): number {
   return EVENT_TYPE_VERSION[type] ?? FIRST_EVENT_VERSION;
-}
-
-/** Un evento que solo entiende la app nueva. No se escribe hasta prender reviewEventsV2 (recordEvent.ts) */
-export function needsNewerApp(type: EventType): boolean {
-  return eventVersionOf(type) > FIRST_EVENT_VERSION;
 }
 
 /**

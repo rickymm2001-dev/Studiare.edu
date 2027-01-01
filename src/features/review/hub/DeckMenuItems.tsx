@@ -4,6 +4,7 @@ import type { Deck } from '@/data/schemas/decks';
 import type { DeckState } from '@/engines/deckState';
 import { studyHubText } from '@/i18n/lanes/studyHub';
 import { MenuItem, MenuSeparator } from '@/ui/components/menu';
+import { DeckStateOptions } from './DeckStateMenu';
 import type { HubNode } from './hubModel';
 
 const text = studyHubText.deck;
@@ -28,6 +29,7 @@ export function DeckMenuItems({
   deck,
   canEdit,
   inRow,
+  state,
   actions,
 }: {
   node: HubNode;
@@ -35,6 +37,8 @@ export function DeckMenuItems({
   canEdit: boolean;
   /** En el renglón Estudiar todo no cabe en pantallas medianas y va aquí. Dice desde qué ancho ya se ve allá */
   inRow?: 'xl:hidden' | '2xl:hidden';
+  /** El estado del grupo donde va el renglón. Su botón tampoco cabe hasta xl, y mientras se cambia aquí */
+  state?: DeckState | undefined;
   actions: DeckActions;
 }) {
   const own = canEdit && node.editable;
@@ -88,6 +92,18 @@ export function DeckMenuItems({
           <FileDown aria-hidden />
           {text.download}
         </MenuItem>
+      ) : null}
+      {state && canEdit ? (
+        <div role="group" aria-label={studyHubText.states.menu} className="xl:hidden">
+          <MenuSeparator />
+          <DeckStateOptions
+            brief
+            state={state}
+            onChange={(next) => {
+              actions.changeState(node, state, next);
+            }}
+          />
+        </div>
       ) : null}
       {own ? (
         <>

@@ -178,10 +178,13 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     () => deckTopicOutlines({ decks: content.decks, notes: noteById, cards: owned }),
     [content.decks, noteById, owned],
   );
-  const leeches = useMemo(
-    () => cards.filter((card) => isLeech(states.get(card.id) ?? null, config.thresholds)).length,
-    [cards, states, config],
-  );
+  const isPaused = (card: { deckId: string }) => deckStates.get(card.deckId) === 'paused';
+  /** Las que se olvidan seguido. Las de mazos en pausa van aparte, porque hoy no se están repasando */
+  const leeches = useMemo(() => {
+    const all = cards.filter((card) => isLeech(states.get(card.id) ?? null, config.thresholds));
+    const paused = all.filter((card) => deckStates.get(card.deckId) === 'paused').length;
+    return { count: all.length - paused, paused };
+  }, [cards, states, config, deckStates]);
 
   /** La sesión con esos mazos, o con todos. Lleva todos los temas, porque aquí no se elige por tema */
   const sessionOf = (mode: ReviewMode, units?: readonly string[]) =>
@@ -237,8 +240,15 @@ export function useStudyHub(session: ReadySession, source: ReviewSource) {
     tree,
     groups,
     deckStates,
-    /** Tiene tarjetas y todas son de mazos en pausa */
-    allPaused: cards.length > 0 && cards.every((card) => deckStates.get(card.deckId) === 'paused'),
+    /** Por qué no puede llegar ninguna aunque tenga tarjetas, según el estado de sus mazos. null si alguna puede */
+    held:
+      cards.length === 0 || arriving.length > 0
+        ? null
+        : cards.every(isPaused)
+          ? ('paused' as const)
+          : cards.some(isPaused)
+            ? ('mixed' as const)
+            : ('maintenance' as const),
     topics,
     leeches,
     leechLapses: config.thresholds.leechLapses,

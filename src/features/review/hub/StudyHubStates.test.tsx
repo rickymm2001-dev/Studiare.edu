@@ -75,6 +75,19 @@ async function open(seed?: Seed) {
   return { ids, changes, router: app.router };
 }
 
+/** Pone los dos mazos dentro de Morfología, con Embriología en pausa. Así el curso sale en dos grupos */
+const mixedCourse: Seed = async (api, user, ids) => {
+  const course = await api.repos.decks.get(ids.histology);
+  if (!course) throw new Error('Falta el mazo');
+  const parentId = newId();
+  await api.repos.decks.put({ ...course, id: parentId, name: 'Morfología' });
+  for (const id of [ids.histology, ids.embryology]) {
+    const deck = await api.repos.decks.get(id);
+    if (deck) await api.repos.decks.put({ ...deck, parentId });
+  }
+  await changeDeckState(api, user, [ids.embryology], 'paused');
+};
+
 const list = () => screen.findByRole('region', { name: text.decks.title }, WAIT);
 const group = (state: keyof typeof states.names) =>
   screen.findByRole('region', { name: states.names[state] }, WAIT);
@@ -170,17 +183,7 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
   it('un curso con clases en dos estados sale en los dos, y estudiar o mover cada renglón solo toca las suyas', async () => {
     flags();
     const user = userEvent.setup();
-    const { ids, changes } = await open(async (api, student, seeded) => {
-      const course = await api.repos.decks.get(seeded.histology);
-      if (!course) throw new Error('Falta el mazo');
-      const parentId = newId();
-      await api.repos.decks.put({ ...course, id: parentId, name: 'Morfología' });
-      for (const id of [seeded.histology, seeded.embryology]) {
-        const deck = await api.repos.decks.get(id);
-        if (deck) await api.repos.decks.put({ ...deck, parentId });
-      }
-      await changeDeckState(api, student, [seeded.embryology], 'paused');
-    });
+    const { ids, changes } = await open(mixedCourse);
     const active = await group('active');
     const paused = await group('paused');
     expect(row(active, 'Morfología')).toHaveTextContent(text.decks.due(2));
@@ -193,6 +196,8 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
       await screen.findByRole('region', { name: text.deck.label('Morfología') }, WAIT),
     );
     expect(sheet.getByText(states.some(1, 2), { exact: false })).toBeVisible();
+    // Repasar desde la hoja sí trae lo de todo el curso, y lo dice
+    expect(sheet.getByText(states.whole)).toBeVisible();
 
     await user.click(
       within(paused).getByRole('button', { name: states.of('Morfología', states.names.paused) }),
@@ -204,6 +209,118 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
       within(await group('low')).getByRole('button', { name: text.decks.studyAllOf('Morfología') }),
     );
     expect(await screen.findByText(t.review.progress(1, 4), undefined, WAIT)).toBeVisible();
+  });
+
+  it('un curso en dos grupos se marca y se cierra solo en el que se tocó', async () => {
+    flags();
+    const user = userEvent.setup();
+    await open(mixedCourse);
+    const active = await group('active');
+    const paused = await group('paused');
+    await user.click(row(paused, 'Morfología'));
+    await screen.findByRole('region', { name: text.deck.label('Morfología') }, WAIT);
+    expect(row(paused, 'Morfología')).toHaveAttribute('aria-pressed', 'true');
+    expect(row(active, 'Morfología')).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(
+      within(paused).getByRole('button', { name: text.decks.collapse('Morfología') }),
+    );
+    expect(within(paused).queryByRole('button', { name: /^Embriología/ })).toBeNull();
+    expect(row(active, 'Histología')).toBeVisible();
+
+    // Cerrado como estaba pasa a su grupo nuevo, y la marca se va con él
+    await user.click(
+      within(paused).getByRole('button', { name: states.of('Morfología', states.names.paused) }),
+    );
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Sin prioridad/ }));
+    const low = await group('low');
+    await waitFor(() => {
+      expect(row(low, 'Morfología')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(within(low).queryByRole('button', { name: /^Embriología/ })).toBeNull();
+    expect(row(active, 'Morfología')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('el estado también se cambia desde el menú de los tres puntos, para cuando su botón no cabe', async () => {
+    flags();
+    const user = userEvent.setup();
+    const { ids, changes } = await open();
+    await user.click(
+      within(await group('active')).getByRole('button', { name: text.decks.more('Histología') }),
+    );
+    const options = within(await screen.findByRole('group', { name: states.menu }));
+    expect(options.getByRole('menuitemcheckbox', { name: states.names.active })).toBeChecked();
+    await user.click(options.getByRole('menuitemcheckbox', { name: states.names.maintenance }));
+    expect(row(await group('maintenance'), 'Histología')).toBeVisible();
+    expect(await changes()).toEqual([{ deckIds: [ids.histology], state: 'maintenance' }]);
+  });
+
+  it('si unos están en pausa y otros en mantenimiento solo tienen nuevas, no dice que vuelvas mañana', async () => {
+    flags();
+    await open(async (api, student, ids) => {
+      await changeDeckState(api, student, [ids.histology], 'maintenance');
+      await changeDeckState(api, student, [ids.embryology], 'paused');
+    });
+    expect(
+      await screen.findByRole('heading', { name: states.held.mixed.title }, WAIT),
+    ).toBeVisible();
+    expect(screen.queryByText(text.today.clearTitle)).toBeNull();
+  });
+
+  it('sin ninguno en pausa dice que están en mantenimiento y qué hacer para que lleguen las nuevas', async () => {
+    flags();
+    await open(async (api, student, ids) => {
+      await changeDeckState(api, student, [ids.histology], 'maintenance');
+      const deck = await api.repos.decks.get(ids.embryology);
+      // Sin las vencidas solo queda la que nunca se ha visto
+      if (deck) await api.repos.decks.put({ ...deck, deletedAt: new Date().toISOString() });
+    });
+    expect(
+      await screen.findByRole('heading', { name: states.held.maintenance.title }, WAIT),
+    ).toBeVisible();
+    expect(screen.getByText(states.held.maintenance.body)).toBeVisible();
+  });
+
+  it('las que se olvidan seguido no cuentan las de un mazo en pausa, y lo dice', async () => {
+    flags();
+    await open(async (api, student, ids) => {
+      const hard = async (deckId: string) => {
+        const card = (await api.repos.cards.list()).find((item) => item.deckId === deckId);
+        if (!card) throw new Error('Falta la tarjeta');
+        const now = new Date();
+        await api.recordEvent(
+          createEvent(
+            'card_reviewed',
+            {
+              cardId: card.id,
+              deckId,
+              source: 'card',
+              rating: 'good',
+              confidence: null,
+              msToReveal: 3000,
+              msToRate: 2000,
+              stateBefore: null,
+              stateAfter: {
+                due: new Date(now.getTime() + 5 * 86_400_000).toISOString(),
+                stability: 5,
+                difficulty: 8,
+                scheduledDays: 5,
+                learningSteps: 0,
+                reps: 20,
+                lapses: 12,
+                state: 'review',
+                lastReview: now.toISOString(),
+              },
+            },
+            { userId: student.id, tz: student.timeZone },
+          ),
+        );
+      };
+      await hard(ids.histology);
+      await hard(ids.embryology);
+      await changeDeckState(api, student, [ids.embryology], 'paused');
+    });
+    expect(await screen.findByText(text.today.hard(1, true), { exact: false }, WAIT)).toBeVisible();
   });
 
   it('el filtro deja un solo estado y dice qué quiere decir si no hay ninguno', async () => {
@@ -234,7 +351,9 @@ describe.runIf(isPregradoBuild())('con las dos banderas prendidas', () => {
     const { ids, changes } = await open(async (api, student, seeded) => {
       await changeDeckState(api, student, [seeded.histology, seeded.embryology], 'paused');
     });
-    expect(await screen.findByRole('heading', { name: states.allPausedTitle }, WAIT)).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: states.held.paused.title }, WAIT),
+    ).toBeVisible();
     await user.click(row(await group('paused'), 'Histología'));
     const sheet = within(
       await screen.findByRole('region', { name: text.deck.label('Histología') }, WAIT),

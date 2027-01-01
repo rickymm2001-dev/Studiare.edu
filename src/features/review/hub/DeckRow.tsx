@@ -2,7 +2,8 @@
 // él. Estudiar todo solo cabe en pantallas anchas, y en las demás va en el menú para no quitarle lugar al nombre. En
 // computadora las acciones salen al pasar el puntero, al llegar con el teclado o con el mazo elegido, así la lista
 // se lee limpia. En el teléfono queda solo Repasar y lo demás vive en la hoja. Con los mazos repartidos por estado, el renglón
-// lleva su icono y, en pantallas anchas, el botón que lo cambia
+// lleva su icono y, en pantallas anchas, el botón que lo cambia. Ese botón va en columna, así que lo que tiene a la derecha
+// guarda su lugar aunque en ese renglón no salga, y Estudiar todo pasa a su izquierda
 import { ChevronRight, Ellipsis } from 'lucide-react';
 import type { DeckState } from '@/engines/deckState';
 import { studyHubText } from '@/i18n/lanes/studyHub';
@@ -40,7 +41,26 @@ export function DeckRow({
 }) {
   const { deck } = node;
   const hasChildren = node.children.length > 0;
-  const reviewable = canStudy && node.units.length > 0;
+  const studiable = canStudy && node.units.length > 0 && node.active > 0;
+  const inColumn = state !== undefined && canStudy;
+  const studyAll = studiable ? (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(
+        'hidden min-h-touch shrink-0 pointer-fine:min-h-9',
+        // Con el botón del estado ya no cabe junto al nombre hasta una pantalla más ancha
+        state ? '2xl:inline-flex' : 'xl:inline-flex',
+        !selected && HOVER_ONLY,
+      )}
+      aria-label={text.studyAllOf(node.name)}
+      onClick={() => {
+        actions.studyAll(node);
+      }}
+    >
+      {text.studyAll}
+    </Button>
+  ) : null;
   return (
     <div
       className={cn(
@@ -91,49 +111,36 @@ export function DeckRow({
           {node.inside > 0 ? `, ${text.inside(node.inside)}` : null}
         </span>
       </button>
-      {state && canStudy ? (
-        <DeckStateMenu
-          name={node.name}
-          state={state}
-          className="hidden xl:inline-flex"
-          onChange={(next) => {
-            actions.changeState(node, state, next);
-          }}
-        />
-      ) : null}
-      {reviewable && node.active > 0 ? (
-        <div className="flex shrink-0 items-center gap-1">
-          {node.due > 0 ? (
-            <Button
-              variant={selected ? 'light' : 'tint'}
-              size="sm"
-              className="min-h-touch pointer-fine:min-h-9"
-              aria-label={text.reviewOf(node.name)}
-              onClick={() => {
-                actions.review(node);
-              }}
-            >
-              {text.review}
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              'hidden min-h-touch pointer-fine:min-h-9',
-              // Con el botón del estado ya no cabe junto al nombre hasta una pantalla más ancha
-              state ? '2xl:inline-flex' : 'xl:inline-flex',
-              !selected && HOVER_ONLY,
-            )}
-            aria-label={text.studyAllOf(node.name)}
-            onClick={() => {
-              actions.studyAll(node);
+      {inColumn ? (
+        <>
+          {studyAll}
+          <DeckStateMenu
+            name={node.name}
+            state={state}
+            quiet={!selected}
+            className="hidden shrink-0 xl:inline-flex"
+            onChange={(next) => {
+              actions.changeState(node, state, next);
             }}
-          >
-            {text.studyAll}
-          </Button>
-        </div>
+          />
+        </>
       ) : null}
+      {studiable && node.due > 0 ? (
+        <Button
+          variant={selected ? 'light' : 'tint'}
+          size="sm"
+          className={cn('min-h-touch shrink-0 pointer-fine:min-h-9', inColumn && 'xl:w-20 xl:px-0')}
+          aria-label={text.reviewOf(node.name)}
+          onClick={() => {
+            actions.review(node);
+          }}
+        >
+          {text.review}
+        </Button>
+      ) : inColumn ? (
+        <span aria-hidden data-slot="review" className="hidden w-20 shrink-0 xl:block" />
+      ) : null}
+      {inColumn ? null : studyAll}
       {deck ? (
         <div className={cn('hidden lg:block', !selected && HOVER_ONLY)}>
           <Menu
@@ -148,10 +155,13 @@ export function DeckRow({
               deck={deck}
               canEdit={canStudy}
               inRow={state ? '2xl:hidden' : 'xl:hidden'}
+              state={state}
               actions={actions}
             />
           </Menu>
         </div>
+      ) : inColumn ? (
+        <span aria-hidden className="hidden w-touch shrink-0 lg:block" />
       ) : null}
     </div>
   );

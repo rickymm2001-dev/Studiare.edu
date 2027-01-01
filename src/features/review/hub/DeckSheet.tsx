@@ -36,7 +36,7 @@ export function DeckSheet({
   hub: StudyHub;
   node: HubNode;
   deck: Deck;
-  /** El grupo de la lista desde donde se abrió. null si llegó de otro lado */
+  /** El grupo de la lista donde está elegido. null si la lista no va por grupos */
   from: DeckState | null;
   timeZone: string;
   canStudy: boolean;
@@ -145,6 +145,10 @@ export function DeckSheet({
             {row.studyAll}
           </Button>
         </div>
+      ) : null}
+      {/* El estado que se ve arriba es el de algunos de sus mazos, y la cifra y Repasar son de todos */}
+      {current && uniform === undefined && reviewable && node.due > 0 ? (
+        <p className="text-sm text-fg-muted">{studyHubText.states.whole}</p>
       ) : null}
       {canStudy && node.reviewedWith && node.active > 0 ? (
         <p className="text-sm text-fg-muted">{text.within(node.reviewedWith.name)}</p>

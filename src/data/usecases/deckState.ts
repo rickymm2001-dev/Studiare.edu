@@ -5,8 +5,9 @@ import type { DeckState } from '@/engines/deckState';
 import type { DataApi } from '../context';
 import { createEvent } from '../events/createEvent';
 import type { User } from '../schemas/people';
+import { recordV2Event } from './recordEvent';
 
-/** Guarda el estado nuevo. Con reviewEventsV2 apagada recordEvent lo rechaza */
+/** Guarda el estado nuevo. Con reviewEventsV2 apagada no se guarda y falla */
 export async function changeDeckState(
   api: Pick<DataApi, 'recordEvent'>,
   user: Pick<User, 'id' | 'timeZone'>,
@@ -14,7 +15,8 @@ export async function changeDeckState(
   state: DeckState,
 ): Promise<void> {
   for (const batch of inBatches([...new Set(deckIds)])) {
-    await api.recordEvent(
+    await recordV2Event(
+      api,
       createEvent(
         'deck_state_changed',
         { deckIds: batch, state },

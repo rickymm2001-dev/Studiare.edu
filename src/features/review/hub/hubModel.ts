@@ -157,6 +157,26 @@ export function ancestorIds(nodes: readonly HubNode[], id: string): string[] {
   return [];
 }
 
+/**
+ * La clave de un renglón. Un curso con clases en varios estados sale en varios grupos, y en cada uno se abre y se marca
+ * aparte. Sin estado, la lista no está repartida
+ */
+export const rowKey = (id: string, state?: DeckState | null): string =>
+  state ? `${state} ${id}` : id;
+
+/** Lo desplegado, con esos mazos abiertos en el grupo from. Si no se sabe en cuál salen, en todos */
+export function unfolded(
+  toggled: ReadonlyMap<string, boolean>,
+  ids: readonly string[],
+  from: DeckState | null = null,
+): Map<string, boolean> {
+  const next = new Map(toggled);
+  for (const id of ids) {
+    for (const state of from ? [from] : [null, ...DECK_STATES]) next.set(rowKey(id, state), true);
+  }
+  return next;
+}
+
 /** Todos los nodos en el orden en que se ven */
 export function flatNodes(nodes: readonly HubNode[]): HubNode[] {
   return nodes.flatMap((node) => [node, ...flatNodes(node.children)]);

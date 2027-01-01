@@ -12,6 +12,7 @@ import { writeStoredFlags } from '@/config/featureFlags';
 import type { AppEvent, EventOf } from '@/data/schemas/events';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { effectiveEvents } from '@/engines/reviewUndo';
+import { suspendedCardIds } from '@/engines/suspension';
 import { t } from '@/i18n/es-MX';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 
@@ -44,13 +45,14 @@ async function open(count: number) {
     (await events()).filter(
       (event): event is EventOf<'card_reviewed'> => event.type === 'card_reviewed',
     );
+  const suspended = async () => suspendedCardIds(await events()).size;
   const undos = async () => (await events()).filter((event) => event.type === 'card_review_undone');
   const rate = async (key: string) => {
     await typing.keyboard(' ');
     await screen.findByRole('group', { name: t.review.answer });
     await typing.keyboard(key);
   };
-  return { typing, events, reviews, undos, rate };
+  return { typing, events, reviews, undos, suspended, rate };
 }
 
 const undoButton = () => screen.findByRole('button', { name: text.undoRating }, WAIT);
@@ -131,21 +133,50 @@ describe.runIf(isPregradoBuild())('con la bandera prendida', () => {
     });
   });
 
-  it('Ctrl Z también deshace, y una tarjeta que se suspendió ya no se regresa', async () => {
+  it('Ctrl Z también deshace, y recién suspendida una tarjeta la regresa a ella antes que a la calificación', async () => {
     writeStoredFlags({ reviewEventsV2: true });
-    const { typing, undos, rate } = await open(3);
+    const { typing, undos, suspended, rate } = await open(4);
     await rate('3');
     await undoButton();
     await typing.keyboard('{Control>}z{/Control}');
-    expect(await screen.findByText(t.review.progress(1, 3), undefined, WAIT)).toBeVisible();
+    expect(await screen.findByText(t.review.progress(1, 4), undefined, WAIT)).toBeVisible();
     expect(await undos()).toHaveLength(1);
-    // Otra vez la manda al final, así que se puede suspender la misma que se acaba de calificar
     await typing.keyboard('3');
-    await undoButton();
+    expect(await undoButton()).toHaveAttribute('aria-keyshortcuts');
+
     await typing.keyboard('s');
     expect(await screen.findByText(text.suspended, undefined, WAIT)).toBeInTheDocument();
-    // Se suspendió la que está a la vista, no la anterior, que todavía se puede deshacer
-    expect(await undoButton()).toBeVisible();
+    expect(await suspended()).toBe(1);
+    // La calificación de antes todavía se deshace con su botón, que ya no anuncia la tecla
+    await waitFor(async () => {
+      expect(await undoButton()).not.toHaveAttribute('aria-keyshortcuts');
+    });
+    await typing.keyboard('{Control>}z{/Control}');
+    expect(await screen.findByText(text.undone, undefined, WAIT)).toBeInTheDocument();
+    expect(await suspended()).toBe(0);
+    expect(await undos()).toHaveLength(1);
+
+    // Ya sin nada suspendido, la misma tecla vuelve a ser de la calificación
+    await waitFor(async () => {
+      expect(await undoButton()).toHaveAttribute('aria-keyshortcuts');
+    });
+    await typing.keyboard('z');
+    expect(await screen.findByText(t.review.progress(1, 4), undefined, WAIT)).toBeVisible();
+    expect(await undos()).toHaveLength(2);
+  });
+
+  it('si después de suspender se califica otra, Z deshace esa calificación', async () => {
+    writeStoredFlags({ reviewEventsV2: true });
+    const { typing, undos, suspended, rate } = await open(3);
+    await typing.keyboard('s');
+    expect(await screen.findByText(text.suspended, undefined, WAIT)).toBeInTheDocument();
+    await rate('3');
+    expect(await undoButton()).toHaveAttribute('aria-keyshortcuts');
+    expect(screen.getByText(text.suspended)).toBeInTheDocument();
+    await typing.keyboard('z');
+    expect(await screen.findByText(text.ratingUndone, undefined, WAIT)).toBeInTheDocument();
+    expect(await undos()).toHaveLength(1);
+    expect(await suspended()).toBe(1);
   });
 
   it('si no se puede guardar lo dice y se queda donde estaba', async () => {
