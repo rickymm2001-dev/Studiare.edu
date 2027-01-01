@@ -1,6 +1,5 @@
 // Textos de los dos paneles, Administración y Panel del instructor. El título de cada apartado y de cada pestaña, y la
 // línea que dice qué se hace adentro. Lo de Inicio vive en panelHome.ts. Las direcciones viven en panelsNav.ts, que va en el JavaScript inicial
-import { panelsNav } from './panelsNav';
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
@@ -109,7 +108,8 @@ export const boardsText = {
     },
   },
   instructor: {
-    title: panelsNav.instructor.nav,
+    /** El título de la página de inicio. El nombre del panel ya va en el menú */
+    title: 'Resumen',
     panelsLabel: 'Menú del instructor',
     panelsName: 'Panel del instructor',
     sections: {

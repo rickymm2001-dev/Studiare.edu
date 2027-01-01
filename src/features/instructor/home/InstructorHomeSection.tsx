@@ -1,7 +1,7 @@
 // Resumen del Panel del instructor. Su encabezado, sus cifras, lo que tiene por atender, la actividad por semana, sus cursos,
 // donde peor les va a sus alumnos, sus reseñas y los exámenes que se acercan. Cada lectura va por su lado y una que falla se
-// queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Sin gráfica, las reseñas y los
-// exámenes ocupan su lugar en la columna ancha, para que no quede un hueco
+// queda en su tarjeta. En el teléfono el orden es cifras, por atender, gráfica y lo demás. Las columnas son independientes,
+// para que cada tarjeta mida lo que trae. Sin gráfica, las reseñas y los exámenes toman su lugar en la columna ancha
 import { Star } from 'lucide-react';
 import { lazy, Suspense, use, useState } from 'react';
 import { Link } from 'react-router';
@@ -16,12 +16,12 @@ import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { SubjectTile } from '@/ui/components/subject-tile';
 import { CalibratingNote } from '@/ui/states/states';
-import { courseIssues, courseLook, openCourseForm } from '../courseList';
+import { courseLook, openCourseForm } from '../courseList';
 import { fromInstructor } from '../courseOrigin';
 import { StatusBadge } from '../InstructorShared';
 import { text as panelText } from '../instructorState';
 import { Figures } from './Figures';
-import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews } from './homeData';
+import type { HomeCourse, HomeDates, HomeQuizzes, HomeReviews, HomeStudents } from './homeData';
 import { InstructorHomeContext } from './homeContext';
 import { InstructorHeader } from './InstructorHeader';
 import { SummaryCard } from './SummaryCard';
@@ -78,35 +78,25 @@ export function InstructorHomeSection() {
             ),
           };
 
-  // Sin gráfica van bajo Mis cursos. Si solo sale una, toma las dos columnas
-  const place = hasChart ? {} : { className: 'md:last:odd:col-span-2' };
-  const community = [
-    ...(withReviews
-      ? [
-          <SummaryCard key="reviews" title={text.reviews.title} reading={reviews} {...place}>
-            {(value) => <Reviews reviews={value} />}
-          </SummaryCard>,
-        ]
-      : []),
-    ...(withDates
-      ? [
-          <SummaryCard
-            key="dates"
-            title={text.dates.title}
-            note={text.dates.period}
-            link={{
-              to: studentsTab(studentTabs.dates),
-              label: text.dates.link,
-              fullLabel: text.dates.linkLabel,
-            }}
-            reading={dates}
-            {...place}
-          >
-            {(value) => <Dates dates={value} />}
-          </SummaryCard>,
-        ]
-      : []),
-  ];
+  const reviewsCard = withReviews ? (
+    <SummaryCard title={text.reviews.title} reading={reviews}>
+      {(value) => <Reviews reviews={value} />}
+    </SummaryCard>
+  ) : null;
+  const datesCard = withDates ? (
+    <SummaryCard
+      title={text.dates.title}
+      note={text.dates.period}
+      link={{
+        to: studentsTab(studentTabs.dates),
+        label: text.dates.link,
+        fullLabel: text.dates.linkLabel,
+      }}
+      reading={dates}
+    >
+      {(value) => <Dates dates={value} />}
+    </SummaryCard>
+  ) : null;
 
   return (
     <>
@@ -128,35 +118,46 @@ export function InstructorHomeSection() {
               <ActivityChart reading={activity} />
             </Suspense>
           ) : null}
-          <div className="grid gap-5 md:grid-cols-2">
-            <SummaryCard
-              title={text.courses.title}
-              link={{
-                to: to(ids.courses),
-                label: text.courses.link,
-                fullLabel: text.courses.linkLabel,
-              }}
-              reading={courses}
-            >
-              {(value) => <Courses courses={value.courses} />}
-            </SummaryCard>
-            <SummaryCard
-              title={text.quizzes.title}
-              link={{
-                to: studentsTab(studentTabs.results),
-                label: text.quizzes.link,
-                fullLabel: text.quizzes.linkLabel,
-              }}
-              reading={quizzes}
-            >
-              {(value) => <Quizzes quizzes={value} />}
-            </SummaryCard>
-            {hasChart ? null : community}
+          <div className="grid items-start gap-5 md:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-5">
+              <SummaryCard
+                title={text.courses.title}
+                link={{
+                  to: to(ids.courses),
+                  label: text.courses.link,
+                  fullLabel: text.courses.linkLabel,
+                }}
+                reading={courses}
+              >
+                {(value) => (
+                  <Courses
+                    courses={value.courses}
+                    students={students.state.status === 'ready' ? students.state.value : null}
+                  />
+                )}
+              </SummaryCard>
+              {hasChart ? null : reviewsCard}
+            </div>
+            <div className="flex min-w-0 flex-col gap-5">
+              <SummaryCard
+                title={text.quizzes.title}
+                link={{
+                  to: studentsTab(studentTabs.results),
+                  label: text.quizzes.link,
+                  fullLabel: text.quizzes.linkLabel,
+                }}
+                reading={quizzes}
+              >
+                {(value) => <Quizzes quizzes={value} />}
+              </SummaryCard>
+              {hasChart ? null : datesCard}
+            </div>
           </div>
         </div>
-        {hasChart && community.length > 0 ? (
+        {hasChart && (reviewsCard ?? datesCard) ? (
           <div className="grid items-start gap-5 md:grid-cols-2 xl:col-start-2 xl:row-start-2 xl:grid-cols-1">
-            {community}
+            {reviewsCard}
+            {datesCard}
           </div>
         ) : null}
       </div>
@@ -164,28 +165,25 @@ export function InstructorHomeSection() {
   );
 }
 
-/** Lo primero que le falta a un curso, con las mismas palabras de Por atender */
-function pendingOf(course: HomeCourse): string {
-  const issue = courseIssues(course)[0];
-  switch (issue?.kind) {
-    case undefined:
-      return course.status === 'pending' ? text.attend.waitingCourse : text.courses.clear;
-    case 'unread':
-      return text.courses.unread;
-    case 'lessons':
-      return text.attend.noLessons;
-    case 'material':
-      return text.attend.noMaterial(issue.count);
-    case 'drafts':
-      return text.attend.drafts(issue.count);
-    case 'waiting':
-      return text.attend.waitingLessons(issue.count);
-    case 'price':
-      return text.attend.noPrice;
-  }
+/** Cuánto tiene un curso y cuántos entran. Lo que le falta ya lo dice Por atender, y aquí no se repite */
+function sizeOf({ id, status, lessons }: HomeCourse, students: HomeStudents | null): string {
+  if (lessons === null) return text.courses.unread;
+  const size = lessons.total === 0 ? text.courses.noLessons : text.courses.lessons(lessons.total);
+  if (!students) return size;
+  const accesses = students.byCourse.find((course) => course.id === id)?.students ?? 0;
+  // Uno que no se vende casi nunca tiene accesos. Con la lista cortada, cero no es un dato
+  const known = accesses > 0 || (status === 'published' && !students.more);
+  return known ? `${size}, ${text.courses.accesses(accesses, students.more)}` : size;
 }
 
-function Courses({ courses }: { courses: readonly HomeCourse[] }) {
+function Courses({
+  courses,
+  students,
+}: {
+  courses: readonly HomeCourse[];
+  /** null mientras no se sabe cuántos entran */
+  students: HomeStudents | null;
+}) {
   if (courses.length === 0) {
     return (
       <>
@@ -212,11 +210,11 @@ function Courses({ courses }: { courses: readonly HomeCourse[] }) {
               <Link
                 to={panelText.subjectPath(course.id)}
                 state={fromInstructor}
-                className="font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
+                className="text-base font-semibold break-words text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
               >
                 {course.title}
               </Link>
-              {course.status === 'hidden' ? null : <Muted>{pendingOf(course)}</Muted>}
+              <Muted>{sizeOf(course, students)}</Muted>
             </span>
             <StatusBadge status={course.status} masculine />
           </li>
@@ -242,7 +240,7 @@ function Quizzes({ quizzes }: { quizzes: HomeQuizzes }) {
         <ul aria-label={text.quizzes.title} className="m-0 flex list-none flex-col gap-3 p-0">
           {quizzes.hardest.map((quiz) => (
             <li key={quiz.id} className="flex flex-col gap-1.5">
-              <span className="font-semibold break-words text-fg">{quiz.title}</span>
+              <span className="text-base font-semibold break-words text-fg">{quiz.title}</span>
               <span className="flex items-center gap-3">
                 {/* El porcentaje va escrito a un lado, así que la barra es adorno */}
                 <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
@@ -291,7 +289,7 @@ function Reviews({ reviews: { latest, partial } }: { reviews: HomeReviews }) {
                 </span>
               </span>
               {review.body === '' ? null : (
-                <span className="line-clamp-3 break-words text-fg">{review.body}</span>
+                <span className="line-clamp-3 text-base break-words text-fg">{review.body}</span>
               )}
             </li>
           ))}
@@ -323,7 +321,7 @@ function Dates({ dates: { groups, today } }: { dates: HomeDates }) {
             </span>
           </span>
           <span className="flex min-w-0 flex-col">
-            <span className="font-semibold break-words text-fg">
+            <span className="text-base font-semibold break-words text-fg">
               <span className="sr-only">{`${studentDatesText.dayLabel(group.day, today)}, `}</span>
               {group.title}
             </span>

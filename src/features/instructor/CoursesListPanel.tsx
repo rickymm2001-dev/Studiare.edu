@@ -1,6 +1,6 @@
 // Mis cursos (D1) en tarjetas, con sus filtros y su búsqueda. Cada tarjeta entera abre su curso. Crear uno pide solo el nombre
 // y lleva a su página, donde se llena. Un administrador ve aquí los que da él, y los que crea quedan a su nombre
-import { Plus } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePreferences } from '@/app/preferences';
@@ -12,6 +12,7 @@ import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { DeletionNotices } from '@/features/courseDeletion/InstructorDeletions';
 import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { defaultLoadCatalog, type LoadCatalog } from '@/features/store/loaders';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { useCardNesting } from '@/ui/components/cardNesting';
 import { TextField } from '@/ui/components/field';
@@ -26,7 +27,7 @@ import {
 } from './courseList';
 import { fromInstructor } from './courseOrigin';
 import { courseDetails, studentsOf, type HomeCourse, type HomeStudents } from './home/homeData';
-import { ActionNote, Loaded } from './InstructorShared';
+import { ActionNote, Loaded, toolbarField } from './InstructorShared';
 import { failureOf, failureText, text, useActionNote, useInstructorLoad } from './instructorState';
 
 const copy = text.subjects;
@@ -279,7 +280,7 @@ function CourseGrid({
           onChange={onFilter}
           // En el teléfono van en un renglón que se recorre, como las pestañas
           className="flex-nowrap overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          itemClassName="shrink-0 gap-2 whitespace-nowrap max-lg:min-h-touch"
+          itemClassName="min-h-9 shrink-0 gap-1.5 whitespace-nowrap max-lg:min-h-touch max-sm:px-3"
           options={filters.map(({ id, count }) => ({
             value: id,
             label: (
@@ -291,7 +292,8 @@ function CourseGrid({
         />
         <TextField
           type="search"
-          className="min-w-0 flex-1 basis-48 sm:ml-auto sm:max-w-64"
+          className={cn('min-w-0 flex-1 basis-48 sm:ml-auto sm:max-w-64', toolbarField)}
+          icon={<Search />}
           label={copy.searchLabel}
           labelHidden
           placeholder={copy.searchLabel}
@@ -313,7 +315,7 @@ function CourseGrid({
       </p>
       {shown.length === 0 ? (
         <div className="flex flex-col items-start gap-3 py-4">
-          <p className="m-0 text-fg-muted">{copy.noResults}</p>
+          <p className="m-0 text-sm text-fg-muted">{copy.noResults}</p>
           <Button
             variant="secondary"
             size="sm"

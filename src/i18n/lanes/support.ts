@@ -228,11 +228,11 @@ export const supportLaneText = {
     },
     active: 'Seguimiento prendido',
     whatsapp: 'WhatsApp para dudas',
-    whatsappHint: 'Con + y lada, por ejemplo +52 y los diez dígitos.',
+    whatsappHint: 'Con + y lada, como +52.',
     credential: 'Quién contesta',
-    credentialHint: 'Se ve en la ficha del curso. Por ejemplo tu formación. Máximo 120 letras.',
-    replyMin: 'Respuesta mínima, horas',
-    replyMax: 'Respuesta máxima, horas',
+    credentialHint: 'Se ve en la ficha del curso, como tu formación.',
+    replyMin: 'Mínimo de horas',
+    replyMax: 'Máximo de horas',
     serviceHours: 'Horario en que contestas',
     /** Lo que lee el alumno con las horas que están escritas, con la misma forma que la ficha */
     replyPreview: (window: string) => `Así lo leerán tus alumnos, «Recibe respuesta en ${window}».`,
@@ -241,12 +241,11 @@ export const supportLaneText = {
     thresholdHint:
       'Quien tiene este porcentaje del curso o más entra a la sesión y puede armar grupo.',
     liveUrl: 'Enlace de Google Meet',
-    liveUrlHint:
-      'Crea en tu Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    liveUrlHint: 'El de una reunión de tu Google Calendar que se repita cada semana.',
     liveDay: 'Día',
     liveDayNone: 'Sin día fijo',
     liveTime: 'Hora',
-    liveTimeHint: 'De Ciudad de México, como 20:00.',
+    liveTimeHint: 'La hora es de Ciudad de México, como 20:00.',
     liveMinutes: 'Minutos',
     groupMax: 'Lugares por grupo',
     save: 'Guardar cambios',
@@ -282,7 +281,7 @@ export const supportLaneText = {
       saveFor: (group: string) => `Guardar el Meet de ${group}`,
       ownLive: 'Enlace de Meet propio del grupo',
       ownLiveHint: 'Vacío usa la sesión general del curso.',
-      save: 'Guardar enlace',
+      save: 'Guardar',
       saved: 'Listo',
       // Renombrar, sacar a un integrante y deshacer. Cada una se confirma con una nota que queda en la bitácora
       manage: {
@@ -346,12 +345,10 @@ export const supportLaneText = {
       'Este curso no tiene enlace de Google Meet guardado. Mientras no se guarde, los alumnos no ven la sesión en vivo. La ficha, el carrito y Mis cursos solo les ofrecen el WhatsApp.',
     saved: 'Guardado. Así lo ven los alumnos desde ahora.',
     // Los campos del formulario que al instructor le hablan de sus datos. El admin los llena por quien contesta
-    credentialHint:
-      'Se ve en la ficha del curso. Por ejemplo, la formación de quien contesta. Máximo 120 letras.',
+    credentialHint: 'Se ve en la ficha del curso, como la formación de quien contesta.',
     serviceHours: 'Horario en que se contesta',
     replyPreview: (window: string) => `Así lo leerán los alumnos, «Recibe respuesta en ${window}».`,
-    liveUrlHint:
-      'Crea en Google Calendar una reunión que se repita cada semana, con Meet, y pega aquí su enlace.',
+    liveUrlHint: 'El de una reunión de Google Calendar que se repita cada semana.',
     errors: {
       needs_whatsapp: 'Para prenderlo, primero escribe el WhatsApp de dudas y guarda.',
     },

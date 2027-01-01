@@ -57,7 +57,7 @@ export function InstructorHeader({
         )}
       </div>
       {courses ? (
-        <span className="inline-flex items-center gap-1.5 text-fg-muted tabular-nums sm:mr-2">
+        <span className="inline-flex items-center gap-1.5 text-sm text-fg-muted tabular-nums sm:mr-2">
           <BookOpen aria-hidden strokeWidth={1.75} className="size-4.5" />
           {text.courses(courses)}
         </span>
@@ -108,7 +108,7 @@ function Identity({
           </h2>
           {verified ? <VerifiedBadge label={text.verified} /> : null}
         </div>
-        {tagline === '' ? null : <p className="m-0 text-fg-muted">{tagline}</p>}
+        {tagline === '' ? null : <p className="m-0 text-base text-fg-muted">{tagline}</p>}
       </div>
     </>
   );

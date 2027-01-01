@@ -20,7 +20,7 @@ import { ConfirmDialog } from '@/ui/components/dialog';
 import { TextAreaField } from '@/ui/components/field';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { Skeleton } from '@/ui/components/skeleton';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
+import { SubjectTile } from '@/ui/components/subject-tile';
 import { courseIssues, courseLook, type CourseIssue } from './courseList';
 import { fromInstructor } from './courseOrigin';
 import type { HomeCourse } from './home/homeData';
@@ -59,14 +59,22 @@ export function CourseCard({
   onChanged: Said;
   onDeletionChanged: Said;
 }) {
-  const { tone, icon: Icon } = courseLook(subject.slug);
   const mine = deletions.status === 'ready' ? deletions.value : null;
   const removed = mine?.removed.some((one) => one.subjectId === subject.id) ?? false;
   const counts = copy.counts(subject.blockCount, subject.lessonCount);
   const issues = detail && !removed ? courseIssues(detail) : [];
   const toFill = issues.find(({ kind }) => kind === 'lessons' || kind === 'material');
+  // Sin clases no hay ceros que contar. Si abajo ya se avisa que le faltan, aquí no se repite
+  const size =
+    subject.lessonCount > 0
+      ? counts
+      : toFill?.kind !== 'lessons'
+        ? copy.noneYet
+        : subject.blockCount > 0
+          ? copy.unitsOnly(subject.blockCount)
+          : null;
   const requestable = canRequestDeletion ? mine : null;
-  // Un borrador o uno en espera no tiene menú, lo suyo se hace adentro. Sin menú ni botón el pie no sale
+  // Un borrador o uno en espera no tiene menú, lo suyo se hace adentro
   const withMenu =
     !removed &&
     (subject.status === 'published' ||
@@ -74,77 +82,68 @@ export function CourseCard({
       (requestable?.pending.some((one) => one.subjectId === subject.id) ?? false));
   const action = fill ? toFill : undefined;
   return (
-    <li className="card-lift relative flex min-w-0 flex-col rounded-lg border border-line bg-surface">
-      <span
-        aria-hidden
-        className={cn(
-          'grid h-20 place-items-center rounded-t-[calc(var(--radius-lg)-1px)]',
-          SUBJECT_TONE_CLASSES[tone].tile,
+    <li className="card-lift relative flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <div className="flex flex-col gap-0.5">
+        <Link
+          to={text.subjectPath(subject.id)}
+          state={fromInstructor}
+          className="min-w-0 text-xl font-bold break-words text-heading after:absolute after:inset-0 after:rounded-lg after:content-['']"
+        >
+          {subject.title}
+        </Link>
+        {size === null ? null : (
+          <span className="text-sm text-fg-muted">
+            {students && students.count > 0
+              ? copy.countsWithAccess(size, students.count, students.more)
+              : size}
+          </span>
         )}
-      >
-        <Icon strokeWidth={1.5} className="size-8" />
-      </span>
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-start justify-between gap-3">
+        <DeletionBadge state={deletions} subjectId={subject.id} />
+      </div>
+      {/* Se ve arriba del título y va después, para que con el teclado primero se llegue al curso y luego a su menú */}
+      <div className="order-first flex min-h-touch items-center gap-1">
+        <SubjectTile {...courseLook(subject.slug)} className="mr-auto" />
+        <StatusBadge status={subject.status} masculine />
+        {withMenu ? (
+          <CourseMenu
+            subject={subject}
+            api={api}
+            deletion={deletion}
+            mine={requestable}
+            onChanged={onChanged}
+            onDeletionChanged={onDeletionChanged}
+          />
+        ) : null}
+      </div>
+      {detail ? (
+        <>
+          <Lessons detail={detail} />
+          {removed ? null : <Issues detail={detail} issues={issues} />}
+        </>
+      ) : (
+        <span role="status" className="flex flex-col gap-2">
+          <Skeleton className="h-1.5 w-full" />
+          <Skeleton className="w-2/3" />
+          <span className="sr-only">{`${copy.loadingDetails}, ${subject.title}`}</span>
+        </span>
+      )}
+      {action ? (
+        <div data-actions className="mt-auto flex min-h-touch items-center">
+          <Button asChild size="sm" className="relative max-lg:min-h-touch">
             <Link
               to={text.subjectPath(subject.id)}
               state={fromInstructor}
-              className="min-w-0 text-xl font-bold break-words text-heading after:absolute after:inset-0 after:rounded-lg after:content-['']"
+              aria-label={
+                action.kind === 'lessons'
+                  ? copy.addLessonsFor(subject.title)
+                  : copy.addMaterialFor(subject.title)
+              }
             >
-              {subject.title}
+              {action.kind === 'lessons' ? copy.addLessons : copy.addMaterial}
             </Link>
-            <StatusBadge status={subject.status} masculine />
-          </div>
-          <span className="text-fg-muted">
-            {students && students.count > 0
-              ? copy.countsWithAccess(counts, students.count, students.more)
-              : counts}
-          </span>
-          <DeletionBadge state={deletions} subjectId={subject.id} />
+          </Button>
         </div>
-        {detail ? (
-          <>
-            <Lessons detail={detail} />
-            {removed ? null : <Issues detail={detail} issues={issues} />}
-          </>
-        ) : (
-          <span role="status" className="flex flex-col gap-2">
-            <Skeleton className="h-1.5 w-full" />
-            <Skeleton className="w-2/3" />
-            <span className="sr-only">{`${copy.loadingDetails}, ${subject.title}`}</span>
-          </span>
-        )}
-        {action || withMenu ? (
-          <div data-actions className="mt-auto flex min-h-touch items-center gap-2">
-            {action ? (
-              <Button asChild size="sm" className="relative max-lg:min-h-touch">
-                <Link
-                  to={text.subjectPath(subject.id)}
-                  state={fromInstructor}
-                  aria-label={
-                    action.kind === 'lessons'
-                      ? copy.addLessonsFor(subject.title)
-                      : copy.addMaterialFor(subject.title)
-                  }
-                >
-                  {action.kind === 'lessons' ? copy.addLessons : copy.addMaterial}
-                </Link>
-              </Button>
-            ) : null}
-            {withMenu ? (
-              <CourseMenu
-                subject={subject}
-                api={api}
-                deletion={deletion}
-                mine={requestable}
-                onChanged={onChanged}
-                onDeletionChanged={onDeletionChanged}
-              />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      ) : null}
     </li>
   );
 }
@@ -316,7 +315,7 @@ function CourseMenu({
             variant="ghost"
             size="icon"
             aria-label={copy.menuFor(title)}
-            className="relative -mr-2 ml-auto"
+            className="relative -mr-2"
           >
             <Ellipsis aria-hidden />
           </Button>

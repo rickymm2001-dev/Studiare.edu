@@ -272,9 +272,7 @@ export const instructorLessonQuizText = {
     timeLabel: 'Tiempo límite en minutos',
   },
   results: {
-    title: 'Resultados de mis cuestionarios',
-    description:
-      'Cómo les va a tus alumnos en cada cuestionario. Solo números del grupo. Nunca ves quién contestó qué.',
+    note: 'Solo números del grupo, sin nombrar a nadie. Lo que llega fuera de tiempo no cuenta para el promedio.',
     loadingLabel: 'Cargando los resultados',
     subjectFilter: 'Curso',
     allSubjects: 'Todos mis cursos',
@@ -288,8 +286,7 @@ export const instructorLessonQuizText = {
     hiddenBadge: 'Escondido',
     attempts: (n: number) => `${String(n)} ${n === 1 ? 'intento' : 'intentos'}`,
     students: (n: number) => `${String(n)} ${n === 1 ? 'alumno' : 'alumnos'}`,
-    late: (n: number) =>
-      `${String(n)} fuera de tiempo, que ${n === 1 ? 'no cuenta' : 'no cuentan'} para el promedio`,
+    late: (n: number) => `${String(n)} fuera de tiempo`,
     averageLabel: 'Promedio',
     // Un decimal como mucho, con el punto decimal de México
     average: (value: number) =>
@@ -310,7 +307,7 @@ export const instructorLessonQuizText = {
     colAnswers: 'Respuestas',
     questionNumber: (n: number) => `Pregunta ${String(n)}`,
     correctPct: (value: number) =>
-      `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} por ciento`,
+      `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} %`,
     correctOf: (correct: number, graded: number) =>
       `${String(correct)} de ${String(graded)} correctas`,
     unanswered: (n: number) => `${String(n)} sin contestar`,

@@ -276,12 +276,14 @@ describe('InstructorHomeSection', () => {
     expect(figures().queryByText(/alumnos/i)).toBeNull();
   });
 
-  it('sin gráfica, las reseñas y los exámenes van con Mis cursos, y con ella en la otra columna', async () => {
+  it('sin gráfica, las reseñas van bajo Mis cursos y los exámenes bajo los cuestionarios, y con ella juntos en la otra columna', async () => {
     const parent = (title: string) => screen.getByRole('region', { name: title }).parentElement;
     show();
     await card(text.courses.title).findByText(text.courses.empty);
     expect(parent(text.reviews.title)).toBe(parent(text.courses.title));
-    expect(parent(text.dates.title)).toBe(parent(text.courses.title));
+    expect(parent(text.dates.title)).toBe(parent(text.quizzes.title));
+    // Cada columna mide lo suyo, así que una tarjeta corta no se estira al alto de la de al lado
+    expect(parent(text.quizzes.title)).not.toBe(parent(text.courses.title));
     cleanup();
     show(fakeApi(), catalog(null), {
       activity: () =>
@@ -290,9 +292,10 @@ describe('InstructorHomeSection', () => {
     await screen.findByRole('region', { name: text.activity.title });
     expect(parent(text.dates.title)).toBe(parent(text.reviews.title));
     expect(parent(text.dates.title)).not.toBe(parent(text.courses.title));
+    expect(parent(text.dates.title)).not.toBe(parent(text.quizzes.title));
   });
 
-  it('cada examen lleva su día, y los cursos su cuenta y lo primero que les falta', async () => {
+  it('cada examen lleva su día, y los cursos su cuenta, sus clases y sus accesos', async () => {
     show(
       fakeApi({
         ...withCourses(subject('a', 'draft'), subject('b', 'draft')),
@@ -323,8 +326,10 @@ describe('InstructorHomeSection', () => {
     expect(await screen.findByText(text.header.courses(2))).toBeVisible();
     const rows = within(screen.getByRole('list', { name: text.courses.title }));
     const [first, second] = rows.getAllByRole('listitem');
-    expect(first).toHaveTextContent(text.courses.clear);
-    expect(second).toHaveTextContent(text.attend.noLessons);
+    expect(first).toHaveTextContent(text.courses.lessons(1));
+    expect(second).toHaveTextContent(text.courses.noLessons);
+    // Lo que les falta lo dice Por atender, y aquí no se repite
+    expect(rows.queryByText(text.attend.noLessons)).toBeNull();
   });
 
   it('Por atender separa lo suyo de lo que espera al administrador, con un solo botón lleno', async () => {

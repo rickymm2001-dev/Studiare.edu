@@ -187,7 +187,7 @@ describe('Panel del instructor', () => {
       `${ids.profile}?tab=citas`,
       board.sections.profile.title,
       board.tabs.booking,
-      copy.booking.none,
+      copy.booking.description,
     ],
   ])(
     '/instructor/%s abre lo suyo, con la dirección de antes y con el #',

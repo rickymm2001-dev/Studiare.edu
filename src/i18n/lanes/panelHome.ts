@@ -103,7 +103,11 @@ export const panelHomeText = {
       link: 'Ver todos',
       linkLabel: 'Ver todos mis cursos',
       more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
-      clear: 'Sin pendientes',
+      // Lo que falta en cada uno lo dice Por atender. Aquí va cuánto tiene y cuántos entran
+      noLessons: 'Todavía sin clases',
+      lessons: (n: number) => plural(n, 'clase', 'clases'),
+      accesses: (n: number, more: boolean) =>
+        `${plural(n, 'acceso', 'accesos')}${more ? ' o más' : ''}`,
       unread: 'No pudimos revisar sus clases',
     },
     quizzes: {

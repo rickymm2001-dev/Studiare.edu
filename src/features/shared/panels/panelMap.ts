@@ -150,6 +150,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
     ...instructor.sections.courses,
     icon: BookOpen,
     also: ['materias'],
+    quiet: true,
     bare: true,
   },
   {
@@ -162,6 +163,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         label: instructor.tabs.list,
         ...instructor.panels.students,
         was: instructorPanels.students,
+        quiet: true,
         bare: true,
       },
       // Solo agregados del grupo. Depende de la migración de resultados, y sin ella la pestaña lo dice adentro
@@ -169,6 +171,8 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         id: instructorTabs.students.results,
         label: instructor.tabs.results,
         ...instructor.panels.results,
+        quiet: true,
+        bare: true,
       },
       // Las fechas que los alumnos no marcaron como privadas. Depende de la migración de fechas del alumno
       {
@@ -176,6 +180,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         label: instructor.tabs.dates,
         ...instructor.panels.dates,
         flag: 'studentDates',
+        quiet: true,
         bare: true,
       },
     ],
@@ -185,6 +190,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
     ...instructor.sections.sales,
     screen: instructor.panels.sales.title,
     icon: Receipt,
+    quiet: true,
     bare: true,
   },
   {
@@ -199,6 +205,7 @@ export const INSTRUCTOR_PLACES: readonly PanelPlace[] = [
         ...instructor.panels.profile,
         was: instructorPanels.profile,
         flag: 'instructorProfiles',
+        quiet: true,
         bare: true,
       },
       // WhatsApp de dudas y sesión semanal en Meet. Depende de la migración del seguimiento

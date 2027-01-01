@@ -6,7 +6,7 @@
 // Lo tecleado y sin guardar avisa con useUnsavedChanges, como el resto del panel del instructor, y elegir otro curso con
 // cambios pregunta antes, porque la hoja se vuelve a montar con el curso nuevo y lo escrito se perdería
 import { Check, MessageCircle, Power, Users, Video } from 'lucide-react';
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   CourseSupportApi,
   SaveSupportFailure,
@@ -17,7 +17,7 @@ import type {
 } from '@/data/catalog/courseSupport';
 import { ActionNote, ConfirmPanel, Panel } from '@/features/admin/CourseAdminShared';
 import { RowAction, RowActions } from '@/features/admin/RowAction';
-import { statusTone, tableStyle } from '@/features/admin/tableStyles';
+import { statusTone } from '@/features/admin/tableStyles';
 import { UnsavedScope } from '@/features/instructor/unsavedChanges';
 import { useUnsavedChanges } from '@/features/instructor/useUnsavedChanges';
 import { UnsavedChangesAlert } from '@/features/shared/UnsavedChangesAlert';
@@ -333,7 +333,7 @@ type Note = { ok: boolean; message: string } | null;
 
 function ColumnTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <h4 className="m-0 inline-flex items-center gap-2 text-base font-semibold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink">
+    <h4 className="m-0 inline-flex items-center gap-2 text-lg font-bold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink">
       {icon}
       {children}
     </h4>
@@ -360,6 +360,8 @@ function SubjectSheet({
   const [switchNote, setSwitchNote] = useState<Note>(null);
   const [note, setNote] = useState<Note>(null);
   const titleId = `seguimiento-${subject.id}`;
+  const timeHintId = useId();
+  const thresholdHintId = useId();
   const dirty = !sameSettings(trimmed({ ...form, active: stored.active }), stored);
   useUnsavedChanges(dirty);
 
@@ -418,13 +420,11 @@ function SubjectSheet({
   return (
     <div className="@container min-w-0 lg:border-l lg:border-line lg:pl-4">
       <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h3 id={titleId} className="m-0 text-lg font-bold text-heading">
-              {subject.title}
-            </h3>
-            <p className={cn('m-0 text-sm', statusOf(stored).tone)}>{statusOf(stored).text}</p>
-          </div>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          {/* Si está prendido ya lo dicen la lista de cursos y el interruptor de al lado */}
+          <h3 id={titleId} className="m-0 min-w-0 text-xl font-bold break-words text-heading">
+            {subject.title}
+          </h3>
           <SupportSwitch
             course={subject.title}
             active={stored.active}
@@ -461,7 +461,7 @@ function SubjectSheet({
                 <ColumnTitle icon={<MessageCircle aria-hidden />}>
                   {text.sections.whatsapp}
                 </ColumnTitle>
-                <div className="grid items-start gap-3 @xs:grid-cols-2">
+                <div className="grid items-start gap-3 @sm:grid-cols-2">
                   <TextField
                     label={text.whatsapp}
                     hint={text.whatsappHint}
@@ -476,16 +476,26 @@ function SubjectSheet({
                     }}
                   />
                   <TextField
-                    label={text.credential}
-                    hint={voice.credentialHint}
-                    value={form.instructorCredential}
-                    maxLength={120}
+                    label={voice.serviceHours}
+                    hint={text.serviceHoursHint}
+                    value={form.serviceHours}
+                    maxLength={60}
                     onChange={(event) => {
-                      set('instructorCredential', event.target.value);
+                      set('serviceHours', event.target.value);
                     }}
                   />
                 </div>
-                <div className="grid grid-cols-2 items-end gap-3">
+                {/* Admite 120 letras, así que va a todo lo ancho */}
+                <TextField
+                  label={text.credential}
+                  hint={voice.credentialHint}
+                  value={form.instructorCredential}
+                  maxLength={120}
+                  onChange={(event) => {
+                    set('instructorCredential', event.target.value);
+                  }}
+                />
+                <div className="grid grid-cols-2 items-start gap-3">
                   <HoursField
                     label={text.replyMin}
                     value={form.replyHoursMin}
@@ -508,15 +518,6 @@ function SubjectSheet({
                     )}
                   </p>
                 ) : null}
-                <TextField
-                  label={voice.serviceHours}
-                  hint={text.serviceHoursHint}
-                  value={form.serviceHours}
-                  maxLength={60}
-                  onChange={(event) => {
-                    set('serviceHours', event.target.value);
-                  }}
-                />
               </div>
             </fieldset>
 
@@ -551,7 +552,7 @@ function SubjectSheet({
                   </div>
                   <TextField
                     label={text.liveTime}
-                    hint={text.liveTimeHint}
+                    describedBy={timeHintId}
                     inputMode="numeric"
                     placeholder="20:00"
                     value={form.liveTime}
@@ -571,10 +572,13 @@ function SubjectSheet({
                     }}
                   />
                 </div>
+                <p id={timeHintId} className="m-0 -mt-2 text-sm text-fg-muted">
+                  {text.liveTimeHint}
+                </p>
                 <div className="grid grid-cols-2 items-start gap-3">
                   <TextField
                     label={text.threshold}
-                    hint={text.thresholdHint}
+                    describedBy={thresholdHintId}
                     type="number"
                     min={1}
                     max={100}
@@ -594,6 +598,9 @@ function SubjectSheet({
                     }}
                   />
                 </div>
+                <p id={thresholdHintId} className="m-0 -mt-2 text-sm text-fg-muted">
+                  {text.thresholdHint}
+                </p>
               </div>
             </fieldset>
           </div>
@@ -781,6 +788,12 @@ function GroupManagePanel({
   );
 }
 
+/** Las columnas de un grupo con espacio. El encabezado y los renglones llevan las mismas */
+const groupGrid =
+  'grid gap-x-3 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_9rem_5.5rem_6rem] @3xl:items-start';
+/** La etiqueta se ve cuando no hay encabezado de columna que lo diga */
+const groupField = '@3xl:[&>label]:sr-only';
+
 function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSupportApi }) {
   const load = useCallback(() => api.loadGroups(subject.id), [api, subject.id]);
   const { state, retry } = useLoaded(load);
@@ -794,7 +807,7 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h4
           id={`grupos-${subject.id}`}
-          className="m-0 inline-flex items-center gap-2 text-base font-semibold [&_svg]:size-4 [&_svg]:text-primary-ink"
+          className="m-0 inline-flex items-center gap-2 text-lg font-bold text-fg [&_svg]:size-4 [&_svg]:text-primary-ink"
         >
           <Users aria-hidden />
           {text.groups.title}
@@ -826,43 +839,40 @@ function SubjectGroups({ subject, api }: { subject: StaffSubject; api: CourseSup
       ) : state.value.groups.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">{text.groups.empty}</p>
       ) : (
-        <div className={tableStyle.wrap}>
-          <table className={tableStyle.table}>
-            <caption className="sr-only">{text.groups.caption(subject.title)}</caption>
-            <thead className={tableStyle.head}>
-              <tr>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.group}
+        // Es una tabla con su propia rejilla. Con espacio lleva encabezado y un grupo por renglón. Angosta, cada grupo se
+        // apila y sus campos dicen su nombre, para que nada quede fuera de la pantalla. Los papeles van escritos porque el
+        // navegador los quita cuando una tabla deja de pintarse como tabla
+        <table role="table" className="block text-left text-sm">
+          <caption className="sr-only">{text.groups.caption(subject.title)}</caption>
+          <thead role="rowgroup" className="hidden @3xl:block">
+            <tr role="row" className={cn(groupGrid, 'border-b border-line py-2 text-fg-muted')}>
+              {[
+                text.groups.columns.group,
+                text.groups.columns.meet,
+                text.groups.columns.day,
+                text.groups.columns.time,
+              ].map((column) => (
+                <th key={column} role="columnheader" scope="col" className="font-semibold">
+                  {column}
                 </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.meet}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.day}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  {text.groups.columns.time}
-                </th>
-                <th scope="col" className={tableStyle.th}>
-                  <span className="sr-only">{text.groups.save}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className={tableStyle.body}>
-              {state.value.groups.map((group) => (
-                <GroupRow
-                  key={group.id}
-                  group={group}
-                  api={api}
-                  onManage={(kind) => {
-                    setOutcome(null);
-                    setManaging({ kind, group });
-                  }}
-                />
               ))}
-            </tbody>
-          </table>
-        </div>
+              <th role="columnheader" scope="col">
+                <span className="sr-only">{text.groups.save}</span>
+              </th>
+            </tr>
+          </thead>
+          {state.value.groups.map((group) => (
+            <GroupRow
+              key={group.id}
+              group={group}
+              api={api}
+              onManage={(kind) => {
+                setOutcome(null);
+                setManaging({ kind, group });
+              }}
+            />
+          ))}
+        </table>
       )}
     </section>
   );
@@ -912,106 +922,127 @@ function GroupRow({
   };
 
   return (
-    <tr className="align-top">
-      <th scope="row" className={cn(tableStyle.td, 'min-w-40 text-left font-normal')}>
-        <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
-        <span className="block font-bold text-fg">{group.name}</span>
-        <span className="block text-fg-muted">{text.groups.members(group.members)}</span>
-        <span className="block font-mono text-xs text-fg-muted">
-          {text.groups.code(group.code)}
-        </span>
-        <RowActions>
-          <RowAction
-            aria-label={manage.renameFor(group.name)}
-            onClick={() => {
-              onManage('rename');
-            }}
-          >
-            {manage.rename}
-          </RowAction>
-          <RowAction
-            aria-label={manage.removeFor(group.name)}
-            onClick={() => {
-              onManage('remove');
-            }}
-          >
-            {manage.remove}
-          </RowAction>
-          <RowAction
-            aria-label={manage.dissolveFor(group.name)}
-            onClick={() => {
-              onManage('dissolve');
-            }}
-          >
-            {manage.dissolve}
-          </RowAction>
-        </RowActions>
-      </th>
-      <td className={cn(tableStyle.td, 'min-w-56')}>
-        <TextField
-          form={formId}
-          label={text.groups.ownLive}
-          labelHidden
-          type="url"
-          placeholder="https://meet.google.com/…"
-          value={url}
-          maxLength={300}
-          onChange={(event) => {
-            setUrl(event.target.value);
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'min-w-36')}>
-        <SelectField
-          form={formId}
-          label={text.liveDay}
-          labelHidden
-          value={weekday === null ? '' : String(weekday)}
-          options={[
-            { value: '', label: text.liveDayNone },
-            ...supportLaneText.weekdays.map((day, index) => ({ value: String(index), label: day })),
-          ]}
-          onChange={(event) => {
-            setWeekday(event.target.value === '' ? null : Number(event.target.value));
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'min-w-24')}>
-        <TextField
-          form={formId}
-          label={text.liveTime}
-          labelHidden
-          placeholder="20:00"
-          value={time}
-          maxLength={5}
-          onChange={(event) => {
-            setTime(event.target.value);
-            setNote(null);
-          }}
-        />
-      </td>
-      <td className={cn(tableStyle.td, 'whitespace-nowrap')}>
-        <Button
-          type="submit"
-          form={formId}
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          aria-label={text.groups.saveFor(group.name)}
+    <tbody role="rowgroup" className="block border-b border-line py-3 last:border-b-0 last:pb-0">
+      <tr role="row" className={cn(groupGrid, 'grid-cols-2 gap-y-2')}>
+        <th
+          role="rowheader"
+          scope="row"
+          className="col-span-2 min-w-0 text-left font-normal @3xl:col-span-1"
         >
-          {text.groups.save}
-        </Button>
-        {note ? (
-          <p
-            role={note.ok ? 'status' : 'alert'}
-            className={cn('m-0 pt-1 text-sm', note.ok ? 'text-success' : 'text-danger')}
+          <form id={formId} aria-label={group.name} onSubmit={(event) => void save(event)} />
+          <span className="block text-base font-bold break-words text-fg">{group.name}</span>
+          <span className="block break-words text-fg-muted">
+            {text.groups.members(group.members)}
+          </span>
+        </th>
+        <td role="cell" className="col-span-2 min-w-0 @3xl:col-span-1">
+          <TextField
+            form={formId}
+            label={text.groups.ownLive}
+            className={groupField}
+            type="url"
+            placeholder="https://meet.google.com/…"
+            value={url}
+            maxLength={300}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              setNote(null);
+            }}
+          />
+        </td>
+        <td role="cell" className="min-w-0">
+          <SelectField
+            form={formId}
+            label={text.liveDay}
+            className={groupField}
+            value={weekday === null ? '' : String(weekday)}
+            options={[
+              { value: '', label: text.liveDayNone },
+              ...supportLaneText.weekdays.map((day, index) => ({
+                value: String(index),
+                label: day,
+              })),
+            ]}
+            onChange={(event) => {
+              setWeekday(event.target.value === '' ? null : Number(event.target.value));
+              setNote(null);
+            }}
+          />
+        </td>
+        <td role="cell" className="min-w-0">
+          <TextField
+            form={formId}
+            label={text.liveTime}
+            className={groupField}
+            placeholder="20:00"
+            value={time}
+            maxLength={5}
+            onChange={(event) => {
+              setTime(event.target.value);
+              setNote(null);
+            }}
+          />
+        </td>
+        <td
+          role="cell"
+          className="col-span-2 flex flex-wrap items-center gap-x-3 @3xl:col-span-1 @3xl:min-h-12"
+        >
+          <Button
+            type="submit"
+            form={formId}
+            size="sm"
+            variant="secondary"
+            className="max-lg:min-h-touch"
+            disabled={busy}
+            aria-label={text.groups.saveFor(group.name)}
           >
-            {note.message}
-          </p>
-        ) : null}
-      </td>
-    </tr>
+            {text.groups.save}
+          </Button>
+          {note ? (
+            <p
+              role={note.ok ? 'status' : 'alert'}
+              className={cn('m-0 text-sm', note.ok ? 'text-success' : 'text-danger')}
+            >
+              {note.message}
+            </p>
+          ) : null}
+        </td>
+      </tr>
+      <tr role="row" className="block">
+        <td
+          role="cell"
+          colSpan={5}
+          className="flex flex-wrap items-center gap-x-6 pt-1 text-fg-muted"
+        >
+          <span className="font-mono text-xs">{text.groups.code(group.code)}</span>
+          <RowActions>
+            <RowAction
+              aria-label={manage.renameFor(group.name)}
+              onClick={() => {
+                onManage('rename');
+              }}
+            >
+              {manage.rename}
+            </RowAction>
+            <RowAction
+              aria-label={manage.removeFor(group.name)}
+              onClick={() => {
+                onManage('remove');
+              }}
+            >
+              {manage.remove}
+            </RowAction>
+            <RowAction
+              aria-label={manage.dissolveFor(group.name)}
+              onClick={() => {
+                onManage('dissolve');
+              }}
+            >
+              {manage.dissolve}
+            </RowAction>
+          </RowActions>
+        </td>
+      </tr>
+    </tbody>
   );
 }

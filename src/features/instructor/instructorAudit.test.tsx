@@ -697,6 +697,9 @@ describe('Mis ventas', () => {
       [royaltyTaxesText.instructor.balance, '$702.00'],
     ]);
     expect(screen.getByText(/vigente hoy, 12\.5 %/)).toBeVisible();
+    // Las reglas de la cuenta van plegadas junto a ella
+    expect(screen.getByText(royaltyTaxesText.instructor.note)).not.toBeVisible();
+    await userEvent.setup().click(screen.getByText(text.sales.howTitle));
     expect(screen.getByText(royaltyTaxesText.instructor.note)).toBeVisible();
     expect(screen.getByText(royaltyTaxesText.instructor.withholding)).toBeVisible();
     expect(
@@ -735,6 +738,9 @@ describe('Mis ventas', () => {
     render(<SalesScreen api={api} />);
     const table = await screen.findByRole('table', { name: text.sales.monthsLabel });
     const copy = royaltyTaxesText.instructor;
+    // Lo que falta se dice a la vista, sin abrir nada
+    expect(screen.getByText(copy.notConfigured)).toBeVisible();
+    await userEvent.setup().click(screen.getByText(text.sales.howTitle));
     expect(
       screen.getByText(
         copy.applied([
@@ -743,7 +749,6 @@ describe('Mis ventas', () => {
         ]),
       ),
     ).toBeVisible();
-    expect(screen.getByText(copy.notConfigured)).toBeVisible();
     const january = within(table).getByRole('row', { name: /enero de 2027/ });
     const cells = within(january).getAllByRole('cell');
     expect(cells.map((cell) => cell.textContent)).toEqual(['1', '$1,000.00', copy.pending]);
@@ -795,13 +800,21 @@ describe('Mis ventas', () => {
     const user = userEvent.setup();
     render(<SalesScreen api={api} />);
     await screen.findByRole('table', { name: text.sales.monthsLabel });
-    const figures = screen.getByText(text.sales.figureBalance('marzo de 2027'));
-    expect(figures.parentElement).toHaveTextContent('$900.00');
+    const figures = screen.getByRole('region', { name: text.sales.figuresLabel });
+    const balance = within(figures).getByText(text.sales.figureBalance('marzo de 2027'));
+    expect(balance.closest('div')).toHaveTextContent('$900.00');
     // Sin meses cerrados no hay pendiente que decir
     expect(screen.queryByText(text.sales.figurePending)).toBeNull();
     await user.click(screen.getByRole('tab', { name: text.sales.tabPurchases }));
     const list = screen.getByRole('list', { name: text.sales.listLabel });
     expect(within(list).getByText('$500.00')).toBeVisible();
+    // El curso completo no repite su nombre, y sin fechas puestas no hay filtro que quitar
+    expect(within(list).getByText('Curso completo')).toBeVisible();
+    expect(within(list).getAllByText('Anatomía')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: text.sales.clear })).toBeNull();
+    await user.type(screen.getByLabelText(text.sales.fromLabel), '2027-03-01');
+    await user.click(screen.getByRole('button', { name: text.sales.clear }));
+    expect(screen.getByLabelText(text.sales.fromLabel)).toHaveValue('');
     expect(screen.getByText(text.sales.note)).toBeVisible();
   });
 
@@ -864,6 +877,7 @@ describe('Mis ventas', () => {
     expect(within(payouts).getAllByRole('row')).toHaveLength(3);
     expect(within(payouts).getByText(copy.voids)).toBeVisible();
     expect(within(payouts).getByText('-$100.00')).toBeVisible();
+    expect(within(payouts).getAllByText(text.sales.reference('SPEI 0001'))).toHaveLength(2);
     // Al instructor no le llega la ruta del comprobante ni el motivo de una anulación
     expect(document.body.textContent).not.toContain('comprobantes');
   });
@@ -1111,7 +1125,7 @@ describe('Resultados de mis cuestionarios', () => {
       'Pregunta 4 La nueva',
       'Pregunta 3 La abierta',
     ]);
-    expect(within(rows[0] as HTMLElement).getByText('33.3 por ciento')).toBeVisible();
+    expect(within(rows[0] as HTMLElement).getByText('33.3 %')).toBeVisible();
     expect(
       within(rows[0] as HTMLElement).getByText(
         `${text.results.correctOf(2, 6)} · ${text.results.unanswered(1)}`,

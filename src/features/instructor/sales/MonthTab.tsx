@@ -1,13 +1,16 @@
 // La pestaña Por mes de Ventas. A la izquierda cada mes con lo que le toca al instructor, y a la derecha de dónde sale
 // el del mes elegido. Todos los montos vienen calculados del servidor, aquí no se hace ninguna cuenta. Si el servidor
 // todavía no trae esa cuenta, la tabla muestra lo cobrado y lo avisa. Arriba de la tabla va la tendencia de lo que le
-// toca, con los mismos montos
+// toca, con los mismos montos. Cómo se calcula va plegado junto a la cuenta
+import { HandCoins, Receipt, ShoppingBag, Wallet } from 'lucide-react';
 import { lazy, Suspense, useRef, useState } from 'react';
 import type { MonthEarnings, MonthTotal } from '@/data/instructor/instructorApi';
 import { formatMxn } from '@/data/admin/courses/money';
 import { royaltyTaxesText } from '@/i18n/lanes/royaltyTaxes';
 import { cn } from '@/ui/cn';
 import { Card } from '@/ui/components/card';
+import { Disclosure } from '@/ui/components/disclosure';
+import { StatCell, StatPanel } from '@/ui/components/stat-panel';
 import { LoadingState } from '@/ui/states/states';
 import { monthLabel } from '../../admin/commissionMonths';
 import { text } from '../instructorState';
@@ -53,7 +56,7 @@ function balancePoints(rows: readonly MonthEarnings[]) {
 }
 
 const HEAD = 'bg-muted text-sm text-fg-muted';
-const CELL = 'h-11 px-3 py-1.5';
+const CELL = 'h-11 px-3 py-1.5 first:pl-4 last:pr-4';
 const NUMBER = 'text-right tabular-nums whitespace-nowrap';
 
 export function MonthTab({ value, framed }: { value: Months; framed: boolean }) {
@@ -95,7 +98,7 @@ export function MonthTab({ value, framed }: { value: Months; framed: boolean }) 
             {value.rows.map((row) => (
               <tr key={row.month}>
                 <th scope="row" className={cn(CELL, 'font-semibold')}>
-                  {monthLabel(row.month)}
+                  <MonthName month={row.month} />
                 </th>
                 <td className={cn(CELL, NUMBER)}>{row.orders}</td>
                 <td className={cn(CELL, NUMBER)}>{formatMxn(row.totalMxn)}</td>
@@ -107,6 +110,11 @@ export function MonthTab({ value, framed }: { value: Months; framed: boolean }) 
       <p className="m-0 px-1 text-sm text-fg-muted">{copy.note}</p>
     </div>
   );
+}
+
+/** El mes al inicio de un renglón, con mayúscula. El texto sigue siendo el mismo para quien lo busca o lo escucha */
+export function MonthName({ month }: { month: string }) {
+  return <span className="inline-block first-letter:uppercase">{monthLabel(month)}</span>;
 }
 
 /** Sin tasa de IVA el monto saldría más alto de lo que es, así que se dice pendiente */
@@ -131,21 +139,24 @@ function Earnings({ rows, framed }: { rows: readonly MonthEarnings[]; framed: bo
     <div className="flex flex-col gap-3">
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card framed={framed} className="overflow-hidden p-0">
-          {points ? (
-            <div className="flex flex-col gap-2 p-4 pb-2">
-              <h2 className="m-0 text-base font-bold text-fg">{copy.chartTitle}</h2>
+          <div className="flex flex-col gap-2 px-4 pt-4 pb-3">
+            <div className="flex flex-col gap-0.5">
+              <h2 className="m-0 text-lg font-bold text-fg">{copy.chartTitle}</h2>
+              <p className="m-0 text-sm text-fg-muted">{copy.pickMonth}</p>
+            </div>
+            {points ? (
               <Suspense fallback={<LoadingState />}>
                 <SeriesLines
                   points={points}
                   names={[mine.balance]}
                   caption={copy.chartTitle}
                   value={formatMxn}
-                  tick={(amount) => amount.toLocaleString('es-MX')}
+                  tick={(amount) => `$${amount.toLocaleString('es-MX')}`}
                   empty={copy.monthsEmpty}
                 />
               </Suspense>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           <table aria-label={copy.monthsLabel} className="w-full text-left text-sm">
             <thead className={HEAD}>
               <tr>
@@ -184,7 +195,7 @@ function Earnings({ rows, framed }: { rows: readonly MonthEarnings[]; framed: bo
                         aria-pressed={current}
                         className="min-h-9 cursor-pointer text-left font-semibold text-fg underline-offset-4 hover:underline aria-pressed:text-heading aria-pressed:underline pointer-coarse:min-h-touch"
                       >
-                        {monthLabel(row.month)}
+                        <MonthName month={row.month} />
                       </button>
                     </th>
                     <td className={cn(CELL, NUMBER)}>{row.orders}</td>
@@ -199,19 +210,13 @@ function Earnings({ rows, framed }: { rows: readonly MonthEarnings[]; framed: bo
           </table>
         </Card>
         <div ref={detail} className="min-w-0">
-          {shown ? <MonthDetail row={shown} framed={framed} /> : null}
+          {shown ? <MonthDetail row={shown} rows={rows} framed={framed} /> : null}
         </div>
       </div>
       {/* Al elegir otro mes el lector de pantalla se entera de que cambió la cuenta */}
       <p aria-live="polite" className="sr-only">
         {chosen ? copy.picked(monthLabel(chosen.month), owed(chosen, chosen.balanceMxn)) : ''}
       </p>
-      <div className="flex max-w-3xl flex-col gap-1 px-1 text-sm text-fg-muted">
-        <p className="m-0">{copy.pickMonth}</p>
-        <p className="m-0">{mine.note}</p>
-        <TaxLine rows={rows} />
-        <p className="m-0">{mine.withholding}</p>
-      </div>
     </div>
   );
 }
@@ -220,43 +225,33 @@ function Earnings({ rows, framed }: { rows: readonly MonthEarnings[]; framed: bo
 export function Figures({
   rows,
   pending,
-  framed,
 }: {
   rows: readonly MonthEarnings[];
   pending: number | null;
-  framed: boolean;
 }) {
   const latest = rows.reduce((a, b) => (b.month > a.month ? b : a));
   const figures = [
     {
       label: copy.figureBalance(monthLabel(latest.month)),
       value: owed(latest, latest.balanceMxn),
-      tone: 'border-transparent bg-primary-soft text-heading',
+      icon: <Wallet />,
     },
-    { label: copy.figureGross, value: formatMxn(latest.grossMxn) },
-    { label: copy.figureOrders, value: latest.orders.toLocaleString('es-MX') },
-    ...(pending === null ? [] : [{ label: copy.figurePending, value: formatMxn(pending) }]),
+    { label: copy.figureGross, value: formatMxn(latest.grossMxn), icon: <Receipt /> },
+    {
+      label: copy.figureOrders,
+      value: latest.orders.toLocaleString('es-MX'),
+      icon: <ShoppingBag />,
+    },
+    ...(pending === null
+      ? []
+      : [{ label: copy.figurePending, value: formatMxn(pending), icon: <HandCoins /> }]),
   ];
   return (
-    <dl
-      aria-label={copy.figuresLabel}
-      className="m-0 grid grid-cols-2 gap-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none"
-    >
-      {figures.map((figure) => (
-        <div
-          key={figure.label}
-          className={cn(
-            'flex min-w-0 flex-col rounded-lg border px-4 py-2.5',
-            figure.tone ?? (framed ? 'border-line bg-surface' : 'border-transparent bg-muted'),
-          )}
-        >
-          <dt className="text-sm text-fg-muted">{figure.label}</dt>
-          <dd className="m-0 text-xl font-extrabold tracking-tight break-words tabular-nums">
-            {figure.value}
-          </dd>
-        </div>
+    <StatPanel label={copy.figuresLabel} quad={figures.length === 4} className="overflow-hidden">
+      {figures.map((figure, index) => (
+        <StatCell key={figure.label} {...figure} highlight={index === 0} phoneIcon={false} />
       ))}
-    </dl>
+    </StatPanel>
   );
 }
 
@@ -294,7 +289,16 @@ function Swatch({ color }: { color: string }) {
 }
 
 /** Los pasos de la cuenta de un mes, en el orden en que se restan */
-function MonthDetail({ row, framed }: { row: MonthEarnings; framed: boolean }) {
+function MonthDetail({
+  row,
+  rows,
+  framed,
+}: {
+  row: MonthEarnings;
+  /** Todos los meses, para decir qué tasas de IVA se usaron */
+  rows: readonly MonthEarnings[];
+  framed: boolean;
+}) {
   const name = monthLabel(row.month);
   const parts = grossParts(row);
   const mark = (part: Part) => (parts ? PART_COLOR[part] : undefined);
@@ -310,7 +314,7 @@ function MonthDetail({ row, framed }: { row: MonthEarnings; framed: boolean }) {
   ];
   return (
     <Card framed={framed} aria-label={copy.detailLabel(name)} className="flex flex-col gap-2">
-      <h2 className="m-0 text-base font-bold text-fg first-letter:uppercase">{name}</h2>
+      <h2 className="m-0 text-lg font-bold text-fg first-letter:uppercase">{name}</h2>
       {/* Cómo se reparte lo cobrado. Los cuadritos de la lista son su leyenda y los montos están ahí */}
       {parts ? (
         <div aria-hidden className="flex h-3 gap-px overflow-hidden rounded-full">
@@ -345,6 +349,20 @@ function MonthDetail({ row, framed }: { row: MonthEarnings; framed: boolean }) {
           <dd className="m-0 text-right text-lg tabular-nums">{owed(row, row.balanceMxn)}</dd>
         </div>
       </dl>
+      {rows.some((one) => one.ivaPct === null) ? (
+        <p role="status" className="m-0 rounded-lg bg-muted p-3 text-sm text-fg-muted">
+          {mine.notConfigured}
+        </p>
+      ) : null}
+      <Disclosure
+        title={copy.howTitle}
+        className="rounded-none border-0 text-sm [&>summary]:px-0 [&>summary]:hover:bg-transparent"
+        bodyClassName="gap-2 border-t-0 p-0 text-fg-muted"
+      >
+        <p className="m-0">{mine.note}</p>
+        <TaxLine rows={rows} />
+        <p className="m-0">{mine.withholding}</p>
+      </Disclosure>
     </Card>
   );
 }
@@ -359,18 +377,7 @@ function TaxLine({ rows }: { rows: readonly MonthEarnings[] }) {
       month: row.ivaSince === null ? null : monthLabel(row.ivaSince),
     });
   }
-  return (
-    <>
-      {rates.size > 0 ? (
-        <p className="m-0 font-semibold text-fg">
-          {royaltyTaxesText.instructor.applied([...rates.values()])}
-        </p>
-      ) : null}
-      {rows.some((row) => row.ivaPct === null) ? (
-        <p role="status" className="m-0 rounded-lg bg-muted p-3">
-          {royaltyTaxesText.instructor.notConfigured}
-        </p>
-      ) : null}
-    </>
-  );
+  return rates.size > 0 ? (
+    <p className="m-0 font-semibold text-fg">{mine.applied([...rates.values()])}</p>
+  ) : null;
 }

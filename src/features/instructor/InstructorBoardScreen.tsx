@@ -3,7 +3,7 @@
 import { lazy } from 'react';
 import { PanelFrame } from '@/features/shared/panels/PanelFrame';
 import { groupOf, INSTRUCTOR_PLACES } from '@/features/shared/panels/panelMap';
-import { HOME_SECTION } from '@/features/shared/panels/panelSections';
+import { HOME_SECTION, withoutQuiet } from '@/features/shared/panels/panelSections';
 import { RecountContext, usePanelStatus } from '@/features/shared/panels/panelStatus';
 import { boardsText } from '@/i18n/lanes/boards';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -33,12 +33,14 @@ const GROUPS = groupOf(INSTRUCTOR_PLACES, {
   [ids.profile]: PerfilContactoScreen,
 });
 
+const STATUS = withoutQuiet(INSTRUCTOR_PLACES, instructorStatus);
+
 export function InstructorBoardScreen({
   readers = instructorHomeReaders,
 }: {
   readers?: InstructorHomeReaders;
 }) {
-  const { lines, recount } = usePanelStatus(instructorStatus);
+  const { lines, recount } = usePanelStatus(STATUS);
   return (
     <RecountContext value={recount}>
       <InstructorHomeContext value={readers}>

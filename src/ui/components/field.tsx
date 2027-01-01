@@ -1,5 +1,6 @@
 // Campos de formulario accesibles con etiqueta visible, ayuda y error asociados (4.8). De 48 px con
 // radio de 12 px y borde de 1.5 px, como los de la bienvenida del diseño (D-150).
+import { ChevronDown } from 'lucide-react';
 import { Fragment, useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
@@ -41,7 +42,7 @@ export function FieldShellView({
   const describedBy = [hintId, errorId, also].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <label htmlFor={id} className={labelHidden ? 'sr-only' : 'font-semibold text-fg'}>
+      <label htmlFor={id} className={labelHidden ? 'sr-only' : 'text-base font-semibold text-fg'}>
         {label}
       </label>
       {children(describedBy)}
@@ -67,8 +68,13 @@ export function TextField({
   className,
   labelHidden = false,
   describedBy,
+  icon,
   ...props
-}: FieldShell & Omit<ComponentProps<'input'>, 'className'>) {
+}: FieldShell &
+  Omit<ComponentProps<'input'>, 'className'> & {
+    /** Adorno dentro del campo, a la izquierda, como la lupa de un buscador */
+    icon?: ReactNode;
+  }) {
   const id = useId();
   return (
     <FieldShellView
@@ -81,15 +87,30 @@ export function TextField({
       labelHidden={labelHidden}
       describedBy={describedBy}
     >
-      {(describedBy) => (
-        <input
-          id={id}
-          className={fieldControl}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...props}
-        />
-      )}
+      {(describedBy) => {
+        const input = (
+          <input
+            id={id}
+            className={cn(fieldControl, icon && 'pl-10')}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          />
+        );
+        return icon ? (
+          <div className="relative">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-fg-muted [&_svg]:size-4"
+            >
+              {icon}
+            </span>
+            {input}
+          </div>
+        ) : (
+          input
+        );
+      }}
     </FieldShellView>
   );
 }
@@ -178,23 +199,30 @@ export function SelectField({
       {...(labelHidden === undefined ? {} : { labelHidden })}
     >
       {(describedBy) => (
-        <select
-          id={id}
-          className={fieldControl}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...props}
-        >
-          {groupOptions(options).map((block, index) =>
-            block.group === undefined ? (
-              <Fragment key={`sueltas-${String(index)}`}>{block.options.map(optionOf)}</Fragment>
-            ) : (
-              <optgroup key={`grupo-${String(index)}`} label={block.group}>
-                {block.options.map(optionOf)}
-              </optgroup>
-            ),
-          )}
-        </select>
+        // La flecha propia, con el mismo margen que el texto. La del navegador queda pegada al borde
+        <div className="relative">
+          <select
+            id={id}
+            className={cn(fieldControl, 'appearance-none pr-10')}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          >
+            {groupOptions(options).map((block, index) =>
+              block.group === undefined ? (
+                <Fragment key={`sueltas-${String(index)}`}>{block.options.map(optionOf)}</Fragment>
+              ) : (
+                <optgroup key={`grupo-${String(index)}`} label={block.group}>
+                  {block.options.map(optionOf)}
+                </optgroup>
+              ),
+            )}
+          </select>
+          <ChevronDown
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-fg-muted"
+          />
+        </div>
       )}
     </FieldShellView>
   );
@@ -219,7 +247,7 @@ export function CheckboxField({
         {...props}
       />
       <div className="flex flex-col">
-        <label htmlFor={id} className="font-semibold text-fg">
+        <label htmlFor={id} className="text-base font-semibold text-fg">
           {label}
         </label>
         {hint ? (

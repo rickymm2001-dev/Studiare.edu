@@ -23,12 +23,14 @@ import {
 } from '@/features/instructors/loaders';
 import { instructorPath } from '@/features/instructors/paths';
 import { RecountContext } from '@/features/shared/panels/panelStatus';
+import { TabControls } from '@/features/shared/panels/TabControls';
 import { useLoaded } from '@/features/store/useLoaded';
 import { sameExtras, type InstructorExtras } from '@/data/instructor/extras';
 import { ExtrasFields } from '@/features/instructors/ExtrasFields';
 import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { profilePreviewText } from '@/i18n/lanes/panels/instructorPeople';
 import { t } from '@/i18n/es-MX';
+import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
@@ -149,7 +151,8 @@ function ProfileForm({
     extras,
   ]);
   const [opened] = useState(typed);
-  useUnsavedChanges(typed !== opened);
+  const dirty = typed !== opened;
+  useUnsavedChanges(dirty);
 
   const slugClean = slug.trim().toLowerCase();
   const slugOk =
@@ -267,7 +270,7 @@ function ProfileForm({
             }}
           />
           <fieldset className="m-0 min-w-0 border-0 border-t border-line p-0 pt-4">
-            <legend className="float-left mb-1 w-full p-0 text-base font-bold text-fg">
+            <legend className="float-left mb-1 w-full p-0 text-lg font-bold text-fg">
               {copy.factsTitle}
             </legend>
             <div className="clear-left flex flex-col gap-3">
@@ -321,7 +324,7 @@ function ProfileForm({
             title={copy.extrasTitle}
             defaultOpen={Object.values(initial?.extras ?? {}).some(Boolean)}
             // Un renglón plegable, sin marco propio dentro de la tarjeta
-            className="rounded-none border-x-0 border-b-0"
+            className="rounded-none border-x-0 border-b-0 [&>summary]:px-0 [&>summary]:hover:bg-transparent"
             bodyClassName="border-t-0 px-0"
           >
             <p className="m-0 text-sm text-fg-muted">{copy.extrasNote}</p>
@@ -329,7 +332,13 @@ function ProfileForm({
               <ExtrasFields value={extras} onChange={setExtras} />
             </div>
           </Disclosure>
-          <div>
+          {/* Con algo sin guardar, el botón sigue a la vista sin llegar al final del formulario */}
+          <div
+            className={cn(
+              dirty &&
+                'sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-5 -mb-5 rounded-b-lg border-t border-line bg-surface px-5 py-3 lg:bottom-0',
+            )}
+          >
             <Button type="submit" disabled={busy || name.trim().length < 2}>
               {busy ? copy.saving : copy.save}
             </Button>
@@ -339,7 +348,7 @@ function ProfileForm({
 
       <div className="flex min-w-0 flex-col gap-4">
         <Card framed aria-labelledby="foto-perfil" className="flex flex-col gap-3">
-          <h2 id="foto-perfil" className="m-0 text-base font-bold text-fg">
+          <h2 id="foto-perfil" className="m-0 text-lg font-bold text-fg">
             {copy.photoTitle}
           </h2>
           {initial === null ? (
@@ -434,7 +443,7 @@ function ProfileForm({
           )}
         </Card>
         <Card framed aria-labelledby="estado-perfil" className="flex flex-col gap-2">
-          <h2 id="estado-perfil" className="m-0 text-base font-bold text-fg">
+          <h2 id="estado-perfil" className="m-0 text-lg font-bold text-fg">
             {profilePreviewText.states}
           </h2>
           <ProfileStates profile={initial} />
@@ -466,9 +475,8 @@ export function InstructorProfileScreen({
     state.status === 'ready' && state.value?.ok ? (state.value.profile?.slug ?? null) : null;
   return (
     <section aria-label={copy.title} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 min-w-0 flex-1 basis-64 text-sm text-fg-muted">{copy.description}</p>
-        {savedSlug === null ? null : (
+      {savedSlug === null ? null : (
+        <TabControls>
           <Button
             variant="secondary"
             onClick={() => {
@@ -478,8 +486,9 @@ export function InstructorProfileScreen({
             <Eye aria-hidden />
             {profilePreviewText.open}
           </Button>
-        )}
-      </div>
+        </TabControls>
+      )}
+      <p className="m-0 text-sm text-fg-muted">{copy.description}</p>
       {savedSlug === null ? null : (
         <ProfilePreviewDrawer
           open={previewing}

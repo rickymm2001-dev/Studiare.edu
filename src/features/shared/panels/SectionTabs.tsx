@@ -9,7 +9,7 @@ import { cn } from '@/ui/cn';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { Tabs } from '@/ui/components/tabs';
 import { LoadingState } from '@/ui/states/states';
-import { PanelPlaceContext, type PanelPlaceValue } from './panelPlace';
+import { PanelPlaceContext, TabControlsContext, type PanelPlaceValue } from './panelPlace';
 import { activeTab, lineKeyOf, SECTION_CARD, searchOfTab, type PanelTab } from './panelSections';
 
 type Screens = Readonly<Record<string, ComponentType>>;
@@ -40,6 +40,7 @@ function PlaceTabs({
   const [shown, setShown] = useState(() => activeTab(section, search)?.id ?? '');
   const [seen, setSeen] = useState('');
   const [visits, setVisits] = useState<Readonly<Record<string, number>>>({});
+  const [controls, setControls] = useState<HTMLElement | null>(null);
   // Escondido se queda en la que estaba, porque la dirección es de otro apartado
   const id = hidden ? shown : (activeTab(section, search)?.id ?? '');
   if (id !== shown) setShown(id);
@@ -49,7 +50,8 @@ function PlaceTabs({
     setSeen(opening);
     setVisits((before) => ({ ...before, [id]: (before[id] ?? 0) + 1 }));
   }
-  // Cómo va la pestaña abierta, o su pista mientras no se sabe. Va a un lado de las pestañas, y en el teléfono debajo
+  // Cómo va la pestaña abierta, o su pista mientras no se sabe. Va a un lado de las pestañas, y en el teléfono debajo. Una
+  // que no lo dice deja ese lugar para sus filtros
   const open = tabs.find((tab) => tab.id === id);
   const line = open ? lines[lineKeyOf(open)] : null;
   const said = line?.status ?? open?.hint;
@@ -60,7 +62,12 @@ function PlaceTabs({
       keepVisited={keepVisited}
       value={id}
       aside={
-        said ? (
+        open?.quiet ? (
+          <div
+            ref={setControls}
+            className="flex flex-wrap items-center gap-2 empty:hidden lg:justify-end"
+          />
+        ) : said ? (
           <p
             className={cn(
               'm-0 text-sm',
@@ -84,7 +91,11 @@ function PlaceTabs({
           label: tab.label,
           ...(count ? { count } : {}),
           panel: Screen ? (
-            <TabBody tab={tab} visit={visits[tab.id] ?? 0}>
+            <TabBody
+              tab={tab}
+              visit={visits[tab.id] ?? 0}
+              controls={tab.id === id && tab.quiet ? controls : null}
+            >
               <Screen />
             </TabBody>
           ) : null,
@@ -94,12 +105,24 @@ function PlaceTabs({
   );
 }
 
-function TabBody({ tab, visit, children }: { tab: PanelTab; visit: number; children: ReactNode }) {
+function TabBody({
+  tab,
+  visit,
+  controls,
+  children,
+}: {
+  tab: PanelTab;
+  visit: number;
+  controls: HTMLElement | null;
+  children: ReactNode;
+}) {
   const nesting = useMemo(() => ({ title: tab.title, visit, page: true }), [tab.title, visit]);
   return (
     <div data-panel-tab={tab.id} className={tab.bare ? 'flex flex-col gap-5' : SECTION_CARD}>
       <CardNestingContext value={nesting}>
-        <Suspense fallback={<LoadingState />}>{children}</Suspense>
+        <TabControlsContext value={controls}>
+          <Suspense fallback={<LoadingState />}>{children}</Suspense>
+        </TabControlsContext>
       </CardNestingContext>
     </div>
   );

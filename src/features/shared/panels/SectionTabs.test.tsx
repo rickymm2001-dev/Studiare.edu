@@ -13,6 +13,7 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { PanelFrame } from './PanelFrame';
 import type { PanelGroup } from './panelSections';
 import { SectionTabs } from './SectionTabs';
+import { TabControls } from './TabControls';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -33,7 +34,18 @@ function Draft() {
   );
 }
 
-const SCREENS = { precios: Draft, cupones: () => <p>Códigos</p> };
+const SCREENS = {
+  precios: Draft,
+  cupones: () => <p>Códigos</p>,
+  ofertas: () => (
+    <>
+      <TabControls>
+        <button type="button">Filtrar</button>
+      </TabControls>
+      <p>Lista de ofertas</p>
+    </>
+  ),
+};
 
 const GROUPS: readonly PanelGroup[] = [
   {
@@ -48,6 +60,13 @@ const GROUPS: readonly PanelGroup[] = [
         tabs: [
           { id: 'precios', label: 'Precios', title: 'Cursos y precios', was: 'cursos' },
           { id: 'cupones', label: 'Cupones', title: 'Cupones', hint: 'Códigos de descuento' },
+          {
+            id: 'ofertas',
+            label: 'Ofertas',
+            title: 'Ofertas',
+            hint: 'Solo el buscador',
+            quiet: true,
+          },
         ],
         Content: () => <SectionTabs screens={SCREENS} />,
       },
@@ -146,6 +165,15 @@ describe('SectionTabs', () => {
     await user.click(entry('Cursos'));
     expect(screen.getByLabelText('Borrador')).toHaveValue('a medias');
     expect(screen.getByText('Cursos y precios, visita 3')).toBeVisible();
+  });
+
+  it('la que no dice cómo va pone sus filtros junto a las pestañas, fuera de su contenido', () => {
+    show('/panel/cursos?tab=ofertas');
+    const filter = screen.getByRole('button', { name: 'Filtrar' });
+    expect(filter).toBeVisible();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Lista de ofertas');
+    expect(screen.getByRole('tabpanel')).not.toContainElement(filter);
+    expect(screen.queryByText('Solo el buscador')).toBeNull();
   });
 
   it('sin keepVisited la que se cierra se quita', async () => {

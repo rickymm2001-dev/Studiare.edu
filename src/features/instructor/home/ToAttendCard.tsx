@@ -15,6 +15,7 @@ import { Link } from 'react-router';
 import { Muted } from '@/features/shared/panels/HomeCard';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { fromInstructor } from '../courseOrigin';
 import { SummaryCard } from './SummaryCard';
@@ -70,7 +71,7 @@ export function ToAttendCard({
               ))}
             </ul>
           ) : unread.length === 0 && !onRetryProfile ? (
-            <p className="m-0 flex items-center gap-2 text-fg-muted">
+            <p className="m-0 flex items-center gap-2 text-base text-fg-muted">
               <CircleCheck aria-hidden className="size-4.5 shrink-0 text-success" />
               {text.empty}
             </p>
@@ -113,37 +114,49 @@ function Row({ item, first = false }: { item: AttendItem; first?: boolean }) {
   const Icon = ICONS[item.kind];
   const what = `${item.title}, ${item.detail}`;
   return (
-    <li className="relative -mx-2 flex min-h-touch flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-1.5 has-[a[data-row]]:hover:bg-muted">
+    <li
+      className={cn(
+        'relative -mx-2 flex min-h-touch gap-3 rounded-md px-2 py-1.5 has-[a[data-row]]:hover:bg-muted',
+        // Sin lugar a un lado, el botón del primero baja bajo su texto y el icono se queda arriba
+        first ? 'items-start' : 'items-center',
+      )}
+    >
       <span
         aria-hidden
         className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-ink"
       >
         <Icon strokeWidth={1.75} className="size-4.5" />
       </span>
-      <span className="flex min-w-0 flex-1 basis-36 flex-col">
-        {first ? (
-          <span className="font-semibold text-fg">{item.title}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex min-w-0 flex-1 basis-36 flex-col">
+          {first ? (
+            <span className="text-base font-semibold text-fg">{item.title}</span>
+          ) : (
+            <Link
+              data-row
+              to={item.to}
+              state={fromInstructor}
+              className="text-base font-semibold text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
+            >
+              {item.title}
+            </Link>
+          )}
+          <span className="text-sm break-words text-fg-muted">{item.detail}</span>
+        </span>
+        {first && item.action !== null ? (
+          <Button asChild size="sm" className="max-lg:min-h-touch">
+            <Link
+              to={item.to}
+              state={fromInstructor}
+              aria-label={text.actionFor(item.action, what)}
+            >
+              {item.action}
+            </Link>
+          </Button>
         ) : (
-          <Link
-            data-row
-            to={item.to}
-            state={fromInstructor}
-            className="font-semibold text-fg after:absolute after:inset-0 after:rounded-md after:content-['']"
-          >
-            {item.title}
-          </Link>
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
         )}
-        <span className="text-sm break-words text-fg-muted">{item.detail}</span>
-      </span>
-      {first && item.action !== null ? (
-        <Button asChild size="sm" className="max-lg:min-h-touch">
-          <Link to={item.to} state={fromInstructor} aria-label={text.actionFor(item.action, what)}>
-            {item.action}
-          </Link>
-        </Button>
-      ) : (
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      )}
+      </div>
     </li>
   );
 }

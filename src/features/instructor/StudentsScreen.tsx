@@ -1,7 +1,8 @@
 // Mis alumnos (D1). Quién tiene acceso vigente a las materias del instructor y cuánto lleva. Solo el alias, nunca
 // correo ni teléfono. El acceso de todos los cursos no entra, porque no es de una materia en particular. La lista se
-// lee completa para poder buscar por alias, ordenarla y descargarla en CSV con lo mismo que se ve
-import { Download } from 'lucide-react';
+// lee completa para poder buscar por alias, ordenarla y descargarla en CSV con lo mismo que se ve. En el teléfono es una
+// sola tarjeta con renglones, sin repetir en cada alumno el nombre de las columnas
+import { Download, Search } from 'lucide-react';
 import { useState } from 'react';
 import { instructorApi, type InstructorApi } from '@/data/instructor/api';
 import { INSTRUCTOR_PAGE_SIZE, STUDENTS_MAX } from '@/data/instructor/instructorApi';
@@ -10,10 +11,15 @@ import { formatDateTime } from '../admin/format';
 import { Avatar } from '@/ui/components/avatar';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { DataTable, type DataColumn, type DataSort } from '@/ui/components/data-table';
 import { SelectField, TextField } from '@/ui/components/field';
 import { ProgressBar } from '@/ui/components/progress-bar';
-import { Loaded } from './InstructorShared';
+import { TABLE_QUERY } from '@/ui/components/result-table';
+import { cn } from '@/ui/cn';
+import { useMediaQuery } from '@/ui/hooks/use-media-query';
+import { TabControls } from '@/features/shared/panels/TabControls';
+import { Loaded, toolbarField } from './InstructorShared';
 import { text, useInstructorLoad } from './instructorState';
 import { labelStudents, searchStudents, studentsCsv, type LabeledStudent } from './students';
 
@@ -44,15 +50,52 @@ function sorted(rows: readonly LabeledStudent[], sort: DataSort | null): readonl
   );
 }
 
-function AccessUntil({ until, now }: { until: string; now: number }) {
+function EndingBadge({ until, now }: { until: string; now: number }) {
   const days = Math.floor((Date.parse(until) - now) / DAY_MS);
+  return days >= 0 && days <= ENDING_DAYS ? (
+    <Badge variant="warning">{copy.daysLeft(days)}</Badge>
+  ) : null;
+}
+
+/** Los alumnos en el teléfono. El nombre y su fecha arriba, el curso debajo y al final cuánto lleva */
+function StudentRows({ rows, now }: { rows: readonly LabeledStudent[]; now: number }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
-      {untilDay.format(new Date(until))}
-      {days >= 0 && days <= ENDING_DAYS ? (
-        <Badge variant="warning">{copy.daysLeft(days)}</Badge>
-      ) : null}
-    </span>
+    <ul
+      aria-label={copy.listLabel}
+      className="m-0 flex list-none flex-col divide-y divide-line p-0 text-sm"
+    >
+      {rows.map((row) => (
+        <li key={row.key} className="flex gap-3 px-4 py-3">
+          <Avatar name={row.label} className="size-9 shrink-0 bg-primary-soft text-xs" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 text-base font-semibold break-all text-fg">{row.label}</span>
+              <span className="shrink-0 text-fg-muted tabular-nums">
+                {copy.until(untilDay.format(new Date(row.accessUntil)))}
+              </span>
+            </span>
+            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 break-words text-fg-muted">{row.subjectTitle}</span>
+              <EndingBadge until={row.accessUntil} now={now} />
+            </span>
+            <span className="flex items-center gap-3 tabular-nums">
+              <ProgressBar
+                className="h-1.5 flex-1"
+                value={row.lessonsDone}
+                max={row.lessonsTotal}
+                label={copy.progressLabel(row.label, row.lessonsDone, row.lessonsTotal)}
+              />
+              <strong className="shrink-0 text-fg">
+                {copy.percent(row.lessonsDone, row.lessonsTotal)}
+              </strong>
+              <span className="shrink-0 text-fg-muted">
+                {copy.progress(row.lessonsDone, row.lessonsTotal)}
+              </span>
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -92,7 +135,12 @@ const columnsAt = (now: number): readonly DataColumn<LabeledStudent>[] => [
     id: 'until',
     header: copy.colUntil,
     sortable: true,
-    cell: (row) => <AccessUntil until={row.accessUntil} now={now} />,
+    cell: (row) => (
+      <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+        {untilDay.format(new Date(row.accessUntil))}
+        <EndingBadge until={row.accessUntil} now={now} />
+      </span>
+    ),
   },
 ];
 
@@ -102,6 +150,7 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<DataSort | null>(null);
   const [now] = useState(() => Date.now());
+  const wide = useMediaQuery(TABLE_QUERY);
   const subjects = useInstructorLoad(() => api.listSubjects(), 'subjects');
   const rows = useInstructorLoad(
     () => api.listAllStudents(subjectId === '' ? null : subjectId),
@@ -111,7 +160,7 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
   const subjectFilter =
     subjects.state.status === 'ready' ? (
       <SelectField
-        className="w-full sm:w-64"
+        className={cn('w-full sm:w-56', toolbarField)}
         labelHidden
         label={copy.subjectFilter}
         value={subjectId}
@@ -136,17 +185,27 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
     (shownPage + 1) * INSTRUCTOR_PAGE_SIZE,
   );
 
+  const footer = (
+    <>
+      <p role="status" className="m-0">
+        {copy.count(found.length, all.length)}
+      </p>
+      <PageButtons page={shownPage} full={shownPage < pages - 1} onPage={setPage} />
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-3">
       {/* El filtro va fuera de la lectura. Con un curso vacío o con falla sigue ahí, y no pierde el foco */}
-      <div className="flex flex-wrap items-center gap-2">
+      <TabControls>
         {subjectFilter}
         {all.length === 0 ? null : (
           <>
             <TextField
               type="search"
-              className="min-w-0 flex-1 basis-48 lg:ml-auto lg:max-w-64"
+              className={cn('min-w-0 flex-1 basis-32 text-left lg:max-w-48', toolbarField)}
               labelHidden
+              icon={<Search />}
               label={copy.searchLabel}
               placeholder={copy.searchPlaceholder}
               autoComplete="off"
@@ -177,33 +236,39 @@ export function StudentsScreen({ api = instructorApi }: { api?: InstructorApi })
             </Button>
           </>
         )}
-      </div>
+      </TabControls>
       <Loaded state={rows.state} reload={rows.reload} label={copy.loadingLabel}>
         {(value) =>
           value.rows.length === 0 ? (
             <p className="text-sm text-fg-muted">{copy.empty}</p>
           ) : (
             <>
-              <DataTable
-                caption={copy.listLabel}
-                rows={shown}
-                rowKey={(row) => row.key}
-                columns={columnsAt(now)}
-                sort={sort}
-                onSort={(next) => {
-                  setSort(next);
-                  setPage(0);
-                }}
-                empty={copy.noMatches}
-                footer={
-                  <>
-                    <p role="status" className="m-0">
-                      {copy.count(found.length, all.length)}
-                    </p>
-                    <PageButtons page={shownPage} full={shownPage < pages - 1} onPage={setPage} />
-                  </>
-                }
-              />
+              {wide ? (
+                <DataTable
+                  caption={copy.listLabel}
+                  rows={shown}
+                  rowKey={(row) => row.key}
+                  columns={columnsAt(now)}
+                  sort={sort}
+                  onSort={(next) => {
+                    setSort(next);
+                    setPage(0);
+                  }}
+                  empty={copy.noMatches}
+                  footer={footer}
+                />
+              ) : (
+                <Card framed className="p-0">
+                  {shown.length === 0 ? (
+                    <p className="m-0 px-4 py-3 text-sm text-fg-muted">{copy.noMatches}</p>
+                  ) : (
+                    <StudentRows rows={shown} now={now} />
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-sm text-fg-muted">
+                    {footer}
+                  </div>
+                </Card>
+              )}
               <div className="flex flex-col gap-1 px-1 text-sm text-fg-muted">
                 {value.truncated ? <p className="m-0">{copy.truncated(STUDENTS_MAX)}</p> : null}
                 <p className="m-0">{copy.exportHint}</p>

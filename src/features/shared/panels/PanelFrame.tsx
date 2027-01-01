@@ -89,8 +89,9 @@ export function PanelFrame({
 
   // Con pestañas, cómo va la abierta lo dicen ellas a su lado (SectionTabs)
   const tab = current ? activeTab(current, search) : undefined;
-  const line = current && !tab ? (lines[current.id] ?? null) : null;
-  const hint = tab ? undefined : current?.hint;
+  const silent = tab !== undefined || current?.quiet === true;
+  const line = current && !silent ? (lines[current.id] ?? null) : null;
+  const hint = silent ? undefined : current?.hint;
   const mounted = sections.filter(
     (section) => (visits[section.id] ?? 0) > 0 && (keepVisited || section.id === id),
   );
@@ -113,8 +114,11 @@ export function PanelFrame({
         </aside>
       ) : null}
       <div className="flex min-w-0 flex-col gap-6">
-        {slot || wide ? null : <MenuDrawer menu={menu} title={active?.title ?? label} />}
-        <div className="mx-auto flex w-full max-w-content flex-col gap-6 px-5 pb-6 lg:px-8 lg:pt-6 lg:pb-10">
+        {slot || wide ? null : (
+          <MenuDrawer menu={menu} title={current ? null : (active?.title ?? label)} />
+        )}
+        {/* El tamaño de un renglón. Sin él, lo que no dice el suyo toma el del navegador y sale más grande que su título */}
+        <div className="mx-auto flex w-full max-w-content flex-col gap-6 px-5 pb-6 text-base lg:px-8 lg:pt-6 lg:pb-10">
           {current ? (
             <ScreenHeader
               title={current.heading ?? current.title}
@@ -124,6 +128,7 @@ export function PanelFrame({
           {(line ?? hint) ? (
             <p
               className={cn(
+                'text-sm',
                 !slot && '-mt-4',
                 line?.alert ? 'font-semibold text-warning' : 'text-fg-muted',
               )}
@@ -290,8 +295,15 @@ function PanelMenu({
   );
 }
 
-/** El menú del teléfono. El botón se queda a la vista al bajar, y dice en qué apartado se está */
-function MenuDrawer({ menu, title }: { menu: MenuProps; title: string }) {
+/** El menú del teléfono. El botón se queda a la vista al bajar */
+function MenuDrawer({
+  menu,
+  title,
+}: {
+  menu: MenuProps;
+  /** El apartado del que cuelga la página, como la de un curso. En un apartado no va, porque ya lo dice su título */
+  title: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const chose = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -311,9 +323,11 @@ function MenuDrawer({ menu, title }: { menu: MenuProps; title: string }) {
         <Menu aria-hidden />
         {text.menu}
       </Button>
-      <span aria-hidden className="min-w-0 truncate text-sm font-semibold text-fg-muted">
-        {title}
-      </span>
+      {title === null ? null : (
+        <span aria-hidden className="min-w-0 truncate text-sm font-semibold text-fg-muted">
+          {title}
+        </span>
+      )}
       <SideDrawer
         open={open}
         onClose={() => {

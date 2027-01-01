@@ -45,7 +45,9 @@ export const instructorPeopleText = {
     progress: (done: number, total: number) => `${done} de ${total} clases`,
     progressLabel: (name: string, done: number, total: number) =>
       `${name} lleva ${done} de ${total} clases`,
-    note: 'El acceso de todos los cursos no entra aquí, porque no es de un curso en particular.',
+    /** En el teléfono, sin encabezado de columna que diga de qué es la fecha */
+    until: (day: string) => `Hasta ${day}`,
+    note: 'Quien tiene acceso a todos los cursos no sale en esta lista, porque su acceso no viene de uno de tus cursos.',
   },
   sales: {
     title: 'Mis ventas',
@@ -65,6 +67,7 @@ export const instructorPeopleText = {
     paidShort: (pct: number) => `Pagado ${String(pct)} %`,
     pickMonth: 'Elige un mes para ver de dónde sale lo que te toca.',
     detailLabel: (month: string) => `Detalle de ${month}`,
+    howTitle: 'Cómo se calcula',
     paidBar: (pct: number) => `Pagado ${String(pct)} % de lo que te tocó en los meses cerrados`,
     monthsTitle: 'Totales por mes',
     monthsEmpty: 'Todavía no hay ventas en los últimos meses.',
@@ -93,7 +96,15 @@ export const instructorPeopleText = {
     toLabel: 'Hasta',
     filter: 'Filtrar',
     clear: 'Quitar filtro',
-    kinds: { lesson: 'Clase', block: 'Unidad', subject: 'Curso' } as Record<string, string>,
+    kinds: { lesson: 'Clase', block: 'Unidad', subject: 'Curso completo' } as Record<
+      string,
+      string
+    >,
+    // Pagos. Los títulos de sus dos tablas, y la referencia en el teléfono, donde no cabe su columna
+    closedTitle: 'Meses cerrados',
+    transfersTitle: 'Transferencias',
+    payoutOf: (month: string) => `De ${month}`,
+    reference: (value: string) => `Referencia ${value}`,
     note: 'No cuentan las compras devueltas ni las que están en disputa.',
   },
   booking: {
@@ -107,7 +118,11 @@ export const instructorPeopleText = {
     saved: 'La dirección quedó guardada.',
     removed: 'La dirección se quitó.',
     current: 'Dirección guardada',
-    none: 'Todavía no guardas una dirección.',
+    studentTitle: 'Cómo lo ve el alumno',
+    studentOn:
+      'Este botón le sale en Mis cursos, junto a tu curso, y abre tu página en otra pestaña.',
+    studentOff:
+      'Cuando guardes la dirección, a tus alumnos les sale el botón Agendar asesoría en Mis cursos, junto a tu curso.',
   },
 } as const;
 

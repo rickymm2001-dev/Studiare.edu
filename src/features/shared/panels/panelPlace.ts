@@ -17,3 +17,6 @@ export interface PanelPlaceValue {
 }
 
 export const PanelPlaceContext = createContext<PanelPlaceValue | null>(null);
+
+/** El hueco junto a las pestañas para los filtros de la que está abierta (TabControls). null si no hay */
+export const TabControlsContext = createContext<HTMLElement | null>(null);

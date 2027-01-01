@@ -324,6 +324,9 @@ export const instructorCoursesText = {
     listLabel: 'Cursos',
     counts: (units: number, lessons: number) =>
       `${units} ${units === 1 ? 'unidad' : 'unidades'} y ${lessons} ${lessons === 1 ? 'clase' : 'clases'}`,
+    /** Uno sin nada adentro, en lugar de una cuenta en ceros */
+    noneYet: 'Todavía sin clases',
+    unitsOnly: (units: number) => `${units} ${units === 1 ? 'unidad' : 'unidades'}`,
     createTitle: 'Nombre del curso nuevo',
     createHint: 'Nace como borrador. Cuando tenga contenido, lo envías a aprobación.',
     createButton: 'Crear curso',

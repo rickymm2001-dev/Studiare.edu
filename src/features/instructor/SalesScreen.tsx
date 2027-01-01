@@ -159,7 +159,7 @@ function Sales({ api, tab, setTab }: { api: InstructorApi } & OpenTab) {
   return (
     <div className="flex flex-col gap-3">
       {earnings && earnings.rows.length > 0 ? (
-        <Figures rows={earnings.rows} pending={ledger?.pendingMxn ?? null} framed={framed} />
+        <Figures rows={earnings.rows} pending={ledger?.pendingMxn ?? null} />
       ) : null}
       <Tabs
         label={copy.tabsLabel}

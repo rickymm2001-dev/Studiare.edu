@@ -27,6 +27,8 @@ export interface PanelTab {
   was?: string;
   /** Pone sus propias tarjetas, así que va sin el marco blanco */
   bare?: boolean;
+  /** Junto a las pestañas van sus filtros (TabControls) y no su línea. La pista se queda para el buscador */
+  quiet?: boolean;
 }
 
 /** Lo que se sabe de un apartado sin su pantalla. Lo usan el menú y el buscador (panelMap.ts) */
@@ -40,6 +42,8 @@ export interface PanelPlace {
   screen?: string;
   /** Una línea con lo que se hace adentro */
   hint?: string;
+  /** La pantalla ya dice cómo va, así que bajo el título no sale nada. La pista se queda para el buscador */
+  quiet?: boolean;
   icon: LucideIcon;
   /** Apagada, el apartado no sale en el menú ni se abre */
   flag?: FeatureFlag;
@@ -132,6 +136,23 @@ export function searchOfTab(section: PanelPlace, tab: string, search = ''): stri
 
 /** De dónde se lee cómo va una pestaña */
 export const lineKeyOf = (tab: PanelTab): string => tab.was ?? tab.id;
+
+/** Las lecturas de cómo va cada lugar sin las de los que no lo dicen, para no pedirle al servidor lo que nadie ve */
+export function withoutQuiet<T>(
+  places: readonly PanelPlace[],
+  readers: Readonly<Record<string, T>>,
+): Readonly<Record<string, T>> {
+  const quiet = new Set(
+    places.flatMap((place) =>
+      place.tabs
+        ? place.tabs.filter((tab) => tab.quiet).map(lineKeyOf)
+        : place.quiet
+          ? [place.id]
+          : [],
+    ),
+  );
+  return Object.fromEntries(Object.entries(readers).filter(([id]) => !quiet.has(id)));
+}
 
 export interface PanelTo {
   pathname: string;
