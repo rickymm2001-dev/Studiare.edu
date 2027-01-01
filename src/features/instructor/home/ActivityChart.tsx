@@ -32,7 +32,9 @@ export function ActivityChart({
             label={text.measures}
             value={chosen}
             onChange={setChosen}
-            itemClassName="max-lg:min-h-touch"
+            // En un teléfono muy angosto las dos van en mitades iguales, para no quedar una sobre otra
+            className="max-[24rem]:grid max-[24rem]:grid-cols-2"
+            itemClassName="max-lg:min-h-touch max-[24rem]:px-2 max-[24rem]:leading-tight"
             options={[
               { value: 'active', label: text.active },
               { value: 'orders', label: text.orders },

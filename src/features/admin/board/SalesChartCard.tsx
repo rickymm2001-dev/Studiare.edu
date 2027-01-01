@@ -66,6 +66,8 @@ export function SalesChartCard({
   const people = view === 'students';
   const dots = series ? salesDots(series, view) : [];
   const last = dots.at(-1);
+  const failure =
+    state.status === 'failed' ? <FailureNotice failure={state.failure} onRetry={reload} /> : null;
   return (
     <section
       aria-labelledby="tablero-ventas"
@@ -91,9 +93,6 @@ export function SalesChartCard({
           itemClassName="px-2.5 whitespace-nowrap pointer-coarse:min-h-touch"
         />
       </div>
-      {state.status === 'failed' ? (
-        <FailureNotice failure={state.failure} onRetry={reload} />
-      ) : null}
       <PriceLine
         className="flex-1"
         title={text.heading(names[view], rangeName)}
@@ -121,7 +120,8 @@ export function SalesChartCard({
             }
           : {})}
         caption={text.caption(names[view], rangeName)}
-        empty={series ? text.empty : state.status === 'loading' ? text.loading : ''}
+        // La falla va en el lugar de la gráfica, para que no quede un hueco abajo
+        empty={series ? text.empty : (failure ?? text.loading)}
         busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
       />
       {series && dots.length > 0 ? (

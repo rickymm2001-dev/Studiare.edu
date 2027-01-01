@@ -32,6 +32,8 @@ export const panelDataText = {
     },
     course: 'Curso',
     anyCourse: 'Todos los cursos',
+    /** Hay filtros puestos y nadie los cumple. Sin filtros se sugiere revisar el correo */
+    noneFiltered: 'Nadie cumple con estos filtros. Quítalos para buscar entre todas las personas.',
     more: (n: number) => `y ${n.toLocaleString('es-MX')} más`,
   },
 } as const;

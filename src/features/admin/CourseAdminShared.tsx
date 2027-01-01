@@ -20,7 +20,7 @@ export function FailureNotice({
         {failureText(failure)}
       </p>
       {onRetry ? (
-        <Button variant="secondary" size="sm" onClick={onRetry}>
+        <Button variant="secondary" size="sm" className="max-lg:min-h-touch" onClick={onRetry}>
           {text.retry}
         </Button>
       ) : null}

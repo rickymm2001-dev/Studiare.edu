@@ -44,8 +44,11 @@ const show = (rows: DirectoryRow[], suspended = false) =>
   );
 /** Una ventana de tantos rem */
 const stubWidth = (rem: number) => {
+  const fits = (query: string) =>
+    Number(/min-width: ([\d.]+)rem/.exec(query)?.[1] ?? 0) <= rem &&
+    Number(/max-width: ([\d.]+)rem/.exec(query)?.[1] ?? Infinity) >= rem;
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: Number(/min-width: ([\d.]+)rem/.exec(query)?.[1] ?? 0) <= rem,
+    matches: fits(query),
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -142,6 +145,24 @@ describe('PeopleTable. Con el estado en la base', () => {
     stubViewport('wide');
     show([person({ detail: detail() })]);
     expect(headers()).toContain(copy.columns.university);
+  });
+
+  it('dos cursos por su nombre solo donde caben en un renglón, y en los demás anchos uno', () => {
+    // A 96 entra la universidad y le quita el lugar al segundo. Más allá el contenido ya no se ensancha
+    for (const [rem, names] of [
+      [80, 1],
+      [90, 2],
+      [96, 1],
+      [120, 1],
+    ] as const) {
+      stubWidth(rem);
+      show([person({ detail: detail() })]);
+      expect(rowOf().getByText('Uno')).toBeInTheDocument();
+      expect(rowOf().queryAllByText('Dos')).toHaveLength(names - 1);
+      const rest = rowOf().getByText(more.more(3 - names));
+      expect(rest.parentElement).not.toHaveClass('flex-wrap');
+      cleanup();
+    }
   });
 
   it('en una tableta el estado va antes de los cursos, y Miembro desde le cede su lugar', () => {

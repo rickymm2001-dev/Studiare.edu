@@ -85,7 +85,8 @@ export function DeckRow({
       ) : (
         <span aria-hidden className="w-touch shrink-0 pointer-fine:w-9" />
       )}
-      {state ? <DeckStateIcon state={state} className="mr-1" /> : null}
+      {/* En el teléfono más angosto el estado ya lo dice el encabezado del grupo, y su lugar hace falta para el nombre */}
+      {state ? <DeckStateIcon state={state} className="mr-1 max-[22rem]:hidden" /> : null}
       <button
         type="button"
         // El grupo de mazos sueltos no es un mazo, así que no tiene hoja y solo se abre
@@ -100,7 +101,7 @@ export function DeckRow({
       >
         <span
           className={cn(
-            'line-clamp-2 w-full break-words',
+            'line-clamp-2 w-full break-words max-[22rem]:line-clamp-3',
             child ? 'font-medium' : 'font-bold text-heading',
           )}
         >

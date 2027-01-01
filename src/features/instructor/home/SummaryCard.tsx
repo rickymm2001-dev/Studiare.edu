@@ -40,7 +40,8 @@ export function SummaryCard<T>({
   return (
     <section aria-labelledby={id} className={cn(SURFACE, 'flex flex-col gap-3', className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* Lo que cambia la tarjeta es ancho. Si no cabe junto al título baja a su propio renglón, en lugar de encimarse */}
+        <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', controls && 'basis-64')}>
           <div className="flex items-center gap-2">
             <h2 id={id} className="m-0 text-lg font-bold text-fg">
               {title}

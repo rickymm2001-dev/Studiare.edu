@@ -34,7 +34,10 @@ export function highlightParts(text: string, terms: readonly string[]): TextPart
   for (const term of terms) {
     let at = folded.indexOf(term);
     while (at !== -1) {
-      for (let step = at; step < at + term.length; step += 1) marked[origin[step] ?? 0] = true;
+      // Una palabra de dos letras, como de, solo se resalta al empezar otra. Adentro de corresponde estorba más de lo que dice
+      const inside = term.length < 3 && /[\p{L}\p{N}]/u.test(folded[at - 1] ?? '');
+      for (let step = at; !inside && step < at + term.length; step += 1)
+        marked[origin[step] ?? 0] = true;
       at = folded.indexOf(term, at + term.length);
     }
   }

@@ -350,6 +350,20 @@ describe('PeoplePanel. Con el estado en la base', () => {
     expect(screen.getByLabelText(more.column)).toHaveValue('');
   });
 
+  it('si nadie cumple los filtros lo dice, y no manda a revisar un correo que no se escribió', async () => {
+    const w = world();
+    const user = userEvent.setup();
+    show(w);
+    await nameButton();
+    w.directory.list.mockResolvedValue(ok({ rows: [], total: 0, detailed: true }));
+    await user.selectOptions(await screen.findByLabelText(more.column), 'suspended');
+    expect(await screen.findByText(more.noneFiltered)).toBeInTheDocument();
+    expect(screen.queryByText(text.search.none)).toBeNull();
+    await user.click(screen.getByRole('button', { name: text.search.clear }));
+    expect(await screen.findByText(text.search.none)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: text.search.clear })).toBeNull();
+  });
+
   it('sin el estado en la base hay un solo filtro y no se piden los cursos', async () => {
     const w = fakeWorld();
     show(w);

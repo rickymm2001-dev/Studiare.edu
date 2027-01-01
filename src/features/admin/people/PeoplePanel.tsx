@@ -249,8 +249,8 @@ export function PeoplePanel({
     setVersion((value) => value + 1);
   };
 
-  const filtered =
-    query.words !== '' || query.filter !== 'all' || query.state !== null || query.subjectId !== '';
+  const unfiltered = query.filter === 'all' && query.state === null && query.subjectId === '';
+  const filtered = query.words !== '' || !unfiltered;
   const callerRole = caller?.role ?? 'student';
 
   return (
@@ -311,7 +311,11 @@ export function PeoplePanel({
                     labelHidden
                     label={text.search.label}
                     placeholder={text.search.label}
-                    className="min-w-0 flex-1 basis-full sm:basis-56"
+                    // Con los tres filtros, por debajo de xl el buscador va en su renglón y ellos tres en el siguiente
+                    className={cn(
+                      'min-w-0 flex-1 basis-full',
+                      detailed ? 'xl:basis-56' : 'sm:basis-56',
+                    )}
                     iconButton={<SearchSubmit label={text.search.button} />}
                     type="text"
                     inputMode="email"
@@ -325,8 +329,10 @@ export function PeoplePanel({
                   <SelectField
                     labelHidden
                     className={cn(
-                      'min-w-0 flex-1 sm:flex-none sm:basis-44',
-                      detailed && 'basis-full',
+                      'min-w-0 flex-1',
+                      detailed
+                        ? 'basis-full sm:basis-40 xl:flex-none xl:basis-44'
+                        : 'sm:flex-none sm:basis-44',
                     )}
                     label={detailed ? text.table.columns.role : text.search.filterLabel}
                     value={query.filter}
@@ -340,7 +346,7 @@ export function PeoplePanel({
                   {detailed ? (
                     <SelectField
                       labelHidden
-                      className="min-w-0 flex-1 sm:flex-none sm:basis-44"
+                      className="min-w-0 flex-1 max-[22rem]:basis-full sm:basis-40 xl:flex-none xl:basis-44"
                       label={more.column}
                       value={query.state ?? ''}
                       options={[
@@ -361,7 +367,7 @@ export function PeoplePanel({
                   {detailed && courseList.length > 0 ? (
                     <SelectField
                       labelHidden
-                      className="min-w-0 flex-1 sm:flex-none sm:basis-52"
+                      className="min-w-0 flex-1 max-[22rem]:basis-full sm:basis-40 xl:flex-none xl:basis-52"
                       label={more.course}
                       value={query.subjectId}
                       options={[
@@ -373,19 +379,6 @@ export function PeoplePanel({
                         ask({ ...query, subjectId: event.target.value, page: 0 });
                       }}
                     />
-                  ) : null}
-                  {filtered ? (
-                    <Button
-                      // Sin esto también manda el formulario, que vuelve a pedir los filtros que se acaban de quitar
-                      type="button"
-                      variant="quiet"
-                      onClick={() => {
-                        setDraft('');
-                        ask({ ...EVERYONE, size: query.size });
-                      }}
-                    >
-                      {text.search.clear}
-                    </Button>
                   ) : null}
                 </form>
                 {/* Al nombrar a alguien no salen, para no estorbar a lo que se vino a hacer */}
@@ -406,13 +399,30 @@ export function PeoplePanel({
                     </Button>
                   </div>
                 )}
-                <p aria-live="polite" className="text-sm text-fg-muted tabular-nums">
-                  {busy
-                    ? text.search.searching
-                    : state.status === 'ready'
-                      ? text.search.count(total)
-                      : ''}
-                </p>
+                {/* Quitar filtros va junto a la cuenta y no con los filtros, que se quedaban sin lugar para decir cuál está puesto */}
+                <div className="flex flex-wrap items-center gap-x-1">
+                  <p aria-live="polite" className="text-sm text-fg-muted tabular-nums">
+                    {busy
+                      ? text.search.searching
+                      : state.status === 'ready'
+                        ? text.search.count(total)
+                        : ''}
+                  </p>
+                  {filtered ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="max-lg:min-h-touch"
+                      onClick={() => {
+                        setDraft('');
+                        ask({ ...EVERYONE, size: query.size });
+                      }}
+                    >
+                      {text.search.clear}
+                    </Button>
+                  ) : null}
+                </div>
               </>
             }
             empty={
@@ -430,7 +440,10 @@ export function PeoplePanel({
                   onRetry={reload}
                 />
               ) : (
-                <EmptyState title={text.search.none} description="" />
+                <EmptyState
+                  title={unfiltered ? text.search.none : more.noneFiltered}
+                  description=""
+                />
               )
             }
             footer={

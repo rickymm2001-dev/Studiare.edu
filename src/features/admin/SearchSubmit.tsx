@@ -7,7 +7,8 @@ export function SearchSubmit({ label }: { label: string }) {
     <button
       type="submit"
       aria-label={label}
-      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-fg-muted transition-colors duration-(--enarm-t-fast) hover:bg-muted hover:text-primary-ink"
+      // Se ve de 36 y se toca de 44
+      className="relative flex size-9 cursor-pointer items-center justify-center rounded-full text-fg-muted transition-colors duration-(--enarm-t-fast) after:absolute after:-inset-1 hover:bg-muted hover:text-primary-ink"
     >
       <Search aria-hidden className="size-4" />
     </button>

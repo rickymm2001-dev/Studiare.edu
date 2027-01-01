@@ -64,7 +64,7 @@ export function TablePages({
                       onPage(item);
                     }}
                     className={cn(
-                      'min-h-touch min-w-10 cursor-pointer rounded-full px-2 tabular-nums hover:bg-muted disabled:opacity-60 sm:min-h-8 sm:min-w-8',
+                      'min-h-touch min-w-10 min-[22rem]:min-w-touch cursor-pointer rounded-full px-2 tabular-nums hover:bg-muted disabled:opacity-60 sm:min-h-8 sm:min-w-8',
                       item === page && 'bg-primary-soft font-bold text-heading',
                     )}
                   >

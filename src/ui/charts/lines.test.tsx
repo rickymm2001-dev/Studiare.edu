@@ -148,6 +148,25 @@ describe('PriceLine', () => {
     expect(Math.min(...gaps('16 dic'))).toBeLessThan(70);
   });
 
+  it('una etiqueta junto a la orilla izquierda se recorre para que no se corte', () => {
+    const points = Array.from({ length: 120 }, (_, i) => ({ ...point(i, i), label: 'lun 02:00' }));
+    const { container } = render(<PriceLine {...props} points={points} />);
+    const centered = [...container.querySelectorAll('svg text[text-anchor="middle"]')];
+    expect(centered.length).toBeGreaterThan(1);
+    // lun 02:00 mide unos 52 px. Centrada, su mitad tiene que caber a la izquierda de su punto
+    for (const item of centered) expect(Number(item.getAttribute('x'))).toBeGreaterThan(26);
+  });
+
+  it('mientras carga sin nada que mostrar, el aviso se lee completo y no atenuado', () => {
+    const { rerender } = render(
+      <PriceLine {...props} points={[]} empty="Cargando las ventas…" busy />,
+    );
+    expect(screen.getByText('Cargando las ventas…').closest('.opacity-50')).toBeNull();
+    // Con la gráfica anterior puesta, esa sí se atenúa
+    rerender(<PriceLine {...props} points={[point(1, 10), point(2, 12)]} busy />);
+    expect(screen.getByRole('img').closest('.opacity-50')).not.toBeNull();
+  });
+
   it('un año por día se recorre de varios en varios, y la tabla solo lleva los días en que cambia', async () => {
     const user = userEvent.setup();
     // Solo hay dos días con ventas

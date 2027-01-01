@@ -449,7 +449,7 @@ function ResultRow({
         aria-pressed={open}
         onClick={onOpen}
         className={cn(
-          'flex min-h-touch min-w-0 flex-1 items-start justify-between gap-3 rounded-md py-2.5 pr-3 text-left',
+          'flex min-h-touch min-w-0 flex-1 items-start justify-between gap-3 rounded-md py-2.5 pr-3 text-left max-[24rem]:flex-col max-[24rem]:gap-1.5',
           !selection && 'pl-3',
         )}
       >
@@ -462,7 +462,7 @@ function ResultRow({
               <Marked text={text.answer(row.back)} terms={terms} />
             </span>
           )}
-          <span className="text-sm break-words text-fg-muted">{row.deckLabel}</span>
+          <span className="line-clamp-2 text-sm break-words text-fg-muted">{row.deckLabel}</span>
         </span>
         <RowBadge row={row} nowMs={nowMs} />
       </button>

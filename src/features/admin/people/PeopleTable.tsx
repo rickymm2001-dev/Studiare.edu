@@ -28,6 +28,11 @@ const more = panelDataText.people;
 const ROOMY_QUERY = '(min-width: 80rem)';
 /** Con el estado y el nombre de los cursos la universidad pide más lugar. Siempre está en la vista rápida y en la ficha */
 const WIDEST_QUERY = '(min-width: 96rem)';
+/**
+ * Dos cursos por su nombre en un solo renglón. Caben desde 90rem y hasta que entra la universidad, porque de ahí en
+ * adelante el contenido ya no se ensancha. En los demás anchos va uno y cuántos más, para que ningún renglón crezca
+ */
+const TWO_NAMED_QUERY = '(min-width: 90rem) and (max-width: 95.99rem)';
 
 const STATE_TONES = {
   active: 'success',
@@ -49,6 +54,7 @@ export function NamedCourses({
   courses,
   total,
   named = courses.length,
+  oneLine = false,
   className,
 }: {
   label?: string;
@@ -56,12 +62,14 @@ export function NamedCourses({
   total: number;
   /** Cuántos van por su nombre. Sin él, todos los que mandó la base */
   named?: number;
+  /** En un solo renglón, sin partirse */
+  oneLine?: boolean;
   /** El de cada curso, para donde hay más lugar */
   className?: string;
 }) {
   const shown = courses.slice(0, named);
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
+    <span className={cn('flex items-center gap-1.5', !oneLine && 'flex-wrap')}>
       {label ? <span>{label}</span> : null}
       {shown.map((course) => (
         <Badge
@@ -69,7 +77,7 @@ export function NamedCourses({
           title={course.title}
           className={cn(
             // 7.5rem deja leer Biología celular, y con él el renglón cabe en una línea desde 80rem
-            'max-w-30 border-transparent min-[105rem]:max-w-48',
+            'max-w-30 border-transparent',
             SUBJECT_TONE_CLASSES[subjectTone(course.slug)].chip,
             className,
           )}
@@ -93,12 +101,15 @@ function CoursesCell({
   named,
   headed = true,
   roomy = true,
+  oneLine = false,
 }: {
   person: DirectoryRow;
   /** Cuántos van por su nombre */
   named: number;
   /** false si no hay un encabezado arriba que diga que son cursos */
   headed?: boolean;
+  /** Los nombres en un solo renglón */
+  oneLine?: boolean;
   /** false si el nombre de lo que imparte no cabe junto a las demás columnas. Entonces va el número */
   roomy?: boolean;
 }) {
@@ -112,6 +123,7 @@ function CoursesCell({
         courses={detail.teaches}
         total={detail.teachesTotal}
         named={1}
+        oneLine={oneLine}
       />
     ) : (
       `${more.teaches} ${count(detail.teachesTotal)}`
@@ -120,7 +132,7 @@ function CoursesCell({
   if (detail?.allCourses) return copy.allCoursesShort;
   if (person.courses === 0) return headed ? copy.noCourses : copy.noCoursesShort;
   return detail ? (
-    <NamedCourses courses={detail.sees} total={person.courses} named={named} />
+    <NamedCourses courses={detail.sees} total={person.courses} named={named} oneLine={oneLine} />
   ) : (
     count(person.courses)
   );
@@ -150,6 +162,7 @@ export function PeopleTable({
   const wide = useMediaQuery(TABLE_QUERY);
   const roomy = useMediaQuery(ROOMY_QUERY);
   const widest = useMediaQuery(WIDEST_QUERY);
+  const two = useMediaQuery(TWO_NAMED_QUERY);
   // La base manda el detalle de todos o de ninguno
   const detailed = rows.some((person) => person.detail !== undefined);
   const identity = (person: DirectoryRow) => {
@@ -159,7 +172,13 @@ export function PeopleTable({
       // En el teléfono el botón del nombre se estira sobre toda la tarjeta
       <span className={cn('flex min-w-0 items-center gap-3', !wide && 'relative')}>
         <Avatar name={name} className={cn('size-8 shrink-0 text-xs', roleLook(person.role).tone)} />
-        <span className="flex max-w-56 min-w-0 flex-col items-start xl:max-w-72">
+        <span
+          className={cn(
+            'flex max-w-56 min-w-0 flex-col items-start',
+            // Con el estado y los cursos por su nombre el correo cede un poco, para que la tabla no se recorra de lado
+            detailed ? 'md:max-xl:max-w-48 min-[90rem]:max-[96rem]:max-w-72' : 'xl:max-w-72',
+          )}
+        >
           <button
             type="button"
             data-person={person.userId}
@@ -236,7 +255,9 @@ export function PeopleTable({
           // De un instructor van los que imparte, así que con el detalle no son solo los que puede ver
           header: detailed ? more.courses : cols.courses,
           className: 'text-sm tabular-nums',
-          cell: (person) => <CoursesCell person={person} named={roomy ? 2 : 1} roomy={roomy} />,
+          cell: (person) => (
+            <CoursesCell person={person} named={two ? 2 : 1} roomy={roomy} oneLine={roomy} />
+          ),
         },
         ...(!detailed || roomy ? [since] : []),
         ...(detailed && roomy ? [state] : []),

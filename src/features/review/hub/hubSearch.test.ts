@@ -49,6 +49,14 @@ describe('resaltar lo que se buscó', () => {
     ]);
   });
 
+  it('una palabra de dos letras no se resalta adentro de otra', () => {
+    expect(highlightParts('corresponde de sobra', ['de'])).toEqual([
+      { text: 'corresponde ', match: false },
+      { text: 'de', match: true },
+      { text: ' sobra', match: false },
+    ]);
+  });
+
   it('sin nada que resaltar devuelve el texto entero', () => {
     expect(highlightParts('Krebs', [])).toEqual([{ text: 'Krebs', match: false }]);
   });

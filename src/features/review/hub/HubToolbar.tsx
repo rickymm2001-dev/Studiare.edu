@@ -32,7 +32,7 @@ export function HubTabs() {
           key={tab.path}
           to={tab.path}
           aria-current={index === 0 ? 'page' : undefined}
-          className={segmentedItem(index === 0)}
+          className={segmentedItem(index === 0, 'max-lg:min-h-touch')}
         >
           {tab.label}
         </Link>

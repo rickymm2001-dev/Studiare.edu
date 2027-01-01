@@ -7,7 +7,7 @@ import { useId, useRef, type ReactNode } from 'react';
 import { uiText } from '@/i18n/lanes/ui';
 import { cn } from '@/ui/cn';
 import { useElementSize } from '@/ui/hooks/use-element-size';
-import { coord, labelEvery, labelGap, spanTicks } from './axisTicks';
+import { coord, labelEvery, labelGap, labelStart, spanTicks } from './axisTicks';
 import { PRICE_RANGES, type PriceRange } from './priceRanges';
 import { useChartCursor } from './useChartCursor';
 
@@ -66,7 +66,8 @@ export function PriceLine({
   rest?: { title: string; value: string; note: ReactNode };
   /** Qué muestra la gráfica, para el lector de pantalla */
   caption: string;
-  empty: string;
+  /** Lo que va en el lugar de la gráfica si no hay puntos. También cabe un aviso con su botón */
+  empty: ReactNode;
   /** Mientras llega otro periodo se queda la gráfica anterior, atenuada */
   busy?: boolean;
   className?: string;
@@ -137,13 +138,14 @@ export function PriceLine({
         ref={box}
         className={cn(
           'relative min-h-44 flex-1 transition-opacity duration-(--enarm-t-base)',
-          busy && 'opacity-50',
+          // Lo que se atenúa es la gráfica de antes. El aviso de que está cargando se lee completo
+          busy && points.length > 0 && 'opacity-50',
         )}
       >
         {points.length === 0 ? (
-          <p className="absolute inset-0 m-0 grid place-items-center text-center text-fg-muted">
+          <div className="absolute inset-0 grid place-items-center text-center text-fg-muted">
             {empty}
-          </p>
+          </div>
         ) : (
           <svg
             width={width}
@@ -164,28 +166,23 @@ export function PriceLine({
                 </text>
               </g>
             ))}
-            {points.map((point, index) =>
-              (points.length - 1 - index) % every === 0 ? (
+            {points.map((point, index) => {
+              if ((points.length - 1 - index) % every !== 0) return null;
+              const last = !single && index === points.length - 1;
+              const first = !single && index === 0;
+              return (
                 <text
                   key={index}
-                  x={x(index)}
+                  x={last || first ? x(index) : labelStart(x(index), point.label)}
                   y={height - 8}
-                  textAnchor={
-                    single
-                      ? 'middle'
-                      : index === points.length - 1
-                        ? 'end'
-                        : index === 0
-                          ? 'start'
-                          : 'middle'
-                  }
+                  textAnchor={last ? 'end' : first ? 'start' : 'middle'}
                   fontSize={11}
                   fill="currentColor"
                 >
                   {point.label}
                 </text>
-              ) : null,
-            )}
+              );
+            })}
             {single ? null : (
               <>
                 {/* Un solo tono muy claro bajo la línea, sin degradado. Solo si el eje parte de cero, porque un área
