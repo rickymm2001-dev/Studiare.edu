@@ -4,16 +4,20 @@
 // desde la dirección en lessonHash.test.tsx
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
+import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
 import type { InstructorApi } from '@/data/instructor/api';
+import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { CardNestingContext } from '@/ui/components/cardNesting';
 import { BookingScreen } from './BookingScreen';
+import { openCourseForm } from './courseList';
 import { courseOriginOf, fromAdmin, fromInstructor } from './courseOrigin';
 import { CoursesListPanel } from './CoursesListPanel';
 import { SalesScreen } from './SalesScreen';
@@ -120,7 +124,7 @@ describe('CoursesListPanel', () => {
   it('lista los cursos con lo que tienen y cada uno abre su página', async () => {
     open(fakeApi({ listSubjects: () => Promise.resolve(ok([COURSE])) }));
     const list = await screen.findByRole('list', { name: text.subjects.listLabel });
-    const row = within(within(list).getByRole('listitem'));
+    const row = within(within(list).getAllByRole('listitem')[0] as HTMLElement);
     expect(row.getByText(text.subjects.counts(1, 2))).toBeVisible();
     // Un curso concuerda en masculino
     expect(row.getByText(text.statusesMasculine.published)).toBeVisible();
@@ -212,6 +216,196 @@ describe('CoursesListPanel', () => {
       expect(api.listSubjects).toHaveBeenCalledTimes(2);
     });
     expect(screen.getByLabelText(text.subjects.createTitle)).toHaveValue('Fisio');
+  });
+});
+
+describe('CoursesListPanel, las tarjetas', () => {
+  const course = (id: string, title: string, status: string) => ({
+    id,
+    slug: `${id}-slug`,
+    title,
+    description: '',
+    status,
+    blockCount: 1,
+    lessonCount: 2,
+  });
+  const COURSES = [
+    course('a', 'Anatomía', 'published'),
+    course('b', 'Biología', 'draft'),
+    course('c', 'Fisiología', 'hidden'),
+  ];
+  const lesson = (status: string, assetCount: number) => ({ id: 'l', status, assetCount });
+  const copy = text.subjects;
+  const open = (
+    overrides: Parameters<typeof fakeApi>[0] = {},
+    props: Partial<ComponentProps<typeof CoursesListPanel>> = {},
+    state?: unknown,
+  ) => {
+    const api = fakeApi({
+      listSubjects: vi.fn(() => Promise.resolve(ok(COURSES))),
+      getSubject: vi.fn((id: string) =>
+        Promise.resolve(
+          id === 'a'
+            ? ok({ blocks: [{ lessons: [lesson('published', 1), lesson('draft', 0)] }] })
+            : ok({ blocks: [] }),
+        ),
+      ),
+      listAllStudents: vi.fn(() =>
+        Promise.resolve(
+          ok({ rows: [{ subjectId: 'a', subjectTitle: 'Anatomía' }], truncated: false }),
+        ),
+      ),
+      ...overrides,
+    });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: panelsNav.paths.instructor, state }]}>
+        <CoursesListPanel
+          api={api}
+          deletionEnabled={false}
+          loadCatalog={() => Promise.resolve({ ok: false, reason: 'failed' })}
+          {...props}
+        />
+      </MemoryRouter>,
+    );
+    return api;
+  };
+  const cards = async () =>
+    within(await screen.findByRole('list', { name: copy.listLabel }))
+      .getAllByRole('listitem')
+      .filter((item) => within(item).queryAllByRole('link').length > 0);
+  const filter = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  it('cada una dice lo publicado, sus accesos y lo que falta, con un solo botón lleno', async () => {
+    open();
+    const fill = await screen.findByRole('link', { name: copy.addMaterialFor('Anatomía') });
+    expect(fill).toHaveAttribute('href', text.subjectPath('a'));
+    const [first] = await cards();
+    const inside = within(first as HTMLElement);
+    expect(inside.getByText(copy.publishedLessons(1))).toBeVisible();
+    expect(inside.getByText(copy.unpublishedLessons(1))).toBeVisible();
+    expect(inside.getByText(copy.noMaterial(1))).toBeVisible();
+    expect(
+      await inside.findByText(copy.countsWithAccess(copy.counts(1, 2), 1, false)),
+    ).toBeVisible();
+    // Biología tampoco tiene clases, pero el botón es solo del primero
+    expect(screen.getByText(copy.noLessons)).toBeVisible();
+    expect(screen.queryByRole('link', { name: copy.addLessonsFor('Biología') })).toBeNull();
+  });
+
+  it('filtra por estado con su cuenta y busca sin acentos, y sin resultados ofrece ver todos', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(await cards()).toHaveLength(3);
+    expect(filter(copy.filters.all)).toHaveTextContent('3');
+    expect(screen.queryByRole('button', { name: new RegExp(copy.filters.pending) })).toBeNull();
+    await user.click(filter(copy.filters.draft));
+    expect(await cards()).toHaveLength(1);
+    await user.type(screen.getByRole('searchbox', { name: copy.searchLabel }), 'anatomia');
+    expect(screen.getByText(copy.noResults)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: copy.clear }));
+    expect(await cards()).toHaveLength(3);
+    await user.type(screen.getByRole('searchbox', { name: copy.searchLabel }), 'fisiologia');
+    expect(await cards()).toHaveLength(1);
+  });
+
+  it('esconder pregunta antes, y una falla se dice sin cerrar', async () => {
+    const user = userEvent.setup();
+    let answer: unknown = fail('network');
+    const setStatus = vi.fn(() => Promise.resolve(answer));
+    const api = open({ setStatus });
+    await user.click(await screen.findByRole('button', { name: copy.menuFor('Anatomía') }));
+    await user.click(await screen.findByRole('menuitem', { name: text.hide }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.getByText(text.hideConfirmBody('Anatomía'))).toBeVisible();
+    expect(setStatus).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: text.hideConfirm }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(text.failed.network);
+    answer = ok('hidden');
+    await user.click(dialog.getByRole('button', { name: text.hideConfirm }));
+    expect(await screen.findByText(text.hidden)).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(setStatus).toHaveBeenLastCalledWith('subject', 'a', 'hidden');
+    await waitFor(() => {
+      expect(api.listSubjects).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: copy.menuFor('Anatomía') })).toHaveFocus();
+    });
+  });
+
+  it('uno escondido se vuelve a publicar, y un borrador no trae menú', async () => {
+    const user = userEvent.setup();
+    const api = open();
+    await user.click(await screen.findByRole('button', { name: copy.menuFor('Fisiología') }));
+    expect(screen.queryByRole('button', { name: copy.menuFor('Biología') })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: copy.publishAgain }));
+    await user.click(await screen.findByRole('button', { name: copy.publishConfirm }));
+    expect(await screen.findByText(text.published)).toBeVisible();
+    expect(api.setStatus).toHaveBeenCalledExactlyOnceWith('subject', 'c', 'published');
+  });
+
+  it('solicitar que se elimine pide el motivo y se puede cancelar, y al administrador no le sale', async () => {
+    const user = userEvent.setup();
+    const pending: { id: string; subjectId: string; reason: string; createdAt: string }[] = [];
+    const mocks = {
+      mine: vi.fn(() =>
+        Promise.resolve({ ok: true, value: { pending: [...pending], removed: [], notices: [] } }),
+      ),
+      request: vi.fn((subjectId: string, reason: string) => {
+        pending.push({ id: 'r1', subjectId, reason, createdAt: AT });
+        return Promise.resolve({ ok: true, value: 'r1' });
+      }),
+      cancel: vi.fn(() => {
+        pending.length = 0;
+        return Promise.resolve({ ok: true, value: true });
+      }),
+    };
+    const deletion = mocks as unknown as CourseDeletionApi;
+    const { instructor, reasonLabel, hints } = courseDeletionText;
+    open({}, { deletion, deletionEnabled: true });
+    const menu = async () =>
+      user.click(await screen.findByRole('button', { name: copy.menuFor('Anatomía') }));
+    await menu();
+    await user.click(await screen.findByRole('menuitem', { name: instructor.button }));
+    await user.click(await screen.findByRole('button', { name: instructor.confirm }));
+    expect(screen.getByText(hints.reason_required as string)).toBeVisible();
+    expect(mocks.request).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: reasonLabel }), 'Se junta con otro');
+    await user.click(screen.getByRole('button', { name: instructor.confirm }));
+    expect(await screen.findByText(instructor.sent)).toBeVisible();
+    expect(mocks.request).toHaveBeenCalledExactlyOnceWith('a', 'Se junta con otro');
+    expect(await screen.findByText(instructor.badgePending)).toBeVisible();
+    await menu();
+    await user.click(await screen.findByRole('menuitem', { name: instructor.withdraw }));
+    await user.click(await screen.findByRole('button', { name: instructor.withdraw }));
+    expect(await screen.findByText(instructor.withdrawn)).toBeVisible();
+    expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('r1');
+
+    cleanup();
+    usePreferences.setState({ role: 'admin' });
+    open({}, { deletion, deletionEnabled: true });
+    await menu();
+    expect(await screen.findByRole('menuitem', { name: text.hide })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: instructor.button })).toBeNull();
+  });
+
+  it('desde Resumen llega con el formulario abierto, y Cancelar lo cierra', async () => {
+    const user = userEvent.setup();
+    open({}, {}, openCourseForm);
+    expect(await screen.findByLabelText(copy.createTitle)).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: copy.createCancel }));
+    expect(screen.queryByLabelText(copy.createTitle)).toBeNull();
+    expect(screen.getByRole('button', { name: copy.newButton })).toBeVisible();
+  });
+
+  it('si no se leen sus clases ni sus accesos, la lista sale igual y lo dice', async () => {
+    open({
+      getSubject: () => Promise.resolve(fail('network')),
+      listAllStudents: () => Promise.reject(new Error('sin red')),
+    });
+    expect(await cards()).toHaveLength(3);
+    expect((await screen.findAllByText(copy.unread)).length).toBe(2);
+    expect(screen.queryByText(copy.complete)).toBeNull();
   });
 });
 
@@ -1025,11 +1219,13 @@ describe('StudentsScreen, SalesScreen y BookingScreen', () => {
     });
     render(<SalesScreen api={api} />);
     expect(await screen.findByRole('rowheader', { name: 'marzo de 2027' })).toBeVisible();
-    expect(await screen.findByText('$500.00')).toBeVisible();
     expect(screen.getByText('$1,500.00')).toBeVisible();
     expect(screen.getByText(text.sales.earningsUpdateNeeded)).toBeVisible();
     expect(screen.queryByText(text.sales.colBalance)).toBeNull();
     expect(screen.getAllByText(text.sales.note)).toHaveLength(1);
+    // Cada compra va en su pestaña
+    await userEvent.setup().click(screen.getByRole('tab', { name: text.sales.tabPurchases }));
+    expect(screen.getByText('$500.00')).toBeVisible();
   });
 
   it('citas guarda la dirección y avisa si no es válida', async () => {

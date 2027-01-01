@@ -1,0 +1,108 @@
+// El encabezado de Resumen. La foto, el nombre con su palomita si ya lo revisaron, su línea y los dos botones. Sin perfil
+// público manda el nombre de la cuenta. Ver mi página solo sale cuando la página existe
+import { Eye, Plus } from 'lucide-react';
+import { useContext } from 'react';
+import { Link } from 'react-router';
+import { useSession } from '@/app/session';
+import { DataContext } from '@/data/context';
+import { instructorPath } from '@/features/instructors/paths';
+import { panelHomeText } from '@/i18n/lanes/panelHome';
+import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { Avatar } from '@/ui/components/avatar';
+import { Button } from '@/ui/components/button';
+import { Skeleton } from '@/ui/components/skeleton';
+import { VerifiedBadge } from '@/ui/components/verified-badge';
+import { cn } from '@/ui/cn';
+import { openCourseForm } from '../courseList';
+import type { HomeProfile } from './homeData';
+import { SURFACE } from './surface';
+import type { ReadingState } from './useReading';
+import { isVerified } from './verified';
+
+const text = panelHomeText.instructor.header;
+
+export function InstructorHeader({
+  state,
+  hasCourses,
+}: {
+  state: ReadingState<HomeProfile>;
+  hasCourses: boolean;
+}) {
+  const profile = state.status === 'ready' ? state.value.profile : null;
+  // Sin los datos de la cuenta alrededor no hay de dónde leer el nombre
+  const withAccount = useContext(DataContext) !== null;
+  return (
+    <section
+      aria-label={text.label}
+      className={cn(SURFACE, 'flex flex-wrap items-center gap-x-4 gap-y-3')}
+    >
+      <div className="flex min-w-0 flex-1 basis-64 items-center gap-4">
+        {state.status === 'loading' ? (
+          <>
+            <Skeleton className="size-14 shrink-0 rounded-full" />
+            <Skeleton className="w-40" />
+          </>
+        ) : profile ? (
+          <Identity
+            name={profile.displayName}
+            photo={profile.photoUrl}
+            tagline={profile.tagline}
+            verified={isVerified(profile)}
+          />
+        ) : withAccount ? (
+          <AccountIdentity />
+        ) : (
+          <Identity name={text.noName} />
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {profile?.published ? (
+          <Button asChild variant="secondary">
+            <Link to={instructorPath(profile.slug)}>
+              <Eye aria-hidden />
+              {text.page}
+            </Link>
+          </Button>
+        ) : null}
+        <Button asChild variant="secondary">
+          <Link to={panelsNav.paths.instructorCourses} state={openCourseForm}>
+            <Plus aria-hidden />
+            {hasCourses ? text.create : text.createFirst}
+          </Link>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function AccountIdentity() {
+  const session = useSession();
+  return <Identity name={session.status === 'ready' ? session.user.alias : text.noName} />;
+}
+
+function Identity({
+  name,
+  photo = null,
+  tagline = '',
+  verified = false,
+}: {
+  name: string;
+  photo?: string | null;
+  tagline?: string;
+  verified?: boolean;
+}) {
+  return (
+    <>
+      <Avatar name={name} src={photo} className="size-14 shrink-0 text-lg" />
+      <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h2 className="m-0 min-w-0 text-2xl font-extrabold tracking-tight break-words text-heading">
+            {name}
+          </h2>
+          {verified ? <VerifiedBadge label={text.verified} /> : null}
+        </div>
+        {tagline === '' ? null : <p className="m-0 text-fg-muted">{tagline}</p>}
+      </div>
+    </>
+  );
+}

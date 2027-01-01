@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Inicio del Panel del instructor. Lo que le falta a cada curso, sus alumnos, sus ventas con y sin la cuenta de la regalía,
-// sus cuestionarios y sus reseñas. Con datos, vacío y con una lectura caída. Todos los datos son inventados
-import { cleanup, render, screen, within } from '@testing-library/react';
+// Resumen del Panel del instructor. El encabezado, las cifras con y sin la cuenta de la regalía, lo que tiene por atender, sus
+// cursos, la gráfica, sus cuestionarios y sus reseñas. Con datos, vacío y con una lectura caída. Todos los datos son inventados
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeStoredFlags } from '@/config/featureFlags';
@@ -9,19 +10,29 @@ import { formatMxn } from '@/data/admin/courses/money';
 import type { StoreCatalog } from '@/data/catalog/storeCatalog';
 import { fail, fakeApi, ok } from '@/data/instructor/fakeApi';
 import { SERVER_UPDATE_NEEDED } from '@/data/instructor/instructorApi';
+import { instructorPath } from '@/features/instructors/paths';
+import type { HomeResult } from '@/features/shared/panels/HomeCard';
 import type { LoadPublicReviews } from '@/features/store/loaders';
+import { instructorsLaneText } from '@/i18n/lanes/instructors';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
-import { createInstructorHomeReaders, datesOf, studentsOf } from './homeData';
+import {
+  createInstructorHomeReaders,
+  datesOf,
+  salesMonths,
+  studentsOf,
+  type HomeProfile,
+  type WeeklyActivity,
+} from './homeData';
 import { InstructorHomeContext } from './homeContext';
 import { InstructorHomeSection } from './InstructorHomeSection';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
   localStorage.clear();
-  writeStoredFlags({ courseReviews: true, studentDates: true });
+  writeStoredFlags({ courseReviews: true, studentDates: true, instructorProfiles: false });
 });
 afterEach(() => {
   cleanup();
@@ -51,10 +62,35 @@ const tree = (lessons: unknown[]) => ok({ blocks: [{ id: 'b', lessons }] });
 const catalog = (offer: unknown): StoreCatalog =>
   ({ subjects: [{ id: 'a', offer, blocks: [] }] }) as unknown as StoreCatalog;
 
+const PROFILE: NonNullable<HomeProfile['profile']> = {
+  slug: 'dra-prueba',
+  displayName: 'Dra. Prueba',
+  tagline: 'Da clases de prueba',
+  bio: 'Semblanza',
+  photoPath: 'foto.webp',
+  photoUrl: 'https://fotos.prueba/foto.webp',
+  discipline: null,
+  license: null,
+  university: null,
+  extras: {},
+  birthDate: null,
+  bioState: 'approved',
+  photoState: 'approved',
+  published: true,
+};
+
 const show = (
   api = fakeApi(),
   prices = catalog(null),
-  loadReviews: LoadPublicReviews = () => Promise.resolve({ ok: true, reviews: null }),
+  {
+    loadReviews = () => Promise.resolve({ ok: true, reviews: null }),
+    profile = { profile: PROFILE, requests: { bio: false, photo: false } },
+    activity,
+  }: {
+    loadReviews?: LoadPublicReviews;
+    profile?: HomeProfile;
+    activity?: () => Promise<HomeResult<WeeklyActivity>>;
+  } = {},
 ) =>
   render(
     <MemoryRouter>
@@ -62,11 +98,16 @@ const show = (
         value={{
           lines: {},
           sections: [],
-          readers: createInstructorHomeReaders({
-            api,
-            loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
-            loadReviews,
-          }),
+          readers: {
+            ...createInstructorHomeReaders({
+              api,
+              loadCatalog: () => Promise.resolve({ ok: true, catalog: prices }),
+              loadReviews,
+              loadProfile: () => Promise.resolve({ ok: true, ...profile }),
+              now: () => NOW,
+            }),
+            activity,
+          },
         }}
       >
         <InstructorHomeSection />
@@ -117,68 +158,146 @@ describe('cuentas de Inicio', () => {
     const dates = datesOf([group('2027-02-11'), group('2027-03-12'), group('2027-03-13')], NOW);
     expect(dates.groups.map((item) => item.day)).toEqual(['2027-02-11', '2027-03-12']);
   });
+
+  it('el mes anterior de enero es diciembre, y el mes es el de México', () => {
+    expect(salesMonths(NOW)).toEqual({ current: '2027-02', previous: '2027-01' });
+    expect(salesMonths(new Date('2027-02-01T03:00:00Z'))).toEqual({
+      current: '2027-01',
+      previous: '2026-12',
+    });
+  });
 });
 
 describe('InstructorHomeSection', () => {
-  it('sin nada, cada tarjeta lo dice y la de cursos invita a crear el primero', async () => {
-    show();
-    for (const copy of [text.courses, text.students, text.sales, text.quizzes, text.dates]) {
-      expect(await card(copy.title).findByText(copy.empty)).toBeVisible();
-      expect(card(copy.title).getByText(copy.period)).toBeVisible();
-      expect(card(copy.title).getByRole('link', { name: copy.link })).toBeInTheDocument();
-    }
-    expect(await card(text.reviews.title).findByText(text.reviews.empty)).toBeVisible();
-    expect(screen.getByRole('link', { name: text.courses.create })).toHaveAttribute(
-      'href',
-      panelsNav.paths.instructorCourses,
-    );
+  const figures = () => within(screen.getByRole('region', { name: text.figures.label }));
+  const month = {
+    month: '2027-02-01',
+    orders: 3,
+    grossMxn: 116,
+    royaltyMxn: 10,
+    balanceMxn: 90,
+    ivaPct: 16,
+  };
+  const withCourses = (...list: ReturnType<typeof subject>[]) => ({
+    listSubjects: vi.fn(() => Promise.resolve(ok(list))),
   });
 
-  it('dice lo que le falta a cada curso y lleva a editarlo', async () => {
+  it('sin nada, cada tarjeta lo dice y la de cursos invita a crear el primero', async () => {
+    show();
+    expect(await card(text.courses.title).findByText(text.courses.empty)).toBeVisible();
+    expect(await card(text.attend.title).findByText(text.attend.empty)).toBeVisible();
+    expect(await card(text.quizzes.title).findByText(text.quizzes.noQuizzes)).toBeVisible();
+    expect(await card(text.dates.title).findByText(text.dates.empty)).toBeVisible();
+    expect(await card(text.reviews.title).findByText(text.reviews.empty)).toBeVisible();
+    expect(await figures().findByText(text.figures.noStudents)).toBeVisible();
+    expect(figures().getByText(text.figures.noSales)).toBeVisible();
+    for (const link of screen.getAllByRole('link', { name: text.header.createFirst })) {
+      expect(link).toHaveAttribute('href', panelsNav.paths.instructorCourses);
+    }
+  });
+
+  it('los enlaces de las tarjetas llevan a la pestaña donde quedó cada cosa', async () => {
+    show();
+    const href = (title: string, name: string) =>
+      card(title).getByRole('link', { name }).getAttribute('href');
+    await card(text.courses.title).findByText(text.courses.empty);
+    expect(href(text.courses.title, text.courses.linkLabel)).toBe('/instructor/cursos');
+    expect(href(text.quizzes.title, text.quizzes.linkLabel)).toBe(
+      '/instructor/alumnos?tab=resultados',
+    );
+    expect(href(text.dates.title, text.dates.linkLabel)).toBe('/instructor/alumnos?tab=fechas');
+  });
+
+  it('el encabezado dice quién es, con su palomita y su página solo si ya se publicó', async () => {
+    writeStoredFlags({ instructorProfiles: true });
+    show();
+    expect(await screen.findByRole('heading', { name: PROFILE.displayName })).toBeVisible();
+    expect(screen.getByRole('img', { name: text.header.verified })).toBeVisible();
+    expect(screen.getByRole('link', { name: text.header.page })).toHaveAttribute(
+      'href',
+      instructorPath(PROFILE.slug),
+    );
+    cleanup();
+    show(fakeApi(), catalog(null), {
+      profile: { profile: { ...PROFILE, published: false }, requests: { bio: false, photo: true } },
+    });
+    // Lo que le pidieron sale en Por atender, con su botón
+    expect(
+      await card(text.attend.title).findByText(instructorsLaneText.board.requestedPhoto),
+    ).toBeVisible();
+    expect(screen.queryByRole('img', { name: text.header.verified })).toBeNull();
+    expect(screen.queryByRole('link', { name: text.header.page })).toBeNull();
+  });
+
+  it('Por atender separa lo suyo de lo que espera al administrador, con un solo botón lleno', async () => {
     const api = fakeApi({
-      listSubjects: vi.fn(() =>
-        Promise.resolve(ok([subject('a', 'published'), subject('b', 'draft')])),
-      ),
+      ...withCourses(subject('a', 'published'), subject('b', 'draft'), subject('c', 'draft')),
       getSubject: vi.fn((id: string) =>
         Promise.resolve(
           id === 'a'
             ? tree([lesson('1', 'published', 0), lesson('2', 'pending', 1)])
-            : fail('network'),
+            : id === 'b'
+              ? fail('network')
+              : tree([]),
         ),
       ),
     });
     show(api);
-    const courses = card(text.courses.title);
-    expect(await courses.findByText(text.courses.noPrice)).toBeVisible();
-    expect(courses.getByText(text.courses.noMaterial(1))).toBeVisible();
-    expect(courses.getByText(text.courses.waiting(1))).toBeVisible();
-    // Las clases de uno que no contesta no tumban la tarjeta
-    expect(courses.getByText(text.courses.unread)).toBeVisible();
-    expect(courses.getByRole('link', { name: text.courses.editFor('Curso a') })).toHaveAttribute(
+    const attend = card(text.attend.title);
+    const mine = within(await attend.findByRole('list', { name: text.attend.listLabel }));
+    expect(mine.getAllByRole('listitem')).toHaveLength(2);
+    expect(attend.getByText(text.attend.count(2))).toBeInTheDocument();
+    expect(
+      mine.getByRole('link', {
+        name: text.attend.actionFor(text.attend.upload, `${text.attend.noMaterial(1)}, Curso a`),
+      }),
+    ).toHaveAttribute('href', panelsLaneText.instructor.subjectPath('a'));
+    expect(mine.queryByText(text.attend.addLessons)).toBeNull();
+    expect(mine.getByRole('link', { name: text.attend.noLessons })).toHaveAttribute(
+      'href',
+      panelsLaneText.instructor.subjectPath('c'),
+    );
+    const waiting = within(attend.getByRole('list', { name: text.attend.waiting }));
+    expect(waiting.getByText(text.attend.waitingLessons(1))).toBeVisible();
+    expect(waiting.getByText(text.attend.noPrice)).toBeVisible();
+    // Las clases de uno que no contesta no tumban la tarjeta, y se dice
+    expect(attend.getByText(text.attend.unread('Curso b'))).toBeVisible();
+  });
+
+  it('un curso completo y con precio no pide nada', async () => {
+    const api = fakeApi({
+      ...withCourses(subject('a', 'published')),
+      getSubject: vi.fn(() => Promise.resolve(tree([lesson('1', 'published', 2)]))),
+    });
+    show(api, catalog({ productId: 'p', priceMxn: 1, accessMonths: 1 }));
+    expect(await card(text.attend.title).findByText(text.attend.empty)).toBeVisible();
+    expect(await card(text.courses.title).findByRole('link', { name: 'Curso a' })).toHaveAttribute(
       'href',
       panelsLaneText.instructor.subjectPath('a'),
     );
   });
 
-  it('un curso completo y con precio no pide nada', async () => {
-    const api = fakeApi({
-      listSubjects: vi.fn(() => Promise.resolve(ok([subject('a', 'published')]))),
-      getSubject: vi.fn(() => Promise.resolve(tree([lesson('1', 'published', 2)]))),
-    });
-    show(api, catalog({ productId: 'p', priceMxn: 1, accessMonths: 1 }));
-    expect(await screen.findByText(text.courses.complete)).toBeVisible();
-    expect(screen.queryByText(text.courses.noPrice)).toBeNull();
+  it('las cifras dan lo que le toca y en cuánto cerró el mes anterior', async () => {
+    const last = { ...month, month: '2027-01-01', orders: 9, grossMxn: 232, balanceMxn: 180 };
+    const earningsByMonth = vi.fn(() => Promise.resolve(ok([month, last])));
+    show(fakeApi({ earningsByMonth }));
+    expect(await figures().findByText(formatMxn(90))).toBeVisible();
+    expect(figures().getByText(text.figures.orders('febrero'))).toBeVisible();
+    expect(figures().getByText(text.figures.closed('enero', '9'))).toBeVisible();
+    expect(figures().getByText(text.figures.closed('enero', formatMxn(180)))).toBeVisible();
+    expect(earningsByMonth).toHaveBeenCalledExactlyOnceWith(2);
+    cleanup();
+    // Con compras solo en el mes pasado, el que corre va en cero y no toma las cifras del otro
+    show(fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok([last]))) }));
+    expect(await figures().findByText(text.figures.closed('enero', '9'))).toBeVisible();
+    expect(figures().getAllByText(formatMxn(0))).toHaveLength(2);
   });
 
-  it('las ventas dan lo que le toca, y sin la tasa o sin la función solo lo cobrado', async () => {
-    const month = { orders: 3, grossMxn: 116, royaltyMxn: 10, balanceMxn: 90, ivaPct: 16 };
-    show(fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok([month]))) }));
-    expect(await card(text.sales.title).findByText(formatMxn(90))).toBeVisible();
-    cleanup();
+  it('sin la tasa de IVA o sin la función, lo que le toca se queda sin cifra', async () => {
     show(
       fakeApi({ earningsByMonth: vi.fn(() => Promise.resolve(ok([{ ...month, ivaPct: null }]))) }),
     );
-    expect(await screen.findByText(text.sales.pending)).toBeVisible();
+    expect(await screen.findByText(text.figures.pending)).toBeVisible();
     expect(screen.queryByText(formatMxn(90))).toBeNull();
     cleanup();
     show(
@@ -189,44 +308,97 @@ describe('InstructorHomeSection', () => {
         ),
       }),
     );
-    expect(await screen.findByText(text.sales.onlyGross)).toBeVisible();
+    expect(await screen.findByText(text.figures.onlyGross)).toBeVisible();
     expect(screen.getByText(formatMxn(116))).toBeVisible();
   });
 
-  it('con pocos intentos los cuestionarios siguen calibrando', async () => {
+  it('la gráfica no sale sin su función, y con ella muestra una medida a la vez', async () => {
+    show();
+    await card(text.courses.title).findByText(text.courses.empty);
+    expect(screen.queryByRole('region', { name: text.activity.title })).toBeNull();
+    cleanup();
+    const missing = vi.fn(() => Promise.resolve({ ok: false as const, missing: true }));
+    show(fakeApi(), catalog(null), { activity: missing });
+    await waitFor(() => {
+      expect(missing).toHaveBeenCalled();
+    });
+    await card(text.courses.title).findByText(text.courses.empty);
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: text.activity.title })).toBeNull();
+    });
+    cleanup();
+
+    const weeks = [
+      { weekStart: '2027-01-25', active: null, orders: 1 },
+      { weekStart: '2027-02-01', active: null, orders: 2 },
+    ];
+    show(fakeApi(), catalog(null), {
+      activity: () =>
+        Promise.resolve({ ok: true, value: { minStudents: 5, calibrating: true, weeks } }),
+    });
+    const chart = within(await screen.findByRole('region', { name: text.activity.title }));
+    // Un null no es un cero. Mientras calibra no se dibuja
+    expect(await chart.findByText(text.activity.calibrating(5))).toBeVisible();
+    await userEvent.setup().click(chart.getByRole('button', { name: text.activity.orders }));
+    const last = text.activity.current(text.activity.week('1 de febrero', '7 de febrero'));
+    expect(chart.getByRole('row', { name: new RegExp(last) })).toHaveTextContent(
+      text.activity.ordersValue(2),
+    );
+  });
+
+  it('con pocos intentos los cuestionarios siguen calibrando, y con suficientes dicen dónde peor les va', async () => {
     const quiz = {
       id: 'q',
       title: 'Uno',
       attempts: 2,
       lateAttempts: 0,
       calibrating: true,
-      average: null,
+      average: null as number | null,
     };
-    show(
-      fakeApi({
-        listQuizResults: vi.fn(() => Promise.resolve(ok({ minAttempts: 5, quizzes: [quiz] }))),
-      }),
-    );
+    const results = (quizzes: unknown[]) =>
+      fakeApi({ listQuizResults: vi.fn(() => Promise.resolve(ok({ minAttempts: 5, quizzes }))) });
+    show(results([quiz]));
     const quizzes = card(text.quizzes.title);
     expect(await quizzes.findByText(text.quizzes.attempts(2))).toBeVisible();
     expect(quizzes.getByRole('status')).toHaveTextContent(text.quizzes.unit);
+    cleanup();
+    show(
+      results([
+        { ...quiz, attempts: 6, calibrating: false, average: 80 },
+        { ...quiz, id: 'r', title: 'Dos', attempts: 6, calibrating: false, average: 54 },
+      ]),
+    );
+    const list = within(await screen.findByRole('list', { name: text.quizzes.title }));
+    expect(list.getAllByRole('listitem')[0]).toHaveTextContent(`Dos${text.quizzes.average(54)}`);
   });
 
-  it('una lectura caída se queda en su tarjeta', async () => {
+  it('una lectura caída se queda en su tarjeta y se puede reintentar', async () => {
+    let down = true;
     show(
       fakeApi({
-        listAllStudents: vi.fn(() => Promise.reject(new Error('sin red'))),
+        listAllStudents: vi.fn(() =>
+          down
+            ? Promise.reject(new Error('sin red'))
+            : Promise.resolve(ok({ rows: [], truncated: false })),
+        ),
         listQuizResults: vi.fn(() => Promise.resolve(fail('invalid', SERVER_UPDATE_NEEDED))),
       }),
     );
-    expect(await card(text.students.title).findByRole('alert')).toBeVisible();
+    expect(await figures().findByRole('alert')).toBeVisible();
     expect(await card(text.quizzes.title).findByText(panelFrameText.card.missing)).toBeVisible();
-    expect(await card(text.sales.title).findByText(text.sales.empty)).toBeVisible();
+    expect(await figures().findByText(text.figures.noSales)).toBeVisible();
+    down = false;
+    await userEvent.setup().click(
+      figures().getByRole('button', {
+        name: panelFrameText.card.retryFor(text.figures.students),
+      }),
+    );
+    expect(await figures().findByText(text.figures.noStudents)).toBeVisible();
   });
 
   it('las reseñas van de la más nueva a la más vieja, y sin su bandera no salen', async () => {
     const api = fakeApi({
-      listSubjects: vi.fn(() => Promise.resolve(ok([subject('a', 'published')]))),
+      ...withCourses(subject('a', 'published')),
       getSubject: vi.fn(() => Promise.resolve(tree([]))),
     });
     const review = (body: string, updatedAt: string) => ({
@@ -235,23 +407,24 @@ describe('InstructorHomeSection', () => {
       updatedAt,
       displayName: 'Alumna de prueba',
     });
-    show(api, catalog(null), () =>
-      Promise.resolve({
-        ok: true,
-        reviews: {
-          average: 4,
-          count: 2,
-          reviews: [
-            review('Vieja', '2027-01-01T00:00:00Z'),
-            review('Nueva', '2027-02-01T00:00:00Z'),
-          ],
-        },
-      }),
-    );
+    show(api, catalog(null), {
+      loadReviews: () =>
+        Promise.resolve({
+          ok: true,
+          reviews: {
+            average: 4,
+            count: 2,
+            reviews: [
+              review('Vieja', '2027-01-01T00:00:00Z'),
+              review('Nueva', '2027-02-01T00:00:00Z'),
+            ],
+          },
+        }),
+    });
     const list = await screen.findByRole('list', { name: text.reviews.title });
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Nueva');
     cleanup();
-    writeStoredFlags({ courseReviews: false, studentDates: false });
+    writeStoredFlags({ courseReviews: false, studentDates: false, instructorProfiles: false });
     show();
     expect(screen.queryByRole('region', { name: text.reviews.title })).toBeNull();
     expect(screen.queryByRole('region', { name: text.dates.title })).toBeNull();
