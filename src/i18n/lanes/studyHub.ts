@@ -1,0 +1,165 @@
+// Textos de Repasar y Mazos en una sola pantalla, detrás de la bandera studyHub (rediseño de interiores). Los importa la
+// pantalla directo y no pasan por es-MX.ts, así no cargan al arrancar. Español de México con trato de tú
+import { formatCount as count, plural } from '../plural';
+
+const cards = (n: number) => plural(n, 'tarjeta', 'tarjetas');
+
+export const studyHubText = {
+  loading: 'Cargando tus mazos',
+  tabsLabel: 'Secciones de estudio',
+
+  search: {
+    label: 'Buscar un mazo o una tarjeta',
+    placeholder: 'Busca un mazo o una tarjeta…',
+    open: 'Filtros',
+    close: 'Ver mis mazos',
+    filtersLabel: 'Filtros de la búsqueda',
+    allDecks: 'Todos los mazos',
+    more: 'Más filtros',
+    leech: 'Se te olvidan seguido',
+    sort: 'Ordenar por',
+    sorts: {
+      created: 'Lo más nuevo',
+      deck: 'Mazo',
+      lapses: 'Más fallos primero',
+    },
+    decksFound: (n: number) => plural(n, 'mazo', 'mazos'),
+    cardsFound: (n: number) => cards(n),
+    openDeck: (name: string) => `Abrir el mazo ${name}`,
+    answer: (text: string) => `Responde ${text}`,
+    none: 'Ninguna tarjeta cumple esta búsqueda',
+    noneBody: 'Prueba con otra palabra o quita algún filtro.',
+    list: 'Tarjetas encontradas',
+  },
+
+  today: {
+    title: (n: number) => (n === 1 ? 'Hoy te toca 1 tarjeta' : `Hoy te tocan ${cards(n)}`),
+    minutes: (n: number, measured: boolean) => {
+      const time =
+        n < 1 ? 'Menos de un minuto' : `Unos ${plural(Math.round(n), 'minuto', 'minutos')}`;
+      return `${time}, ${measured ? 'a tu ritmo' : 'estimado general'}`;
+    },
+    figures: 'Qué te toca hoy',
+    kinds: { new: 'Nuevas', learning: 'Por aprender', review: 'Por repasar' },
+    start: (n: number) => `Repasar ${cards(n)}`,
+    other: 'Otras formas de repasar',
+    onlyReviews: (n: number) => `Solo repasos, ${count(n)}`,
+    onlyNew: (n: number) => `Solo nuevas, ${count(n)}`,
+    overdue: 'Atrasadas y cambio de fechas',
+    /** Lo hecho hoy contra los límites diarios del alumno. Sin límite de nuevas esa parte no sale */
+    done: (done: number, target: number, fresh: { done: number; target: number } | null) =>
+      fresh === null
+        ? `Hoy llevas ${count(done)} de ${cards(target)}`
+        : `Hoy llevas ${count(done)} de ${cards(target)} y ${count(fresh.done)} de ${plural(fresh.target, 'nueva', 'nuevas')}`,
+    streak: (n: number) => plural(n, 'día seguido', 'días seguidos'),
+    hard: (n: number) =>
+      n === 1 ? '1 tarjeta se te olvida seguido' : `${count(n)} tarjetas se te olvidan seguido`,
+    hardOpen: 'Verlas',
+    clearTitle: 'Por hoy no te toca ninguna tarjeta',
+    clearBody: 'Vuelve mañana, o estudia un mazo completo. Eso no gasta tus tarjetas de otro día.',
+    studyDeck: 'Estudiar un mazo completo',
+    suspendedTitle: 'Todas tus tarjetas están suspendidas',
+    suspendedBody: 'Reanuda las que quieras volver a ver en tu repaso.',
+    suspendedOpen: 'Ver las suspendidas',
+    lockedTitle: 'Para repasar necesitas un curso activo',
+    lockedBody: 'Tus mazos se quedan aquí para que los consultes.',
+    store: 'Ir a la tienda',
+    emptyTitle: 'Todavía no tienes tarjetas',
+    emptyBody: 'Salen solas de tus clases y de tus apuntes. También puedes escribirlas tú.',
+    emptyCourses: 'Ir a Mis cursos',
+    emptyOutlines: 'Ir a Apuntes',
+    emptyDeck: 'Crear un mazo',
+  },
+
+  decks: {
+    title: 'Tus mazos',
+    /** Grupo que arma la pantalla con los mazos sueltos del alumno. No es un mazo guardado */
+    mine: 'Mis tarjetas',
+    due: (n: number) => (n === 1 ? '1 toca hoy' : `${count(n)} tocan hoy`),
+    waiting: (n: number) => `${plural(n, 'nueva', 'nuevas')} por empezar`,
+    inside: (n: number) => plural(n, 'mazo', 'mazos'),
+    clear: (n: number) => `Al día, ${cards(n)}`,
+    none: 'Sin tarjetas todavía',
+    review: 'Repasar',
+    reviewOf: (name: string) => `Repasar ${name}`,
+    studyAll: 'Estudiar todo',
+    studyAllOf: (name: string) => `Estudiar todo ${name}`,
+    more: (name: string) => `Más opciones de ${name}`,
+    expand: (name: string) => `Mostrar los mazos de ${name}`,
+    collapse: (name: string) => `Ocultar los mazos de ${name}`,
+    addCard: 'Tarjeta',
+    addCardLabel: 'Agregar una tarjeta',
+    addDeck: 'Mazo',
+    addDeckLabel: 'Agregar un mazo',
+    empty: 'Aquí van a aparecer tus mazos.',
+  },
+
+  deck: {
+    label: (name: string) => `Mazo ${name}`,
+    close: 'Cerrar el mazo',
+    due: (due: number, total: number) =>
+      due === 1 ? `1 toca hoy de ${count(total)}` : `${count(due)} tocan hoy de ${count(total)}`,
+    seen: (seen: number, total: number) => `${count(seen)} de ${count(total)} vistas`,
+    /** Un mazo dentro de otro se repasa con el de arriba */
+    within: (name: string) => `Se repasa junto con ${name}.`,
+    addCard: 'Agregar tarjeta',
+    search: 'Buscar tarjetas de este mazo',
+    editCards: 'Editar tarjetas',
+    organize: 'Organizar',
+    download: 'Descargar en CSV',
+    downloadEmpty: 'Este mazo no tiene tarjetas tuyas para descargar.',
+    downloadError: 'No se pudo preparar el archivo. Intenta de nuevo.',
+    downloaded: (n: number) => `Descargaste ${plural(n, 'nota', 'notas')}.`,
+    remove: 'Eliminar mazo',
+    /** n son las tarjetas que se van con él e inside los mazos que tiene adentro */
+    removeBody: (n: number, inside: number) => {
+      const gone = [
+        ...(n > 0 ? [cards(n)] : []),
+        ...(inside > 0 ? [plural(inside, 'mazo de adentro', 'mazos de adentro')] : []),
+      ];
+      return gone.length === 0
+        ? 'Está vacío, así que no pierdes ninguna tarjeta.'
+        : `También se van ${gone.join(' y ')}.`;
+    },
+    keep: 'Conservar',
+    removed: (name: string) => `Eliminaste ${name}.`,
+  },
+
+  card: {
+    label: 'Tarjeta abierta',
+    move: 'Mover a otro mazo',
+    moveTo: 'Mover a',
+    moveHere: 'Mover aquí',
+    moved: 'Tarjeta movida.',
+    moveError: 'No se pudo mover. Intenta de nuevo.',
+    remove: 'Borrar tarjeta',
+    removeTitle: '¿Borrar esta tarjeta?',
+    removeBody:
+      'Se borra de tu mazo junto con las que salen de la misma nota. Tus repasos de antes se quedan en tu historial.',
+    keep: 'Conservar',
+    removed: 'Tarjeta borrada.',
+    removeError: 'No se pudo borrar. Intenta de nuevo.',
+  },
+
+  menu: {
+    label: 'Más opciones',
+    import: 'Subir un mazo',
+    export: 'Exportar mis tarjetas',
+    ai: 'Tarjetas con IA',
+    files: 'Tarjetas desde un archivo',
+    settings: 'Ajustes del repaso',
+  },
+
+  drawers: {
+    close: 'Cerrar',
+    loading: 'Cargando',
+    cancel: 'Cancelar',
+    addDeck: 'Agregar mazo',
+    addDeckHint: 'Tus mazos son privados y solo los ves tú.',
+    createDeck: 'Crear mazo',
+    creating: 'Creando…',
+    created: (name: string) => `Creaste ${name}.`,
+    organize: (name: string) => `Organizar ${name}`,
+    exportEmpty: 'Todavía no tienes mazos propios para exportar.',
+  },
+} as const;

@@ -1,0 +1,142 @@
+// El árbol de mazos de Repasar y Mazos en una sola pantalla. Junta cada mazo con lo que toca hoy y lo que lleva visto,
+// contando lo de los mazos que tiene adentro. Sin React, para probarlo solo
+import { isEditableDeck, type Deck } from '@/data/schemas/decks';
+import { buildDeckTree, rollupCounts, type DeckNode } from '@/engines/deckTree';
+
+/** La clave del grupo de mazos sueltos. No es el ID de ningún mazo y no se guarda */
+export const LOOSE_GROUP_ID = 'grupo-mis-tarjetas';
+
+export interface HubNode {
+  id: string;
+  name: string;
+  /** null en el grupo de mazos sueltos, que solo existe en la pantalla */
+  deck: Deck | null;
+  /** Los mazos que elige la sesión para repasarlo. Vacío si se repasa con el mazo de arriba */
+  units: readonly string[];
+  /** El mazo con el que se repasa cuando no se puede repasar solo */
+  reviewedWith: { id: string; name: string } | null;
+  /** Es del alumno y se puede editar */
+  editable: boolean;
+  /** Tarjetas de la cola de hoy, con las de los mazos de adentro */
+  due: number;
+  /** Las que nunca ha visto, sin las suspendidas */
+  fresh: number;
+  seen: number;
+  /** Todas sus tarjetas, también las suspendidas */
+  total: number;
+  /** Las que se pueden estudiar, sin las suspendidas */
+  active: number;
+  /** Cuántos mazos tiene adentro, a cualquier nivel */
+  inside: number;
+  children: readonly HubNode[];
+}
+
+/** Lo que tiene cada mazo por sí mismo, sin contar los de adentro */
+export interface OwnCounts {
+  due: ReadonlyMap<string, number>;
+  fresh: ReadonlyMap<string, number>;
+  seen: ReadonlyMap<string, number>;
+  total: ReadonlyMap<string, number>;
+  active: ReadonlyMap<string, number>;
+}
+
+const sum = (nodes: readonly HubNode[], key: 'due' | 'fresh' | 'seen' | 'total' | 'active') =>
+  nodes.reduce((total, node) => total + node[key], 0);
+
+/**
+ * El árbol con sus cifras. Mis cursos solo junta los cursos, así que cuando cada curso se repasa solo no se muestra y los
+ * cursos quedan en el primer nivel. Los mazos sueltos del alumno van juntos en un grupo cuando hay dos o más y además hay mazos
+ * de cursos, para que sus cursos no se pierdan entre ellos
+ */
+export function buildHubTree(input: {
+  decks: readonly Deck[];
+  counts: OwnCounts;
+  /** El mazo por el que la sesión elige cada mazo */
+  unitOf: (deckId: string) => string;
+  userId: string;
+  looseName: string;
+}): HubNode[] {
+  const { decks, counts, unitOf, userId } = input;
+  const totals = {
+    due: rollupCounts(decks, counts.due),
+    fresh: rollupCounts(decks, counts.fresh),
+    seen: rollupCounts(decks, counts.seen),
+    total: rollupCounts(decks, counts.total),
+    active: rollupCounts(decks, counts.active),
+  };
+  const names = new Map(decks.map((deck) => [deck.id, deck.name]));
+  const grow = ({ deck, children }: DeckNode<Deck>): HubNode => {
+    const below = children.map(grow);
+    const unit = unitOf(deck.id);
+    return {
+      id: deck.id,
+      name: deck.name,
+      deck,
+      units: unit === deck.id ? [deck.id] : [],
+      reviewedWith: unit === deck.id ? null : { id: unit, name: names.get(unit) ?? deck.name },
+      editable: isEditableDeck(deck, userId),
+      due: totals.due.get(deck.id) ?? 0,
+      fresh: totals.fresh.get(deck.id) ?? 0,
+      seen: totals.seen.get(deck.id) ?? 0,
+      total: totals.total.get(deck.id) ?? 0,
+      active: totals.active.get(deck.id) ?? 0,
+      inside: below.reduce((total, node) => total + 1 + node.inside, 0),
+      children: below,
+    };
+  };
+  const isCourse = (node: HubNode) => node.deck?.course !== undefined;
+  const onlyGroups = (node: HubNode) =>
+    !isCourse(node) &&
+    node.children.some(isCourse) &&
+    node.children.every((child) => child.units.length > 0) &&
+    node.total === sum(node.children, 'total');
+  const roots = buildDeckTree(decks)
+    .map(grow)
+    .flatMap((node) => (onlyGroups(node) ? node.children : [node]));
+  const isLoose = (node: HubNode) =>
+    node.editable && !isCourse(node) && !node.children.some(isCourse);
+  const loose = roots.filter(isLoose);
+  const rest = roots.filter((node) => !isLoose(node));
+  const hasCourses = rest.some((node) => isCourse(node) || node.children.some(isCourse));
+  if (!hasCourses || loose.length < 2) return [...rest, ...loose];
+  return [
+    ...rest,
+    {
+      id: LOOSE_GROUP_ID,
+      name: input.looseName,
+      deck: null,
+      units: loose.flatMap((node) => node.units),
+      reviewedWith: null,
+      editable: false,
+      due: sum(loose, 'due'),
+      fresh: sum(loose, 'fresh'),
+      seen: sum(loose, 'seen'),
+      total: sum(loose, 'total'),
+      active: sum(loose, 'active'),
+      inside: loose.reduce((total, node) => total + 1 + node.inside, 0),
+      children: loose,
+    },
+  ];
+}
+
+/** El nodo de un mazo, a cualquier nivel */
+export function findNode(nodes: readonly HubNode[], id: string): HubNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const below = findNode(node.children, id);
+    if (below) return below;
+  }
+  return null;
+}
+
+/** Todos los nodos en el orden en que se ven */
+export function flatNodes(nodes: readonly HubNode[]): HubNode[] {
+  return nodes.flatMap((node) => [node, ...flatNodes(node.children)]);
+}
+
+/** Cuántas veces sale cada mazo en una lista de tarjetas */
+export function countByDeck(deckIds: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const id of deckIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}

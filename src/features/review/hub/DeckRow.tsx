@@ -1,0 +1,139 @@
+// Un mazo en la lista. La flecha muestra los mazos de adentro, el nombre abre su hoja y a la derecha va lo que se hace con
+// él. En computadora las acciones salen al pasar el puntero, al llegar con el teclado o con el mazo elegido, así la lista
+// se lee limpia. En el teléfono queda solo Repasar y lo demás vive en la hoja
+import { ChevronRight, Ellipsis } from 'lucide-react';
+import { studyHubText } from '@/i18n/lanes/studyHub';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { Menu } from '@/ui/components/menu';
+import { DeckMenuItems, type DeckActions } from './DeckMenuItems';
+import type { HubNode } from './hubModel';
+
+const text = studyHubText.decks;
+
+/** Lo que dice el renglón debajo del nombre */
+function statusOf(node: HubNode): string {
+  if (node.total === 0) return text.none;
+  if (node.due > 0) return text.due(node.due);
+  // El límite de nuevas del día ya se gastó en otros mazos, pero este no está al día
+  if (node.fresh > 0) return text.waiting(node.fresh);
+  return text.clear(node.total);
+}
+
+export function DeckRow({
+  node,
+  child,
+  expanded,
+  selected,
+  canStudy,
+  actions,
+  onToggle,
+}: {
+  node: HubNode;
+  /** Va dentro de otro mazo */
+  child: boolean;
+  expanded: boolean;
+  selected: boolean;
+  /** Con un curso activo. Sin él los mazos solo se consultan */
+  canStudy: boolean;
+  actions: DeckActions;
+  onToggle: () => void;
+}) {
+  const { deck } = node;
+  const hasChildren = node.children.length > 0;
+  const reviewable = canStudy && node.units.length > 0;
+  return (
+    <div
+      className={cn(
+        'group/row flex items-center gap-1 rounded-md pr-1 transition-colors duration-150',
+        child ? 'min-h-12' : 'min-h-14',
+        selected ? 'bg-primary-soft' : 'hover:bg-muted',
+      )}
+    >
+      {hasChildren ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={expanded ? text.collapse(node.name) : text.expand(node.name)}
+          onClick={onToggle}
+          className="grid h-touch w-9 shrink-0 place-items-center rounded-md text-fg-muted hover:text-heading"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn('size-4 transition-transform duration-150', expanded && 'rotate-90')}
+          />
+        </button>
+      ) : (
+        <span aria-hidden className="w-9 shrink-0" />
+      )}
+      <button
+        type="button"
+        // El grupo de mazos sueltos no es un mazo, así que no tiene hoja y solo se abre
+        {...(deck ? { 'aria-pressed': selected } : { 'aria-expanded': expanded })}
+        onClick={() => {
+          if (deck) actions.open(node);
+          else onToggle();
+        }}
+        className="flex min-h-touch min-w-0 flex-1 flex-col justify-center rounded-md py-1.5 text-left"
+      >
+        <span
+          className={cn(
+            'line-clamp-2 w-full break-words',
+            child ? 'font-medium' : 'font-bold text-heading',
+          )}
+        >
+          {node.name}
+        </span>
+        <span className="w-full truncate text-sm text-fg-muted tabular-nums">
+          {statusOf(node)}
+          {node.inside > 0 ? `, ${text.inside(node.inside)}` : null}
+        </span>
+      </button>
+      {reviewable && node.active > 0 ? (
+        <div className={cn('flex shrink-0 items-center gap-1', !selected && HOVER_ONLY)}>
+          {node.due > 0 ? (
+            <Button
+              variant={selected ? 'light' : 'tint'}
+              size="sm"
+              className="min-h-touch lg:min-h-9"
+              aria-label={text.reviewOf(node.name)}
+              onClick={() => {
+                actions.review(node);
+              }}
+            >
+              {text.review}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="hidden lg:inline-flex"
+            aria-label={text.studyAllOf(node.name)}
+            onClick={() => {
+              actions.studyAll(node);
+            }}
+          >
+            {text.studyAll}
+          </Button>
+        </div>
+      ) : null}
+      {deck ? (
+        <div className={cn('hidden lg:block', !selected && HOVER_ONLY)}>
+          <Menu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={text.more(node.name)}>
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <DeckMenuItems node={node} deck={deck} canEdit={canStudy} actions={actions} />
+          </Menu>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** En computadora con puntero la acción aparece al señalar el renglón. Con el dedo siempre está a la vista */
+const HOVER_ONLY =
+  'transition-opacity duration-150 lg:[@media(hover:hover)]:opacity-0 lg:group-hover/row:opacity-100! lg:group-focus-within/row:opacity-100! lg:has-data-[state=open]:opacity-100!';
