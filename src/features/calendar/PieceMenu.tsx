@@ -14,7 +14,7 @@ const text = calendarDatesText.detail;
 const AUTO = 'materia';
 // Las mismas formas del menú de la app
 const item =
-  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0';
+  'flex min-h-touch cursor-pointer items-center gap-2.5 rounded-sm px-3 text-base font-medium -outline-offset-2 select-none sm:min-h-9 pointer-coarse:min-h-touch [&_svg]:size-4 [&_svg]:shrink-0';
 
 export function PieceMenu({
   mark,

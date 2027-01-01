@@ -393,6 +393,22 @@ describe('Inicio del alumno, tablero', () => {
     );
   });
 
+  it('un examen con título propio se dice aparte, y lo que tiene hora la lleva', async () => {
+    board({
+      ownDates: {
+        dates: [{ ...ownDate, title: 'Enzimas y cinética', startsAt: '09:00', endsAt: '11:00' }],
+        loading: false,
+        failed: false,
+        retry: vi.fn(),
+      },
+    });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(
+      screen.getByText('Faltan 5 días para tu examen, Enzimas y cinética'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/faltan 5 días, 9 a 11 a\. m\.$/).length).toBeGreaterThan(1);
+  });
+
   it('sin examen cerca no hay renglón ni botón al Calendario junto a la fecha', async () => {
     board();
     await screen.findByRole('link', { name: /Continuar clase/ });

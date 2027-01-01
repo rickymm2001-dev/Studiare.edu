@@ -109,7 +109,7 @@ describe('MonthView', () => {
       />
     );
     const piece = () =>
-      screen.getByRole('button', { name: /^Parcial de Bioquímica, 9 a 11 a. m./ });
+      screen.getByRole('button', { name: /^Parcial de Bioquímica, 9 a 11\u00a0a\.\u00a0m\./ });
     const { rerender } = render(month([timed]));
     // Sola en su día
     expect(within(piece()).getByText('Parcial de Bioquímica').parentElement).toHaveClass(

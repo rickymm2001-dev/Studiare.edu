@@ -175,7 +175,14 @@ export function StudentBoard({
     <div className="flex min-w-0 flex-col gap-4">
       <DayRow
         today={today}
-        exam={nextExam ? text.today.exam(nextExam.days, nextExam.title) : null}
+        exam={
+          nextExam
+            ? (nextExam.named ? text.today.namedExam : text.today.exam)(
+                nextExam.days,
+                nextExam.title,
+              )
+            : null
+        }
         examInCard={examInCard}
         totals={totals}
       />

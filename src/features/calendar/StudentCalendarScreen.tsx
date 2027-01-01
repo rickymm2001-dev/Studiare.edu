@@ -591,7 +591,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
                   type="button"
                   variant="light"
                   size="sm"
-                  className="min-h-touch px-3.5 @[40rem]:min-h-10"
+                  className="min-h-touch px-3.5 @[40rem]:min-h-10 pointer-coarse:min-h-touch"
                   onClick={goToday}
                 >
                   {base.today}

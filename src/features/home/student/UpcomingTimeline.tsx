@@ -1,7 +1,15 @@
 // Lo que sigue. En computadora es una línea de cuatro semanas, con una barra por fecha que llega hasta su día, la sesión en
 // vivo de cada semana y los repasos ya programados. En el teléfono, donde esa línea no se lee, es una lista por día. El
 // lector de pantalla siempre recibe la lista
-import { CalendarClock, ChevronRight, Flag, Layers, Video } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarDays,
+  ChevronRight,
+  Circle,
+  Flag,
+  Layers,
+  Video,
+} from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
@@ -155,7 +163,7 @@ function EntryRow({ entry, repeated }: { entry: TimelineEntry; repeated: boolean
           }
         : {
             title: titleOf(entry.date),
-            line: text.days(entry.days),
+            line: text.withTime(text.days(entry.days), entry.date.time),
             note: entry.date.note,
             slug: entry.date.kind === 'expiry' ? entry.date.slug : null,
             tone: entry.date.tone,
@@ -365,12 +373,13 @@ function Chart({ timeline }: { timeline: Timeline }) {
 function DateBar({ date, from, to }: { date: HomeDate; from: number; to: number }) {
   const tone = SUBJECT_TONE_CLASSES[date.tone];
   const expiry = date.kind === 'expiry';
-  const Icon = expiry ? CalendarClock : Flag;
+  // Las mismas señas del Calendario, bandera en un examen y círculo en un pendiente
+  const Icon = expiry ? CalendarClock : date.exam ? Flag : date.pending ? Circle : CalendarDays;
   const day = weekdayAndNumber(date.day);
   // Cuánto falta para un vencimiento lo dice su aviso de abajo
   const label = (
     <span className="truncate">
-      {expiry ? text.expiryBar(day) : text.dayAndLeft(day, date.days)}
+      {expiry ? text.expiryBar(day) : text.withTime(text.dayAndLeft(day, date.days), date.time)}
     </span>
   );
   const inside = to - from >= ROOM_INSIDE;

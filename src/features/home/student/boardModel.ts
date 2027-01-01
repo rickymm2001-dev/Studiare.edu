@@ -2,9 +2,10 @@
 // va, los vencimientos), sin duplicarla
 import type { MyBlock, MyLesson, MySubject } from '@/data/catalog/myCourses';
 import type { CalendarDate } from '@/data/catalog/studentDates';
-import { isExamKind } from '@/data/schemas/studentDates';
+import { DATE_COLORS, isExamKind, type DateColor } from '@/data/schemas/studentDates';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { daysBetween } from '@/engines/studyDay';
+import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
 import { nextLessonToWatch, subjectFirstEnd, subjectLessons } from '@/features/store/myCoursesView';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { subjectTone, type SubjectTone } from '@/ui/tones';
@@ -137,11 +138,21 @@ export interface HomeDate {
   note: string | null;
   /** La dirección del curso que vence, o null */
   slug: string | null;
-  /** El tono de su materia, el mismo de sus demás tarjetas. Grafito si no es de ninguna */
+  /** El color que le puso en su Calendario o, sin él, el de su materia. Grafito si no es de ninguna */
   tone: SubjectTone;
   /** Es un parcial, un ordinario o un extraordinario, para poder contar los días que faltan */
   exam: boolean;
+  /** Es algo por hacer */
+  pending: boolean;
+  /** El título lo escribió el alumno */
+  named: boolean;
+  /** «9 a 11 a. m.». null si es de todo el día */
+  time: string | null;
 }
+
+/** Los colores van en el orden de los seis tonos */
+const colorTone = (color: DateColor): SubjectTone =>
+  (DATE_COLORS.indexOf(color) + 1) as SubjectTone;
 
 /** El día del vencimiento en la hora de este equipo, la misma con la que Mis cursos escribe la fecha */
 const localDay = (iso: string): string => {
@@ -152,7 +163,9 @@ const localDay = (iso: string): string => {
 
 /**
  * Las próximas fechas del alumno, de la más cercana a la más lejana. Las que anotó en su Calendario y el vencimiento
- * de cada curso, que es el primero de sus clases, como en Mis cursos. Lo que ya pasó y los pendientes hechos no salen
+ * de cada curso, que es el primero de sus clases, como en Mis cursos. Lo que ya pasó y los pendientes hechos no salen. El
+ * mismo día va primero el examen y luego por hora. El próximo examen y el acceso que está por vencer salen siempre, aunque
+ * antes haya tantos pendientes que ocupen todos los lugares
  */
 export function homeDates(
   own: readonly CalendarDate[],
@@ -162,7 +175,7 @@ export function homeDates(
   limit = HOME_DATES_LIMIT,
 ): HomeDate[] {
   const slugOf = new Map(subjects.map((subject) => [subject.id, subject.slug]));
-  const rows: Omit<HomeDate, 'days'>[] = own
+  const rows: (Omit<HomeDate, 'days'> & { startsAt?: string | null })[] = own
     .filter((date) => date.day >= today && date.doneAt === null)
     .map((date) => ({
       id: date.id,
@@ -176,10 +189,17 @@ export function homeDates(
       note: date.note === '' ? null : date.note,
       slug: null,
       // De una materia que no tiene, el tono sale de su id, y sigue siendo siempre el mismo
-      tone: subjectTone(
-        date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
-      ),
+      tone:
+        date.color === null
+          ? subjectTone(
+              date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
+            )
+          : colorTone(date.color),
       exam: isExamKind(date.kind),
+      pending: date.kind === 'pending',
+      named: date.title.trim() !== '',
+      time: date.startsAt === null ? null : studentDatesText.timeRange(date.startsAt, date.endsAt),
+      startsAt: date.startsAt,
     }));
   for (const subject of subjects) {
     if (subjectLessons(subject).length === 0) continue;
@@ -194,12 +214,28 @@ export function homeDates(
       slug: subject.slug,
       tone: subjectTone(subject.slug),
       exam: false,
+      pending: false,
+      named: false,
+      time: null,
     });
   }
-  return rows
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .slice(0, limit)
-    .map((row) => ({ ...row, days: Math.max(daysBetween(today, row.day), 0) }));
+  const sorted = rows
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) ||
+        Number(b.exam) - Number(a.exam) ||
+        (a.startsAt ?? '').localeCompare(b.startsAt ?? ''),
+    )
+    .map(({ startsAt: _startsAt, ...row }) => ({
+      ...row,
+      days: Math.max(daysBetween(today, row.day), 0),
+    }));
+  const always = [
+    sorted.find((row) => row.exam),
+    sorted.find((row) => row.kind === 'expiry' && row.days <= EXPIRY_WARNING_DAYS),
+  ].filter((row) => row !== undefined);
+  const others = sorted.filter((row) => !always.includes(row)).slice(0, limit - always.length);
+  return sorted.filter((row) => always.includes(row) || others.includes(row));
 }
 
 /** Los cursos distintos de los apuntes del alumno. Un apunte sin materia no suma ninguna */

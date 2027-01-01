@@ -38,6 +38,9 @@ const date = (day: string, patch: Partial<HomeDate> = {}): HomeDate => ({
   slug: null,
   tone: 3,
   exam: true,
+  pending: false,
+  named: false,
+  time: null,
   ...patch,
 });
 

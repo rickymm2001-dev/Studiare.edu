@@ -43,12 +43,15 @@ export function NextEventCard({
             {date.title}
           </h2>
           <p className="m-0 text-base font-semibold">
-            {text.dates.withWeekday(longWeekday(date.day), text.dates.days(date.days))}
+            {text.dates.withTime(
+              text.dates.withWeekday(longWeekday(date.day), text.dates.days(date.days)),
+              date.time,
+            )}
           </p>
           {date.note ? <p className="m-0 text-sm break-words text-fg-muted">{date.note}</p> : null}
         </div>
       </div>
-      <Button asChild size="sm" variant="light" className="mt-4 min-h-touch sm:min-h-9">
+      <Button asChild size="sm" variant="light" className="mt-4 min-h-touch lg:min-h-9">
         <Link to={screenPath('calendar')}>
           <CalendarDays aria-hidden />
           {text.event.seeCalendar}

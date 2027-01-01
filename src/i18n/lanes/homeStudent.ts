@@ -18,6 +18,15 @@ export const homeStudentLaneText = {
         : days === 1
           ? `Mañana es tu ${inline(title)}`
           : `Faltan ${days.toLocaleString('es-MX')} días para tu ${inline(title)}`,
+    /** Con el título que le puso el alumno, que no siempre se puede seguir en la misma frase */
+    namedExam: (days: number, title: string) =>
+      `${
+        days === 0
+          ? 'Hoy es tu examen'
+          : days === 1
+            ? 'Mañana es tu examen'
+            : `Faltan ${days.toLocaleString('es-MX')} días para tu examen`
+      }, ${title}`,
     examCta: 'Calendario',
     stats: 'Lo que llevas',
     // Son sumas desde que empezó, y van junto a la fecha de hoy, así que lo dicen
@@ -135,6 +144,8 @@ export const homeStudentLaneText = {
     /** Dentro de la línea, después del día. Viernes 22, faltan 9 días */
     dayAndLeft: (day: string, n: number) =>
       `${day}, ${n === 0 ? 'es hoy' : n === 1 ? 'falta 1 día' : `faltan ${n} días`}`,
+    /** Con su hora al final. Sábado, falta 1 día, 11 a. m. a 1 p. m. */
+    withTime: (line: string, time: string | null) => (time === null ? line : `${line}, ${time}`),
     // No se promete renovar. El servidor solo deja volver a comprar cuando el acceso ya venció
     buyAgain: 'Cuando venza puedes comprarlo otra vez.',
     seeCourse: 'Ver el curso',

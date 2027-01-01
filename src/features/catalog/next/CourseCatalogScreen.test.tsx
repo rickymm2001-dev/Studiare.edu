@@ -205,6 +205,15 @@ describe('Tienda de cursos, lista de la izquierda y ficha', () => {
     expect(layout.className).toContain('min-w-0');
   });
 
+  it('en esa fila un título muy largo cabe en la pantalla, en dos renglones', async () => {
+    open();
+    await course('Materia de prueba');
+    const item = itemOf('Materia de prueba');
+    expect(item.className).toContain('max-xl:max-w-[min(17rem,100vw-5rem)]');
+    expect(item.className).not.toContain('whitespace-nowrap');
+    expect(item.querySelector('[data-tree-title]')?.className).toContain('max-xl:line-clamp-2');
+  });
+
   it('en esa fila el curso de la dirección queda a la vista, y la página no se mueve', async () => {
     // Cada curso mide 300 px y la ventana 360. jsdom no mide, así que las medidas se ponen aquí
     const ITEM = 300;

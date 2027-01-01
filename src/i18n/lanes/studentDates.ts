@@ -27,6 +27,24 @@ const dayLabel = (day: string, today: string): string =>
 const dateTitle = (kind: CalendarDateKind, subject: string | null): string =>
   subject === null ? kinds[kind] : `${kinds[kind]} de ${subject}`;
 
+const hourOf = (clock: string): string => {
+  const hour = Number(clock.slice(0, 2)) % 12 || 12;
+  const minutes = clock.slice(3, 5);
+  return minutes === '00' ? String(hour) : `${String(hour)}:${minutes}`;
+};
+// Con espacio que no se corta, para que «p. m.» no se parta en dos renglones en el teléfono
+const halfOf = (clock: string): string => (clock < '12:00' ? 'a.\u00a0m.' : 'p.\u00a0m.');
+
+/** «9 a. m.», «9 a 11 a. m.» o «11:30 a. m. a 1 p. m.» */
+const timeRange = (startsAt: string, endsAt: string | null): string => {
+  if (endsAt === null) return `${hourOf(startsAt)}\u00a0${halfOf(startsAt)}`;
+  const start =
+    halfOf(startsAt) === halfOf(endsAt)
+      ? hourOf(startsAt)
+      : `${hourOf(startsAt)}\u00a0${halfOf(startsAt)}`;
+  return `${start} a ${hourOf(endsAt)}\u00a0${halfOf(endsAt)}`;
+};
+
 /** «3 de febrero, parcial de Bioquímica» */
 const dayAndTitle = (day: string, title: string): string =>
   `${day}, ${title.charAt(0).toLocaleLowerCase('es-MX')}${title.slice(1)}`;
@@ -45,6 +63,7 @@ export const studentDatesText = {
   kinds,
   dayLabel,
   dateTitle,
+  timeRange,
   dayAndTitle,
   /** Debajo del formulario, siempre a la vista. Dice quién verá la fecha antes de guardarla */
   audience: {

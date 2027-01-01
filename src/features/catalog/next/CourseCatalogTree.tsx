@@ -41,7 +41,9 @@ function TreeItem({
       to={to}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'press flex h-full min-h-touch min-w-0 items-center gap-3 rounded-lg border p-2.5 no-underline max-xl:gap-2 max-xl:rounded-full max-xl:py-1.5 max-xl:pr-4 max-xl:pl-1.5 max-xl:whitespace-nowrap',
+        'press flex h-full min-h-touch min-w-0 items-center gap-3 rounded-lg border p-2.5 no-underline max-xl:gap-2 max-xl:rounded-full max-xl:py-1.5 max-xl:pr-4 max-xl:pl-1.5',
+        // Un título muy largo va en dos renglones, para que el elegido quepa entero en el teléfono y asome el curso de junto
+        'max-xl:max-w-[min(17rem,100vw-5rem)]',
         active
           ? 'border-indicator bg-primary-soft text-heading'
           : 'border-line bg-surface text-fg hover:border-indicator',
@@ -58,7 +60,7 @@ function TreeItem({
       <span className="flex min-w-0 flex-col">
         <span
           data-tree-title=""
-          className="min-w-0 text-base leading-snug font-bold xl:break-words"
+          className="min-w-0 text-base leading-snug font-bold break-words max-xl:line-clamp-2"
         >
           {title}
         </span>

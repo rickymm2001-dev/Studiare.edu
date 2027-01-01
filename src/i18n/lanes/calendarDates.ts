@@ -2,23 +2,7 @@
 // Deshacer y los atajos. Lo que ya decía el calendario sigue en studentDates.ts y studentCalendar.ts. Español de México con
 // trato de tú. Los importa solo el Calendario, que se baja aparte
 import type { DateColor } from '@/data/schemas/studentDates';
-
-const hourOf = (clock: string): string => {
-  const hour = Number(clock.slice(0, 2)) % 12 || 12;
-  const minutes = clock.slice(3, 5);
-  return minutes === '00' ? String(hour) : `${String(hour)}:${minutes}`;
-};
-const halfOf = (clock: string): string => (clock < '12:00' ? 'a. m.' : 'p. m.');
-
-/** «9 a. m.», «9 a 11 a. m.» o «11:30 a. m. a 1 p. m.» */
-const timeRange = (startsAt: string, endsAt: string | null): string => {
-  if (endsAt === null) return `${hourOf(startsAt)} ${halfOf(startsAt)}`;
-  const start =
-    halfOf(startsAt) === halfOf(endsAt)
-      ? hourOf(startsAt)
-      : `${hourOf(startsAt)} ${halfOf(startsAt)}`;
-  return `${start} a ${hourOf(endsAt)} ${halfOf(endsAt)}`;
-};
+import { studentDatesText } from './studentDates';
 
 const colors: Record<DateColor, string> = {
   navy: 'Marino',
@@ -30,7 +14,7 @@ const colors: Record<DateColor, string> = {
 };
 
 export const calendarDatesText = {
-  timeRange,
+  timeRange: studentDatesText.timeRange,
   /** En el mes, cuando a un día no le caben todas */
   moreOf: (left: number, day: string) =>
     `+${left.toLocaleString('es-MX')} más, ver todo lo del ${day}`,

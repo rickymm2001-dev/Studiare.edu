@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
 import type { CalendarDate } from '@/data/catalog/studentDates';
+import { DATE_COLORS } from '@/data/schemas/studentDates';
+import { COLOR_TONES } from '@/features/calendar/dateMarks';
 import { NEUTRAL_TONE, subjectTone } from '@/ui/tones';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
@@ -247,6 +249,57 @@ describe('tablero del alumno, cuentas', () => {
         subjectTone('materia-ajena'),
         NEUTRAL_TONE,
         course,
+      ]);
+    });
+
+    it('el color que le puso en el Calendario manda sobre el de la materia', () => {
+      const rows = homeDates(
+        DATE_COLORS.map((color, n) => own({ id: color, color, day: `2027-01-2${String(n)}` })),
+        [],
+        today,
+        NOW,
+        6,
+      );
+      expect(rows.map((row) => row.tone)).toEqual(DATE_COLORS.map((color) => COLOR_TONES[color]));
+    });
+
+    it('el mismo día va primero el examen y luego por hora, y cada una dice la suya', () => {
+      const day = '2027-01-20';
+      const rows = homeDates(
+        [
+          own({ id: 'tarde', kind: 'other', day, startsAt: '16:00', endsAt: null }),
+          own({ id: 'temprano', kind: 'pending', day, startsAt: '09:00', endsAt: '11:00' }),
+          own({ id: 'todo', kind: 'pending', day, title: 'Comprar bata' }),
+          own({ id: 'examen', day, startsAt: '18:00', endsAt: '19:00' }),
+        ],
+        [],
+        today,
+        NOW,
+      );
+      expect(rows.map((row) => [row.id, row.time, row.pending, row.named])).toEqual([
+        ['examen', '6 a 7\u00a0p.\u00a0m.', false, false],
+        ['todo', null, true, true],
+        ['temprano', '9 a 11\u00a0a.\u00a0m.', true, false],
+        ['tarde', '4\u00a0p.\u00a0m.', false, false],
+      ]);
+    });
+
+    it('con muchos pendientes antes, el próximo examen y el acceso por vencer no se quedan fuera', () => {
+      const pendings = Array.from({ length: 8 }, (_, n) =>
+        own({ id: `p${String(n)}`, kind: 'pending', day: '2027-01-16' }),
+      );
+      const rows = homeDates(
+        [...pendings, own({ id: 'examen', day: '2027-01-22' })],
+        subjectsOf(myCourses('2027-01-25T18:00:00Z')),
+        today,
+        NOW,
+      );
+      expect(rows.map((row) => row.id)).toEqual([
+        'p0',
+        'p1',
+        'p2',
+        'examen',
+        `vence-${IDS.subject}`,
       ]);
     });
 
