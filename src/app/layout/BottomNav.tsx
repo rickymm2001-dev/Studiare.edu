@@ -82,6 +82,7 @@ export function BottomNav({ nav, user = null }: { nav: RoleNav; user?: User | nu
   return (
     <nav
       id={NAV_ID}
+      data-phone-dock
       data-tour={account ? NAV_MENU_ANCHOR : undefined}
       aria-label={t.nav.label}
       // El cristal toma como superficie la misma que la barra de arriba, pizarra en el ENARM y clara en pregrado

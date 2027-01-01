@@ -6,9 +6,19 @@ html:has([data-view-bar]) {
   --spacing-topbar: 0rem;
 }
 
-/* El marco de enfoque no lleva el dock del teléfono, así que lo que flota abajo tampoco le guarda lugar */
-html:has([data-focus-frame]) {
+/* El marco de enfoque y los paneles no llevan el dock del teléfono, así que lo que flota abajo tampoco le guarda lugar */
+html:has(:is([data-focus-frame], [data-panel-frame])) {
   --spacing-nav: 0rem;
+}
+
+/* Los paneles traen su propio menú, con la salida a la app, y el dock del alumno sería otra navegación. Con él se iba la
+   cuenta, así que ahí sale en la barra de arriba, como en computadora. Depende del marco y no de la dirección, para que
+   quien llega a un panel que no es suyo conserve su menú */
+html:has([data-panel-frame]) [data-phone-dock] {
+  display: none;
+}
+html:has([data-panel-frame]) [data-bar-account] {
+  display: block;
 }
 
 /* Sobre el azul, el foco va en el celeste del menú. El azul de siempre no se distinguiría */

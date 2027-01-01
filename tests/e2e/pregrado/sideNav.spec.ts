@@ -193,3 +193,31 @@ test('el panel de Administración pone su propio menú, con la salida a la app',
   await expect(mainNav(page).getByRole('link', { name: 'Mis cursos', exact: true })).toBeVisible();
   await expect(panel).toHaveCount(0);
 });
+
+test('en el teléfono los paneles no llevan la barra del alumno, y el botón Menú regresa a la app', async ({
+  page,
+  cloud,
+  courses,
+  adminServers: _servers,
+}) => {
+  test.skip(!isPhone(page), 'En computadora el menú va a la izquierda');
+  await signIn(page, cloud, courses, ADMIN, 'admin');
+  const dock = page.locator('[data-phone-dock]');
+  await page.goto(SCREENS.home.path);
+  await expect(dock).toBeVisible();
+  await expect(page.locator('[data-bar-account]')).toBeHidden();
+  for (const path of [panelsNav.paths.admin, panelsNav.paths.instructor]) {
+    await page.goto(path);
+    await expect(page.locator('[data-panel-frame]')).toBeVisible();
+    await expect(dock).toBeHidden();
+    // La cuenta vivía en esa barra, así que aquí sale arriba
+    await expect(
+      page.locator('[data-bar-account]').getByRole('button', { name: shellNavText.account.title }),
+    ).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole('button', { name: panelFrameText.menu, exact: true }).click();
+    await page.getByRole('dialog').getByRole('link', { name: panelFrameText.backToApp }).click();
+    await expect(page).toHaveURL(new RegExp(`${SCREENS.home.path}$`));
+    await expect(dock).toBeVisible();
+  }
+});
