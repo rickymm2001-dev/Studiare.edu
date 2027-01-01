@@ -1,5 +1,5 @@
 // Los créditos por invitar de cada alumno (E3), para el admin. Solo se leen. Se ganan y se usan solos, y ningún saldo se
-// cambia a mano. Va plegado en Promotores y comisiones y se pide hasta que se abre
+// cambia a mano. Va en un cajón de Pagos y se pide hasta que se abre
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import { formatCredits } from '@/i18n/lanes/referrals';
 import { ResultTable } from '@/ui/components/result-table';

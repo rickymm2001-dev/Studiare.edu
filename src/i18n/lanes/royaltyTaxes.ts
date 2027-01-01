@@ -27,7 +27,7 @@ export const royaltyTaxesText = {
   report: {
     title: 'Regalías del mes',
     description:
-      'De lo cobrado a lo que le toca a cada instructor, paso por paso. El pago se hace por transferencia, fuera de la app, y se anota abajo en Pagos a instructores.',
+      'De lo cobrado a lo que le toca a cada instructor. Abre un renglón para ver la cuenta paso por paso.',
     month: 'Mes del reporte',
     instructor: 'Instructor',
     courses: 'Cursos',
@@ -45,7 +45,12 @@ export const royaltyTaxesText = {
         ? 'La tasa de IVA está en 0, así que no se separa nada y la regalía se calcula sobre todo lo cobrado.'
         : `Lo cobrado ya trae ${pct(iva)} de IVA y se separa antes de calcular la regalía. Solo cuenta el dinero que entró, sin créditos ni descuentos.`,
     notConfigured:
-      'Pendiente de configurar. No hay ninguna tasa de IVA guardada, así que el reporte no se calcula ni se descarga. Guarda la tasa abajo y aparece.',
+      'Pendiente de configurar. No hay ninguna tasa de IVA guardada, así que el reporte no se calcula ni se descarga. Guárdala en Tasas del reporte y aparece.',
+    setRate: 'Guardar la tasa de IVA',
+    monthOpen: 'Mes abierto',
+    monthClosed: 'Mes cerrado',
+    /** Lo que se lee de la barra que reparte la base sin IVA */
+    split: (name: string) => `Cómo se reparte la base sin IVA de ${name}`,
     withholdingNote:
       'Las retenciones de ISR y de IVA las define el contador. Aquí solo informan y no cambian lo que le toca al instructor.',
     unassignedMoney: (amount: string) =>
@@ -64,6 +69,7 @@ export const royaltyTaxesText = {
   },
   taxes: {
     title: 'Tasas del reporte',
+    short: 'El IVA y las retenciones, desde qué mes valen y quién las cambió',
     hint: 'Cada una va de 0 a 50, con hasta cuatro decimales, y vale desde el día 1 del mes que elijas. Cada venta usa la tasa del mes en que se cobró. Los meses que ya pasaron no cambian. Con el IVA en 0 la regalía se calcula sobre todo lo cobrado.',
     from: 'Valen desde',
     iva: 'IVA que ya trae el precio, en %',
@@ -86,8 +92,7 @@ export const royaltyTaxesText = {
       who === null ? `Guardado el ${date}` : `Lo guardó ${who} el ${date}`,
   },
   ledger: {
-    title: 'Pagos a instructores',
-    hint: 'Cierra cada mes cuando termine. El cierre guarda lo que le toca a cada instructor y ya no cambia. Una devolución, un contracargo, un pago con fecha de un mes cerrado o la venta de un curso sin instructor que recibió uno entra como ajuste en el cierre siguiente. La transferencia se hace en tu banco y aquí se anota.',
+    hint: 'La transferencia se hace en tu banco y aquí se anota.',
     unavailable:
       'Los pagos a instructores llegan con la próxima actualización del servidor. En cuanto esté, aparecen aquí solos.',
     closedThrough: (month: string | null) =>
@@ -98,7 +103,7 @@ export const royaltyTaxesText = {
     inOrder: (month: string) => `Los meses se cierran en orden. Primero cierra ${month}.`,
     closeTitle: (month: string) => `¿Cerrar ${month}?`,
     closeBody:
-      'Se guarda lo que le toca a cada instructor con las ventas hasta ese mes. Un mes cerrado ya no cambia. Lo que cambie después entra como ajuste en el cierre siguiente.',
+      'Se guarda lo que le toca a cada instructor con las ventas hasta ese mes. Un mes cerrado ya no cambia. Una devolución, un contracargo, un pago con fecha de un mes cerrado o la venta de un curso sin instructor que recibió uno entra como ajuste en el cierre siguiente.',
     closeConfirm: 'Sí, cerrar',
     closing: 'Cerrando…',
     closed: (month: string) => `${month} quedó cerrado.`,
@@ -114,7 +119,10 @@ export const royaltyTaxesText = {
       `Hay ${amount} de cursos sin instructor en los meses cerrados. Se le pagan al instructor que reciba el curso, desde el cierre siguiente.`,
     payButton: 'Anotar pago',
     payFor: (name: string) => `Anotar un pago a ${name}`,
-    nothingPending: (name: string) => `${name} no tiene saldo pendiente.`,
+    upToDate: 'Al corriente',
+    carried: 'Se descuenta del siguiente cierre',
+    paidShare: (name: string, paid: string, owed: string) =>
+      `A ${name} se le ha pagado ${paid} de ${owed}`,
     payTitle: (name: string) => `Anotar un pago a ${name}`,
     payBody: (pending: string) =>
       `Anota una transferencia que ya hiciste. Lo pendiente es ${pending} y el pago no puede pasar de ahí. Un pago anotado no se borra. Si te equivocas, se anula con su motivo.`,
@@ -134,6 +142,9 @@ export const royaltyTaxesText = {
     paying: 'Anotando…',
     paid: 'El pago quedó anotado.',
     payoutsTitle: 'Pagos anotados',
+    payoutsHint: 'Cada transferencia con su referencia. Aquí se anula la que esté mal',
+    payoutsCount: (n: number) =>
+      `${n.toLocaleString('es-MX')} ${n === 1 ? 'renglón' : 'renglones'}`,
     payoutsEmpty: 'Todavía no hay pagos anotados.',
     colPaidOn: 'Fecha',
     colMonth: 'Mes que paga',
@@ -155,6 +166,25 @@ export const royaltyTaxesText = {
     voidConfirm: 'Sí, anular',
     voiding: 'Anulando…',
     voidDone: 'El pago quedó anulado.',
+  },
+  /** La regalía de la plataforma en su cajón de Pagos. Los campos usan los textos de adminBoard.ts */
+  platform: {
+    title: 'Regalía de la plataforma',
+    short: 'Cuánto se retiene de las ventas de cada instructor y entre quiénes se reparte',
+    hint: 'Se calcula sobre lo vendido ya sin IVA, sin devoluciones ni comisiones de promotores.',
+    unread: 'No se pudo leer',
+    save: 'Guardar regalía',
+    saving: 'Guardando…',
+    unsaved: 'Tienes cambios sin guardar.',
+    confirmTitle: '¿Cambiar la regalía de la plataforma?',
+    confirmTotal: (total: number) => `En total se retiene ${pct(total)}.`,
+    confirmNone: 'Ya no se retiene nada.',
+    confirmBody: 'Cuenta para las ventas nuevas. Las que ya se hicieron conservan la que tenían.',
+    confirmFirst:
+      'Cuenta para las ventas nuevas. Si nunca se había guardado una regalía, esta cuenta también para todas las ventas anteriores.',
+    confirm: 'Sí, cambiar',
+    saved: 'La regalía de la plataforma quedó guardada.',
+    same: 'La regalía ya era esa. No cambió nada.',
   },
   payouts: {
     title: 'Pagos',

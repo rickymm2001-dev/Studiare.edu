@@ -18,6 +18,12 @@ import { buildRoyaltyCsv, comingMonths, recentMonths } from './royaltyReportView
 import { RoyaltyReportCard } from './RoyaltyReportCard';
 
 vi.setConfig({ testTimeout: 30_000 });
+vi.mock('@/data/admin/sales/api', () => ({
+  salesInsightsApi: {
+    royalty: () => Promise.resolve({ ok: true, value: [] }),
+    saveRoyalty: () => Promise.resolve({ ok: true, value: true }),
+  },
+}));
 const asked = vi.hoisted(() => ({ secondFactor: vi.fn() }));
 vi.mock('@/features/physician/secondFactor', () => ({ askSecondFactor: asked.secondFactor }));
 vi.mock('../downloadTextFile', () => ({ downloadTextFile: vi.fn() }));
@@ -116,11 +122,21 @@ const fakeApi = (patch: Partial<RoyaltyReport> = {}) => ({
 const cards = async () =>
   within(await screen.findByRole('list', { name: text.title })).getAllByRole('listitem');
 
+const openTaxes = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: tax.title }));
+};
+
 describe('RoyaltyReportCard', () => {
   it('enseña cada paso de la cuenta, el renglón sin instructor y el total', async () => {
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi()} />);
     const [first, instructors, nobody, total] = await cards();
     expect(first).toHaveTextContent('Instructor de prueba');
+    // Cerrado enseña cuatro montos. El resto de la cuenta sale al abrir el renglón
+    expect(first).toHaveTextContent('$1,000.00');
+    expect(first).not.toHaveTextContent('$137.93');
+    await user.click(screen.getByRole('button', { name: 'Instructor de prueba' }));
+    expect(screen.getByRole('img', { name: text.split('Instructor de prueba') })).toBeVisible();
     for (const amount of [
       '$1,000.00',
       '$137.93',
@@ -177,6 +193,7 @@ describe('RoyaltyReportCard', () => {
     const api = fakeApi();
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     const save = () => screen.getByRole('button', { name: tax.save });
     expect(save()).toBeDisabled();
     const iva = screen.getByLabelText(tax.iva);
@@ -205,6 +222,7 @@ describe('RoyaltyReportCard', () => {
     });
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     const save = () => screen.getByRole('button', { name: tax.save });
     // Este mes ya tiene 16. El que sigue tiene 8, así que ahí 16 sí es un cambio
     expect(save()).toBeDisabled();
@@ -220,7 +238,9 @@ describe('RoyaltyReportCard', () => {
 
   it('el historial dice desde cuándo vale cada cambio y quién lo guardó', async () => {
     const change = { ...INITIAL, ivaPct: 8, since: '2027-03-01', changedBy: 'Admin de prueba' };
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi({ history: [change, INITIAL] })} />);
+    await openTaxes(user);
     const list = await screen.findByRole('list', { name: tax.history });
     const [first, last] = within(list).getAllByRole('listitem');
     expect(first).toHaveTextContent(tax.since(monthLabel('2027-03-01')));
@@ -248,10 +268,12 @@ describe('RoyaltyReportCard', () => {
       since: null,
       configured: false,
     };
+    const user = userEvent.setup();
     render(<RoyaltyReportCard api={fakeApi({ taxes, history: [] })} />);
     expect(await screen.findByText(text.notConfigured)).toBeVisible();
     expect(screen.queryByRole('list', { name: text.title })).toBeNull();
     expect(screen.getByRole('button', { name: text.csv })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: text.setRate }));
     expect(screen.getByRole('button', { name: tax.save })).toBeEnabled();
   });
 
@@ -261,6 +283,7 @@ describe('RoyaltyReportCard', () => {
     api.saveTaxes.mockResolvedValue({ ok: false, reason: 'not_admin' });
     render(<RoyaltyReportCard api={api} />);
     await cards();
+    await openTaxes(user);
     await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
     await user.click(screen.getByRole('button', { name: tax.save }));
     await user.click(screen.getByRole('button', { name: tax.confirm }));
@@ -271,7 +294,7 @@ describe('RoyaltyReportCard', () => {
     expect(api.report).toHaveBeenCalledTimes(1);
   });
 
-  it('abajo van los pagos a instructores, con el mes que se ve para cerrarlo', async () => {
+  it('trae el saldo de los instructores, con el mes que se ve para cerrarlo', async () => {
     const ledgerApi = {
       balance: vi.fn<PayoutLedgerApi['balance']>(() =>
         Promise.resolve({
@@ -293,18 +316,33 @@ describe('RoyaltyReportCard', () => {
     };
     render(<RoyaltyReportCard api={fakeApi()} ledgerApi={ledgerApi} />);
     const [month = ''] = recentMonths(1);
-    expect(await screen.findByRole('heading', { name: ledger.title })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: ledger.balanceTitle })).toBeVisible();
     expect(
       await screen.findByRole('button', { name: ledger.close(monthLabel(month)) }),
     ).toBeEnabled();
     expect(ledgerApi.balance).toHaveBeenCalledTimes(1);
   });
 
+  it('con la confirmación de las tasas a la vista, Escape regresa a los campos y no cierra', async () => {
+    const user = userEvent.setup();
+    render(<RoyaltyReportCard api={fakeApi()} />);
+    await cards();
+    await openTaxes(user);
+    await user.type(screen.getByLabelText(tax.isrWithholding), '.5');
+    await user.click(screen.getByRole('button', { name: tax.save }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByLabelText(tax.isrWithholding)).toHaveValue('0.5');
+  });
+
   it('mientras el servidor no tiene la función, lo dice sin un error', async () => {
     const api = fakeApi();
     api.report.mockResolvedValue({ ok: false, reason: 'unknown', message: SERVER_UPDATE_NEEDED });
     render(<RoyaltyReportCard api={api} />);
-    expect(await screen.findByText(text.unavailable)).toBeVisible();
+    expect(await screen.findByText(text.unavailable)).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('alert')).toBeNull();
+    // Sin reporte no hay archivo, cierre ni tasas que ofrecer
+    expect(screen.queryByRole('button', { name: text.csv })).toBeNull();
+    expect(screen.queryByRole('button', { name: tax.title })).toBeNull();
   });
 });

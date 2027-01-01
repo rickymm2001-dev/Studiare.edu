@@ -1,6 +1,7 @@
-// Los promotores con sus dos comisiones, lo que llevan ganado y lo que se les debe. Las comisiones se cambian con un clic y
-// solo cuentan para compras nuevas. El pago se registra por todo el saldo, con la referencia de la transferencia que el admin
+// Los promotores, lo que llevan ganado y lo que se les debe. Al abrir un renglón salen sus dos comisiones y sus alumnos. Las
+// comisiones se cambian ahí con un clic y solo cuentan para compras nuevas. El pago se registra por todo el saldo, con la referencia de la transferencia que el admin
 // ya hizo en su banco. Los porcentajes y los montos viven en la base, aquí solo se muestran
+import { Banknote } from 'lucide-react';
 import { useState } from 'react';
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import type { PromoterBalance } from '@/data/admin/commissions/commissionsApi';
@@ -8,13 +9,19 @@ import { formatMxn } from '@/data/admin/courses/money';
 import type { PeopleApi } from '@/data/admin/people/peopleApi';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
 import { cn } from '@/ui/cn';
+import { Avatar } from '@/ui/components/avatar';
+import { Badge } from '@/ui/components/badge';
+import { Button } from '@/ui/components/button';
 import { TextField } from '@/ui/components/field';
 import { ResultTable } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { ConfirmPanel } from '../CourseAdminShared';
 import { failureOf, failureText, text } from '../courseAdminState';
 import { failureText as peopleFailureText } from '../people/failureText';
+import { RowToggle } from '../payments/RowToggle';
+import { useOpenRows } from '../payments/useOpenRows';
 import { checkRates } from '../people/promoterRates';
-import { RowAction, RowActions } from '../RowAction';
+import { RowAction } from '../RowAction';
 import { statusTone } from '../tableStyles';
 import { nameOf } from './promoterName';
 
@@ -22,8 +29,8 @@ const copy = text.commissions;
 const pct = referralsLaneText.admin.pct;
 
 type Level = 'direct' | 'second';
-type Open =
-  { promoterId: string; kind: 'pay' } | { promoterId: string; kind: 'rates'; level: Level };
+
+const money = { align: 'right', className: 'whitespace-nowrap tabular-nums' } as const;
 
 export function PromotersTable({
   rows,
@@ -45,20 +52,15 @@ export function PromotersTable({
   onDone: (message: string) => void;
   onProblem: (message: string) => void;
 }) {
-  const [open, setOpen] = useState<Open | null>(null);
-  const close = () => {
-    setOpen(null);
-  };
-  const done = (message: string) => {
-    setOpen(null);
-    onDone(message);
-  };
+  const details = useOpenRows();
+  const [paying, setPaying] = useState<PromoterBalance | null>(null);
+  const [editing, setEditing] = useState<{ promoterId: string; level: Level } | null>(null);
 
   const startPay = (row: PromoterBalance) => {
     // El servidor no deja que un admin registre su propio pago
     if (row.promoterId === callerId) onProblem(copy.ownPayment);
     else if (row.balanceMxn <= 0) onProblem(copy.nothingOwed(nameOf(row)));
-    else setOpen({ promoterId: row.promoterId, kind: 'pay' });
+    else setPaying(row);
   };
 
   const rate = (row: PromoterBalance, level: Level) => {
@@ -71,7 +73,7 @@ export function PromotersTable({
         title={copy.changeRateHint}
         className="font-normal text-fg underline decoration-dotted underline-offset-4 hover:text-primary-ink"
         onClick={() => {
-          setOpen({ promoterId: row.promoterId, kind: 'rates', level });
+          setEditing({ promoterId: row.promoterId, level });
         }}
       >
         {value}
@@ -79,97 +81,157 @@ export function PromotersTable({
     );
   };
 
-  return (
-    <ResultTable
-      caption={copy.balancesTitle}
-      rows={rows}
-      rowKey={(row) => row.promoterId}
-      detail={(row) => {
-        if (open?.promoterId !== row.promoterId) return null;
-        return open.kind === 'pay' ? (
-          <PayPanel row={row} pay={pay} onDone={done} onCancel={close} />
-        ) : (
+  const detail = (row: PromoterBalance) => {
+    if (!details.isOpen(row.promoterId)) return null;
+    return (
+      <div className="flex flex-col gap-4 rounded-lg bg-muted p-4">
+        <dl
+          aria-label={copy.detailOf(nameOf(row))}
+          className="m-0 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-4 gap-y-3 text-sm"
+        >
+          {[
+            { name: copy.colDirect, value: rate(row, 'direct') },
+            { name: copy.colSecond, value: rate(row, 'second') },
+            {
+              name: referralsLaneText.admin.columns.students,
+              value: students.get(row.promoterId)?.toLocaleString('es-MX') ?? '',
+            },
+          ].map((item) => (
+            <div key={item.name} className="flex flex-col">
+              <dt className="text-xs text-fg-muted">{item.name}</dt>
+              <dd className="m-0 font-semibold tabular-nums">{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {editing?.promoterId === row.promoterId ? (
           <RatesPanel
-            key={open.level}
+            key={editing.level}
             row={row}
-            level={open.level}
+            level={editing.level}
             saveRates={saveRates}
-            onDone={done}
-            onCancel={close}
+            onDone={(message) => {
+              setEditing(null);
+              onDone(message);
+            }}
+            onCancel={() => {
+              setEditing(null);
+            }}
           />
-        );
-      }}
-      columns={[
-        {
-          id: 'promoter',
-          header: copy.colPromoter,
-          title: true,
-          cell: (row) => (
-            <>
-              <span className="font-semibold">{nameOf(row)}</span>
-              <span className="block font-normal break-all text-fg-muted">{row.email}</span>
-            </>
-          ),
-        },
-        {
-          id: 'status',
-          header: copy.colStatus,
-          cell: (row) => (
-            <span className={row.active ? statusTone.ok : statusTone.off}>
-              {row.active ? copy.active : copy.inactive}
-            </span>
-          ),
-        },
-        { id: 'direct', header: copy.colDirect, cell: (row) => rate(row, 'direct') },
-        { id: 'second', header: copy.colSecond, cell: (row) => rate(row, 'second') },
-        {
-          id: 'students',
-          header: referralsLaneText.admin.columns.students,
-          cell: (row) => students.get(row.promoterId)?.toLocaleString('es-MX') ?? '',
-        },
-        { id: 'available', header: copy.colAvailable, cell: (row) => formatMxn(row.availableMxn) },
-        { id: 'pending', header: copy.colPending, cell: (row) => formatMxn(row.pendingMxn) },
-        { id: 'paid', header: copy.colPaid, cell: (row) => formatMxn(row.paidMxn) },
-        {
-          id: 'balance',
-          header: copy.colBalance,
-          cell: (row) => (
-            <span className={cn('font-semibold', row.balanceMxn < 0 && statusTone.bad)}>
-              {formatMxn(row.balanceMxn)}
-            </span>
-          ),
-        },
-        {
-          id: 'actions',
-          header: copy.colActions,
-          actions: true,
-          cell: (row) => (
-            <RowActions stacked>
-              <RowAction
-                aria-label={copy.openCutOf(nameOf(row))}
-                onClick={() => {
-                  onOpenCut(row);
-                }}
-              >
-                {copy.open}
-              </RowAction>
-              <RowAction
-                aria-label={copy.payFor(nameOf(row))}
-                onClick={() => {
-                  startPay(row);
-                }}
-              >
-                {copy.payButton}
-              </RowAction>
-            </RowActions>
-          ),
-        },
-      ]}
-    />
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <ResultTable
+        caption={copy.balancesTitle}
+        rows={rows}
+        rowKey={(row) => row.promoterId}
+        detail={detail}
+        columns={[
+          {
+            id: 'promoter',
+            header: copy.colPromoter,
+            title: true,
+            cell: (row) => (
+              <>
+                <RowToggle
+                  open={details.isOpen(row.promoterId)}
+                  onToggle={() => {
+                    details.toggle(row.promoterId);
+                  }}
+                >
+                  <Avatar name={nameOf(row)} className="shrink-0" />
+                  <span className="min-w-0 break-words">{nameOf(row)}</span>
+                </RowToggle>
+                {row.email ? (
+                  <span className="block pl-17 text-xs font-normal break-all text-fg-muted">
+                    {row.email}
+                  </span>
+                ) : null}
+              </>
+            ),
+          },
+          {
+            id: 'status',
+            header: copy.colStatus,
+            cell: (row) => (
+              <Badge variant={row.active ? 'success' : 'neutral'}>
+                {row.active ? copy.active : copy.inactive}
+              </Badge>
+            ),
+          },
+          {
+            id: 'available',
+            header: copy.colAvailable,
+            ...money,
+            cell: (row) => formatMxn(row.availableMxn),
+          },
+          {
+            id: 'pending',
+            header: copy.colPending,
+            ...money,
+            cell: (row) => formatMxn(row.pendingMxn),
+          },
+          { id: 'paid', header: copy.colPaid, ...money, cell: (row) => formatMxn(row.paidMxn) },
+          {
+            id: 'balance',
+            header: copy.colBalance,
+            ...money,
+            cell: (row) => (
+              <span className={cn('font-bold', row.balanceMxn < 0 && statusTone.bad)}>
+                {formatMxn(row.balanceMxn)}
+              </span>
+            ),
+          },
+          {
+            id: 'actions',
+            header: copy.colActions,
+            actions: true,
+            cell: (row) => (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <RowAction
+                  aria-label={copy.openCutOf(nameOf(row))}
+                  onClick={() => {
+                    onOpenCut(row);
+                  }}
+                >
+                  {copy.open}
+                </RowAction>
+                <Button
+                  variant="tint"
+                  size="sm"
+                  aria-label={copy.payFor(nameOf(row))}
+                  onClick={() => {
+                    startPay(row);
+                  }}
+                >
+                  {copy.payButton}
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+      />
+      {paying === null ? null : (
+        <PayDrawer
+          row={paying}
+          pay={pay}
+          onDone={(message) => {
+            setPaying(null);
+            onDone(message);
+          }}
+          onCancel={() => {
+            setPaying(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 
-function PayPanel({
+function PayDrawer({
   row,
   pay,
   onDone,
@@ -197,28 +259,48 @@ function PayPanel({
     else setError(failureText(failureOf(result)));
   };
   return (
-    <ConfirmPanel
-      tone="primary"
+    <SideDrawer
+      open
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
       title={copy.payTitle}
-      body={copy.payBody(nameOf(row), formatMxn(row.balanceMxn))}
-      confirmLabel={copy.payConfirm}
-      busy={busy}
-      error={error}
-      onConfirm={() => void confirm()}
-      onCancel={onCancel}
+      icon={Banknote}
+      closeLabel={text.payments.close}
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <p role="alert" className="m-0 text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              {text.cancel}
+            </Button>
+            <Button disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
+              {copy.payConfirm}
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <TextField
-        className="max-w-md"
-        label={copy.referenceLabel}
-        hint={copy.referenceHint}
-        value={reference}
-        maxLength={120}
-        autoComplete="off"
-        onChange={(event) => {
-          setReference(event.target.value);
-        }}
-      />
-    </ConfirmPanel>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-base text-fg">
+          {copy.payBody(nameOf(row), formatMxn(row.balanceMxn))}
+        </p>
+        <TextField
+          label={copy.referenceLabel}
+          hint={copy.referenceHint}
+          value={reference}
+          maxLength={120}
+          autoComplete="off"
+          onChange={(event) => {
+            setReference(event.target.value);
+          }}
+        />
+      </div>
+    </SideDrawer>
   );
 }
 

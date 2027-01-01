@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Pagos a instructores, abajo de Regalías del mes. Cerrar el mes que se ve en orden, anotar un pago que no pasa de lo
+// Pagos a instructores, dentro de Pagos. Cerrar el mes que se ve en orden, anotar un pago que no pasa de lo
 // pendiente, anularlo con su motivo y lo que dice mientras el servidor no tiene el libro. Montos y referencias de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,7 +11,10 @@ import { stubViewport } from '@/ui/hooks/stubViewport';
 import { monthLabel } from '../commissionMonths';
 import { todayInMerida } from '../courseAdminDates';
 import { fail, ok } from '../courseAdminFakeApi';
-import { PayoutLedger } from './PayoutLedger';
+import { CloseMonth, LedgerBalances } from './PayoutLedger';
+import { PayoutsDrawer } from './PayoutsDrawer';
+import { useActionNote, useCourseAdminLoad } from '../courseAdminState';
+import { ActionNote } from '../CourseAdminShared';
 import { closeStateOf, readPayoutAmount } from './payoutLedgerView';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -114,19 +117,65 @@ function fakeLedgerApi(patch: Partial<PayoutLedgerApi> = {}, ledger: Ledger = LE
   };
 }
 
+/** Las tres piezas del libro con una sola lectura, como las junta RoyaltyReportCard, y con el mes puesto a mano */
+function LedgerAt({ month, api }: { month: string; api: PayoutLedgerApi }) {
+  const { state, reload, refresh } = useCourseAdminLoad(() => api.balance(), 'ledger');
+  const { note, setNote } = useActionNote();
+  return (
+    <>
+      <LedgerBalances
+        state={state}
+        onRetry={reload}
+        pay={(draft) => api.recordPayout(draft)}
+        onPaid={refresh}
+      />
+      <ActionNote note={note} />
+      {state.status === 'ready' ? (
+        <>
+          <CloseMonth
+            ledger={state.value}
+            month={month}
+            close={(value) => api.closeMonth(value)}
+            onDone={(message) => {
+              setNote({ kind: 'ok', text: message });
+              refresh();
+            }}
+          />
+          <PayoutsDrawer
+            payouts={state.value.payouts}
+            voidPayout={(id, reason) => api.voidPayout(id, reason)}
+            onVoided={refresh}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const openPayouts = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: text.payoutsTitle }));
+};
+
 describe('Pagos a instructores', () => {
   it('muestra el último cierre, el saldo de cada instructor, lo sin instructor y los pagos anotados', async () => {
-    render(<PayoutLedger month="2027-03-01" api={fakeLedgerApi()} />);
-    expect(await screen.findByText(text.closedThrough(monthLabel('2027-02-01')))).toBeVisible();
+    const user = userEvent.setup();
+    render(<LedgerAt month="2027-03-01" api={fakeLedgerApi()} />);
+    expect(
+      await screen.findByText(text.closedThrough(monthLabel('2027-02-01')), { exact: false }),
+    ).toBeVisible();
     const balance = screen.getByRole('table', { name: text.balanceTitle });
     const rows = within(balance).getAllByRole('row').slice(1);
-    expect(rows.map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual([
-      'Instructora de prueba',
-      text.noName,
-    ]);
+    expect(rows[0]).toHaveTextContent('Instructora de prueba');
+    expect(rows[1]).toHaveTextContent(text.noName);
+    expect(
+      within(rows[0] as HTMLElement).getByRole('progressbar', {
+        name: text.paidShare('Instructora de prueba', '$300.00', '$775.86'),
+      }),
+    ).toBeVisible();
     expect(within(rows[0] as HTMLElement).getByText('$475.86')).toBeVisible();
     expect(screen.getByText(text.unassigned('$862.07'))).toBeVisible();
-    const payouts = screen.getByRole('table', { name: text.payoutsTitle });
+    await openPayouts(user);
+    const payouts = screen.getByRole('list', { name: text.payoutsTitle });
     expect(within(payouts).getByText(text.voided)).toBeVisible();
     expect(within(payouts).getByText(text.voids('Monto equivocado'))).toBeVisible();
     expect(
@@ -139,7 +188,7 @@ describe('Pagos a instructores', () => {
   it('cierra el mes que sigue con confirmación y vuelve a leer el saldo', async () => {
     const api = fakeLedgerApi();
     const user = userEvent.setup();
-    render(<PayoutLedger month="2027-03-01" api={api} />);
+    render(<LedgerAt month="2027-03-01" api={api} />);
     await user.click(await screen.findByRole('button', { name: text.close('marzo de 2027') }));
     const dialog = screen.getByRole('alertdialog', { name: text.closeTitle('marzo de 2027') });
     await user.click(within(dialog).getByRole('button', { name: text.closeConfirm }));
@@ -157,7 +206,7 @@ describe('Pagos a instructores', () => {
       ['2027-02-01', text.alreadyClosed],
     ] as const;
     for (const [month, why] of cases) {
-      render(<PayoutLedger month={month} api={fakeLedgerApi()} />);
+      render(<LedgerAt month={month} api={fakeLedgerApi()} />);
       expect(
         await screen.findByRole('button', { name: text.close(monthLabel(month)) }),
       ).toBeDisabled();
@@ -165,7 +214,7 @@ describe('Pagos a instructores', () => {
       cleanup();
     }
     const fresh = { ...LEDGER, closedThrough: '2027-01-01', nextMonth: '2027-02-01' };
-    render(<PayoutLedger month="2027-03-01" api={fakeLedgerApi({}, fresh)} />);
+    render(<LedgerAt month="2027-03-01" api={fakeLedgerApi({}, fresh)} />);
     expect(await screen.findByRole('button', { name: text.close('marzo de 2027') })).toBeDisabled();
     expect(screen.getByText(text.inOrder('febrero de 2027'))).toBeVisible();
   });
@@ -179,11 +228,11 @@ describe('Pagos a instructores', () => {
   it('anota un pago con lo pendiente ya puesto, la fecha de hoy y la referencia', async () => {
     const api = fakeLedgerApi();
     const user = userEvent.setup();
-    render(<PayoutLedger month="2027-03-01" api={api} />);
+    render(<LedgerAt month="2027-03-01" api={api} />);
     await user.click(
       await screen.findByRole('button', { name: text.payFor('Instructora de prueba') }),
     );
-    const dialog = screen.getByRole('alertdialog', {
+    const dialog = screen.getByRole('dialog', {
       name: text.payTitle('Instructora de prueba'),
     });
     const amount = within(dialog).getByLabelText(text.amount);
@@ -212,22 +261,24 @@ describe('Pagos a instructores', () => {
       receiptPath: null,
     });
     expect(await screen.findByText(text.paid)).toBeVisible();
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a quien ya no tiene saldo no le abre el pago', async () => {
-    const api = fakeLedgerApi();
-    const user = userEvent.setup();
-    render(<PayoutLedger month="2027-03-01" api={api} />);
-    await user.click(await screen.findByRole('button', { name: text.payFor(text.noName) }));
-    expect(screen.getByRole('alert')).toHaveTextContent(text.nothingPending(text.noName));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+  it('a quien ya no tiene saldo no le ofrece el pago, y con saldo en contra dice qué pasa', async () => {
+    const [first, second] = LEDGER.rows;
+    if (!first || !second) throw new Error('faltan renglones de prueba');
+    const ledger = { ...LEDGER, rows: [{ ...first, pendingMxn: -20 }, second] };
+    render(<LedgerAt month="2027-03-01" api={fakeLedgerApi({}, ledger)} />);
+    expect(await screen.findByText(text.upToDate)).toBeVisible();
+    expect(screen.getByText(text.carried)).toBeVisible();
+    expect(screen.queryByText(text.payButton)).toBeNull();
   });
 
   it('anula un pago solo con motivo', async () => {
     const api = fakeLedgerApi();
     const user = userEvent.setup();
-    render(<PayoutLedger month="2027-03-01" api={api} />);
+    render(<LedgerAt month="2027-03-01" api={api} />);
+    await openPayouts(user);
     await user.click(
       await screen.findByRole('button', { name: text.voidFor(text.noName, '$387.93') }),
     );
@@ -252,7 +303,7 @@ describe('Pagos a instructores', () => {
         .mockResolvedValueOnce(fail('invalid', message)),
     });
     const user = userEvent.setup();
-    render(<PayoutLedger month="2027-03-01" api={api} />);
+    render(<LedgerAt month="2027-03-01" api={api} />);
     await user.click(await screen.findByRole('button', { name: text.close('marzo de 2027') }));
     const dialog = screen.getByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: text.closeConfirm }));
@@ -266,7 +317,7 @@ describe('Pagos a instructores', () => {
     const api = fakeLedgerApi({
       balance: () => Promise.resolve(fail('unknown', SERVER_UPDATE_NEEDED)),
     });
-    render(<PayoutLedger month="2027-03-01" api={api} />);
+    render(<LedgerAt month="2027-03-01" api={api} />);
     expect(await screen.findByText(text.unavailable)).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -281,10 +332,12 @@ describe('Pagos a instructores', () => {
       payouts: [],
       unassignedMxn: 0,
     };
-    render(<PayoutLedger month="2027-03-01" api={fakeLedgerApi({}, empty)} />);
+    const user = userEvent.setup();
+    render(<LedgerAt month="2027-03-01" api={fakeLedgerApi({}, empty)} />);
     expect(await screen.findByText(text.empty)).toBeVisible();
+    expect(screen.getByText(text.closedThrough(null), { exact: false })).toBeVisible();
+    await openPayouts(user);
     expect(screen.getByText(text.payoutsEmpty)).toBeVisible();
-    expect(screen.getByText(text.closedThrough(null))).toBeVisible();
   });
 });
 

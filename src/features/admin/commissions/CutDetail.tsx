@@ -1,17 +1,17 @@
-// Un corte abierto. Lo que le tocaba a cada promotor al cierre de ese mes y su pago, solo para leer. El archivo para la
+// Un corte abierto, en su cajón. Lo que le tocaba a cada promotor al cierre de ese mes y su pago, solo para leer. El archivo para la
 // transferencia lleva el saldo de hoy, que es lo que queda registrado al pagar
-import { useEffect, useRef } from 'react';
+import { CalendarCheck } from 'lucide-react';
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import type { CommissionCut, PromoterBalance } from '@/data/admin/commissions/commissionsApi';
 import { buildTransferCsv } from '@/data/admin/commissions/transferCsv';
 import { formatMxn } from '@/data/admin/courses/money';
-import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { ResultTable } from '@/ui/components/result-table';
+import { ResultCards } from '@/ui/components/result-table';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
 import { monthLabel } from '../commissionMonths';
 import { showDate, todayInMerida } from '../courseAdminDates';
-import { FailureNotice, Panel } from '../CourseAdminShared';
+import { FailureNotice } from '../CourseAdminShared';
 import { text, useCourseAdminLoad } from '../courseAdminState';
 import { downloadTextFile } from '../downloadTextFile';
 import { statusTone } from '../tableStyles';
@@ -24,6 +24,7 @@ export function CutDetail({
   cut,
   balances,
   promoterId,
+  onClose,
 }: {
   api: Pick<CommissionsApi, 'listCutLines'>;
   cut: CommissionCut;
@@ -31,16 +32,12 @@ export function CutDetail({
   balances: readonly PromoterBalance[];
   /** Si se abrió desde un promotor, su renglón va resaltado */
   promoterId: string | null;
+  onClose: () => void;
 }) {
   const lines = useCourseAdminLoad(
     () => api.listCutLines(cut.id),
     `${cut.id}-${cut.status}-${String(cut.paidMxn)}`,
   );
-  const box = useRef<HTMLDivElement>(null);
-  // Al elegir un corte la vista y el foco pasan al detalle, que si no queda abajo y sin avisar
-  useEffect(() => {
-    box.current?.focus();
-  }, [cut.id, promoterId]);
   const title = copy.linesTitle(monthLabel(cut.month));
   const owed = balances.filter((row) => row.balanceMxn > 0);
 
@@ -60,8 +57,14 @@ export function CutDetail({
   };
 
   return (
-    <div ref={box} tabIndex={-1} className="outline-none">
-      <Panel title={title}>
+    <SideDrawer
+      open
+      onClose={onClose}
+      title={title}
+      icon={CalendarCheck}
+      closeLabel={text.payments.close}
+    >
+      <div className="flex flex-col gap-4">
         {lines.state.status === 'loading' ? <LoadingState /> : null}
         {lines.state.status === 'failed' ? (
           <FailureNotice failure={lines.state.failure} onRetry={lines.reload} />
@@ -70,7 +73,8 @@ export function CutDetail({
           <p className="text-sm text-fg-muted">{copy.linesEmpty}</p>
         ) : null}
         {lines.state.status === 'ready' && lines.state.value.length > 0 ? (
-          <ResultTable
+          <ResultCards
+            selected={promoterId}
             caption={title}
             rows={lines.state.value}
             rowKey={(line) => line.promoterId}
@@ -79,15 +83,7 @@ export function CutDetail({
                 id: 'promoter',
                 header: copy.colPromoter,
                 title: true,
-                cell: (line) => (
-                  <span
-                    className={cn(
-                      line.promoterId === promoterId && 'rounded-sm bg-primary-soft px-1.5 py-0.5',
-                    )}
-                  >
-                    {nameOf(line)}
-                  </span>
-                ),
+                cell: (line) => nameOf(line),
               },
               {
                 id: 'accrued',
@@ -150,7 +146,7 @@ export function CutDetail({
             <p className="text-sm text-fg-muted">{copy.csvHint}</p>
           </div>
         ) : null}
-      </Panel>
-    </div>
+      </div>
+    </SideDrawer>
   );
 }

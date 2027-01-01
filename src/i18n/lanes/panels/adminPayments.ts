@@ -2,8 +2,17 @@
 // panels.ts los compone, así que se leen igual que antes desde t.lanes.panels.courseAdmin
 
 export const adminPaymentsText = {
+  payments: {
+    sideLabel: 'A quién se le paga',
+    instructors: 'Instructores',
+    promoters: 'Promotores',
+    instructorsMore: 'Más sobre los pagos a instructores',
+    promotersMore: 'Más sobre los pagos a promotores',
+    close: 'Cerrar',
+  },
   commissions: {
     balancesTitle: 'Promotores',
+    detailOf: (name: string) => `Comisiones y alumnos de ${name}`,
     balancesEmpty: 'Todavía no hay promotores.',
     attributionHint: 'Con qué enlace llegó cada uno',
     colPromoter: 'Promotor',
@@ -38,6 +47,7 @@ export const adminPaymentsText = {
     inactive: 'De baja',
     noAlias: 'Sin alias',
     cutsTitle: 'Pagos de cada mes',
+    cutsHint: 'El corte se hace solo el día 1',
     cutsEmpty: 'Todavía no hay ninguno.',
     colMonth: 'Mes',
     colPromoters: 'Promotores a pagar',
@@ -93,6 +103,7 @@ export const adminPaymentsText = {
       debt: (amount: string) => `Debe ${amount}`,
       note: '1 crédito vale 1 peso. Se ganan y se usan solos. Quien debe créditos los gastó antes de que se devolviera la compra que se los dio, y se descuentan de los siguientes.',
     },
+    purchases: (n: number) => `${n.toLocaleString('es-MX')} ${n === 1 ? 'compra' : 'compras'}`,
     skippedTitle: 'Compras sin comisión',
     skippedHint: 'Con la razón de cada una',
     skippedEmpty: 'Ninguna compra se quedó sin comisión.',

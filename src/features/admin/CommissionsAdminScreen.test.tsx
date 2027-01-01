@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Promotores y comisiones (lámina 8), un panel de Administración. Los promotores con sus dos comisiones editables, su saldo y
-// su pago, los cortes de cada mes, el archivo para la transferencia y, plegado, de dónde llegó cada alumno y las compras sin
+// su pago, los cortes de cada mes, el archivo para la transferencia y, en sus cajones, de dónde llegó cada alumno y las compras sin
 // comisión. Con una API falsa, sin tocar la nube. Los montos y los porcentajes son datos de prueba
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -126,6 +126,11 @@ const mount = (
   people: Pick<PeopleApi, 'savePromoter'> = { savePromoter: savePromoter() },
 ) => render(<CommissionsAdminScreen api={api} people={people} />, { wrapper: MemoryRouter });
 
+/** Las comisiones y los alumnos salen al abrir el renglón del promotor */
+const openRow = async (user: ReturnType<typeof userEvent.setup>, name = 'Ana Promotora') => {
+  await user.click((await promoters()).getByRole('button', { name }));
+};
+
 const promoters = async () =>
   within(await screen.findByRole('table', { name: copy.balancesTitle }));
 
@@ -180,9 +185,15 @@ describe('CommissionsAdminScreen', () => {
           ),
       }),
     );
+    const user = userEvent.setup();
     const table = await promoters();
-    expect(table.getByRole('columnheader', { name: copy.colDirect })).toBeVisible();
-    expect(table.getByRole('columnheader', { name: copy.colSecond })).toBeVisible();
+    // Las dos comisiones van en el detalle, que empieza cerrado
+    expect(table.queryByText(copy.colDirect)).toBeNull();
+    await openRow(user);
+    expect(table.getByText(copy.colDirect)).toBeVisible();
+    expect(table.getByText(copy.colSecond)).toBeVisible();
+    await openRow(user, 'Beto');
+    expect(table.getAllByText(attribution.pct(20))).toHaveLength(2);
     expect(table.getByText(copy.active)).toBeVisible();
     expect(table.getByText(copy.inactive)).toBeVisible();
     for (const amount of [70, 12, 30, -50]) {
@@ -216,8 +227,10 @@ describe('CommissionsAdminScreen', () => {
           error: null,
         }),
     };
+    const user = userEvent.setup();
     mount();
-    expect(await (await promoters()).findByRole('cell', { name: '3' })).toBeInTheDocument();
+    await openRow(user);
+    expect(await (await promoters()).findByText('3')).toBeVisible();
   });
 
   it('un clic en una comisión la edita y guarda las dos', async () => {
@@ -226,6 +239,7 @@ describe('CommissionsAdminScreen', () => {
     const user = userEvent.setup();
     mount(api, people);
     const table = await promoters();
+    await openRow(user);
     await user.click(
       table.getByRole('button', {
         name: copy.changeRate.second('Ana Promotora', attribution.pct(10)),
@@ -280,7 +294,7 @@ describe('CommissionsAdminScreen', () => {
     mount();
     await screen.findByText('Ana Promotora');
     expect(rpc.mock.calls.map(([name]) => name)).not.toContain('admin_list_attribution');
-    await user.click(screen.getByText(attribution.attributionTitle, { selector: 'summary span' }));
+    await user.click(screen.getByRole('button', { name: attribution.attributionTitle }));
     const list = await screen.findByRole('table', { name: attribution.attributionTitle });
     expect(within(list).getByText('Alumna de prueba')).toBeInTheDocument();
     expect(within(list).getByText(attribution.sourceLink)).toBeInTheDocument();
@@ -340,6 +354,8 @@ describe('CommissionsAdminScreen', () => {
     await user.click(table.getByRole('button', { name: copy.payFor('Ana Promotora') }));
     expect(await screen.findByText(copy.ownPayment)).toBeVisible();
     // Tampoco cambia sus propias comisiones
+    await openRow(user);
+    expect(table.getByText(copy.colDirect)).toBeVisible();
     expect(
       table.queryByRole('button', {
         name: copy.changeRate.direct('Ana Promotora', attribution.pct(20)),
@@ -379,11 +395,14 @@ describe('CommissionsAdminScreen', () => {
       (await promoters()).getByRole('button', { name: copy.openCutOf('Ana Promotora') }),
     );
     const title = copy.linesTitle('febrero de 2027');
-    const lines = within(await screen.findByRole('table', { name: title }));
+    const lines = within(await screen.findByRole('list', { name: title }));
     expect(api.listCutLines).toHaveBeenCalledWith(CUT);
     expect(lines.getByText(copy.movedOn)).toBeVisible();
     expect(lines.getByText('SPEI 9')).toBeVisible();
     expect(lines.getByText(copy.carried)).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: panelsLaneText.courseAdmin.payments.close }),
+    );
     await user.click(screen.getByRole('button', { name: copy.openFor('enero de 2027') }));
     expect(
       await screen.findByRole('heading', { name: copy.linesTitle('enero de 2027') }),
@@ -482,7 +501,7 @@ describe('CommissionsAdminScreen', () => {
         ),
     });
     mount(api);
-    const title = await screen.findByText(ledger.title, { selector: 'summary span' });
+    const title = await screen.findByRole('button', { name: ledger.title });
     expect(api.listLedger).not.toHaveBeenCalled();
     await user.click(title);
     const table = within(await screen.findByRole('table', { name: ledger.title }));
@@ -512,7 +531,7 @@ describe('CommissionsAdminScreen', () => {
     });
     const user = userEvent.setup();
     mount(api);
-    const title = await screen.findByText(copy.credits.title, { selector: 'summary span' });
+    const title = await screen.findByRole('button', { name: copy.credits.title });
     expect(api.listCreditBalances).not.toHaveBeenCalled();
     await user.click(title);
     expect((await screen.findAllByText('Alumna de prueba'))[0]).toBeVisible();
@@ -540,11 +559,11 @@ describe('CommissionsAdminScreen', () => {
     });
     const user = userEvent.setup();
     mount(api);
-    const reason = await screen.findByText(copy.skippedReasons.same_email ?? '');
-    // Va plegada, porque no pide una decisión
-    expect(reason).not.toBeVisible();
-    await user.click(screen.getByText(copy.skippedTitle, { selector: 'summary span' }));
-    expect(reason).toBeVisible();
+    // Va en su cajón, porque no pide una decisión. El renglón dice cuántas son
+    expect(await screen.findByText(copy.purchases(1))).toBeVisible();
+    expect(screen.queryByText(copy.skippedReasons.same_email ?? '')).toBeNull();
+    await user.click(screen.getByRole('button', { name: copy.skippedTitle }));
+    expect(await screen.findByText(copy.skippedReasons.same_email ?? '')).toBeVisible();
   });
 
   it('sin permiso de admin lo dice y deja reintentar', async () => {

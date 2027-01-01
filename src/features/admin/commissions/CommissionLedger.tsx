@@ -1,6 +1,6 @@
 // El libro de comisiones, renglón por renglón, para el admin. Cada ganancia, cada reversa y cada pago, del más nuevo al
-// más viejo y por páginas. Solo se lee. El libro solo se agrega y ningún renglón se edita ni se borra. Va plegado en
-// Promotores y comisiones y se pide hasta que se abre
+// más viejo y por páginas. Solo se lee. El libro solo se agrega y ningún renglón se edita ni se borra. Va en un
+// cajón de Pagos y se pide hasta que se abre
 import { useState } from 'react';
 import type { CommissionsApi } from '@/data/admin/commissions/api';
 import { COMMISSIONS_PAGE_SIZE } from '@/data/admin/commissions/commissionsApi';
