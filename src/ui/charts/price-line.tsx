@@ -3,7 +3,7 @@
 // momento. El eje no empieza en cero, así que sirve para ver cómo se movió un valor y no para comparar tamaños. Con un
 // solo dato pinta un punto y sin datos lo dice, nunca completa con datos que no hay
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { uiText } from '@/i18n/lanes/ui';
 import { cn } from '@/ui/cn';
 import { useElementSize } from '@/ui/hooks/use-element-size';
@@ -32,6 +32,7 @@ export function PriceLine({
   value,
   tick = value,
   baseline,
+  rest,
   caption,
   empty,
   busy = false,
@@ -49,6 +50,11 @@ export function PriceLine({
   tick?: (value: number) => string;
   /** Contra qué se compara. Si falta, contra el primer punto. En una suma que empieza de cero va 0 */
   baseline?: number;
+  /**
+   * Lo que va arriba mientras no se recorre ningún punto, para cuando el último no es la cifra que importa, como el total
+   * de un periodo que se pinta por día. Con él, un punto lleva su valor y su fecha, sin decir cuánto cambió
+   */
+  rest?: { title: string; value: string; note: ReactNode };
   /** Qué muestra la gráfica, para el lector de pantalla */
   caption: string;
   empty: string;
@@ -80,6 +86,7 @@ export function PriceLine({
 
   const current = points[active ?? points.length - 1];
   const detail = active === null ? undefined : points[active];
+  const resting = detail ? undefined : rest;
   const base = baseline ?? points[0]?.value ?? 0;
   const line = points
     .map((point, index) => `${index === 0 ? 'M' : 'L'}${coord(x(index))} ${coord(y(point.value))}`)
@@ -94,17 +101,24 @@ export function PriceLine({
     >
       <div className="flex flex-col gap-0.5">
         <h3 id={`${id}-titulo`} className="m-0 text-base font-semibold text-fg-muted">
-          {title}
+          {resting?.title ?? title}
         </h3>
         {current ? (
           <>
             <p className="m-0 text-4xl font-extrabold tracking-tight text-fg tabular-nums">
-              {value(current.value)}
+              {resting?.value ?? value(current.value)}
             </p>
-            <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-fg-muted">
-              <Change delta={current.value - base} base={base} value={value} />
+            <div
+              className={cn(
+                'flex flex-wrap items-start gap-x-2 text-sm text-fg-muted',
+                // En lo angosto la nota ocupa dos renglones. El punto guarda el mismo lugar para que la gráfica no brinque
+                rest && 'min-h-5 max-[26rem]:min-h-10',
+              )}
+            >
+              {rest ? null : <Change delta={current.value - base} base={base} value={value} />}
+              {resting?.note}
               {detail ? <span aria-hidden>{detail.fullLabel}</span> : null}
-            </p>
+            </div>
           </>
         ) : null}
       </div>

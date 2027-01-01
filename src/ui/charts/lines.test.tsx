@@ -148,6 +148,31 @@ describe('PriceLine', () => {
     expect(headline).toHaveTextContent('$15');
   });
 
+  it('con una cifra de reposo, un punto lleva su valor y su fecha sin decir cuánto cambió', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <PriceLine
+        {...props}
+        rest={{ title: 'Último mes', value: '$33', note: 'Más que el mes anterior' }}
+        points={[point(1, 10), point(2, 8), point(3, 15)]}
+      />,
+    );
+    const headline = container.querySelector('.text-4xl');
+    expect(screen.getByRole('heading', { name: 'Último mes' })).toBeVisible();
+    expect(headline).toHaveTextContent('$33');
+    expect(screen.getByText('Más que el mes anterior')).toBeVisible();
+    expect(screen.queryByText(/^(Subió|Bajó)/)).toBeNull();
+    screen.getByRole('img', { name: 'Ventas acumuladas' }).focus();
+    await user.keyboard('{End}{ArrowLeft}');
+    expect(screen.getByRole('heading', { name: 'Ventas' })).toBeVisible();
+    expect(headline).toHaveTextContent('$8');
+    expect(screen.getByText('2 de enero', { selector: 'span' })).toBeVisible();
+    expect(screen.queryByText('Más que el mes anterior')).toBeNull();
+    expect(screen.queryByText(/^(Subió|Bajó)/)).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(headline).toHaveTextContent('$33');
+  });
+
   it('desde cero no inventa un porcentaje', () => {
     render(<PriceLine {...props} baseline={0} points={[point(1, 10), point(2, 15)]} />);
     expect(screen.getByText('Subió $15 en el periodo')).toBeInTheDocument();

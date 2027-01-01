@@ -505,7 +505,7 @@ describe('Ventas', () => {
       });
       expect(api.series).toHaveBeenCalledWith(range);
       expect(
-        await chart().findByText(copy.heading(copy.running, copy.rangeNames[range])),
+        await chart().findByRole('heading', { level: 3, name: copy.rangeNames[range] }),
       ).toBeVisible();
     }
   });
@@ -514,14 +514,12 @@ describe('Ventas', () => {
 describe('La cifra de Ventas', () => {
   const copy = adminBoardText.sales;
   const chart = () => screen.getByRole('region', { name: copy.title });
-  /** El encabezado de PriceLine, que la tarjeta esconde en reposo con sus selectores */
-  const pointHead = () => chart().querySelector('section section > div:first-child');
-  const active = () => chart().querySelector('section section>div:first-child>p>span+span');
+  /** El encabezado de la gráfica. En reposo lleva el total, y al recorrer un punto, el suyo con su fecha */
+  const head = () => within(chart().querySelector('section section > div') as HTMLElement);
   const api = {
     ...sales,
     series: () => Promise.resolve({ ok: true, value: { ...series(4), previousMxn: 2 } }),
   } as unknown as SalesInsightsApi;
-  const rest = () => within(chart().querySelector('[class*="/sales"] > div') as HTMLElement);
 
   it('en reposo da el total con una sola comparación, también por día', async () => {
     const user = userEvent.setup();
@@ -530,29 +528,33 @@ describe('La cifra de Ventas', () => {
     const change = copy.more('100%', '+$2.00');
     for (const view of [copy.running, copy.per.day]) {
       await user.click(within(chart()).getByRole('button', { name: view }));
-      expect(rest().getByText(formatMxn(4))).toBeVisible();
+      expect(head().getByText(formatMxn(4))).toBeVisible();
       expect(within(chart()).getAllByText(change)).toHaveLength(1);
     }
     // Los alumnos no se suman ni se comparan con dinero. Va el último punto con su fecha
     await user.click(within(chart()).getByRole('button', { name: copy.students }));
-    expect(rest().getByText(copy.studentsValue(1))).toBeVisible();
-    expect(rest().getByText('10 de febrero de 2027')).toBeVisible();
+    expect(head().getByText(copy.studentsValue(1))).toBeVisible();
+    expect(head().getByText('10 de febrero de 2027')).toBeVisible();
     expect(within(chart()).queryByText(change)).toBeNull();
   });
 
-  it('PriceLine sigue armada como la tarjeta espera para cambiar de encabezado al recorrer un punto', async () => {
+  it('al recorrer un punto van su valor y su fecha, sin la comparación del periodo', async () => {
     const user = userEvent.setup();
     show({}, api);
     const image = await within(chart()).findByRole('img');
-    // En reposo el primer span del renglón es el cambio, que no se pinta, y no hay fecha
-    expect(pointHead()?.querySelectorAll(':scope > p:last-child > span')).toHaveLength(1);
-    expect(active()).toBeNull();
+    const change = copy.more('100%', '+$2.00');
+    const range = copy.rangeNames['1M'];
+    expect(head().getByRole('heading', { level: 3 })).toHaveTextContent(range);
+    expect(head().queryByText(/de febrero de 2027/)).toBeNull();
     image.focus();
     await user.keyboard('{ArrowLeft}');
-    await waitFor(() => {
-      expect(active()).toHaveTextContent(/de febrero de 2027/);
-    });
-    expect(chart().querySelectorAll('section section > div > fieldset')).toHaveLength(1);
+    expect(head().getByText(/de febrero de 2027/)).toBeVisible();
+    expect(head().getByRole('heading', { level: 3 })).toHaveTextContent(
+      copy.heading(copy.running, range),
+    );
+    expect(head().queryByText(change)).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(head().getByText(change)).toBeVisible();
   });
 });
 

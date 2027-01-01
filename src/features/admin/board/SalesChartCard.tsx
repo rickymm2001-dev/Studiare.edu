@@ -23,17 +23,6 @@ import {
 
 const text = adminBoardText.sales;
 
-/*
- * PriceLine compara el último punto con el primero, que aquí repetía el total o contradecía la comparación contra el periodo
- * anterior. Mientras no tenga una propiedad para eso, su cambio no se pinta, su encabezado sale solo al recorrer un punto
- * (que es cuando agrega la fecha, el segundo span) y en reposo va el de esta tarjeta, con las mismas medidas para que la
- * gráfica no brinque. AdminHomeSection.test.tsx avisa si cambia por dentro
- */
-const REST_ONLY = 'group-has-[section>div:first-child>p>span+span]/sales:hidden';
-const POINT_ONLY = [
-  '[&>div:first-child]:hidden group-has-[section>div:first-child>p>span+span]/sales:[&>div:first-child]:flex',
-  '[&>div:first-child>p>span:first-child]:hidden [&>div:first-child>p:last-child]:min-h-5 max-[26rem]:[&>div:first-child>p:last-child]:min-h-10',
-];
 /** Medio alumno no existe, así que esa marca va sin número */
 const wholeTick = (value: number) => (Number.isInteger(value) ? String(value) : '');
 
@@ -104,40 +93,29 @@ export function SalesChartCard({
       {state.status === 'failed' ? (
         <FailureNotice failure={state.failure} onRetry={reload} />
       ) : null}
-      <div className="group/sales flex min-w-0 flex-1 flex-col">
-        <div className={cn('flex flex-col gap-0.5 pb-3', REST_ONLY)}>
-          <p className="m-0 text-base font-semibold text-fg-muted">{rangeName}</p>
-          {series && last ? (
-            <>
-              <p className="m-0 text-4xl font-extrabold tracking-tight text-fg tabular-nums">
-                {people ? text.studentsValue(last.value) : formatMxn(series.totalMxn)}
-              </p>
-              {/* Los alumnos de cada punto no se suman, porque uno puede comprar en varios. Va el último, con su fecha */}
-              <div className="min-h-5 text-sm max-[26rem]:min-h-10">
-                {people ? (
-                  <p className="m-0 text-fg-muted">{last.fullLabel}</p>
-                ) : (
-                  <Comparison series={series} />
-                )}
-              </div>
-            </>
-          ) : null}
-        </div>
-        <PriceLine
-          className={cn('flex-1', POINT_ONLY)}
-          title={text.heading(names[view], rangeName)}
-          points={dots}
-          range={range}
-          ranges={SALES_RANGES}
-          onRange={onRange}
-          value={people ? text.studentsValue : formatMxn}
-          tick={people ? wholeTick : moneyTick}
-          {...(view === 'running' ? { baseline: 0 } : {})}
-          caption={text.caption(names[view], rangeName)}
-          empty={series ? text.empty : state.status === 'loading' ? text.loading : ''}
-          busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
-        />
-      </div>
+      <PriceLine
+        className="flex-1"
+        title={text.heading(names[view], rangeName)}
+        points={dots}
+        range={range}
+        ranges={SALES_RANGES}
+        onRange={onRange}
+        value={people ? text.studentsValue : formatMxn}
+        tick={people ? wholeTick : moneyTick}
+        {...(series && last
+          ? {
+              rest: {
+                title: rangeName,
+                // Los alumnos de cada punto no se suman, porque uno puede comprar en varios. Va el último, con su fecha
+                value: people ? text.studentsValue(last.value) : formatMxn(series.totalMxn),
+                note: people ? last.fullLabel : <Comparison series={series} />,
+              },
+            }
+          : {})}
+        caption={text.caption(names[view], rangeName)}
+        empty={series ? text.empty : state.status === 'loading' ? text.loading : ''}
+        busy={state.status === 'loading' || (shown !== null && shown.range !== range)}
+      />
       {series && dots.length > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
           {`${people ? text.buyers : text.income} ${dots.length === 1 ? text.single : text.point[bucket]}`}
