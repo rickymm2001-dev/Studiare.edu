@@ -129,6 +129,12 @@ const quickMonths = () =>
   screen.findByRole('textbox', { name: copy.quick.monthsLabel('Anatomía') });
 const button = (name: string) => screen.getByRole('button', { name });
 const ask = () => within(screen.getByRole('alertdialog'));
+const publicSwitch = () => screen.findByRole('switch', { name: copy.visibility.public });
+const saleSwitch = (name: string) => screen.findByRole('switch', { name: copy.onSaleFor(name) });
+const openRow = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(await screen.findByRole('button', { name: copy.rowMenu(name) }));
+};
+const inMenu = (name: string) => screen.getByRole('menuitem', { name });
 
 describe('CoursesPanel. La hoja del curso', () => {
   it('abre el curso al que le faltan precios, con su tabla y sin nada por guardar', async () => {
@@ -145,8 +151,7 @@ describe('CoursesPanel. La hoja del curso', () => {
     expect(await priceBox(copy.wholeCourse)).toHaveValue('');
     expect(monthsBox('Hombro')).toHaveValue('6');
     expect(rowOf('Hombro').getByText(copy.statusNames.published)).toBeInTheDocument();
-    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
-    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'false');
+    expect(await publicSwitch()).toBeChecked();
     expect(button(copy.nothing)).toBeDisabled();
     expect(button(copy.draft.save)).toBeDisabled();
   });
@@ -252,10 +257,10 @@ describe('CoursesPanel. Un valor para todo el curso', () => {
     expect(monthsBox('Codo')).toHaveValue('9');
   });
 
-  it('Editar lleva a la casilla', async () => {
+  it('tocar su nombre lleva a la casilla', async () => {
     const { user } = show(anatomyApi([]));
     await quickPrice();
-    await user.click(button(copy.quick.editPrice('Anatomía')));
+    await user.click(screen.getByText(copy.quick.priceTitle));
     expect(await quickPrice()).toHaveFocus();
   });
 });
@@ -391,8 +396,9 @@ describe('CoursesPanel. La tabla', () => {
       accessMonths: 3,
       visible: true,
     });
-    // Su estatus lo dice y con un clic vuelve a la tienda
-    await user.click(button(copy.showFor('Codo')));
+    // Su estatus lo dice y con su interruptor vuelve a la tienda
+    expect(rowOf('Codo').getByText(copy.statusNames.offStore)).toBeInTheDocument();
+    await user.click(await saleSwitch('Codo'));
     expect(await screen.findByText(copy.shown('Codo'))).toBeInTheDocument();
     expect(api.updateProduct).toHaveBeenLastCalledWith({
       productId: 'p-l2',
@@ -478,7 +484,28 @@ describe('CoursesPanel. Aprobar', () => {
     expect(note).toHaveTextContent(copy.approved(copy.wholeCourse, 2));
     expect(approval.approve).toHaveBeenCalledWith('subject', 's1');
     // Ya está publicado, así que también se puede ocultar mientras algo espera
-    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
+    expect(await publicSwitch()).toBeChecked();
+  });
+});
+
+describe('CoursesPanel. La vista Por aprobar', () => {
+  it('lleva al precio de una clase que lo necesita, sin perder lo tecleado', async () => {
+    const queue = admin.approvals;
+    const { user } = show(
+      anatomyApi([product({})], {
+        listLessons: () =>
+          Promise.resolve(
+            ok([lesson('l1', 'Hombro'), lesson('l2', 'Codo', { status: 'pending' })]),
+          ),
+      }),
+    );
+    await user.type(await priceBox('Hombro'), '3');
+    await user.click(screen.getByRole('button', { name: `${copy.views.approvals} 1` }));
+    await user.click(await screen.findByRole('button', { name: queue.goToPriceFor('Codo') }));
+    await waitFor(async () => {
+      expect(await priceBox('Codo')).toHaveFocus();
+    });
+    expect(await priceBox('Hombro')).toHaveValue('3');
   });
 });
 
@@ -500,19 +527,19 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
   it('ocultar pregunta antes, lo dice en la hoja y en la lista, y vuelve a público de un clic', async () => {
     const { approval, api } = world('published');
     const { user, recount } = show(api, approval);
-    await user.click(await screen.findByRole('button', { name: copy.visibility.hidden }));
+    await user.click(await publicSwitch());
     expect(ask().getByText(copy.visibility.hideBody('Anatomía'))).toBeInTheDocument();
     expect(approval.setVisible).not.toHaveBeenCalled();
     await user.click(ask().getByRole('button', { name: copy.visibility.hide }));
     expect(await screen.findByText(copy.visibility.nowHidden('Anatomía'))).toBeInTheDocument();
     expect(approval.setVisible).toHaveBeenLastCalledWith('subject', 's1', false);
     expect(await screen.findByText(copy.visibility.hiddenHint)).toBeInTheDocument();
-    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'true');
+    expect(await publicSwitch()).not.toBeChecked();
     const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
     expect(courses.getByText(copy.status.hidden)).toBeInTheDocument();
     expect(recount).toHaveBeenCalled();
 
-    await user.click(button(copy.visibility.public));
+    await user.click(await publicSwitch());
     expect(await screen.findByText(copy.visibility.nowPublic('Anatomía'))).toBeInTheDocument();
     expect(approval.setVisible).toHaveBeenLastCalledWith('subject', 's1', true);
     await waitFor(() => {
@@ -520,23 +547,22 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
     });
   });
 
-  it('cancelar lo deja público, y el que ya está marcado no hace nada', async () => {
+  it('cancelar lo deja público', async () => {
     const { approval, api } = world('published');
     const { user } = show(api, approval);
-    await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
-    await user.click(button(copy.visibility.hidden));
+    await user.click(await publicSwitch());
     await user.click(ask().getByRole('button', { name: admin.cancel }));
     expect(approval.setVisible).not.toHaveBeenCalled();
-    expect(button(copy.visibility.public)).toHaveAttribute('aria-pressed', 'true');
+    expect(await publicSwitch()).toBeChecked();
   });
 
   it('si la base no lo deja publicar dice por qué y sigue oculto', async () => {
     const { approval, api } = world('hidden');
     approval.setVisible.mockResolvedValue(fail('invalid', 'Publica al menos un bloque'));
     const { user } = show(api, approval);
-    await user.click(await screen.findByRole('button', { name: copy.visibility.public }));
+    await user.click(await publicSwitch());
     expect(await screen.findByText('Publica al menos un bloque')).toBeInTheDocument();
-    expect(button(copy.visibility.hidden)).toHaveAttribute('aria-pressed', 'true');
+    expect(await publicSwitch()).not.toBeChecked();
   });
 
   it.each(['draft', 'pending'])(
@@ -545,7 +571,7 @@ describe('CoursesPanel. Curso público y curso oculto', () => {
       show(world(status).api);
       await screen.findByRole('heading', { name: 'Anatomía', level: 2 });
       expect(
-        screen.queryByRole('button', { name: copy.visibility.hidden }),
+        screen.queryByRole('switch', { name: copy.visibility.public }),
       ).not.toBeInTheDocument();
     },
   );
@@ -654,10 +680,11 @@ describe('CoursesPanel. Clases ocultas', () => {
   };
   const hiding = copy.hiding;
 
-  it('se oculta de un clic, queda marcada en la tabla y en la lista, y se regresa igual', async () => {
+  it('se oculta desde su menú, queda marcada en la tabla y en la lista, y se regresa igual', async () => {
     const { approval, api } = world();
     const { user } = show(api, approval);
-    await user.click(await screen.findByRole('button', { name: hiding.hideFor('Codo') }));
+    await openRow(user, 'Codo');
+    await user.click(inMenu(hiding.hideFor('Codo')));
     expect(approval.setVisible).toHaveBeenLastCalledWith('lesson', 'l2', false);
     expect(await screen.findByText(hiding.hidden('Codo'))).toBeInTheDocument();
     expect(await rowOf('Codo').findByText(hiding.badge)).toBeInTheDocument();
@@ -666,7 +693,8 @@ describe('CoursesPanel. Clases ocultas', () => {
     const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
     expect(courses.getByText(copy.status.hiddenLessons(1))).toBeInTheDocument();
 
-    await user.click(button(hiding.showFor('Codo')));
+    await openRow(user, 'Codo');
+    await user.click(inMenu(hiding.showFor('Codo')));
     expect(approval.setVisible).toHaveBeenLastCalledWith('lesson', 'l2', true);
     expect(await screen.findByText(hiding.shown('Codo'))).toBeInTheDocument();
     await waitFor(() => {
@@ -680,9 +708,13 @@ describe('CoursesPanel. Clases ocultas', () => {
     const { user } = show(api, approval);
     await priceBox('Hombro');
     expect(rowOf('Hombro').getByText(hiding.withUnit)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: hiding.hideFor('Hombro') })).toBeNull();
+    await openRow(user, 'Hombro');
+    expect(inMenu(copy.openContent)).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: hiding.showFor('Hombro') })).toBeNull();
+    await user.keyboard('{Escape}');
     expect(screen.getByText(hiding.alert(2))).toBeInTheDocument();
-    await user.click(button(hiding.showFor('Miembro superior')));
+    await openRow(user, 'Miembro superior');
+    await user.click(inMenu(hiding.showFor('Miembro superior')));
     expect(approval.setVisible).toHaveBeenLastCalledWith('block', 'b1', true);
     expect(await screen.findByText(hiding.shown('Miembro superior'))).toBeInTheDocument();
   });
@@ -691,18 +723,24 @@ describe('CoursesPanel. Clases ocultas', () => {
     const { approval, api } = world({ l2: 'hidden' });
     approval.setVisible.mockResolvedValue(fail('invalid', 'Sube un video o un archivo'));
     const { user } = show(api, approval);
-    await user.click(await screen.findByRole('button', { name: hiding.showFor('Codo') }));
+    await openRow(user, 'Codo');
+    await user.click(inMenu(hiding.showFor('Codo')));
     expect(await screen.findByText('Sube un video o un archivo')).toBeInTheDocument();
     expect(rowOf('Codo').getByText(hiding.badge)).toBeInTheDocument();
   });
 
-  it('lo pendiente y el curso completo no llevan el botón', async () => {
+  it('lo pendiente y el curso completo no se ocultan desde su menú', async () => {
     const { approval, api } = world({ l1: 'pending' });
-    show(api, approval);
-    await priceBox('Hombro');
-    expect(screen.queryByRole('button', { name: hiding.hideFor('Hombro') })).toBeNull();
-    expect(screen.queryByRole('button', { name: hiding.hideFor(copy.wholeCourse) })).toBeNull();
-    expect(button(hiding.hideFor('Codo'))).toBeInTheDocument();
+    const { user } = show(api, approval);
+    await openRow(user, 'Hombro');
+    expect(screen.queryByRole('menuitem', { name: hiding.hideFor('Hombro') })).toBeNull();
+    await user.click(inMenu(copy.approve));
+    expect(approval.approve).toHaveBeenCalledWith('lesson', 'l1');
+    await openRow(user, copy.wholeCourse);
+    expect(screen.queryByRole('menuitem', { name: hiding.hideFor(copy.wholeCourse) })).toBeNull();
+    await user.keyboard('{Escape}');
+    await openRow(user, 'Codo');
+    expect(inMenu(hiding.hideFor('Codo'))).toBeInTheDocument();
   });
 });
 
@@ -818,7 +856,7 @@ describe('CoursesPanel. El instructor y el buscador', () => {
 });
 
 describe('CoursesPanel. Dejar de vender', () => {
-  it('saca de la venta un renglón con confirmación, y con un clic en su estatus regresa', async () => {
+  it('saca de la venta un renglón con confirmación, y con el mismo interruptor regresa', async () => {
     let onSale = true;
     const api = anatomyApi([], {
       listProducts: () =>
@@ -834,8 +872,7 @@ describe('CoursesPanel. Dejar de vender', () => {
       },
     });
     const { user } = show(api);
-    await priceBox('Codo');
-    await user.click(button(copy.selling.stopFor('Codo')));
+    await user.click(await saleSwitch('Codo'));
     // Nada cambia hasta confirmar
     expect(api.updateProduct).not.toHaveBeenCalled();
     expect(ask().getByText(copy.selling.body('Codo'))).toBeInTheDocument();
@@ -846,25 +883,26 @@ describe('CoursesPanel. Dejar de vender', () => {
       visible: false,
     });
     expect(await screen.findByText(copy.selling.stopped('Codo'))).toBeInTheDocument();
-    // Ya fuera de la tienda no lleva el botón, y su estatus lo regresa a la venta
-    const back = await screen.findByRole('button', { name: copy.showFor('Codo') });
-    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Codo') })).toBeNull();
-    await user.click(back);
+    await waitFor(async () => {
+      expect(await saleSwitch('Codo')).not.toBeChecked();
+    });
+    expect(rowOf('Codo').getByText(copy.statusNames.offStore)).toBeInTheDocument();
+    await user.click(await saleSwitch('Codo'));
     expect(api.updateProduct).toHaveBeenLastCalledWith({
       productId: 'p-l2',
       accessMonths: 6,
       visible: true,
     });
     expect(await screen.findByText(copy.shown('Codo'))).toBeInTheDocument();
-    expect(
-      await screen.findByRole('button', { name: copy.selling.stopFor('Codo') }),
-    ).toBeInTheDocument();
+    await waitFor(async () => {
+      expect(await saleSwitch('Codo')).toBeChecked();
+    });
   });
 
   it('cancelar la confirmación no cambia nada', async () => {
     const api = anatomyApi([product({ prices: price(1.5) })]);
     const { user } = show(api);
-    await user.click(await screen.findByRole('button', { name: copy.selling.stopFor('Hombro') }));
+    await user.click(await saleSwitch('Hombro'));
     await user.click(ask().getByRole('button', { name: admin.cancel }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(api.updateProduct).not.toHaveBeenCalled();
@@ -875,20 +913,48 @@ describe('CoursesPanel. Dejar de vender', () => {
       updateProduct: () => Promise.resolve(fail('invalid', 'El producto no existe')),
     });
     const { user } = show(api);
-    await user.click(await screen.findByRole('button', { name: copy.selling.stopFor('Hombro') }));
+    await user.click(await saleSwitch('Hombro'));
     await user.click(ask().getByRole('button', { name: copy.selling.stop }));
     expect(await screen.findByText('El producto no existe')).toBeInTheDocument();
-    expect(button(copy.selling.stopFor('Hombro'))).toBeInTheDocument();
+    expect(await saleSwitch('Hombro')).toBeChecked();
   });
 
-  it('lo que hoy no se puede comprar no lleva el botón', async () => {
+  it('lo que no tiene precio no lleva el interruptor, y lo escondido lo lleva apagado', async () => {
     // Hombro sin precio, Codo escondido de la tienda y el curso completo sin producto
     show(anatomyApi([product({}), product({ ...CODO, visible: false, prices: price(2) })]));
     await priceBox('Hombro');
-    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Hombro') })).toBeNull();
-    expect(screen.queryByRole('button', { name: copy.selling.stopFor('Codo') })).toBeNull();
+    expect(screen.queryByRole('switch', { name: copy.onSaleFor('Hombro') })).toBeNull();
+    expect(await saleSwitch('Codo')).not.toBeChecked();
+    expect(screen.queryByRole('switch', { name: copy.onSaleFor(copy.wholeCourse) })).toBeNull();
+  });
+});
+
+describe('CoursesPanel. Las unidades se abren y se cierran', () => {
+  const unit = () => button(copy.units.toggle('Miembro superior'));
+
+  it('cerrada dice qué tiene adentro, y se abre sola si hay un precio por corregir', async () => {
+    const { user } = show(anatomyApi([product({ prices: price(1.5) })]));
+    await user.type(await priceBox('Codo'), 'x');
+    expect(unit()).toHaveAttribute('aria-expanded', 'true');
+    await user.click(unit());
+    expect(unit()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('textbox', { name: copy.priceFor('Codo') })).toBeNull();
     expect(
-      screen.queryByRole('button', { name: copy.selling.stopFor(copy.wholeCourse) }),
-    ).toBeNull();
+      rowOf('Miembro superior').getByText(`${copy.units.lessons(2)} • ${copy.status.missing(1)}`),
+    ).toBeInTheDocument();
+    await user.click(button(copy.nothing));
+    expect(await priceBox('Codo')).toBeInvalid();
+  });
+
+  it('en el teléfono empieza cerrada, y el buscador abre la de la clase elegida', async () => {
+    stubViewport('narrow');
+    const { user } = show(anatomyApi([]));
+    await priceBox('Miembro superior');
+    expect(unit()).toHaveAttribute('aria-expanded', 'false');
+    await user.type(screen.getByRole('combobox', { name: copy.searchLabel }), 'codo');
+    await user.keyboard('{Enter}');
+    await waitFor(async () => {
+      expect(await priceBox('Codo')).toHaveFocus();
+    });
   });
 });

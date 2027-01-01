@@ -1,13 +1,15 @@
-// La tabla de un curso. Curso completo, unidades y clases con su muestra, su estatus, sus meses, la suma y su precio. Las
-// cifras se cambian ahí mismo y se guardan juntas. En el teléfono cada renglón se parte en dos líneas
-import { Eye, EyeOff, Sigma } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+// La tabla de un curso. Curso completo, unidades y clases con su muestra, su estatus, si está en venta, sus meses, la suma y su
+// precio. Las unidades se abren y se cierran. Las cifras se cambian ahí mismo y se guardan juntas, y lo que se usa poco va en
+// el menú del renglón. En el teléfono cada renglón se parte en dos líneas
+import { Check, ChevronRight, Ellipsis, ExternalLink, Eye, EyeOff, Sigma } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
 import { fromAdmin } from '@/features/instructor/courseOrigin';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { cn } from '@/ui/cn';
+import { Menu, MenuItem } from '@/ui/components/menu';
+import { Switch } from '@/ui/components/switch';
 import { text } from '../courseAdminState';
-import { statusTone, tableStyle } from '../tableStyles';
 import {
   hiddenBy,
   moneyText,
@@ -21,8 +23,6 @@ import { rowName, sumHint, sumNote } from './priceText';
 const copy = text.prices;
 const cols = copy.columns;
 
-const INDENT = { subject: '', block: 'sm:pl-8', lesson: 'sm:pl-14' } as const;
-
 export interface PriceTableProps {
   sheet: CourseSheet;
   prices: Readonly<Record<string, string>>;
@@ -31,7 +31,10 @@ export interface PriceTableProps {
   changed: ReadonlySet<string>;
   /** Los renglones con algo que no se puede leer */
   invalid: ReadonlySet<string>;
+  /** Las unidades cerradas, con sus clases guardadas */
+  folded: ReadonlySet<string>;
   busy: boolean;
+  onFold: (key: string) => void;
   onPrice: (key: string, value: string) => void;
   onMonths: (key: string, value: string) => void;
   onSample: (row: PriceRow, on: boolean) => void;
@@ -43,54 +46,89 @@ export interface PriceTableProps {
   onVisible: (row: PriceRow, visible: boolean) => void;
 }
 
+const th = 'px-1.5 py-2 text-center font-semibold whitespace-nowrap';
+
 export function PriceTable(props: PriceTableProps) {
-  const { sheet } = props;
+  const { sheet, folded, invalid } = props;
+  // Una unidad con algo por corregir no se queda cerrada, porque el aviso no se vería
+  const closed = (unit: string) =>
+    folded.has(unit) && !sheet.rows.some((row) => row.blockKey === unit && invalid.has(row.key));
   return (
-    <table className={cn(tableStyle.table, 'block sm:table')}>
+    <table className="block w-full text-left text-sm sm:table">
       <caption className="sr-only">{copy.tableCaption(sheet.title)}</caption>
-      <thead className={cn(tableStyle.head, 'sr-only sm:not-sr-only sm:table-header-group')}>
+      <thead className="sr-only bg-muted text-fg-muted sm:not-sr-only sm:sticky sm:top-0 sm:z-10 sm:table-header-group">
         <tr>
-          <th scope="col" className={cn(tableStyle.th, 'w-full')}>
+          <th scope="col" className={cn(th, 'w-full pl-3 text-left')}>
             {cols.name}
           </th>
-          <th scope="col" className={cn(tableStyle.th, 'text-center')}>
+          <th scope="col" className={th}>
             {cols.sample}
           </th>
-          <th scope="col" className={cn(tableStyle.th, 'text-center')}>
+          <th scope="col" className={cn(th, 'text-left')}>
             {cols.status}
           </th>
-          <th scope="col" className={cn(tableStyle.th, 'text-center leading-tight')}>
-            {cols.months}
-            <span className="block font-normal">{cols.monthsUnit}</span>
+          <th scope="col" className={th}>
+            {cols.onSale}
           </th>
-          <th scope="col" className={cn(tableStyle.th, 'text-center')}>
+          <th scope="col" className={th}>
+            {cols.months}
+          </th>
+          <th scope="col" className={th}>
             {cols.sum}
           </th>
-          <th scope="col" className={cn(tableStyle.th, 'text-center')}>
+          <th scope="col" className={cn(th, 'text-right')}>
             {cols.price}
+          </th>
+          <th scope="col" className={cn(th, 'pr-2')}>
+            <span className="sr-only">{cols.more}</span>
           </th>
         </tr>
       </thead>
-      <tbody className={cn(tableStyle.body, 'block sm:table-row-group')}>
-        {sheet.rows.map((row) => (
-          <Row key={row.key} row={row} {...props} />
-        ))}
+      <tbody className="block divide-y divide-line sm:table-row-group">
+        {sheet.rows
+          .filter((row) => row.blockKey === null || !closed(row.blockKey))
+          .map((row) => (
+            <Row
+              key={row.key}
+              row={row}
+              open={row.kind === 'block' ? !closed(row.key) : null}
+              {...props}
+            />
+          ))}
       </tbody>
     </table>
   );
 }
 
 const cell =
-  'border border-transparent border-b-line-strong bg-transparent px-1 text-right text-base text-fg tabular-nums placeholder:text-warning hover:border-line-strong focus-visible:border-indicator focus-visible:bg-surface focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 min-h-touch sm:min-h-6 sm:text-sm';
+  'rounded-sm border border-line-strong bg-surface px-1.5 text-right text-base text-fg tabular-nums placeholder:text-warning hover:border-indicator focus-visible:border-indicator focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 min-h-touch sm:min-h-7 sm:text-sm';
+
+/** Lo que hay en una unidad cerrada, para saber si vale la pena abrirla */
+function unitSummary(sheet: CourseSheet, unit: string): string {
+  const lessons = sheet.rows.filter((row) => row.blockKey === unit);
+  const pending = lessons.filter((row) => row.status === 'pending').length;
+  const missing = lessons.filter(
+    (row) => row.status === 'published' && !row.free && row.currentMxn === null,
+  ).length;
+  return [
+    copy.units.lessons(lessons.length),
+    pending > 0 ? copy.status.pending(pending) : null,
+    missing > 0 ? copy.status.missing(missing) : null,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+}
 
 function Row({
   row,
+  open,
   sheet,
   prices,
   months,
   changed,
   invalid,
   busy,
+  onFold,
   onPrice,
   onMonths,
   onSample,
@@ -98,7 +136,8 @@ function Row({
   onShow,
   onStopSelling,
   onVisible,
-}: PriceTableProps & { row: PriceRow }) {
+}: PriceTableProps & { row: PriceRow; open: boolean | null }) {
+  const saleId = useId();
   const name = rowName(row);
   const sample = sampleState(sheet, row);
   const detail = sumDetail(sheet, row, prices);
@@ -109,11 +148,16 @@ function Row({
   const touched = changed.has(row.key);
   // Una clase de muestra no se cobra aunque conserve un precio. Al quitarle la muestra lo recupera
   const gratis = row.free && !touched && !wrong;
-  const td = 'block px-0 py-0 sm:table-cell sm:px-2 sm:py-0.5 sm:align-middle';
+  const content =
+    row.kind === 'lesson'
+      ? panelsLaneText.instructor.lessonPath(sheet.subjectId, row.targetId)
+      : panelsLaneText.instructor.subjectPath(sheet.subjectId);
+  const td = 'block px-0 py-0 sm:table-cell sm:px-1.5 sm:py-1 sm:align-middle';
   return (
     <tr
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-1 px-1 py-2 sm:table-row',
+        'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:table-row',
+        row.kind === 'subject' && 'bg-panel',
         row.status === 'pending' && 'bg-danger-soft/50',
         hidden !== null && 'bg-warning-soft',
         touched && 'bg-primary-soft',
@@ -122,28 +166,48 @@ function Row({
       <th
         scope="row"
         className={cn(
-          'min-w-0 flex-1 basis-40 text-left font-normal text-fg sm:px-2 sm:py-1',
-          INDENT[row.kind],
-          row.kind !== 'lesson' && 'font-semibold sm:font-normal',
+          'min-w-0 flex-1 basis-36 text-left font-normal text-fg sm:py-1 sm:pr-1.5 sm:pl-3',
+          row.kind === 'lesson' ? 'pl-4 sm:pl-11' : 'font-semibold',
         )}
       >
-        <Link
-          to={
-            row.kind === 'lesson'
-              ? panelsLaneText.instructor.lessonPath(sheet.subjectId, row.targetId)
-              : panelsLaneText.instructor.subjectPath(sheet.subjectId)
-          }
-          // Volver desde el curso regresa a Cursos y precios, aunque el admin también dé clases
-          state={fromAdmin}
-          aria-label={copy.openContentFor(name)}
-          className="inline-flex min-h-touch items-center break-words hover:text-primary-ink hover:underline sm:min-h-6"
-        >
-          {name}
-        </Link>
-        {note ? <span className="block text-xs font-normal text-fg-muted">{note}</span> : null}
+        <span className="flex min-w-0 items-center gap-1">
+          {open === null ? null : (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={copy.units.toggle(name)}
+              onClick={() => {
+                onFold(row.key);
+              }}
+              className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg max-sm:-ml-3 sm:size-7"
+            >
+              <ChevronRight
+                aria-hidden
+                className={cn('size-4 transition-transform', open && 'rotate-90')}
+              />
+            </button>
+          )}
+          <span className="min-w-0">
+            <Link
+              to={content}
+              // Volver desde el curso regresa a Cursos y precios, aunque el admin también dé clases
+              state={fromAdmin}
+              aria-label={copy.openContentFor(name)}
+              className="inline-flex min-h-touch items-center wrap-anywhere hover:text-primary-ink hover:underline sm:min-h-6"
+            >
+              {name}
+            </Link>
+            {note ? <span className="block text-xs font-normal text-fg-muted">{note}</span> : null}
+            {open === false ? (
+              <span className="block text-xs font-normal text-fg-muted">
+                {unitSummary(sheet, row.key)}
+              </span>
+            ) : null}
+          </span>
+        </span>
       </th>
-      {/* En el teléfono el estatus va junto al nombre y lo demás baja a la segunda línea */}
-      <td className={cn(td, 'order-2 basis-auto text-center sm:order-none')}>
+      {/* En el teléfono el estatus y el menú van junto al nombre y lo demás baja a la segunda línea */}
+      <td className={cn(td, 'order-3 text-center sm:order-none')}>
         <label className="inline-flex min-h-touch items-center gap-2 sm:min-h-6">
           <SampleBox
             checked={sample}
@@ -154,37 +218,35 @@ function Row({
             }}
           />
           <span aria-hidden className="text-sm text-fg-muted sm:hidden">
-            {cols.sampleShort}
+            {cols.sample}
           </span>
         </label>
       </td>
-      <td className={cn(td, 'order-1 text-center whitespace-nowrap sm:order-none')}>
-        <span className="inline-flex items-center gap-3 sm:flex sm:justify-between">
-          {hidden === null ? (
-            <Status row={row} name={name} busy={busy} onApprove={onApprove} onShow={onShow} />
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-surface">
-              <EyeOff aria-hidden className="size-3.5 shrink-0" />
-              {hidden === 'unit' ? copy.hiding.withUnit : copy.hiding.badge}
-            </span>
-          )}
-          <HideButton row={row} name={name} hidden={hidden} busy={busy} onVisible={onVisible} />
-          {hidden === null && onSale(row) ? (
-            <button
-              type="button"
-              disabled={busy}
-              aria-label={copy.selling.stopFor(name)}
-              onClick={() => {
-                onStopSelling(row);
-              }}
-              className="inline-flex min-h-touch cursor-pointer items-center rounded-full border border-line-strong px-2.5 text-xs font-semibold text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 sm:min-h-6"
-            >
-              {copy.selling.stop}
-            </button>
-          ) : null}
-        </span>
+      <td className={cn(td, 'order-1 whitespace-nowrap sm:order-none')}>
+        <Status row={row} name={name} hidden={hidden} busy={busy} onApprove={onApprove} />
       </td>
-      <td className={cn(td, 'order-3 text-center sm:order-none')}>
+      <td className={cn(td, 'order-4 text-center sm:order-none')}>
+        {sellable(row) && hidden === null ? (
+          <span className="inline-flex items-center gap-2 align-middle">
+            <span id={saleId} className="sr-only">
+              {copy.onSaleFor(name)}
+            </span>
+            <Switch
+              labelledBy={saleId}
+              checked={row.product?.visible === true}
+              disabled={busy}
+              onChange={(on) => {
+                if (on) onShow(row);
+                else onStopSelling(row);
+              }}
+            />
+            <span aria-hidden className="text-sm text-fg-muted sm:hidden">
+              {cols.onSale}
+            </span>
+          </span>
+        ) : null}
+      </td>
+      <td className={cn(td, 'order-5 text-center sm:order-none')}>
         <span className="inline-flex items-center gap-1">
           <input
             aria-label={copy.monthsFor(name)}
@@ -203,7 +265,7 @@ function Row({
           </span>
         </span>
       </td>
-      <td className={cn(td, 'order-4 text-center sm:order-none')}>
+      <td className={cn(td, 'order-6 text-center sm:order-none')}>
         {row.kind === 'lesson' ? null : (
           <button
             type="button"
@@ -213,16 +275,16 @@ function Row({
             onClick={() => {
               if (sum !== null) onPrice(row.key, moneyText(sum));
             }}
-            className="flex h-touch items-center justify-center gap-1 rounded-full px-2 text-sm text-fg hover:bg-primary-soft disabled:opacity-40 sm:mx-auto sm:size-6 sm:px-0"
+            className="flex h-touch cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-sm text-fg hover:bg-primary-soft disabled:cursor-default disabled:opacity-40 sm:mx-auto sm:size-7 sm:px-0"
           >
-            <Sigma aria-hidden className="size-4 sm:size-3.5" />
+            <Sigma aria-hidden className="size-4" />
             <span aria-hidden className="sm:hidden">
               {cols.sum}
             </span>
           </button>
         )}
       </td>
-      <td className={cn(td, 'order-5 ml-auto text-right whitespace-nowrap sm:order-none')}>
+      <td className={cn(td, 'order-7 ml-auto text-right sm:order-none')}>
         <input
           aria-label={copy.priceFor(name)}
           data-price-key={row.key}
@@ -239,23 +301,31 @@ function Row({
           }}
           className={cn(
             cell,
-            'w-20',
+            'w-22 sm:w-20',
             row.free && 'placeholder:text-fg-muted',
             touched && 'font-bold',
             wrong && 'border-danger',
           )}
         />
-        <span aria-hidden className="pl-3">
-          {copy.currency}
-        </span>
+      </td>
+      <td className={cn(td, 'order-2 sm:order-none sm:pr-2')}>
+        <RowMenu
+          row={row}
+          name={name}
+          content={content}
+          hidden={hidden}
+          busy={busy}
+          onApprove={onApprove}
+          onVisible={onVisible}
+        />
       </td>
     </tr>
   );
 }
 
-/** Hoy se puede comprar. Publicado, con precio vigente y con su producto a la vista en la tienda */
-const onSale = (row: PriceRow) =>
-  row.status === 'published' && row.product?.visible === true && row.currentMxn !== null;
+/** Ya tiene con qué venderse. Publicado, con precio vigente y con su producto, a la vista o no en la tienda */
+const sellable = (row: PriceRow) =>
+  row.status === 'published' && row.product !== null && row.currentMxn !== null;
 
 const hasLessons = (sheet: CourseSheet, row: PriceRow) =>
   sheet.rows.some(
@@ -288,68 +358,108 @@ function SampleBox({
       onChange={(event) => {
         onChange(event.target.checked);
       }}
-      className="size-5 accent-primary-ink sm:size-3.5"
+      className="size-5 accent-primary-ink sm:size-4"
     />
   );
 }
 
 /**
- * Ocultar o mostrar, de un clic. El curso completo tiene su interruptor arriba, y una clase de una unidad oculta se
- * muestra desde su unidad. Lo que todavía no se aprueba nadie lo ve, así que no se oculta
+ * Lo que se usa poco de un renglón. Ver su contenido, aprobarlo, y ocultarlo o mostrarlo. El curso completo tiene su
+ * interruptor arriba, y una clase de una unidad oculta se muestra desde su unidad. Lo que todavía no se aprueba nadie lo
+ * ve, así que no se oculta
  */
-function HideButton({
+function RowMenu({
+  row,
+  name,
+  content,
+  hidden,
+  busy,
+  onApprove,
+  onVisible,
+}: {
+  row: PriceRow;
+  name: string;
+  content: string;
+  hidden: 'self' | 'unit' | null;
+  busy: boolean;
+  onApprove: (row: PriceRow) => void;
+  onVisible: (row: PriceRow, visible: boolean) => void;
+}) {
+  const canHide =
+    row.kind !== 'subject' &&
+    hidden !== 'unit' &&
+    (row.status === 'published' || row.status === 'hidden');
+  const show = hidden !== null;
+  const Icon = show ? Eye : EyeOff;
+  return (
+    <Menu
+      trigger={
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={copy.rowMenu(name)}
+          className="grid size-touch cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 data-[state=open]:bg-muted sm:size-7"
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </button>
+      }
+    >
+      {row.status === 'pending' ? (
+        <MenuItem
+          onSelect={() => {
+            onApprove(row);
+          }}
+        >
+          <Check aria-hidden />
+          {copy.approve}
+        </MenuItem>
+      ) : null}
+      {canHide ? (
+        <MenuItem
+          aria-label={show ? copy.hiding.showFor(name) : copy.hiding.hideFor(name)}
+          onSelect={() => {
+            onVisible(row, show);
+          }}
+        >
+          <Icon aria-hidden />
+          {show ? copy.hiding.show : copy.hiding.hide}
+        </MenuItem>
+      ) : null}
+      <MenuItem asChild>
+        <Link to={content} state={fromAdmin}>
+          <ExternalLink aria-hidden />
+          {copy.openContent}
+        </Link>
+      </MenuItem>
+    </Menu>
+  );
+}
+
+const pill =
+  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap';
+
+/** El estatus con su punto. Lo normal va sin fondo para que solo resalte lo que pide algo */
+function Status({
   row,
   name,
   hidden,
   busy,
-  onVisible,
+  onApprove,
 }: {
   row: PriceRow;
   name: string;
   hidden: 'self' | 'unit' | null;
   busy: boolean;
-  onVisible: (row: PriceRow, visible: boolean) => void;
-}) {
-  if (row.kind === 'subject' || hidden === 'unit') return null;
-  if (row.status !== 'published' && row.status !== 'hidden') return null;
-  const show = hidden !== null;
-  const Icon = show ? Eye : EyeOff;
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      aria-label={show ? copy.hiding.showFor(name) : copy.hiding.hideFor(name)}
-      onClick={() => {
-        onVisible(row, show);
-      }}
-      className={cn(
-        'inline-flex min-h-touch cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-semibold disabled:opacity-60 sm:min-h-6',
-        show
-          ? 'border-warning bg-surface text-fg hover:bg-muted'
-          : 'border-line-strong text-fg-muted hover:bg-muted hover:text-fg',
-      )}
-    >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
-      {show ? copy.hiding.show : copy.hiding.hide}
-    </button>
-  );
-}
-
-function Status({
-  row,
-  name,
-  busy,
-  onApprove,
-  onShow,
-}: {
-  row: PriceRow;
-  name: string;
-  busy: boolean;
   onApprove: (row: PriceRow) => void;
-  onShow: (row: PriceRow) => void;
 }) {
-  const action =
-    'min-h-touch underline-offset-2 hover:underline disabled:opacity-60 sm:min-h-6 cursor-pointer';
+  if (hidden !== null) {
+    return (
+      <span className={cn(pill, 'bg-surface text-warning')}>
+        <EyeOff aria-hidden className="size-3.5 shrink-0" />
+        {hidden === 'unit' ? copy.hiding.withUnit : copy.hiding.badge}
+      </span>
+    );
+  }
   if (row.status === 'pending') {
     return (
       <button
@@ -360,32 +470,29 @@ function Status({
         onClick={() => {
           onApprove(row);
         }}
-        className={cn(action, 'underline decoration-dotted', statusTone.bad)}
+        className={cn(
+          pill,
+          'min-h-touch cursor-pointer border border-danger bg-surface text-danger hover:bg-danger-soft disabled:opacity-60 sm:min-h-6',
+        )}
       >
+        <Check aria-hidden className="size-3.5 shrink-0" />
         {copy.statusNames.pending}
       </button>
     );
   }
-  // Con precio y escondido de la tienda no se puede comprar. Un clic lo regresa
-  if (row.status === 'published' && row.product?.visible === false && row.currentMxn !== null) {
-    return (
-      <button
-        type="button"
-        disabled={busy}
-        aria-label={copy.showFor(name)}
-        title={copy.showHint}
-        onClick={() => {
-          onShow(row);
-        }}
-        className={cn(action, 'underline decoration-dotted', statusTone.warn)}
-      >
-        {copy.statusNames.offStore}
-      </button>
-    );
-  }
+  // Con precio y escondido de la tienda no se puede comprar. Su interruptor lo regresa
+  const offStore = sellable(row) && row.product?.visible === false;
+  const published = row.status === 'published' && !offStore;
   return (
-    <span className={row.status === 'published' ? 'text-fg' : 'text-fg-muted'}>
-      {copy.statusNames[row.status]}
+    <span className={cn(pill, 'px-0', published ? 'text-fg' : 'text-fg-muted')}>
+      <span
+        aria-hidden
+        className={cn(
+          'size-2 shrink-0 rounded-full',
+          published ? 'bg-success' : offStore ? 'bg-warning' : 'bg-line-strong',
+        )}
+      />
+      {offStore ? copy.statusNames.offStore : copy.statusNames[row.status]}
     </span>
   );
 }

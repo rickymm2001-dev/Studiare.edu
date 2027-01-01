@@ -43,7 +43,6 @@ export const courseDeletionText = {
   admin: {
     // El curso elegido
     button: 'Eliminar curso',
-    buttonHint: 'Lo quita de la venta con sus unidades y sus clases. Se puede restaurar después.',
     confirmTitle: (title: string) => `Eliminar ${title}`,
     confirmBody:
       'El curso, sus unidades y sus clases dejan de verse y de venderse. Quien ya tiene acceso lo conserva hasta que venza. No se devuelve dinero ni se borra nada, y lo puedes restaurar.',
@@ -58,9 +57,7 @@ export const courseDeletionText = {
     countLoading: 'Contando a los alumnos con acceso',
     done: (title: string) => `${title} quedó eliminado. Está en Cursos eliminados.`,
     // Solicitudes
-    requestsTitle: 'Solicitudes de eliminación',
-    requestsIntro: 'Cursos que su instructor pide eliminar. Nada cambia hasta que lo autorices.',
-    requestsEmpty: 'No hay solicitudes pendientes.',
+    requestsIntro: 'Su instructor pide eliminar este curso. Nada cambia hasta que lo autorices.',
     askedBy: (name: string, date: string) => `Lo pide ${name}, ${date}`,
     unknownPerson: 'una cuenta que ya no existe',
     approve: 'Autorizar',

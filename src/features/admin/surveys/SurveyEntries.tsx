@@ -1,12 +1,14 @@
-// Las personas registradas en una encuesta. Se abre con un clic en su número de registros, con la lista por páginas, dar de
-// baja a alguien que lo pida y bajar todo en un CSV que se arma en el navegador. Los datos son personales y no se mandan a
+// Las personas registradas en la encuesta elegida, con la lista por páginas, un buscador por nombre o correo, dar de baja a
+// alguien que lo pida y bajar todo en un CSV que se arma en el navegador. Los datos son personales y no se mandan a
 // ninguna parte
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { WaitlistAdminApi } from '@/data/waitlist/api';
 import { WAITLIST_ADMIN_PAGE_SIZE, type WaitlistEntry } from '@/data/waitlist/waitlistAdmin';
+import { panelsLaneText } from '@/i18n/lanes/panels';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
+import { TextField } from '@/ui/components/field';
 import { ResultTable, type ResultColumn } from '@/ui/components/result-table';
 import { LoadingState } from '@/ui/states/states';
 import { showDate, todayInMerida } from '../courseAdminDates';
@@ -17,6 +19,9 @@ import { RowAction } from '../RowAction';
 import { buildWaitlistCsv } from '../waitlistCsv';
 
 const copy = waitlistLaneText.admin;
+const searchCopy = panelsLaneText.courseAdmin.surveys;
+/** Cuántos registros se pintan al buscar. Con más, conviene escribir más letras */
+const SEARCH_MAX = 50;
 
 /** Las columnas que casi siempre van vacías, solo si algún registro de la página trae el dato */
 function optional(rows: readonly WaitlistEntry[]): ResultColumn<WaitlistEntry>[] {
@@ -70,14 +75,12 @@ export function SurveyEntries({
   title,
   total,
   onRemoved,
-  onClose,
 }: {
   api: Pick<WaitlistAdminApi, 'list' | 'listAll' | 'remove'>;
   slug: string;
   title: string;
   total: number;
   onRemoved: () => void;
-  onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const rows = useCourseAdminLoad(() => api.list(slug, page), String(page));
@@ -86,10 +89,10 @@ export function SurveyEntries({
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const { note, setNote } = useActionNote();
-  const box = useRef<HTMLElement>(null);
-  useEffect(() => {
-    box.current?.focus();
-  }, []);
+  const [query, setQuery] = useState('');
+  // Cada baja cambia la lista, así que la búsqueda se vuelve a leer
+  const [removals, setRemovals] = useState(0);
+  const searching = query.trim() !== '';
 
   const remove = async () => {
     if (!removing) return;
@@ -102,6 +105,7 @@ export function SurveyEntries({
       return;
     }
     setRemoving(null);
+    setRemovals((before) => before + 1);
     setNote({ kind: 'ok', text: result.value ? copy.removed : copy.removeUnchanged });
     // Si se vació la última página, regresa a la anterior
     if (rows.state.status === 'ready' && rows.state.value.length === 1 && page > 0) {
@@ -127,30 +131,40 @@ export function SurveyEntries({
     setNote({ kind: 'ok', text: copy.csvDone(result.value.length) });
   };
 
+  const askRemove = (row: WaitlistEntry) => {
+    setRemoving(row);
+    setError(null);
+  };
+
   return (
-    <section
-      ref={box}
-      tabIndex={-1}
-      aria-label={copy.entriesTitle(title)}
-      className="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-strong bg-panel p-4 outline-none"
-    >
+    <section aria-label={copy.entriesTitle(title)} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="m-0 text-base font-bold">{copy.entriesTitle(title)}</h3>
-        <div className="flex flex-wrap gap-2">
-          {total > 0 ? (
+        {total > 0 ? (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+            <TextField
+              type="search"
+              className="min-w-0 flex-1 basis-44 sm:max-w-64 [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch"
+              label={searchCopy.searchLabel}
+              labelHidden
+              placeholder={searchCopy.searchPlaceholder}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+            />
             <Button
               variant="secondary"
               size="sm"
+              className="max-sm:min-h-touch"
               disabled={exporting}
               onClick={() => void exportCsv()}
             >
               {exporting ? copy.csvBusy : copy.csv}
             </Button>
-          ) : null}
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {copy.closeEntries}
-          </Button>
-        </div>
+          </div>
+        ) : null}
       </div>
       {total > 0 ? <p className="m-0 text-sm text-fg-muted">{copy.description}</p> : null}
       <ActionNote note={note} />
@@ -168,74 +182,158 @@ export function SurveyEntries({
           }}
         />
       ) : null}
-      {rows.state.status === 'loading' ? <LoadingState /> : null}
-      {rows.state.status === 'failed' ? (
-        <FailureNotice failure={rows.state.failure} onRetry={rows.reload} />
-      ) : null}
-      {rows.state.status === 'ready' && rows.state.value.length === 0 ? (
-        <p className="m-0 text-sm text-fg-muted">{copy.empty}</p>
-      ) : null}
-      {rows.state.status === 'ready' && rows.state.value.length > 0 ? (
+      {searching ? (
+        <FoundEntries
+          key={removals}
+          api={api}
+          slug={slug}
+          title={title}
+          query={query}
+          busy={busy}
+          onRemove={askRemove}
+        />
+      ) : (
         <>
-          <ResultTable
-            caption={copy.entriesTitle(title)}
-            rows={rows.state.value}
-            rowKey={(row) => row.id}
-            columns={[
-              { id: 'name', header: copy.cols.name, title: true, cell: (row) => row.name },
-              {
-                id: 'email',
-                header: copy.cols.email,
-                className: 'wrap-anywhere',
-                cell: (row) => row.email,
-              },
-              { id: 'date', header: copy.cols.date, cell: (row) => showDate(row.createdAt) },
-              {
-                id: 'interest',
-                header: copy.cols.interest,
-                cell: (row) => (
-                  <>
-                    {waitlistLaneText.interests[row.interest]}
-                    {row.interestOther ? (
-                      <span className="block break-words text-fg-muted">{row.interestOther}</span>
-                    ) : null}
-                  </>
-                ),
-              },
-              {
-                id: 'stage',
-                header: copy.cols.stage,
-                cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
-              },
-              // El formulario ya no pide semestre, universidad ni especialidad. Salen solo si algún registro los trae
-              ...optional(rows.state.value),
-              {
-                id: 'offer',
-                header: copy.cols.offer,
-                cell: (row) => copy.offer(row.discountPct, row.discountDays),
-              },
-              {
-                id: 'remove',
-                header: copy.cols.actions,
-                actions: true,
-                cell: (row) => (
-                  <RowAction
-                    disabled={busy}
-                    aria-label={`${copy.remove} ${row.email}`}
-                    onClick={() => {
-                      setRemoving(row);
-                      setError(null);
-                    }}
-                  >
-                    {copy.remove}
-                  </RowAction>
-                ),
-              },
-            ]}
-          />
-          <Pager page={page} total={total} pageSize={WAITLIST_ADMIN_PAGE_SIZE} onPage={setPage} />
+          {rows.state.status === 'loading' ? <LoadingState /> : null}
+          {rows.state.status === 'failed' ? (
+            <FailureNotice failure={rows.state.failure} onRetry={rows.reload} />
+          ) : null}
+          {rows.state.status === 'ready' && rows.state.value.length === 0 ? (
+            <p className="m-0 text-sm text-fg-muted">{copy.empty}</p>
+          ) : null}
+          {rows.state.status === 'ready' && rows.state.value.length > 0 ? (
+            <>
+              <EntriesTable
+                title={title}
+                rows={rows.state.value}
+                busy={busy}
+                onRemove={askRemove}
+              />
+              <Pager
+                page={page}
+                total={total}
+                pageSize={WAITLIST_ADMIN_PAGE_SIZE}
+                onPage={setPage}
+              />
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
     </section>
+  );
+}
+
+const plain = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** La búsqueda lee la lista entera una vez, al teclear la primera letra, y filtra en el navegador */
+function FoundEntries({
+  api,
+  slug,
+  title,
+  query,
+  busy,
+  onRemove,
+}: {
+  api: Pick<WaitlistAdminApi, 'listAll'>;
+  slug: string;
+  title: string;
+  query: string;
+  busy: boolean;
+  onRemove: (row: WaitlistEntry) => void;
+}) {
+  const all = useCourseAdminLoad(() => api.listAll(slug), slug);
+  if (all.state.status === 'loading') return <LoadingState label={searchCopy.searchBusy} />;
+  if (all.state.status === 'failed') {
+    return <FailureNotice failure={all.state.failure} onRetry={all.reload} />;
+  }
+  const wanted = plain(query);
+  const found = all.state.value.filter(
+    (row) => plain(row.name).includes(wanted) || row.email.toLowerCase().includes(wanted),
+  );
+  const rows = found.slice(0, SEARCH_MAX);
+  return (
+    <>
+      <p role="status" className="m-0 text-sm text-fg-muted">
+        {rows.length === 0 ? searchCopy.searchEmpty : searchCopy.found(found.length, rows.length)}
+      </p>
+      {rows.length > 0 ? (
+        <EntriesTable title={title} rows={rows} busy={busy} onRemove={onRemove} />
+      ) : null}
+    </>
+  );
+}
+
+function EntriesTable({
+  title,
+  rows,
+  busy,
+  onRemove,
+}: {
+  title: string;
+  rows: readonly WaitlistEntry[];
+  busy: boolean;
+  onRemove: (row: WaitlistEntry) => void;
+}) {
+  return (
+    <ResultTable
+      framed
+      caption={copy.entriesTitle(title)}
+      rows={rows}
+      rowKey={(row) => row.id}
+      columns={[
+        {
+          id: 'name',
+          header: copy.cols.name,
+          title: true,
+          cell: (row) => (
+            <>
+              <span className="block">{row.name}</span>
+              <span className="block font-normal wrap-anywhere text-fg-muted">{row.email}</span>
+            </>
+          ),
+        },
+        { id: 'date', header: copy.cols.date, cell: (row) => showDate(row.createdAt) },
+        {
+          id: 'interest',
+          header: copy.cols.interest,
+          cell: (row) => (
+            <>
+              {waitlistLaneText.interests[row.interest]}
+              {row.interestOther ? (
+                <span className="block break-words text-fg-muted">{row.interestOther}</span>
+              ) : null}
+            </>
+          ),
+        },
+        {
+          id: 'stage',
+          header: copy.cols.stage,
+          cell: (row) => (row.stage ? waitlistLaneText.stages[row.stage] : ''),
+        },
+        // El formulario ya no pide semestre, universidad ni especialidad. Salen solo si algún registro los trae
+        ...optional(rows),
+        {
+          id: 'offer',
+          header: copy.cols.offer,
+          cell: (row) => copy.offer(row.discountPct, row.discountDays),
+        },
+        {
+          id: 'remove',
+          header: copy.cols.actions,
+          actions: true,
+          cell: (row) => (
+            <RowAction
+              disabled={busy}
+              aria-label={`${copy.remove} ${row.email}`}
+              onClick={() => {
+                onRemove(row);
+              }}
+            >
+              {copy.remove}
+            </RowAction>
+          ),
+        },
+      ]}
+    />
   );
 }

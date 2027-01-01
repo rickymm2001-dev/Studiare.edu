@@ -97,9 +97,9 @@ export function SubjectOwner({
   };
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-3.5', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2', className)}>
       <SelectField
-        className="gap-2 [&_label]:text-xl [&_label]:tracking-tight"
+        className="[&_label]:text-sm [&_select]:min-h-10"
         label={copy.ownerLabel}
         aria-label={copy.ownerLabelFor(subject.title)}
         hint={instructors.length === 0 ? copy.listEmpty : undefined}
@@ -132,11 +132,18 @@ export function SubjectOwner({
           }}
         />
       ) : (
-        <div className="flex flex-wrap gap-3">
-          <Button disabled={busy} aria-label={copy.assignFor(subject.title)} onClick={name}>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="tint"
+            size="sm"
+            className="max-sm:min-h-touch"
+            disabled={busy}
+            aria-label={copy.assignFor(subject.title)}
+            onClick={name}
+          >
             {copy.name}
           </Button>
-          <Button variant="secondary" onClick={openProfile}>
+          <Button variant="ghost" size="sm" className="max-sm:min-h-touch" onClick={openProfile}>
             {copy.createProfile}
           </Button>
         </div>

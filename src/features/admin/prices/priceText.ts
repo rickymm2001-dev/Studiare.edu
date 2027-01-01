@@ -1,4 +1,5 @@
 // Cómo se escribe cada renglón y cada cambio de la tabla de precios
+import type { ApprovalReply } from '@/data/admin/approval/types';
 import { t } from '@/i18n/es-MX';
 import { text } from '../courseAdminState';
 import {
@@ -69,4 +70,22 @@ export function warningText(warning: PriceWarning): string {
     case 'farFromLessons':
       return copy.warn.farFromLessons(mxn(warning.typical));
   }
+}
+
+/** Lo que quedó después de aprobar. Cuántas se publicaron y cuáles siguen pendientes por falta de precio */
+export function approvalNote(
+  name: string,
+  { approved, missingPrice }: ApprovalReply,
+): { kind: 'ok' | 'error'; text: string } {
+  const missing = missingPrice.map((lesson) => lesson.title);
+  const done = approved > 0 || missing.length === 0;
+  return {
+    kind: missing.length > 0 ? 'error' : 'ok',
+    text: [
+      done ? copy.approved(name, approved) : null,
+      missing.length > 0 ? copy.approveMissing(missing) : null,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 }

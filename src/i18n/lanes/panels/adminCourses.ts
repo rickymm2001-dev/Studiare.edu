@@ -34,7 +34,18 @@ export const adminCoursesText = {
   // Precios, la pantalla sencilla. Un curso a la vez, con el curso completo, sus unidades y sus clases
   prices: {
     searchLabel: 'Buscar un curso, unidad o clase',
-    searchPlaceholder: 'Buscar',
+    searchPlaceholder: 'Curso, unidad o clase',
+    // Dos vistas de los mismos cursos
+    views: {
+      label: 'Qué quieres ver',
+      prices: 'Catálogo y precios',
+      approvals: 'Por aprobar',
+    },
+    removedOpen: (n: number) => `Cursos eliminados (${String(n)})`,
+    removedClose: 'Cerrar los cursos eliminados',
+    courseMenu: (course: string) => `Más acciones de ${course}`,
+    rowMenu: (name: string) => `Más acciones de ${name}`,
+    openContent: 'Ver su contenido',
     searchEmpty: 'No hay coincidencias.',
     searchKinds: { subject: 'Curso', block: 'Unidad', lesson: 'Clase' },
     coursesTitle: 'Cursos',
@@ -56,14 +67,14 @@ export const adminCoursesText = {
     tableCaption: (course: string) => `Precios, meses y estatus de ${course}`,
     columns: {
       name: 'Curso, unidad o clase',
-      sample: '¿Muestra?',
-      sampleShort: 'Muestra',
+      sample: 'Muestra',
       status: 'Estatus',
-      months: 'Visibilidad',
-      monthsUnit: '(meses)',
+      onSale: 'En venta',
+      months: 'Meses',
       monthsShort: 'meses',
       sum: 'Sumar',
-      price: 'Precio',
+      price: 'Precio (MXN)',
+      more: 'Más acciones',
     },
     statusNames: {
       published: 'Publicado',
@@ -98,7 +109,6 @@ export const adminCoursesText = {
     approveCourse: 'Aprobar curso',
     // El interruptor del curso. Público es aprobado y a la venta, oculto es fuera de la tienda
     visibility: {
-      label: (course: string) => `Quién ve ${course}`,
       public: 'Curso público',
       hidden: 'Curso oculto',
       hiddenHint:
@@ -126,6 +136,14 @@ export const adminCoursesText = {
           ? 'No sale en la tienda. Es la del renglón amarillo.'
           : 'No salen en la tienda. Son las de los renglones amarillos.',
     },
+    // Las unidades se abren y se cierran. Cerrada dice qué tiene adentro
+    units: {
+      toggle: (name: string) => `Clases de ${name}`,
+      openAll: 'Abrir todas las unidades',
+      closeAll: 'Cerrar todas las unidades',
+      lessons: (n: number) => (n === 1 ? '1 clase' : `${String(n)} clases`),
+    },
+    approve: 'Aprobar',
     approveFor: (name: string) => `${name} está pendiente. Aprobar`,
     approveHint: 'Haz clic para aprobar',
     pendingHint:
@@ -138,15 +156,13 @@ export const adminCoursesText = {
       titles.length === 1
         ? `Sigue pendiente ${listOf(titles)}, porque no tiene precio. Ponle precio, guarda y aprueba otra vez, o márcala como muestra.`
         : `Siguen pendientes ${listOf(titles)}, porque no tienen precio. Ponles precio, guarda y aprueba otra vez, o márcalas como muestra.`,
-    showFor: (name: string) => `${name} está fuera de la tienda. Ponerlo a la venta`,
-    showHint: 'Haz clic para ponerlo a la venta',
+    onSaleFor: (name: string) => `${name} en venta`,
     shown: (name: string) => `Listo, ${name} ya está a la venta.`,
     selling: {
       stop: 'Dejar de vender',
-      stopFor: (name: string) => `Dejar de vender ${name}`,
       title: 'Dejar de vender',
       body: (name: string) =>
-        `${name} ya no se podrá comprar en la tienda. Quien ya lo compró conserva su acceso y el precio queda guardado. Para regresarlo a la venta, haz clic en su estatus, que dirá Fuera de la tienda.`,
+        `${name} ya no se podrá comprar en la tienda. Quien ya lo compró conserva su acceso y el precio queda guardado. Para regresarlo a la venta, prende En venta en su renglón.`,
       stopped: (name: string) => `Listo, ${name} ya no está a la venta.`,
     },
     sampleOn: (name: string) => `Listo, ${name} se ve sin pagar.`,
@@ -163,22 +179,19 @@ export const adminCoursesText = {
     },
     quick: {
       save: 'Guardar',
-      edit: 'Editar',
       mixed: 'Varios',
       priceTitle: 'Precio por clase (con IVA)',
       priceLabel: (course: string) => `Precio de cada clase de ${course}, en pesos con IVA`,
       savePrice: (course: string) => `Guardar el precio de cada clase de ${course}`,
-      editPrice: (course: string) => `Editar el precio de cada clase de ${course}`,
       samePrice: 'Todas las clases ya tenían ese precio.',
       confirmTitle: (amount: string) => `Poner ${amount} en todas las clases`,
       confirmBody: (others: number, total: number, amount: string) =>
         `${others === 1 ? '1 clase tiene otro precio y se va a cambiar' : `${String(others)} clases tienen otro precio y se van a cambiar`}. ${total === 1 ? 'La clase costará' : `Las ${String(total)} clases costarán`} ${amount} desde la siguiente compra.`,
       confirm: 'Sí, cambiar',
-      monthsTitle: 'Visibilidad del curso',
+      monthsTitle: 'Meses de acceso',
       monthsUnit: 'meses',
       monthsLabel: (course: string) => `Meses de acceso de todo ${course}`,
       saveMonths: (course: string) => `Guardar los meses de acceso de todo ${course}`,
-      editMonths: (course: string) => `Editar los meses de acceso de todo ${course}`,
       sameMonths: 'Todo el curso ya tenía esos meses.',
       monthsWithPrice: 'Los meses quedaron en la tabla. Se guardan junto con el precio.',
     },
@@ -199,7 +212,7 @@ export const adminCoursesText = {
     },
     tags: {
       newSale: 'Se pone a la venta',
-      stillHidden: 'Sigue fuera de la tienda. Para venderlo, haz clic en su estatus',
+      stillHidden: 'Sigue fuera de la tienda. Para venderlo, prende En venta en su renglón',
       pending: 'Está pendiente. Se vende cuando lo apruebes',
       draft: 'El alumno no lo ve. Se vende cuando se publique',
     },
@@ -222,6 +235,76 @@ export const adminCoursesText = {
       n === 1 ? 'Quedó guardado 1 cambio.' : `Quedaron guardados ${String(n)} cambios.`,
     partial: (done: number, total: number) =>
       `Se guardaron ${String(done)} de ${String(total)}. Revisa tu conexión y vuelve a guardar los que faltan.`,
+  },
+  /** La cola Por aprobar. Clases, unidades y cursos en espera, y los cursos que su instructor pide eliminar */
+  approvals: {
+    caption: 'Lo que espera tu aprobación',
+    filtersLabel: 'Qué mostrar',
+    filters: { all: 'Todo', content: 'Clases y unidades', deletions: 'Eliminaciones' },
+    searchLabel: 'Buscar por clase, curso o instructor',
+    searchPlaceholder: 'Clase, curso o instructor',
+    columns: {
+      content: 'Contenido',
+      instructor: 'Instructor',
+      state: 'Estado',
+      actions: 'Acción',
+    },
+    kinds: { subject: 'Curso', block: 'Unidad', lesson: 'Clase', deletion: 'Eliminar curso' },
+    inside: (kind: string, place: string) => `${kind} de ${place}`,
+    noInstructor: 'Sin instructor',
+    states: {
+      ready: 'Lista para aprobar',
+      noPrice: 'Sin precio',
+      sample: 'De muestra',
+      waiting: 'En espera',
+      deletion: 'Piden eliminarlo',
+    },
+    empty: 'No hay nada por aprobar. Cuando un instructor mande una clase sale aquí.',
+    noMatch: 'Nada coincide con lo que buscas.',
+    note: 'Aprobar una clase publica también su unidad y su curso si no lo estaban. Una clase sin precio que no es de muestra sigue pendiente.',
+    approveFor: (name: string) => `Aprobar ${name}`,
+    review: 'Revisar',
+    reviewFor: (name: string) => `Revisar la solicitud de ${name}`,
+    openContent: 'Ver contenido',
+    goToPrice: 'Ir a su precio',
+    goToPriceFor: (name: string) => `Ir al precio de ${name}`,
+    close: 'Cerrar el detalle',
+    facts: {
+      price: 'Precio',
+      months: 'Meses de acceso',
+      unit: 'Unidad',
+      course: 'Curso',
+      instructor: 'Instructor',
+      pending: 'Por aprobar adentro',
+    },
+    noMonths: 'Sin definir',
+    pendingInside: (n: number) => (n === 1 ? '1 clase' : `${String(n)} clases`),
+    count: (n: number) => (n === 1 ? '1 en espera' : `${String(n)} en espera`),
+  },
+  /** La tabla de Cupones */
+  couponList: {
+    searchLabel: 'Buscar un código',
+    searchPlaceholder: 'Busca un código',
+    count: (n: number) => (n === 1 ? '1 cupón' : `${String(n)} cupones`),
+    create: 'Crear cupón',
+    noMatch: 'Ningún cupón tiene ese código.',
+    menuFor: (code: string) => `Más acciones del cupón ${code}`,
+  },
+  /** Próximos cursos. Las encuestas a la izquierda y los registros de la elegida a la derecha */
+  surveys: {
+    active: 'Activa',
+    activeFor: (title: string) => `Encuesta de ${title} activa`,
+    menuFor: (title: string) => `Más acciones de la encuesta de ${title}`,
+    searchLabel: 'Buscar por nombre o correo',
+    searchPlaceholder: 'Nombre o correo',
+    searchEmpty: 'Nadie coincide con lo que buscas.',
+    searchBusy: 'Buscando en todos los registros',
+    found: (n: number, shown: number) =>
+      n > shown
+        ? `${String(n)} registros coinciden. Se muestran los primeros ${String(shown)}.`
+        : n === 1
+          ? '1 registro coincide.'
+          : `${String(n)} registros coinciden.`,
   },
   instructors: {
     listEmpty: 'Todavía no hay instructores. Dale ese rol a alguien en Personas.',

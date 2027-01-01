@@ -6,8 +6,10 @@ import { Link } from 'react-router';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { cn } from '@/ui/cn';
 import { TextField } from '@/ui/components/field';
+import { SubjectTile } from '@/ui/components/subject-tile';
 import { text } from '../courseAdminState';
 import { namingState } from '../people/naming';
+import { courseIcon } from './courseIcon';
 import { searchPrices, type CourseSheet, type CourseStatus, type SearchHit } from './pricesModel';
 
 const copy = text.prices;
@@ -30,9 +32,10 @@ export function CourseSearch({
     setActive(0);
   };
   return (
-    <div className="relative border-b border-line pb-4 [&_label]:pb-2 [&_label]:text-xl [&_label]:tracking-tight">
+    <div className="relative [&_input]:min-h-10 [&_input]:text-sm max-sm:[&_input]:min-h-touch">
       <TextField
         label={copy.searchLabel}
+        labelHidden
         placeholder={copy.searchPlaceholder}
         value={query}
         role="combobox"
@@ -66,7 +69,7 @@ export function CourseSearch({
           id={listId}
           role="listbox"
           aria-label={copy.searchLabel}
-          className="mt-1 flex flex-col overflow-hidden rounded-md border-[1.5px] border-line-strong bg-surface"
+          className="mt-1 flex flex-col overflow-hidden rounded-md border border-line-strong bg-surface"
         >
           {hits.length === 0 ? (
             <li
@@ -92,12 +95,12 @@ export function CourseSearch({
                   setActive(index);
                 }}
                 className={cn(
-                  'flex min-h-touch cursor-pointer flex-col justify-center px-4 py-2',
+                  'flex min-h-touch cursor-pointer flex-col justify-center px-3 py-1.5 text-sm',
                   index === active && 'bg-primary-soft',
                 )}
               >
                 <span className="font-semibold text-fg">{hit.title}</span>
-                <span className="text-sm text-fg-muted">
+                <span className="text-xs text-fg-muted">
                   {hit.context
                     ? `${copy.searchKinds[hit.kind]} de ${hit.context}`
                     : copy.searchKinds[hit.kind]}
@@ -111,17 +114,21 @@ export function CourseSearch({
   );
 }
 
-function statusText(status: CourseStatus): { text: string; tone: string } {
+function statusText(status: CourseStatus): { text: string; tone: string; dot: string } {
   const waiting = [
     status.pending > 0 ? copy.status.pending(status.pending) : null,
     status.missing > 0 ? copy.status.missing(status.missing) : null,
   ].filter(Boolean);
   if (waiting.length > 0) {
-    return { text: waiting.join(' • '), tone: 'font-semibold text-warning' };
+    return { text: waiting.join(' • '), tone: 'text-warning', dot: 'bg-warning' };
   }
-  if (status.hidden) return { text: copy.status.hidden, tone: 'font-semibold text-fg-muted' };
-  if (!status.published) return { text: copy.status.unpublished, tone: 'text-fg-muted' };
-  return { text: copy.status.done, tone: 'font-semibold text-success' };
+  if (status.hidden) {
+    return { text: copy.status.hidden, tone: 'text-fg-muted', dot: 'bg-line-strong' };
+  }
+  if (!status.published) {
+    return { text: copy.status.unpublished, tone: 'text-fg-muted', dot: 'bg-line-strong' };
+  }
+  return { text: copy.status.done, tone: 'text-fg-muted', dot: 'bg-success' };
 }
 
 export function CourseList({
@@ -135,7 +142,7 @@ export function CourseList({
 }) {
   return (
     <nav aria-label={copy.coursesTitle} className="flex flex-col gap-3">
-      <ul className="flex gap-3 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+      <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {statuses.map((status) => {
           const shown = statusText(status);
           const selected = status.subjectId === current;
@@ -148,33 +155,40 @@ export function CourseList({
                   onPick(status.subjectId);
                 }}
                 className={cn(
-                  'flex min-h-20 w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-5 py-3 text-left',
-                  selected
-                    ? 'border-indicator bg-primary-soft'
-                    : 'border-line bg-surface hover:bg-muted',
+                  'flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
+                  selected ? 'bg-primary-soft' : 'hover:bg-muted',
                 )}
               >
-                <span
-                  className={cn(
-                    'text-xl font-bold tracking-tight',
-                    status.published || status.pending > 0 ? 'text-heading' : 'text-fg-muted',
-                  )}
-                >
-                  {status.title}
-                </span>
-                <span className={cn('text-sm', shown.tone)}>{shown.text}</span>
-                {status.hiddenLessons > 0 && !status.hidden ? (
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-warning">
-                    <EyeOff aria-hidden className="size-4 shrink-0" />
-                    {copy.status.hiddenLessons(status.hiddenLessons)}
+                <SubjectTile {...courseIcon(status.title)} size="sm" />
+                <span className="flex min-w-0 flex-col">
+                  <span
+                    className={cn(
+                      'text-sm font-semibold',
+                      status.published || status.pending > 0 ? 'text-heading' : 'text-fg-muted',
+                    )}
+                  >
+                    {status.title}
                   </span>
-                ) : null}
+                  <span className={cn('flex items-baseline gap-1.5 text-xs', shown.tone)}>
+                    <span
+                      aria-hidden
+                      className={cn('size-1.5 shrink-0 -translate-y-px rounded-full', shown.dot)}
+                    />
+                    <span>{shown.text}</span>
+                  </span>
+                  {status.hiddenLessons > 0 && !status.hidden ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-warning">
+                      <EyeOff aria-hidden className="size-3.5 shrink-0" />
+                      {copy.status.hiddenLessons(status.hiddenLessons)}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <p className="text-sm text-fg-muted">
+      <p className="m-0 text-xs text-fg-muted">
         {copy.newCourse}{' '}
         <Link
           to={panelsNav.paths.adminPeople}

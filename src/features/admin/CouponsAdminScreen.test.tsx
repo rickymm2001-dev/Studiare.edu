@@ -111,6 +111,20 @@ const editForm = (code: string) =>
   within(screen.getByRole('form', { name: copy.form.editTitle(code) }));
 type Scope = ReturnType<typeof newForm>;
 
+const listCopy = panelsLaneText.courseAdmin.couponList;
+/** El formulario de crear sale con su botón */
+const openForm = () => {
+  fireEvent.click(screen.getByRole('button', { name: listCopy.create }));
+};
+/** Abre el menú del renglón y elige una acción. Lo que abre un panel sale cuando el menú termina de cerrarse */
+const choose = async (code: string, action: string) => {
+  const trigger = await screen.findByRole('button', { name: listCopy.menuFor(code) });
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: action }));
+};
+const findEditForm = async (code: string) =>
+  within(await screen.findByRole('form', { name: copy.form.editTitle(code) }));
+
 const typeInto = (scope: Scope, label: string, value: string) => {
   fireEvent.change(scope.getByLabelText(label), { target: { value } });
 };
@@ -163,16 +177,28 @@ describe('catálogo de códigos', () => {
     expect(await screen.findByText('ENERO')).toBeVisible();
   });
 
+  it('el buscador filtra por código y dice cuántos quedan', async () => {
+    mount(fakeApi([coupon(), coupon({ id: C2, code: 'VERANO' })]));
+    await row('ENERO');
+    expect(screen.getByText(listCopy.count(2))).toBeVisible();
+    const search = screen.getByRole('searchbox', { name: listCopy.searchLabel });
+    fireEvent.change(search, { target: { value: 'ver' } });
+    expect(screen.queryByText('ENERO')).not.toBeInTheDocument();
+    expect(screen.getByText(listCopy.count(1))).toBeVisible();
+    fireEvent.change(search, { target: { value: 'nada' } });
+    expect(screen.getByText(listCopy.noMatch)).toBeVisible();
+  });
+
   it('apaga y vuelve a activar un cupón', async () => {
     const api = fakeApi();
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.deactivateLabel('ENERO') }));
+    await choose('ENERO', copy.deactivateLabel('ENERO'));
     await waitFor(() => {
       expect(api.update).toHaveBeenCalledWith(C1, { active: false });
     });
     expect(await screen.findByText(copy.updated('ENERO'))).toBeVisible();
     expect(await screen.findByText(copy.status.inactive)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: copy.activateLabel('ENERO') }));
+    await choose('ENERO', copy.activateLabel('ENERO'));
     await waitFor(() => {
       expect(api.update).toHaveBeenLastCalledWith(C1, { active: true });
     });
@@ -186,7 +212,7 @@ describe('catálogo de códigos', () => {
       message: 'El cambio no es válido',
     });
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.deactivateLabel('ENERO') }));
+    await choose('ENERO', copy.deactivateLabel('ENERO'));
     expect(await screen.findByText('El cambio no es válido')).toBeVisible();
   });
 
@@ -194,11 +220,14 @@ describe('catálogo de códigos', () => {
     const api = fakeApi([coupon({ validUntil: '2027-01-05T06:00:00Z' })]);
     mount(api);
     expect((await row('ENERO')).getByText(copy.status.ended)).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('button', { name: listCopy.menuFor('ENERO') }), {
+      key: 'Enter',
+    });
     expect(
-      screen.queryByRole('button', { name: copy.deactivateLabel('ENERO') }),
+      screen.queryByRole('menuitem', { name: copy.deactivateLabel('ENERO') }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: copy.renewLabel('ENERO') }));
-    const day = screen.getByLabelText(copy.renewUntil, { selector: 'td input' });
+    fireEvent.click(screen.getByRole('menuitem', { name: copy.renewLabel('ENERO') }));
+    const day = await screen.findByLabelText(copy.renewUntil, { selector: 'td input' });
     const confirm = () => {
       fireEvent.click(screen.getByRole('button', { name: copy.renew }));
     };
@@ -218,8 +247,10 @@ describe('catálogo de códigos', () => {
   it('eliminar pide confirmar, y el cupón sale del catálogo', async () => {
     const api = fakeApi();
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.removeLabel('ENERO') }));
-    expect(screen.getByText(copy.removeBody)).toBeVisible();
+    await choose('ENERO', copy.removeLabel('ENERO'));
+    expect(await screen.findByText(copy.removeBody)).toBeVisible();
+    // El menú no le quita el foco a la confirmación
+    expect(screen.getByRole('alertdialog')).toHaveFocus();
     expect(api.remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: copy.removeConfirm }));
     await waitFor(() => {
@@ -236,8 +267,8 @@ describe('editar un cupón', () => {
       coupon({ scope: 'products', targetCount: 1, productIds: [P1], maxRedemptions: null }),
     ]);
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
-    const form = editForm('ENERO');
+    await choose('ENERO', copy.editLabel('ENERO'));
+    const form = await findEditForm('ENERO');
     expect(form.queryByLabelText(copy.form.code)).not.toBeInTheDocument();
     expect(form.getByLabelText(copy.form.value)).toHaveValue('15');
     expect(form.getByLabelText(copy.form.until)).toHaveValue('2099-02-01');
@@ -257,8 +288,8 @@ describe('editar un cupón', () => {
   it('cambiar a qué aplica manda la lista completa', async () => {
     const api = fakeApi([coupon({ scope: 'products', targetCount: 1, productIds: [P1] })]);
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
-    const form = editForm('ENERO');
+    await choose('ENERO', copy.editLabel('ENERO'));
+    const form = await findEditForm('ENERO');
     openTargets(form);
     fireEvent.click(await form.findByRole('checkbox', { name: 'Curso Uno, Unidad de prueba' }));
     fireEvent.click(form.getByRole('checkbox', { name: 'Curso Uno' }));
@@ -276,7 +307,8 @@ describe('editar un cupón', () => {
     const api = fakeApi([coupon({ validUntil: '2020-01-05T06:00:00Z' })]);
     mount(api);
     const open = async () => {
-      fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
+      await choose('ENERO', copy.editLabel('ENERO'));
+      await findEditForm('ENERO');
     };
     await open();
     fireEvent.click(editForm('ENERO').getByRole('button', { name: copy.form.save }));
@@ -300,6 +332,7 @@ describe('crear un cupón', () => {
     const api = fakeApi([]);
     mount(api);
     await screen.findByText(copy.empty);
+    openForm();
     return api;
   };
 
@@ -330,6 +363,9 @@ describe('crear un cupón', () => {
     });
     expect(await screen.findByText(copy.form.created('VERANO20'))).toBeVisible();
     expect(await screen.findByText('VERANO20')).toBeVisible();
+    // El formulario se cierra, y al abrirlo otra vez está limpio
+    expect(screen.queryByRole('form', { name: copy.form.title })).not.toBeInTheDocument();
+    openForm();
     expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
   });
 
@@ -396,6 +432,7 @@ describe('crear un cupón', () => {
     const api = fakeApi([]);
     mount(api, () => Promise.resolve({ ok: false }));
     await screen.findByText(copy.empty);
+    openForm();
     openTargets(newForm());
     expect(await screen.findByText(copy.form.targetsFailed)).toBeVisible();
   });
@@ -467,6 +504,8 @@ describe('un cupón pedido desde otro panel', () => {
     expect(newForm().getByLabelText(copy.form.value)).toHaveValue('');
     first.unmount();
     mount(fakeApi([]), targets, { panelTarget: { coupon: { code: 7 } } });
+    expect(screen.queryByRole('form', { name: copy.form.title })).not.toBeInTheDocument();
+    openForm();
     expect(newForm().getByLabelText(copy.form.code)).toHaveValue('');
   });
 });
@@ -485,6 +524,7 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
     const api = fakeApi([]);
     mount(api);
     await screen.findByText(copy.empty);
+    openForm();
     const form = newForm();
     expect(form.getByLabelText(more.perUser)).toHaveValue('1');
     fill(form);
@@ -505,6 +545,7 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
       );
     });
     await screen.findByText(copy.form.created('FUTURO'));
+    openForm();
     expect(newForm().getByLabelText(more.from)).toHaveValue('');
     expect(newForm().getByLabelText(more.perUser)).toHaveValue('1');
     expect(newForm().getByLabelText(more.note)).toHaveValue('');
@@ -514,6 +555,7 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
     const api = fakeApi([]);
     mount(api);
     await screen.findByText(copy.empty);
+    openForm();
     const form = newForm();
     fill(form);
     typeInto(form, more.perUser, '0');
@@ -528,6 +570,7 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
     const api = fakeApi([]);
     mount(api);
     await screen.findByText(copy.empty);
+    openForm();
     const form = newForm();
     fill(form);
     typeInto(form, copy.form.until, '2099-03-01');
@@ -540,8 +583,8 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
   it('al editar manda solo lo que cambió de lo plegado', async () => {
     const api = fakeApi([coupon({ maxPerUser: 1, note: null })]);
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
-    const form = editForm('ENERO');
+    await choose('ENERO', copy.editLabel('ENERO'));
+    const form = await findEditForm('ENERO');
     expect(form.getByLabelText(more.from)).toHaveValue('2027-01-01');
     typeInto(form, more.perUser, '3');
     typeInto(form, more.note, 'Para egresados');
@@ -554,8 +597,8 @@ describe('lo plegado de un cupón. Desde cuándo vale, usos por persona y nota',
   it('al editar, cambiar el día de inicio lo manda, y quitar la nota la manda vacía', async () => {
     const api = fakeApi([coupon({ note: 'Vieja' })]);
     mount(api);
-    fireEvent.click(await screen.findByRole('button', { name: copy.editLabel('ENERO') }));
-    const form = editForm('ENERO');
+    await choose('ENERO', copy.editLabel('ENERO'));
+    const form = await findEditForm('ENERO');
     typeInto(form, more.from, '2027-01-05');
     typeInto(form, more.note, '');
     fireEvent.click(form.getByRole('button', { name: copy.form.save }));

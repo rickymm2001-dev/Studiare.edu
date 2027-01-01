@@ -1,9 +1,10 @@
-// Encuestas sobre próximos cursos, un panel de Administración (lámina 9 de Ricardo). Un renglón por curso con sus
-// registros, los conteos por interés y por etapa, el cupón, la oferta y su vigencia. El número de registros abre la lista de
-// personas, y Avisar que ya abrió manda el correo de apertura a quienes se registraron, después de confirmar a cuántos.
+// Encuestas sobre próximos cursos, un panel de Administración (lámina 9 de Ricardo). A la izquierda las encuestas, con los
+// conteos por interés y por etapa, el cupón y la oferta de la elegida, y a la derecha quiénes se registraron en ella. Avisar
+// que ya abrió manda el correo de apertura a quienes se registraron, después de confirmar a cuántos.
 // Siempre disponible para el admin, con la bandera courseWaitlist prendida o no, porque ver quién se registró y dar
 // de baja a alguien no deben depender de que la página pública esté abierta
-import { useMemo, useState } from 'react';
+import { Ellipsis, Mail, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { upcomingAdminApi } from '@/data/admin/upcoming/api';
@@ -16,20 +17,23 @@ import { useRecount } from '@/features/shared/panels/panelStatus';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { waitlistLaneText } from '@/i18n/lanes/waitlist';
+import { cn } from '@/ui/cn';
 import { Badge } from '@/ui/components/badge';
 import { Button } from '@/ui/components/button';
-import { ResultTable } from '@/ui/components/result-table';
+import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
+import { Switch } from '@/ui/components/switch';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, ConfirmPanel, FailureNotice } from './CourseAdminShared';
 import { failureOf, failureText, useActionNote, useCourseAdminLoad } from './courseAdminState';
 import { targetState } from './panelTarget';
-import { RowAction, RowActions } from './RowAction';
+import { afterMenu } from './prices/afterMenu';
 import { SurveyEntries } from './surveys/SurveyEntries';
 import { SurveyForm } from './surveys/SurveyForm';
 import { SurveyOpenNotice } from './surveys/SurveyOpenNotice';
 
 const copy = waitlistLaneText.admin;
 const mark = panelsLaneText.courseAdmin.surveyCoupon;
+const listCopy = panelsLaneText.courseAdmin.surveys;
 const COUPONS_PATH = `${panelsNav.paths.admin}/${panelsNav.adminPanels.coupons}`;
 const defaultCoupons: Pick<CouponsApi, 'list'> = createCouponsApi(loadCloud);
 
@@ -57,17 +61,33 @@ const stageRows = (survey: UpcomingSurvey): CountRow[] =>
     { key: 'none', label: copy.noStage, n: survey.stages.none ?? 0 },
   ].filter((row) => row.n > 0);
 
-function Counts({ rows }: { rows: readonly CountRow[] }) {
-  if (rows.length === 0) return <span className="text-fg-muted">{copy.noAnswers}</span>;
+/** Cada respuesta con su barra, en proporción a la que más se repite */
+function Counts({ title, rows }: { title: string; rows: readonly CountRow[] }) {
+  const top = Math.max(...rows.map((row) => row.n), 1);
   return (
-    <dl className="m-0 flex w-full flex-col gap-1 sm:max-w-60 sm:min-w-40">
-      {rows.map((row) => (
-        <div key={row.key} className="flex justify-between gap-4">
-          <dt className="text-fg-muted">{row.label}</dt>
-          <dd className="m-0 font-semibold text-fg">{row.n}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-1">
+      <p className="m-0 text-xs font-semibold text-fg-muted">{title}</p>
+      {rows.length === 0 ? (
+        <p className="m-0 text-sm text-fg-muted">{copy.noAnswers}</p>
+      ) : (
+        <dl className="m-0 flex flex-col gap-1 text-sm">
+          {rows.map((row) => (
+            <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-2">
+              <dt className="text-fg">{row.label}</dt>
+              <dd className="m-0 flex items-center justify-end gap-2 font-semibold text-fg tabular-nums">
+                <span aria-hidden className="flex h-2 flex-1 justify-end">
+                  <span
+                    className="rounded-full bg-indicator/45"
+                    style={{ width: `${String(Math.round((row.n / top) * 100))}%` }}
+                  />
+                </span>
+                {row.n.toLocaleString('es-MX')}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   );
 }
 
@@ -114,8 +134,7 @@ function SurveyCoupon({
   );
 }
 
-type Open =
-  { id: string; kind: 'entries' | 'edit' | 'remove' | 'notify' } | { id: null; kind: 'new' };
+type Open = { id: string; kind: 'edit' | 'remove' | 'notify' } | { id: null; kind: 'new' };
 
 export function WaitlistAdminScreen({
   surveys = upcomingAdminApi,
@@ -140,6 +159,7 @@ export function WaitlistAdminScreen({
         : null,
     [catalogState],
   );
+  const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +169,7 @@ export function WaitlistAdminScreen({
   const show = (next: Open) => {
     setNote(null);
     setError(null);
-    setOpen(open?.id === next.id && open.kind === next.kind ? null : next);
+    setOpen(next);
   };
   const close = () => {
     setOpen(null);
@@ -181,23 +201,13 @@ export function WaitlistAdminScreen({
     else setError(failureText(failureOf(result)));
   };
 
-  const detail = (survey: UpcomingSurvey) => {
+  const rows = list.state.status === 'ready' ? list.state.value : [];
+  // Siempre hay una elegida, la primera mientras no se toque otra
+  const current = rows.find((survey) => survey.id === chosen) ?? rows[0] ?? null;
+
+  /** Lo que se abre de la encuesta elegida, arriba de sus registros */
+  const action = (survey: UpcomingSurvey) => {
     if (open?.id !== survey.id) return null;
-    if (open.kind === 'entries') {
-      return (
-        <SurveyEntries
-          api={entries}
-          slug={survey.slug}
-          title={survey.title}
-          total={survey.registered}
-          onRemoved={() => {
-            list.refresh();
-            recount();
-          }}
-          onClose={close}
-        />
-      );
-    }
     if (open.kind === 'edit') {
       return (
         <SurveyForm
@@ -226,6 +236,29 @@ export function WaitlistAdminScreen({
     );
   };
 
+  const newSurvey = (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="self-start max-sm:min-h-touch"
+      onClick={() => {
+        show({ id: null, kind: 'new' });
+      }}
+    >
+      <Plus aria-hidden />
+      {copy.newSurvey}
+    </Button>
+  );
+  const newForm = (
+    <SurveyForm
+      save={(input) => surveys.create(input)}
+      onDone={(title) => {
+        done(copy.created(title));
+      }}
+      onCancel={close}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <ActionNote note={note} />
@@ -233,148 +266,190 @@ export function WaitlistAdminScreen({
       {list.state.status === 'failed' ? (
         <FailureNotice failure={list.state.failure} onRetry={list.reload} />
       ) : null}
-      {list.state.status === 'ready' && list.state.value.length === 0 ? (
+      {list.state.status === 'ready' && rows.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">{copy.surveysEmpty}</p>
       ) : null}
-      {list.state.status === 'ready' && list.state.value.length > 0 ? (
-        <ResultTable
-          framed
-          caption={copy.surveysLabel}
-          rows={list.state.value}
-          rowKey={(survey) => survey.id}
-          detail={detail}
-          columns={[
-            {
-              id: 'course',
-              header: copy.surveyCols.course,
-              title: true,
-              cell: (survey) => (
-                <>
-                  {survey.title}
-                  {survey.active ? null : (
-                    <span className="block text-xs font-normal text-fg-muted">{copy.hidden}</span>
-                  )}
-                </>
-              ),
-            },
-            {
-              id: 'registered',
-              header: copy.surveyCols.registered,
-              cell: (survey) => (
-                <RowAction
-                  aria-label={copy.openEntries(survey.registered, survey.title)}
-                  aria-expanded={open?.id === survey.id && open.kind === 'entries'}
-                  className="underline decoration-dotted underline-offset-4"
-                  onClick={() => {
-                    show({ id: survey.id, kind: 'entries' });
+      {current ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <ul
+              aria-label={copy.surveysLabel}
+              className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0"
+            >
+              {rows.map((survey) => (
+                <SurveyItem
+                  key={survey.id}
+                  survey={survey}
+                  selected={survey.id === current.id}
+                  busy={busy}
+                  coupon={<SurveyCoupon survey={survey} known={known} panelOn={couponsPanelOn} />}
+                  onSelect={() => {
+                    setChosen(survey.id);
+                    setNote(null);
+                    close();
                   }}
-                >
-                  {survey.registered.toLocaleString('es-MX')}
-                </RowAction>
-              ),
-            },
-            {
-              id: 'interest',
-              header: copy.surveyCols.interest,
-              className: 'sm:pr-8',
-              cell: (survey) => <Counts rows={interestRows(survey)} />,
-            },
-            {
-              id: 'stage',
-              header: copy.surveyCols.stage,
-              className: 'sm:pr-8',
-              cell: (survey) => <Counts rows={stageRows(survey)} />,
-            },
-            {
-              id: 'coupon',
-              header: copy.surveyCols.coupon,
-              className: 'break-all',
-              cell: (survey) => (
-                <SurveyCoupon survey={survey} known={known} panelOn={couponsPanelOn} />
-              ),
-            },
-            {
-              id: 'offer',
-              header: copy.surveyCols.offer,
-              cell: (survey) =>
-                survey.discountPct > 0 ? copy.discount(survey.discountPct) : copy.noDiscount,
-            },
-            {
-              id: 'validity',
-              header: copy.surveyCols.validity,
-              cell: (survey) => (survey.discountPct > 0 ? copy.days(survey.discountDays) : ''),
-            },
-            {
-              id: 'actions',
-              header: copy.surveyCols.actions,
-              actions: true,
-              cell: (survey) => (
-                <RowActions stacked>
-                  <RowAction
-                    disabled={busy}
-                    aria-label={
-                      survey.active
-                        ? copy.deactivateLabel(survey.title)
-                        : copy.activateLabel(survey.title)
-                    }
-                    onClick={() => void toggle(survey)}
-                  >
-                    {survey.active ? copy.deactivate : copy.activate}
-                  </RowAction>
-                  <RowAction
-                    disabled={busy}
-                    aria-label={copy.editLabel(survey.title)}
-                    onClick={() => {
-                      show({ id: survey.id, kind: 'edit' });
-                    }}
-                  >
-                    {copy.edit}
-                  </RowAction>
-                  <RowAction
-                    disabled={busy}
-                    aria-label={copy.openNotice.actionLabel(survey.title)}
-                    aria-expanded={open?.id === survey.id && open.kind === 'notify'}
-                    onClick={() => {
-                      show({ id: survey.id, kind: 'notify' });
-                    }}
-                  >
-                    {copy.openNotice.action}
-                  </RowAction>
-                  <RowAction
-                    disabled={busy}
-                    aria-label={copy.removeSurveyLabel(survey.title)}
-                    onClick={() => {
-                      show({ id: survey.id, kind: 'remove' });
-                    }}
-                  >
-                    {copy.removeSurvey}
-                  </RowAction>
-                </RowActions>
-              ),
-            },
-          ]}
-        />
-      ) : null}
-      {open?.kind === 'new' ? (
-        <SurveyForm
-          save={(input) => surveys.create(input)}
-          onDone={(title) => {
-            done(copy.created(title));
-          }}
-          onCancel={close}
-        />
+                  onToggle={() => void toggle(survey)}
+                  onOpen={(kind) => {
+                    show({ id: survey.id, kind });
+                  }}
+                />
+              ))}
+            </ul>
+            {open?.kind === 'new' ? null : newSurvey}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:border-l lg:border-line lg:pl-5">
+            {open?.kind === 'new' ? newForm : action(current)}
+            <SurveyEntries
+              key={current.slug}
+              api={entries}
+              slug={current.slug}
+              title={current.title}
+              total={current.registered}
+              onRemoved={() => {
+                list.refresh();
+                recount();
+              }}
+            />
+          </div>
+        </div>
+      ) : open?.kind === 'new' ? (
+        newForm
       ) : (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            show({ id: null, kind: 'new' });
-          }}
-        >
-          {copy.newSurvey}
-        </Button>
+        newSurvey
       )}
     </div>
+  );
+}
+
+/** Una encuesta de la lista. La elegida enseña sus conteos, su cupón, su oferta y lo que se puede hacer con ella */
+function SurveyItem({
+  survey,
+  selected,
+  busy,
+  coupon,
+  onSelect,
+  onToggle,
+  onOpen,
+}: {
+  survey: UpcomingSurvey;
+  selected: boolean;
+  busy: boolean;
+  coupon: ReactNode;
+  onSelect: () => void;
+  onToggle: () => void;
+  onOpen: (kind: 'edit' | 'remove' | 'notify') => void;
+}) {
+  const id = useId();
+  return (
+    <li className="flex flex-col gap-3 py-2">
+      <button
+        type="button"
+        aria-current={selected ? 'true' : undefined}
+        aria-label={copy.openEntries(survey.registered, survey.title)}
+        onClick={onSelect}
+        className={cn(
+          'flex min-h-touch w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left',
+          selected ? 'bg-primary-soft' : 'hover:bg-muted',
+        )}
+      >
+        <span className="min-w-0">
+          <span className="block font-semibold text-heading">{survey.title}</span>
+          {survey.active ? null : (
+            <span className="block text-xs text-fg-muted">{copy.hidden}</span>
+          )}
+        </span>
+        <span className="text-right text-xs text-fg-muted">
+          <span className="block text-base font-bold text-fg tabular-nums">
+            {survey.registered.toLocaleString('es-MX')}
+          </span>
+          {copy.surveyCols.registered}
+        </span>
+      </button>
+      {selected ? (
+        <div className="flex flex-col gap-3 px-2.5 pb-2">
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="text-sm font-semibold text-fg">
+              {listCopy.active}
+            </span>
+            <span id={id} className="sr-only">
+              {listCopy.activeFor(survey.title)}
+            </span>
+            <Switch labelledBy={id} checked={survey.active} disabled={busy} onChange={onToggle} />
+            <span className="ml-auto">
+              <Menu
+                trigger={
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={listCopy.menuFor(survey.title)}
+                    className="grid size-touch cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-muted hover:text-fg disabled:opacity-60 data-[state=open]:bg-muted sm:size-8"
+                  >
+                    <Ellipsis aria-hidden className="size-4" />
+                  </button>
+                }
+              >
+                <MenuItem
+                  aria-label={copy.editLabel(survey.title)}
+                  onSelect={() => {
+                    afterMenu(() => {
+                      onOpen('edit');
+                    });
+                  }}
+                >
+                  <Pencil aria-hidden />
+                  {copy.edit}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  danger
+                  aria-label={copy.removeSurveyLabel(survey.title)}
+                  onSelect={() => {
+                    afterMenu(() => {
+                      onOpen('remove');
+                    });
+                  }}
+                >
+                  <Trash2 aria-hidden />
+                  {copy.removeSurvey}
+                </MenuItem>
+              </Menu>
+            </span>
+          </div>
+          <Counts title={copy.surveyCols.interest} rows={interestRows(survey)} />
+          <Counts title={copy.surveyCols.stage} rows={stageRows(survey)} />
+          <dl className="m-0 flex flex-col gap-1.5 text-sm">
+            <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
+              <dt className="text-fg-muted">{copy.surveyCols.coupon}</dt>
+              <dd className="m-0 font-semibold break-all text-fg">{coupon}</dd>
+            </div>
+            <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
+              <dt className="text-fg-muted">{copy.surveyCols.offer}</dt>
+              <dd className="m-0 text-fg">
+                {survey.discountPct > 0 ? copy.discount(survey.discountPct) : copy.noDiscount}
+              </dd>
+            </div>
+            {survey.discountPct > 0 ? (
+              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
+                <dt className="text-fg-muted">{copy.surveyCols.validity}</dt>
+                <dd className="m-0 text-fg">{copy.days(survey.discountDays)}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <Button
+            variant="tint"
+            size="sm"
+            className="self-start max-sm:min-h-touch"
+            disabled={busy}
+            aria-label={copy.openNotice.actionLabel(survey.title)}
+            onClick={() => {
+              onOpen('notify');
+            }}
+          >
+            <Mail aria-hidden />
+            {copy.openNotice.action}
+          </Button>
+        </div>
+      ) : null}
+    </li>
   );
 }

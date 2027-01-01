@@ -56,6 +56,18 @@ function world() {
 type World = ReturnType<typeof world>;
 const button = (name: string) => screen.getByRole('button', { name });
 const dialog = () => within(screen.getByRole('alertdialog'));
+const prices = panelsLaneText.courseAdmin.prices;
+const queue = panelsLaneText.courseAdmin.approvals;
+type User = ReturnType<typeof userEvent.setup>;
+/** La vista Por aprobar, donde se resuelven las solicitudes */
+const openQueue = async (user: User) => {
+  await user.click(
+    await screen.findByRole('button', { name: new RegExp(`^${prices.views.approvals}`) }),
+  );
+};
+const courseMenu = async (user: User, course: string) => {
+  await user.click(await screen.findByRole('button', { name: prices.courseMenu(course) }));
+};
 
 function showAdmin({ courses, asAdmin }: World, enabled = true, api: CourseDeletionApi = asAdmin) {
   const listSubjects = () =>
@@ -131,8 +143,7 @@ describe('el administrador', () => {
     const w = world();
     showAdmin(w, false);
     await screen.findByRole('heading', { name: 'Anatomía', level: 2 });
-    expect(screen.queryByRole('button', { name: admin.button })).toBeNull();
-    expect(screen.queryByText(admin.requestsTitle)).toBeNull();
+    expect(screen.queryByRole('button', { name: prices.courseMenu('Anatomía') })).toBeNull();
     expect(screen.queryByText(admin.removedTitle)).toBeNull();
     expect(w.fake.calls).toEqual([]);
   });
@@ -140,9 +151,10 @@ describe('el administrador', () => {
   it('elimina solo con el motivo y el nombre escrito, y dice a cuántos alumnos toca', async () => {
     const w = world();
     const user = showAdmin(w);
-    expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
-    expect(screen.getByText(admin.removedEmpty)).toBeInTheDocument();
-    await user.click(button(admin.button));
+    await courseMenu(user, 'Anatomía');
+    await user.click(screen.getByRole('menuitem', { name: admin.button }));
+    // El menú no le quita el foco a la confirmación
+    expect(await screen.findByRole('alertdialog')).toHaveFocus();
     expect(await dialog().findByText(courseDeletionText.counts(COUNTS))).toBeInTheDocument();
     expect(dialog().getByText(admin.openWarning)).toBeInTheDocument();
     const confirm = dialog().getByRole('button', { name: admin.confirm });
@@ -156,6 +168,7 @@ describe('el administrador', () => {
     expect(await screen.findByText(admin.done('Anatomía'))).toBeInTheDocument();
     // Sale de la lista, se abre el que queda y aparece en eliminados
     expect(await screen.findByRole('heading', { name: 'Fisiología', level: 2 })).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: prices.removedOpen(1) }));
     const removed = within(await screen.findByRole('list', { name: admin.removedTitle }));
     expect(removed.getByText(admin.reason('Ya no se da'))).toBeInTheDocument();
     expect(w.courses[0]?.status).toBe('hidden');
@@ -165,12 +178,15 @@ describe('el administrador', () => {
     const w = world();
     await w.asOwner.request(S1, 'Se junta con otro');
     const user = showAdmin(w);
+    await openQueue(user);
     expect(await screen.findByText(admin.reason('Se junta con otro'))).toBeInTheDocument();
     await user.click(button(admin.approveFor('Anatomía')));
     await user.click(button(admin.approveConfirm));
     expect(await screen.findByText(admin.approved('Anatomía'))).toBeInTheDocument();
+    await user.click(button(prices.views.prices));
+    await user.click(await screen.findByRole('button', { name: prices.removedOpen(1) }));
     await user.click(await screen.findByRole('button', { name: admin.restoreFor('Anatomía') }));
-    expect(dialog().getByText(admin.restoreBody.published)).toBeInTheDocument();
+    expect(screen.getByText(admin.restoreBody.published)).toBeInTheDocument();
     await user.click(button(admin.restoreConfirm));
     expect(await screen.findByText(admin.restored('Anatomía'))).toBeInTheDocument();
     expect(w.courses[0]?.status).toBe('published');
@@ -182,10 +198,11 @@ describe('el administrador', () => {
     const [course] = w.courses;
     if (course) course.owner = 'otro';
     const user = showAdmin(w);
+    await openQueue(user);
     await user.click(await screen.findByRole('button', { name: admin.approveFor('Anatomía') }));
     await user.click(button(admin.approveConfirm));
     expect(await screen.findByText(admin.stale('Anatomía'))).toBeInTheDocument();
-    expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
+    expect(await screen.findByText(queue.empty)).toBeInTheDocument();
     expect(course?.status).toBe('published');
   });
 
@@ -201,12 +218,13 @@ describe('el administrador', () => {
     const w = world();
     await w.asOwner.request(S1, 'Se junta con otro');
     const user = showAdmin(w);
+    await openQueue(user);
     await user.click(await screen.findByRole('button', { name: admin.rejectFor('Anatomía') }));
     expect(button(admin.rejectConfirm)).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: admin.rejectNote }), 'Hay alumnos nuevos');
     await user.click(button(admin.rejectConfirm));
     expect(await screen.findByText(admin.rejected('Anatomía'))).toBeInTheDocument();
-    expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
+    expect(await screen.findByText(queue.empty)).toBeInTheDocument();
     expect(w.courses[0]?.status).toBe('published');
   });
 
@@ -217,6 +235,7 @@ describe('el administrador', () => {
       ...w.asAdmin,
       approve: () => Promise.resolve({ ok: false, reason: 'invalid', hint: 'not_pending' }),
     });
+    await openQueue(user);
     await user.click(await screen.findByRole('button', { name: admin.approveFor('Anatomía') }));
     await user.click(button(admin.approveConfirm));
     expect(await dialog().findByRole('alert')).toHaveTextContent(hints.not_pending ?? '');
@@ -234,26 +253,30 @@ describe('el administrador', () => {
     reason = null;
     const [retry] = screen.getAllByRole('button', { name: courseDeletionText.retry });
     if (retry) await user.click(retry);
-    expect(await screen.findByText(admin.requestsEmpty)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(failed.network)).toBeNull();
+    });
+    await openQueue(user);
+    expect(await screen.findByText(queue.empty)).toBeInTheDocument();
     cleanup();
     showAdmin(w, true, {
       ...w.asAdmin,
       list: () => Promise.resolve({ ok: false, reason: 'unavailable' }),
     });
     await screen.findByRole('heading', { name: 'Anatomía', level: 2 });
-    expect(screen.queryByRole('button', { name: admin.button })).toBeNull();
-    expect(screen.queryByText(admin.requestsTitle)).toBeNull();
+    expect(screen.queryByRole('button', { name: prices.courseMenu('Anatomía') })).toBeNull();
   });
 
   it('con todos los cursos eliminados todavía se puede restaurar', async () => {
     const w = world();
     await w.asAdmin.remove(S1, 'Motivo');
     await w.asAdmin.remove(S2, 'Motivo');
-    showAdmin(w);
+    const user = showAdmin(w);
+    expect(await screen.findByText(prices.coursesEmpty)).toBeVisible();
+    await user.click(button(prices.removedOpen(2)));
     expect(
       await screen.findByRole('button', { name: admin.restoreFor('Fisiología') }),
     ).toBeVisible();
-    expect(screen.getByText(panelsLaneText.courseAdmin.prices.coursesEmpty)).toBeVisible();
   });
 });
 

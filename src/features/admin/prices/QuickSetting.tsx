@@ -1,6 +1,5 @@
-// Un valor para todo el curso, como el precio por clase o los meses de acceso. La cifra en grande con su unidad, Guardar,
-// que lo pone en todo de una vez, y Editar, que lleva a la casilla
-import { Pencil } from 'lucide-react';
+// Un valor para todo el curso, como el precio por clase o los meses de acceso. La cifra con su unidad y Guardar, que lo pone
+// en todo de una vez
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
@@ -19,7 +18,6 @@ export function QuickSetting({
   invalid,
   busy,
   saveLabel,
-  editLabel,
   onSave,
   className,
 }: {
@@ -35,7 +33,6 @@ export function QuickSetting({
   invalid: string;
   busy: boolean;
   saveLabel: string;
-  editLabel: string;
   onSave: (value: number) => void;
   className?: string;
 }) {
@@ -60,14 +57,14 @@ export function QuickSetting({
   };
 
   return (
-    <form onSubmit={submit} className={cn('flex min-w-0 flex-col gap-3.5', className)}>
-      <div className="flex flex-col gap-2">
-        <label htmlFor={id} className="text-xl font-semibold tracking-tight text-fg">
+    <form onSubmit={submit} className={cn('flex min-w-0 flex-col gap-2', className)}>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={id} className="text-sm font-semibold text-fg">
           {title}
         </label>
         <span
           className={cn(
-            'flex min-h-12 items-center gap-3 rounded-md border-[1.5px] bg-surface px-3 focus-within:outline-2 focus-within:outline-focus',
+            'flex min-h-10 items-center gap-2 rounded-md border-[1.5px] bg-surface px-3 focus-within:outline-2 focus-within:outline-focus',
             error ? 'border-danger' : 'border-line-strong focus-within:border-indicator',
           )}
         >
@@ -85,9 +82,9 @@ export function QuickSetting({
               setTyped(event.target.value);
               setError(false);
             }}
-            className="w-full min-w-0 bg-transparent text-right text-2xl font-bold text-fg outline-none placeholder:text-base placeholder:font-normal placeholder:text-fg-muted"
+            className="w-full min-w-0 bg-transparent text-right text-lg font-bold text-fg tabular-nums outline-none placeholder:text-sm placeholder:font-normal placeholder:text-fg-muted"
           />
-          <span aria-hidden className="text-base text-fg">
+          <span aria-hidden className="text-sm text-fg-muted">
             {unit}
           </span>
         </span>
@@ -97,24 +94,16 @@ export function QuickSetting({
           </p>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={busy} aria-label={saveLabel}>
-          {copy.quick.save}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={busy}
-          aria-label={editLabel}
-          onClick={() => {
-            input.current?.focus();
-            input.current?.select();
-          }}
-        >
-          <Pencil aria-hidden />
-          {copy.quick.edit}
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        variant="tint"
+        size="sm"
+        className="self-start max-sm:min-h-touch"
+        disabled={busy}
+        aria-label={saveLabel}
+      >
+        {copy.quick.save}
+      </Button>
     </form>
   );
 }

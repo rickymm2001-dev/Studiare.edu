@@ -1,6 +1,7 @@
 // Cursos y precios, un panel de Administración, como la lámina 3 de Ricardo. A la izquierda el buscador y la lista de cursos
-// con lo que le falta a cada uno, y a la derecha la hoja del curso elegido. Ninguna cifra vive en este código, todas salen
+// con lo que le falta a cada uno, y a la derecha la hoja del curso elegido. La otra vista es la cola Por aprobar. Ninguna cifra vive en este código, todas salen
 // de la base o de lo que teclea el admin
+import { Archive } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { approvalApi } from '@/data/admin/approval/api';
@@ -14,16 +15,21 @@ import type {
 import { courseDeletionApi } from '@/data/courses/deletion/api';
 import type { CourseDeletionApi } from '@/data/courses/deletion/types';
 import {
-  CourseDeleteButton,
-  DeletionRequests,
+  DeleteConfirm,
+  DeletionsFailed,
   RemovedCourses,
 } from '@/features/courseDeletion/AdminDeletions';
 import { useDeletions } from '@/features/courseDeletion/useDeletions';
 import { useRecount } from '@/features/shared/panels/panelStatus';
-import { useCardNesting } from '@/ui/components/cardNesting';
+import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
+import { Button } from '@/ui/components/button';
+import { CardNestingContext, useCardNesting } from '@/ui/components/cardNesting';
+import { SegmentedControl } from '@/ui/components/segmented';
+import { SideDrawer } from '@/ui/components/side-drawer';
 import { LoadingState } from '@/ui/states/states';
 import { ActionNote, FailureNotice } from './CourseAdminShared';
 import { text, useActionNote, useCourseAdminLoad } from './courseAdminState';
+import { buildQueue } from './courses/approvalQueueModel';
 import { CourseList, CourseSearch } from './prices/CourseFinder';
 import { CourseSheetPanel } from './prices/CourseSheetPanel';
 import {
@@ -36,6 +42,9 @@ import {
 
 const copy = text.prices;
 
+const ApprovalQueue = lazy(() =>
+  import('./courses/ApprovalQueue').then((module) => ({ default: module.ApprovalQueue })),
+);
 const VideoMovesPanel = lazy(() =>
   import('./videos/VideoMovesPanel').then((module) => ({ default: module.VideoMovesPanel })),
 );
@@ -104,6 +113,9 @@ export function CoursesPanel({
   const recount = useRecount();
   const [chosen, setChosen] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [view, setView] = useState<'prices' | 'approvals'>('prices');
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
 
   const productList = products.state.status === 'ready' ? products.state.value : null;
   const removedIds = useMemo(
@@ -157,29 +169,105 @@ export function CoursesPanel({
       recount();
     },
   };
-  // Con algo por decidir va arriba. Sin nada, al final
-  const waitingRequests =
-    deletions.state.status === 'ready' && deletions.state.value.pending.length > 0;
-  const requests = <DeletionRequests {...section} />;
+  const deletionState = deletions.state;
+  const queue = buildQueue(
+    sheets,
+    catalog.state.value.map((tree) => tree.subject),
+    deletionState.status === 'ready' ? deletionState.value.pending : [],
+  );
   const top = (
     <>
       <ActionNote note={note} />
-      {waitingRequests ? requests : null}
+      <SegmentedControl
+        label={copy.views.label}
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'prices', label: copy.views.prices },
+          {
+            value: 'approvals',
+            label: (
+              <>
+                {copy.views.approvals} <span className="tabular-nums">{queue.length}</span>
+              </>
+            ),
+          },
+        ]}
+      />
+      {deletionState.status === 'failed' ? (
+        <DeletionsFailed message={deletionState.message} onRetry={deletions.reload} />
+      ) : null}
+      {view === 'approvals' ? (
+        <Suspense fallback={<LoadingState />}>
+          <ApprovalQueue
+            items={queue}
+            approval={approval}
+            deletion={deletion}
+            withDeletions={deletionState.status === 'ready'}
+            onNote={setNote}
+            onApproved={() => {
+              catalog.refresh();
+              recount();
+            }}
+            onDeletionDone={section.onDone}
+            onPrice={(item) => {
+              setChosen(item.subjectId);
+              setFocusKey(item.row.key);
+              setView('prices');
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
-  const bottom = (
+  const removed = deletionState.status === 'ready' ? deletionState.value.removed.length : 0;
+  const removedList = (
     <>
-      {waitingRequests ? null : requests}
-      <RemovedCourses {...section} />
+      {removed > 0 ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start max-sm:min-h-touch"
+          onClick={() => {
+            setShowRemoved(true);
+          }}
+        >
+          <Archive aria-hidden />
+          {copy.removedOpen(removed)}
+        </Button>
+      ) : null}
+      <SideDrawer
+        open={showRemoved}
+        onClose={() => {
+          setShowRemoved(false);
+        }}
+        icon={Archive}
+        title={courseDeletionText.admin.removedTitle}
+        closeLabel={copy.removedClose}
+      >
+        <CardNestingContext value={{ title: courseDeletionText.admin.removedTitle, visit }}>
+          <RemovedCourses
+            {...section}
+            onDone={(message) => {
+              setShowRemoved(false);
+              section.onDone(message);
+            }}
+          />
+        </CardNestingContext>
+      </SideDrawer>
     </>
   );
 
   if (!sheet)
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {top}
-        <p className="text-sm text-fg-muted">{copy.coursesEmpty}</p>
-        {bottom}
+        {view === 'prices' ? (
+          <>
+            <p className="text-sm text-fg-muted">{copy.coursesEmpty}</p>
+            {removedList}
+          </>
+        ) : null}
       </div>
     );
   if (chosen !== sheet.subjectId) setChosen(sheet.subjectId);
@@ -188,76 +276,96 @@ export function CoursesPanel({
     statuses.find((status) => status.missing > 0 && status.subjectId !== sheet.subjectId) ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {top}
-      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <CourseSearch
-            sheets={sheets}
-            onPick={(hit) => {
-              setChosen(hit.subjectId);
-              setFocusKey(hit.key);
-            }}
-          />
-          <CourseList
-            statuses={statuses}
-            current={sheet.subjectId}
-            onPick={(id) => {
-              setChosen(id);
-              setFocusKey(null);
-            }}
-          />
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">
-          <CourseSheetPanel
-            key={sheet.subjectId}
-            api={api}
-            approval={approval}
-            sheet={sheet}
-            subject={
-              catalog.state.value.find((tree) => tree.subject.id === sheet.subjectId)?.subject
-            }
-            instructors={instructors.state}
-            onRetryInstructors={instructors.reload}
-            usualMonths={defaultMonths(productList, sheet)}
-            onSaved={() => {
-              products.refresh();
-              recount();
-            }}
-            onCatalogChanged={() => {
-              catalog.refresh();
-              recount();
-            }}
-            focusKey={focusKey}
-            onFocused={() => {
-              setFocusKey(null);
-            }}
-            next={next}
-            onNext={() => {
-              if (!next) return;
-              // Se lleva a la primera casilla publicada que no tiene precio
-              const pending = sheets.find((item) => item.subjectId === next.subjectId);
-              const target = pending && rowsOnSale(pending).find((row) => row.currentMxn === null);
-              setChosen(next.subjectId);
-              setFocusKey(target?.key ?? null);
-            }}
-          />
-          {/* Sin la función en el servidor el botón no sale */}
-          {deletions.state.status === 'off' ? null : (
-            <CourseDeleteButton
-              key={`eliminar-${sheet.subjectId}`}
-              api={deletion}
-              subjectId={sheet.subjectId}
-              title={sheet.title}
-              onDone={section.onDone}
+      {/* Se esconde en vez de quitarse, para no perder lo tecleado ni cortar un video que se está subiendo */}
+      <div hidden={view !== 'prices'}>
+        <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <CourseSearch
+              sheets={sheets}
+              onPick={(hit) => {
+                setChosen(hit.subjectId);
+                setFocusKey(hit.key);
+              }}
             />
-          )}
+            <CourseList
+              statuses={statuses}
+              current={sheet.subjectId}
+              onPick={(id) => {
+                setChosen(id);
+                setFocusKey(null);
+              }}
+            />
+            {removedList}
+          </div>
+          <div className="min-w-0">
+            <CourseSheetPanel
+              key={sheet.subjectId}
+              api={api}
+              approval={approval}
+              sheet={sheet}
+              subject={
+                catalog.state.value.find((tree) => tree.subject.id === sheet.subjectId)?.subject
+              }
+              instructors={instructors.state}
+              onRetryInstructors={instructors.reload}
+              usualMonths={defaultMonths(productList, sheet)}
+              onSaved={() => {
+                products.refresh();
+                recount();
+              }}
+              onCatalogChanged={() => {
+                catalog.refresh();
+                recount();
+              }}
+              focusKey={focusKey}
+              onFocused={() => {
+                setFocusKey(null);
+              }}
+              // Sin la función en el servidor no se ofrece eliminar
+              onDelete={
+                deletionState.status === 'off'
+                  ? undefined
+                  : () => {
+                      setDeleting(sheet.subjectId);
+                    }
+              }
+              deleting={
+                deleting === sheet.subjectId ? (
+                  <DeleteConfirm
+                    api={deletion}
+                    subjectId={sheet.subjectId}
+                    title={sheet.title}
+                    onCancel={() => {
+                      setDeleting(null);
+                    }}
+                    onDone={(message) => {
+                      setDeleting(null);
+                      section.onDone(message);
+                    }}
+                  />
+                ) : null
+              }
+              next={next}
+              onNext={() => {
+                if (!next) return;
+                // Se lleva a la primera casilla publicada que no tiene precio
+                const pending = sheets.find((item) => item.subjectId === next.subjectId);
+                const target =
+                  pending && rowsOnSale(pending).find((row) => row.currentMxn === null);
+                setChosen(next.subjectId);
+                setFocusKey(target?.key ?? null);
+              }}
+            />
+          </div>
+        </div>
+        <div className="mt-4">
+          <Suspense fallback={null}>
+            <VideoMovesPanel />
+          </Suspense>
         </div>
       </div>
-      {bottom}
-      <Suspense fallback={null}>
-        <VideoMovesPanel />
-      </Suspense>
     </div>
   );
 }
