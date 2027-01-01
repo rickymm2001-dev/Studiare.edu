@@ -8,6 +8,11 @@
    ancho de la ventana mira si el menú lateral está abierto, así las clases y el JavaScript nunca se contradicen */
 @custom-variant lesson-wide (&:where([data-lesson-wide], [data-lesson-wide] *));
 
+/* Teléfono o ventana ampliada con muy poca altura. Ahí las barras fijas se comían más de un tercio de la pantalla, sobre
+   todo con la letra Muy grande. En pregrado la de arriba se va con la página y la de abajo se aprieta (AppShell, BottomNav
+   y sideNav.css). Los rem de un media query siempre son de 16 px, así que el corte no cambia con el tamaño de letra */
+@custom-variant short (@media (height < 30rem) and (width < 64rem));
+
 @layer base {
   :root {
     --enarm-font-body: 'Inter Variable';

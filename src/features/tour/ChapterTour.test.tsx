@@ -17,17 +17,17 @@ const text = tourTexts.chapters;
 const onDone = vi.fn();
 const navigate = vi.fn();
 
-function renderTour(trigger: 'auto' | 'settings' = 'settings') {
-  return render(
-    <ChapterTour
-      trigger={trigger}
-      userId={USER}
-      onDone={onDone}
-      pathname="/"
-      navigate={navigate}
-    />,
-  );
-}
+const tour = (trigger: 'auto' | 'settings', pathname: string) => (
+  <ChapterTour
+    trigger={trigger}
+    userId={USER}
+    onDone={onDone}
+    pathname={pathname}
+    navigate={navigate}
+  />
+);
+const renderTour = (trigger: 'auto' | 'settings' = 'settings', pathname = '/') =>
+  render(tour(trigger, pathname));
 
 const chapterButton = (name: string) =>
   within(screen.getByRole('list', { name: text.listLabel })).getByRole('button', {
@@ -112,13 +112,25 @@ describe('Conoce Studiare', () => {
     expect(onDone).not.toHaveBeenCalled();
   }, 20_000);
 
-  it('salir cierra el recorrido y lleva a Inicio', async () => {
-    renderTour();
+  it('a quien lo recibe al registrarse, salir lo lleva a Inicio', async () => {
+    renderTour('auto');
     await userEvent.click(chapterButton(text.names.basics.name));
     await basics(1);
     await press(text.leave);
     expect(onDone).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenLastCalledWith('/');
+  }, 20_000);
+
+  it('quien lo pidió en Ayuda y sale con Escape se queda en Ayuda, no en Inicio', async () => {
+    const { rerender } = renderTour('settings', '/ayuda');
+    await userEvent.click(chapterButton(text.names.basics.name));
+    await basics(1);
+    // El primer paso se ve en Inicio
+    expect(navigate).toHaveBeenLastCalledWith('/');
+    rerender(tour('settings', '/'));
+    await userEvent.keyboard('{Escape}');
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenLastCalledWith('/ayuda');
   }, 20_000);
 });
 
@@ -219,6 +231,31 @@ describe('un capítulo', () => {
         expect(stays ? opener : page.querySelector('h1')).toHaveFocus();
       });
     }
+    page.remove();
+  });
+
+  it('si un paso ya cambió de pantalla, al salir regresa a donde se pidió y el foco va a su botón', async () => {
+    const page = document.createElement('main');
+    page.id = 'contenido';
+    page.innerHTML = '<h1 tabindex="-1">Repasar</h1>';
+    document.body.append(page);
+    const { rerender } = renderTour('settings', '/ayuda');
+    await userEvent.click(chapterButton(text.names.lesson.name));
+    // El capítulo lo llevó a otra pantalla
+    rerender(tour('settings', '/repasar'));
+    navigate.mockImplementationOnce(() => {
+      page.innerHTML =
+        '<h1 tabindex="-1">Ayuda</h1><button data-tour-request="">Ver el recorrido</button>';
+      vi.spyOn(page.querySelector('button') as HTMLElement, 'getClientRects').mockReturnValue([
+        new DOMRect(0, 0, 10, 10),
+      ] as unknown as DOMRectList);
+    });
+    onDone.mockImplementationOnce(cleanup);
+    await userEvent.keyboard('{Escape}');
+    expect(navigate).toHaveBeenLastCalledWith('/ayuda');
+    await vi.waitFor(() => {
+      expect(page.querySelector('button')).toHaveFocus();
+    });
     page.remove();
   });
 

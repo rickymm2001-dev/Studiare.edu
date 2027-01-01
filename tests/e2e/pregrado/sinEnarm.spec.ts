@@ -3,6 +3,7 @@
 // falla si alguna palabra del ENARM se ve o se lee con un lector de pantalla. La página de registro anticipado queda
 // fuera, porque Ricardo pidió que pregunte por la residencia. Todas las cuentas son inventadas
 import type { Page } from '@playwright/test';
+import { TAP_GUARD_MS } from '@/features/review/session/useTapGuard';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
 import { t } from '@/i18n/es-MX';
 import { reviewStudyText } from '@/i18n/reviewStudy';
@@ -192,6 +193,8 @@ test.describe('nada de la página habla del ENARM', () => {
     await page.getByRole('button', { name: t.reviewSetup.start(1) }).click();
     await page.getByRole('button', { name: t.review.show }).click();
     expectClean(await wordsOf(page), 'la respuesta');
+    // Un toque pegado al de Mostrar respuesta no califica, así que espera lo que tarda alguien en leerla
+    await page.waitForTimeout(TAP_GUARD_MS);
     await page.getByRole('button', { name: new RegExp(`^${t.review.ratings.easy}`) }).click();
     await expect(page.getByText(t.review.doneTitle)).toBeVisible();
     expectClean(await wordsOf(page), 'el final del repaso');

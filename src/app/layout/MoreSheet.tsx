@@ -102,13 +102,15 @@ export function MoreSheet({
             void navigate(next);
           }}
           className={cn(
-            'animate-rise fixed z-50 flex flex-col gap-3 overflow-y-auto border-line bg-surface px-4 pt-3 shadow-raised',
+            'animate-rise fixed z-50 flex flex-col overflow-hidden border-line bg-surface shadow-raised',
             phone
-              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pb-[calc(env(safe-area-inset-bottom)+1rem)] lg:hidden'
-              : 'top-[calc(var(--spacing-topbar)+0.5rem)] right-5 w-80 max-w-[calc(100vw-2.5rem)] rounded-lg border pb-4 max-lg:hidden',
+              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t lg:hidden'
+              : 'top-[calc(var(--spacing-topbar)+0.5rem)] right-5 w-80 max-w-[calc(100vw-2.5rem)] rounded-lg border max-lg:hidden',
           )}
         >
-          <div className="flex items-center justify-between gap-3">
+          {/* El título y la X se quedan arriba. Si se iban con la lista, al volver a la X con el teclado quedaba fuera de la
+              pantalla y no se veía dónde estaba el foco */}
+          <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-3">
             <Dialog.Title className="text-lg font-bold text-fg">{title}</Dialog.Title>
             <Dialog.Close
               aria-label={t.nav.closeMore}
@@ -117,63 +119,70 @@ export function MoreSheet({
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
-          {header}
-          {sections.map((section, index) => {
-            const labelId = `${id}-${String(index)}`;
-            return (
-              <div
-                key={section.label ?? index}
-                className={cn('flex flex-col gap-1', index > 0 && 'border-t border-line pt-3')}
-              >
-                {section.label ? (
-                  <p id={labelId} className="eyebrow px-3">
-                    {section.label}
-                  </p>
-                ) : null}
-                <ul
-                  aria-labelledby={section.label ? labelId : undefined}
-                  className="flex flex-col gap-1"
+          <div
+            className={cn(
+              'flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-4',
+              phone ? 'pb-[calc(env(safe-area-inset-bottom)+1rem)]' : 'pb-4',
+            )}
+          >
+            {header}
+            {sections.map((section, index) => {
+              const labelId = `${id}-${String(index)}`;
+              return (
+                <div
+                  key={section.label ?? index}
+                  className={cn('flex flex-col gap-1', index > 0 && 'border-t border-line pt-3')}
                 >
-                  {section.items.map((item) => {
-                    const current = isNavItemActive(item, pathname);
-                    return (
-                      <li key={item.path}>
-                        <Link
-                          to={item.path}
-                          aria-current={current ? 'page' : undefined}
-                          onClick={(event) => {
-                            // Con una tecla especial el navegador la abre en otra pestaña o ventana
-                            if (
-                              event.button !== 0 ||
-                              event.metaKey ||
-                              event.altKey ||
-                              event.ctrlKey ||
-                              event.shiftKey
-                            ) {
-                              return;
-                            }
-                            event.preventDefault();
-                            target.current = item.path === pathname ? null : item.path;
-                            setOpenedAt(null);
-                          }}
-                          className={cn(
-                            'flex min-h-12 items-center gap-3 rounded-md px-3 font-medium text-fg hover:bg-muted',
-                            current && 'bg-primary-soft font-semibold text-primary-ink',
-                          )}
-                        >
-                          <item.icon aria-hidden strokeWidth={2} className="size-5 shrink-0" />
-                          {item.label}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-          {footer ? (
-            <div className="flex flex-col gap-1 border-t border-line pt-3">{footer}</div>
-          ) : null}
+                  {section.label ? (
+                    <p id={labelId} className="eyebrow px-3">
+                      {section.label}
+                    </p>
+                  ) : null}
+                  <ul
+                    aria-labelledby={section.label ? labelId : undefined}
+                    className="flex flex-col gap-1"
+                  >
+                    {section.items.map((item) => {
+                      const current = isNavItemActive(item, pathname);
+                      return (
+                        <li key={item.path}>
+                          <Link
+                            to={item.path}
+                            aria-current={current ? 'page' : undefined}
+                            onClick={(event) => {
+                              // Con una tecla especial el navegador la abre en otra pestaña o ventana
+                              if (
+                                event.button !== 0 ||
+                                event.metaKey ||
+                                event.altKey ||
+                                event.ctrlKey ||
+                                event.shiftKey
+                              ) {
+                                return;
+                              }
+                              event.preventDefault();
+                              target.current = item.path === pathname ? null : item.path;
+                              setOpenedAt(null);
+                            }}
+                            className={cn(
+                              'flex min-h-12 items-center gap-3 rounded-md px-3 font-medium text-fg hover:bg-muted',
+                              current && 'bg-primary-soft font-semibold text-primary-ink',
+                            )}
+                          >
+                            <item.icon aria-hidden strokeWidth={2} className="size-5 shrink-0" />
+                            {item.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+            {footer ? (
+              <div className="flex flex-col gap-1 border-t border-line pt-3">{footer}</div>
+            ) : null}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

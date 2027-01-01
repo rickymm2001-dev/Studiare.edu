@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, type RefObject } from 'react';
 import { Link } from 'react-router';
-import { screenPath } from '@/app/screens';
 import { isPregradoBuild } from '@/config/audience';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
@@ -20,23 +19,15 @@ import { Button } from '@/ui/components/button';
 import { Kbd } from '@/ui/components/key-hint';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/components/menu';
 import { segmentedItem, segmentedList } from '@/ui/components/segmented-classes';
+import { hubTabs } from '../hubTabs';
 
 const text = studyHubText;
 
-/** Repasar ya trae los mazos y la búsqueda, así que sus pestañas de antes no salen */
+/** Las mismas que StudyTabs enseña en Apuntes y en el simulador */
 export function HubTabs() {
-  const tabs = [
-    { path: screenPath('review'), label: t.studyTabs.review },
-    ...(isFeatureEnabled('courseArea')
-      ? [{ path: screenPath('outlines'), label: t.navItems.outlines }]
-      : []),
-    ...(isFeatureEnabled('partialExam')
-      ? [{ path: t.lanes.exam.paths.index, label: t.lanes.exam.tab }]
-      : []),
-  ];
   return (
     <nav aria-label={text.tabsLabel} className={cn(segmentedList, 'w-fit')}>
-      {tabs.map((tab, index) => (
+      {hubTabs().map((tab, index) => (
         <Link
           key={tab.path}
           to={tab.path}

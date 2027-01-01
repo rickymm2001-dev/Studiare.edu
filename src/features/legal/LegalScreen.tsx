@@ -168,7 +168,7 @@ function LegalSheet({ docKey }: { docKey: ShownDoc }) {
       <ScreenHeader title={TITLES[docKey]} />
       <nav
         aria-label={legalText.links.legal}
-        className="max-lg:sticky max-lg:top-[calc(3.5rem+1px)] max-lg:z-10 max-lg:-mx-4 max-lg:bg-canvas max-lg:px-4 max-lg:py-2 print:hidden"
+        className="max-lg:sticky max-lg:top-app-bar max-lg:z-10 max-lg:-mx-4 max-lg:bg-canvas max-lg:px-4 max-lg:py-2 print:hidden"
       >
         {/* El mismo estilo de las pestañas de Configuración, la activa en pastel con borde cielo */}
         <div

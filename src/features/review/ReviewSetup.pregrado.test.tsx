@@ -9,10 +9,12 @@ import { SCREENS } from '@/app/screens';
 import { renderApp, resetApp, type RenderedApp } from '@/app/testing/renderApp';
 import type { DataApi } from '@/data/context';
 import { UserSettingsSchema, type User } from '@/data/schemas/people';
+import { seedReturningCards } from '@/data/testing/seedCards';
 import { createManualDeck, saveManualNote } from '@/data/usecases/manualDecks';
 import { deckIds } from '@/demo/content/deckEntities';
 import { TOPIC_NAMES } from '@/features/shared/topics';
 import { t } from '@/i18n/es-MX';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 vi.setConfig({ testTimeout: 60_000 });
@@ -46,6 +48,39 @@ describe('Repasar en pregrado', () => {
 
     expect(await screen.findByText(t.widgets.plan.title, undefined, WAIT)).toBeVisible();
     expect(screen.queryByText(t.widgets.plan.rows.questions)).toBeNull();
+  });
+
+  it('con lo de hoy hecho dice cuántas regresan hoy y en cuánto, y al cumplirse se repasan', async () => {
+    const back = reviewStudyText.returning;
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        await seedReturningCards(api, user, { count: 1, inMinutes: 10 });
+      },
+    });
+    expect(await screen.findByRole('heading', { name: back.waitingTitle(1) }, WAIT)).toBeVisible();
+    expect(screen.queryByText(reviewStudyText.hero.clearBody)).toBeNull();
+    expect(await screen.findByText(reviewStudyText.planLimitHint, undefined, WAIT)).toBeVisible();
+    cleanup();
+    await resetApp(app.api);
+
+    const typing = userEvent.setup();
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        await seedReturningCards(api, user, { count: 1, inMinutes: -1 });
+      },
+    });
+    await typing.click(await screen.findByRole('button', { name: back.start(1) }, WAIT));
+    expect(await screen.findByText(t.review.progress(1, 1), undefined, WAIT)).toBeVisible();
+  });
+
+  it('sin ninguna que regrese hoy sigue diciendo que vuelvas mañana', async () => {
+    app = await renderApp(SCREENS.review.path, {
+      seed: async (api, user) => {
+        // Se vio hoy y le toca en dos días
+        await seedReturningCards(api, user, { count: 1, inMinutes: 2 * 24 * 60 });
+      },
+    });
+    expect(await screen.findByText(reviewStudyText.hero.clearBody, undefined, WAIT)).toBeVisible();
   });
 
   it('una cuenta que seguía un mazo del ENARM no lo ve ni lo repasa', async () => {

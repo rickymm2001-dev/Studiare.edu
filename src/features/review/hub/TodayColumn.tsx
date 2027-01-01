@@ -7,12 +7,14 @@ import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
 import { t } from '@/i18n/es-MX';
 import { studyHubText } from '@/i18n/lanes/studyHub';
+import { reviewStudyText } from '@/i18n/reviewStudy';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Menu, MenuItem } from '@/ui/components/menu';
 import { FeatureGate } from '../../shared/FeatureGate';
 import { CARD_KINDS } from '../cardKinds';
+import { returningWords, useReturning } from '../returningToday';
 import { StackedBar } from '../StackedBar';
 import { flatNodes } from './hubModel';
 import type { StudyHub } from './useStudyHub';
@@ -80,10 +82,7 @@ export function TodayColumn({
   return (
     <div className="flex flex-col gap-4">
       {today.total === 0 ? (
-        <Notice title={text.clearTitle} body={text.clearBody}>
-          <StudyDeckMenu hub={hub} />
-          {compact ? null : <Done hub={hub} />}
-        </Notice>
+        <Clear hub={hub} compact={compact} />
       ) : (
         <TodayCard
           hub={hub}
@@ -107,6 +106,27 @@ export function TodayColumn({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Con lo de hoy hecho. Si alguna regresa hoy mismo dice cuántas y en cuánto, y deja repasarlas al cumplirse su tiempo */
+function Clear({ hub, compact }: { hub: StudyHub; compact: boolean }) {
+  const back = useReturning(hub.returning);
+  const { title, body } = returningWords(back) ?? { title: text.clearTitle, body: text.clearBody };
+  return (
+    <Notice title={title} body={body}>
+      {back.ready.length > 0 ? (
+        <Button
+          onClick={() => {
+            hub.startWith(back.ready);
+          }}
+        >
+          {reviewStudyText.returning.start(back.ready.length)}
+        </Button>
+      ) : null}
+      <StudyDeckMenu hub={hub} />
+      {compact ? null : <Done hub={hub} />}
+    </Notice>
   );
 }
 
@@ -243,7 +263,12 @@ function Done({ hub }: { hub: StudyHub }) {
   if (plan.cards === null && studyDays === 0) return null;
   return (
     <div className="flex w-full flex-col gap-1 border-t border-line pt-3 text-sm text-fg-muted">
-      {plan.cards ? <p>{text.done(plan.cards.done, plan.cards.target, plan.fresh)}</p> : null}
+      {plan.cards ? (
+        <p>
+          {text.done(plan.cards.done, plan.fresh?.done ?? null)}{' '}
+          {text.limit(plan.cards.target, plan.fresh?.target ?? null)}
+        </p>
+      ) : null}
       {studyDays > 0 ? (
         <p className="flex items-center gap-1.5 font-semibold text-streak-ink">
           <Flame aria-hidden className="size-4 shrink-0" />

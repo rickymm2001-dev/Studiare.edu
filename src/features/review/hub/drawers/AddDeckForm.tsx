@@ -23,7 +23,7 @@ export function AddDeckForm({
   /** Los mazos del alumno en los que puede ir el nuevo */
   decks: readonly Deck[];
   onCancel: () => void;
-  onCreated: () => void;
+  onCreated: (deck: Deck) => void;
 }) {
   const api = useDataApi();
   const [name, setName] = useState('');
@@ -56,12 +56,12 @@ export function AddDeckForm({
     setFailed(false);
     setBusy(true);
     try {
-      await createManualDeck(api, session.user, {
+      const deck = await createManualDeck(api, session.user, {
         name: clean,
         parentId: parentId === '' ? null : parentId,
       });
       showToast({ text: text.created(clean) });
-      onCreated();
+      onCreated(deck);
     } catch {
       setFailed(true);
       setBusy(false);

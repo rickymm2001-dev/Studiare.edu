@@ -144,10 +144,17 @@ export function SessionCard({
                 </Button>
               ) : null}
               <Menu
-                // Al cerrar el menú el foco vuelve a la tarjeta y no a los tres puntos, donde las teclas de calificar no sirven
+                // Al cerrar el menú el foco vuelve a la tarjeta y no a los tres puntos, donde las teclas de calificar no
+                // sirven. Con la letra grande la pregunta podía haber quedado debajo del botón de abajo, así que se trae a la
+                // vista. Si ya se ve completa, nada se mueve
                 onCloseAutoFocus={(event) => {
                   event.preventDefault();
-                  (revealed ? answerRef : questionRef).current?.focus({ preventScroll: true });
+                  const face = (revealed ? answerRef : questionRef).current;
+                  face?.focus({ preventScroll: true });
+                  // jsdom no lo trae
+                  if (typeof face?.scrollIntoView === 'function') {
+                    face.scrollIntoView({ block: 'nearest' });
+                  }
                 }}
                 trigger={
                   <Button
@@ -229,7 +236,8 @@ function Faces({
         tabIndex={-1}
         role="group"
         aria-label={text.question}
-        className="flex max-w-full scroll-mt-24 flex-col items-center outline-none"
+        // Con poca altura los márgenes de siempre no dejarían lugar para lo que se quiere traer a la vista
+        className="flex max-w-full scroll-mt-24 scroll-mb-8 flex-col items-center outline-none short:scroll-mt-2"
       >
         <CardHtml
           html={faces.front}
@@ -249,7 +257,7 @@ function Faces({
             tabIndex={-1}
             role="group"
             aria-label={t.review.answer}
-            className="flex max-w-full scroll-mt-24 scroll-mb-40 flex-col items-center gap-4 outline-none"
+            className="flex max-w-full scroll-mt-24 scroll-mb-40 flex-col items-center gap-4 outline-none short:scroll-mt-2 short:scroll-mb-8"
           >
             <CardHtml
               html={faces.back}

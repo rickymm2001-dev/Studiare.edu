@@ -6,7 +6,24 @@ html:has([data-view-bar]) {
   --spacing-topbar: 0rem;
 }
 
-/* El marco de enfoque y los paneles no llevan el dock del teléfono, así que lo que flota abajo tampoco le guarda lugar */
+/* Con muy poca altura, el mismo corte que la variante short de index.css. La barra de arriba se va con la página, así que
+   lo fijo se pega a la orilla y lo que recibe el foco ya no le guarda lugar. La de abajo se queda en lo que mide un botón.
+   La barra de un intento sigue fija y por eso conserva su parte. Solo en pregrado, que es quien lleva estas marcas */
+@media (height < 30rem) and (width < 64rem) {
+  html:has([data-phone-bar]) {
+    --spacing-app-bar: 0rem;
+    scroll-padding-top: 0.5rem;
+  }
+  html:has([data-phone-bar]):has([data-attempt-bar]) {
+    scroll-padding-top: 4rem;
+  }
+  html:has([data-phone-dock='light']) {
+    --spacing-nav: 2.75rem;
+  }
+}
+
+/* El marco de enfoque y los paneles no llevan el dock del teléfono, así que lo que flota abajo tampoco le guarda lugar.
+   Va después de lo anterior, que pesa lo mismo */
 html:has(:is([data-focus-frame], [data-panel-frame])) {
   --spacing-nav: 0rem;
 }

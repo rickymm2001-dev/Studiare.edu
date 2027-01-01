@@ -46,11 +46,18 @@ export const studyHubText = {
     onlyReviews: (n: number) => `Solo repasos, ${count(n)}`,
     onlyNew: (n: number) => `Solo nuevas, ${count(n)}`,
     overdue: 'Atrasadas y cambio de fechas',
-    /** Lo hecho hoy contra los límites diarios del alumno. Sin límite de nuevas esa parte no sale */
-    done: (done: number, target: number, fresh: { done: number; target: number } | null) =>
-      fresh === null
-        ? `Hoy llevas ${count(done)} de ${cards(target)}`
-        : `Hoy llevas ${count(done)} de ${cards(target)} y ${count(fresh.done)} de ${plural(fresh.target, 'nueva', 'nuevas')}`,
+    /** Lo hecho hoy. Sin límite de nuevas no se cuentan aparte */
+    done: (done: number, fresh: number | null) =>
+      done === 0
+        ? 'Hoy todavía no repasas.'
+        : fresh === null || fresh === 0
+          ? `Hoy llevas ${cards(done)}.`
+          : `Hoy llevas ${cards(done)}, ${plural(fresh, 'nueva', 'nuevas')}.`,
+    /** El tope diario, dicho como tope. Un 0 de 220 se leía como lo que faltaba por hacer */
+    limit: (target: number, fresh: number | null) =>
+      fresh === null || fresh === 0
+        ? `Tu límite del día es de ${cards(target)}.`
+        : `Tu límite del día es de ${cards(target)}, ${plural(fresh, 'de ellas nueva', 'de ellas nuevas')}.`,
     streak: (n: number) => plural(n, 'día seguido', 'días seguidos'),
     hard: (n: number) =>
       n === 1 ? '1 tarjeta se te olvida seguido' : `${count(n)} tarjetas se te olvidan seguido`,

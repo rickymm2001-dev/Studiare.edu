@@ -14,6 +14,7 @@ import { t } from '@/i18n/es-MX';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { progressFromRouteState, selectionFromRouteState, sessionRouteState } from './sessionRoute';
+import { pastTapGuard } from '../testing/pastTapGuard';
 
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
 // La invitación tiene sus propias pruebas. Aquí solo importa si el cierre la pide y en qué forma
@@ -130,16 +131,53 @@ describe('la sesión de repaso en su propia pantalla', () => {
     });
   });
 
-  it('al cerrar el menú antes de ver la respuesta, Espacio la muestra', async () => {
+  it('al cerrar el menú antes de ver la respuesta, trae la pregunta a la vista y Espacio la muestra', async () => {
     const { typing } = await open(1);
+    const question = screen.getByRole('group', { name: text.question });
+    const reveal = vi.fn();
+    question.scrollIntoView = reveal;
     await typing.click(screen.getByRole('button', { name: text.more }));
     await screen.findByRole('menuitem', { name: text.suspend });
+    expect(reveal).not.toHaveBeenCalled();
     await typing.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('menuitem')).toBeNull();
     });
+    expect(question).toHaveFocus();
+    // Lo mínimo, para que no brinque si ya se ve
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
     await typing.keyboard(' ');
     expect(await screen.findByRole('group', { name: t.review.rateQuestion })).toBeVisible();
+  });
+
+  it('el segundo toque en Mostrar respuesta no califica, y pasado un momento sí', async () => {
+    const { typing, events } = await open(2);
+    const rated = async () =>
+      (await events()).filter((event) => event.type === 'card_reviewed').length;
+    await typing.click(screen.getByRole('button', { name: t.review.show }));
+    const good = screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.good}`) });
+    await typing.click(good);
+    // Sigue en la misma tarjeta, con su respuesta
+    expect(screen.getByRole('group', { name: t.review.answer })).toBeVisible();
+    expect(await rated()).toBe(0);
+    await pastTapGuard();
+    await typing.click(good);
+    await screen.findByText(t.review.progress(2, 2));
+    await waitFor(async () => {
+      expect(await rated()).toBe(1);
+    });
+  });
+
+  it('con el teclado no hay espera, ni con la tecla ni con Enter sobre el botón', async () => {
+    const { typing } = await open(2);
+    await typing.keyboard(' ');
+    screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.easy}`) }).focus();
+    await typing.keyboard('{Enter}');
+    expect(await screen.findByText(t.review.progress(2, 2))).toBeVisible();
+    await typing.keyboard(' 4');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t.review.doneTitle }, WAIT),
+    ).toBeVisible();
   });
 
   it('Escape sale a Repasar, guarda lo calificado y anota la sesión como dejada a medias', async () => {

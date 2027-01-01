@@ -308,7 +308,7 @@ export function QuizPagedPlayer({
         // En el teléfono el reloj y la navegación se quedan a la vista, pegados bajo la barra de la app
         <div
           data-attempt-bar
-          className="sticky top-14 z-10 -mx-5 -mt-4 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2"
+          className="sticky top-app-bar z-10 -mx-5 -mt-4 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2"
         >
           <Button
             ref={navButtonRef}

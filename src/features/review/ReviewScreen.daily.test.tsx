@@ -16,6 +16,7 @@ import { newId } from '@/data/testing/fixtures';
 import { seedManualCards } from '@/data/testing/seedCards';
 import { t } from '@/i18n/es-MX';
 import { reviewStudyText } from '@/i18n/reviewStudy';
+import { pastTapGuard } from './testing/pastTapGuard';
 
 // El confeti usa un canvas que jsdom no trae
 vi.mock('@/ui/celebrate', () => ({ celebrate: () => undefined }));
@@ -166,6 +167,7 @@ describe('flujo de sanguijuelas', () => {
   async function failLeech(typing: ReturnType<typeof userEvent.setup>) {
     await startSession(typing);
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );
@@ -201,6 +203,7 @@ describe('flujo de sanguijuelas', () => {
     await startSession(typing);
     expect(await screen.findByText(t.review.leech.badge)).toBeVisible();
     await typing.click(await screen.findByRole('button', { name: t.review.show }));
+    await pastTapGuard();
     await typing.click(
       screen.getByRole('button', { name: new RegExp(`^${t.review.ratings.again}`) }),
     );

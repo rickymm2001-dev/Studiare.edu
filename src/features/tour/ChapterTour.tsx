@@ -85,12 +85,35 @@ function bringIntoView(element: HTMLElement, compact: boolean): void {
   element.style.scrollMarginTop = margin;
 }
 
+/** El título de la pantalla. Las que no están en el recorrido, como Ayuda, no llevan su marca */
+const screenTitle = () =>
+  document.querySelector<HTMLElement>(`[${TOUR_SCREEN_ATTRIBUTE}] h1, #contenido h1`);
+
 /** El foco vuelve al botón que abrió el recorrido si sigue en pantalla. Si no, al título de donde quedó el alumno */
 const focusBack = (opener: HTMLElement | null) => {
   window.setTimeout(() => {
     const back = opener?.isConnected && isShown(opener) ? opener : null;
-    (back ?? document.querySelector<HTMLElement>(`[${TOUR_SCREEN_ATTRIBUTE}] h1`))?.focus();
+    (back ?? screenTitle())?.focus();
   }, 0);
+};
+
+/**
+ * De regreso en la pantalla donde se pidió, que se vuelve a pintar. Espera hasta 3 segundos a que aparezca y lleva el
+ * foco a su botón Ver el recorrido, si lo tiene, o a su título
+ */
+const focusOrigin = (left: HTMLElement | null) => {
+  let tries = 0;
+  const attempt = () => {
+    const title = screenTitle();
+    tries += 1;
+    if ((title === null || title === left) && tries < 60) {
+      window.setTimeout(attempt, ANCHOR_POLL_MS);
+      return;
+    }
+    const button = [...document.querySelectorAll<HTMLElement>('[data-tour-request]')].find(isShown);
+    (button ?? title)?.focus();
+  };
+  window.setTimeout(attempt, 0);
 };
 
 export function ChapterTour({
@@ -115,6 +138,15 @@ export function ChapterTour({
       ? document.activeElement
       : null,
   );
+  // Quien lo pidió regresa a donde estaba, con su búsqueda si la tenía. Quien lo recibe al registrarse termina en Inicio
+  const [origin] = useState(() =>
+    trigger === 'settings'
+      ? {
+          pathname,
+          search: window.location.pathname === pathname ? window.location.search : '',
+        }
+      : null,
+  );
 
   // Abrir la lista es empezar. La marca evita medirlo dos veces en desarrollo
   const startMeasured = useRef(false);
@@ -127,12 +159,22 @@ export function ChapterTour({
   const leave = useCallback(
     (home = false) => {
       markTourHandled(userId);
+      if (origin) {
+        const moved = origin.pathname !== pathname;
+        // El título de la pantalla que se deja. Cuando cambie, la otra ya se pintó
+        const left = screenTitle();
+        if (moved) void navigate(`${origin.pathname}${origin.search}`);
+        onDone();
+        if (moved) focusOrigin(left);
+        else focusBack(opener);
+        return;
+      }
       if (home) void navigate(screenPath('home'));
       onDone();
       if (home) focusHomeTitle();
       else focusBack(opener);
     },
-    [userId, navigate, onDone, opener],
+    [userId, navigate, onDone, opener, origin, pathname],
   );
 
   const open = (chapter: ChapterId) => {

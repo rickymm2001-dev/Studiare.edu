@@ -24,13 +24,20 @@ export const useToasts = create<{ toasts: readonly Toast[] }>(() => ({ toasts: [
 
 let lastId = 0;
 
-/** Saca un aviso y devuelve su id, por si hay que quitarlo antes de tiempo */
+const openToasts = () => useToasts.getState().toasts.filter((item) => !item.closing);
+
+/**
+ * Saca un aviso y devuelve su id, por si hay que quitarlo antes de tiempo. Uno que solo informa toma el lugar del anterior
+ * que también solo informaba, para que no se encimen. Los que traen algo que hacer, como Deshacer, se quedan
+ */
 export function showToast(toast: Omit<Toast, 'id' | 'closing'>): number {
+  if (!toast.action) {
+    for (const old of openToasts()) if (!old.action) dismissToast(old.id);
+  }
   lastId += 1;
   const id = lastId;
   useToasts.setState(({ toasts }) => ({ toasts: [...toasts, { ...toast, id }] }));
-  const open = useToasts.getState().toasts.filter((item) => !item.closing);
-  for (const old of open.slice(0, -MAX_TOASTS)) dismissToast(old.id);
+  for (const old of openToasts().slice(0, -MAX_TOASTS)) dismissToast(old.id);
   return id;
 }
 

@@ -3,6 +3,12 @@
 export const myCoursesText = {
   /** El menú junto a las pestañas */
   moreOptions: 'Más opciones de Mis cursos',
+  /** Sin cursos vigentes, para quien da cursos. Lo suyo está en su panel y la tienda queda de segunda */
+  teacher: {
+    title: 'Los cursos que das están en tu panel',
+    body: 'Aquí solo salen los cursos que compras para estudiar.',
+    toPanel: 'Ir a tu panel',
+  },
   card: {
     goingOn: 'Vas en',
     upNext: 'Sigue',

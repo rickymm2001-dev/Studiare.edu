@@ -507,6 +507,21 @@ describe('Inicio del alumno, tablero', () => {
     expect(block.queryByRole('link', { name: text.meanwhile.dates })).toBeNull();
   });
 
+  it('a quien da cursos y no ha comprado ninguno le ofrece primero su panel', async () => {
+    usePreferences.setState({ role: 'instructor' });
+    board({
+      loadCourseLessons: () => Promise.resolve({ ok: true, courses: { subjects: [] } }),
+    });
+    const block = within(await screen.findByRole('region', { name: text.classes.teacherTitle }));
+    const panel = block.getByRole('link', { name: text.classes.teacherCta });
+    const store = block.getByRole('link', { name: text.classes.emptyCta });
+    expect(panel).toHaveAttribute('href', '/instructor');
+    expect(store).toHaveAttribute('href', '/cursos');
+    // El catálogo queda de segundo
+    expect(panel.compareDocumentPosition(store)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText(text.classes.emptyTitle)).toBeNull();
+  });
+
   it('con todas las clases vistas o marcadas lo celebra y manda al catálogo', async () => {
     const data = myCourses();
     const [first, second] = data.subjects[0]?.blocks[0]?.lessons ?? [];

@@ -25,6 +25,7 @@ import { ALL_TOPICS } from '../shared/topics';
 import { loadSelection, saveSelection, type ReviewMode, type ReviewSelection } from './selection';
 import { HowItWorks } from './HowItWorks';
 import { ReviewHero } from './ReviewHero';
+import type { ReturningCard } from './returningToday';
 
 const MODES: readonly ReviewMode[] = ['today', 'due', 'new', 'topic'];
 
@@ -47,6 +48,7 @@ export function ReviewSetup({
   topicOfCard,
   countFor,
   countersFor,
+  returning,
   leechCount,
   times,
   limits,
@@ -69,6 +71,13 @@ export function ReviewSetup({
   countFor: (selection: ReviewSelection) => number;
   /** Cuántas de esas son nuevas, por aprender o por repasar */
   countersFor: (selection: ReviewSelection) => DailyCounters;
+  /** Las que regresan hoy mismo con esta selección, y cómo repasarlas cuando se cumpla su tiempo. Solo en pregrado */
+  returning?:
+    | {
+        cardsFor: (selection: ReviewSelection) => readonly ReturningCard[];
+        onStart: (selection: ReviewSelection, cardIds: readonly string[]) => void;
+      }
+    | undefined;
   /** Tarjetas que se olvidan una y otra vez, para avisar y llevar a Buscar tarjetas */
   leechCount: number;
   /** Segundos por tarjeta, del ritmo del alumno o de referencia, para decir cuánto toma */
@@ -175,6 +184,14 @@ export function ReviewSetup({
               (counters.new === 0 || (times.newSamples ?? 0) >= MIN_NEW_SAMPLES_TO_MEASURE),
           }}
           hasDecks={selection.decks.size > 0}
+          returning={returning?.cardsFor(selection)}
+          onReturning={
+            returning
+              ? (cardIds) => {
+                  returning.onStart(selection, cardIds);
+                }
+              : undefined
+          }
           onStart={() => {
             saveSelection(selection, deckIds);
             onStart(selection);

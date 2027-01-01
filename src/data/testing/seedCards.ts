@@ -104,3 +104,50 @@ export async function seedOverdueCards(
   }
   return { deckId, overdueIds };
 }
+
+/**
+ * Un mazo propio con tarjetas que se vieron hoy por primera vez y regresan en unos minutos, como las deja Bien en una
+ * nueva. Con minutos negativos su tiempo ya se cumplió
+ */
+export async function seedReturningCards(
+  api: Pick<DataApi, 'repos' | 'recordEvent'>,
+  user: User,
+  options: { count: number; inMinutes: number },
+): Promise<{ cardIds: string[] }> {
+  const { deckId, cardIds } = await seedManualCards(api, user, {
+    count: options.count,
+    suspended: 0,
+  });
+  const due = Date.now() + options.inMinutes * 60_000;
+  const reviewedAt = new Date(due - 10 * 60_000);
+  for (const cardId of cardIds) {
+    await api.recordEvent(
+      createEvent(
+        'card_reviewed',
+        {
+          cardId,
+          deckId,
+          source: 'card',
+          rating: 'good',
+          confidence: null,
+          msToReveal: 3000,
+          msToRate: 2000,
+          stateBefore: null,
+          stateAfter: {
+            due: new Date(due).toISOString(),
+            stability: 2,
+            difficulty: 5,
+            scheduledDays: 0,
+            learningSteps: 1,
+            reps: 1,
+            lapses: 0,
+            state: 'learning',
+            lastReview: reviewedAt.toISOString(),
+          },
+        },
+        { userId: user.id, tz: user.timeZone, clock: { now: () => reviewedAt } },
+      ),
+    );
+  }
+  return { cardIds };
+}

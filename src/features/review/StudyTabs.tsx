@@ -3,14 +3,18 @@
 // Cada pestaña es su propia ruta, así los enlaces de siempre a Mazos siguen funcionando. Toman la
 // forma de las pestañas de toda la app (H01 de la revisión de diseño de B2) y siguen siendo enlaces
 // con aria-current. En el ENARM Apuntes tiene su lugar en el menú (comentario 12, B3). En pregrado el menú
-// solo trae Estudio y Apuntes vuelve a ser la cuarta pestaña (replanteo).
+// solo trae Estudio y Apuntes vuelve a ser la cuarta pestaña (replanteo). Con la bandera studyHub Mazos y Buscar tarjetas
+// están dentro de Repasar, y salen las mismas pestañas que ahí (hubTabs.ts).
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { studyHubChosen } from '@/app/studyHubChoice';
 import { isFeatureEnabled } from '@/config/featureFlags';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { segmentedItem, segmentedList, segmentedScroll } from '@/ui/components/segmented-classes';
+import { hubTabs } from './hubTabs';
 
 const TABS = [
   { key: 'review', path: screenPath('review'), label: t.studyTabs.review },
@@ -38,11 +42,16 @@ const FILE_CARDS_TAB = {
   label: t.lanes.fileCards.tab,
 } as const;
 
-export function StudyTabs() {
-  const { pathname } = useLocation();
+function classicTabs() {
   const base = isFeatureEnabled('courseArea') ? [...TABS, OUTLINES_TAB] : TABS;
   const withExam = isFeatureEnabled('partialExam') ? [...base, EXAM_TAB] : base;
-  const tabs = isFeatureEnabled('fileCards') ? [...withExam, FILE_CARDS_TAB] : withExam;
+  return isFeatureEnabled('fileCards') ? [...withExam, FILE_CARDS_TAB] : withExam;
+}
+
+export function StudyTabs() {
+  const { pathname } = useLocation();
+  const hub = studyHubChosen();
+  const tabs = hub ? hubTabs() : classicTabs();
   const navRef = useRef<HTMLElement>(null);
   // Si la fila no cabe en el teléfono, la pestaña abierta queda a la vista. Solo se mueve la fila, nunca la página
   useEffect(() => {
@@ -54,7 +63,7 @@ export function StudyTabs() {
   return (
     <nav
       ref={navRef}
-      aria-label={t.studyTabs.label}
+      aria-label={hub ? shellNavText.nav.study : t.studyTabs.label}
       className={cn(segmentedList, segmentedScroll, 'w-fit')}
     >
       {tabs.map((tab) => {

@@ -5,6 +5,7 @@ import { t } from '@/i18n/es-MX';
 import { RATING_ORDER } from '@/i18n/reviewStudy';
 import { cn } from '@/ui/cn';
 import { RATING_TONE } from './ratingTone';
+import { useTapGuard } from './useTapGuard';
 
 export function RatingButtons({
   intervals,
@@ -14,6 +15,7 @@ export function RatingButtons({
   intervals: Record<FsrsRating, string>;
   onRate: (rating: FsrsRating) => void;
 }) {
+  const tooSoon = useTapGuard('ratings');
   return (
     <div
       role="group"
@@ -25,8 +27,8 @@ export function RatingButtons({
           key={rating}
           type="button"
           aria-keyshortcuts={String(index + 1)}
-          onClick={() => {
-            onRate(rating);
+          onClick={(event) => {
+            if (!tooSoon(event)) onRate(rating);
           }}
           className={cn(
             'press relative flex min-h-17 flex-col items-center justify-center gap-0.5 rounded-[1rem] px-1 text-center hover:brightness-110 sm:min-h-16',
