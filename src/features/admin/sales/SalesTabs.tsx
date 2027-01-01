@@ -40,6 +40,14 @@ type View = (typeof VIEWS)[number];
 const PAYMENTS = 'pagos';
 type Tab = View | typeof PAYMENTS;
 
+// En el teléfono las cinco no caben de lado y las últimas quedaban cortadas o fuera de la vista. Ahí van en renglones, todas
+// a la vista, y la elegida lleva su propio fondo en lugar de la marca que se desliza
+const PHONE_GRID = cn(
+  'max-sm:grid max-sm:self-stretch max-sm:rounded-lg max-sm:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]',
+  'max-sm:[&>span]:hidden max-sm:[&>button]:justify-center max-sm:[&>button]:rounded-md max-sm:[&>button]:px-1',
+  'max-sm:[&>[data-state=active]]:bg-surface max-sm:[&>[data-state=active]]:shadow-card dark:max-sm:[&>[data-state=active]]:bg-primary-soft-hover',
+);
+
 function tabOf(search: string, toOrder: boolean): Tab {
   const params = new URLSearchParams(search);
   if (params.get(TAB_PARAM) === ids.payments) return PAYMENTS;
@@ -142,6 +150,7 @@ function PlaceTabs({
   return (
     <Tabs<Tab>
       label={panelFrameText.tabs(section.title)}
+      listClassName={PHONE_GRID}
       manual
       keepVisited={keepVisited}
       value={tab}

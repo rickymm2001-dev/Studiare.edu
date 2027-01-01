@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { formatMxn } from '@/data/admin/courses/money';
 import type { HomeResult } from '@/features/shared/panels/HomeCard';
 import { adminBoardText } from '@/i18n/lanes/adminBoard';
+import { panelDataText } from '@/i18n/lanes/panelData';
 import { panelFrameText } from '@/i18n/lanes/panelFrame';
 import { panelHomeText } from '@/i18n/lanes/panelHome';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -99,7 +100,7 @@ export function FigureTiles({
     <section aria-label={text.figures.title} className="flex min-w-0 flex-col gap-2">
       <ul className="m-0 grid list-none auto-rows-fr grid-cols-2 gap-3 p-0">
         <Tile
-          label={text.figures.active}
+          label={panelDataText.home.withAccess}
           value={attention === null ? null : attention.activeStudents?.toLocaleString('es-MX')}
           to={paths.adminPeople}
         />

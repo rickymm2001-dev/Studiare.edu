@@ -3,19 +3,18 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DirectoryFilter } from '@/data/admin/people/directoryTypes';
 import type { OpeningToolsApi } from '@/data/admin/openingTools';
 import { peopleLaneText } from '@/i18n/lanes/people';
 import { UNAVAILABLE, done, fakeOpeningApi } from './openingFakeApi';
 import { fakeWorld } from './peopleFakeWorld';
-import { PeopleCounts } from './PeopleCounts';
+import { PeopleCounts, type CountFilter } from './PeopleCounts';
 
 const copy = peopleLaneText.counts;
 
 afterEach(cleanup);
 
-function show(opening: OpeningToolsApi, filter: DirectoryFilter = 'all') {
-  const onFilter = vi.fn<(next: DirectoryFilter) => void>();
+function show(opening: OpeningToolsApi, filter: CountFilter = 'all') {
+  const onFilter = vi.fn<(next: CountFilter) => void>();
   const onOpenPending = vi.fn();
   const onToolsReady = vi.fn();
   const w = fakeWorld({ total: 7 });
@@ -41,9 +40,9 @@ describe('PeopleCounts', () => {
     const { onFilter, onOpenPending, onToolsReady } = show(waiting());
     const user = userEvent.setup();
     const students = await screen.findByRole('button', { name: new RegExp(copy.activeStudents) });
-    expect(students).toHaveTextContent('1');
+    expect(students).toHaveTextContent('7');
     await user.click(students);
-    expect(onFilter).toHaveBeenLastCalledWith('student');
+    expect(onFilter).toHaveBeenLastCalledWith('activeStudents');
     const suspended = await screen.findByRole('button', { name: new RegExp(copy.suspended) });
     expect(suspended).toHaveTextContent('7');
     await user.click(suspended);
@@ -60,10 +59,58 @@ describe('PeopleCounts', () => {
   it('tocar la cifra que ya filtra quita el filtro', async () => {
     const { onFilter } = show(waiting(), 'instructor');
     const user = userEvent.setup();
-    const tile = await screen.findByRole('button', { name: new RegExp(copy.activeInstructors) });
+    const tile = await screen.findByRole('button', { name: new RegExp(copy.instructors) });
     expect(tile).toHaveAttribute('aria-pressed', 'true');
     await user.click(tile);
     expect(onFilter).toHaveBeenLastCalledWith('all');
+  });
+
+  it('la cifra de activos se cuenta con la misma lista que enseña al tocarla', async () => {
+    const w = fakeWorld({ total: 7 });
+    w.directory.list.mockImplementation((query) =>
+      Promise.resolve({ ok: true, value: { rows: [], total: query.state === 'active' ? 41 : 52 } }),
+    );
+    render(
+      <PeopleCounts
+        directory={w.directory}
+        opening={waiting()}
+        filter="activeStudents"
+        onFilter={vi.fn()}
+        onOpenPending={vi.fn()}
+        version={0}
+      />,
+    );
+    const tile = await screen.findByRole('button', { name: new RegExp(copy.activeStudents) });
+    expect(tile).toHaveTextContent('41');
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+    expect(w.directory.list).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: 'student', state: 'active' }),
+    );
+  });
+
+  it('si la base no sabe filtrar por estado, cuenta a todos los alumnos y así lo dice', async () => {
+    const w = fakeWorld({ total: 7 });
+    w.directory.list.mockImplementation((query) =>
+      Promise.resolve(
+        query.state
+          ? { ok: false, reason: 'invalid' }
+          : { ok: true, value: { rows: [], total: 52 } },
+      ),
+    );
+    const onFilter = vi.fn<(next: CountFilter) => void>();
+    render(
+      <PeopleCounts
+        directory={w.directory}
+        opening={waiting()}
+        filter="all"
+        onFilter={onFilter}
+        onOpenPending={vi.fn()}
+        version={0}
+      />,
+    );
+    const tile = await screen.findByRole('button', { name: new RegExp(`52\\s*${copy.students}`) });
+    await userEvent.setup().click(tile);
+    expect(onFilter).toHaveBeenLastCalledWith('student');
   });
 
   it('sin la función en el servidor, esa cifra no sale', async () => {

@@ -36,7 +36,7 @@ import { TablePages } from '../TablePages';
 import { FIRST_SIZE } from '../pageList';
 import { failureText } from './failureText';
 import { namingOf, type Naming } from './naming';
-import { PeopleCounts } from './PeopleCounts';
+import { PeopleCounts, type CountFilter } from './PeopleCounts';
 import { PeopleTable } from './PeopleTable';
 import { BatchAccess } from './BatchAccess';
 import { PendingPasswords } from './PendingPasswords';
@@ -223,25 +223,29 @@ export function PeoplePanel({
   };
 
   // Tocar una cifra muestra justo las que cuenta, así que se suelta lo que estaba buscado
-  const pickCount = (filter: DirectoryFilter) => {
+  const pickCount = (count: CountFilter) => {
     setOpenId(null);
     setDraft('');
-    ask({
-      ...EVERYONE,
-      ...(detailed && filter === 'suspended' ? { state: 'suspended' } : { filter }),
-      size: query.size,
-    });
+    const wanted: Partial<Query> =
+      count === 'activeStudents'
+        ? { filter: 'student', state: 'active' }
+        : detailed && count === 'suspended'
+          ? { state: 'suspended' }
+          : { filter: count };
+    ask({ ...EVERYONE, ...wanted, size: query.size });
   };
 
   // La cifra marcada es la que cuenta justo lo que se ve
-  const counted: DirectoryFilter =
+  const counted: CountFilter =
     query.subjectId !== ''
       ? 'all'
       : query.state === null
         ? query.filter
         : query.state === 'suspended' && query.filter === 'all'
           ? 'suspended'
-          : 'all';
+          : query.state === 'active' && query.filter === 'student'
+            ? 'activeStudents'
+            : 'all';
 
   const changed = () => {
     refresh();

@@ -78,8 +78,10 @@ export const peopleLaneText = {
   counts: {
     label: 'Resumen de personas',
     activeStudents: 'Alumnos activos',
+    seeActiveStudents: 'Ver a los alumnos activos',
+    students: 'Alumnos',
     seeStudents: 'Ver a todos los alumnos',
-    activeInstructors: 'Instructores con cursos',
+    instructors: 'Instructores',
     seeInstructors: 'Ver a todos los instructores',
     noPassword: 'Sin contraseña',
     noPasswordHint: 'Ver la lista',

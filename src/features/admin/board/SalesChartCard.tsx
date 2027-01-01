@@ -14,10 +14,12 @@ import { SegmentedControl } from '@/ui/components/segmented';
 import { FailureNotice } from '../CourseAdminShared';
 import { useCourseAdminLoad } from '../courseAdminState';
 import {
+  byWeek,
   moneyTick,
   needsDays,
   salesChange,
   salesDots,
+  tooManyDays,
   yearByDay,
   type SalesView,
 } from './salesView';
@@ -38,7 +40,16 @@ async function read(load: Load, range: SalesRange) {
     const month = await load('1M');
     if (month.ok) series = yearByDay(series, month.value) ?? series;
   }
-  return { ok: true as const, value: { range, series } };
+  // Los alumnos de cada semana los cuenta la base en la serie de cinco años, que va por semana
+  let students = series;
+  if (tooManyDays(series)) {
+    const long = await load('5A');
+    const weekly = byWeek(series, long.ok ? long.value : null);
+    // Sin las semanas de la base, Alumnos se queda por día antes que sumar dos veces a la misma persona
+    students = weekly.students ?? series;
+    series = weekly.money;
+  }
+  return { ok: true as const, value: { range, series, students } };
 }
 
 export function SalesChartCard({
@@ -55,11 +66,11 @@ export function SalesChartCard({
   const [view, setView] = useState<SalesView>('running');
   const { state, reload } = useCourseAdminLoad(() => read(load, range), range);
   const shown = state.status === 'ready' ? state.value : null;
-  const series = shown?.series;
+  const series = view === 'students' ? shown?.students : shown?.series;
   const bucket = series?.bucket ?? 'day';
   const names: Record<SalesView, string> = {
     running: text.running,
-    each: text.per[bucket],
+    each: text.per[shown?.series.bucket ?? 'day'],
     students: text.students,
   };
   const rangeName = text.rangeNames[shown?.range ?? range];

@@ -4,10 +4,12 @@ import { panelDataText } from '@/i18n/lanes/panelData';
 import {
   bucketLabel,
   bucketName,
+  byWeek,
   moneyTick,
   needsDays,
   salesChange,
   salesDots,
+  tooManyDays,
   signedMoney,
   yearByDay,
 } from './salesView';
@@ -206,5 +208,48 @@ describe('lo que se ve en la gráfica', () => {
     ]);
     expect(yearByDay(year, serie('day', days('2027-01-20T06:00:00Z', 31)))).toBeNull();
     expect(needsDays(serie('month', [...year.points, ...year.points]))).toBe(false);
+  });
+});
+
+describe('un año por semana', () => {
+  // 338 días, como 1A el 4 de enero, con centavos para que se note si la suma se pierde
+  const daily = serie(
+    'day',
+    days('2026-02-01T06:00:00Z', 338, 10.1).map((day) => ({ ...day, sales: 2 })),
+  );
+  const weeks = serie('week', [
+    point('2026-01-22T06:00:00Z', 1, 7),
+    point('2026-01-29T06:00:00Z', 1, 3),
+    point('2026-02-05T06:00:00Z', 1, 4),
+  ]);
+
+  it('solo se agrupa cuando un punto por día ya no se lee', () => {
+    expect(tooManyDays(daily)).toBe(true);
+    expect(tooManyDays(serie('day', days('2026-07-01T06:00:00Z', 184)))).toBe(false);
+    expect(tooManyDays(serie('week', daily.points))).toBe(false);
+  });
+
+  it('el dinero y las ventas suman lo mismo que por día', () => {
+    const { money } = byWeek(daily, null);
+    expect(money.bucket).toBe('week');
+    expect(money.points).toHaveLength(49);
+    expect(money.points[0]).toMatchObject({ start: daily.points[0]?.start, sales: 14 });
+    expect(salesDots(money, 'running').at(-1)?.value).toBe(
+      salesDots(daily, 'running').at(-1)?.value,
+    );
+    expect(money.points.reduce((sum, week) => sum + (week.sales ?? 0), 0)).toBe(676);
+    expect(money.totalMxn).toBe(daily.totalMxn);
+  });
+
+  it('los alumnos de cada semana son los que cuenta la base y no la suma de sus días', () => {
+    const { students } = byWeek(daily, weeks);
+    // Desde la semana en la que empieza el periodo
+    expect(students?.points.map((week) => week.students)).toEqual([3, 4]);
+    expect(students?.bucket).toBe('week');
+  });
+
+  it('sin las semanas de la base no inventa alumnos', () => {
+    expect(byWeek(daily, null).students).toBeNull();
+    expect(byWeek(daily, serie('month', weeks.points)).students).toBeNull();
   });
 });

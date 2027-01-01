@@ -12,6 +12,10 @@ export const panelDataText = {
     total: (sales: number) =>
       `${plural(sales, 'venta', 'ventas')} en el periodo${sales === 0 ? '' : ', contando las que se devolvieron'}.`,
   },
+  home: {
+    /** Quien tiene hoy un curso abierto. En Personas, Activa habla de la cuenta y es otra cuenta */
+    withAccess: 'Alumnos con acceso',
+  },
   people: {
     column: 'Estado',
     /** active solo dice que no está suspendida y que no le falta su contraseña, no que entre seguido */

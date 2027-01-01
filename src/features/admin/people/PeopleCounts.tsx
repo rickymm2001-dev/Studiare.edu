@@ -1,6 +1,6 @@
-// Las cifras de arriba de Personas, en pastel plano. Todas salen del servidor. Las que tienen un filtro que les corresponde
-// lo ponen al tocarlas y la de sin contraseña abre su lista. Una cifra que el servidor no sabe contar todavía no sale. En
-// cero van en gris, para que el color solo avise cuando hay algo
+// Las cifras de arriba de Personas, en pastel plano. Todas salen del servidor. Cada una que filtra la tabla se cuenta con
+// esa misma lista, así la cifra y lo que se ve al tocarla coinciden. La de sin contraseña abre su lista. Una cifra que el
+// servidor no sabe contar todavía no sale. En cero van en gris, para que el color solo avise cuando hay algo
 import { Check } from 'lucide-react';
 import type { DirectoryApi, DirectoryFilter } from '@/data/admin/people/directoryTypes';
 import type { OpeningToolsApi } from '@/data/admin/openingTools';
@@ -10,6 +10,24 @@ import { useOpeningLoad } from './useOpeningLoad';
 import { usePeopleLoad } from './usePeopleLoad';
 
 const copy = peopleLaneText.counts;
+
+/** Lo que pone una cifra al tocarla. activeStudents son el rol Alumnos y el estado Activa juntos */
+export type CountFilter = DirectoryFilter | 'activeStudents';
+
+/**
+ * Los alumnos activos, contados con la lista que se ve al tocar su cifra. Si la base todavía no sabe filtrar por estado,
+ * todos los alumnos, y así se dice
+ */
+async function countStudents(directory: DirectoryApi) {
+  const page = { query: '', filter: 'student' as const, page: 0, pageSize: 1 };
+  const active = await directory.list({ ...page, state: 'active' });
+  if (active.ok) return { ok: true as const, value: { total: active.value.total, active: true } };
+  if (active.reason !== 'invalid') return active;
+  const every = await directory.list(page);
+  return every.ok
+    ? { ok: true as const, value: { total: every.value.total, active: false } }
+    : every;
+}
 
 export function PeopleCounts({
   directory,
@@ -22,8 +40,8 @@ export function PeopleCounts({
 }: {
   directory: DirectoryApi;
   opening: OpeningToolsApi;
-  filter: DirectoryFilter;
-  onFilter: (filter: DirectoryFilter) => void;
+  filter: CountFilter;
+  onFilter: (filter: CountFilter) => void;
   /** Abrir la lista de las cuentas sin contraseña */
   onOpenPending: () => void;
   /** Si el servidor ya tiene las herramientas de la apertura, para no ofrecer dar acceso a varios antes de tiempo */
@@ -32,7 +50,11 @@ export function PeopleCounts({
   version: number;
 }) {
   const key = String(version);
-  const counts = usePeopleLoad(() => directory.counts(), key);
+  const students = usePeopleLoad(() => countStudents(directory), key);
+  const instructors = usePeopleLoad(
+    () => directory.list({ query: '', filter: 'instructor', page: 0, pageSize: 1 }),
+    key,
+  );
   const suspended = usePeopleLoad(
     () => directory.list({ query: '', filter: 'suspended', page: 0, pageSize: 1 }),
     key,
@@ -45,38 +67,33 @@ export function PeopleCounts({
     },
   );
 
-  const values = counts.state.status === 'ready' ? counts.state.value : null;
-  const toggle = (next: DirectoryFilter) => () => {
+  const toggle = (next: CountFilter) => () => {
     onFilter(filter === next ? 'all' : next);
   };
 
   return (
     <ul aria-label={copy.label} className="m-0 grid list-none grid-cols-2 gap-2 p-0 lg:grid-cols-4">
-      {counts.state.status === 'loading' ? (
-        <>
-          <Placeholder />
-          <Placeholder />
-        </>
+      {students.state.status === 'loading' ? <Placeholder /> : null}
+      {students.state.status === 'ready' ? (
+        <Count
+          tone="bg-primary-soft"
+          value={students.state.value.total}
+          title={students.state.value.active ? copy.activeStudents : copy.students}
+          hint={students.state.value.active ? copy.seeActiveStudents : copy.seeStudents}
+          pressed={filter === (students.state.value.active ? 'activeStudents' : 'student')}
+          onClick={toggle(students.state.value.active ? 'activeStudents' : 'student')}
+        />
       ) : null}
-      {values ? (
-        <>
-          <Count
-            tone="bg-primary-soft"
-            value={values.activeStudents}
-            title={copy.activeStudents}
-            hint={copy.seeStudents}
-            pressed={filter === 'student'}
-            onClick={toggle('student')}
-          />
-          <Count
-            tone="bg-primary-soft"
-            value={values.activeInstructors}
-            title={copy.activeInstructors}
-            hint={copy.seeInstructors}
-            pressed={filter === 'instructor'}
-            onClick={toggle('instructor')}
-          />
-        </>
+      {instructors.state.status === 'loading' ? <Placeholder /> : null}
+      {instructors.state.status === 'ready' ? (
+        <Count
+          tone="bg-primary-soft"
+          value={instructors.state.value.total}
+          title={copy.instructors}
+          hint={copy.seeInstructors}
+          pressed={filter === 'instructor'}
+          onClick={toggle('instructor')}
+        />
       ) : null}
       {waiting.state.status === 'loading' ? <Placeholder /> : null}
       {waiting.state.status === 'ready' ? (

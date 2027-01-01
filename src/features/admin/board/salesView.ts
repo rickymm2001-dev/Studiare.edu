@@ -143,6 +143,52 @@ export function salesDots(series: SalesSeries, view: SalesView): SalesDot[] {
   });
 }
 
+/** Con más días que estos, un punto por día sale como un peine y no se lee */
+const DAILY_MAX = 200;
+
+export const tooManyDays = (series: SalesSeries): boolean =>
+  series.bucket === 'day' && series.points.length > DAILY_MAX;
+
+export interface WeeklySales {
+  /** El dinero y las ventas de esos días, sumados de siete en siete desde el principio del periodo */
+  money: SalesSeries;
+  /**
+   * Las semanas que ya cuenta la base, porque los alumnos distintos de una semana no salen de sumar sus días. null si no
+   * las cubren
+   */
+  students: SalesSeries | null;
+}
+
+/** Un periodo largo por semana. Los totales siguen siendo los del periodo, solo cambia en cuántos puntos se ve */
+export function byWeek(daily: SalesSeries, weeks: SalesSeries | null): WeeklySales {
+  const points: SalesPoint[] = [];
+  for (let from = 0; from < daily.points.length; from += 7) {
+    const days = daily.points.slice(from, from + 7);
+    const first = days[0];
+    if (!first) continue;
+    const sales = days.every((day) => day.sales !== undefined);
+    points.push({
+      start: first.start,
+      // En centavos, para no arrastrar decimales
+      incomeMxn: days.reduce((sum, day) => sum + Math.round(day.incomeMxn * 100), 0) / 100,
+      // Solo dice que hubo compradores. La vista de Alumnos no lee este número
+      students: Math.max(...days.map((day) => day.students)),
+      ...(sales ? { sales: days.reduce((sum, day) => sum + (day.sales ?? 0), 0) } : {}),
+    });
+  }
+  const start = Date.parse(daily.points[0]?.start ?? '');
+  // Desde la semana en la que empieza el periodo
+  const at =
+    weeks?.bucket === 'week'
+      ? weeks.points.findLastIndex((week) => Date.parse(week.start) <= start)
+      : -1;
+  return {
+    money: { ...daily, bucket: 'week', points },
+    students:
+      weeks && at >= 0 ? { ...daily, bucket: 'week', points: weeks.points.slice(at) } : null,
+  };
+}
+
 /** Con tan pocos meses, los del año todavía no dicen nada y los días del último mes alcanzan para contarlo */
 export const needsDays = (year: SalesSeries): boolean =>
   year.bucket === 'month' && year.points.length <= 2;

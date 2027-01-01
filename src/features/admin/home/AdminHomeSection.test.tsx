@@ -258,7 +258,7 @@ describe('AdminHomeSection', () => {
     });
     expect(tile(home.figures.pending)).not.toHaveClass('bg-warning-soft');
     for (const [label, to] of [
-      [home.figures.active, paths.adminPeople],
+      [panelDataText.home.withAccess, paths.adminPeople],
       [home.figures.newAccounts, paths.adminPeople],
       [home.figures.paid, paths.adminOrders],
       [home.figures.pending, paths.adminOrders],
@@ -266,7 +266,7 @@ describe('AdminHomeSection', () => {
       expect(tile(label)).toHaveAttribute('href', to);
     }
     // Sin la lectura no se inventa un cero
-    expect(tile(home.figures.active)).toHaveTextContent(home.figures.unread);
+    expect(tile(panelDataText.home.withAccess)).toHaveTextContent(home.figures.unread);
     expect(card(home.top.title).getByText(text.top.empty)).toBeVisible();
     const rest = card(home.rest.title);
     expect(rest.getByRole('link', { name: home.rest.videosOk })).toHaveAttribute(
@@ -297,11 +297,11 @@ describe('AdminHomeSection', () => {
     // Lo del último mes es la cifra de la gráfica, así que aquí no se repite
     expect(income.queryByText(formatMxn(32))).toBeNull();
     expect(card(adminBoardText.sales.title).getAllByText(formatMxn(32))[0]).toBeVisible();
-    expect(tile(home.figures.active)).toHaveTextContent('1,234');
+    expect(tile(panelDataText.home.withAccess)).toHaveTextContent('1,234');
     expect(tile(home.figures.pending)).toHaveTextContent(home.figures.dueAmount(formatMxn(10)));
     // Solo lo que espera a alguien lleva color
     expect(tile(home.figures.pending)).toHaveClass('bg-warning-soft');
-    expect(tile(home.figures.active)).not.toHaveClass('bg-warning-soft');
+    expect(tile(panelDataText.home.withAccess)).not.toHaveClass('bg-warning-soft');
     const rest = card(home.rest.title);
     expect(rest.getByText(text.videos.failed(1))).toBeVisible();
     expect(rest.getByText(home.rest.videosWorking(2))).toBeVisible();
@@ -598,14 +598,16 @@ describe('La cifra de Ventas', () => {
       students: sold.has(i) ? 2 : 0,
       sales: sold.has(i) ? 4 : 0,
     }));
+    // Los alumnos de cada semana salen de la serie de cinco años, que la base ya da por semana
+    const weeks = points.filter((_, i) => i % 7 === 0).map((point) => ({ ...point, students: 2 }));
     show({}, {
       ...sales,
-      series: () =>
+      series: (range: string) =>
         Promise.resolve({
           ok: true,
           value: {
-            bucket: 'day',
-            points,
+            bucket: range === '5A' ? 'week' : 'day',
+            points: range === '5A' ? weeks : points,
             totalMxn: 4,
             previousMxn: 0,
             totalSales: 8,
@@ -618,13 +620,15 @@ describe('La cifra de Ventas', () => {
     } as unknown as SalesInsightsApi);
     await within(chart()).findByRole('img');
     expect(
-      within(chart()).getByText(`${copy.income} ${copy.point.day} ${panelDataText.sales.total(8)}`),
+      within(chart()).getByText(
+        `${copy.income} ${copy.point.week} ${panelDataText.sales.total(8)}`,
+      ),
     ).toBeVisible();
     await user.click(within(chart()).getByRole('button', { name: copy.students }));
     expect(head().getByText(copy.studentsValue(3))).toBeVisible();
     expect(head().queryByText(copy.studentsValue(0))).toBeNull();
     expect(head().queryByText('10 de febrero de 2027')).toBeNull();
-    expect(within(chart()).getByText(`${copy.buyers} ${copy.point.day}`)).toBeVisible();
+    expect(within(chart()).getByText(`${copy.buyers} ${copy.point.week}`)).toBeVisible();
   });
 
   it('al recorrer un punto van su valor y su fecha, sin la comparación del periodo', async () => {

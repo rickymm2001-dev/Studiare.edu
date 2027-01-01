@@ -46,6 +46,7 @@ export function PaymentsTab() {
           label={text.sideLabel}
           value={side}
           onChange={choose}
+          itemClassName="pointer-coarse:min-h-touch"
           options={[
             { value: 'instructores', label: text.instructors },
             { value: PROMOTERS, label: text.promoters },
