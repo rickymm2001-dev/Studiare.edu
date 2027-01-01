@@ -2,6 +2,7 @@
 // Eliminar mi cuenta, para que en una computadora compartida no quede nada escrito por él
 import { CALENDAR_PREFS_KEY_PREFIX } from '@/features/calendar/calendarPrefsKey';
 import { LAST_LESSON_KEY_PREFIX } from '@/features/home/student/lastLesson';
+import { NUDGE_STORAGE_KEY } from '@/features/invite/nudgeKey';
 import { DOUBTS_KEY_PREFIX } from '@/features/lesson/doubts';
 import { EXAM_DRAFT_PREFIX } from '@/features/partialExam/examDraft';
 import { QUIZ_DRAFT_PREFIX } from '@/features/quiz/quizDraftStore';
@@ -20,13 +21,17 @@ export function storedKeys(prefix: string): string[] {
   }
 }
 
-/** Quita las respuestas a medias, las dudas escritas, la última clase abierta y cómo dejó su Calendario */
+/**
+ * Quita las respuestas a medias, las dudas escritas, la última clase abierta, cómo dejó su Calendario y cuándo vio el aviso
+ * para invitar
+ */
 export function removeLocalDrafts(): void {
   for (const prefix of [
     ...DRAFT_PREFIXES,
     DOUBTS_KEY_PREFIX,
     LAST_LESSON_KEY_PREFIX,
     CALENDAR_PREFS_KEY_PREFIX,
+    NUDGE_STORAGE_KEY,
   ]) {
     for (const key of storedKeys(prefix)) {
       try {

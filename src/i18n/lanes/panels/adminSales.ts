@@ -27,6 +27,7 @@ export const adminSalesText = {
         days === 1 ? 'Pasó el plazo de 1 día' : `Pasó el plazo de ${String(days)} días`,
       watchedLimit: (percent: number) => `Debe ser menos de ${String(percent)} %`,
       watchedOver: (percent: number) => `Llegó al límite de ${String(percent)} %`,
+      watchedToday: (percent: number) => `Hoy lleva visto ${String(Math.round(percent))} %`,
       paidOn: (day: string) => `El ${day}`,
     },
     chargeData: 'Datos para buscar el cobro',

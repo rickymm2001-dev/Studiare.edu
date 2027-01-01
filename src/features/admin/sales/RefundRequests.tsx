@@ -11,7 +11,7 @@ import { text as adminText } from '../courseAdminState';
 import { RefundFacts, RefundFactsLine } from './RefundFacts';
 import { Notice, RefundHeader, RefundReason } from './RefundParts';
 import { actionError, failureText, money, titleOf, type CourseRefundsApi } from './refundsApi';
-import type { RefundRule } from './useRefundRule';
+import { watchedTooMuchToday, type RefundRule } from './useRefundRule';
 
 const text = commerceLaneText.refunds.admin;
 const rejectText = adminText.confirms.rejectRefund;
@@ -40,7 +40,7 @@ export function PendingRequest({
   const noteField = useRef<HTMLTextAreaElement>(null);
   // Las dos respuestas pasan por una confirmación. Ninguna se deshace con otro toque, y comparten el campo de la nota
   const [confirming, setConfirming] = useState<'approve' | 'reject' | null>(null);
-  const needsNote = row.isException || row.manualReview;
+  const needsNote = row.isException || row.manualReview || watchedTooMuchToday(row, rule);
   // Lo que cubrieron los créditos se resuelve entero al aprobar. Con dinero, el acceso sigue hasta que se devuelve
   const withCredits = row.chargedMxn === 0;
   const title = titleOf(row);
@@ -74,7 +74,7 @@ export function PendingRequest({
   const off = busy || locked || confirming !== null;
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
-      <RefundHeader row={row} large />
+      <RefundHeader row={row} rule={rule} large />
       <RefundFacts row={row} rule={rule} />
       <RefundReason row={row} />
       {/* La nota y las dos respuestas en un renglón. La nota crece al escribir */}

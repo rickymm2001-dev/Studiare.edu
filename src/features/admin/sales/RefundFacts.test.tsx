@@ -7,7 +7,13 @@ import { commerceLaneText } from '@/i18n/lanes/commerce';
 import { panelsLaneText } from '@/i18n/lanes/panels';
 import { RefundFacts } from './RefundFacts';
 import { request } from './refundFakes';
-import { NO_RULE, useRefundRule, type ReadSettings } from './useRefundRule';
+import {
+  NO_RULE,
+  useRefundRule,
+  watchedTooMuchToday,
+  type ReadSettings,
+  type RefundRule,
+} from './useRefundRule';
 
 afterEach(cleanup);
 const text = commerceLaneText.refunds.admin;
@@ -60,11 +66,50 @@ describe('RefundFacts', () => {
     expect(screen.getByText(facts.asked(0))).toBeInTheDocument();
   });
 
+  it('si siguió viendo después de pedirla, dice lo que lleva hoy', () => {
+    const row = askedAfter(3, { watchedPercentAtRequest: 4, currentWatchedPercent: 60.4 });
+    const { unmount } = render(<RefundFacts row={row} rule={RULE} />);
+    expect(screen.getByText(text.watched(4))).toBeInTheDocument();
+    expect(screen.getByText(facts.watchedLimit(35))).toBeInTheDocument();
+    expect(screen.getByText('Hoy lleva visto 60 %')).toBeInTheDocument();
+    unmount();
+    // Lo mismo que al pedirla no se repite
+    render(<RefundFacts row={{ ...row, currentWatchedPercent: 4 }} rule={RULE} />);
+    expect(screen.queryByText(/^Hoy lleva visto/)).not.toBeInTheDocument();
+  });
+
+  it('si al pedirla no se sabía cuánto vio y hoy sí, lo dice', () => {
+    const row = askedAfter(3, { watchedPercentAtRequest: null, currentWatchedPercent: 20 });
+    render(<RefundFacts row={row} rule={RULE} />);
+    expect(screen.getByText(text.watchedUnknown)).toBeInTheDocument();
+    expect(screen.getByText(facts.watchedToday(20))).toBeInTheDocument();
+  });
+
   it('sin regla enseña los datos sin comparar', () => {
     render(<RefundFacts row={request()} rule={NO_RULE} />);
     expect(screen.getByText(facts.asked(1))).toBeInTheDocument();
     expect(screen.getByText(text.watched(4))).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+});
+
+describe('watchedTooMuchToday', () => {
+  const late = (currentWatchedPercent: number | null, rule: RefundRule = RULE) =>
+    watchedTooMuchToday(
+      request({ currentEligible: false, currentReason: 'outside_window', currentWatchedPercent }),
+      rule,
+    );
+  it('con el plazo vencido compara lo visto hoy con la regla', () => {
+    expect(late(34.9)).toBe(false);
+    expect(late(35)).toBe(true);
+    expect(late(null)).toBe(false);
+    expect(late(90, { ...RULE, maxWatchedPercent: NO_RULE.maxWatchedPercent })).toBe(false);
+  });
+
+  it('si el servidor ya contestó, manda lo que dijo', () => {
+    const row = request({ currentEligible: false, currentReason: 'too_much_watched' });
+    expect(watchedTooMuchToday(row, NO_RULE)).toBe(true);
+    expect(watchedTooMuchToday(request({ currentWatchedPercent: 90 }), RULE)).toBe(false);
   });
 });
 

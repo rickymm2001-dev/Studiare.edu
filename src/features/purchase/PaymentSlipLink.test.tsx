@@ -83,7 +83,10 @@ describe('PendingSlip', () => {
 
   it('sin enlace dice dónde están los datos, sin botón de ficha', async () => {
     mount(() => Promise.resolve(found([slip({ orderId: OTHER })])), []);
-    expect(await screen.findByText(new RegExp(text.noSlip))).toBeVisible();
+    const where = await screen.findByText(new RegExp(text.noSlip));
+    expect(where).toBeVisible();
+    // Primero lo que ya vio al pagar. El correo lo manda la pasarela y puede no llegar, así que no va solo
+    expect(where).toHaveTextContent(/viste al terminar tu compra.*correo/);
     expect(screen.queryByRole('link', { name: new RegExp(text.openSlip.oxxo) })).toBeNull();
   });
 

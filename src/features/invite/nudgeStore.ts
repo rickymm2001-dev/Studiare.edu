@@ -1,11 +1,12 @@
 // Cuándo se vale mostrar el aviso para invitar. «Ahora no» lo quita 30 días de todas las pantallas, y el renglón sale a lo
-// más una vez por semana. Se guarda por cuenta en este navegador. Sin almacenamiento el aviso se muestra
+// más una vez por semana. Se guarda por cuenta en este navegador y se va al cerrar sesión (localDrafts.ts). Sin
+// almacenamiento el aviso se muestra
 import { z } from 'zod';
+import { NUDGE_STORAGE_KEY } from './nudgeKey';
 
 /** card es la tarjeta de Inicio y line el renglón que va al final de otra cosa, como una sesión de repaso */
 export type NudgeVariant = 'card' | 'line';
 
-export const NUDGE_STORAGE_KEY = 'studiare.invite-nudge.v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DISMISS_MS = 30 * DAY_MS;
 export const LINE_EVERY_MS = 7 * DAY_MS;

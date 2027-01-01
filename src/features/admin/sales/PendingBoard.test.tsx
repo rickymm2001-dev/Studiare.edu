@@ -497,6 +497,34 @@ describe('Por resolver', () => {
     expect(screen.getByText(desk.facts.watchedLimit(30))).toBeInTheDocument();
   });
 
+  it('con el plazo vencido, avisa si además hoy ya vio de más y pide la nota antes de aprobar', async () => {
+    const rule = { ...NO_RULE, windowDays: 15, maxWatchedPercent: 30 };
+    const past = { currentEligible: false, currentReason: 'outside_window' } as const;
+    const fake = api([request({ ...past, currentWatchedPercent: 80 })]);
+    show(fake, undefined, { rule });
+    expect(await screen.findByText(text.badgeNoLongerEligible)).toBeInTheDocument();
+    expect(screen.getByText(desk.facts.watchedToday(80))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(text.noteRequired);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(text.noteLabel), { target: { value: 'Lo revisé' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    confirmApproval();
+    await waitFor(() => {
+      expect(fake.resolve).toHaveBeenCalledWith(U, 'approve', 'Lo revisé');
+    });
+  });
+
+  it('pedida a tiempo y con el plazo vencido hoy, no lleva la marca si no vio de más', async () => {
+    const rule = { ...NO_RULE, windowDays: 15, maxWatchedPercent: 30 };
+    const past = { currentEligible: false, currentReason: 'outside_window' } as const;
+    show(api([request({ ...past, currentWatchedPercent: 12 })]), undefined, { rule });
+    expect(await screen.findByText(desk.facts.watchedToday(12))).toBeInTheDocument();
+    expect(screen.queryByText(text.badgeNoLongerEligible)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
   it('mientras lee otra vez después de resolver no deja oprimir nada más', async () => {
     let reads = 0;
     const fake = api([], [], {

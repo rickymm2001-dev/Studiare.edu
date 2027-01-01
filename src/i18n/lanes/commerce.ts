@@ -129,7 +129,8 @@ export const commerceLaneText = {
     },
     slipNewTab: 'se abre en otra pestaña',
     // Sin enlace guardado, como en una compra con carrito. No se promete mostrar aquí lo que no se tiene
-    noSlip: 'Busca la ficha o los datos para pagar en tu correo.',
+    noSlip:
+      'Paga con la ficha o los datos que viste al terminar tu compra. Si no los guardaste, revisa tu correo.',
     // Lo que falta mientras se espera una ficha o una transferencia. El primer paso cambia con la forma de pago
     steps: {
       label: 'Lo que sigue',
