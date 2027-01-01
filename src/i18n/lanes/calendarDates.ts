@@ -23,6 +23,9 @@ export const calendarDatesText = {
   colors,
   colorAuto: 'El color de la materia',
   colorAutoNone: 'Sin color propio',
+  /** Lo que se ve junto a la primera opción. El nombre completo es para el lector de pantalla */
+  colorAutoShort: 'De la materia',
+  colorAutoNoneShort: 'Sin color',
   week: {
     view: 'Semana',
     label: 'Semana con horas',

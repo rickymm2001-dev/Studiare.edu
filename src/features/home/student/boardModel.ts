@@ -5,6 +5,7 @@ import type { CalendarDate } from '@/data/catalog/studentDates';
 import { DATE_COLORS, isExamKind, type DateColor } from '@/data/schemas/studentDates';
 import { isLessonDone } from '@/engines/lessonCompletion';
 import { daysBetween } from '@/engines/studyDay';
+import type { DateTone } from '@/features/calendar/dateTones';
 import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
 import { nextLessonToWatch, subjectFirstEnd, subjectLessons } from '@/features/store/myCoursesView';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
@@ -138,8 +139,8 @@ export interface HomeDate {
   note: string | null;
   /** La dirección del curso que vence, o null */
   slug: string | null;
-  /** El color que le puso en su Calendario o, sin él, el de su materia. Grafito si no es de ninguna */
-  tone: SubjectTone;
+  /** El color que le puso en su Calendario o, sin él, el de su materia. En blanco si no tiene ninguno de los dos */
+  tone: DateTone;
   /** Es un parcial, un ordinario o un extraordinario, para poder contar los días que faltan */
   exam: boolean;
   /** Es algo por hacer */
@@ -190,11 +191,11 @@ export function homeDates(
       slug: null,
       // De una materia que no tiene, el tono sale de su id, y sigue siendo siempre el mismo
       tone:
-        date.color === null
-          ? subjectTone(
-              date.subjectId === null ? null : (slugOf.get(date.subjectId) ?? date.subjectId),
-            )
-          : colorTone(date.color),
+        date.color !== null
+          ? colorTone(date.color)
+          : date.subjectId === null
+            ? 'plain'
+            : subjectTone(slugOf.get(date.subjectId) ?? date.subjectId),
       exam: isExamKind(date.kind),
       pending: date.kind === 'pending',
       named: date.title.trim() !== '',

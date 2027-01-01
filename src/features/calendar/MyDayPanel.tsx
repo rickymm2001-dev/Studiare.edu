@@ -10,8 +10,8 @@ import { t } from '@/i18n/es-MX';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
+import { DATE_TONE_CLASSES } from './dateTones';
 import {
   dayAndMonth,
   longDay,
@@ -46,6 +46,7 @@ export function MyDayPanel({
   upcoming,
   month,
   actions = null,
+  afterAgenda = false,
 }: {
   today: string;
   info: MyDay;
@@ -62,15 +63,23 @@ export function MyDayPanel({
   };
   /** Lo que se puede hacer con una fecha. null con la base de antes */
   actions?: PieceActions | null;
+  /** Va con la agenda. Debajo de ella, en tableta y teléfono, el día y lo que sigue ya se leyeron y queda la carga del mes */
+  afterAgenda?: boolean;
 }) {
   const id = useId();
   const { day, marks, done, planned, notice, canStart } = info;
   const section = 'flex min-w-0 flex-col gap-3 border-line p-4';
   const heading = 'text-base font-bold';
+  const alreadyRead = afterAgenda && '@max-[56rem]:hidden';
   return (
     // Debajo del mes en una tableta va en dos columnas, para que los botones no se estiren de lado a lado
-    <div className="grid min-w-0 content-start @[40rem]:@max-[56rem]:grid-cols-2 @[40rem]:@max-[56rem]:content-stretch">
-      <section aria-labelledby={`${id}-dia`} className={section}>
+    <div
+      className={cn(
+        'grid min-w-0 content-start',
+        !afterAgenda && '@[40rem]:@max-[56rem]:grid-cols-2 @[40rem]:@max-[56rem]:content-stretch',
+      )}
+    >
+      <section aria-labelledby={`${id}-dia`} className={cn(section, alreadyRead)}>
         <div className="flex items-center gap-3">
           <span aria-hidden className="text-6xl font-light text-primary-ink tabular-nums">
             {Number(day.slice(8))}
@@ -152,9 +161,16 @@ export function MyDayPanel({
         ) : null}
       </section>
 
-      <div className="min-w-0 border-t border-line @[40rem]:@max-[56rem]:border-t-0 @[40rem]:@max-[56rem]:border-l">
+      <div
+        className={cn(
+          'min-w-0 border-t border-line',
+          afterAgenda
+            ? '@max-[56rem]:border-t-0'
+            : '@[40rem]:@max-[56rem]:border-t-0 @[40rem]:@max-[56rem]:border-l',
+        )}
+      >
         {upcoming.length > 0 ? (
-          <section aria-labelledby={`${id}-sigue`} className={section}>
+          <section aria-labelledby={`${id}-sigue`} className={cn(section, alreadyRead)}>
             <h3 id={`${id}-sigue`} className={heading}>
               {text.next.title}
             </h3>
@@ -175,7 +191,12 @@ export function MyDayPanel({
 
         <section
           aria-labelledby={`${id}-mes`}
-          className={cn(section, 'gap-1.5', upcoming.length > 0 && 'border-t')}
+          className={cn(
+            section,
+            'gap-1.5',
+            upcoming.length > 0 && 'border-t',
+            afterAgenda && '@max-[56rem]:border-t-0',
+          )}
         >
           <h3 id={`${id}-mes`} className={heading}>
             {t.calendar.month.title}
@@ -220,7 +241,7 @@ function NextRow({
       <DayTile
         day={day}
         top={otherMonth ? 'month' : 'weekday'}
-        className={SUBJECT_TONE_CLASSES[tone].tile}
+        className={DATE_TONE_CLASSES[tone].tile}
       />
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold break-words">{title}</span>

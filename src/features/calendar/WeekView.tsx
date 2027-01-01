@@ -25,9 +25,9 @@ import { t } from '@/i18n/es-MX';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
 import { DatePiece, DraftChip } from './DatePiece';
+import { DATE_TONE_CLASSES } from './dateTones';
 import { longDay, shortWeekday } from './dayFormat';
 import { KindMark } from './KindMark';
 import type { MonthDay } from './MonthView';
@@ -50,9 +50,20 @@ const TOUCH_MINUTES = 60;
 const TITLE_MINUTES = 30;
 /** Cuánto se recorre a la derecha lo que va encima de otra */
 const STEP_REM = 0.625;
-/** Cuántos renglones de letra caben en esos minutos, sin contar la orilla */
+/** Lo alto de un renglón. Es la letra chica con leading-[1.15], y así en una hora caben tres */
+const LINE_REM = 0.8625;
+/** Lo que ocupan la orilla y el aire de una fecha, de arriba abajo */
+const EDGE_REM = 0.375;
+/** Cuántos renglones de letra caben en esos minutos */
 const linesIn = (minutes: number): number =>
-  Math.max(1, Math.floor(((minutes / 60) * HOUR_REM - 0.375) / 1.1));
+  Math.max(1, Math.floor(((minutes / 60) * HOUR_REM - EDGE_REM) / LINE_REM));
+/** Con estos renglones la hora va completa y puede ocupar dos. Con menos dice solo cuándo empieza */
+const ROOM_FOR_RANGE = 4;
+/** Desde estos renglones, en un carril muy angosto el texto va parado. Así se leen palabras y no letras sueltas */
+const ROOM_UPRIGHT = 3;
+/** Un renglón parado, el título o la hora, que se corta con puntos al llegar abajo */
+const UPRIGHT_LINE =
+  '@max-[3.25rem]:block @max-[3.25rem]:max-h-full @max-[3.25rem]:truncate @max-[3.25rem]:px-0';
 const CLAMP = ['line-clamp-1', 'line-clamp-2', 'line-clamp-3'] as const;
 /** Si la semana no trae nada con hora, la rejilla abre aquí */
 const OPENS_AT = 8;
@@ -444,7 +455,7 @@ function DayColumn({
           style={frame(draft)}
           className={cn(
             'pointer-events-none absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-md border border-dashed bg-surface px-1.5 py-0.5 text-sm text-fg',
-            SUBJECT_TONE_CLASSES[draft.tone].border,
+            DATE_TONE_CLASSES[draft.tone].border,
           )}
         >
           <span className="truncate font-semibold">{draft.title}</span>
@@ -484,12 +495,14 @@ function HourPiece({
 }) {
   const { mark, span } = block.item;
   const { done = false, exam, tone, title, date } = mark;
-  const tones = SUBJECT_TONE_CLASSES[tone];
+  const tones = DATE_TONE_CLASSES[tone];
   const time =
     span.startsAt === null ? null : calendarDatesText.timeRange(span.startsAt, span.endsAt);
   const lines = linesIn(block.seen);
-  // Con poco alto, la hora en que empieza sigue al título y usa lo que le sobra al renglón. Con más, va en el suyo
-  const flows = lines <= CLAMP.length - 1;
+  // La hora tiene su lugar antes que el título. Si solo cabe un renglón va detrás de él, por si sobra
+  const flows = lines === 1;
+  const whole = lines >= ROOM_FOR_RANGE;
+  const upright = lines >= ROOM_UPRIGHT;
   return (
     <PieceMenu mark={mark} actions={actions}>
       <button
@@ -503,7 +516,7 @@ function HourPiece({
           actions.open(mark, event.currentTarget);
         }}
         className={cn(
-          '@container absolute z-1 flex flex-col overflow-hidden rounded-md border px-1 py-0.5 text-left text-sm ring-1 ring-surface focus-visible:z-10',
+          '@container absolute z-1 flex flex-col overflow-hidden rounded-md border py-0.5 text-left text-sm leading-[1.15] ring-1 ring-surface focus-visible:z-10',
           block.end - block.start < 45 && 'justify-center py-0',
           tones.chip,
           tones.border,
@@ -514,39 +527,59 @@ function HourPiece({
         )}
       >
         <span
+          // Parado llega hasta donde otra lo tapa, para que se corte con puntos y no a media palabra
+          style={
+            { '--seen': `${String((block.seen / 60) * HOUR_REM - EDGE_REM)}rem` } as CSSProperties
+          }
           className={cn(
-            'max-w-full shrink-0 break-words hyphens-auto',
-            CLAMP[Math.min(flows ? lines : lines - 1, CLAMP.length) - 1],
+            'flex max-w-full shrink-0 flex-col',
+            upright &&
+              '@max-[3.25rem]:h-(--seen) @max-[3.25rem]:w-full @max-[3.25rem]:justify-center @max-[3.25rem]:text-xs @max-[3.25rem]:leading-[1.15] @max-[3.25rem]:[writing-mode:vertical-rl]',
           )}
         >
-          <span>
-            <KindMark
-              kind={date.kind}
-              done={done}
-              tone={done ? null : tone}
-              inline
-              // En una columna muy angosta ese lugar es del título. El punto no dice más que el color, así que se va antes
+          <span
+            className={cn(
+              'max-w-full shrink-0 px-1 break-words hyphens-auto',
+              CLAMP[Math.min(flows ? 1 : lines - (whole ? 2 : 1), CLAMP.length) - 1],
+              upright && UPRIGHT_LINE,
+            )}
+          >
+            <span>
+              <KindMark
+                kind={date.kind}
+                done={done}
+                tone={done ? null : tone}
+                inline
+                // En una columna muy angosta ese lugar es del título. El punto no dice más que el color, así que se va antes
+                className={cn(
+                  'hidden',
+                  date.kind === 'other' ? '@[6.5rem]:inline-block' : 'size-3 @[4rem]:inline-block',
+                )}
+              />
+              {title}
+              {flows && span.startsAt !== null ? (
+                <>
+                  {/* El espacio va afuera. Dentro no dejaría bajar la hora, y partiría la última palabra del título */}{' '}
+                  <span className="font-normal whitespace-nowrap tabular-nums">
+                    {calendarDatesText.timeRange(span.startsAt, null)}
+                  </span>
+                </>
+              ) : null}
+            </span>
+          </span>
+          {flows || time === null || span.startsAt === null ? null : (
+            <span
               className={cn(
-                'hidden',
-                date.kind === 'other' ? '@[6rem]:inline-block' : 'size-3 @[3.5rem]:inline-block',
+                'max-w-full shrink-0 px-1 font-normal tabular-nums',
+                whole ? 'line-clamp-2 text-balance break-words' : 'truncate',
+                // Con tres a la misma hora ya solo cabe un renglón parado, y es del título. La hora la dice dónde está
+                upright && [UPRIGHT_LINE, '@max-[1.75rem]:hidden'],
               )}
-            />
-            {title}
-            {flows && span.startsAt !== null ? (
-              <>
-                {/* El espacio va afuera. Dentro no dejaría bajar la hora, y partiría la última palabra del título */}{' '}
-                <span className="font-normal whitespace-nowrap tabular-nums">
-                  {calendarDatesText.timeRange(span.startsAt, null)}
-                </span>
-              </>
-            ) : null}
-          </span>
+            >
+              {whole ? time : calendarDatesText.timeRange(span.startsAt, null)}
+            </span>
+          )}
         </span>
-        {flows || time === null ? null : (
-          <span className="line-clamp-2 max-w-full font-normal text-balance break-words tabular-nums">
-            {time}
-          </span>
-        )}
         {actions.editable ? (
           <span
             aria-hidden

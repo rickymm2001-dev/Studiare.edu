@@ -4,8 +4,8 @@
 import type { CalendarDateKind } from '@/data/schemas/studentDates';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
-import { SUBJECT_TONE_CLASSES, type SubjectTone } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
+import { DATE_TONE_CLASSES, type DateTone } from './dateTones';
 import { longDay } from './dayFormat';
 import { KindMark } from './KindMark';
 import type { DraftPiece, PieceActions, PieceLines } from './pieces';
@@ -30,7 +30,7 @@ function PieceText({
   startsAt: string | null;
   kind: CalendarDateKind;
   done: boolean;
-  tone: SubjectTone;
+  tone: DateTone;
   lines: PieceLines;
 }) {
   return (
@@ -65,7 +65,7 @@ export function DatePiece({
   dragging?: boolean;
 }) {
   const { done = false, exam, date, title, tone } = mark;
-  const tones = SUBJECT_TONE_CLASSES[tone];
+  const tones = DATE_TONE_CLASSES[tone];
   return (
     <PieceMenu mark={mark} actions={actions}>
       <button
@@ -110,7 +110,7 @@ export function DraftChip({ draft, lines }: { draft: DraftPiece; lines: PieceLin
       className={cn(
         shape,
         'border-dashed bg-surface text-fg',
-        SUBJECT_TONE_CLASSES[draft.tone].border,
+        DATE_TONE_CLASSES[draft.tone].border,
       )}
     >
       <PieceText

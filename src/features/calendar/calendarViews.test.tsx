@@ -48,10 +48,10 @@ const actions = {
 } satisfies PieceActions;
 
 describe('fechas y calendarios', () => {
-  it('la materia lleva su tono, lo personal va en grafito y solo un examen es examen', () => {
+  it('la materia lleva su tono, lo personal sin color va en blanco y solo un examen es examen', () => {
     expect(MARKS.map(({ tone, exam, calendar }) => [tone, exam, calendar])).toEqual([
       [3, true, 'subject:bio'],
-      [6, false, 'personal'],
+      ['plain', false, 'personal'],
     ]);
   });
   it('solo hay calendarios de lo que existe', () => {
@@ -316,6 +316,18 @@ describe('MyDayPanel', () => {
       />
     </MemoryRouter>
   );
+  it('debajo de la agenda no repite el día ni lo que sigue, y deja la carga del mes', () => {
+    const narrow = '@max-[56rem]:hidden';
+    const named = (name: string) => screen.getByRole('region', { name });
+    render(panel({ afterAgenda: true }));
+    expect(named(text.day.title)).toHaveClass(narrow);
+    expect(named(text.next.title)).toHaveClass(narrow);
+    expect(named(t.calendar.month.title)).not.toHaveClass(narrow);
+    cleanup();
+    render(panel());
+    expect(named(text.day.title)).not.toHaveClass(narrow);
+  });
+
   it('junta el día, lo que sigue y el mes', () => {
     render(panel());
     const day = screen.getByRole('region', { name: text.day.title });

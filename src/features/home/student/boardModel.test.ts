@@ -3,7 +3,7 @@ import type { MyCourses, MySubject } from '@/data/catalog/myCourses';
 import type { CalendarDate } from '@/data/catalog/studentDates';
 import { DATE_COLORS } from '@/data/schemas/studentDates';
 import { COLOR_TONES } from '@/features/calendar/dateMarks';
-import { NEUTRAL_TONE, subjectTone } from '@/ui/tones';
+import { subjectTone } from '@/ui/tones';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import {
   continueView,
@@ -232,7 +232,7 @@ describe('tablero del alumno, cuentas', () => {
       ]);
     });
 
-    it('el tono es el de su curso, el de su id si no lo tiene, y grafito sin materia', () => {
+    it('el tono es el de su curso, el de su id si no lo tiene, y en blanco sin materia ni color', () => {
       const rows = homeDates(
         [
           own({ id: 'suya' }),
@@ -247,7 +247,7 @@ describe('tablero del alumno, cuentas', () => {
       expect(rows.map((row) => row.tone)).toEqual([
         course,
         subjectTone('materia-ajena'),
-        NEUTRAL_TONE,
+        'plain',
         course,
       ]);
     });

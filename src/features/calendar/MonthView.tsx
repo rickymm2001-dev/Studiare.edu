@@ -13,9 +13,9 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
 import { useMediaQuery } from '@/ui/hooks/use-media-query';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import { byWeight, type DateMark } from './dateMarks';
 import { DatePiece, DraftChip } from './DatePiece';
+import { DATE_TONE_CLASSES } from './dateTones';
 import { longDay, monthAndYear } from './dayFormat';
 import { linesFor, type DraftPiece, type PieceActions } from './pieces';
 import { useCalendarDrag } from './useCalendarDrag';
@@ -293,16 +293,13 @@ function DayButton({
           .slice(0, MAX_DOTS)
           .map((mark) =>
             mark.exam ? (
-              <span
-                key={mark.id}
-                className={cn('rounded-xs', SUBJECT_TONE_CLASSES[mark.tone].tile)}
-              >
+              <span key={mark.id} className={cn('rounded-xs', DATE_TONE_CLASSES[mark.tone].tile)}>
                 <Flag className="size-3" />
               </span>
             ) : (
               <span
                 key={mark.id}
-                className={cn('size-1.5 rounded-full', SUBJECT_TONE_CLASSES[mark.tone].solid)}
+                className={cn('size-1.5 rounded-full', DATE_TONE_CLASSES[mark.tone].solid)}
               />
             ),
           )}
@@ -317,7 +314,7 @@ function DayButton({
               key={key}
               className={cn(
                 'flex min-w-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-sm font-medium',
-                mark ? SUBJECT_TONE_CLASSES[mark.tone].chip : 'bg-muted text-fg-muted',
+                mark ? DATE_TONE_CLASSES[mark.tone].chip : 'bg-muted text-fg-muted',
                 mark?.exam && 'font-bold',
               )}
             >
@@ -327,7 +324,7 @@ function DayButton({
                 <span
                   className={cn(
                     'size-1.5 shrink-0 rounded-full',
-                    SUBJECT_TONE_CLASSES[mark.tone].solid,
+                    DATE_TONE_CLASSES[mark.tone].solid,
                   )}
                 />
               ) : (

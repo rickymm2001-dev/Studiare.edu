@@ -212,6 +212,7 @@ export function StudentBoard({
         {classes.length > 0 ? (
           <CoursesCard
             classes={classes}
+            besideLive={live !== null}
             className={cn('max-lg:order-last', hasEvent ? 'lg:col-span-7' : 'lg:col-span-12')}
           />
         ) : null}
@@ -690,9 +691,12 @@ function Mix({ mix }: { mix: Record<CounterKind, number> }) {
 
 function CoursesCard({
   classes,
+  besideLive,
   className,
 }: {
   classes: readonly HomeClass[];
+  /** En computadora va junto a la sesión en vivo, que es más alta. Los cursos se reparten ese alto para no dejar un hueco */
+  besideLive: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -713,7 +717,12 @@ function CoursesCard({
           <ChevronRight aria-hidden className="size-4" />
         </Link>
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
+      <ul
+        className={cn(
+          'm-0 grid list-none grid-cols-1 gap-4 p-0 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none',
+          besideLive && 'lg:flex-1 lg:grid-flow-row lg:content-evenly lg:gap-3',
+        )}
+      >
         {classes.map(({ subject, lesson }) => {
           const percent = courseProgress(subject);
           return (
@@ -721,9 +730,28 @@ function CoursesCard({
               key={subject.id}
               className={cn('flex min-w-0 items-center gap-3', only && 'flex-wrap gap-x-4')}
             >
-              <ProgressRing percent={percent} label={copy.ring(subject.title, percent)} size={60} />
-              <div className={cn('flex min-w-0 flex-col', only && 'flex-[1_1_10rem]')}>
-                <span className="flex items-center gap-1.5 text-base font-semibold text-fg">
+              <div className={cn('shrink-0', only && besideLive && 'lg:[zoom:1.6]')}>
+                <ProgressRing
+                  percent={percent}
+                  label={copy.ring(subject.title, percent)}
+                  size={60}
+                />
+              </div>
+              <div
+                className={cn(
+                  'flex min-w-0 flex-col',
+                  only && 'flex-[1_1_10rem]',
+                  besideLive &&
+                    !only &&
+                    'lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-4',
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex items-center gap-1.5 text-base font-semibold text-fg',
+                    only && besideLive && 'lg:text-lg',
+                  )}
+                >
                   <span
                     aria-hidden
                     className={cn(
@@ -739,7 +767,11 @@ function CoursesCard({
                 {only ? null : (
                   <Link
                     to={lessonPath(lesson.id)}
-                    className="inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink hover:underline lg:min-h-8"
+                    className={cn(
+                      'inline-flex min-h-touch items-center text-sm font-semibold text-primary-ink hover:underline lg:min-h-8',
+                      // En su propio renglón del curso, al extremo y a media altura
+                      besideLive && 'lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-70',
+                    )}
                   >
                     {copy.next(lesson.title)}
                   </Link>

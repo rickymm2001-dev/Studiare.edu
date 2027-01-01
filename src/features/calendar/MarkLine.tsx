@@ -3,8 +3,8 @@
 import { Check } from 'lucide-react';
 import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { cn } from '@/ui/cn';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
+import { DATE_TONE_CLASSES } from './dateTones';
 import { KindMark } from './KindMark';
 import type { PieceActions } from './pieces';
 import { PieceMenu } from './PieceMenu';
@@ -12,7 +12,7 @@ import { removeFromRow, ROW_KEYS } from './rowKeys';
 
 export function MarkLine({ mark, actions }: { mark: DateMark; actions: PieceActions | null }) {
   const { date, title, time, note, done = false, tone } = mark;
-  const tones = SUBJECT_TONE_CLASSES[tone];
+  const tones = DATE_TONE_CLASSES[tone];
   const name = (
     <>
       <span

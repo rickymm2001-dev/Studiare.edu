@@ -52,6 +52,7 @@ import { calendarDatesText } from '@/i18n/lanes/calendarDates';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
+import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Dialog } from '@/ui/components/dialog';
 import { Kbd } from '@/ui/components/key-hint';
@@ -88,6 +89,7 @@ import { MyDayPanel, type MyDay } from './MyDayPanel';
 import { anchorAt } from './panelAnchor';
 import type { DraftPiece, PieceActions } from './pieces';
 import { reviewEvents } from './reviewExport';
+import { monthOfDays } from './shownMonth';
 import { useCalendarLoad } from './useCalendarLoad';
 import { useDateActions } from './useDateActions';
 import { canSaveDates, useStudentDates } from './useStudentDates';
@@ -371,8 +373,7 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
   const month = isAgenda
     ? yearMonthOf(from)
     : view === 'week'
-      ? // El mes de en medio, porque una semana puede tocar dos
-        yearMonthOf(weekDays[Math.floor(weekDays.length / 2)] ?? from)
+      ? monthOfDays(weekDays, selected)
       : cursor;
   const bounds = monthBounds(month.year, month.month);
   const summary = monthSummary({
@@ -462,28 +463,35 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
       <ScreenHeader title={t.screens.calendar.title} />
       <div className="@container">
         <div className="animate-rise grid grid-cols-1 overflow-clip rounded-xl border border-line bg-surface @[56rem]:grid-cols-[minmax(0,1fr)_15.75rem] @[66rem]:grid-cols-[13rem_minmax(0,1fr)_15.75rem]">
-          <div className="hidden flex-col gap-5 border-r border-line px-3 py-4 @[66rem]:flex">
-            {editable ? (
-              <Button
-                type="button"
-                variant="tint"
-                onClick={(event) => {
-                  addOnDay(event.currentTarget);
-                }}
-              >
-                <Plus aria-hidden />
-                {datesText.add}
-              </Button>
-            ) : null}
-            <MiniMonth
-              month={month}
-              today={today}
-              selected={selected}
-              marks={shownMarks}
-              onSelect={goTo}
-              {...(view === 'week' ? { band: weekDays } : {})}
-            />
-            {calendars(false)}
+          <div className="hidden border-r border-line @[66rem]:flex">
+            <div
+              className={cn(
+                'flex min-w-0 flex-1 flex-col gap-5 self-start px-3 py-4',
+                isAgenda && 'sticky top-0',
+              )}
+            >
+              {editable ? (
+                <Button
+                  type="button"
+                  variant="tint"
+                  onClick={(event) => {
+                    addOnDay(event.currentTarget);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  {datesText.add}
+                </Button>
+              ) : null}
+              <MiniMonth
+                month={month}
+                today={today}
+                selected={selected}
+                marks={shownMarks}
+                onSelect={goTo}
+                {...(view === 'week' ? { band: weekDays } : {})}
+              />
+              {calendars(false)}
+            </div>
           </div>
 
           <section aria-labelledby={CALENDAR_TITLE_ID} className="flex min-w-0 flex-col">
@@ -698,32 +706,39 @@ export function StudentCalendarScreen({ session }: { session: ReadySession }) {
             )}
           </section>
 
-          {/* Con muchas cosas en un día se recorre solo, para que el mes no se estire ni se vaya de la vista */}
-          <div
-            ref={dayPanel}
-            className="min-w-0 scroll-mt-20 border-t border-line [scrollbar-width:thin] @[56rem]:max-h-200 @[56rem]:overflow-y-auto @[56rem]:border-t-0 @[56rem]:border-l"
-          >
-            <MyDayPanel
-              today={today}
-              info={myDay}
-              onAdd={onAdd}
-              actions={pieces}
-              upcoming={nextMarks(marks, { today, selected, limit: UPCOMING })}
-              month={{
-                day: bounds.first,
-                scheduled: summary.scheduled,
-                busiest: summary.busiest,
-                note:
-                  load === null
-                    ? // Si el día ya lo dijo, el mes no lo repite
-                      myDay.notice === base.detailNoDecks
-                      ? null
-                      : base.detailNoDecks
-                    : summary.forecastCovers
-                      ? null
-                      : base.month.partial(FORECAST_DAYS),
-              }}
-            />
+          {/* La línea es de la columna entera. Con muchas cosas en un día se recorre solo lo de adentro, para que el mes no se
+              estire ni se vaya de la vista. La agenda es larga, así que ahí acompaña a lo que se lee */}
+          <div className="min-w-0 border-t border-line @[56rem]:border-t-0 @[56rem]:border-l">
+            <div
+              ref={dayPanel}
+              className={cn(
+                'scroll-mt-20 [scrollbar-width:thin] @[56rem]:max-h-200 @[56rem]:overflow-y-auto',
+                isAgenda && '@[56rem]:sticky @[56rem]:top-0 @[56rem]:max-h-[min(50rem,100dvh)]',
+              )}
+            >
+              <MyDayPanel
+                afterAgenda={isAgenda}
+                today={today}
+                info={myDay}
+                onAdd={onAdd}
+                actions={pieces}
+                upcoming={nextMarks(marks, { today, selected, limit: UPCOMING })}
+                month={{
+                  day: bounds.first,
+                  scheduled: summary.scheduled,
+                  busiest: summary.busiest,
+                  note:
+                    load === null
+                      ? // Si el día ya lo dijo, el mes no lo repite
+                        myDay.notice === base.detailNoDecks
+                        ? null
+                        : base.detailNoDecks
+                      : summary.forecastCovers
+                        ? null
+                        : base.month.partial(FORECAST_DAYS),
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

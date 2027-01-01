@@ -297,6 +297,7 @@ export function DateFields({
           <ColorDots
             value={draft.color}
             subjectTitle={subjectTitle}
+            needsSubject={exam}
             onChange={(color) => {
               change({ color });
             }}

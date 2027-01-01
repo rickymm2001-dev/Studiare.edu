@@ -52,7 +52,7 @@ export const studentCalendarText = {
     add: (day: string) => `Agregar el ${day}`,
     andNew: (n: number) => `y ${count(n, 'tarjeta nueva', 'tarjetas nuevas')}`,
     /** Bajo la cifra de un día que todavía no llega */
-    projected: 'Es una proyección. Cambia con lo que repases.',
+    projected: 'Puede cambiar según lo que repases.',
   },
   next: {
     title: 'Lo que sigue',

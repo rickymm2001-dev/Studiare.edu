@@ -418,6 +418,17 @@ describe('Inicio del alumno, tablero', () => {
     ).toBeNull();
   });
 
+  it('junto a la sesión en vivo, que es más alta, los cursos se reparten el alto', async () => {
+    const list = () => within(region(text.courses.title)).getByRole('list');
+    board({ loadSupport: () => Promise.resolve({ ok: true as const, subjects: [support] }) });
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(list()).toHaveClass('lg:flex-1', 'lg:content-evenly');
+    cleanup();
+    board();
+    await screen.findByRole('link', { name: /Continuar clase/ });
+    expect(list()).not.toHaveClass('lg:flex-1');
+  });
+
   it('en el teléfono la sesión en vivo de hoy o de mañana sube hasta arriba, y otros días no cambia nada', async () => {
     const live = { loadSupport: () => Promise.resolve({ ok: true as const, subjects: [support] }) };
     const liveCard = () =>

@@ -1,13 +1,13 @@
 // Lo que el mes, la semana, la agenda y Mi día saben hacer con una fecha en el calendario nuevo
 import type { DateSpan } from '@/engines/agenda';
 import type { CalendarDateKind, DateColor } from '@/data/schemas/studentDates';
-import type { SubjectTone } from '@/ui/tones';
 import type { DateMark } from './dateMarks';
+import type { DateTone } from './dateTones';
 
 /** La fecha nueva mientras se escribe, punteada en su lugar */
 export interface DraftPiece extends DateSpan {
   title: string;
-  tone: SubjectTone;
+  tone: DateTone;
   kind: CalendarDateKind;
 }
 

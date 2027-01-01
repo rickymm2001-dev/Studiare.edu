@@ -238,9 +238,15 @@ describe('WeekView, lo que se encima', () => {
     expect(exam().compareDocumentPosition(other)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('en una hora el título y la hora en que empieza comparten los renglones', () => {
+  it('en una hora se leen el título y a qué hora empieza, cada uno en su renglón', () => {
     show([date({ startsAt: '09:00', endsAt: '10:00' })]);
-    expect(within(exam()).getByText('9 a. m.')).toBeInTheDocument();
+    const time = within(exam()).getByText('9 a. m.');
+    // Fuera del título, que se corta a dos renglones y se la llevaba
+    expect(time.previousElementSibling).toHaveClass('line-clamp-2');
+    expect(time.previousElementSibling).not.toHaveTextContent('9 a. m.');
+    cleanup();
+    show([date({ startsAt: '09:00', endsAt: '09:30' })]);
+    expect(within(exam()).getByText('9 a. m.').closest('.line-clamp-1')).not.toBeNull();
     cleanup();
     show([date({ startsAt: '09:00', endsAt: '11:00' })]);
     expect(within(exam()).getByText('9 a 11 a. m.')).toBeInTheDocument();

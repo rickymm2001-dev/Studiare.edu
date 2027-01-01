@@ -17,6 +17,7 @@ import { landingLaneText } from '@/i18n/lanes/landing';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { NEUTRAL_TONE, SUBJECT_TONE_CLASSES, subjectTone, type SubjectTone } from '@/ui/tones';
+import { DATE_TONE_CLASSES, swatchOf, type DateTone } from './dateTones';
 
 export interface DateMark extends CalendarMark {
   /** «Parcial» */
@@ -26,7 +27,7 @@ export interface DateMark extends CalendarMark {
   /** El título con lo que es, su hora y si ya se hizo, para el lector de pantalla */
   long: string;
   note: string | null;
-  tone: SubjectTone;
+  tone: DateTone;
   /** «9 a 11 a. m.». null si es de todo el día */
   time: string | null;
   /** La fecha completa, para abrirla o cambiarla */
@@ -48,8 +49,7 @@ const slugOf = (title: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
-const toneOf = (title: string | null): SubjectTone =>
-  title === null ? NEUTRAL_TONE : subjectTone(slugOf(title));
+const toneOf = (title: string): SubjectTone => subjectTone(slugOf(title));
 
 export const COLOR_TONES: Record<DateColor, SubjectTone> = {
   navy: 1,
@@ -62,12 +62,24 @@ export const COLOR_TONES: Record<DateColor, SubjectTone> = {
 export const COLOR_OPTIONS = DATE_COLORS.map((color) => ({
   color,
   label: calendarDatesText.colors[color],
-  swatch: SUBJECT_TONE_CLASSES[COLOR_TONES[color]].solid,
+  swatch: swatchOf(COLOR_TONES[color]),
 }));
 
-/** El tono de una fecha. El color que le puso o, sin él, el de su materia */
-export const dateTone = (date: Pick<CalendarDate, 'color' | 'subjectTitle'>): SubjectTone =>
-  date.color === null ? toneOf(date.subjectTitle) : COLOR_TONES[date.color];
+/** El tono de una fecha. El color que le puso o, sin él, el de su materia. Sin materia ni color va en blanco */
+export function dateTone(date: { color: DateColor | null; subjectTitle: string }): SubjectTone;
+export function dateTone(date: Pick<CalendarDate, 'color' | 'subjectTitle'>): DateTone;
+export function dateTone({ color, subjectTitle }: Pick<CalendarDate, 'color' | 'subjectTitle'>) {
+  if (color !== null) return COLOR_TONES[color];
+  return subjectTitle === null ? 'plain' : toneOf(subjectTitle);
+}
+
+/** La primera opción de la paleta, el color que trae la fecha si el alumno no elige otro */
+export const autoColor = (subjectTitle: string | null, needsSubject = false) => ({
+  ...(subjectTitle === null && !needsSubject
+    ? { label: calendarDatesText.colorAutoNone, short: calendarDatesText.colorAutoNoneShort }
+    : { label: calendarDatesText.colorAuto, short: calendarDatesText.colorAutoShort }),
+  swatch: swatchOf(dateTone({ color: null, subjectTitle })),
+});
 
 /** El título que le puso o, sin él, el tipo y la materia */
 export const nameOf = (date: Pick<CalendarDate, 'title' | 'kind' | 'subjectTitle'>): string =>
@@ -144,7 +156,7 @@ export function calendarOptions(
     subjects.set(calendarOf(date), {
       key: calendarOf(date),
       label: date.subjectTitle ?? studentDatesText.kinds.other,
-      swatch: SUBJECT_TONE_CLASSES[toneOf(date.subjectTitle)].solid,
+      swatch: DATE_TONE_CLASSES[dateTone({ color: null, subjectTitle: date.subjectTitle })].solid,
     });
   }
   return [

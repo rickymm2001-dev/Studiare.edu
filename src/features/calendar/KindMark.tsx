@@ -3,7 +3,7 @@
 import { Check, Circle, Flag } from 'lucide-react';
 import { isExamKind, type CalendarDateKind } from '@/data/schemas/studentDates';
 import { cn } from '@/ui/cn';
-import { SUBJECT_TONE_CLASSES, type SubjectTone } from '@/ui/tones';
+import { DATE_TONE_CLASSES, type DateTone } from './dateTones';
 
 export function KindMark({
   kind,
@@ -15,12 +15,12 @@ export function KindMark({
   kind: CalendarDateKind;
   done: boolean;
   /** La pinta con el color lleno de la fecha. Sin él va del color del texto */
-  tone?: SubjectTone | null;
+  tone?: DateTone | null;
   /** Va dentro de un texto de varios renglones, al principio */
   inline?: boolean;
   className?: string;
 }) {
-  const tones = tone === null ? null : SUBJECT_TONE_CLASSES[tone];
+  const tones = tone === null ? null : DATE_TONE_CLASSES[tone];
   const size = cn('size-3.5 shrink-0', inline && 'mr-1 inline-block align-[-0.15em]', className);
   const mark = cn(size, tones?.stroke);
   if (isExamKind(kind)) return <Flag aria-hidden strokeWidth={2.5} className={mark} />;

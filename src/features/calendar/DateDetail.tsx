@@ -20,9 +20,9 @@ import { studentDatesText } from '@/i18n/lanes/studentDates';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { CheckboxField } from '@/ui/components/field';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import { ColorDots } from './ColorDots';
 import { dateTone, nameOf } from './dateMarks';
+import { DATE_TONE_CLASSES } from './dateTones';
 import { longDay } from './dayFormat';
 import { KindMark } from './KindMark';
 
@@ -61,7 +61,7 @@ export function DateDetail({
         <span
           className={cn(
             'mr-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold',
-            SUBJECT_TONE_CLASSES[dateTone(date)].chip,
+            DATE_TONE_CLASSES[dateTone(date)].chip,
           )}
         >
           <KindMark kind={date.kind} done={done} />

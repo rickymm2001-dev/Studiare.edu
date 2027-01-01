@@ -13,6 +13,7 @@ import {
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { screenPath } from '@/app/screens';
+import { DATE_TONE_CLASSES } from '@/features/calendar/dateTones';
 import { EXPIRY_WARNING_DAYS } from '@/features/store/expiry';
 import { coursePath } from '@/features/store/paths';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
@@ -170,7 +171,7 @@ function EntryRow({ entry, repeated }: { entry: TimelineEntry; repeated: boolean
           };
   return (
     <li className={cn('flex items-center gap-3', repeated && 'max-lg:hidden')}>
-      <DayTile day={entry.day} top="month" className={SUBJECT_TONE_CLASSES[shown.tone].tile} />
+      <DayTile day={entry.day} top="month" className={DATE_TONE_CLASSES[shown.tone].tile} />
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold text-fg">{shown.title}</span>
         <span className="sr-only">{longDay(entry.day)}</span>
@@ -371,7 +372,7 @@ function Chart({ timeline }: { timeline: Timeline }) {
 }
 
 function DateBar({ date, from, to }: { date: HomeDate; from: number; to: number }) {
-  const tone = SUBJECT_TONE_CLASSES[date.tone];
+  const tone = DATE_TONE_CLASSES[date.tone];
   const expiry = date.kind === 'expiry';
   // Las mismas señas del Calendario, bandera en un examen y círculo en un pendiente
   const Icon = expiry ? CalendarClock : date.exam ? Flag : date.pending ? Circle : CalendarDays;

@@ -7,8 +7,8 @@ import { shiftMonth, yearMonthOf, type YearMonth } from '@/engines/studyCalendar
 import { t } from '@/i18n/es-MX';
 import { studentCalendarText } from '@/i18n/lanes/studentCalendar';
 import { cn } from '@/ui/cn';
-import { SUBJECT_TONE_CLASSES } from '@/ui/tones';
 import { byWeight, type DateMark } from './dateMarks';
+import { DATE_TONE_CLASSES } from './dateTones';
 import { longDay, monthAndYear } from './dayFormat';
 
 const text = studentCalendarText.mini;
@@ -157,7 +157,7 @@ export function MiniMonth({
                                 key={mark.id}
                                 className={cn(
                                   'size-1 rounded-full',
-                                  SUBJECT_TONE_CLASSES[mark.tone].solid,
+                                  DATE_TONE_CLASSES[mark.tone].solid,
                                 )}
                               />
                             ))}

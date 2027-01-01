@@ -36,12 +36,16 @@ export const calendarText = {
       `Se proyectan ${reviews.toLocaleString('es-MX')} repasos y ${news.toLocaleString('es-MX')} tarjetas nuevas.`,
     detailNothingPast: 'No registraste actividad este día.',
     detailNothingToday: 'Todavía no registras actividad hoy.',
-    detailNoLoad: 'No hay carga proyectada este día.',
+    detailNoLoad: isPregradoBuild()
+      ? 'No tienes tarjetas para este día.'
+      : 'No hay carga proyectada este día.',
     detailNoDecks: isPregradoBuild()
-      ? 'Todavía no tienes tarjetas, así que no hay carga proyectada.'
+      ? 'Todavía no tienes tarjetas. Crea la primera y aquí verás cuántas te tocan cada día.'
       : 'Todavía no sigues mazos, así que no hay carga proyectada.',
     detailBeyond: (days: number) =>
-      `La proyección de repasos llega a ${days.toLocaleString('es-MX')} días, así que este día todavía no tiene carga.`,
+      isPregradoBuild()
+        ? `Calculamos tus tarjetas para los próximos ${days.toLocaleString('es-MX')} días. Este queda más lejos.`
+        : `La proyección de repasos llega a ${days.toLocaleString('es-MX')} días, así que este día todavía no tiene carga.`,
     detailWeek: (branch: string) => `Esta semana te enfocas en ${branch}.`,
     detailSimulator: (n: number, total: number) =>
       `Domingo de simulador completo ${n} de ${total}.`,
@@ -87,7 +91,9 @@ export const calendarText = {
       busiest: 'Día más cargado',
       none: 'Sin carga',
       partial: (days: number) =>
-        `La proyección llega a ${days.toLocaleString('es-MX')} días, así que el resto del mes todavía no cuenta.`,
+        isPregradoBuild()
+          ? `Calculamos tus tarjetas para los próximos ${days.toLocaleString('es-MX')} días, así que falta el resto del mes.`
+          : `La proyección llega a ${days.toLocaleString('es-MX')} días, así que el resto del mes todavía no cuenta.`,
     },
     pills: {
       reviews: (n: number) => (n === 1 ? '1 repaso' : `${n.toLocaleString('es-MX')} repasos`),
