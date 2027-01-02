@@ -2,7 +2,7 @@
 // menciona el ENARM ni el aviso de versión de demostración, que es de otra audiencia
 import { t } from '@/i18n/es-MX';
 import { PENDING_INVITE_KEY } from '@/data/attribution/pendingInvite';
-import { expect, test } from './support/fixtures';
+import { expect, signIn, STUDENT, test } from './support/fixtures';
 
 const landing = t.lanes.landing.pregrado;
 
@@ -16,6 +16,23 @@ const PUBLIC_PATHS = [
   '/acceso/entrar',
   '/cursos',
 ] as const;
+
+test('con la sesión abierta la portada se ve en /portada, y Entrar regresa a Inicio', async ({
+  page,
+  cloud,
+  courses,
+}) => {
+  await signIn(page, cloud, courses, STUDENT);
+  await page.goto('/portada');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    landing.hero.titleLines.join(' '),
+  );
+  // Sin el marco de la app, igual que la ve quien no ha entrado
+  await expect(page.getByRole('navigation', { name: t.nav.label })).toHaveCount(0);
+  await page.getByRole('link', { name: landing.nav.login }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Alumna');
+});
 
 test.describe('pregrado sin sesión', () => {
   test('la portada vende cursos de ciencias básicas y lleva a crear la cuenta', async ({
