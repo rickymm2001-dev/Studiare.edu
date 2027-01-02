@@ -514,7 +514,10 @@ describe('lo demás de un cuestionario', () => {
       await me.click(screen.getByRole('button', { name: text.publishFor('Repaso') }));
       await me.click(await screen.findByRole('button', { name: ask.save }));
       expect(await screen.findByText(ask.stopped)).toBeVisible();
-      expect(await screen.findByText(words.needPrompt)).toBeVisible();
+      // El aviso ya existe antes de que la pestaña de Preguntas vuelva a verse, así que se espera a que se vea
+      await waitFor(() => {
+        expect(screen.getByText(words.needPrompt)).toBeVisible();
+      });
       expect(api.setQuizStatus).not.toHaveBeenCalled();
       expect(api.saveQuestion).not.toHaveBeenCalled();
     });
