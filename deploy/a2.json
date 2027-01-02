@@ -545,6 +545,14 @@
     {
       "file": "supabase/migrations/20270215000007_support_reply_default.sql",
       "note": "Plazo de respuesta de 6 horas por omisión en el seguimiento de cada curso. Cambia el valor por omisión de subject_support.reply_hours_min de 4 a 6 y redefine con la misma firma staff_subject_support y staff_set_subject_support de 20270116000001. Si llega solo uno de los dos plazos, el otro se queda como estaba, y si no caben juntos falla con 23514 y el hint invalid_reply_hours sin guardar nada. No toca ningún renglón guardado, así que un curso con 4 y 6 sigue diciendo 4 a 6 horas hasta que alguien escriba 6 y 6 en su seguimiento. Después de aplicarla se lee la columna cursos_con_otro_plazo de su comprobación, que dice cuántos son. El plan no exige esa comprobación, porque esa cuenta cambia con el tiempo. Es idempotente. Si esas dos definiciones de 20270116000001 se vuelven a correr, después va esta. La página se puede publicar antes o después. Escrita y sin aplicar. Pide el sí de Ricardo"
+    },
+    {
+      "file": "supabase/migrations/20270216000001_reminder_time_zones.sql",
+      "note": "Los recordatorios de repaso ya no leen del disco todas las zonas horarias cada vez que un alumno abre la app. Redefine con la misma firma reminder_prefs_json, set_reminder_prefs y put_due_snapshot de 20261029000001 y agrega known_time_zone, que es interna. Ninguna contesta distinto. No toca datos. Es idempotente. Si 20261029000001 se vuelve a correr, después va esta. La página se puede publicar antes o después"
+    },
+    {
+      "file": "supabase/migrations/20270216000002_student_read_speed.sql",
+      "note": "La tienda y los cursos sin cargar de más la base. Parte blocks_write, lessons_write y quizzes_manage en insertar, cambiar y borrar con la misma condición, y calcula is_admin() una vez por consulta en todas las políticas. Nadie gana ni pierde lectura ni escritura. No toca datos. Es idempotente. Bloquea un momento las tablas con políticas, así que se aplica con poco tráfico. Si se vuelve a correr una migración que crea esas tres políticas, después va esta. La página se puede publicar antes o después"
     }
   ],
   "functions": [

@@ -1,17 +1,19 @@
--- Pruebas de abrir la app y la tienda sin cargar de más la base (20270216000001_student_open_speed.sql). Usuarios y
--- catálogo propios (prefijo so) dentro de una transacción que se deshace al final
---   Z1  known_time_zone contesta lo mismo que pg_timezone_names en todas las zonas y en las que no existen, y ninguna
---       sesión la llama directo
+-- Pruebas de abrir la app y la tienda sin cargar de más la base (20270216000001_reminder_time_zones.sql y
+-- 20270216000002_student_read_speed.sql). Usuarios y catálogo propios (prefijo so) dentro de una transacción que se deshace
+-- al final
+--   Z1  known_time_zone contesta lo mismo que pg_timezone_names en una muestra de zonas, en las de México y en las que no
+--       existen, y ninguna sesión la llama directo
 --   Z2  las tres funciones que la usan ya no leen pg_timezone_names y conservan sus permisos
 --   F1  ninguna política calcula is_admin() en cada renglón, y las de escritura ya no corren al leer
 --   V1  lo que lee cada persona es idéntico con las reglas de antes y con las nuevas, en todas las tablas con reglas
 --   E1  lo que cada persona puede insertar, cambiar y borrar es idéntico con las reglas de antes y con las nuevas
 --   C1  las comparaciones de V1 y E1 sí ven diferencias entre personas, para que no pasen por vacías
---   R1  repetir la migración no cambia ninguna política
+--   R1  repetir las migraciones no cambia ninguna política
 \set ON_ERROR_STOP on
 -- run.sh vuelve a correr migraciones viejas después de todas, que regresan políticas a su forma anterior. Aquí se corre
 -- otra vez para dejar la base en el orden del proyecto real
-\ir ../migrations/20270216000001_student_open_speed.sql
+\ir ../migrations/20270216000001_reminder_time_zones.sql
+\ir ../migrations/20270216000002_student_read_speed.sql
 
 create or replace function pg_temp.id(k text) returns uuid language sql immutable as $$
   select md5('so:' || k)::uuid
@@ -115,18 +117,25 @@ end $$;
 do $$
 declare
   v text;
+  v_n integer;
 begin
-  select string_agg(z.name, ', ') into v from pg_catalog.pg_timezone_names z where not public.known_time_zone(z.name);
+  -- Una muestra, porque cada zona fuera de la lista vuelve a leer todas del disco
+  select string_agg(z.name, ', ') into v
+    from (select name from pg_catalog.pg_timezone_names
+      where name like 'America/%' and name ~ 'Me|Mex|Can|Mont|Tij|Herm|Chih|Maz|Mata|Bah|Jua|Oji'
+        or name in ('UTC', 'Europe/Madrid', 'Asia/Tokyo')) z
+    where not public.known_time_zone(z.name);
   perform pg_temp.expect(v is null, 'Z1. No reconoce zonas que la base sí conoce ' || coalesce(v, ''));
   select string_agg(z, ', ') into v
     from unnest(array['Marte/Olimpo', 'america/merida', 'America/Merida ', '', 'Merida', 'UTC+6', '+05:00']) z
     where public.known_time_zone(z) is distinct from exists (select 1 from pg_catalog.pg_timezone_names n where n.name = z);
   perform pg_temp.expect(v is null, 'Z1. Contesta distinto que la base en ' || coalesce(v, ''));
   perform pg_temp.expect(public.known_time_zone(null) is false, 'Z1. Sin zona debía ser falso');
-  select string_agg(m[1], ', ') into v
-    from regexp_matches(pg_get_functiondef('public.known_time_zone(text)'::regprocedure), '''(America/[A-Za-z_]+)''', 'g') m
-    where not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = m[1]);
-  perform pg_temp.expect(v is null, 'Z1. La lista de México trae zonas que la base no conoce ' || coalesce(v, ''));
+  select string_agg(m[1], ', ') filter (where not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = m[1])),
+      count(*) into v, v_n
+    from regexp_matches(pg_get_functiondef('public.known_time_zone(text)'::regprocedure), '''(America/[A-Za-z_]+)''', 'g') m;
+  perform pg_temp.expect(v is null and v_n = 10,
+    'Z1. La lista de México no trae diez zonas o trae alguna que la base no conoce ' || coalesce(v, ''));
   perform pg_temp.expect(
     not has_function_privilege('anon', 'public.known_time_zone(text)', 'execute')
     and not has_function_privilege('authenticated', 'public.known_time_zone(text)', 'execute')
@@ -208,7 +217,7 @@ insert into public.products (id, kind, lesson_id, block_id, subject_id, access_m
   (pg_temp.id('P6'), 'subject', null, null, pg_temp.id('S4'), 12, true)
   on conflict do nothing;
 insert into public.product_prices (product_id, amount_mxn, billing, valid_from)
-  select p.id, 100, 'one_time', now() - interval '2 days' from public.products p where p.id in
+  select p.id, 100, 'one_time', now() - interval '1 minute' from public.products p where p.id in
     (pg_temp.id('P1'), pg_temp.id('P2'), pg_temp.id('P3'), pg_temp.id('P4'), pg_temp.id('P5'), pg_temp.id('P6'));
 insert into public.product_prices (product_id, amount_mxn, billing, valid_from)
   select p.id, 50, 'one_time', now() + interval '2 days' from public.products p where p.id = pg_temp.id('P1');
@@ -268,6 +277,7 @@ insert into escrituras values
   ('precio nuevo', $q$insert into public.product_prices (product_id, amount_mxn, billing) values (pg_temp.id('P1'), 1, 'one_time')$q$),
   ('cambiar un ajuste', $q$update public.platform_settings set value = value where key = 'feature_flags'$q$),
   ('invitar', $q$insert into public.signup_invitations (email) values ('so-invitado@x.mx')$q$),
+  ('crear o cambiar B1 en un paso', $q$insert into public.blocks (id, subject_id, slug, title) values (pg_temp.id('B1'), pg_temp.id('S1'), 'so-b1', 'SO Otra') on conflict (id) do update set title = excluded.title$q$),
   ('darse un rol', $q$update public.user_roles set role = 'admin' where user_id = auth.uid()$q$);
 
 create temp table quienes (k text);
@@ -297,7 +307,7 @@ begin
       from nuevas where tipo = 'lee' and que = 'tabla lessons' and k in ('u1', 'u2', 'anon')),
     'C1. El alumno y el visitante debían ver solo lo publicado en curso publicado');
   perform pg_temp.expect(
-    (select bool_and(r like '%' || pg_temp.id('P1') || '/100%' and r not like '%' || pg_temp.id('P4') || '%' and r not like '%/50.%')
+    (select bool_and(r like '%' || pg_temp.id('P1') || '/100%' and r not like '%' || pg_temp.id('P4') || '%' and r not like '%' || pg_temp.id('P1') || '/50.%')
       from nuevas where que = 'precios vigentes' and k in ('u1', 'u2', 'anon')),
     'C1. La tienda debía dar el precio vigente de lo publicado y nada más');
   perform pg_temp.expect(
@@ -334,7 +344,8 @@ rollback;
 -- ===================================================================== R1. Repetir no cambia nada
 begin;
 create temp table so_antes as select tablename, policyname, cmd, qual, with_check from pg_policies where schemaname = 'public';
-\ir ../migrations/20270216000001_student_open_speed.sql
+\ir ../migrations/20270216000001_reminder_time_zones.sql
+\ir ../migrations/20270216000002_student_read_speed.sql
 do $$
 begin
   if exists (

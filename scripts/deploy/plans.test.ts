@@ -228,7 +228,7 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     expect(squash(block)).toBe(squash(checkQuery(reads?.sql ?? '') ?? ''));
   });
 
-  it('b15 lleva las cinco migraciones del servidor en orden y las funciones de correos, analítica y alertas, con las de siempre envueltas', () => {
+  it('b15 lleva las seis migraciones del servidor en orden y las funciones de correos, analítica y alertas, con las de siempre envueltas', () => {
     const plan = loadPlan(ROOT, 'b15');
     expect(plan.migrations.map((step) => step.name)).toEqual([
       'email_reminders',
@@ -236,8 +236,10 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       'engagement_cron',
       'delete_my_data_v4',
       'delete_my_data_waitlist',
+      'reminder_time_zones',
     ]);
     expect(plan.migrations.map((step) => step.kind)).toEqual([
+      'migration',
       'migration',
       'migration',
       'migration',
@@ -304,10 +306,10 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
     expect(expectedFunctions(plan, repoMigrations(ROOT)).conflicts).toEqual([]);
   });
 
-  it('la comprobación de b15 va en la última migración, es la de docs/SUPABASE.md y no depende de lo que cambia', () => {
+  it('la comprobación de b15 va en la última de Borrar mis datos, es la de docs/SUPABASE.md y no depende de lo que cambia', () => {
     const plan = loadPlan(ROOT, 'b15');
-    for (const step of plan.migrations.slice(0, -1)) expect(step.check, step.name).toBeNull();
-    const last = plan.migrations.at(-1);
+    const last = plan.migrations.find((step) => step.name === 'delete_my_data_waitlist');
+    for (const step of plan.migrations) if (step !== last) expect(step.check, step.name).toBeNull();
     const check = last?.check ?? {};
     // Solo hechos de la estructura. Si el envío de correos y la analítica están encendidos cambia con el tiempo, y
     // los trabajos de Cron y las fichas de Vault no existen en toda base, así que no entran
@@ -392,12 +394,12 @@ describe('los planes del repo', { timeout: 30_000 }, () => {
       expect(want?.body, table).toContain(`public.${table}`);
     }
     // Llevan delete, así que son las únicas migraciones de B15 con uno, la v4 y la v5 del registro anticipado. Las otras
-    // tres las aplica también el conector
+    // cuatro las aplica también el conector
     const b15 = loadPlan(ROOT, 'b15').migrations;
-    for (const step of b15.slice(0, 3)) {
+    for (const step of [...b15.slice(0, 3), ...b15.slice(5)]) {
       expect(step.sql, step.file).not.toMatch(/^\s*(delete|drop)\b/im);
     }
-    for (const step of b15.slice(3)) expect(step.sql, step.file).toMatch(/^\s*delete\b/im);
+    for (const step of b15.slice(3, 5)) expect(step.sql, step.file).toMatch(/^\s*delete\b/im);
   });
 
   it('los secretos de b10 son los ocho IDs que crea setup-test.ts, con su prefijo', () => {
@@ -756,6 +758,7 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'engagement_cron',
         'delete_my_data_v4',
         'delete_my_data_waitlist',
+        'reminder_time_zones',
       ],
       functions: [
         'send-emails',
@@ -891,6 +894,8 @@ const FROM_B10: readonly { plan: string; sql: readonly string[]; functions: read
         'sales_series_detail',
         'people_directory_state',
         'support_reply_default',
+        // reminder_time_zones ya la aplicó b15, que la lleva porque redefine funciones de email_reminders
+        'student_read_speed',
       ],
       functions: [
         'lesson-playback',
@@ -954,12 +959,12 @@ function modelCheckRow(applied: ReadonlySet<string>): Record<string, unknown> {
 }
 
 /**
- * La fila de la comprobación de b15 según lo que se aplicó, como la de b14: lo que pide el plan cuando las cuatro
- * migraciones están, y lo contrario (ceros y falsos) cuando falta alguna
+ * La fila de la comprobación de b15 según lo que se aplicó, como la de b14: lo que pide el plan cuando las cinco
+ * migraciones hasta la que trae la comprobación están, y lo contrario (ceros y falsos) cuando falta alguna
  */
 let engagementCheck: Record<string, unknown> | undefined;
 function engagementCheckRow(applied: ReadonlySet<string>): Record<string, unknown> {
-  engagementCheck ??= loadPlan(ROOT, 'b15').migrations.at(-1)?.check ?? {};
+  engagementCheck ??= loadPlan(ROOT, 'b15').migrations.find((step) => step.check)?.check ?? {};
   const expected = engagementCheck;
   const done = [
     'email_reminders',
@@ -1512,6 +1517,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
         'engagement_cron',
         'delete_my_data_v4',
         'delete_my_data_waitlist',
+        'reminder_time_zones',
       ],
       b18: ['first_week_survey', 'survey_erase'],
       f2: ['catalog_free_access_and_caps', 'outlines_course_access'],
@@ -1632,7 +1638,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
     expect(run.text).toContain('tablas_nuevas dio 0 y debía dar 7');
     expect(fake.writes()).toEqual([]);
   });
-  it('un proyecto con B11 a B14 de antes de B15 recibe las cuatro migraciones con b15 y publica las trece funciones', async () => {
+  it('un proyecto con B11 a B14 de antes de B15 recibe las seis migraciones con b15 y publica las trece funciones', async () => {
     const fake = withB14BeforeB15();
     const first = await runReal(fake, 'b15');
     expect(first.text).toContain('Todo en verde.');
@@ -1643,6 +1649,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'engagement_cron',
       'delete_my_data_v4',
       'delete_my_data_waitlist',
+      'reminder_time_zones',
     ]);
     // La comprobación de la última migración corre justo después de aplicarla, y de nuevo al final
     expect(first.text).toContain(
@@ -1699,6 +1706,7 @@ describe('B11 a B18 desde un proyecto con solo B10', { timeout: 180_000 }, () =>
       'engagement_cron',
       'delete_my_data_v4',
       'delete_my_data_waitlist',
+      'reminder_time_zones',
     ].entries()) {
       fake.history.push({ version: `2026102900${String(index).padStart(4, '0')}`, name });
     }

@@ -33,6 +33,10 @@
         "borrar_mis_datos_b15": true
       },
       "note": "Borrar mis datos v5. Es la v4 más el borrado del registro anticipado de los cursos próximos (course_waitlist, por la cuenta y por el correo de la cuenta), con la clave waitlist en la respuesta. Va aquí también porque la herramienta pide que cada plan que toca Borrar mis datos la deje en la última versión del repo, y los archivos manuales de b11 y b12 ya traen la v5. La comprobación del final es la misma de la v4. Lleva delete, así que la aplica esta herramienta"
+    },
+    {
+      "file": "supabase/migrations/20270216000001_reminder_time_zones.sql",
+      "note": "De pregrado, la auditoría previa a la apertura. Redefine reminder_prefs_json, set_reminder_prefs y put_due_snapshot de la migración email_reminders con la misma firma, los mismos permisos y las mismas respuestas, para no leer del disco todas las zonas horarias cada vez que un alumno abre la app. Va aquí para que email_reminders no deje esas funciones más viejas que el repo. El plan a2 también la lleva. Es idempotente y no toca datos"
     }
   ],
   "functions": [

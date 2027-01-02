@@ -286,7 +286,9 @@ pg_migrate() {
     20270215000004_sales_series_detail \
     20270215000005_people_directory_state \
     20270215000006_review_events_v2 \
-    20270215000007_support_reply_default; do
+    20270215000007_support_reply_default \
+    20270216000001_reminder_time_zones \
+    20270216000002_student_read_speed; do
     psql_run -f "$here/../migrations/$name.sql"
   done
   # Lo nuevo nace cerrado (20270203000005). Se revisa aquí con una tabla y una función de prueba
