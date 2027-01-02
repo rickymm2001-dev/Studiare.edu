@@ -4,7 +4,9 @@ Cómo sale Studiare a internet, cómo se revisa que salió bien, cómo se regres
 
 Regla que no cambia. Nunca pegues una llave, un token ni una contraseña en el chat. Cada uno se pega directo en el servicio que lo pide.
 
-Todo lo de este documento ya está construido y **apagado**. No pasa nada hasta que pongas en GitHub la variable `CLOUDFLARE_DEPLOY` con el valor `true`. Mientras no exista, el flujo de Cloudflare no corre y tampoco se pone en rojo.
+Hoy el sitio lo publica Cloudflare directo desde la rama `pregrado/integracion`, en el proyecto `enarm-prototipo`. Si algo sale mal y necesitas la versión anterior, ve a la sección 7.
+
+El flujo nuevo que describen las secciones 1 a 5 ya está construido y **apagado**. No pasa nada hasta que pongas en GitHub la variable `CLOUDFLARE_DEPLOY` con el valor `true`. Mientras no exista, el flujo de Cloudflare no corre y tampoco se pone en rojo.
 
 El dominio de ejemplo de todo el documento es `tudominio.mx`. El tuyo no está escrito en ningún archivo del repositorio. Se pone en una variable de GitHub (`SITE_URL`).
 
@@ -196,11 +198,29 @@ Conserva las 10 más nuevas, solo toca el ambiente `preview` y nunca borra una p
 
 ## 7. Volver a una versión anterior
 
-En Cloudflare, **Workers & Pages**, el proyecto `studiare`, **Deployments**. En el menú de tres puntos de un despliegue de producción anterior que haya salido bien, **Rollback to this deployment**. Es instantáneo.
+Vale para como se publica hoy, con el proyecto `enarm-prototipo` de Cloudflare conectado a la rama `pregrado/integracion`. Cada cambio en esa rama publica `studiare.com.mx`. Lo que pase en `main` no cambia el sitio.
+
+**Primero, regresa la página.** Tarda segundos.
+
+1. En Cloudflare, **Workers & Pages**, el proyecto `enarm-prototipo`, **Deployments**.
+2. En la lista de producción busca la última publicación que funcionaba bien. Cada una dice su commit.
+3. En su menú de tres puntos, **Rollback to this deployment**.
+4. Abre `https://studiare.com.mx/version.json` y revisa que diga ese commit.
+
+**Después, arregla el código.** El siguiente cambio en `pregrado/integracion` vuelve a publicar todo, también lo que falló. Por eso se revierte el commit con problema y se sube a esa misma rama antes de publicar otra cosa.
+
+Lo que el Rollback no regresa.
+
+- La base de datos. Cada migración dice en su encabezado cómo deshacerla, y se hace aparte.
+- Las funciones de Supabase, como los pagos y los correos. Se vuelve a publicar la versión anterior de la que falle.
+- Los ajustes del panel, los precios y el contenido.
+
+Otras dos cosas.
 
 - Las vistas previas no sirven como destino de reversión.
-- Si el problema está en el código, se revierte el commit en GitHub y el flujo vuelve a publicar.
 - Si algo se queda viejo después de publicar, en la zona de Cloudflare usa **Caching, Configuration, Purge Everything**.
+
+El día que se prenda el flujo `cloudflare` (sección 4), el proyecto pasa a ser `studiare` y la rama que publica pasa a ser `main`. Ese día se actualiza esta sección.
 
 ## 8. La prueba de humo
 
