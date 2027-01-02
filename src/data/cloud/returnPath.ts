@@ -19,8 +19,8 @@ const MAX_LENGTH = 400;
 /** Se compara contra un origen que nadie usa. Si la ruta cambia de origen, no era una ruta interna */
 const PROBE_ORIGIN = 'https://ruta-interna.invalid';
 
-/** Pantallas a las que nunca se regresa, porque son las del propio acceso o de pasos que no son un destino */
-const EXCLUDED_PREFIXES: readonly string[] = ['/acceso/', '/bienvenida/'];
+/** Pantallas a las que nunca se regresa, porque son las del propio acceso, la portada o pasos que no son un destino */
+const EXCLUDED_PREFIXES: readonly string[] = ['/acceso/', '/bienvenida/', '/portada/'];
 
 type ReturnStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

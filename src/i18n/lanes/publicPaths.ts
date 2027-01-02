@@ -12,6 +12,12 @@ export const waitlistPaths = {
   prefix: '/proximamente/',
 } as const;
 
+/**
+ * La portada con su propia dirección. En / solo la ve quien no tiene sesión, y aquí se ve siempre, para revisarla o
+ * compartirla sin cerrar la sesión. Pública, está en PUBLIC_LANE_PATHS (screens.ts)
+ */
+export const landingPath = '/portada';
+
 /** La encuesta de exalumnos. Corta, porque se manda por WhatsApp. Las tres están en PUBLIC_LANE_PATHS (screens.ts) */
 export const alumniPaths = {
   survey: '/resena',

@@ -3,6 +3,7 @@
 // siempre, que también usa la portada del ENARM
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { usePreferences } from '@/app/preferences';
+import { accessLaneText } from '@/i18n/lanes/access';
 import { resolveTheme } from '@/ui/theme';
 import { reducedMotion } from '../useReveal';
 
@@ -122,4 +123,11 @@ export function useCountUp(target: number, active: boolean): number {
     };
   }, [active]);
   return Math.round(target * progress);
+}
+
+/** A dónde lleva Entrar. En /portada puede haber sesión, y ahí lleva a Inicio y no a la pantalla de contraseña */
+export function useSignInPath(): string {
+  return usePreferences((state) =>
+    state.sessionUserId === null ? accessLaneText.paths.signIn : '/',
+  );
 }

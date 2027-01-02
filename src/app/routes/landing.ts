@@ -4,9 +4,23 @@
 import type { RouteObject } from 'react-router';
 import { isPregradoBuild } from '@/config/audience';
 import { contentLaneText } from '@/i18n/lanes/content';
-import { alumniPaths, blogPaths, instructorPaths, waitlistPaths } from '@/i18n/lanes/publicPaths';
+import {
+  alumniPaths,
+  blogPaths,
+  instructorPaths,
+  landingPath,
+  waitlistPaths,
+} from '@/i18n/lanes/publicPaths';
 
 const { paths } = contentLaneText;
+
+// La portada en /portada, la misma que pinta la raíz a quien no tiene sesión. Aquí se ve siempre
+export const portadaRoute: RouteObject = {
+  path: landingPath,
+  lazy: async () => ({
+    Component: (await import('@/features/landing/LandingScreen')).LandingScreen,
+  }),
+};
 
 // Catálogo público de cursos y ficha de curso (replanteo). Se leen sin sesión, y son de la construcción de pregrado
 // como la tienda de antes, así que en la del ENARM no tienen ruta. /cursos/:materia depende de la bandera courseCart,
@@ -87,8 +101,7 @@ export const alumniRoutes: RouteObject[] = [
   {
     path: alumniPaths.noe,
     lazy: async () => ({
-      Component: (await import('@/features/alumniReviews/AlumniSurveyScreen'))
-        .AlumniNoeSurveyRoute,
+      Component: (await import('@/features/alumniReviews/AlumniSurveyScreen')).AlumniNoeSurveyRoute,
     }),
   },
   {
@@ -101,5 +114,5 @@ export const alumniRoutes: RouteObject[] = [
 ];
 
 export const landingRoutes: RouteObject[] = isPregradoBuild()
-  ? [...catalogRoutes, ...blogRoutes, ...waitlistRoutes, ...alumniRoutes]
+  ? [portadaRoute, ...catalogRoutes, ...blogRoutes, ...waitlistRoutes, ...alumniRoutes]
   : [];

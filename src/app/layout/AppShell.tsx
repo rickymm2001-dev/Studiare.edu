@@ -15,6 +15,7 @@ import { isFeatureEnabled } from '@/config/featureFlags';
 import { isPregradoBuild } from '@/config/audience';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { migrationLaneText } from '@/i18n/lanes/migration';
+import { landingPath } from '@/i18n/lanes/publicPaths';
 import { t } from '@/i18n/core';
 import { cn } from '@/ui/cn';
 import { DESKTOP_QUERY, useMediaQuery } from '@/ui/hooks/use-media-query';
@@ -133,12 +134,15 @@ export function AppShell() {
   const signupRequired = useAccess((store) => store.signup.status === 'required');
   const completingSignup =
     linked && signupRequired && !legal && pathname !== screenPath('onboarding');
+  // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149). En /portada va igual con sesión
+  const landing =
+    (pregradoBuild && pathname === landingPath) ||
+    (pathname === screenPath('home') && session.status === 'signed-out');
   const bare =
     completingSignup ||
+    landing ||
     pathname === screenPath('onboarding') ||
-    ((pathname === screenPath('home') || legal || accessEntry) && session.status === 'signed-out');
-  // La portada de venta ocupa todo el ancho y pone sus propios márgenes (D-149)
-  const landing = pathname === screenPath('home') && session.status === 'signed-out';
+    ((legal || accessEntry) && session.status === 'signed-out');
   // Las pantallas de entrada tampoco llevan barra. Traen su propio marco, con Volver a la portada y el botón de
   // modo oscuro abajo (rediseño de Ricardo del 14 de diciembre de 2026, láminas 32 a 36)
   const entry = completingSignup || (accessEntry && session.status === 'signed-out');

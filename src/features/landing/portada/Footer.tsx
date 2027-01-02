@@ -11,7 +11,7 @@ import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { legalText } from '@/i18n/legal';
-import { useIsDark } from './hooks';
+import { useIsDark, useSignInPath } from './hooks';
 import { SECTION_IDS, type PortadaLink } from './sections';
 
 const text = landingLaneText.pregrado;
@@ -19,6 +19,7 @@ const paths = accessLaneText.paths;
 
 export function Footer({ links }: { links: readonly PortadaLink[] }) {
   const dark = useIsDark();
+  const signInPath = useSignInPath();
   return (
     <footer className="po-foot">
       <div className="po-container">
@@ -55,7 +56,7 @@ export function Footer({ links }: { links: readonly PortadaLink[] }) {
                 <Link to={paths.signUp}>{text.cta}</Link>
               </li>
               <li>
-                <Link to={paths.signIn}>{text.nav.login}</Link>
+                <Link to={signInPath}>{text.nav.login}</Link>
               </li>
               {/* La Ayuda, con las preguntas frecuentes y el contacto. Se lee sin cuenta */}
               <li>

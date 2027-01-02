@@ -6,6 +6,8 @@ Studiare tiene dos portadas y cada construcción lleva una sola. La de pregrado 
 
 Es la maqueta que Ricardo aprobó el 1 de enero de 2027 con sus comentarios, hecha con pantallas reales de la aplicación. El código vive en `src/features/landing/portada`, lo arma `PregradoLanding.tsx` y todo su texto está en `src/i18n/lanes/landing.ts`, en `pregrado`.
 
+En la raíz solo la ve quien no tiene sesión, porque con sesión la raíz es Inicio. En `/portada` se ve siempre, para revisarla o compartirla sin cerrar la sesión. Es la misma pantalla y su dirección canónica sigue siendo la raíz.
+
 Va en este orden.
 
 - Barra. Al bajar se encoge en una píldora. En la tableta y el teléfono sus enlaces van en un menú

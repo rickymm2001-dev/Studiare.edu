@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { landingRoutes, portadaRoute } from './routes/landing';
 import { LEGAL_REFUNDS_PATH } from './routes/legal';
 import { isPublicScreenPath, PUBLIC_LANE_PATHS, screenPath } from './screens';
 
@@ -12,6 +13,15 @@ describe('rutas públicas de los carriles', () => {
   it('el resto de la app no es pública', () => {
     expect(isPublicScreenPath(screenPath('settings'))).toBe(false);
     expect(isPublicScreenPath('/acceso/dispositivos')).toBe(false);
+  });
+});
+
+describe('portada con su propia dirección', () => {
+  it('/portada se abre sin cuenta y coincide con la ruta que se registra', () => {
+    expect(portadaRoute.path).toBe('/portada');
+    expect(landingRoutes).toContain(portadaRoute);
+    expect(isPublicScreenPath('/portada')).toBe(true);
+    expect(isPublicScreenPath('/portada/algo')).toBe(false);
   });
 });
 

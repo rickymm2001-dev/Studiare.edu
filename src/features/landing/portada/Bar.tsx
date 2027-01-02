@@ -10,7 +10,7 @@ import { BRAND } from '@/config/brand';
 import { t } from '@/i18n/core';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { landingLaneText } from '@/i18n/lanes/landing';
-import { useActiveSection, useIsDark, useScrolled } from './hooks';
+import { useActiveSection, useIsDark, useScrolled, useSignInPath } from './hooks';
 import { SECTION_IDS, type PortadaLink } from './sections';
 
 const text = landingLaneText.pregrado;
@@ -51,6 +51,7 @@ export function Bar({ links }: { links: readonly PortadaLink[] }) {
   const shrunk = useScrolled();
   const dark = useIsDark();
   const active = useActiveSection(ALL_SECTIONS);
+  const signInPath = useSignInPath();
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const body = useRef<HTMLDivElement>(null);
@@ -96,7 +97,7 @@ export function Bar({ links }: { links: readonly PortadaLink[] }) {
           <BarLinks links={links} active={active} />
         </nav>
         <div className="po-bar__actions">
-          <Link to={paths.signIn} className="po-bar__login">
+          <Link to={signInPath} className="po-bar__login">
             {text.nav.login}
           </Link>
           <Link to={paths.signUp} className="po-btn po-btn--main po-btn--sm po-bar__signup">

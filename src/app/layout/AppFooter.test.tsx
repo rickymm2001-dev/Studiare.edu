@@ -16,6 +16,7 @@ import { t } from '@/i18n/es-MX';
 import { accessLaneText } from '@/i18n/lanes/access';
 import { helpLaneText } from '@/i18n/lanes/help';
 import { legalText } from '@/i18n/legal';
+import { landingPath } from '@/i18n/lanes/publicPaths';
 import { shellNavText } from '@/i18n/lanes/shellNav';
 import { usePreferences } from '../preferences';
 import { routes } from '../router';
@@ -129,6 +130,20 @@ describe.runIf(isPregradoBuild())('pie de la app en pregrado, dentro del marco',
     expect(screen.getByRole('region', { name: helpLaneText.contact.title })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
     expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+  });
+
+  it('con sesión, la raíz es Inicio y /portada enseña la portada sin el marco de la app', async () => {
+    app = await renderApp(landingPath);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^Lo que estudias hoy/ }, WAIT),
+    ).toBeVisible();
+    expect(app.router.state.location.pathname).toBe('/portada');
+    expect(screen.queryByRole('navigation', { name: text.label })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: t.nav.label })).toBeNull();
+    expect(screen.queryByRole('button', { name: shellNavText.account.title })).toBeNull();
+    // Entrar ya no pide la contraseña, lleva a Inicio
+    const entries = screen.getAllByRole('link', { name: t.lanes.landing.pregrado.nav.login });
+    expect(entries.map((link) => link.getAttribute('href'))).toEqual(['/', '/']);
   });
 
   it('la portada y las pantallas de entrada no lo llevan, traen su propio marco', async () => {

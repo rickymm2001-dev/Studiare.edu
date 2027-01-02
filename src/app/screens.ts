@@ -132,6 +132,8 @@ export const PUBLIC_SCREEN_KEYS = ['privacyNotice', 'terms', 'unsubscribe'] as c
  * coincida con la ruta que registra su carril
  */
 export const PUBLIC_LANE_PATHS: readonly string[] = [
+  // La portada con su propia dirección, que se ve también con sesión
+  '/portada',
   '/devoluciones',
   // La página de Ayuda, con las preguntas frecuentes y el contacto. Se lee sin sesión, como los textos legales
   '/ayuda',

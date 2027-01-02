@@ -50,6 +50,8 @@ describe('safeReturnPath', () => {
   it('no regresa a la raíz ni a las pantallas de acceso', () => {
     expect(safeReturnPath('/')).toBeNull();
     expect(safeReturnPath('/acceso/entrar')).toBeNull();
+    expect(safeReturnPath('/portada')).toBeNull();
+    expect(safeReturnPath('/portada#preguntas')).toBeNull();
     expect(safeReturnPath('/acceso/registro?x=1')).toBeNull();
     expect(safeReturnPath('/bienvenida/crear-contrasena')).toBeNull();
   });
