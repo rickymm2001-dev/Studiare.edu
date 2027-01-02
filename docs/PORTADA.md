@@ -1,10 +1,47 @@
-# Portada de Studiare. Guía para quien escribe el texto
+# Portada de Studiare
+
+Studiare tiene dos portadas y cada construcción lleva una sola. La de pregrado es la de studiare.com.mx y se describe aquí abajo. La del ENARM está en pausa con su parte del código, y su guía para quien escribe el texto sigue después, sin cambios.
+
+## La portada de pregrado
+
+Es la maqueta que Ricardo aprobó el 1 de enero de 2027 con sus comentarios, hecha con pantallas reales de la aplicación. El código vive en `src/features/landing/portada`, lo arma `PregradoLanding.tsx` y todo su texto está en `src/i18n/lanes/landing.ts`, en `pregrado`.
+
+Va en este orden.
+
+- Barra. Al bajar se encoge en una píldora. En la tableta y el teléfono sus enlaces van en un menú
+- Inicio. La frase manda, centrada, con el isotipo a un lado. La ventana del visor asoma en el borde de abajo y sale completa al bajar, con el haz de luz en los dos azules
+- Recorrido por dentro, con cuatro pantallas que pasan solas. Repaso, Mazos, Apuntes y Calendario
+- Materias. Salen del catálogo, cada una lleva a su curso en la tienda, y los cursos próximos van al final con su registro
+- Funciones. Seis tarjetas, lo básico de la compra, cuatro momentos de estudio y más herramientas, que pasan solas
+- Estudia donde quieras, cuando quieras
+- Cifras
+- Invita y gana, solo con la bandera `referralRewards`
+- Planes, solo con la bandera `coursePlans`
+- Preguntas, llamada final y pie con el eslogan
+
+### Lo que se cambia y dónde
+
+- Los alumnos acompañados y el año desde el que se cuentan los años dando clase están en `portada/figures.ts`. Los dos números los dio Ricardo, 800 alumnos y 5 años. Los años suben solos cada 1 de enero. Las clases, las unidades y las materias se cuentan del catálogo
+- Las capturas están en `src/assets/landing` y su lista, con medidas y descripción, en `shots.ts`. Se piden por su nombre con `<Shot name="clase-pc" />`. Si una pantalla de la aplicación cambia, se vuelve a tomar su captura con datos de ejemplo y se reemplaza el archivo con el mismo nombre y las mismas medidas. Nunca con la cuenta de una persona real
+- El titular también sale en la imagen para compartir. Si cambia, hay que correr `node scripts/generate-og-image.ts`
+
+### Reglas
+
+- Los recuadros van en un color sólido. El único degradado es el haz de la ventana del inicio, y lo cuida `src/ui/design.test.ts`
+- Claro siempre por omisión. En oscuro lleva estrellas
+- Ningún precio, testimonio ni cifra inventada. Los precios se ven en la tienda
+- Toda captura lleva cerca la nota de que los datos son de ejemplo
+- Solo la captura del inicio se baja de inmediato. Las demás se piden al acercarse, todas con su ancho y su alto, y ninguna entra a la precarga
+- Nada de la portada entra al JavaScript inicial
+- Lo que se mueve solo se detiene con el puntero, con el foco y fuera de la pantalla, y con reducir movimiento no avanza
+
+# Portada del ENARM. Guía para quien escribe el texto
 
 Este documento es para la agencia o el influencer que escribe el texto de venta de la portada de Studiare. Dice qué lugares tiene la página, cuánto cabe en cada uno, qué tono usar, qué no se puede prometer y cómo entregar el texto. Ricardo aprueba todo antes de que se publique.
 
 ## Cómo se arma la portada
 
-La portada es lo primero que ve quien entra a Studiare sin sesión. Desde D-149 sigue el boceto de Ricardo, con una barra oscura arriba que lleva a las secciones de la misma página (Inicio, Conócenos, Nuestro método y Planes) y a la entrada. Va en este orden.
+La portada es lo primero que ve quien entra sin sesión a la construcción del ENARM. Desde D-149 sigue el boceto de Ricardo, con una barra oscura arriba que lleva a las secciones de la misma página (Inicio, Conócenos, Nuestro método y Planes) y a la entrada. Va en este orden.
 
 - Título principal en dos líneas, con una etiqueta arriba, una raya, una frase en cursiva, un párrafo, dos botones y una línea corta de confianza. La foto va a la derecha, fundida hacia el texto, como en el Benchmark de Ricardo
 - Una introducción y seis tarjetas de funciones, que es la sección Conócenos
