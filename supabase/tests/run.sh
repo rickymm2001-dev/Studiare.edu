@@ -355,6 +355,10 @@ psql_run -f "$here/people_directory_state_test.sql"
 # alguien ya escribió, que se conserva, los topes y los permisos. Va antes de access_devices_test.sql. Prefijo sr y se
 # deshace entera
 psql_run -f "$here/support_reply_default_test.sql"
+# Abrir la app y la tienda sin cargar de más la base (20270216000001_student_open_speed.sql). Que cada persona lea y pueda
+# cambiar lo mismo que con las reglas de antes, en todas las tablas con reglas, y que las zonas horarias contesten igual. Va
+# antes de access_devices_test.sql. Prefijo so y se deshace entera
+psql_run -f "$here/student_open_speed_test.sql"
 # A1. Acceso y dispositivos. Va después de las demás porque prende la regla del código del dispositivo nuevo y
 # sin tope de dispositivos (20261231000001), que device_policy_setup.sql cambia para las pruebas anteriores
 psql_run -f "$here/access_devices_test.sql"
