@@ -25,7 +25,12 @@ import { useAccess } from './accessState';
 import { CloudBridge } from './cloud';
 import { useCloud } from './cloudState';
 import { useConfigUpdate } from './configUpdate';
-import { DEFAULT_PREFERENCES, usePreferences } from './preferences';
+import {
+  DEFAULT_PREFERENCES,
+  PREFERENCES_STORAGE_KEY,
+  readStoredPreferences,
+  usePreferences,
+} from './preferences';
 import { settleSignOut } from './sessionEpoch';
 
 // getCloud devuelve el cliente falso que cada prueba arma. Sin él es como no tener nube configurada
@@ -408,6 +413,28 @@ describe('CloudBridge y el dispositivo único', () => {
       expect(fake.claims).toHaveLength(2);
     });
     expect(fake.row.device_id).toBe(getDeviceId());
+  });
+
+  it('si la sesión se cierra en otra pestaña, esta también cierra el perfil y no lo vuelve a guardar', async () => {
+    const fake = useFake(makeFakeCloud());
+    mount();
+    await waitFor(() => {
+      expect(usePreferences.getState().sessionUserId).not.toBeNull();
+    });
+    // La otra pestaña ya guardó el cierre y el SDK avisa SIGNED_OUT en todas las del navegador
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_PREFERENCES, sessionUserId: null }),
+    );
+    fake.session = null;
+    act(() => {
+      fake.emit('SIGNED_OUT');
+    });
+    await waitFor(() => {
+      expect(useCloud.getState().state).toEqual({ status: 'signed-out' });
+    });
+    expect(usePreferences.getState().sessionUserId).toBeNull();
+    expect(readStoredPreferences(localStorage).sessionUserId).toBeNull();
   });
 
   it('en la demostración no reclama ni revisa nada', async () => {

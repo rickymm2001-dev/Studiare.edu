@@ -263,6 +263,10 @@ export function CloudBridge() {
             stopGuard();
             forgetDeviceClaim();
             useAccess.getState().resetSession();
+            // En pregrado el perfil de este navegador solo se abre con una cuenta. Si la sesión terminó en otra pestaña o ya
+            // no estaba al abrir, se cierra aquí también. Va antes de guardar el rol, que escribiría de nuevo el perfil
+            // abierto y desharía el cierre de la otra pestaña
+            if (isPregradoBuild()) closeLocalSession();
             // Sin sesión nadie tiene un rol. Lo que haya en este dispositivo no vale (D-108)
             setRole('student');
             setCloud(signedOutState(useCloud.getState().state));
