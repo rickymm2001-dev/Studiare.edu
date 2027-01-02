@@ -104,7 +104,10 @@ export function HeatmapWidget({
     const signals = studyDays[day];
     return signals !== undefined && (signals.lesson || signals.quiz);
   };
-  const metricName = t.widgets.heatmap.metrics[settings.metric].toLowerCase();
+  const metricName = (n: number) =>
+    n === 1
+      ? t.widgets.heatmap.metricsOne[settings.metric]
+      : t.widgets.heatmap.metrics[settings.metric].toLowerCase();
   const active = days.filter((day, index) => (values[index] ?? 0) > 0 || studied(day)).length;
   // Los días de antes de que empezara no cuentan en su contra. El calendario sí los pinta, para llenar su ancho
   const firstCounted = [firstActivity, ...Object.keys(studyDays), since].sort()[0] ?? since;
@@ -135,10 +138,10 @@ export function HeatmapWidget({
     return Math.min(4, Math.ceil((value / max) * 4));
   };
   const cell = fluid ? 'aspect-square w-full' : 'size-3';
-  const square = (day: string | null, key: string) =>
-    day === null ? (
-      <span key={key} className={cell} />
-    ) : (
+  const square = (day: string | null, key: string) => {
+    if (day === null) return <span key={key} className={cell} />;
+    const value = snapshot.activity[day]?.[settings.metric] ?? 0;
+    return (
       <span
         key={day}
         // Tocar un día dice sus cifras debajo, porque en el teléfono no hay cursor para el título.
@@ -147,11 +150,7 @@ export function HeatmapWidget({
         onClick={() => {
           setSelected((current) => (current === day ? null : day));
         }}
-        title={t.widgets.heatmap.cell(
-          day,
-          snapshot.activity[day]?.[settings.metric] ?? 0,
-          metricName,
-        )}
+        title={t.widgets.heatmap.cell(day, value, metricName(value))}
         className={cn(
           cell,
           fluid ? 'rounded-[4px]' : 'rounded-[3px]',
@@ -162,10 +161,11 @@ export function HeatmapWidget({
         )}
       />
     );
+  };
 
   const summary = (
     <p className="text-sm text-fg-muted">
-      {t.widgets.heatmap.summary(active, counted, total, metricName)}
+      {t.widgets.heatmap.summary(active, counted, total, metricName(total))}
       {detailLink ? <> {detailLink}</> : null}
     </p>
   );

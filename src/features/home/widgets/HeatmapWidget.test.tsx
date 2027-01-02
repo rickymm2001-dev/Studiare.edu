@@ -36,13 +36,13 @@ describe('heatmap de estudio', () => {
         since="2026-07-01"
       />,
     );
-    const cellOf = (date: string, value: number) =>
-      container.querySelector(`[title="${t.widgets.heatmap.cell(date, value, metric)}"]`);
+    const cellOf = (date: string, value: number, name = metric) =>
+      container.querySelector(`[title="${t.widgets.heatmap.cell(date, value, name)}"]`);
 
     expect(cellOf('2026-10-14', 40)).toHaveClass('bg-heatmap-4');
     expect(cellOf('2026-10-13', 30)).toHaveClass('bg-heatmap-3');
     expect(cellOf('2026-10-12', 20)).toHaveClass('bg-heatmap-2');
-    expect(cellOf('2026-10-11', 1)).toHaveClass('bg-heatmap-1');
+    expect(cellOf('2026-10-11', 1, t.widgets.heatmap.metricsOne.cards)).toHaveClass('bg-heatmap-1');
     expect(cellOf('2026-10-10', 0)).toHaveClass('bg-heatmap-0');
     // Ya no quedan las transparencias del color de acción de antes
     expect(container.innerHTML).not.toMatch(/bg-indicator|bg-muted/);
@@ -94,6 +94,21 @@ describe('clases y cuestionarios en pregrado', () => {
     fireEvent.click(cell);
     expect(screen.getByRole('status')).toHaveTextContent(t.widgets.heatmap.lesson);
     expect(screen.getByRole('status')).not.toHaveTextContent(t.widgets.heatmap.quiz);
+  });
+});
+
+describe('una sola tarjeta', () => {
+  it('se dice en singular en el resumen y en el día', () => {
+    const { container } = render(
+      <HeatmapWidget
+        snapshot={{ ...snapshot, activity: { '2026-10-14': day(1) } }}
+        settings={{ range: 90, metric: 'cards' }}
+        since="2026-10-01"
+      />,
+    );
+    expect(container.textContent).toContain('1 tarjeta en total');
+    expect(container.querySelector('[title="2026-10-14, 1 tarjeta"]')).not.toBeNull();
+    expect(container.querySelector('[title="2026-10-13, 0 tarjetas"]')).not.toBeNull();
   });
 });
 

@@ -192,7 +192,8 @@ export function CourseCatalogScreen({
           </nav>
           <section aria-label={text.listTitle} className="min-w-0">
             {state.status === 'loading' || waitingUpcoming ? (
-              <div role="status" aria-live="polite" className="flex flex-col gap-5">
+              // Del alto de la ventana, para que el pie no se vea aquí arriba y salte cuando llegan los cursos
+              <div role="status" aria-live="polite" className="flex min-h-dvh flex-col gap-5">
                 <span className="sr-only">{shared.loading}</span>
                 <Skeleton className="h-36 w-full rounded-lg" />
                 <Skeleton className="h-64 w-full rounded-lg" />

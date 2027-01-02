@@ -7,7 +7,7 @@ import { UnsavedChangesArea } from './unsavedChanges';
 
 export function InstructorArea() {
   return (
-    <RoleGuard allow={['instructor', 'admin', 'owner']} area="admin">
+    <RoleGuard allow={['instructor', 'admin', 'owner']} area="instructor">
       {/* Un solo aviso de cambios sin guardar para todo el panel */}
       <UnsavedChangesArea>
         <InstructorBoardScreen />

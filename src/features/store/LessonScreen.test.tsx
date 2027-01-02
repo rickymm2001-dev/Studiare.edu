@@ -37,6 +37,7 @@ import { lessonStudyPanelText } from '@/i18n/lanes/lessonStudyPanel';
 import { readLastLesson } from '@/features/home/student/lastLesson';
 import { presetFromRouteState } from '../review/reviewPreset';
 import { LessonScreen, type LessonScreenProps } from './LessonScreen';
+import { lessonPath } from './paths';
 import { accessEntry, CATALOG, IDS, myCourses, NOW, TEST_PRICES } from './testFixtures';
 
 // El reproductor tiene sus propias pruebas. Aquí solo importa si se monta y con qué clase, y que se registre en el
@@ -1640,6 +1641,43 @@ describe('Sin sesión', () => {
     expect(screen.queryByText(contentLaneText.lesson.sampleNotice)).toBeNull();
     // Tampoco se piden sus cuestionarios, que el servidor negaría
     expect(loadQuizzes).not.toHaveBeenCalled();
+  });
+
+  /** Lo que hace la app cuando otro equipo cierra la sesión con la clase abierta */
+  const closeFromOtherDevice = () => {
+    act(() => {
+      usePreferences.setState({ sessionUserId: null });
+      useCloud.getState().set({ status: 'signed-out', reason: 'other_device' });
+    });
+  };
+
+  it('si otro equipo cierra la sesión, una clase comprada pide entrar y no dice que es de muestra (FA-09)', async () => {
+    renderLesson(IDS.lesson2, owned);
+    await screen.findByTestId('player');
+    closeFromOtherDevice();
+    const ended = contentLaneText.video.states.unauthorized;
+    const notice = await screen.findByRole('region', { name: ended.title });
+    expect(within(notice).getByText(ended.description)).toBeVisible();
+    fireEvent.click(within(notice).getByRole('link', { name: contentLaneText.video.signIn }));
+    // Entrar regresa a la misma clase
+    expect(JSON.parse(screen.getByTestId('ruta').textContent || 'null')).toEqual({
+      from: lessonPath(IDS.lesson2),
+    });
+    const sample = contentLaneText.lesson;
+    expect(screen.queryByText(sample.sampleSignedOut.title)).toBeNull();
+    expect(screen.queryByText(sample.sampleSignedOut.body)).toBeNull();
+    expect(screen.queryByText(sample.sampleNoticeSignedOut)).toBeNull();
+    expect(screen.queryByTestId('player')).toBeNull();
+  });
+
+  it('con la misma sesión cerrada, una clase que sí es de muestra lo sigue diciendo', async () => {
+    renderLesson(IDS.lesson1);
+    await screen.findByTestId('player');
+    closeFromOtherDevice();
+    expect(
+      await screen.findByRole('region', { name: contentLaneText.lesson.sampleSignedOut.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(contentLaneText.video.states.unauthorized.title)).toBeNull();
   });
 
   it('con sesión la clase de muestra sigue montando el reproductor', async () => {

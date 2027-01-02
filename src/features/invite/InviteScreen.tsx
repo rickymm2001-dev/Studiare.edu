@@ -8,7 +8,8 @@
 import { Check, Copy, Share2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
-import { useCloud } from '@/app/cloudState';
+import { useAccess } from '@/app/accessState';
+import { useCloud, type CloudState } from '@/app/cloudState';
 import type { MyReferralLink } from '@/data/attribution/attribution';
 import {
   fetchMyCommissions,
@@ -79,7 +80,10 @@ export function InviteScreen({
   loadCommissions = defaultLoadCommissions,
   loadCredits = defaultLoadCredits,
 }: InviteScreenProps) {
-  const linked = useCloud((store) => store.state.status === 'linked');
+  const cloud = useCloud((store) => store.state);
+  const linked = cloud.status === 'linked';
+  // El fallo que ya se está volviendo a revisar. Cuando la nube contesta, bien o mal, su estado ya es otro
+  const [rechecking, setRechecking] = useState<CloudState | null>(null);
   const [state, setState] = useState<Loaded>({ status: 'loading' });
   const [rest, setRest] = useState<Rest>({});
   const [tick, setTick] = useState(0);
@@ -119,6 +123,14 @@ export function InviteScreen({
     setTick((value) => value + 1);
   }, []);
 
+  // La cuenta no se pudo revisar. El puente de la nube lo intenta otra vez, y si ni siquiera se bajó hay que recargar
+  const reconnect = () => {
+    const { recheck } = useAccess.getState();
+    setRechecking(cloud);
+    if (recheck) recheck();
+    else window.location.reload();
+  };
+
   const deps = shareDeps ?? browserLinkShareDeps();
   const copy = async (url: string) => {
     try {
@@ -140,7 +152,11 @@ export function InviteScreen({
   };
 
   let body;
-  if (!linked) {
+  if (cloud.status === 'checking' || (cloud.status === 'error' && cloud === rechecking)) {
+    body = <LoadingState label={text.loading} />;
+  } else if (cloud.status === 'error') {
+    body = <ErrorState title={text.errorTitle} description={text.errorBody} onRetry={reconnect} />;
+  } else if (!linked) {
     body = <p className="text-sm text-fg-muted">{text.needsAccount}</p>;
   } else if (state.status === 'loading') {
     body = <LoadingState label={text.loading} />;

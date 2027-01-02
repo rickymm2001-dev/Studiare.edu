@@ -145,6 +145,13 @@ export const adminCoursesText = {
       unsaved: (n: number) =>
         n === 1 ? '1 cambio sin guardar' : `${String(n)} cambios sin guardar`,
     },
+    // Al cambiar de curso con algo escrito en las casillas
+    leaveCourse: {
+      title: 'Cambios sin guardar',
+      body: 'Si cambias de curso se pierde lo que escribiste en las casillas.',
+      stay: 'Seguir editando',
+      leave: 'Cambiar sin guardar',
+    },
     approve: 'Aprobar',
     approveFor: (name: string) => `${name} está pendiente. Aprobar`,
     approveHint: 'Haz clic para aprobar',

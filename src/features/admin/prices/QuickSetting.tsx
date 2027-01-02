@@ -21,6 +21,7 @@ export function QuickSetting({
   busy,
   saveLabel,
   onSave,
+  onTyping,
   className,
 }: {
   title: string;
@@ -38,6 +39,8 @@ export function QuickSetting({
   busy: boolean;
   saveLabel: string;
   onSave: (value: number) => void;
+  /** Si la casilla tiene una cifra distinta a la guardada y sin mandar */
+  onTyping?: (typing: boolean) => void;
   className?: string;
 }) {
   const id = useId();
@@ -57,6 +60,7 @@ export function QuickSetting({
     setError(false);
     // Desde aquí manda lo guardado, así la casilla sigue al curso si algo cambia en la tabla
     setTyped(null);
+    onTyping?.(false);
     // Guardar se va con el cambio. El foco se queda en su casilla
     input.current?.focus();
     onSave(parsed);
@@ -88,6 +92,7 @@ export function QuickSetting({
             aria-describedby={error ? `${id}-error` : undefined}
             onChange={(event) => {
               setTyped(event.target.value);
+              onTyping?.(event.target.value !== value);
               setError(false);
             }}
             className="w-full min-w-0 bg-transparent text-right text-lg font-bold text-fg tabular-nums outline-none placeholder:text-sm placeholder:font-normal placeholder:text-fg-muted"

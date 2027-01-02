@@ -302,6 +302,8 @@ export const featureText = {
       days: (n: number) => `${n} días`,
       metric: 'Métrica',
       metrics: { cards: 'Tarjetas', questions: 'Preguntas', focusMinutes: 'Minutos de estudio' },
+      /** Lo mismo cuando solo hay una, ya en minúsculas porque va después de la cifra */
+      metricsOne: { cards: 'tarjeta', questions: 'pregunta', focusMinutes: 'minuto de estudio' },
       summary: (active: number, total: number, sum: number, metric: string) =>
         active === 0 && isPregradoBuild()
           ? 'Todavía no hay actividad.'

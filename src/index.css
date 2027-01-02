@@ -350,3 +350,36 @@
     border-color: color-mix(in srgb, var(--color-indicator) 45%, var(--color-line));
   }
 }
+
+/* En iPhone y iPad, tocar un campo con letra menor de 16 px agranda toda la pantalla y hay que pellizcar para regresar.
+   -webkit-touch-callout solo existe ahí, así que lo demás no cambia. La primera regla va fuera de las capas para
+   ganarle a text-base, que aquí mide 13 px. Un campo con letra más grande, como el título de un apunte, conserva la suya */
+@supports (-webkit-touch-callout: none) {
+  :is(input, textarea, select):is(.text-lg, .text-base, .text-sm, .text-xs) {
+    font-size: max(1em, 16px);
+  }
+  @layer base {
+    input,
+    textarea,
+    select {
+      font-size: max(1em, 16px);
+    }
+  }
+}
+
+/* El aviso de index.html cuando la app no abre. Sin capas ni variables, para que lo lea también un navegador viejo */
+.boot-help {
+  max-width: 26rem;
+  margin: 35vh auto 0;
+  padding: 0 1.5rem;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  animation: boot-help 1ms linear 12s forwards;
+}
+@keyframes boot-help {
+  to {
+    visibility: visible;
+  }
+}

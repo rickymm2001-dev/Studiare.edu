@@ -161,7 +161,8 @@ export function CourseScreen({
 
   if (state.status === 'loading') {
     return (
-      <div role="status" aria-live="polite" className={courseColumns}>
+      // Del alto de la ventana, para que el pie no salte cuando llega el curso
+      <div role="status" aria-live="polite" className={cn(courseColumns, 'min-h-dvh')}>
         <span className="sr-only">{text.loading}</span>
         <div className="flex min-w-0 flex-col gap-4">
           <Skeleton className="h-36 w-full rounded-lg" />

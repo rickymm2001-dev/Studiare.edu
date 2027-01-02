@@ -99,6 +99,26 @@ describe('tarjeta nueva', () => {
     expect((await liveNotes(api)).map((note) => note.deckId)).toEqual([own[0]?.id, own[0]?.id]);
   });
 
+  it('con una tarjeta a medias el navegador pregunta antes de recargar, y guardada ya no', async () => {
+    const typing = userEvent.setup();
+    app = await renderApp(path, { seed: twoDecks });
+    const asksBeforeUnload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const question = await field(text.question);
+    expect(asksBeforeUnload()).toBe(false);
+    await typing.type(question, 'A medias');
+    expect(asksBeforeUnload()).toBe(true);
+    await typing.type(screen.getByRole('textbox', { name: text.answer }), 'Lista');
+    await typing.click(screen.getByRole('button', { name: text.saveAndNew }));
+    await waitFor(() => {
+      expect(question).toHaveValue('');
+    }, WAIT);
+    expect(asksBeforeUnload()).toBe(false);
+  });
+
   it('sin la respuesta dice qué falta y lleva a ese campo, y Guardar tarjeta regresa a Repasar', async () => {
     const typing = userEvent.setup();
     app = await renderApp(path, { seed: twoDecks });

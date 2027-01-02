@@ -76,7 +76,9 @@ export const adminPeopleText = {
       `Se va a habilitar el acceso y se va a enviar un correo a 1 persona, ${who}, a la dirección de su cuenta. Le dice qué se le abrió y hasta cuándo. Un correo enviado no se puede retirar.`,
     notifyConfirm: 'Sí, habilitar y enviar 1 correo',
     // Cómo quedó su correo. Va después de decir a quién y a qué se le dio el acceso
-    notified: 'Su correo quedó en la cola y sale en los próximos minutos.',
+    // La ficha no sabe si ese tipo está en pausa, y en pausa el correo espera en la cola
+    notified:
+      'Su correo quedó en la cola. Sale en unos minutos, o al reanudar si ese tipo de correo está en pausa.',
     notNotified: {
       delivery_off: 'Su correo no se mandó porque el envío de correos está apagado.',
       already_sent: 'El correo de este acceso ya se había mandado.',

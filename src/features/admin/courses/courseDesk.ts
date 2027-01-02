@@ -85,6 +85,9 @@ export function useCourseDesk(
   const recount = useRecount();
   const [chosen, setChosen] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  // Con algo escrito sin guardar en la hoja abierta, cambiar de curso espera un sí
+  const [typing, setTyping] = useState(false);
+  const [leaving, setLeaving] = useState<{ subjectId: string; key: string | null } | null>(null);
 
   const productList: AdminProduct[] | null =
     products.state.status === 'ready' ? products.state.value : null;
@@ -132,6 +135,11 @@ export function useCourseDesk(
         ? { failure: products.state.failure, retry: products.reload }
         : null;
 
+  const show = (subjectId: string, key: string | null) => {
+    setChosen(subjectId);
+    setFocusKey(key);
+  };
+
   return {
     api,
     approval,
@@ -156,8 +164,19 @@ export function useCourseDesk(
       setFocusKey(null);
     },
     open: (subjectId: string, key: string | null = null) => {
-      setChosen(subjectId);
-      setFocusKey(key);
+      if (typing && subjectId !== sheet?.subjectId) setLeaving({ subjectId, key });
+      else show(subjectId, key);
+    },
+    /** La hoja avisa si tiene algo escrito sin guardar. Es la misma función siempre */
+    setTyping,
+    /** Se pidió otro curso y falta decidir */
+    leaving: leaving !== null,
+    stay: () => {
+      setLeaving(null);
+    },
+    leave: () => {
+      setLeaving(null);
+      if (leaving) show(leaving.subjectId, leaving.key);
     },
     pricesChanged: () => {
       products.refresh();

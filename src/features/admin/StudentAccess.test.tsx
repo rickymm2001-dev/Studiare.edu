@@ -370,6 +370,11 @@ describe('StudentAccess', () => {
     expect(api.giveAccess).toHaveBeenCalledTimes(1);
   });
 
+  it('el aviso de un correo en cola sigue siendo cierto si ese tipo está en pausa', () => {
+    // La ficha no sabe si course_access_granted está en pausa, así que lo dice para los dos casos
+    expect(copy.notified).toMatch(/en pausa/);
+  });
+
   it('si el acceso no se pudo dar, no se manda ningún correo', async () => {
     const api = fakeApi({ giveAccess: () => Promise.resolve(fail('network')) });
     const user = userEvent.setup();

@@ -20,19 +20,25 @@ import { Link } from 'react-router';
 import { usePreferences } from '@/app/preferences';
 import { screenPath } from '@/app/screens';
 import { isFeatureEnabled } from '@/config/featureFlags';
-import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
+import { pendingOrders, type MyCourseLessonsResult } from '@/data/catalog/myCourses';
 import type { CalendarDate } from '@/data/catalog/studentDates';
 import type { CounterKind, DailyCounters } from '@/engines/counters';
 import { CARD_KINDS } from '@/features/review/cardKinds';
 import { startReviewState } from '@/features/review/reviewPreset';
 import { StackedBar } from '@/features/review/StackedBar';
-import { defaultLoadCourseLessons, type LoadCourseLessons } from '@/features/store/loaders';
+import {
+  defaultLoadCourseLessons,
+  defaultLoadOrders,
+  type LoadCourseLessons,
+  type LoadOrders,
+} from '@/features/store/loaders';
 import { courseProgress } from '@/features/store/myCoursesView';
 import { catalogPath, lessonPath, myCoursesPath } from '@/features/store/paths';
 import { useLoaded } from '@/features/store/useLoaded';
 import { useResolvedSubjects } from '@/features/store/useResolvedSubjects';
 import { t } from '@/i18n/es-MX';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { reviewStudyText } from '@/i18n/reviewStudy';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
@@ -105,6 +111,8 @@ export interface StudentBoardProps {
   /** La invitación a un amigo, ya armada por el Inicio */
   invite?: ReactNode;
   loadCourseLessons?: LoadCourseLessons;
+  /** Sus compras. Solo se piden sin cursos, para decir si hay un pago en espera */
+  loadOrders?: LoadOrders;
   loadSupport?: LoadMySupport;
   /** La última clase que abrió el alumno en este navegador, para que Continuar vuelva a ella */
   lastLessonId?: string | null;
@@ -124,6 +132,7 @@ export function StudentBoard({
   focusTimer = null,
   invite = null,
   loadCourseLessons = defaultLoadCourseLessons,
+  loadOrders = defaultLoadOrders,
   loadSupport,
   lastLessonId = null,
   now = () => new Date(),
@@ -196,6 +205,8 @@ export function StudentBoard({
             allSeen={allSeen}
             canAddDates={ownDates !== null}
             retry={retryCourses}
+            loadOrders={loadOrders}
+            now={current}
             className="lg:col-span-7"
           />
         )}
@@ -462,12 +473,16 @@ function ClassesState({
   allSeen,
   canAddDates,
   retry,
+  loadOrders,
+  now,
   className,
 }: {
   status: CoursesStatus;
   allSeen: boolean;
   canAddDates: boolean;
   retry: () => void;
+  loadOrders: LoadOrders;
+  now: Date;
   className?: string;
 }) {
   const id = useId();
@@ -536,6 +551,7 @@ function ClassesState({
           {failed ? <span role="alert">{shown.title}</span> : shown.title}
         </h2>
         <p className="m-0 max-w-reading text-base leading-relaxed text-fg-muted">{shown.body}</p>
+        {status === 'ok' && !allSeen ? <PendingPayment load={loadOrders} now={now} /> : null}
       </div>
       {shown.cta ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -556,6 +572,24 @@ function ClassesState({
       )}
       {failed || status === 'device' || done ? null : <Meanwhile canAddDates={canAddDates} />}
     </Card>
+  );
+}
+
+/**
+ * El pago que sigue en espera, con la misma lectura y la misma regla que Mis cursos. Mientras carga, si no hay ninguno o
+ * si la lectura falla no pinta nada, y la tarjeta queda como estaba
+ */
+function PendingPayment({ load, now }: { load: LoadOrders; now: Date }) {
+  const { state } = useLoaded(load);
+  if (state.status !== 'ready' || !state.value.ok) return null;
+  if (pendingOrders(state.value.orders, now).length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3">
+      <p className="m-0 max-w-reading text-base leading-relaxed font-semibold text-fg">
+        {text.classes.pendingPayment}
+      </p>
+      <SideLink to={shellNavText.paths.purchases} label={text.classes.pendingCta} />
+    </div>
   );
 }
 

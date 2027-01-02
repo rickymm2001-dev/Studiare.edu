@@ -109,6 +109,8 @@ describe.runIf(isPregradoBuild())('pestaña Perfil', () => {
       .map((term) => term.textContent);
     expect(wide).toEqual([t.account.email, t.settings.timeZone]);
     expect(terms.at(-1)).toHaveTextContent(t.settings.timeZone);
+    // La zona se lee con nombre y no con su clave
+    expect(terms.at(-1)?.nextElementSibling).toHaveTextContent('Mérida, hora del centro');
     expect(within(card).getByRole('button', { name: text.edit })).toHaveClass('max-lg:min-h-touch');
   });
 

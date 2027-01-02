@@ -4,6 +4,7 @@
 // consents.ts y studentSync.ts, y no se integran en t. Lo llenan el paquete B (la sección de Ajustes del
 // repaso y la página de baja, aquí) y el paquete A (la sección del admin). Español de México con trato de
 // tú, sin signos de exclamación y sin dos puntos en la prosa
+import { timeZoneName } from './timeZoneName';
 
 /** La hora en punto en formato de 12 horas, como la dice un mexicano. 20 es 8:00 p. m. */
 export function hourLabel(hour: number): string {
@@ -42,7 +43,7 @@ export const engagementTexts = {
     onlyWhenDue: 'Solo si tengo pendientes',
     onlyWhenDueHint: 'Si ese día no te toca ninguna tarjeta, no te mandamos nada.',
     sentTo: (masked: string) => `Llega a ${masked}`,
-    timeZone: (zone: string) => `Con la hora de ${zone.replace('_', ' ')}.`,
+    timeZone: (zone: string) => `Con la hora de ${timeZoneName(zone)}.`,
     saved: 'Guardamos tus recordatorios.',
     saveFailed: 'No pudimos guardar tus recordatorios. Intenta de nuevo en un momento.',
     notActiveDevice: 'Este dispositivo no es el activo de tu cuenta. Entra de nuevo para guardar.',

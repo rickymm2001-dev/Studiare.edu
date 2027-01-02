@@ -305,7 +305,7 @@ export const tourTexts = {
         },
         again: {
           title: 'Vuelve cuando quieras',
-          text: 'Ver el recorrido está aquí en Ayuda y también en Configuración, capítulo por capítulo.',
+          text: 'Ver el recorrido está aquí en Ayuda, capítulo por capítulo.',
         },
       },
     },

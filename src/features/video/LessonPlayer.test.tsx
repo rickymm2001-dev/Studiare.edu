@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Playback, PlaybackResult } from '@/data/video/lessonVideo';
+import { contentLaneText } from '@/i18n/lanes/content';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { WATERMARK_INTERVAL_MS } from './WatermarkOverlay';
 import { LessonPlayer } from './LessonPlayer';
 import { parseBridgeMessage } from './playerBridge';
+import { PLAYER_SILENT_MS } from './playerSilence';
 import { SHIELD_CONFIRM_MS, SHIELD_HOLD_MS } from './useCaptureShield';
 import { LessonClockProvider, useLessonClock, type LessonClock } from './useLessonClock';
 import { watermarkIntact } from './watermarkGuard';
@@ -1107,8 +1110,11 @@ describe('escudo contra atajos de captura', () => {
 
   it('si la herramienta de recorte se queda con el foco, la capa sigue hasta que la ventana lo recupera', async () => {
     render(<LessonPlayer lessonId="L1" load={() => ok()} report={() => Promise.resolve(true)} />);
-    await screen.findByTitle('Video de la clase');
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
     await act(() => Promise.resolve());
+    act(() => {
+      post(frame, 'ready');
+    });
     // Win+Shift+S. La S se la queda Windows, y enseguida la ventana pierde el foco
     press({ key: 'Meta', metaKey: true });
     press({ key: 'Shift', metaKey: true, shiftKey: true });
@@ -1357,5 +1363,226 @@ describe('progreso con YouTube', () => {
       youtube(frame, { event: 'onStateChange', info: 1 });
     });
     expect(commandsOf(sent).filter((command) => command.func === 'seekTo')).toEqual([]);
+  });
+});
+
+// FA-01. El marco de Bunny avisa ready en cuanto carga su página, antes de los datos del video. Con un bloqueador de
+// anuncios o una red que lo filtra no llega nada, y quedaba un cuadro negro sin explicación
+describe('el reproductor de Bunny no contesta', () => {
+  const silent = contentLaneText.video.silent;
+  const notice = () => screen.queryByText(silent.title);
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const setVisibility = (state: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  const show = async (props: Partial<React.ComponentProps<typeof LessonPlayer>> = {}) => {
+    const load = vi.fn(() => ok());
+    const view = render(
+      <MemoryRouter>
+        <LessonPlayer lessonId="L1" load={load} report={() => Promise.resolve(true)} {...props} />
+      </MemoryRouter>,
+    );
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Video de la clase');
+    await act(() => Promise.resolve());
+    return { ...view, load, frame };
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('a los 15 segundos sin un solo mensaje lo dice debajo del video, sin quitar ni tapar el marco', async () => {
+    const { frame } = await show();
+    await advance(PLAYER_SILENT_MS - 1000);
+    expect(notice()).toBeNull();
+    await advance(1100);
+    expect(notice()).toBeVisible();
+    expect(screen.getByText(silent.description)).toBeVisible();
+    expect(screen.getByRole('link', { name: shellNavText.nav.help })).toHaveAttribute(
+      'href',
+      shellNavText.paths.help,
+    );
+    // El mismo marco sigue puesto, y el aviso va fuera del contenedor que vigila la marca de agua
+    expect(screen.getByTitle('Video de la clase')).toBe(frame);
+    expect(playerBox()).not.toContainElement(notice());
+    expect(watermarkIntact(playerBox())).toBe(true);
+  });
+
+  it('si el reproductor contesta tarde el aviso se quita solo y no vuelve', async () => {
+    const { frame, load } = await show();
+    await advance(PLAYER_SILENT_MS + 100);
+    expect(notice()).toBeVisible();
+    act(() => {
+      post(frame, 'ready');
+    });
+    expect(notice()).toBeNull();
+    await advance(10 * 60_000);
+    expect(notice()).toBeNull();
+    expect(screen.getByTitle('Video de la clase')).toBe(frame);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['ready', 'play', 'timeupdate'])(
+    'en una clase normal no sale nunca, ni sin darle play ni en una pausa larga (%s)',
+    async (first) => {
+      const { frame } = await show();
+      await advance(3000);
+      act(() => {
+        if (first === 'timeupdate') tick(frame, 1);
+        else post(frame, first);
+      });
+      await advance(60_000);
+      expect(notice()).toBeNull();
+      act(() => {
+        post(frame, 'play');
+        tick(frame, 2);
+        post(frame, 'pause');
+      });
+      await advance(10 * 60_000);
+      expect(notice()).toBeNull();
+      // Ir a otra pestaña y volver tampoco lo enciende
+      setVisibility('hidden');
+      setVisibility('visible');
+      await advance(60_000);
+      expect(notice()).toBeNull();
+    },
+  );
+
+  it('con la pestaña oculta no cuenta, y al volver le da los 15 segundos completos', async () => {
+    await show();
+    await advance(10_000);
+    setVisibility('hidden');
+    await advance(10 * 60_000);
+    expect(notice()).toBeNull();
+    setVisibility('visible');
+    await advance(PLAYER_SILENT_MS - 1000);
+    expect(notice()).toBeNull();
+    await advance(1100);
+    expect(notice()).toBeVisible();
+  });
+
+  it('con el video fuera de la vista no cuenta, porque el navegador lo frena', async () => {
+    let seen: (isIntersecting: boolean) => void = () => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          seen = (isIntersecting) => {
+            callback([{ isIntersecting }]);
+          };
+        }
+        observe() {
+          seen(true);
+        }
+        disconnect = disconnect;
+      },
+    );
+    try {
+      await show();
+      act(() => {
+        seen(false);
+      });
+      await advance(10 * 60_000);
+      expect(notice()).toBeNull();
+      act(() => {
+        seen(true);
+      });
+      await advance(PLAYER_SILENT_MS - 1000);
+      expect(notice()).toBeNull();
+      await advance(1100);
+      expect(notice()).toBeVisible();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('una clase que se abre en una pestaña oculta espera a que la vean', async () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    const { frame } = await show();
+    await advance(10 * 60_000);
+    expect(notice()).toBeNull();
+    setVisibility('visible');
+    act(() => {
+      post(frame, 'ready');
+    });
+    await advance(60_000);
+    expect(notice()).toBeNull();
+  });
+
+  it('al cambiar de parte la cuenta empieza de nuevo y el aviso de la anterior no se queda', async () => {
+    const load = vi.fn((_lesson: string, part: number) =>
+      ok({ part, parts: TWO_PARTS, embedUrl: `${BUNNY}/embed/123/parte-${String(part)}` }),
+    );
+    function Parts() {
+      const [part, setPart] = useState(1);
+      return (
+        <MemoryRouter>
+          <LessonPlayer
+            lessonId="L1"
+            part={part}
+            onPartChange={setPart}
+            load={load}
+            report={() => Promise.resolve(true)}
+          />
+        </MemoryRouter>
+      );
+    }
+    render(<Parts />);
+    await screen.findByTitle('Video de la clase');
+    await advance(PLAYER_SILENT_MS + 100);
+    expect(notice()).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Casos' }));
+    await advance(PLAYER_SILENT_MS - 1000);
+    expect(notice()).toBeNull();
+    act(() => {
+      post(screen.getByTitle<HTMLIFrameElement>('Video de la clase'), 'ready');
+    });
+    await advance(60_000);
+    expect(notice()).toBeNull();
+  });
+
+  it('Intentar de nuevo pide otra dirección, monta otro marco y vuelve a contar', async () => {
+    const { frame, load } = await show();
+    await advance(PLAYER_SILENT_MS + 100);
+    fireEvent.click(screen.getByRole('button', { name: silent.retry }));
+    await advance(100);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.getByTitle('Video de la clase')).not.toBe(frame);
+    expect(notice()).toBeNull();
+    await advance(PLAYER_SILENT_MS);
+    expect(notice()).toBeVisible();
+  });
+
+  it('un mensaje de otro origen no cuenta como respuesta', async () => {
+    const { frame } = await show();
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://otro.example',
+          source: frame.contentWindow as MessageEventSource,
+          data: JSON.stringify({ context: 'player.js', event: 'ready' }),
+        }),
+      );
+    });
+    await advance(PLAYER_SILENT_MS + 100);
+    expect(notice()).toBeVisible();
+  });
+
+  it('no sale con las clases de YouTube ni en la demostración', async () => {
+    await show({ load: () => ok(YOUTUBE) });
+    await advance(10 * 60_000);
+    expect(notice()).toBeNull();
+    cleanup();
+    render(<LessonPlayer lessonId="L1" demo load={() => ok()} />);
+    await screen.findByText('Demostración');
+    await advance(10 * 60_000);
+    expect(notice()).toBeNull();
   });
 });

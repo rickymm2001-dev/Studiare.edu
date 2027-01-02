@@ -2,8 +2,11 @@
 // my_checkout_status cada pocos segundos hasta que se cierra, porque OXXO y SPEI pueden tardar días. Nunca decide por su
 // cuenta si se pagó, solo muestra lo que dice la base. Al quedar pagada, o en espera de una ficha o una transferencia,
 // quita del carrito de este dispositivo lo que trae esa compra, y solo eso. Lo demás que el alumno tenía guardado se
-// queda, por ejemplo cuando compró una sola clase desde su página. Con un pago cancelado el carrito se queda como estaba. También se queda con una
-// pendiente sin ficha (tarjeta, o Mercado Pago antes de sacar la ficha), porque puede ser que el alumno no terminó.
+// queda, por ejemplo cuando compró una sola clase desde su página. Con un pago cancelado el carrito se queda como estaba.
+// También se queda con una pendiente sin ficha (tarjeta, o Mercado Pago antes de sacar la ficha), porque puede ser que el
+// alumno no terminó. Si la ficha venció o el pago se rechazó, Volver al carrito regresa lo que traía esa compra. Lo hace
+// al tocarlo y no antes, para que volver a ver una compra vieja no meta nada al carrito. Sin nada que regresar y con el
+// carrito vacío, ese botón lleva a la tienda.
 // A esta pantalla se llega casi siempre con el pago recién hecho y su aviso todavía en camino, así que al principio
 // solo dice que se está confirmando. Volver al carrito a elegir otra forma de pago se ofrece hasta la tercera vuelta
 // que sigue pendiente, para no invitar a pagar dos veces. Una compra con Mercado Pago en espera explica que la
@@ -13,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { isAwaitingPayment, needsOpenedAt, upcomingDue } from '@/data/catalog/myCourses';
 import { hasHostedInstructions } from '@/data/catalog/paymentInstructions';
-import { removePurchasedFromCart } from '@/data/commerce/cartStore';
+import { addToCart, removePurchasedFromCart } from '@/data/commerce/cartStore';
 import type { CheckoutStatus, CheckoutStatusResult } from '@/data/commerce/cartCheckout';
 import { longDate } from '@/features/billing/planState';
 import { t } from '@/i18n/es-MX';
@@ -43,6 +46,7 @@ import {
   type LoadOpenedAtFn,
 } from './cartLoaders';
 import { DiscardVoucherAction } from './DiscardVoucherAction';
+import { useCartIds } from './useCart';
 import { pollDelay, schedulePoll } from '@/features/purchase/pollSchedule';
 
 const text = t.lanes.commerce.result;
@@ -64,6 +68,17 @@ function isSettling(checkout: CheckoutStatus): boolean {
     (checkout.status === 'paid' &&
       checkout.items.some((item) => item.status === 'paid' && !item.hasAccess))
   );
+}
+
+/**
+ * Lo que traía una compra que venció o se rechazó y el alumno no tiene. Al ver la ficha salió del carrito. Una cancelada
+ * no cuenta, porque esa la cancela él para pagar otra, y sus cursos ya regresaron entonces (DiscardVoucherAction)
+ */
+function restorableProducts(checkout: CheckoutStatus | null): readonly string[] {
+  if (checkout?.status !== 'expired' && checkout?.status !== 'failed') return [];
+  return checkout.items
+    .filter((item) => !item.hasAccess && item.status !== 'paid' && item.status !== 'refunded')
+    .map((item) => item.productId);
 }
 
 type View =
@@ -138,6 +153,7 @@ export function CartResultView({
   const valid = checkoutId !== null && UUID.test(checkoutId);
   const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'not_found' });
   const [attempt, setAttempt] = useState(0);
+  const cartIds = useCartIds();
 
   useEffect(() => {
     if (!valid) return;
@@ -273,6 +289,7 @@ export function CartResultView({
   }
 
   const checkout = view.kind === 'checkout' ? view.checkout : null;
+  const restorable = restorableProducts(checkout);
   const creditsMxn = checkout?.items.reduce((sum, item) => sum + item.creditsMxn, 0) ?? 0;
   // La compra ya no se puede pagar y la base regresó los créditos que había apartado
   const creditsBack =
@@ -348,7 +365,18 @@ export function CartResultView({
           ) : null}
           {action === 'cart' ? (
             <Button asChild size="lg">
-              <Link to={t.lanes.cart.paths.cart}>{copy.backToCart}</Link>
+              {restorable.length > 0 || cartIds.length > 0 ? (
+                <Link
+                  to={t.lanes.cart.paths.cart}
+                  onClick={() => {
+                    for (const productId of restorable) addToCart(productId);
+                  }}
+                >
+                  {copy.backToCart}
+                </Link>
+              ) : (
+                <Link to={contentLaneText.paths.store}>{text.tryAgain}</Link>
+              )}
             </Button>
           ) : null}
           {unfinished ? (

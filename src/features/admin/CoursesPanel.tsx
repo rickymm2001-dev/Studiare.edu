@@ -9,6 +9,7 @@ import {
   DeletionsFailed,
   RemovedCourses,
 } from '@/features/courseDeletion/AdminDeletions';
+import { UnsavedChangesAlert } from '@/features/shared/UnsavedChangesAlert';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { Button } from '@/ui/components/button';
 import { CardNestingContext, useCardNesting } from '@/ui/components/cardNesting';
@@ -155,6 +156,7 @@ export function CoursesPanel() {
             onRetryInstructors={instructors.reload}
             usualMonths={defaultMonths(desk.products, sheet)}
             onSaved={desk.pricesChanged}
+            onTyping={desk.setTyping}
             onCatalogChanged={desk.catalogChanged}
             // Hasta que la hoja esté a la vista, porque escondida no puede tomar el foco
             focusKey={onQueue ? null : desk.focusKey}
@@ -194,6 +196,12 @@ export function CoursesPanel() {
           />
         </div>
       </div>
+      <UnsavedChangesAlert
+        open={desk.leaving}
+        text={copy.leaveCourse}
+        onStay={desk.stay}
+        onLeave={desk.leave}
+      />
     </div>
   );
 }

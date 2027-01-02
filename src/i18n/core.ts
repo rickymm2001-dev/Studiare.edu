@@ -293,6 +293,7 @@ export const t = {
   access: {
     physicianTitle: 'Esta sección es para médicos',
     adminTitle: 'Esta sección es para admin',
+    instructorTitle: 'Esta sección es para instructores',
     description: 'Solo un administrador puede darte acceso a esta sección.',
   },
   database: {

@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 // Invitar (E1). El enlace con copiar y compartir, el número de registrados sin nombres, y el enlace que se abre sin cuenta
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAccess } from '@/app/accessState';
 import { useCloud } from '@/app/cloudState';
 import { PENDING_INVITE_KEY, readPendingInvite } from '@/data/attribution/pendingInvite';
 import type { MyCommissions } from '@/data/attribution/myCommissions';
 import type { MyCredits } from '@/data/attribution/myCredits';
 import { referralsLaneText } from '@/i18n/lanes/referrals';
+import { t } from '@/i18n/es-MX';
 import { InviteLanding } from './InviteLanding';
 import { InviteScreen } from './InviteScreen';
 
@@ -123,6 +125,73 @@ describe('pantalla Invitar', () => {
     );
     expect(screen.getByText(text.needsAccount)).toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
+  });
+
+  describe('con la cuenta sin confirmar', () => {
+    const open = (status: 'checking' | 'error') => {
+      useCloud.setState({ state: { status } });
+      const load = vi.fn(() => Promise.resolve({ token: TOKEN, registered: 1 }));
+      render(
+        <MemoryRouter>
+          <InviteScreen load={load} />
+        </MemoryRouter>,
+      );
+      return load;
+    };
+    const retryButton = () => screen.getByRole('button', { name: t.states.error.retry });
+    afterEach(() => {
+      useAccess.setState({ recheck: null });
+    });
+
+    it('mientras conecta dice que carga, sin pedir una cuenta, y al conectar muestra el enlace', async () => {
+      const load = open('checking');
+      expect(screen.getByText(text.loading)).toBeInTheDocument();
+      expect(screen.queryByText(text.needsAccount)).toBeNull();
+      expect(load).not.toHaveBeenCalled();
+      act(() => {
+        link(true);
+      });
+      expect(await screen.findByTestId('invite-link')).toHaveTextContent(`/i/${TOKEN}`);
+    });
+
+    it('si la conexión falló lo dice y Intentar de nuevo la revisa', async () => {
+      const recheck = vi.fn();
+      useAccess.setState({ recheck });
+      open('error');
+      expect(screen.getByRole('alert')).toHaveTextContent(text.errorTitle);
+      expect(screen.queryByText(text.needsAccount)).toBeNull();
+      fireEvent.click(retryButton());
+      expect(recheck).toHaveBeenCalledOnce();
+      // Mientras contesta se ve que está cargando
+      expect(screen.getByText(text.loading)).toBeInTheDocument();
+      act(() => {
+        link(true);
+      });
+      expect(await screen.findByTestId('invite-link')).toBeInTheDocument();
+    });
+
+    it('sin el puente de la nube, Intentar de nuevo recarga la página', () => {
+      const reload = vi.fn();
+      vi.stubGlobal('location', { reload });
+      try {
+        open('error');
+        fireEvent.click(retryButton());
+        expect(reload).toHaveBeenCalledOnce();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('si vuelve a fallar regresa el aviso con su botón', () => {
+      const recheck = vi.fn(() => {
+        useCloud.setState({ state: { status: 'error' } });
+      });
+      useAccess.setState({ recheck });
+      open('error');
+      fireEvent.click(retryButton());
+      fireEvent.click(retryButton());
+      expect(recheck).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

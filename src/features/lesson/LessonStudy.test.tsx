@@ -282,6 +282,34 @@ describe('Apuntes por minuto', () => {
     expect(cards).toHaveLength(1);
   });
 
+  it('con una tarjeta rápida a medias se pregunta antes de recargar, también desde otra pestaña', async () => {
+    const user = userEvent.setup();
+    await openLesson();
+    await composer();
+    const asksBeforeUnload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.cards }));
+    const form = await screen.findByRole('form', { name: lessonLaneText.cards.quickTitle }, WAIT);
+    const [front, back] = within(form).getAllByRole('textbox');
+    if (!front || !back) throw new Error('Sin campos');
+    expect(asksBeforeUnload()).toBe(false);
+    await user.type(front, 'Nefrona');
+    expect(asksBeforeUnload()).toBe(true);
+    await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.notes }));
+    expect(asksBeforeUnload()).toBe(true);
+    await user.click(screen.getByRole('tab', { name: lessonLaneText.tabs.cards }));
+    const again = await screen.findByRole('form', { name: lessonLaneText.cards.quickTitle }, WAIT);
+    const [, answer] = within(again).getAllByRole('textbox');
+    if (!answer) throw new Error('Sin respuesta');
+    await user.type(answer, 'Filtra');
+    await user.click(within(again).getByRole('button', { name: lessonLaneText.cards.save }));
+    await within(again).findByText(/^Tarjeta guardada/, undefined, WAIT);
+    expect(asksBeforeUnload()).toBe(false);
+  });
+
   it('Tarjeta, Duda y Minuto dicen qué hacen y con qué atajo', async () => {
     await openLesson();
     await composer();

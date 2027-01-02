@@ -2,8 +2,9 @@
 // generarla a quien puede y a los demás a volver a Mi cuenta. Así cada pantalla del alumno trabaja
 // siempre con un usuario real de la base activa.
 import { LogIn } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { justEnteredLeft } from '@/app/cloudState';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { screenPath, type ScreenKey } from '@/app/screens';
 import { useSession, type SessionState } from '@/app/session';
@@ -40,6 +41,33 @@ export function SignedOutAction({ className = 'self-start' }: { className?: stri
   );
 }
 
+/**
+ * El aviso sin sesión. Lo usan también los paneles con guarda de rol, para que todos digan lo mismo. A quien acaba de
+ * entrar no se le pide otra vez mientras su cuenta se une (cloudState.ts)
+ */
+export function SignedOutCard() {
+  const [joining, setJoining] = useState(() => justEnteredLeft() > 0);
+  useEffect(() => {
+    if (!joining) return;
+    const timer = setTimeout(() => {
+      setJoining(false);
+    }, justEnteredLeft());
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [joining]);
+  if (joining) return <LoadingState />;
+  return (
+    <Card aria-labelledby="sin-sesion">
+      <CardHeader>
+        <CardTitle id="sin-sesion">{t.session.signedOutTitle}</CardTitle>
+        <CardDescription>{t.session.signedOutBody}</CardDescription>
+      </CardHeader>
+      <SignedOutAction />
+    </Card>
+  );
+}
+
 export function RequireSession({
   screen,
   children,
@@ -57,13 +85,7 @@ export function RequireSession({
     return (
       <>
         {header}
-        <Card aria-labelledby="sin-sesion">
-          <CardHeader>
-            <CardTitle id="sin-sesion">{t.session.signedOutTitle}</CardTitle>
-            <CardDescription>{t.session.signedOutBody}</CardDescription>
-          </CardHeader>
-          <SignedOutAction />
-        </Card>
+        <SignedOutCard />
       </>
     );
   }

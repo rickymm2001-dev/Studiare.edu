@@ -26,7 +26,14 @@
   </head>
   <body>
     <noscript>Studiare necesita JavaScript. Actívalo en tu navegador y recarga la página.</noscript>
-    <div id="root"></div>
+    <!-- Solo se ve si a los 12 segundos la app no abrió, por una red muy lenta o un navegador viejo (src/index.css). En
+         cuanto abre, React la quita -->
+    <div id="root">
+      <p class="boot-help" style="visibility: hidden">
+        Studiare está tardando en abrir. Revisa tu conexión y recarga la página. Si sigue igual,
+        actualiza tu navegador.
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

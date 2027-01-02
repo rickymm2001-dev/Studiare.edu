@@ -701,11 +701,12 @@ Pruebas que lo cuidan (scripts/deploy)
   - Paso posterior. No toca los cursos ya guardados. Hay que leer cursos_con_otro_plazo en su comprobación y escribir 6 y 6 en el seguimiento de cada curso que deba decir 6 horas
   - Orden. Va después de 20270122000006. La página se puede publicar antes o después
   - Su prueba es supabase/tests/support_reply_default_test.sql
-- **20270216000001_reminder_time_zones.sql.** Autorizada por Ricardo el 2027-01-01, con el sí que dio para las migraciones de esta entrega. Los recordatorios ya no leen del disco todas las zonas horarias al abrir la app. En a2 y en b15
+- **20270216000001_reminder_time_zones.sql.** Aplicada a la base real el 2027-01-01, con el sí que dio Ricardo para las migraciones de esta entrega. Los recordatorios ya no leen del disco todas las zonas horarias al abrir la app. En a2 y en b15
   - Qué cambia. known_time_zone reconoce las zonas de México sin leer el disco, y la usan reminder_prefs_json, set_reminder_prefs y put_due_snapshot con la misma firma y las mismas respuestas
   - Orden. Si se vuelve a correr 20261029000001, después va esta. La página se puede publicar antes o después
   - Su prueba es supabase/tests/student_open_speed_test.sql
-- **20270216000002_student_read_speed.sql.** Autorizada por Ricardo el 2027-01-01, igual que la anterior. La tienda y los cursos cargan mucho menos la base. En a2
+- **20270216000002_student_read_speed.sql.** Aplicada a la base real el 2027-01-01, igual que la anterior. La tienda y los cursos cargan mucho menos la base. En a2
+  - Lo medido en la base real con una cuenta de alumno. La tienda completa pasó de unos 710 ms a 72 ms, y my_reminder_prefs de 508 ms a 7 ms. Las cantidades que ven el alumno y el visitante no cambiaron
   - Qué cambia. Las reglas de escritura de blocks, lessons y quizzes ya no corren al leer, y is_admin() se calcula una vez por consulta. Nadie gana ni pierde lectura ni escritura, y no toca datos
   - Orden. Va al final, con poco tráfico, porque bloquea un momento las tablas con políticas. Si se vuelven a correr 20261210000001, 20261217000001 o 20270118000003, después va esta. La página se puede publicar antes o después
   - Su prueba es supabase/tests/student_open_speed_test.sql, que compara a cada persona con las reglas de antes y con las nuevas

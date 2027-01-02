@@ -76,8 +76,11 @@ export const OFF_FIRST_VISIT_FONTS =
  * Ese mismo día la segunda entrega del rediseño llegó a 565 archivos y 4.83 MB. No se subió el tope. Siete archivos venían
  * repetidos en la lista y salieron las pantallas de tres banderas apagadas, la encuesta de exalumnos y el segundo factor
  * del equipo. Quedó en 545 y 4.72 MB
+ * Con los arreglos de la auditoría de apertura, también del 1 de enero, el tope de archivos subió a 555. Tres módulos que ya
+ * existían o que usan dos pantallas quedaron en su propio archivo y suman menos de 3 KB, así que son 551 y 4.79 MB. El tope
+ * de peso, que es lo que se siente en un teléfono, no cambió
  */
-export const PRECACHE_BUDGET = { files: 550, rawBytes: 4_800_000 } as const;
+export const PRECACHE_BUDGET = { files: 555, rawBytes: 4_800_000 } as const;
 
 const normalize = (path: string) => path.replaceAll('\\', '/');
 

@@ -175,7 +175,10 @@ export const contentLaneText = {
     devicesLink: 'Ir a Dispositivos',
     unauthorizedTitle: 'Entra para ver tus cursos',
     unauthorizedBody: 'Tu sesión terminó. Entra de nuevo.',
+    // Quien llega sin haber entrado. No se le dice que algo terminó
+    signedOutBody: 'Entra a tu cuenta o crea una gratis si todavía no tienes.',
     signIn: 'Entrar',
+    signUp: 'Crear cuenta',
     emptyTitle: 'Todavía no tienes cursos',
     emptyBody: 'Cuando compres una clase, una unidad o un curso, aparece aquí.',
     goToStore: 'Ver cursos',
@@ -407,6 +410,13 @@ export const contentLaneText = {
         title: 'No pudimos cargar la clase',
         description: 'Revisa tu conexión e intenta de nuevo.',
       },
+    },
+    // El marco no ha dicho nada. Puede que solo vaya lento, así que no afirma que falló
+    silent: {
+      title: 'El video está tardando en cargar',
+      description:
+        'Si no aparece, apaga tu bloqueador de anuncios en esta página o cambia de red, y vuelve a intentarlo.',
+      retry: 'Intentar de nuevo',
     },
     tampered: {
       title: 'La clase se detuvo',

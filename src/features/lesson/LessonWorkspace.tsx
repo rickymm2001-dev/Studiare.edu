@@ -37,6 +37,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -80,6 +81,7 @@ import { LessonPlayer } from '../video/LessonPlayer';
 import { playerIsRunning, requestPlayer } from '../video/playerKeys';
 import { useLessonClock } from '../video/useLessonClock';
 import { createCardDraftMemory } from './cardDraftMemory';
+import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { LessonCardsPanel } from './LessonCardsPanel';
 import { LessonCourseAside } from './LessonCourseAside';
 import { LessonDoubtsPanel } from './LessonDoubtsPanel';
@@ -92,6 +94,7 @@ import {
   LessonPurchase,
   NoAccessIntro,
   SampleSignedOut,
+  SessionEnded,
   UnitStepLink,
   type UnitStep,
 } from './LessonPieces';
@@ -352,6 +355,8 @@ export function LessonWorkspace({
   const [tab, setTab] = useState<StudyTab>('notes');
   // La tarjeta a medias se queda mientras la clase esté abierta, aunque se cambie de pestaña
   const [cardDraft] = useState(createCardDraftMemory);
+  // No se guarda en el navegador, así que antes de recargar o cerrar se pregunta
+  useLeaveGuard(useSyncExternalStore(cardDraft.subscribe, cardDraft.hasText));
   const panelRef = useRef<HTMLElement | null>(null);
   const {
     from: practicing,
@@ -365,7 +370,8 @@ export function LessonWorkspace({
     openPractice('cards');
   }, [openPractice]);
   const watching = page.canWatch;
-  // Sin sesión en la nube solo se llega aquí con una clase de muestra. El servidor no entrega su video sin cuenta
+  // Sin sesión en la nube el servidor no entrega el video. Se llega aquí con una clase de muestra, o con una comprada
+  // que ya estaba abierta cuando la sesión se cerró, por ejemplo desde otro equipo
   const signedOut = useSignedOut();
   const transcriptOn = isFeatureEnabled('lessonTranscript');
 
@@ -730,8 +736,10 @@ export function LessonWorkspace({
             )}
           >
             <div className="relative">
-              {signedOut ? (
+              {signedOut && page.isFreeSample && !page.hasAccess ? (
                 <SampleSignedOut page={page} />
+              ) : signedOut ? (
+                <SessionEnded page={page} />
               ) : (
                 <PlayerRegion
                   lessonId={page.id}

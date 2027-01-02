@@ -33,6 +33,12 @@ describe('textos del recorrido', () => {
     }
   });
 
+  it('el último paso de pregrado solo nombra Ayuda, porque en Configuración ese botón no sale', () => {
+    const last = tourTexts.chapters.steps.account.again.text;
+    expect(last).toContain('Ayuda');
+    expect(last).not.toContain('Configuración');
+  });
+
   it('hay un título y un texto para cada uno de los ocho pasos, y no sobra ninguno', () => {
     expect(Object.keys(tourTexts.steps)).toEqual([...TOUR_STEPS]);
     for (const step of TOUR_STEPS) {

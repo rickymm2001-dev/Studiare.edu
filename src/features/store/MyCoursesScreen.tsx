@@ -7,7 +7,7 @@
 // Al final, Vencidos, con lo que ya terminó y el botón para volver a comprarlo. Lo devuelto dice Devuelto y no lo ofrece.
 // Esa sección se pide aparte y si falla, o el servidor todavía no tiene my_expired_access, simplemente no sale
 import { Ellipsis, ReceiptText, Store } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { ScreenHeader } from '@/app/layout/ScreenHeader';
 import { useCloud } from '@/app/cloudState';
@@ -83,6 +83,8 @@ const text = contentLaneText.myCourses;
 const NO_SUBJECTS: readonly MySubject[] = [];
 const NO_REMOVED: ReadonlySet<string> = new Set();
 const NO_SLIPS: readonly PaymentInstructions[] = [];
+/** Al entrar o crear la cuenta se regresa a esta pantalla */
+const BACK_HERE = { from: contentLaneText.paths.myCourses };
 
 function PendingOrders({
   orders,
@@ -212,7 +214,24 @@ function ExpiredSection({ rows }: { rows: ReturnType<typeof expiredRows> }) {
   );
 }
 
-function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retry: () => void) {
+/**
+ * Si había una sesión y terminó. Lo sabe la app cuando otro equipo la cerró, o porque este equipo la tenía guardada al
+ * abrir la pantalla y el servidor ya no la acepta. Quien nunca entró no cumple ninguna
+ */
+function useSessionEnded(): boolean {
+  const closedByOther = useCloud(
+    ({ state }) => state.status === 'signed-out' && state.reason === 'other_device',
+  );
+  const stored = usePreferences((prefs) => prefs.sessionUserId !== null);
+  const [storedOnOpen] = useState(stored);
+  return closedByOther || stored || storedOnOpen;
+}
+
+function failureView(
+  result: Extract<MyCourseLessonsResult, { ok: false }>,
+  retry: () => void,
+  sessionEnded: boolean,
+) {
   if (result.reason === 'device') {
     return (
       <EmptyState
@@ -230,11 +249,22 @@ function failureView(result: Extract<MyCourseLessonsResult, { ok: false }>, retr
     return (
       <EmptyState
         title={text.unauthorizedTitle}
-        description={text.unauthorizedBody}
+        description={sessionEnded ? text.unauthorizedBody : text.signedOutBody}
         action={
-          <Button asChild>
-            <Link to={accessLaneText.paths.signIn}>{text.signIn}</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link to={accessLaneText.paths.signIn} state={BACK_HERE}>
+                {text.signIn}
+              </Link>
+            </Button>
+            {sessionEnded ? null : (
+              <Button asChild variant="secondary">
+                <Link to={accessLaneText.paths.signUp} state={BACK_HERE}>
+                  {text.signUp}
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
     );
@@ -323,6 +353,7 @@ export function MyCoursesScreen({
     loadRemovedCourses,
   ]);
   const { state, retry } = useLoaded(load);
+  const sessionEnded = useSessionEnded();
   // Los vencidos solo se piden cuando la lista respondió. En otro dispositivo o sin sesión el servidor no los da
   const answered = state.status === 'ready' && state.value.courses.ok;
   const { state: ended } = useLoaded(answered ? loadExpiredAccess : noExpiredAccess);
@@ -365,7 +396,7 @@ export function MyCoursesScreen({
   } else if (state.status === 'error') {
     body = <LoadFailed title={text.errorTitle} body={text.errorBody} onRetry={retry} />;
   } else if (!state.value.courses.ok) {
-    body = failureView(state.value.courses, retry);
+    body = failureView(state.value.courses, retry, sessionEnded);
   } else {
     hasCourses = subjects.length > 0;
     const pending = state.value.orders.ok ? pendingOrders(state.value.orders.orders, current) : [];

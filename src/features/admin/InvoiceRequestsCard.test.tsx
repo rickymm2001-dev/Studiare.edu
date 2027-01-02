@@ -76,6 +76,14 @@ describe('InvoiceRequestsCard', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('una falla de lectura pide revisar la conexión, sin hablar de migraciones', async () => {
+    vi.mocked(listInvoiceRequests).mockResolvedValue({ ok: false, reason: 'unknown' });
+    render(<InvoiceRequestsCard />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Revisa tu conexión e intenta de nuevo.');
+    expect(alert).not.toHaveTextContent(/migraciones|Supabase/);
+  });
+
   it('marcar emitida pide confirmar, y cancelar no manda nada', async () => {
     const user = userEvent.setup();
     render(<InvoiceRequestsCard />);

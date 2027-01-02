@@ -898,6 +898,8 @@ describe('CoursesPanel. El instructor y el buscador', () => {
     expect(await priceBox('Hombro')).toHaveValue('3.00');
     const courses = within(screen.getByRole('navigation', { name: copy.coursesTitle }));
     await user.click(courses.getByRole('button', { name: /Fisiología/ }));
+    // El precio a medias se pierde al cambiar, así que se pregunta
+    await user.click(ask().getByRole('button', { name: copy.leaveCourse.leave }));
     expect(screen.getByLabelText(owners.ownerLabelFor('Fisiología'))).toHaveValue('');
     await user.click(courses.getByRole('button', { name: /Anatomía/ }));
     expect(screen.getByLabelText(owners.ownerLabelFor('Anatomía'))).toHaveValue(INSTRUCTOR.userId);
@@ -1118,5 +1120,60 @@ describe('CoursesPanel. Las unidades se abren y se cierran', () => {
     await waitFor(async () => {
       expect(await priceBox('Codo')).toHaveFocus();
     });
+  });
+});
+
+describe('CoursesPanel. Precios escritos sin guardar', () => {
+  const asksBeforeUnload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const other = () =>
+    within(screen.getByRole('navigation', { name: copy.coursesTitle })).getByRole('button', {
+      name: /Fisiología/,
+    });
+  const heading = (name: string) => screen.findByRole('heading', { name, level: 2 });
+
+  it('sin nada escrito cambia de curso sin preguntar', async () => {
+    const { user } = show(anatomyApi([]));
+    await priceBox('Hombro');
+    expect(asksBeforeUnload()).toBe(false);
+    await user.click(other());
+    expect(await heading('Fisiología')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('con un precio escrito pregunta antes de recargar y antes de cambiar de curso', async () => {
+    const { user } = show(anatomyApi([]));
+    await user.type(await priceBox('Codo'), '25');
+    expect(asksBeforeUnload()).toBe(true);
+    await user.click(other());
+    await user.click(ask().getByRole('button', { name: copy.leaveCourse.stay }));
+    expect(await heading('Anatomía')).toBeInTheDocument();
+    expect(await priceBox('Codo')).toHaveValue('25.00');
+    await user.click(other());
+    await user.click(ask().getByRole('button', { name: copy.leaveCourse.leave }));
+    expect(await heading('Fisiología')).toBeInTheDocument();
+    expect(asksBeforeUnload()).toBe(false);
+  });
+
+  it('con la cifra de todas las clases escrita también pregunta', async () => {
+    const { user } = show(anatomyApi([]));
+    await user.type(await quickPrice(), '30');
+    expect(asksBeforeUnload()).toBe(true);
+    await user.click(other());
+    expect(ask().getByRole('button', { name: copy.leaveCourse.stay })).toBeInTheDocument();
+  });
+
+  it('ya guardado como borrador cambia sin preguntar', async () => {
+    const { user } = show(anatomyApi([]));
+    await user.type(await priceBox('Codo'), '25');
+    await user.click(button(copy.draft.save));
+    expect(await screen.findByText(copy.draft.saved)).toBeInTheDocument();
+    expect(asksBeforeUnload()).toBe(false);
+    await user.click(other());
+    expect(await heading('Fisiología')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });

@@ -49,6 +49,28 @@ export function whenSessionChecked(timeoutMs = 10_000): Promise<void> {
   });
 }
 
+/** Cuánto se espera a que se una la cuenta de quien acaba de entrar antes de volver a pedirle que entre */
+export const JUST_ENTERED_MS = 8_000;
+let enteredAt = 0;
+
+/**
+ * La pantalla de Entrar regresa de inmediato, y la cuenta tarda un momento más en unirse. Con esta marca la pantalla a la
+ * que regresa espera en vez de pedir la entrada otra vez. Se borra en cuanto la cuenta queda unida
+ */
+export function markJustEntered(): void {
+  enteredAt = Date.now();
+  const unsubscribe = useCloud.subscribe(({ state }) => {
+    if (state.status !== 'linked') return;
+    enteredAt = 0;
+    unsubscribe();
+  });
+}
+
+/** Lo que falta de esa espera, en milisegundos. Cero si nadie acaba de entrar */
+export function justEnteredLeft(): number {
+  return Math.max(0, enteredAt + JUST_ENTERED_MS - Date.now());
+}
+
 /**
  * Estado al quedar sin sesión. Si ya se sabía el motivo, como other_device, lo conserva, porque el
  * aviso de que la sesión se cerró llega antes que el SIGNED_OUT de Supabase y no debe borrarlo

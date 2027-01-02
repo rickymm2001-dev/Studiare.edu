@@ -357,14 +357,14 @@ Debe decir 1 row. Si dice 0 rows, el correo no coincide. Hacerse dueño por SQL 
 - [ ] Nombrar admins desde `/admin/personas` (Pantalla Personas). Recomendación, nombrar a Paco admin solo si él va a cargar precios y revisar devoluciones. Si no, Ricardo hace esas tareas. Es una decisión de Ricardo. Cada admin da de alta su propio segundo factor
 - [ ] Nombrar instructores en `/admin/cursos/instructores`. Los instructores también entran a la regla de segundo factor
 - [ ] Activar la protección de contraseñas filtradas en Supabase, Authentication. Pide plan Pro. La ruta exacta del menú es por confirmar en el panel (el asesor de Auth de Supabase ya avisó que está apagada)
-- [ ] Confirmar el gancho Before User Created. En Authentication, Hooks, tipo Postgres, función `public.before_user_created_hook`. Mientras el registro esté cerrado, solo deja crear cuenta a quien tenga invitación. Si el gancho no está activo, cualquiera puede crear cuenta hoy. El estado actual es por confirmar. El gancho se abre el día de apertura (bloque 12)
+- [ ] El gancho Before User Created no se activa antes de abrir el registro. Revisado el 2027-01-01, no está conectado, así que hoy cualquiera puede crear su cuenta aunque `registration_open` diga `false`. Si se activa con ese ajuste en `false`, nadie sin invitación se puede registrar. El orden es primero `registration_open` en `true` (bloque 12.2), después el gancho, si se quiere tener, y al final una cuenta nueva por correo y otra con Google. Está en Authentication, Hooks, tipo Postgres, función `public.before_user_created_hook`
 - [ ] Revisar `device_policy.blockSwitching` en la base. Recomendación de `PROGRESS.md`, dejarlo apagado. El aviso al admin de muchos cambios de equipo ya existe sin frenar a nadie
 
 **Cómo saber que quedó bien.**
 
 - Sin el código de tu app de autenticación, no ves el panel de admin
 - En `/admin/personas` aparece tu rol de dueño y los admins que nombraste
-- Una cuenta de alumno nueva, en incógnito, no puede crear cuenta sin invitación mientras el registro siga cerrado
+- Una cuenta de alumno nueva, en incógnito, se puede crear. Sin invitación solo se frena si el gancho está activo y el registro sigue cerrado
 
 **Si falla.** Si pierdes tu segundo factor, la app no deja que el dueño restablezca el suyo. En Supabase, Authentication, Users, abre tu cuenta y borra el factor (`docs/SUPABASE.md`, «Si pierdes tu propio segundo factor»). Para apagar `requireMfa`, el mismo SQL con `false`.
 
@@ -652,7 +652,7 @@ Otros interruptores que no son banderas de `feature_flags`.
 - [ ] **[SÍ DE RICARDO]** Publicar la versión de apertura (compuerta 3, 10 de enero). La rama que se publica es `p-convergencia`. Cuando su CI pase, sube a `main` y a `pregrado/integracion`, y Cloudflare Pages publica desde `pregrado/integracion` (`PROGRESS.md`). La sesión pregunta a Ricardo si también lo quiere en `main`, no lo sube por su cuenta. **[LA SESIÓN LO PUEDE HACER]**
 - [ ] En Cloudflare Pages, Production, agregar `SITE_URL` con `https://studiare.com.mx` y volver a publicar, para que el sitio se pueda indexar y `robots.txt` y el mapa del sitio salgan bien
 - [ ] Correr `npm run smoke -- https://studiare.com.mx --strict`. **[LA SESIÓN LO PUEDE HACER]**
-- [ ] **[SÍ DE RICARDO]** Abrir el registro. En `/admin`, engrane de Ajustes del tablero, tarjeta de invitaciones, ahí se abre el registro y se guarda, lo que deja `registration_open` en `true`. Antes de eso solo crean cuenta quienes tienen invitación
+- [ ] **[SÍ DE RICARDO]** Abrir el registro. En `/admin`, engrane de Ajustes del tablero, tarjeta de invitaciones, ahí se abre el registro y se guarda, lo que deja `registration_open` en `true`. Va antes de activar el gancho del bloque 5, nunca después
 - [ ] **[SÍ DE RICARDO]** Correo a los alumnos migrados (compuerta 4, 11 de enero). Con `--send --all`, en horario de lectura. Es reanudable y no repite a nadie. Lo corre Ricardo en su terminal. Solo con la prueba del paso anterior en verde y `email_delivery` prendido
 - [ ] Cerrar las ventas del sitio viejo el 11 de enero, para no vender dos veces. Se redirige el 10 de febrero (plan de pregrado, fila 20)
 - [ ] Prender las banderas que apliquen del bloque 10

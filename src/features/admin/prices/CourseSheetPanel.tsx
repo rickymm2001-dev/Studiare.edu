@@ -13,6 +13,7 @@ import type {
   CourseAdminResult,
 } from '@/data/admin/courses/courseAdminApi';
 import { parseMoneyInput } from '@/data/admin/courses/money';
+import { useLeaveGuard } from '@/features/shared/useLeaveGuard';
 import { t } from '@/i18n/es-MX';
 import { courseDeletionText } from '@/i18n/lanes/courseDeletion';
 import { panelsNav } from '@/i18n/lanes/panelsNav';
@@ -126,6 +127,7 @@ export function CourseSheetPanel({
   onRetryInstructors,
   usualMonths,
   onSaved,
+  onTyping,
   onCatalogChanged,
   focusKey,
   onFocused,
@@ -144,6 +146,8 @@ export function CourseSheetPanel({
   usualMonths: number;
   /** Cambió un precio o unos meses */
   onSaved: () => void;
+  /** Hay o ya no hay algo escrito sin guardar. Debe ser estable entre pinturas */
+  onTyping: (typing: boolean) => void;
   /** Cambió el contenido, como una aprobación, una muestra o quién lo da */
   onCatalogChanged: () => void;
   focusKey: string | null;
@@ -159,6 +163,11 @@ export function CourseSheetPanel({
   // Solo lo tecleado. Lo demás sale de la hoja, así una lectura nueva no borra ni pisa un cambio a medias
   const [typed, setTyped] = useState<Edits>({});
   const [typedMonths, setTypedMonths] = useState<Edits>({});
+  // Si se escribió algo desde la última vez que se guardó. Un borrador recuperado no cuenta, ya está a salvo
+  const [edited, setEdited] = useState(false);
+  // Las dos cifras para todo el curso, escritas y sin guardar
+  const [quickPrice, setQuickPrice] = useState(false);
+  const [quickMonths, setQuickMonths] = useState(false);
   const [draftAt, setDraftAt] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askError, setAskError] = useState<string | null>(null);
@@ -214,6 +223,15 @@ export function CourseSheetPanel({
   const subjectRow = sheet.rows.find((row) => row.kind === 'subject');
   const count = review.changes.length;
   const nothing = count === 0 && review.invalid.size === 0;
+  const unsaved = (edited && !nothing) || quickPrice || quickMonths;
+  useLeaveGuard(unsaved);
+  useEffect(() => {
+    if (!unsaved) return;
+    onTyping(true);
+    return () => {
+      onTyping(false);
+    };
+  }, [unsaved, onTyping]);
 
   // El borrador guardado se pone en sus casillas al abrir el curso, sin pisar lo que ya se tecleó
   useEffect(() => {
@@ -310,7 +328,9 @@ export function CourseSheetPanel({
   };
 
   const saveTable = async () => {
-    if ((await saveAll(review.changes)) && draftAt !== null) clearDraft();
+    if (!(await saveAll(review.changes))) return;
+    setEdited(false);
+    if (draftAt !== null) clearDraft();
   };
 
   /** Una clase que ya costaba eso no se guarda, pero lo tecleado encima se quita. Si no, la suma usaría esa otra cifra */
@@ -326,6 +346,8 @@ export function CourseSheetPanel({
   /** El precio se pone en las casillas y se guarda, así lo que falte por guardar no se pierde si algo falla */
   const putPrice = (changes: readonly PriceChange[], amountMxn: number) => {
     dropTypedLessons();
+    // Si no se alcanza a guardar, estas cifras siguen en sus casillas sin guardar
+    setEdited(true);
     setTyped((before) => ({
       ...before,
       ...Object.fromEntries(changes.map(({ row }) => [row.key, moneyText(amountMxn)])),
@@ -383,6 +405,7 @@ export function CourseSheetPanel({
     }));
     if ((await run(() => approval.saveDraft(sheet.subjectId, rows))) === null) return;
     setDraftAt(new Date().toISOString());
+    setEdited(false);
     setNote({ kind: 'ok', text: copy.draft.saved });
   };
 
@@ -390,6 +413,7 @@ export function CourseSheetPanel({
     touch();
     setTyped({});
     setTypedMonths({});
+    setEdited(false);
     setShowInvalid(false);
     if (draftAt !== null) clearDraft();
   };
@@ -610,6 +634,7 @@ export function CourseSheetPanel({
             busy={busy || pricedLessons(sheet) === 0}
             saveLabel={copy.quick.savePrice(sheet.title)}
             onSave={applyPrice}
+            onTyping={setQuickPrice}
           />
           <QuickSetting
             title={copy.quick.monthsTitle}
@@ -623,6 +648,7 @@ export function CourseSheetPanel({
             busy={busy}
             saveLabel={copy.quick.saveMonths(sheet.title)}
             onSave={applyMonths}
+            onTyping={setQuickMonths}
           />
         </div>
 
@@ -718,10 +744,12 @@ export function CourseSheetPanel({
                 }}
                 onPrice={(key, value) => {
                   setTyped((before) => ({ ...before, [key]: value }));
+                  setEdited(true);
                   touch();
                 }}
                 onMonths={(key, value) => {
                   setTypedMonths((before) => ({ ...before, [key]: value }));
+                  setEdited(true);
                   touch();
                 }}
                 onSample={(row, on) => {

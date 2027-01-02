@@ -8,6 +8,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAccess } from '@/app/accessState';
+import { markJustEntered } from '@/app/cloudState';
 import { screenPath } from '@/app/screens';
 import { signOutCloud } from '@/data/cloud/account';
 import { loadCloud } from '@/data/cloud/client';
@@ -78,6 +79,7 @@ export function SignInScreen() {
   };
 
   const goBack = () => {
+    markJustEntered();
     void navigate(peekReturnPath() ?? origin() ?? screenPath('home'));
   };
 

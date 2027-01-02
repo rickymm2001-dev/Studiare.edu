@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Mis cursos. Avance, vencimiento con aviso a 30 días, pagos en espera, vacío y fallos
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCloud } from '@/app/cloudState';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { ExpiredAccess, MyOrder } from '@/data/catalog/myCourses';
 import { examLaneText } from '@/i18n/lanes/exam';
@@ -22,6 +23,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   usePreferences.setState(DEFAULT_PREFERENCES);
+  useCloud.getState().set({ status: 'off' });
 });
 
 const text = contentLaneText.myCourses;
@@ -836,5 +838,80 @@ describe('Mis cursos, vencidos', () => {
     });
     expect(await screen.findByText(text.deviceTitle)).toBeVisible();
     expect(loadExpiredAccess).not.toHaveBeenCalled();
+  });
+});
+
+// FA-11 y RV-10. A quien nunca entró le decía que su sesión terminó
+describe('Mis cursos sin sesión', () => {
+  const noSession = () => Promise.resolve({ ok: false as const, reason: 'unauthorized' as const });
+  const from = { from: contentLaneText.paths.myCourses };
+
+  /** Lo que lleva la ruta a la que se llegó */
+  function RouteState() {
+    const location = useLocation();
+    const route = { pathname: location.pathname, state: location.state as unknown };
+    return <span data-testid="ruta">{JSON.stringify(route)}</span>;
+  }
+  const renderSignedOut = async () => {
+    render(
+      <MemoryRouter initialEntries={[contentLaneText.paths.myCourses]}>
+        <MyCoursesScreen
+          loadCourseLessons={noSession}
+          loadOrders={noSession}
+          loadCatalog={() => Promise.resolve({ ok: false as const, reason: 'failed' as const })}
+          loadAccess={noSession}
+          supportEnabled={false}
+          removedEnabled={false}
+          now={() => NOW}
+        />
+        <RouteState />
+      </MemoryRouter>,
+    );
+    await screen.findByText(text.unauthorizedTitle);
+  };
+  const route = () => JSON.parse(screen.getByTestId('ruta').textContent || 'null') as unknown;
+
+  it('a quien nunca entró lo invita a entrar o a crear su cuenta, y regresa aquí', async () => {
+    useCloud.getState().set({ status: 'signed-out' });
+    await renderSignedOut();
+    expect(screen.getByText(text.signedOutBody)).toBeVisible();
+    expect(screen.queryByText(text.unauthorizedBody)).toBeNull();
+    expect(screen.getByRole('link', { name: text.signUp })).toHaveAttribute(
+      'href',
+      '/acceso/registro',
+    );
+    fireEvent.click(screen.getByRole('link', { name: text.signIn }));
+    expect(route()).toEqual({ pathname: '/acceso/entrar', state: from });
+  });
+
+  it('Crear cuenta también regresa aquí', async () => {
+    useCloud.getState().set({ status: 'signed-out' });
+    await renderSignedOut();
+    fireEvent.click(screen.getByRole('link', { name: text.signUp }));
+    expect(route()).toEqual({ pathname: '/acceso/registro', state: from });
+  });
+
+  it('si otro equipo cerró la sesión sí dice que terminó, y solo ofrece entrar', async () => {
+    useCloud.getState().set({ status: 'signed-out', reason: 'other_device' });
+    await renderSignedOut();
+    expect(screen.getByText(text.unauthorizedBody)).toBeVisible();
+    expect(screen.queryByText(text.signedOutBody)).toBeNull();
+    expect(screen.queryByRole('link', { name: text.signUp })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: text.signIn }));
+    expect(route()).toEqual({ pathname: '/acceso/entrar', state: from });
+  });
+
+  it('con la sesión guardada en este equipo y vencida en el servidor también dice que terminó', async () => {
+    useCloud.getState().set({ status: 'checking' });
+    usePreferences.setState({ sessionUserId: 'alumna' });
+    await renderSignedOut();
+    expect(screen.getByText(text.unauthorizedBody)).toBeVisible();
+    // La app termina de revisar y cierra la sesión guardada. El aviso no cambia de versión
+    act(() => {
+      usePreferences.setState({ sessionUserId: null });
+      useCloud.getState().set({ status: 'signed-out' });
+    });
+    expect(screen.getByText(text.unauthorizedBody)).toBeVisible();
+    expect(screen.queryByText(text.signedOutBody)).toBeNull();
   });
 });

@@ -59,7 +59,9 @@ describe('InstructorArea', () => {
       as(role);
       expect(screen.queryByText(INSIDE)).toBeNull();
       expect(screen.queryByRole('navigation')).toBeNull();
-      expect(screen.getByRole('heading', { name: t.access.adminTitle })).toBeVisible();
+      // Es el panel del instructor, así que no dice que es para admin (FP-01)
+      expect(screen.getByRole('heading', { name: t.access.instructorTitle })).toBeVisible();
+      expect(screen.queryByText(t.access.adminTitle)).toBeNull();
       expect(screen.getByText(t.access.description)).toBeVisible();
     },
   );

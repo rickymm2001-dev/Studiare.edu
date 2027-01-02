@@ -286,6 +286,30 @@ export function SampleSignedOut({ page }: { page: LessonPage }) {
   );
 }
 
+/**
+ * Lo que va en el lugar del video de una clase que el alumno sí tiene cuando su sesión se cerró con la clase abierta,
+ * por ejemplo desde otro equipo. Dice lo mismo que el reproductor sin sesión, y Entrar regresa a la clase
+ */
+export function SessionEnded({ page }: { page: LessonPage }) {
+  const copy = contentLaneText.video;
+  return (
+    <section
+      aria-labelledby="clase-sesion-terminada"
+      className="flex flex-col items-start gap-3 p-2 lg:p-4"
+    >
+      <h2 id="clase-sesion-terminada" className="text-lg font-bold text-fg">
+        {copy.states.unauthorized.title}
+      </h2>
+      <p className="max-w-prose text-fg-muted">{copy.states.unauthorized.description}</p>
+      <Button asChild>
+        <Link to={accessLaneText.paths.signIn} state={{ from: lessonPath(page.id) }}>
+          {copy.signIn}
+        </Link>
+      </Button>
+    </section>
+  );
+}
+
 /** Si la unidad o el curso completo de la clase están a la venta. Con eso hay algo que comprar en la ficha del curso */
 const courseForSale = (page: LessonPage) => page.blockOffer !== null || page.subjectOffer !== null;
 

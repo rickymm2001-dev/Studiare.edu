@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 // Tablero del Inicio del alumno de pregrado. Cada bloque con su carga, su vacío y su error, sin nube y sin que
 // un fallo tumbe a los demás
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, usePreferences } from '@/app/preferences';
 import type { MySubjectSupport } from '@/data/catalog/courseSupport';
-import type { MyCourseLessonsResult } from '@/data/catalog/myCourses';
+import type { MyCourseLessonsResult, MyOrder } from '@/data/catalog/myCourses';
 import { presetFromRouteState } from '@/features/review/reviewPreset';
+import type { LoadOrders } from '@/features/store/loaders';
 import { recordLocalWatch } from '@/features/video/localWatch';
 import { IDS, myCourses, NOW } from '@/features/store/testFixtures';
 import { homeStudentLaneText } from '@/i18n/lanes/homeStudent';
@@ -537,6 +538,82 @@ describe('Inicio del alumno, tablero', () => {
     );
     // Sin la bandera de fechas no se ofrece lo que no puede hacer
     expect(block.queryByRole('link', { name: text.meanwhile.dates })).toBeNull();
+  });
+
+  describe('con un pago en espera', () => {
+    const noCourses = () =>
+      Promise.resolve<MyCourseLessonsResult>({ ok: true, courses: { subjects: [] } });
+    const slip: MyOrder = {
+      id: 'orden-1',
+      productId: IDS.subject,
+      kind: 'subject',
+      title: 'Materia de prueba',
+      listPriceMxn: 100,
+      creditsAppliedMxn: 0,
+      chargedMxn: 100,
+      method: 'oxxo',
+      status: 'pending',
+      createdAt: '2027-01-14T12:00:00Z',
+      paidAt: null,
+      expiresAt: '2027-01-17T12:00:00Z',
+    };
+    const purchases = { name: text.classes.pendingCta };
+
+    it('sin cursos lo dice y lleva a Mis compras', async () => {
+      board({
+        loadCourseLessons: noCourses,
+        loadOrders: () => Promise.resolve({ ok: true, orders: [slip] }),
+      });
+      expect(await screen.findByText(text.classes.pendingPayment)).toBeVisible();
+      const block = within(region(text.classes.emptyTitle));
+      expect(block.getByRole('link', purchases)).toHaveAttribute('href', '/cuenta/compras');
+      expect(block.getByRole('link', { name: text.classes.emptyCta })).toBeVisible();
+    });
+
+    it.each<[string, LoadOrders]>([
+      ['no hay compras', () => Promise.resolve({ ok: true, orders: [] })],
+      [
+        'la compra ya no espera pago',
+        () =>
+          Promise.resolve({
+            ok: true,
+            orders: [
+              { ...slip, status: 'expired' },
+              // Con tarjeta y pendiente es que no terminó de pagar
+              { ...slip, id: 'orden-2', method: 'card' },
+            ],
+          }),
+      ],
+      ['la lectura falla', () => Promise.resolve({ ok: false, reason: 'failed' })],
+      ['la lectura truena', () => Promise.reject(new Error('red'))],
+    ])('no dice nada cuando %s, y la tarjeta queda igual', async (_case, load) => {
+      const loadOrders = vi.fn(load);
+      board({ loadCourseLessons: noCourses, loadOrders });
+      expect(await screen.findByText(text.classes.emptyTitle)).toBeVisible();
+      await waitFor(() => {
+        expect(loadOrders).toHaveBeenCalledOnce();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText(text.classes.pendingPayment)).toBeNull();
+      expect(screen.queryByRole('link', purchases)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('link', { name: text.classes.emptyCta })).toBeVisible();
+    });
+
+    it('con cursos, sin sesión o con error no pide las compras', async () => {
+      const loadOrders = vi.fn<LoadOrders>(() => Promise.resolve({ ok: true, orders: [slip] }));
+      board({ loadOrders });
+      await screen.findByRole('link', { name: /Continuar clase/ });
+      cleanup();
+      board({ loadOrders, loadCourseLessons: fails('unauthorized') });
+      await screen.findByText(text.classes.emptyTitle);
+      cleanup();
+      board({ loadOrders, loadCourseLessons: fails('failed') });
+      await screen.findByText(text.classes.errorTitle);
+      expect(loadOrders).not.toHaveBeenCalled();
+    });
   });
 
   it('a quien da cursos y no ha comprado ninguno le ofrece primero su panel', async () => {

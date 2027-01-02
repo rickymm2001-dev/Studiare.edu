@@ -63,8 +63,7 @@ export const invoicesText = {
       not_admin: 'Solo un administrador puede ver los pagos.',
       no_session: 'Tu sesión se cerró. Vuelve a entrar con tu cuenta de admin.',
       network: 'No hay conexión con la nube. Intenta de nuevo en unos minutos.',
-      unknown:
-        'No pudimos leer los pagos. Puede faltar aplicar las migraciones de B10 en Supabase.',
+      unknown: 'No pudimos leer los pagos. Revisa tu conexión e intenta de nuevo.',
     },
     retry: 'Intentar de nuevo',
     summary: {

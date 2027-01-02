@@ -9,6 +9,7 @@ import { addToCart, readCart, resetCartMemory } from '@/data/commerce/cartStore'
 import { discardState, rememberVoucherDiscard } from '@/data/commerce/voucherDiscard';
 import { PurchaseResultScreen } from '@/features/purchase/PurchaseResultScreen';
 import { t } from '@/i18n/es-MX';
+import { contentLaneText } from '@/i18n/lanes/content';
 import { CartResultView } from './CartResultView';
 import { A, B, C, CHECKOUT } from './cartTestKit';
 
@@ -660,6 +661,95 @@ describe('compra con carrito que no se pagó', () => {
     expect(await screen.findByText(title)).toBeVisible();
     expect(screen.queryByText(result.pendingMercadoPago)).toBeNull();
     expect(screen.getByRole('link', { name: copy.backToCart })).toBeVisible();
+  });
+
+  describe('Volver al carrito', () => {
+    const closed = (
+      status: 'expired' | 'failed' | 'canceled',
+      items: CheckoutStatus['items'] = [
+        item(A, 'Anatomía del tórax', false, status),
+        item(B, 'Fisiología renal', false, status),
+      ],
+    ): CheckoutStatusResult => ({
+      ok: true,
+      checkout: checkout({ status, method: 'oxxo', paidAt: null, items }),
+    });
+    const emptyCart = () => {
+      localStorage.clear();
+      resetCartMemory();
+    };
+    const back = () => screen.findByRole('link', { name: copy.backToCart });
+
+    it.each(['expired', 'failed'] as const)(
+      'la ficha terminó como %s, sus productos regresan una sola vez y lo demás se queda',
+      async (status) => {
+        addToCart(C);
+        view({
+          load: loader([
+            {
+              ok: true,
+              checkout: checkout({
+                status: 'pending',
+                method: 'oxxo',
+                paidAt: null,
+                expiresAt: '2027-02-01T10:00:00Z',
+                items: [
+                  item(A, 'Anatomía del tórax', false, 'pending'),
+                  item(B, 'Fisiología renal', false, 'pending'),
+                ],
+              }),
+            },
+            closed(status),
+          ]),
+        });
+        const link = await back();
+        // Con la ficha salieron del carrito
+        expect(readCart()).toEqual([C]);
+        expect(link).toHaveAttribute('href', t.lanes.cart.paths.cart);
+        fireEvent.click(link);
+        expect(readCart()).toEqual([C, A, B]);
+        fireEvent.click(link);
+        expect(readCart()).toEqual([C, A, B]);
+      },
+    );
+
+    it('solo ver una compra vencida no mete nada al carrito', async () => {
+      emptyCart();
+      view({ load: loader(closed('expired')) });
+      await back();
+      expect(readCart()).toEqual([]);
+    });
+
+    it('no regresa lo que ya se pagó, se devolvió o ya tiene acceso', async () => {
+      emptyCart();
+      view({
+        load: loader(
+          closed('expired', [
+            item(A, 'Anatomía del tórax', true, 'expired'),
+            item(B, 'Fisiología renal', false, 'refunded'),
+            item(C, 'Clase suelta', false, 'expired'),
+          ]),
+        ),
+      });
+      fireEvent.click(await back());
+      expect(readCart()).toEqual([C]);
+    });
+
+    it.each([
+      ['expired', [] as CheckoutStatus['items']],
+      ['canceled', undefined],
+    ] as const)(
+      '%s sin nada que regresar y con el carrito vacío manda a la tienda y no promete un carrito',
+      async (status, items) => {
+        emptyCart();
+        view({ load: loader(closed(status, items && [...items])) });
+        expect(await screen.findByRole('link', { name: result.tryAgain })).toHaveAttribute(
+          'href',
+          contentLaneText.paths.store,
+        );
+        expect(screen.queryByRole('link', { name: copy.backToCart })).toBeNull();
+      },
+    );
   });
 
   it('un curso devuelto se marca como devuelto', async () => {

@@ -50,6 +50,9 @@ export const homeStudentLaneText = {
     emptyBody:
       'Elige un curso del catálogo y aquí te esperará tu siguiente clase. Si el tuyo venció, lo encuentras en Mis cursos.',
     emptyCta: 'Ver cursos',
+    /** Sin cursos todavía, pero con una ficha o una transferencia por pagar */
+    pendingPayment: 'Tienes un pago en espera. Tu acceso se activa solo cuando llega.',
+    pendingCta: 'Ver Mis compras',
     /** Lo mismo para quien da cursos y no ha comprado ninguno */
     teacherTitle: 'Los cursos que das están en tu panel',
     teacherBody: 'Aquí solo salen los cursos que compras para estudiar.',

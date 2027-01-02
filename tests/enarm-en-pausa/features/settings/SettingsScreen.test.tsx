@@ -16,6 +16,7 @@ import { makeUser } from '@/data/testing/fixtures';
 import { UserSettingsSchema, type Account } from '@/data/schemas/people';
 import { DEMO_STUDENT_ALIAS } from '@/demo/constants';
 import { t } from '@/i18n/es-MX';
+import { timeZoneName } from '@/i18n/timeZoneName';
 import { AccountDataCard } from '@/features/profile/AccountDataCard';
 import { SessionCard } from '@/features/profile/SessionCard';
 
@@ -144,7 +145,7 @@ describe('Configuración en una sola página', () => {
     expect(await within(data).findByText('ana@ejemplo.mx')).toBeVisible();
     // La zona horaria con la que se cuentan sus días de estudio, de solo lectura (D-150)
     expect(within(data).getByText(t.settings.timeZone)).toBeVisible();
-    expect(within(data).getByText(user.timeZone)).toBeVisible();
+    expect(within(data).getByText(timeZoneName(user.timeZone))).toBeVisible();
     for (const value of [
       t.account.sexes.female,
       '1999',

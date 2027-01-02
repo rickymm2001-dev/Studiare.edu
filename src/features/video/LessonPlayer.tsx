@@ -33,6 +33,7 @@ import {
   type WatchState,
 } from '@/engines/watchProgress';
 import { t } from '@/i18n/es-MX';
+import { shellNavText } from '@/i18n/lanes/shellNav';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
 import { Badge } from '@/ui/components/badge';
@@ -43,6 +44,7 @@ import { recordLocalWatch, readLocalWatch } from './localWatch';
 import { DEFAULT_PLAYBACK_RATE, readSavedRate, saveRate } from './playbackRate';
 import { connectPlayerBridge, type BridgeEvent, type PlayerBridge } from './playerBridge';
 import { isNearEnd, keyContextOf, playerShortcut, SKIP_SECONDS, skipTarget } from './playerKeys';
+import { watchPlayerSilence } from './playerSilence';
 import { studyWatchCounter } from './studyWatch';
 import { useCaptureShield } from './useCaptureShield';
 import { useFullscreen } from './useFullscreen';
@@ -238,6 +240,23 @@ export function LessonPlayer({
   useEffect(() => {
     showEndingRef.current = showEnding;
   }, [showEnding]);
+
+  // El marco de Bunny que lleva demasiado sin decir nada (playerSilence.ts). Con la llave del video, para que otra
+  // clase, otra parte u otro intento empiecen sin el aviso
+  const [silentKey, setSilentKey] = useState<string | null>(null);
+  const silent = playback !== null && silentKey === videoKey;
+  const showSilent = useCallback(
+    (on: boolean) => {
+      setSilentKey(on ? videoKey : null);
+    },
+    [videoKey],
+  );
+  const showSilentRef = useRef(showSilent);
+  useEffect(() => {
+    showSilentRef.current = showSilent;
+  }, [showSilent]);
+  // El último marco que contestó. ready llega una sola vez, así que con ese ya no se vuelve a contar
+  const heardFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   // La marca de agua vigilada. Si falta o está escondida, el video se desmonta y queda el aviso
   const onTamper = useCallback(() => {
@@ -488,7 +507,20 @@ export function LessonPlayer({
       stateRef.current = result.state;
       send(result.report, closing);
     };
+    let heard = heardFrameRef.current === frame;
+    const stopSilence = heard
+      ? undefined
+      : watchPlayerSilence(frame, () => {
+          showSilentRef.current(true);
+        });
     const bridge: PlayerBridge = connectPlayerBridge(frame, (event) => {
+      // Cualquier mensaje prueba que el marco cargó, no solo ready. Si llega tarde, el aviso se quita
+      if (!heard) {
+        heard = true;
+        heardFrameRef.current = frame;
+        stopSilence?.();
+        showSilentRef.current(false);
+      }
       followCover(event.type);
       switch (event.type) {
         case 'ready': {
@@ -565,6 +597,7 @@ export function LessonPlayer({
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
+      stopSilence?.();
       bridgeRef.current = null;
       bridge.destroy();
       detach?.();
@@ -824,6 +857,27 @@ export function LessonPlayer({
             ) : null}
           </div>
 
+          {/* Debajo del contenedor y no encima. El marco se queda por si contesta tarde, y la vigilancia de la marca
+              no lo ve */}
+          {silent ? (
+            <div role="alert" className="flex flex-col items-start gap-2">
+              <p className="font-semibold text-fg">{text.silent.title}</p>
+              <p className="max-w-prose text-fg-muted">{text.silent.description}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setReload((value) => value + 1);
+                  }}
+                >
+                  {text.silent.retry}
+                </Button>
+                <Button asChild variant="ghost">
+                  <Link to={shellNavText.paths.help}>{shellNavText.nav.help}</Link>
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {demo ? <p className="text-sm text-fg-muted">{text.demo.notice}</p> : null}
           {playback.staff ? <p className="text-sm text-fg-muted">{text.staffNotice}</p> : null}
           {playback.parts.length > 1 ? (

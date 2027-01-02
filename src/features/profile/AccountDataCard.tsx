@@ -23,6 +23,7 @@ import {
 import { updateProfile } from '@/data/usecases/profile';
 import { t } from '@/i18n/es-MX';
 import { settingsTabsText } from '@/i18n/lanes/settingsTabs';
+import { timeZoneName } from '@/i18n/timeZoneName';
 import { cn } from '@/ui/cn';
 import { Avatar } from '@/ui/components/avatar';
 import { Button } from '@/ui/components/button';
@@ -147,7 +148,7 @@ export function AccountDataCard({
   // Lo que se lee del perfil, en dos columnas como los campos del diseño (D-150). El alias y el correo
   // primero, la especialidad a la vista (B9), la fecha del examen, la zona horaria con la que se
   // cuentan sus días de estudio y al final los datos opcionales de la cuenta. En pregrado la zona horaria cierra la lista
-  const timeZoneRow = { label: t.settings.timeZone, value: user.timeZone };
+  const timeZoneRow = { label: t.settings.timeZone, value: timeZoneName(user.timeZone) };
   const rows = [
     { label: t.onboarding.alias, value: user.alias },
     { label: t.account.email, value: account?.email ?? text.noEmail },
